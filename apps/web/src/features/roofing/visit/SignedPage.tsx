@@ -13,6 +13,7 @@ import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { Spinner } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { errorMessage } from "@/lib/errors";
+import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useCustomFields } from "../../customFields/CustomFields";
 import { documentCompany, quoteDate, quoteDocument, readApproval, useLetterhead, useQuoteTemplate } from "../../documents/data";
@@ -29,6 +30,7 @@ export function RoofSignedPage() {
   const { id = "" } = useParams();
   const canSell = useCanSell();
   const estimate = useEstimateQuote(canSell ? id : null);
+  const location = useLocation();
 
   if (!canSell) return <VisitNoAccess />;
   // A refresh that fails while the estimate is showing keeps it on screen (with a toast): nothing
@@ -38,6 +40,9 @@ export function RoofSignedPage() {
   if (!isSignedQuote(quote)) {
     // Just signed: the estimate may still be on its way.
     if (estimate.isFetching) return <VisitLoading kind="signed" />;
+    // Signed on this iPad a moment ago (the tab remembers), but the estimate didn't load again to say
+    // so: try again here, not back on a visit screen that looks unsigned.
+    if (estimate.error && signingOutcome(quote.id, location.state)) return <VisitError error={new Error("It's signed and saved, but this screen couldn't load it again. Check the connection and try again.")} onRetry={() => void estimate.refetch()} />;
     return <Navigate to={isEditableQuote(quote) ? visitPath(quote.id, "visit") : `/roofing/${quote.id}`} replace />;
   }
   return <SignedScreen quote={quote} />;
@@ -96,7 +101,7 @@ function SignedScreen({ quote }: { quote: EstimateQuote }) {
       sent_at: details.data?.sent_at ?? null,
       created_at: details.data?.created_at ?? null,
       // The business's fields marked to print, as the quote's own PDF prints them.
-      pdf_fields: shownCustomFields(fields, details.data?.customFields, "pdf"),
+      pdf_fields: shownCustomFields(fields, details.data?.customFields, "pdf", companyCountry()),
     },
     linesWithOptions(quote.lines, details.data?.lineOptions),
     {

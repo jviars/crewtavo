@@ -25,11 +25,10 @@ import { DetailSkeleton, SectionSkeleton, Skeleton } from "@/components/ui/Skele
 import { EmptyState, PageError } from "@/components/ui/States";
 import { EntityStatus, StatusPill, statusText, visitTone } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
-import { addressLine, formatDate, formatMoney, formatTime, todayIn } from "@/lib/format";
+import { addressLine, companyCountry, dateLocale, formatDate, formatMoney, formatTime, todayIn } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
-import { intlLocale } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
 import { AddWorkDialog } from "../invoices/AddWorkDialog";
 import { LineItems } from "../quotes/LineItems";
@@ -124,9 +123,9 @@ export function JobPage() {
       unwrapOne(
         await supabase()
           .from("jobs")
-          .select("*, job_state, financials:job_financials(contract_total), client:clients(id, display_name, phone, email, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at), property:properties(id, line1, city, region, postal_code, lat, lng), quote:quotes!jobs_company_id_quote_id_fkey(id, number, deposit_amount), crew:crews(name), lines:job_line_items(id, name, description, quantity, unit, unit_price, unit_cost, unit_labor_cost, parts, taxable, sort, service_id, source_quote_id, discount_billing, discount_key, added_in_field_by, added_in_field_at), visits(id, title, kind, status, scheduled_on, starts_at, ends_at, crew_id, notes, hold_reason, invoice_id, completed_at, crew:crews(name, color), assignees:visit_assignees(user_id))")
+          .select("*, job_state, financials:job_financials(contract_total), client:clients(id, display_name, phone, email, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at), property:properties(id, line1, city, region, postal_code, lat, lng), quote:quotes!jobs_company_id_quote_id_fkey(id, number, deposit_amount, work_kind), crew:crews(name), lines:job_line_items(id, name, description, quantity, unit, unit_price, unit_cost, unit_labor_cost, parts, taxable, sort, service_id, source_quote_id, discount_billing, discount_key, added_in_field_by, added_in_field_at), visits(id, title, kind, status, scheduled_on, starts_at, ends_at, crew_id, notes, hold_reason, invoice_id, completed_at, crew:crews(name, color), assignees:visit_assignees(user_id))")
           .eq("id", id)
-          .order("sort", { referencedTable: "job_line_items" })
+          .order("sort", { referencedTable: "lines" })
           .order("scheduled_on", { referencedTable: "visits" })
           .maybeSingle(),
         "This job",
@@ -462,7 +461,7 @@ export function JobPage() {
         </div>
       ))}
       {charging && j.status !== "archived" && (
-        <div className={styles.note}><Icon name="card" size={14} /><span>Charged automatically {autopayDueText(charging.due_at, session.company.timezone)}.</span></div>
+        <div className={styles.note}><Icon name="card" size={14} /><span>Charged automatically {autopayDueText(charging.due_at, session.company.timezone, undefined, companyCountry())}.</span></div>
       )}
       {extras.data && extras.data.length > 0 && <ExtrasToReview jobId={j.id} extras={extras.data} visits={visits} />}
 
@@ -533,7 +532,14 @@ export function JobPage() {
                 <Fact label="Permit">{j.permit_number}</Fact>
                 <Fact label="Retainage">{Number(j.retainage_pct) > 0 && `${Number(j.retainage_pct)}%`}</Fact>
                 <Fact label="Warranty">{j.warranty_until && `Until ${formatDate(j.warranty_until)}`}</Fact>
-                {j.quote && <Fact label="From"><Link to={`/quotes/${j.quote.id}`}>Quote #{j.quote.number}</Link></Fact>}
+                {/* Sold in Roofing or Paving: back to its project there (the measurement, the estimate, the steps), which links on to the quote. */}
+                {j.quote && (
+                  <Fact label="From">
+                    {j.quote.work_kind === "roofing" && featureOn(session.company.settings, "roofing_app") ? <Link to={`/roofing/${j.quote.id}`}>Roofing project, quote #{j.quote.number}</Link>
+                      : j.quote.work_kind === "paving" && featureOn(session.company.settings, "paving_app") ? <Link to={`/paving/${j.quote.id}`}>Paving project, quote #{j.quote.number}</Link>
+                      : <Link to={`/quotes/${j.quote.id}`}>Quote #{j.quote.number}</Link>}
+                  </Fact>
+                )}
                 {/* Who to ask about what was promised: the estimate's salesperson, for crew leads too (they can't open the estimate). */}
                 {j.salesperson_id && team.data && <Fact label="Sold by">{memberName(team.data.find((m) => m.user_id === j.salesperson_id)) ?? "Former team member"}</Fact>}
                 <CustomFieldFacts fields={jobFields} values={j.custom_fields} />
@@ -717,8 +723,8 @@ export function JobPage() {
 function visitDay(date: string, today: string) {
   const at = new Date(`${date}T12:00:00`);
   return {
-    weekday: date === today ? "Today" : at.toLocaleDateString(intlLocale(), { weekday: "short" }),
-    date: at.toLocaleDateString(intlLocale(), { month: "short", day: "numeric", year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" }),
+    weekday: date === today ? "Today" : at.toLocaleDateString(dateLocale(), { weekday: "short" }),
+    date: at.toLocaleDateString(dateLocale(), { month: "short", day: "numeric", year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" }),
   };
 }
 

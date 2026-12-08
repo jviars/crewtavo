@@ -16,7 +16,7 @@
  * option looked at is the one they chose.
  */
 import { documentColor } from "@crewtavo/core/documents";
-import { isSiteAdjustment, marginPct } from "@crewtavo/core/estimates";
+import { isSiteAdjustment, marginPct, optionSentRange, rangeSettings } from "@crewtavo/core/estimates";
 import { shownCustomFields } from "@crewtavo/core/customFields";
 import { optionTotals, toCents } from "@crewtavo/core/money";
 import { useQueryClient } from "@tanstack/react-query";
@@ -28,6 +28,7 @@ import { Spinner } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState } from "@/components/ui/States";
+import { companyCountry, currencySymbol } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useCustomFields } from "../../customFields/CustomFields";
 import { contractTemplate, documentCompany, NO_CONTRACT, quoteDate, quoteDocument, useLetterhead, useMySignature, useQuoteContract, useQuoteTemplate } from "../../documents/data";
@@ -255,9 +256,19 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
 
   const range = quote.range_low !== null && quote.range_high !== null ? { low: quote.range_low, high: quote.range_high } : null;
   const accepted = Boolean(quote.range_accepted_at);
+  // With options the range ran from the cheapest to the priciest: the option looked at is held
+  // against its own part of it, as the homeowner's page showed it.
+  const optionRange = useMemo(
+    () => (range && viewed ? optionSentRange(quote.range_lines, viewed, range, { taxRate: quote.tax_rate, discountAmount: quote.discount_amount, promo: quote.promo }, rangeSettings(session.company.settings)) : null),
+    // The range's two ends say when it changed.
+    [range?.low, range?.high, viewed, quote.range_lines, quote.tax_rate, quote.discount_amount, quote.promo, session.company.settings], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const held = optionRange ?? range;
   // The range was the price with tax, so that's what it's held against.
-  const position = range ? rangePosition(range.low, range.high, shownTotals.total) : null;
-  const note = position ? rangeNote(position.where, position.over, first, accepted) : null;
+  const position = held ? rangePosition(held.low, held.high, shownTotals.total) : null;
+  const note = position ? rangeNote(position.where, position.over, first, accepted, optionRange && tab ? labelOf(tab) : null) : null;
+  // The price was set by hand: it's the change, though no line moved.
+  const priceSet = !promo && override !== null && toCents(override) !== toCents(estimate);
 
   const figures = useMemo(() => estimateFigures(listed, viewed), [listed, viewed]);
   const margin = figures ? marginPct(shownPrice, figures.cost) : null;
@@ -299,7 +310,7 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
           created_at: details.data?.created_at ?? null,
           approval: null,
           // The business's fields marked to print, as the quote's own PDF prints them.
-          pdf_fields: shownCustomFields(fields, details.data?.customFields, "pdf"),
+          pdf_fields: shownCustomFields(fields, details.data?.customFields, "pdf", companyCountry()),
         },
         paperLines,
         {
@@ -455,9 +466,14 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
         {shownTotals.tax > 0 && <span className={styles.withTax}>{money(shownTotals.total)} with tax</span>}
       </div>
 
-      {range && position && note && (
+      {held && position && note && (
         <>
-          <RangeBar low={range.low} high={range.high} value={shownTotals.total} />
+          {optionRange && tab && (
+            <p className={styles.smallNote}>
+              {labelOf(tab)} was <strong>{rangeWords(optionRange.low, optionRange.high)}</strong> of that.
+            </p>
+          )}
+          <RangeBar low={held.low} high={held.high} value={shownTotals.total} />
           <p className={styles.rangeNote} data-where={position.where}>
             <Icon name={position.where === "above" ? "alert" : "check"} size={20} />
             {note.text}
@@ -468,7 +484,7 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
       <div className={styles.setPrice}>
         <label htmlFor={`${baseId}-price`}>Set the price</label>
         <span className={styles.moneyField}>
-          <span aria-hidden="true">$</span>
+          <span aria-hidden="true">{currencySymbol()}</span>
           <input
             id={`${baseId}-price`}
             className={`input ${styles.moneyInput}`}
@@ -567,7 +583,11 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
           <ChangeList
             changes={changes}
             size="large"
-            empty={<p className={styles.smallNote}>Nothing yet. {office ? `${office}'s estimate` : "The estimate"} is right as it is.</p>}
+            empty={
+              <p className={styles.smallNote}>
+                {priceSet ? `Only the price: ${money(price)} instead of ${money(estimate)}. The work is as ${office ? `${office} estimated it` : "it was estimated"}.` : `Nothing yet. ${office ? `${office}'s estimate` : "The estimate"} is right as it is.`}
+              </p>
+            }
           />
         </div>
       )}

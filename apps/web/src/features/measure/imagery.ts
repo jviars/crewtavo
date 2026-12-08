@@ -26,7 +26,9 @@ import {
   type MapSettings,
   type StateImagery,
 } from "@crewtavo/core/imagery";
+import { DEP_SERVICE, STEEP_GRADE, US_BOX } from "@crewtavo/core/elevation";
 import type { RasterSourceSpecification } from "maplibre-gl";
+import { flatPicture, tilePixels } from "./tileCheck";
 
 /** "naip", "usgs-naip", "usgs", "terrain", "esri", "google", "street", or "state:VA". */
 export type ImageryId = "naip" | "usgs-naip" | "usgs" | "terrain" | "esri" | "google" | "street" | `state:${string}`;
@@ -343,12 +345,10 @@ export async function checkGoogleKey(key: string): Promise<string | null> {
 // ---------------------------------------------------------------------------------------------
 
 export const ELEVATION_CREDIT = "Elevation courtesy of the U.S. Geological Survey (3D Elevation Program)";
-const DEP = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage";
+const DEP = `${DEP_SERVICE}/exportImage`;
 // 512px tiles: USGS draws each one on its own, so bigger tiles mean fewer seams between them.
 const depTiles = (rule: object, format: "jpg" | "png") =>
   `${DEP}?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&format=${format}&transparent=true&renderingRule=${encodeURIComponent(JSON.stringify(rule))}&f=image`;
-/** 3DEP covers the US and its territories; nothing is asked for outside this box. */
-const US_BOX: [number, number, number, number] = [-179.5, 17.5, -64.5, 71.5];
 const depSource = (tiles: string, attribution: string): RasterSourceSpecification =>
   // Drawn on request from about 1 m elevation, so it stays sharp up close.
   ({ type: "raster", tiles: [tiles], tileSize: 512, minzoom: 10, maxzoom: 20, bounds: US_BOX, attribution });
@@ -358,7 +358,7 @@ export const SLOPE_CLASSES = [
   { upTo: 2, color: "#60a5fa", label: "Flat, under 2%", note: "water can sit" },
   { upTo: 5, color: "#4ade80", label: "2–5%", note: "gentle" },
   { upTo: 10, color: "#facc15", label: "5–10%", note: "noticeable" },
-  { upTo: 33.3, color: "#fb923c", label: "10–33%", note: "steep" },
+  { upTo: STEEP_GRADE, color: "#fb923c", label: "10–33%", note: "hilly" },
   { upTo: Infinity, color: "#ef4444", label: "Over 33%", note: "steeper than 3:1, hard to mow" },
 ] as const;
 
@@ -422,7 +422,8 @@ export async function rasterSource(id: ImageryId, keys: MapKeys): Promise<Raster
 
 /**
  * Whether the picture under a point has anything in it: "ok", "empty" (outside what the source
- * covers) or "down" (the server didn't answer). Looks at one tile, so it's cheap to ask after a pan.
+ * covers: no tile, a blank one, or a picture that's one colour all over) or "down" (the server
+ * didn't answer). Looks at one tile, so it's cheap to ask after a pan.
  */
 export async function probeImagery(id: ImageryId, keys: MapKeys, lng: number, lat: number, zoom = 17): Promise<"ok" | "empty" | "down"> {
   if (id === "street") return "ok";
@@ -445,7 +446,12 @@ export async function probeImagery(id: ImageryId, keys: MapKeys, lng: number, la
   if (!res) return "down";
   if (res.status === 204 || res.status === 404) return "empty";
   if (!res.ok) return res.status >= 500 ? "down" : "empty";
-  const bytes = (await res.arrayBuffer().catch(() => new ArrayBuffer(0))).byteLength;
+  const body = await res.arrayBuffer().catch(() => new ArrayBuffer(0));
   // A blank tile is a few hundred bytes; a picture is thousands.
-  return bytes > 1200 ? "ok" : "empty";
+  if (body.byteLength <= 1200) return "empty";
+  // Big enough to be a picture, but a server that draws on request can send a whole one of nothing
+  // (Maryland's: 1,686 bytes of black for a house in Virginia). Looked at where the browser can
+  // decode it (tileCheck.ts); where it can't, its size has to do.
+  const pixels = await tilePixels(new Blob([body], { type: res.headers.get("content-type") ?? "" }));
+  return pixels && flatPicture(pixels) ? "empty" : "ok";
 }

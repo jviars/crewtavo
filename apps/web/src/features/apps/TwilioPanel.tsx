@@ -4,16 +4,20 @@
  * three are checked with Twilio before they're kept (the token encrypted, never shown again). Once
  * connected: the number texts go from, the address Twilio needs for incoming texts, and a button
  * that sets it on the number. A Crewtavo whose server was given a Twilio account works without any
- * of this, and says so.
+ * of this, and says so. With Quo connected too, texts go through Quo instead, which this says first.
  */
 import { TEXT_CONSENT_HINT } from "@crewtavo/core/marketing";
+import { phoneExample } from "@crewtavo/core/phone";
 import { useMutation } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Fact, Facts, Section } from "@/components/ui/Section";
 import { api } from "@/lib/api";
+import { companyCountry } from "@/lib/format";
+import { T, t } from "@/lib/i18n";
 import { formatPhoneTyping } from "@/lib/validate";
 import type { AppRow, TwilioState } from "./catalog";
 import { CodeRow, Fold, Step, Steps, kit } from "./PanelKit";
@@ -24,11 +28,13 @@ const TWILIO_NUMBERS = "https://console.twilio.com/us1/develop/phone-numbers/man
 export function TwilioPanel({ app, onChanged }: { app: AppRow; onChanged: () => void }) {
   const state = app.twilio ?? null;
   const [changing, setChanging] = useState(false);
-  if (state?.own && app.status !== "disconnected" && !changing) return <Connected app={app} state={state} onChanged={onChanged} onChange={() => setChanging(true)} />;
+  const quo = state?.quo ? <QuoTakesOver /> : null;
+  if (state?.own && app.status !== "disconnected" && !changing) return <>{quo}<Connected app={app} state={state} onChanged={onChanged} onChange={() => setChanging(true)} /></>;
   return (
     <>
+      {quo}
       {state?.server && (
-        <section className="callout callout-good" aria-label="Texting">
+        <section className="callout callout-good" aria-label="Texting through this server">
           <Icon name="check" size={16} />
           <div className="grow">
             <div>Texts go out from the Twilio number set up for this server</div>
@@ -50,6 +56,19 @@ export function TwilioPanel({ app, onChanged }: { app: AppRow; onChanged: () => 
   );
 }
 
+/** Quo is connected too: every text goes from its number while it is, and Twilio's take over again once it's disconnected. */
+function QuoTakesOver() {
+  return (
+    <section className="callout callout-info" aria-label={t("Texting through Quo")}>
+      <Icon name="info" size={16} />
+      <div className="grow">
+        <div>{t("Your texts go through Quo now")}</div>
+        <T text="While Quo is connected (<link>Apps → Quo</link>), texts go out from your Quo number. If you disconnect Quo, Twilio takes over again." link={(s: ReactNode) => <Link to="/apps/quo">{s}</Link>} />
+      </div>
+    </section>
+  );
+}
+
 function ConnectForm({ app, changing, optional, onSaved, onCancel }: { app: AppRow; changing: boolean; optional: boolean; onSaved: () => void; onCancel?: () => void }) {
   const [f, setF] = useState({ account_sid: "", auth_token: "", from_number: "" });
   const [show, setShow] = useState(false);
@@ -68,8 +87,8 @@ function ConnectForm({ app, changing, optional, onSaved, onCancel }: { app: AppR
   return (
     <Section className={kit.panel} id="app-setup" title={changing ? "Change your Twilio account" : optional ? "Use your own Twilio account" : "Connect your Twilio account"}>
       <p className={kit.note}>
-        About five minutes once you have a Twilio number. Twilio bills you directly for the texts you send, a fraction of a cent to a few cents each. In the US, Twilio also asks you to register
-        your business before a new number can text (A2P 10DLC), which can take a few days.
+        About five minutes once you have a Twilio number. Twilio bills you directly for the texts you send, a fraction of a cent to a few cents each. To text US numbers from a US number,
+        Twilio also asks you to register your business first (A2P 10DLC), which can take a few days; texting numbers in other countries doesn't need it.
       </p>
       <p className={kit.note}>{TEXT_CONSENT_HINT}</p>
       <Steps>
@@ -87,7 +106,7 @@ function ConnectForm({ app, changing, optional, onSaved, onCancel }: { app: AppR
             <input className="input" value={f.account_sid} onChange={(e) => set({ account_sid: e.target.value.trim() })} autoComplete="off" spellCheck={false} maxLength={60} required placeholder="AC…" />
           </Field>
           <Field label="Your Twilio number" requiredMessage="Enter your Twilio number.">
-            <input className="input" type="tel" value={f.from_number} onChange={(e) => set({ from_number: formatPhoneTyping(e.target.value) })} maxLength={40} required placeholder="(555) 555-0123" />
+            <input className="input" type="tel" value={f.from_number} onChange={(e) => set({ from_number: formatPhoneTyping(e.target.value) })} maxLength={40} required placeholder={phoneExample(companyCountry()) ?? "(555) 555-0123"} />
           </Field>
         </div>
         <Field label="Auth Token" hint="Stored encrypted and never shown again." requiredMessage="Paste your Auth Token.">

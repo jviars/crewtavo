@@ -31,7 +31,7 @@ const server = vi.hoisted(() => ({ tables: {} as Record<string, unknown> }));
 vi.mock("../src/lib/supabase", async (original) => ({ ...(await original<typeof import("../src/lib/supabase")>()), adminClient: () => stubDb(server.tables) }));
 vi.mock("../src/lib/links", async (original) => ({
   ...(await original<typeof import("../src/lib/links")>()),
-  clientLinks: async (_env: Env, baseUrl: string, link: { id: string }) => ({ own: `${baseUrl}/own/${link.id}`, office: `${baseUrl}/office/${link.id}`, kept: "[Client Hub link]" }),
+  clientLinks: async (_env: Env, baseUrl: string, link: { id: string }) => ({ own: `${baseUrl}/own/${link.id}`, office: `${baseUrl}/office/${link.id}`, copy: `${baseUrl}/copy/${link.id}`, kept: "[Client Hub link]" }),
 }));
 
 const CO = "00000000-0000-4000-8000-0000000000a1";
@@ -44,13 +44,25 @@ const contacts = [
   { id: "c-2", name: "Sam Spouse", email: "sam@example.com", phone: "540-555-0133", notify_email: false, notify_sms: false },
 ];
 const logged: Array<{ channel: string; body: string; recipients: unknown }> = [];
+/** What was deleted: the table, what it was narrowed to, and how many emails and texts had gone by then. */
+const cleared: Array<Record<string, unknown>> = [];
 
 /** Answers each table with its rows, whatever the filters. */
 function stubDb(tables: Record<string, unknown>): Db {
   const from = (table: string) => {
     const result = { data: tables[table] ?? null, error: null };
     const builder: Record<string, unknown> = {};
-    for (const name of ["select", "eq", "in", "is", "order", "limit", "update", "upsert"]) builder[name] = () => builder;
+    let gone: Record<string, unknown> | null = null;
+    for (const name of ["select", "in", "is", "order", "limit", "update", "upsert"]) builder[name] = () => builder;
+    builder.eq = (column: string, value: unknown) => {
+      if (gone) gone[column] = value;
+      return builder;
+    };
+    builder.delete = () => {
+      gone = { table, sent_before: emails.length + texts.length };
+      cleared.push(gone);
+      return builder;
+    };
     builder.insert = (row: unknown) => {
       if (table === "messages") logged.push(row as (typeof logged)[number]);
       return builder;
@@ -77,7 +89,7 @@ const refusal = async (work: Promise<unknown>) => {
 };
 
 afterEach(() => {
-  emails.length = texts.length = logged.length = 0;
+  emails.length = texts.length = logged.length = cleared.length = 0;
   refuse.to.clear();
   server.tables = {};
 });
@@ -175,11 +187,76 @@ describe("sending to the people named", () => {
     expect(logged[0]!.recipients).toEqual([{ to: "pat@example.com", name: "Pat Lee" }, { to: "typo@example.con", name: "typo@example.con", failed: true }]);
   });
 
+  it("keeps each person's own text id on a text to several, so a report on one text marks that person", async () => {
+    server.tables = { client_contacts: contacts };
+    await deliver(scope(), "invoice", invoice, sendSchema.parse({ channel: "sms", recipients: ["(540) 555-0111", "540-555-0122"] }));
+    expect(logged[0]).toMatchObject({ channel: "sms", external_id: "SM1", recipients: [{ to: "(540) 555-0111", name: "Pat Lee", id: "SM1" }, { to: "540-555-0122", name: "Mo Manager", id: "SM2" }] });
+    // An email has no report to match, so its ids aren't kept.
+    await deliver(scope(), "invoice", invoice, sendSchema.parse({ recipients: ["pat@example.com", "mo@example.com"] }));
+    expect(logged[1]!.recipients).toEqual([{ to: "pat@example.com", name: "Pat Lee" }, { to: "mo@example.com", name: "Mo Manager" }]);
+  });
+
   it("says why when it reached nobody, and keeps nothing", async () => {
     refuse.to.add("pat@example.com");
     const result = await deliver(scope(), "invoice", invoice, sendSchema.parse({ recipients: ["pat@example.com"] }));
     expect(result).toMatchObject({ sent: false, reason: "That email address isn't valid, so Resend didn't send it.", status: 422, sent_to: [] });
     expect(logged).toEqual([]);
+  });
+});
+
+describe("Send me a copy", () => {
+  const withCopy = (copyTo: string) => ({ ...scope(), copyTo });
+
+  it("sends the sender their own email with their own copy of the link, and keeps it off the timeline", async () => {
+    const result = await deliver(withCopy("me@ridge.example"), "invoice", invoice, sendSchema.parse({ recipients: ["pat@example.com", "mo@example.com"], copy: true }));
+    expect(result).toMatchObject({ sent: true, sent_to: ["pat@example.com", "mo@example.com"], copy: { to: "me@ridge.example", sent: true } });
+    const mine = emails.find((m) => m.to === "me@ridge.example")!;
+    expect(mine.text).toContain("Your copy of what was sent to pat@example.com, mo@example.com.");
+    // Their own copy: opening it isn't the client opening the invoice (lib/links `cc`).
+    expect(mine.text).toContain("/copy/inv-1");
+    expect(mine.text).not.toMatch(/\/own\/|\/office\//);
+    // A contact's link, and the one handed back to pass on, are the office's copy: opening those counts.
+    expect(emails.find((m) => m.to === "mo@example.com")!.text).toContain("/office/inv-1");
+    expect(result.link).toBe("https://ops.example.com/office/inv-1");
+    expect(logged).toHaveLength(1);
+    expect(logged[0]!.recipients).toEqual([{ to: "pat@example.com", name: "Pat Lee" }, { to: "mo@example.com", name: "mo@example.com" }]);
+  });
+
+  it("says so when the copy didn't go, and the client's send still stands", async () => {
+    refuse.to.add("me@ridge.example");
+    const result = await deliver(withCopy("me@ridge.example"), "invoice", invoice, sendSchema.parse({ recipients: ["pat@example.com"] }));
+    expect(result).toMatchObject({ sent: true, sent_to: ["pat@example.com"], copy: { to: "me@ridge.example", sent: false, reason: "That email address isn't valid, so Resend didn't send it." } });
+    expect(logged).toHaveLength(1);
+  });
+
+  it("sends no copy when the send reached nobody, or by text", async () => {
+    refuse.to.add("pat@example.com");
+    expect(await deliver(withCopy("me@ridge.example"), "invoice", invoice, sendSchema.parse({ recipients: ["pat@example.com"] }))).not.toHaveProperty("copy");
+    expect(await deliver(withCopy("me@ridge.example"), "invoice", invoice, sendSchema.parse({ channel: "sms" }))).not.toHaveProperty("copy");
+    expect(emails.map((m) => m.to)).toEqual([]);
+  });
+});
+
+describe("sending again after it was moved back to draft", () => {
+  it("forgets when the client opened the earlier version, before the new one goes out", async () => {
+    await deliver(scope(), "invoice", { ...invoice, status: "draft" }, sendSchema.parse({}));
+    expect(cleared).toEqual([{ table: "hub_opens", sent_before: 0, company_id: CO, invoice_id: "inv-1" }]);
+    expect(emails).toHaveLength(1);
+    // A quote too, and when the office only takes the link to pass on.
+    await deliver(scope(), "quote", { ...invoice, id: "quote-1", status: "draft" }, sendSchema.parse({ channel: "link" }));
+    expect(cleared[1]).toMatchObject({ table: "hub_opens", company_id: CO, quote_id: "quote-1" });
+  });
+
+  it("keeps it when the send is refused", async () => {
+    await refusal(deliver(scope(), "invoice", { ...invoice, status: "draft" }, sendSchema.parse({ recipients: ["mo at example"] })));
+    expect(cleared).toEqual([]);
+  });
+
+  it("keeps it for one the client already has: a reminder, or the same quote sent once more", async () => {
+    await deliver(scope(), "invoice", { ...invoice, status: "sent" }, sendSchema.parse({}));
+    await deliver(scope(), "quote", { ...invoice, id: "quote-1", status: "changes_requested" }, sendSchema.parse({ channel: "sms" }));
+    expect(cleared).toEqual([]);
+    expect([emails.length, texts.length]).toEqual([1, 1]);
   });
 });
 

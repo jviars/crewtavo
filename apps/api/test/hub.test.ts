@@ -181,7 +181,7 @@ const S = { roof: "s-roof", tear: "s-tear", edge: "s-edge", deck: "s-deck", chim
 // The client's own link as an email or text to them carries it (own: 1), unless it's a preview, the
 // office's copy (via), or `old`: a link minted before the client's own were marked.
 // `nm`: an office copy made by someone who doesn't see the money; `exp`: the link it's minted from runs out then.
-type HubLink = { t: "quote" | "invoice" | "client"; id: string; pv?: 1; via?: "office"; old?: true; nm?: 1; exp?: number };
+type HubLink = { t: "quote" | "invoice" | "client"; id: string; pv?: 1; via?: "office"; old?: true; nm?: 1; cc?: 1; exp?: number };
 const tokenFor = async ({ old, ...link }: HubLink) =>
   (await clientLink(env, "https://ops.example.com", { c: ROOFER, ...(old || link.pv || link.via ? {} : { own: 1 as const }), ...link })).split("/hub/")[1]!;
 const hub = async (link: HubLink, path = "", body?: unknown) =>
@@ -195,7 +195,7 @@ const line = (id: string, service_id: string | null, name: string, values: Row =
 function roofer(quote: Row = {}) {
   state.tables = {
     companies: [{
-      id: ROOFER, name: "Summit Roofing", phone: "555-0100", email: "office@summit.example", website: "summit.example", timezone: "America/Chicago", currency: "USD", trade_preset: "roofing_exteriors",
+      id: ROOFER, name: "Summit Roofing", phone: "555-0100", email: "office@summit.example", website: "summit.example", timezone: "America/Chicago", currency: "USD", country: "US", trade_preset: "roofing_exteriors",
       address: { line1: "200 Main St", line2: "Suite 4", city: "Springfield", region: "IL", postal_code: "62704" },
       settings: { branding: { color: "#1f4e79" }, hub_tips: false, roofing_app: { enabled: true } },
     }],
@@ -287,6 +287,8 @@ describe("a price range in the Client Hub", () => {
     expect(text).not.toContain("roofing_app");
     expect(body.quote.package).toEqual({ name: "Architectural shingle" });
     expect(body.company.address).toEqual(["200 Main St", "Suite 4", "Springfield, IL 62704"]);
+    // Where it works, and what it calls its tax and its number for it, which its quotes print (none set: the country's name).
+    expect(body.company).toMatchObject({ country: "US", tax_name: null, tax_number: null });
     // The quote's own template, with the defaults filled in.
     expect(body.template).toMatchObject({ header: "centered", license: "RC-104882", company_signs: true, customer_signs: true });
   });
@@ -356,6 +358,41 @@ describe("a price range in the Client Hub", () => {
     const again = await hub({ t: "quote", id: QUOTE }, "/accept-range", {});
     expect(again.status).toBe(409);
     expect((await again.json()).error).toBe("This price range isn't waiting for an answer.");
+  });
+
+  it("takes a yes only to the range on their screen", async () => {
+    state.rpcs.accept_hub_range = () => ({ data: "2026-10-23T14:00:00Z", error: null });
+    // The office sent a new range since the page loaded.
+    const stale = await hub({ t: "quote", id: QUOTE }, "/accept-range", { low: 17000, high: 19000 });
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error).toBe("The price range changed since you opened this page. Please look it over again.");
+    expect(state.calls.some((c) => c.name === "accept_hub_range")).toBe(false);
+    expect((await hub({ t: "quote", id: QUOTE }, "/accept-range", { low: 18300, high: 21050 })).status).toBe(200);
+  });
+
+  it("lists what the range was priced from, not work added to the estimate since", async () => {
+    // Sent with the roof and the tear-off; the drip edge, boots and chimney went on afterwards.
+    roofer({ range_lines: [
+      { id: "l1", option_id: null, service_id: S.roof, name: "Architectural shingle roof", quantity: 22.4, unit: "square", unit_price: 560, unit_cost: 330, taxable: true, formula: "squares", total: 12544 },
+      { id: "l2", option_id: null, service_id: S.tear, name: "Tear-off and disposal", quantity: 20.4, unit: "square", unit_price: 85, unit_cost: 45, taxable: true, formula: "roof_squares", total: 1734 },
+    ] });
+    const body = await (await hub({ t: "quote", id: QUOTE })).json();
+    expect(body.quote.range.included).toEqual(["Architectural shingle roof", "Tear-off and disposal"]);
+    expect(JSON.stringify(body)).not.toContain("unit_cost");
+  });
+
+  it("says a roof typed in from a report came from one, with the report's own area", async () => {
+    // 20 squares at 6/12, saved as the roof seen from above (1,788.85 sq ft) the way a drawing is.
+    state.tables.measurements = [{
+      id: "m-report", company_id: ROOFER, quote_id: QUOTE, title: "Roof measurements from a report", provider: "report", show_on_quote: true, snapshot_path: null, view: null,
+      sections: [{ label: "Roof (from a report)", kind: "Area", value: 1788.85, unit: "sq ft", pitch: "6/12" }, { label: "Eaves", kind: "Length", value: 100, unit: "ft", edge: "eave" }],
+      total_area_sqft: 1788.85, total_length_ft: 100, roofing_squares: 22, roof_pitch: "6/12", waste_pct: 10, created_at: "2026-10-20T00:00:00Z", updated_at: "2026-10-20T00:00:00Z",
+    }];
+    const body = await (await hub({ t: "quote", id: QUOTE })).json();
+    expect(body.drawings ?? body.quote.drawings).toEqual([expect.objectContaining({
+      from_report: true, waste_pct: 10, roofing_squares: 22,
+      sections: [{ label: "Roof area", kind: "Area", value: 2000, unit: "sq ft", pitch: "6/12" }, { label: "Eaves", kind: "Length", value: 100, unit: "ft" }],
+    })]);
   });
 
   it("sends nothing from a preview", async () => {
@@ -458,6 +495,123 @@ describe("the crew on the client's home page", () => {
     // Birch has no contact name on file, so isn't named at all.
     expect(home.visits[0].crew).toEqual(["Cy", "Albert"]);
     expect(JSON.stringify(home)).not.toMatch(/540 555|20% off|Birch|LLC/);
+  });
+});
+
+describe("the crew's photos on the client's visits", () => {
+  const CY = "00000000-0000-4000-8000-0000000000e1";
+  const AL = "00000000-0000-4000-8000-0000000000e2";
+  const DEE = "00000000-0000-4000-8000-0000000000e3";
+  const VISIT = "00000000-0000-4000-8000-0000000000e4";
+  const face = (user: string) => `${ROOFER}/avatars/${user}/00000000-0000-4000-8000-0000000000e9.jpg`;
+  beforeEach(() => {
+    Object.assign(state.tables, {
+      jobs: [{ id: "job-1", company_id: ROOFER, client_id: CLIENT }],
+      visits: [{
+        id: VISIT, company_id: ROOFER, job_id: "job-1", title: "Tear off", scheduled_on: "2099-01-01", starts_at: null, ends_at: null, status: "scheduled", completed_at: null,
+        crew_id: null, property: null, assignees: [{ user_id: CY }, { user_id: AL }], job: { client_id: CLIENT }, request: null,
+      }],
+      // Cy is on the crew; Al is a sub, whose profile (photo and all) is their own; Dee isn't on the visit.
+      profiles: [{ user_id: CY, full_name: "Cy Crewman", avatar_url: face(CY) }, { user_id: AL, full_name: "Al", avatar_url: face(AL) }, { user_id: DEE, full_name: "Dee", avatar_url: face(DEE) }],
+      memberships: [
+        { company_id: ROOFER, user_id: CY, role: "field_crew", subcontractor_id: null },
+        { company_id: ROOFER, user_id: AL, role: "subcontractor", subcontractor_id: "apex" },
+        { company_id: ROOFER, user_id: DEE, role: "field_crew", subcontractor_id: null },
+      ],
+      subcontractors: [{ id: "apex", company_id: ROOFER, name: "Apex Roofing LLC", contact_name: "Albert Apex" }],
+    });
+    for (const user of [CY, AL, DEE]) state.files[face(user)] = JPEG;
+  });
+  const showPhotos = () => Object.assign(state.tables.companies![0]!.settings as Row, { hub_crew_photos: true });
+
+  it("are initials until the business shows them, and never a sub's", async () => {
+    expect((await (await hub({ t: "client", id: CLIENT })).json()).visits[0].faces).toEqual([null, null]);
+    expect((await hub({ t: "client", id: CLIENT }, `/visits/${VISIT}/faces/${CY}.jpg`)).status).toBe(404);
+    showPhotos();
+    expect((await (await hub({ t: "client", id: CLIENT })).json()).visits[0]).toMatchObject({ crew: ["Cy", "Albert"], faces: [CY, null] });
+  });
+
+  it("sends only someone on the client's visit, through the link to their account", async () => {
+    showPhotos();
+    const res = await hub({ t: "client", id: CLIENT }, `/visits/${VISIT}/faces/${CY}.jpg`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect((await hub({ t: "client", id: CLIENT }, `/visits/${VISIT}/faces/${AL}.jpg`)).status).toBe(404);
+    expect((await hub({ t: "client", id: CLIENT }, `/visits/${VISIT}/faces/${DEE}.jpg`)).status).toBe(404);
+    expect((await hub({ t: "quote", id: QUOTE }, `/visits/${VISIT}/faces/${CY}.jpg`)).status).toBe(404);
+    (state.tables.visits![0]! as Row).job = { client_id: "someone-else" };
+    expect((await hub({ t: "client", id: CLIENT }, `/visits/${VISIT}/faces/${CY}.jpg`)).status).toBe(404);
+  });
+});
+
+describe("a client opening a quote or invoice", () => {
+  const opens = () => state.calls.filter((c) => c.name === "hub_opened").map((c) => c.args);
+
+  it("is recorded through their link, never the office's preview", async () => {
+    state.rpcs.hub_opened = () => ({ data: true, error: null });
+    await hub({ t: "quote", id: QUOTE, pv: 1 });
+    await new Promise((done) => setTimeout(done, 0));
+    expect(opens()).toEqual([]);
+    expect((await hub({ t: "quote", id: QUOTE })).status).toBe(200);
+    await vi.waitFor(() => expect(opens()).toEqual([{ p_company: ROOFER, p_kind: "quote", p_id: QUOTE }]));
+  });
+
+  it("isn't the sender opening their own copy, or anything reached from it", async () => {
+    const page = await hub({ t: "quote", id: QUOTE, via: "office", cc: 1 });
+    expect(page.status).toBe(200);
+    await new Promise((done) => setTimeout(done, 0));
+    expect(opens()).toEqual([]);
+    // Their copy's way to the client's account, and the quotes and invoices there, stay the sender's.
+    const home = (await page.json()).home as string;
+    expect(await readClientLink(env, home.split("/hub/")[1]!)).toMatchObject({ t: "client", via: "office", cc: 1 });
+    const account = await (await app.request(`/api/hub/${home.split("/hub/")[1]}`, {}, env)).json();
+    expect(await readClientLink(env, account.quotes[0].link.split("/hub/")[1]!)).toMatchObject({ t: "quote", id: QUOTE, via: "office", cc: 1 });
+  });
+
+  it("isn't someone on the team looking at the client's link where they're signed in to Crewtavo", async () => {
+    // The link a send hands back, or Copy Client Hub link: the office's copy, as a contact's is.
+    const token = await tokenFor({ t: "quote", id: QUOTE, via: "office" });
+    const from = (member: string) => app.request(`/api/hub/${token}`, { headers: { "X-Team-Member": member } }, env);
+    expect((await from(SALES)).status).toBe(200);
+    await new Promise((done) => setTimeout(done, 0));
+    expect(opens()).toEqual([]);
+    // Someone who isn't on this business's team (or no longer is), and anything that isn't a person's id: an open like any other.
+    expect((await from("00000000-0000-4000-8000-00000000beef")).status).toBe(200);
+    await vi.waitFor(() => expect(opens()).toHaveLength(1));
+    state.tables.memberships![0]!.active = false;
+    await from(SALES);
+    await vi.waitFor(() => expect(opens()).toHaveLength(2));
+    await from("someone");
+    await vi.waitFor(() => expect(opens()).toHaveLength(3));
+  });
+
+  it("is recorded through the office's copy a contact was sent, or the office passed on", async () => {
+    expect((await hub({ t: "quote", id: QUOTE, via: "office" })).status).toBe(200);
+    await vi.waitFor(() => expect(opens()).toContainEqual({ p_company: ROOFER, p_kind: "quote", p_id: QUOTE }));
+  });
+
+  it("isn't a crawler or a browser nobody is looking at loading the page", async () => {
+    const token = await tokenFor({ t: "quote", id: QUOTE });
+    const as = (agent: string) => app.request(`/api/hub/${token}`, { headers: { "User-Agent": agent } }, env);
+    // The page still loads for them: only the open isn't counted.
+    expect((await as("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")).status).toBe(200);
+    expect((await as("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36")).status).toBe(200);
+    await new Promise((done) => setTimeout(done, 0));
+    expect(opens()).toEqual([]);
+    await as("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1");
+    await vi.waitFor(() => expect(opens()).toHaveLength(1));
+  });
+
+  it("never fails the page", async () => {
+    state.rpcs.hub_opened = () => ({ data: null, error: { message: "boom" } });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect((await hub({ t: "quote", id: QUOTE })).status).toBe(200);
+  });
+
+  it("isn't opening each of them from the client's account page", async () => {
+    await hub({ t: "client", id: CLIENT });
+    await new Promise((done) => setTimeout(done, 0));
+    expect(opens()).toEqual([]);
   });
 });
 
@@ -1032,6 +1186,18 @@ describe("approving an estimate with options", () => {
     expect((await res.json()).error).toBe("This quote can't be approved anymore.");
   });
 
+  it("leaves an approval made while changes were being asked for, so the signed quote isn't reopened", async () => {
+    const quote = state.tables.quotes![0]!;
+    state.tables.messages = [];
+    let reads = 0;
+    // Sent when the request reads it; approved by the time it would change it.
+    Object.defineProperty(quote, "status", { get: () => (reads++ ? "approved" : "sent"), enumerable: true, configurable: true });
+    const res = await hub({ t: "quote", id: QUOTE }, "/request-changes", { message: "Could it be the cheaper roof?" });
+    expect(res.status).toBe(409);
+    expect(quote.status).toBe("approved");
+    expect(state.tables.messages).toEqual([]);
+  });
+
   it("matches the option and add-ons when their ids come in capitals", async () => {
     const posted = await picked(METAL, [L.snow]);
     const res = await hub({ t: "quote", id: QUOTE }, "/approve", {
@@ -1311,6 +1477,19 @@ describe("hub helpers", () => {
       [],
     );
     expect(details).toEqual({ included: ["Metal roof"], maybe: [] });
+  });
+
+  it("prices another layer at the business's own second-layer item, where its package has one", () => {
+    const lines = [
+      { service_id: S.roof, name: "Architectural shingle roof", unit: "square", unit_price: 485, formula: "squares", optional: false, selected: true },
+      { service_id: "tear", name: "Tear-off and disposal", unit: "square", unit_price: 85, formula: "roof_squares", optional: false, selected: true },
+    ];
+    const second = { service_id: "second", name: "Tear-off, second layer", unit: "square", unit_price: 45 };
+    expect(rangeDetails(lines, [second]).maybe).toEqual([{ name: "Another layer of old shingles", price: 45, per: "square" }]);
+    // No item of its own: each layer costs what the tear-off does.
+    expect(rangeDetails(lines, []).maybe).toEqual([{ name: "Another layer of old shingles", price: 85, per: "square" }]);
+    // Nothing is torn off, so there's no layer to find.
+    expect(rangeDetails(lines.slice(0, 1), [second]).maybe).toEqual([]);
   });
 });
 

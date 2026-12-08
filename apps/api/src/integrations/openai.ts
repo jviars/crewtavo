@@ -6,9 +6,11 @@
  *
  * Nothing here logs or returns a key or a token: a problem carries only what OpenAI called it.
  */
-import type { Env } from "../env";
+import { serviceUrl, type Env } from "../env";
 
 export const OPENAI_API = "https://api.openai.com/v1";
+/** An API key's calls go to Lookalyke's fake while LOOKALYKE_URL is set. A ChatGPT plan's stay with OpenAI: the fake has no ChatGPT sign-in to issue its tokens. */
+const keyApi = (env: Pick<Env, "LOOKALYKE_URL">) => `${serviceUrl(env, "openai", "https://api.openai.com")}/v1`;
 
 /** What went wrong, as the rest of the app needs to tell them apart. */
 export type OpenAiKind =
@@ -150,7 +152,7 @@ export function responsesBody(ask: OpenAiAsk, route: "key" | "plan"): Record<str
   };
 }
 
-interface ResponseObject {
+export interface ResponseObject {
   status?: string;
   error?: ErrorBody;
   incomplete_details?: { reason?: string } | null;
@@ -170,11 +172,11 @@ export function answerOf(response: ResponseObject | null | undefined, route: "ke
 
 const headers = (bearer: string) => ({ Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" });
 
-/** Ask with a company's API key: one request, one answer. */
-export async function askWithKey(apiKey: string, ask: OpenAiAsk): Promise<string> {
-  const response = await reach(`${OPENAI_API}/responses`, { method: "POST", headers: headers(apiKey), body: JSON.stringify(responsesBody(ask, "key")) }, ask.timeoutMs);
+/** A Responses request with a company's API key (responsesBody's, or the AI chat's with its tools): the response as OpenAI sent it, usage and all. */
+export async function respondWithKey(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string, body: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
+  const response = await reach(`${keyApi(env)}/responses`, { method: "POST", headers: headers(apiKey), body: JSON.stringify(body) }, timeoutMs);
   if (!response.ok) throw await httpProblem(response, "key");
-  return answerOf((await response.json().catch(() => null)) as ResponseObject | null, "key");
+  return response.json().catch(() => null);
 }
 
 /**
@@ -202,8 +204,27 @@ interface StreamEvent {
   error?: ErrorBody;
 }
 
+/**
+ * A Responses request on a person's ChatGPT plan token, which must stream: the finished response as
+ * `response.completed` carries it (tool calls and reasoning included), with `onText` told each piece
+ * of its words as they come. Throws the problem it ended in.
+ */
+export async function respondWithPlan(accessToken: string, body: Record<string, unknown>, timeoutMs: number, onText?: (piece: string) => void): Promise<ResponseObject & Record<string, unknown>> {
+  const response = await reach(`${OPENAI_API}/responses`, { method: "POST", headers: { ...headers(accessToken), Accept: "text/event-stream" }, body: JSON.stringify({ ...body, stream: true }) }, timeoutMs);
+  if (!response.ok) throw await httpProblem(response, "plan");
+  if (!response.body) throw new OpenAiProblem("interrupted", response.status);
+  return (await readEvents(response.body, onText)).response as ResponseObject & Record<string, unknown>;
+}
+
 /** The answer a Responses event stream carries (server-sent events), or the problem it ended in. */
 export async function readStream(body: ReadableStream<Uint8Array>): Promise<string> {
+  const { response, text, refused } = await readEvents(body);
+  if (refused && !text.trim()) throw new OpenAiProblem("declined", 200);
+  return answerOf({ ...response, status: "completed" }, "plan", text);
+}
+
+/** A Responses event stream read to `response.completed`: the response it carries, the words that came before it, and whether it refused. */
+async function readEvents(body: ReadableStream<Uint8Array>, onText?: (piece: string) => void): Promise<{ response: ResponseObject; text: string; refused: boolean }> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -225,7 +246,10 @@ export async function readStream(body: ReadableStream<Uint8Array>): Promise<stri
       return null;
     }
     const type = event.type ?? named;
-    if (type === "response.output_text.delta" && typeof event.delta === "string") text += event.delta;
+    if (type === "response.output_text.delta" && typeof event.delta === "string") {
+      text += event.delta;
+      onText?.(event.delta);
+    }
     else if (type === "response.refusal.delta" || type === "response.refusal.done") refused = true;
     else if (type === "response.failed") throw problemOf(event.response?.error, 200, "plan");
     else if (type === "response.incomplete") throw new OpenAiProblem(event.response?.incomplete_details?.reason === "content_filter" ? "declined" : "cut_off", 200);
@@ -247,15 +271,38 @@ export async function readStream(body: ReadableStream<Uint8Array>): Promise<stri
       buffer = done ? "" : (blocks.pop() ?? "");
       for (const block of blocks) {
         const completed = take(block);
-        if (!completed) continue;
-        if (refused && !text.trim()) throw new OpenAiProblem("declined", 200);
-        return answerOf({ ...completed, status: "completed" }, "plan", text);
+        if (completed) return { response: completed, text, refused };
       }
       if (done) throw new OpenAiProblem("interrupted", 200);
     }
   } finally {
     reader.cancel().catch(() => undefined);
   }
+}
+
+/** OpenAI's models that write out speech, best fit first: the small GPT-4o one, else Whisper, which every key has had. */
+export const TRANSCRIBE_MODELS = ["gpt-4o-mini-transcribe", "whisper-1"] as const;
+
+/**
+ * A recording written out with a company's API key (POST /v1/audio/transcriptions): its words, or
+ * "" when there were none to hear. `language` (ISO 639-1, "en") helps when it's known. A model the
+ * key can't use is a problem of kind "model", so the caller can try the next.
+ */
+export async function transcribeWithKey(
+  env: Pick<Env, "LOOKALYKE_URL">,
+  apiKey: string,
+  audio: { body: Blob; fileName: string },
+  options: { model: string; language?: string | null; timeoutMs: number },
+): Promise<string> {
+  const form = new FormData();
+  form.append("file", audio.body, audio.fileName);
+  form.append("model", options.model);
+  form.append("response_format", "json");
+  if (options.language) form.append("language", options.language);
+  const response = await reach(`${keyApi(env)}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${apiKey}` }, body: form }, options.timeoutMs);
+  if (!response.ok) throw await httpProblem(response, "key");
+  const json = (await response.json().catch(() => null)) as { text?: unknown } | null;
+  return typeof json?.text === "string" ? json.text.trim() : "";
 }
 
 export interface OpenAiModel {
@@ -284,15 +331,15 @@ export function pickModel(env: Env, models: readonly OpenAiModel[], saved?: stri
   return PREFERRED_MODELS.find((slug) => models.some((m) => m.slug === slug)) ?? models[0]?.slug ?? null;
 }
 
-async function list(bearer: string, route: "key" | "plan"): Promise<Record<string, unknown>> {
-  const response = await reach(`${OPENAI_API}/models`, { headers: { Authorization: `Bearer ${bearer}` } }, 15_000);
+async function list(api: string, bearer: string, route: "key" | "plan"): Promise<Record<string, unknown>> {
+  const response = await reach(`${api}/models`, { headers: { Authorization: `Bearer ${bearer}` } }, 15_000);
   if (!response.ok) throw await httpProblem(response, route);
   return ((await response.json().catch(() => null)) ?? {}) as Record<string, unknown>;
 }
 
 /** The text models a key can use (GET /v1/models costs nothing), the preferred ones first, then newest first. */
-export async function listKeyModels(apiKey: string): Promise<OpenAiModel[]> {
-  const data = ((await list(apiKey, "key")).data ?? []) as Array<{ id?: unknown; created?: unknown }>;
+export async function listKeyModels(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string): Promise<OpenAiModel[]> {
+  const data = ((await list(keyApi(env), apiKey, "key")).data ?? []) as Array<{ id?: unknown; created?: unknown }>;
   const rank = (slug: string) => (PREFERRED_MODELS.includes(slug) ? PREFERRED_MODELS.indexOf(slug) : PREFERRED_MODELS.length);
   return data
     .filter((m): m is { id: string; created?: unknown } => typeof m.id === "string" && m.id.length <= 200 && !NOT_TEXT.test(m.id))
@@ -303,7 +350,7 @@ export async function listKeyModels(apiKey: string): Promise<OpenAiModel[]> {
 
 /** The models a ChatGPT plan offers here, in OpenAI's order: the ones marked for listing, by the name OpenAI shows. */
 export async function listPlanModels(accessToken: string): Promise<OpenAiModel[]> {
-  const models = ((await list(accessToken, "plan")).models ?? []) as Array<{ slug?: unknown; display_name?: unknown; visibility?: unknown }>;
+  const models = ((await list(OPENAI_API, accessToken, "plan")).models ?? []) as Array<{ slug?: unknown; display_name?: unknown; visibility?: unknown }>;
   return models
     .filter((m): m is { slug: string; display_name?: unknown; visibility: "list" } => m.visibility === "list" && typeof m.slug === "string" && m.slug.length > 0 && m.slug.length <= 200)
     .slice(0, 200)
@@ -314,9 +361,9 @@ export async function listPlanModels(accessToken: string): Promise<OpenAiModel[]
  * Whether an OpenAI key works, asked of OpenAI before it's saved or a feature that spends it is
  * turned on: the models it can use, or what to fix. Listing models costs nothing.
  */
-export async function checkOpenAiKey(apiKey: string): Promise<{ models: OpenAiModel[] } | { problem: string }> {
+export async function checkOpenAiKey(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string): Promise<{ models: OpenAiModel[] } | { problem: string }> {
   try {
-    const models = await listKeyModels(apiKey);
+    const models = await listKeyModels(env, apiKey);
     if (!models.length) return { problem: "That OpenAI key can't use any of OpenAI's text models. Check the key's project and permissions at platform.openai.com." };
     return { models };
   } catch (error) {

@@ -16,26 +16,53 @@ export type ChatEvent =
   | { type: "reactions"; channel_id: string; message_id: string; reactions: unknown }
   | { type: "typing"; channel_id: string; user_id: string; name: string }
   | { type: "read"; channel_id: string }
+  // Someone read further (lib/chatSeen.ts): in a direct conversation, who and up to when.
+  | { type: "seen"; channel_id: string; reads?: Array<{ user_id: string; at: string }> }
   | { type: "presence"; online: string[] }
   | { type: "channels" }
-  | { type: "chat"; enabled: boolean };
+  | { type: "chat"; enabled: boolean }
+  // Someone's status changed (routes/chatField.ts); status null: cleared.
+  | { type: "status"; user_id: string; status: unknown }
+  // My scheduled messages or reminders changed (sent, failed, edited elsewhere): read them again.
+  | { type: "scheduled"; channel_id: string | null }
+  | { type: "reminders" }
+  // Someone saved a message for later, or took it out: their own other tabs.
+  | { type: "saved"; message_id: string; saved: boolean };
+
+/** Sends one event: also given as the text it goes as, written once for everyone it goes to. */
+type Send = (event: ChatEvent, data: string) => void;
 
 interface Listener {
   userId: string;
-  send: (event: ChatEvent) => void;
+  send: Send;
+  close?: () => void;
 }
 
 const listeners = new Map<string, Set<Listener>>();
 
-/** Who can see a channel, kept briefly: a burst of typing or messages asks the database once. */
-const audiences = new Map<string, { at: number; users: Set<string> }>();
-const AUDIENCE_MS = 15_000;
+/** Open tabs one person keeps at once: opening another lets the oldest go, so no one holds hundreds. */
+export const MOST_TABS = 5;
 
-/** Start sending a person's events to `send`. Returns the function that stops it. */
-export function subscribe(companyId: string, userId: string, send: (event: ChatEvent) => void): () => void {
+/**
+ * Who can see a channel, kept briefly: a burst of typing or messages asks the database once. Kept
+ * only a few seconds, as someone who loses a channel (a role or crew changed) stops hearing it then.
+ */
+const audiences = new Map<string, { at: number; users: Set<string> }>();
+const AUDIENCE_MS = 5_000;
+
+/**
+ * Start sending a person's events to `send`. Returns the function that stops it. `close` ends the
+ * connection, when the person opens more than MOST_TABS.
+ */
+export function subscribe(companyId: string, userId: string, send: Send, close?: () => void): () => void {
   const wasOnline = isOnline(companyId, userId);
-  const listener: Listener = { userId, send };
+  const listener: Listener = { userId, send, close };
   const set = listeners.get(companyId) ?? new Set<Listener>();
+  const theirs = [...set].filter((l) => l.userId === userId);
+  for (const old of theirs.slice(0, Math.max(0, theirs.length - MOST_TABS + 1))) {
+    set.delete(old);
+    old.close?.();
+  }
   set.add(listener);
   listeners.set(companyId, set);
   if (!wasOnline) toCompany(companyId, { type: "presence", online: onlineUsers(companyId) });
@@ -56,10 +83,12 @@ export function onlineUsers(companyId: string): string[] {
 const isOnline = (companyId: string, userId: string) => [...(listeners.get(companyId) ?? [])].some((l) => l.userId === userId);
 
 function deliver(companyId: string, event: ChatEvent, to: (userId: string) => boolean) {
+  let data: string | null = null;
   for (const listener of listeners.get(companyId) ?? []) {
     if (!to(listener.userId)) continue;
+    data ??= JSON.stringify(event);
     try {
-      listener.send(event);
+      listener.send(event, data);
     } catch {
       // A connection that just closed; its own cleanup removes it.
     }

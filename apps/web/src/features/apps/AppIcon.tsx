@@ -11,17 +11,21 @@ import chatgptLogo from "@/assets/apps/chatgpt.svg";
 import claudeLogo from "@/assets/apps/claude.svg";
 import falLogo from "@/assets/apps/fal.svg";
 import openMeteoLogo from "@/assets/apps/open-meteo.png";
+import ollamaLogo from "@/assets/apps/ollama.svg";
+import openRouterLogo from "@/assets/apps/openrouter.svg";
 import googleBusinessLogo from "@/assets/apps/google-business.svg";
 import googleCalendarLogo from "@/assets/apps/google-calendar.svg";
 import lobLogo from "@/assets/apps/lob.svg";
 import metaLogo from "@/assets/apps/meta.svg";
 import outlookLogo from "@/assets/apps/outlook.svg";
 import quickbooksLogo from "@/assets/apps/quickbooks.svg";
+import quoLogo from "@/assets/apps/quo.png";
 import stripeLogo from "@/assets/apps/stripe.svg";
 import sveltiaLogo from "@/assets/apps/sveltia.svg";
 import twilioLogo from "@/assets/apps/twilio.svg";
 import zohoLogo from "@/assets/apps/zoho.svg";
 import { APP_INFO, categoryName, infoFor, type AppRow } from "./catalog";
+import { dateLocale } from "@/lib/format";
 
 /** The apps built into Crewtavo, each with the icon its screen has in the menu (components/shell/nav.ts). */
 export const OWN_ICONS: Record<string, IconName> = {
@@ -47,17 +51,20 @@ const LOGOS: Record<string, string> = {
   stripe: stripeLogo,
   abc_supply: abcSupplyLogo,
   twilio: twilioLogo,
+  quo: quoLogo,
   lob: lobLogo,
   anthropic: claudeLogo,
   fal: falLogo,
   open_meteo: openMeteoLogo,
   chatgpt: chatgptLogo,
+  openrouter: openRouterLogo,
+  ollama: ollamaLogo,
   sveltia: sveltiaLogo,
 };
 /** Wordmark-shaped logos get more width. */
-const WIDE = new Set(["zoho_calendar", "zoho_books", "abc_supply"]);
+const WIDE = new Set(["zoho_calendar", "zoho_books", "abc_supply", "lob"]);
 /** Logos that are already a whole app icon fill the tile. */
-const FULL = new Set(["sveltia", "open_meteo"]);
+const FULL = new Set(["sveltia", "open_meteo", "quo"]);
 
 /** sm: 36px (a collection's icons); md: a card's 48px; lg: 64px; xl: the top of an app's own page, 88px (64px on a phone). */
 export type IconSize = "sm" | "md" | "lg" | "xl";
@@ -77,7 +84,7 @@ export function AppIcon({ id, name, size = "md" }: { id: string; name: string; s
     const now = new Date();
     return (
       <span className="app-icon app-icon-date" data-size={size} aria-hidden="true">
-        <span>{now.toLocaleDateString("en-US", { weekday: "short" })}</span>
+        <span>{now.toLocaleDateString(dateLocale(), { weekday: "short" })}</span>
         <strong>{now.getDate()}</strong>
       </span>
     );

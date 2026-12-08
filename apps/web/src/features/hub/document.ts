@@ -9,12 +9,13 @@
 import { AUTOPAY_YOURS_TO_PAY } from "@crewtavo/core/autopay";
 import { lateFeeNotice, type LateFee } from "@crewtavo/core/billing";
 import { depositFor, type ContractInput, type LibrarySection } from "@crewtavo/core/contracts";
-import { documentColor, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
+import { businessCountry } from "@crewtavo/core/countries";
+import { documentColor, paperSize, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import type { ClientChecklist } from "@crewtavo/core/forms";
 import { SITE_ADJUSTMENT_NAME } from "@crewtavo/core/estimates";
 import { normalizePitch, pitchFactor } from "@crewtavo/core/geo";
-import { chosenTotals, lineTotal, optionLabels, toCents, type Amount } from "@crewtavo/core/money";
-import { dateIn, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
+import { chosenTotals, lineTotal, optionLabels, taxName, taxNumber, toCents, type Amount } from "@crewtavo/core/money";
+import { dateIn, dateLocale, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
 import { linkToken } from "@/lib/linkToken";
 import {
   hasContract,
@@ -34,6 +35,33 @@ import type { DocumentCompany, DocumentData } from "../documents/types";
 /** A Client Hub link's token as the server made it (lib/linkToken.ts). */
 export const hubToken = linkToken;
 
+/** This browser's storage, or null where the page isn't let near it (private mode, blocked cookies). */
+function browserStorage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Who is signed in to Crewtavo in this browser (their user id, where Supabase keeps the sign-in), or
+ * null in a client's. The Hub sends it with what it asks for (X-Team-Member), so someone in the
+ * office opening a client's link to look at it isn't taken for the client: "Opened 2h ago" and the
+ * rules that follow an open are about the client (the server's opened, routes/public.ts).
+ */
+export function teamMemberHere(storage: Pick<Storage, "getItem"> | null = browserStorage()): string | null {
+  try {
+    if (!storage) return null;
+    const key = Object.keys(storage).find((k) => /^sb-.+-auth-token$/.test(k));
+    const kept = key ? (JSON.parse(storage.getItem(key) ?? "null") as { access_token?: string; user?: { id?: unknown }; currentSession?: { user?: { id?: unknown } } } | null) : null;
+    const id = (kept?.access_token ? kept : kept?.currentSession)?.user?.id;
+    return typeof id === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface HubLine {
   id?: string;
   /** The option it's on; null for a line on every option (and on a quote without options). */
@@ -43,6 +71,8 @@ export interface HubLine {
   quantity: number;
   unit: string;
   unit_price: number;
+  /** A quote line sold for less: its regular price, shown struck through (core regularPrice). */
+  list_price?: number | null;
   taxable?: boolean;
   optional?: boolean;
   selected?: boolean;
@@ -61,6 +91,10 @@ export interface HubCompany {
   address?: string[];
   /** The business's privacy policy link, when it set one (Settings → Company). */
   privacy_url?: string | null;
+  /** Where it works ("GB"), and what it calls its tax and its number for it (Settings → Company); left out by older servers. */
+  country?: string | null;
+  tax_name?: string | null;
+  tax_number?: string | null;
 }
 /** A map drawing the office chose to show the client, with the sizes measured on it. */
 export interface HubDrawing {
@@ -72,6 +106,9 @@ export interface HubDrawing {
   total_length_ft: number;
   roofing_squares: number | null;
   roof_pitch: string | null;
+  /** The waste the squares carry, and whether the roof was typed in from a report. Older servers send neither. */
+  waste_pct?: number | null;
+  from_report?: boolean;
   imagery: string | null;
   /** When it was measured. Servers that don't send it get a page without the date. */
   measured_at?: string | null;
@@ -139,7 +176,7 @@ export interface HubOption {
  * The fill-in facts that don't depend on the option, as the server will fill in the signed copy.
  * Without options, {Option} and {Warranty} say the package it was priced from (optionName, warranty).
  */
-export type HubContractFacts = Pick<ContractInput, "customerName" | "businessName" | "businessPhone" | "license" | "estimateNumber" | "date" | "timeZone" | "deposit" | "depositPercent" | "optionName" | "warranty"> & {
+export type HubContractFacts = Pick<ContractInput, "customerName" | "businessName" | "businessPhone" | "license" | "estimateNumber" | "date" | "timeZone" | "deposit" | "depositPercent" | "optionName" | "warranty" | "currency" | "country"> & {
   customerAddress: string[];
   jobAddress: string[];
 };
@@ -323,6 +360,8 @@ export interface InvoiceView {
     /** Referral credits (an older server sends none). */
     credit_amount?: number;
     credits?: Array<{ amount: number; note: string }>;
+    /** The rate its tax was worked out at, for "VAT (20%)" (left out by older servers). */
+    tax_rate?: number;
     tax_amount: number;
     total: number;
     retainage_amount: number;
@@ -341,8 +380,10 @@ export interface InvoiceView {
 /** The template a Hub page prints with: the business's, or the built-in look from an older server. */
 export const hubTemplate = (view: { template?: unknown }): TemplateSettings => templateSettings(view.template);
 
-/** The letterhead: the business as its clients see it. */
+/** The letterhead: the business as its clients see it, with what it calls its tax and its number for it, and the paper it prints on. */
 export function hubLetterhead(company: HubCompany): DocumentCompany {
+  const tax = { tax_name: company.tax_name, tax_number: company.tax_number };
+  const country = businessCountry(company);
   return {
     name: company.name,
     phone: company.phone?.trim() || null,
@@ -351,6 +392,9 @@ export function hubLetterhead(company: HubCompany): DocumentCompany {
     address: company.address ?? [],
     logo: company.logo ?? null,
     settings: { branding: company.branding ?? null },
+    taxName: taxName(tax, country),
+    taxNumber: taxNumber(tax),
+    paper: paperSize(country),
   };
 }
 
@@ -599,7 +643,7 @@ export function hubTip({ tips, base, choice, custom }: { tips: boolean; base: nu
 }
 
 /** "Oct 27": a day where the business is. */
-const shortDay = (at: string, timeZone: string) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone });
+const shortDay = (at: string, timeZone: string) => new Date(at).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone });
 
 /**
  * The line under an invoice's heading about its automatic charge: paid ("Paid automatically with
@@ -736,7 +780,7 @@ export function hubAccent(view: { template?: unknown; company: Pick<HubCompany, 
 export function dayText(date: string, withYear = true): string {
   const d = new Date(`${date.slice(0, 10)}T12:00:00`);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", withYear ? { month: "long", day: "numeric", year: "numeric" } : { month: "long", day: "numeric" });
+  return d.toLocaleDateString(dateLocale(), withYear ? { month: "long", day: "numeric", year: "numeric" } : { month: "long", day: "numeric" });
 }
 
 /**
@@ -800,7 +844,9 @@ export function measuredRoof(drawings: HubDrawing[] | undefined): MeasuredRoof |
     // A drawing without its areas listed: its whole area at its pitch.
     const parts = areas.length ? areas.map((s) => ({ plan: Number(s.value), pitch: s.pitch || d.roof_pitch })) : [{ plan: Number(d.total_area_sqft) || 0, pitch: d.roof_pitch }];
     for (const part of parts) {
-      const surface = part.plan * slopeFactor(part.pitch);
+      // A drawn roof is seen from above, so its pitch makes the surface. A report's area comes as the
+      // surface already (routes/public.ts hubDrawings).
+      const surface = part.plan * (d.from_report ? 1 : slopeFactor(part.pitch));
       area += surface;
       const name = pitchName(part.pitch);
       if (name) byPitch.set(name, (byPitch.get(name) ?? 0) + surface);
@@ -838,6 +884,8 @@ export function roofTiles(roof: MeasuredRoof, included: readonly string[] = []):
 export function measuredLine(roof: MeasuredRoof, timeZone: string, today: string): string {
   const latest = roof.drawings.map((d) => d.measured_at).filter((at): at is string => Boolean(at)).sort().pop();
   const on = latest ? dateIn(latest, timeZone) : null;
+  // Typed in from someone's report: nobody here measured it from photos, and the day saved isn't the report's.
+  if (roof.drawings.every((d) => d.from_report)) return "From a roof measurement report. We check every measurement on site.";
   return `Measured from aerial photos${on ? ` on ${dayText(on, on.slice(0, 4) !== today.slice(0, 4))}` : ""}. We check every measurement on site.`;
 }
 

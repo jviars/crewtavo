@@ -8,7 +8,7 @@ import { decryptJson, encryptJson, signToken } from "../src/lib/crypto";
 import { KEPT_LINK, readClientLink } from "../src/lib/links";
 import type { Db } from "../src/lib/supabase";
 import { processAutomations, visitTime } from "../src/services/automations";
-import { arrivalTime, planDay } from "../src/services/routes";
+import { arrivalTime, clockLabel, planDay } from "../src/services/routes";
 import { updateVisit } from "../src/services/schedule";
 import { materializeJob, runTask } from "../src/tasks";
 
@@ -154,6 +154,8 @@ describe("a visit's time in a message", () => {
   it("is the start, or the business's arrival window when it gives one", () => {
     expect(visitTime("2026-10-20T14:00:00Z", "America/Chicago")).toBe(" at 9:00 AM");
     expect(visitTime("2026-10-20T14:00:00Z", "America/Chicago", 120)).toBe(" between 9:00 AM and 11:00 AM");
+    expect(visitTime("2026-10-20T14:00:00Z", "America/Chicago", 120, "US")).toBe(" between 9:00 AM and 11:00 AM");
+    expect(visitTime("2026-10-20T14:00:00Z", "Europe/London", 120, "GB")).toBe(" between 15:00 and 17:00");
   });
 });
 
@@ -518,6 +520,30 @@ describe("accounting sync", () => {
       expect(queries.some((q) => q.table === "integration_secrets" && verb(q) === "upsert")).toBe(true);
     });
 
+    // Cancel on Intuit's, Zoho's or Google's page comes back as the code alone: ?error=access_denied.
+    it.each([
+      ["quickbooks", { error: "access_denied" }, "You cancelled the sign-in, so QuickBooks Online wasn't connected."],
+      ["zoho_books", { error: "access_denied" }, "You cancelled the sign-in, so Zoho Books wasn't connected."],
+      ["google_calendar", { error: "access_denied" }, "You cancelled the sign-in, so Google Calendar wasn't connected."],
+      ["google_business", { error: "access_denied" }, "You cancelled the sign-in, so Google Business Profile wasn't connected."],
+      // Meta sends words of its own with a cancel, which say nothing to the person who cancelled.
+      ["meta", { error: "access_denied", error_reason: "user_denied", error_description: "Permissions error" }, "You cancelled the sign-in, so Facebook & Instagram wasn't connected."],
+      // Anything else still says what the provider said.
+      ["quickbooks", { error: "invalid_scope", error_description: "The scope isn't one this app may ask for." }, "The scope isn't one this app may ask for."],
+    ] as const)("a cancelled %s sign-in says so in a sentence, and connects nothing", async (provider, answer, message) => {
+      const { rpcs, queries } = ours(null);
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      const state = await signToken(env, { company: COMPANY, user: "user-1", provider, nonce: "nonce-1", exp: Math.floor(Date.now() / 1000) + 600 });
+      const res = await app.request(`/api/apps/${provider}/callback?${new URLSearchParams({ state, ...answer })}`, { headers: { Cookie: "crewtavo_oauth_nonce=nonce-1" } }, env);
+      const back = new URL(res.headers.get("location")!, "https://crew.example.com");
+      expect(back.pathname).toBe(`/apps/${provider}`);
+      expect(Object.fromEntries(back.searchParams)).toEqual({ status: "error", message });
+      expect(fetch).not.toHaveBeenCalled();
+      expect(queries.filter((q) => verb(q) !== "select")).toEqual([]);
+      expect(again(rpcs)).toEqual([]);
+    });
+
     it("go again when the owner asks, and the note about them goes", async () => {
       const { rpcs, queries } = ours({ status: "connected", external_account_id: "realm-1" });
       const res = await app.request("/api/apps/quickbooks/retry", { method: "POST", headers }, env);
@@ -689,14 +715,21 @@ describe("accounting sync", () => {
      * Our side: the client (and maybe the invoice) sent before, and the links saved since. `others`
      * are other records' links, which the provider's id finds.
      */
-    async function ours(provider: "quickbooks" | "zoho_books", linked: Record<string, string>, others: Array<{ entity: string; local_id: string; external_id: string }> = [], sent: Record<string, unknown> = invoice) {
+    async function ours(
+      provider: "quickbooks" | "zoho_books",
+      linked: Record<string, string>,
+      others: Array<{ entity: string; local_id: string; external_id: string }> = [],
+      sent: Record<string, unknown> = invoice,
+      more: { paid?: Record<string, unknown>; company?: Record<string, unknown>; settings?: Record<string, unknown> } = {},
+    ) {
       const ciphertext = await encryptJson(env, { access_token: "token", expires_at: Date.now() + 3_600_000 });
       const links = new Map(Object.entries(linked));
-      const { db } = fakeDb((q) => {
-        if (q.table === "integrations") return verb(q) === "select" ? { data: { provider, external_account_id: "books-1", settings: {} } } : {};
+      const { db, queries } = fakeDb((q) => {
+        if (q.table === "integrations") return verb(q) === "select" ? { data: { provider, external_account_id: "books-1", settings: more.settings ?? {} } } : {};
         if (q.table === "integration_secrets") return { data: { ciphertext } };
+        if (q.table === "companies") return { data: more.company ?? null };
         if (q.table === "invoices") return { data: sent };
-        if (q.table === "payments") return { data: payment };
+        if (q.table === "payments") return { data: more.paid ?? payment };
         if (q.table === "sync_links") {
           if (verb(q) === "upsert") links.set(call(q, "upsert")![1].entity, call(q, "upsert")![1].external_id);
           const match = call(q, "match")?.[1];
@@ -706,7 +739,7 @@ describe("accounting sync", () => {
         }
         return { data: null };
       });
-      return { db, links };
+      return { db, links, queries };
     }
 
     /**
@@ -772,8 +805,8 @@ describe("accounting sync", () => {
         find: (url, made) => {
           const kind = url.pathname.split("/").at(-1);
           const hits = made.filter((r) => r.kind === kind && r.reference_number === url.searchParams.get("reference_number"));
-          // Zoho works out an invoice's total; nothing of ours sends it tax.
-          const total = (r: Record<string, any>) => r.total ?? r.line_items.reduce((sum: number, l: any) => sum + l.rate * l.quantity, 0) - (r.discount ?? 0);
+          // Zoho works out an invoice's total: its lines less the discount, plus the adjustment our tax goes in.
+          const total = (r: Record<string, any>) => r.total ?? r.line_items.reduce((sum: number, l: any) => sum + l.rate * l.quantity, 0) - (r.discount ?? 0) + (r.adjustment ?? 0);
           return kind === "invoices"
             ? { code: 0, invoices: hits.filter((r) => r.customer_id === url.searchParams.get("customer_id")).map((r) => ({ ...r, invoice_id: r.id, total: total(r) })) }
             : { code: 0, customerpayments: hits.map((r) => ({ ...r, payment_id: r.id })) };
@@ -938,7 +971,7 @@ describe("accounting sync", () => {
       const calls = books(() => ({ code: 0, invoice: { invoice_id: "zoho-inv-1" } }));
       await runAccountingJob(env, db, invoiceJob);
       expect(calls.map((c) => [c.method, c.url.pathname.split("/").slice(-2).join("/")])).toEqual([["PUT", "invoices/zoho-inv-1"]]);
-      expect(calls[0]!.body).toMatchObject({ customer_id: "contact-1", reference_number: "1042", discount: 0, line_items: [{ name: "Mowing", rate: 45 }, { name: "Late fee", rate: 25 }] });
+      expect(calls[0]!.body).toMatchObject({ customer_id: "contact-1", reference_number: "1042", discount: 0, adjustment: 0, line_items: [{ name: "Mowing", rate: 45 }, { name: "Late fee", rate: 25 }] });
       expect(links.get("invoice")).toBe("zoho-inv-1");
     });
 
@@ -950,9 +983,289 @@ describe("accounting sync", () => {
 
     it("leaves the invoice as it is when a payment needs it", async () => {
       const { db } = await ours("zoho_books", { client: "contact-1", invoice: "zoho-inv-1" }, [], changed);
-      const calls = books(() => ({ code: 0, customerpayments: [], payment: { payment_id: "zoho-pay-1" } }));
+      const calls = books(() => ({ code: 0, customerpayments: [], invoice: { invoice_id: "zoho-inv-1", status: "sent", total: 70, balance: 70 }, payment: { payment_id: "zoho-pay-1" } }));
       await runAccountingJob(env, db, paymentJob);
-      expect(calls.map((c) => [c.method, c.url.pathname.split("/").at(-1)])).toEqual([["GET", "customerpayments"], ["POST", "customerpayments"]]);
+      expect(calls.map((c) => [c.method, c.url.pathname.split("/").at(-1)])).toEqual([["GET", "customerpayments"], ["GET", "zoho-inv-1"], ["POST", "customerpayments"]]);
+    });
+
+    // Zoho Books takes tax only as one of the taxes set up in its organization, and has no place for
+    // an amount of ours. So the tax goes as the invoice's adjustment, under the tax's name, and Zoho's
+    // total is ours: $400.00 of sealcoat and $21.20 of tax.
+    const taxed = { ...invoice, tax_rate: 0.053, tax_amount: 21.2, invoice_line_items: [{ ...invoice.invoice_line_items[0]!, name: "Sealcoat", quantity: 2, unit_price: 200, taxable: true }] };
+    const asked = (calls: ReturnType<typeof books>) => calls.map((c) => [c.method, c.url.pathname.replace("/books/v3/", "")]);
+
+    it("sends Zoho Books an invoice's tax as its adjustment, and marks the invoice sent without Zoho emailing it", async () => {
+      const { db, links } = await ours("zoho_books", { client: "contact-1" }, [], taxed);
+      const calls = books((method, url) => {
+        if (method === "GET") return { code: 0, invoices: [] };
+        return url.pathname.endsWith("/invoices") ? { code: 0, invoice: { invoice_id: "zoho-inv-1", status: "draft", total: 421.2 } } : { code: 0 };
+      });
+      await runAccountingJob(env, db, invoiceJob);
+      expect(asked(calls)).toEqual([["GET", "invoices"], ["POST", "invoices"], ["POST", "invoices/zoho-inv-1/status/sent"]]);
+      expect(calls[1]!.body).toMatchObject({ adjustment: 21.2, adjustment_description: "Tax (5.3%)", line_items: [{ name: "Sealcoat", rate: 200, quantity: 2 }] });
+      expect(calls[1]!.body.line_items[0]).not.toHaveProperty("tax_id");
+      expect(calls[1]!.url.searchParams.has("send")).toBe(false);
+      expect(links.get("invoice")).toBe("zoho-inv-1");
+    });
+
+    // Adjustments are a setting of the Zoho Books organization (Settings, Preferences, General).
+    it("says where to turn adjustments on when Zoho Books leaves the tax out", async () => {
+      const { db, links } = await ours("zoho_books", { client: "contact-1" }, [], taxed);
+      const calls = books((method, url) => {
+        if (method === "GET") return { code: 0, invoices: [] };
+        return url.pathname.endsWith("/invoices") ? { code: 0, invoice: { invoice_id: "zoho-inv-1", status: "draft", total: 400 } } : { code: 0 };
+      });
+      await expect(runAccountingJob(env, db, invoiceJob)).rejects.toThrow(
+        "Zoho Books left the tax off invoice #1042. Crewtavo sends it as an adjustment: turn on Adjustments in Zoho Books (Settings, Preferences, General), then press Try again.",
+      );
+      // It's there and linked, so Try again updates that one.
+      expect(asked(calls)).toEqual([["GET", "invoices"], ["POST", "invoices"], ["POST", "invoices/zoho-inv-1/status/sent"]]);
+      expect(links.get("invoice")).toBe("zoho-inv-1");
+    });
+
+    it("names the adjustment as the business names its tax", async () => {
+      const { db } = await ours("zoho_books", { client: "contact-1" }, [], { ...taxed, tax_rate: 0.2, tax_amount: 80 }, { company: { country: "GB", tax_name: null } });
+      const calls = books((method) => (method === "GET" ? { code: 0, invoices: [] } : { code: 0, invoice: { invoice_id: "zoho-inv-1", status: "sent" } }));
+      await runAccountingJob(env, db, invoiceJob);
+      expect(calls[1]!.body).toMatchObject({ adjustment: 80, adjustment_description: "VAT (20%)" });
+    });
+
+    it("finds the taxed invoice it sent Zoho Books by its total with the tax", async () => {
+      const { db, links } = await ours("zoho_books", { client: "contact-1" }, [], taxed);
+      const zohoBooks = zoho();
+      await expect(runAccountingJob(env, db, invoiceJob)).rejects.toThrow("timeout");
+      await runAccountingJob(env, db, invoiceJob);
+      expect(zohoBooks.posts).toHaveLength(1);
+      expect(links.get("invoice")).toBe("made-1");
+    });
+
+    it("marks an invoice Zoho Books still has as a draft sent when it changes", async () => {
+      const { db } = await ours("zoho_books", { client: "contact-1", invoice: "zoho-inv-1" }, [], changed);
+      const calls = books((method) => (method === "PUT" ? { code: 0, invoice: { invoice_id: "zoho-inv-1", status: "draft" } } : { code: 0 }));
+      await runAccountingJob(env, db, invoiceJob);
+      expect(asked(calls)).toEqual([["PUT", "invoices/zoho-inv-1"], ["POST", "invoices/zoho-inv-1/status/sent"]]);
+    });
+
+    // Invoices sent before the tax went with them are in Zoho Books for less than they're owed, as
+    // drafts. A payment in full was refused: "The amount applied to invoice ... is more than its balance due."
+    it("brings a Zoho Books invoice that's short of the payment up to date first, so the payment fits", async () => {
+      const { db } = await ours("zoho_books", { client: "contact-1", invoice: "zoho-inv-1" }, [], taxed, { paid: { ...payment, amount: 421.2 } });
+      const theirs = { invoice_id: "zoho-inv-1", status: "draft", total: 400, balance: 400 };
+      const calls = books((method, url) => {
+        if (url.pathname.endsWith("/customerpayments")) return method === "GET" ? { code: 0, customerpayments: [] } : { code: 0, payment: { payment_id: "zoho-pay-1" } };
+        if (method === "PUT") Object.assign(theirs, { total: 421.2, balance: 421.2 });
+        if (url.pathname.endsWith("/status/sent")) theirs.status = "sent";
+        return { code: 0, invoice: { ...theirs } };
+      });
+      await runAccountingJob(env, db, paymentJob);
+      expect(asked(calls)).toEqual([
+        ["GET", "customerpayments"], ["GET", "invoices/zoho-inv-1"], ["PUT", "invoices/zoho-inv-1"], ["POST", "invoices/zoho-inv-1/status/sent"], ["POST", "customerpayments"],
+      ]);
+      expect(calls[2]!.body).toMatchObject({ adjustment: 21.2, adjustment_description: "Tax (5.3%)" });
+      expect(calls[4]!.body).toMatchObject({ amount: 421.2, invoices: [{ invoice_id: "zoho-inv-1", amount_applied: 421.2 }] });
+    });
+
+    // Every line QuickBooks takes needs an item. Lines go under the one saved for the company
+    // (settings.default_item_id), and until one is saved under QuickBooks' first, "1". A company
+    // whose item 1 is gone or inactive had every invoice refused.
+    describe("the QuickBooks item lines go under", () => {
+      const refusal = {
+        missing: { Message: "Invalid Reference Id", Detail: "Invalid Reference Id : Item element id 1 is not found", code: "2500" },
+        inactive: { Message: "Object Not Found", Detail: "Object Not Found : Something you're trying to use has been made inactive. Check the fields with accounts, customers, items, vendors or employees.", code: "610" },
+      };
+      /**
+       * QuickBooks with these active items and income accounts: it refuses an invoice with a line
+       * under an item it doesn't have (active), adds the item it's sent, and keeps every request.
+       */
+      function company(items: Array<{ Id: string; Name: string; Type: string }>, accounts: Array<{ Id: string; Name: string; AccountSubType: string }> = [], fault = refusal.missing, takenNames: string[] = []) {
+        const calls: Array<{ method: string; what: string; body: any }> = [];
+        vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+          const url = new URL(input);
+          const method = init?.method ?? "GET";
+          const body = init?.body ? JSON.parse(String(init.body)) : null;
+          const query = url.searchParams.get("query");
+          calls.push({ method, what: query ?? url.pathname.split("/").at(-1)!, body });
+          if (query) {
+            const value = (field: string) => new RegExp(`${field} = '([^']*)'`).exec(query)?.[1];
+            if (query.includes("from Item")) return Response.json({ QueryResponse: { Item: items.filter((i) => (value("Id") ?? i.Id) === i.Id && (value("Type") ?? i.Type) === i.Type) } });
+            if (query.includes("from Account")) return Response.json({ QueryResponse: { Account: accounts } });
+            return Response.json({ QueryResponse: {} });
+          }
+          if (method === "GET") return Response.json({ Invoice: { Id: "qbo-inv-1", SyncToken: "3" } });
+          if (url.pathname.endsWith("/item")) {
+            // An inactive item keeps its name: QuickBooks won't make another with it (6240).
+            if (takenNames.includes(body.Name)) return Response.json({ Fault: { Error: [{ Message: "Duplicate Name Exists Error", Detail: "The name supplied already exists. : Id=1", code: "6240" }], type: "ValidationFault" } }, { status: 400 });
+            items.push({ Id: "31", Name: body.Name, Type: body.Type });
+            return Response.json({ Item: { Id: "31", Name: body.Name } });
+          }
+          const unknown = body.Line.some((l: any) => l.SalesItemLineDetail && !items.some((i) => i.Id === l.SalesItemLineDetail.ItemRef.value));
+          return unknown ? Response.json({ Fault: { Error: [fault], type: "ValidationFault" } }, { status: 400 }) : Response.json({ Invoice: { Id: "qbo-inv-1", SyncToken: "0" } });
+        });
+        return calls;
+      }
+      const invoices = (calls: ReturnType<typeof company>) => calls.filter((c) => c.method === "POST" && c.what === "invoice").map((c) => c.body.Line[0].SalesItemLineDetail.ItemRef.value);
+      const remembered = (queries: Query[]) => queries.filter((q) => q.table === "integrations" && verb(q) === "update").map((q) => call(q, "update")![1]).filter((u) => u.settings);
+
+      it.each(["missing", "inactive"] as const)("is found when item 1 is %s, remembered, and the invoice sent under it", async (why) => {
+        const { db, links, queries } = await ours("quickbooks", { client: "cust-1" }, [], invoice, { settings: { environment: "sandbox" } });
+        const calls = company([{ Id: "7", Name: "Hours", Type: "Service" }, { Id: "12", Name: "Services", Type: "Service" }, { Id: "15", Name: "Gravel", Type: "Inventory" }], [], refusal[why]);
+        await runAccountingJob(env, db, invoiceJob);
+        expect(invoices(calls)).toEqual(["1", "12"]);
+        expect(remembered(queries)).toEqual([{ settings: { environment: "sandbox", default_item_id: "12" } }]);
+        expect(links.get("invoice")).toBe("qbo-inv-1");
+        expect(calls.some((c) => c.method === "POST" && c.what === "item")).toBe(false);
+      });
+
+      it("is the first service item when none is called Services", async () => {
+        const { db, queries } = await ours("quickbooks", { client: "cust-1" });
+        const calls = company([{ Id: "15", Name: "Gravel", Type: "Inventory" }, { Id: "7", Name: "Hours", Type: "Service" }]);
+        await runAccountingJob(env, db, invoiceJob);
+        expect(invoices(calls)).toEqual(["1", "7"]);
+        expect(remembered(queries)).toEqual([{ settings: { default_item_id: "7" } }]);
+      });
+
+      it("is added as Services, under the services income account, when the company has no service item", async () => {
+        const { db, queries } = await ours("quickbooks", { client: "cust-1" });
+        const calls = company([], [{ Id: "80", Name: "Sales of Product Income", AccountSubType: "SalesOfProductIncome" }, { Id: "79", Name: "Services", AccountSubType: "ServiceFeeIncome" }]);
+        await runAccountingJob(env, db, invoiceJob);
+        expect(calls.find((c) => c.method === "POST" && c.what === "item")!.body).toEqual({ Name: "Services", Type: "Service", IncomeAccountRef: { value: "79" } });
+        expect(invoices(calls)).toEqual(["1", "31"]);
+        expect(remembered(queries)).toEqual([{ settings: { default_item_id: "31" } }]);
+      });
+
+      it("is added under another name when an inactive item still holds Services", async () => {
+        const { db, queries } = await ours("quickbooks", { client: "cust-1" });
+        const calls = company([], [{ Id: "79", Name: "Services", AccountSubType: "ServiceFeeIncome" }], refusal.inactive, ["Services"]);
+        await runAccountingJob(env, db, invoiceJob);
+        expect(calls.filter((c) => c.method === "POST" && c.what === "item").map((c) => c.body.Name)).toEqual(["Services", "Crewtavo services"]);
+        expect(invoices(calls)).toEqual(["1", "31"]);
+        expect(remembered(queries)).toEqual([{ settings: { default_item_id: "31" } }]);
+      });
+
+      it("says what to do when there's no income account to add it under", async () => {
+        const { db, queries } = await ours("quickbooks", { client: "cust-1" });
+        const calls = company([]);
+        await expect(runAccountingJob(env, db, invoiceJob)).rejects.toThrow("QuickBooks has no item to put invoice lines under, and no income account to add one to. Add a service item in QuickBooks, then press Try again.");
+        expect(invoices(calls)).toEqual(["1"]);
+        expect(remembered(queries)).toEqual([]);
+      });
+
+      it("is the one remembered from then on", async () => {
+        const { db } = await ours("quickbooks", { client: "cust-1" }, [], invoice, { settings: { default_item_id: "12" } });
+        const calls = company([{ Id: "12", Name: "Services", Type: "Service" }]);
+        await runAccountingJob(env, db, invoiceJob);
+        expect(invoices(calls)).toEqual(["12"]);
+      });
+
+      it("is found again when the remembered one is made inactive, and for an invoice being updated", async () => {
+        const { db, queries } = await ours("quickbooks", { client: "cust-1", invoice: "qbo-inv-1" }, [], invoice, { settings: { default_item_id: "12" } });
+        const calls = company([{ Id: "7", Name: "Hours", Type: "Service" }], [], refusal.inactive);
+        await runAccountingJob(env, db, invoiceJob);
+        expect(invoices(calls)).toEqual(["12", "7"]);
+        expect(calls.filter((c) => c.method === "POST").map((c) => [c.body.Id, c.body.SyncToken, c.body.sparse])).toEqual([["qbo-inv-1", "3", true], ["qbo-inv-1", "3", true]]);
+        expect(remembered(queries)).toEqual([{ settings: { default_item_id: "7" } }]);
+      });
+
+      // The same fault for something else on the invoice (a customer made inactive): item 1 is there, so it stays.
+      it("is left alone when QuickBooks has it and refuses the invoice for something else", async () => {
+        const { db, queries } = await ours("quickbooks", { client: "cust-1" });
+        const calls: string[] = [];
+        vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+          const query = new URL(input).searchParams.get("query");
+          calls.push(`${init?.method ?? "GET"} ${query ?? "invoice"}`);
+          if (query) return Response.json({ QueryResponse: query.includes("from Item") ? { Item: [{ Id: "1", Name: "Landscaping", Type: "Service" }] } : {} });
+          return Response.json({ Fault: { Error: [refusal.inactive] } }, { status: 400 });
+        });
+        await expect(runAccountingJob(env, db, invoiceJob)).rejects.toThrow("made inactive");
+        expect(calls.filter((c) => c.startsWith("POST"))).toHaveLength(1);
+        expect(calls.filter((c) => c.includes("from Item"))).toEqual(["GET select Id from Item where Id = '1'"]);
+        expect(remembered(queries)).toEqual([]);
+      });
+
+      it("isn't looked for when QuickBooks refuses for any other reason", async () => {
+        const { db } = await ours("quickbooks", { client: "cust-1" });
+        const calls: string[] = [];
+        vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+          const query = new URL(input).searchParams.get("query");
+          calls.push(`${init?.method ?? "GET"} ${query ?? "invoice"}`);
+          return query ? Response.json({ QueryResponse: {} }) : Response.json({ Fault: { Error: [{ Message: "The transaction date is in a closed period", code: "6200" }] } }, { status: 400 });
+        });
+        await expect(runAccountingJob(env, db, invoiceJob)).rejects.toThrow("closed period");
+        expect(calls.filter((c) => c.includes("from Item"))).toEqual([]);
+      });
+    });
+
+    // Voided here (its payments, if it had any, refunded or removed first): the books' copy is voided
+    // too. Queued as accounting.void; a change queued before the void finds the invoice void as well.
+    describe("an invoice voided here", () => {
+      const voided = { ...invoice, status: "void" };
+      const voidJob = { company_id: COMPANY, topic: "accounting.void", payload: { invoice_id: "inv-1" } };
+      const asked = (calls: ReturnType<typeof books>) => calls.map((c) => [c.method, `${c.url.pathname.split("/v3/").at(-1)!.replace(/^company\/[^/]+\//, "")}${c.url.searchParams.has("operation") ? `?operation=${c.url.searchParams.get("operation")}` : ""}`]);
+
+      it("is voided in QuickBooks, with the SyncToken the invoice has there now", async () => {
+        const { db } = await ours("quickbooks", { client: "cust-1", invoice: "qbo-inv-1" }, [], voided);
+        const calls = books(() => ({ Invoice: { Id: "qbo-inv-1", SyncToken: "3", TotalAmt: 45, Balance: 45 } }));
+        await runAccountingJob(env, db, voidJob);
+        expect(asked(calls)).toEqual([["GET", "invoice/qbo-inv-1"], ["POST", "invoice?operation=void"]]);
+        expect(calls[1]!.body).toEqual({ Id: "qbo-inv-1", SyncToken: "3" });
+      });
+
+      it("is voided in Zoho Books", async () => {
+        const { db } = await ours("zoho_books", { client: "contact-1", invoice: "zoho-inv-1" }, [], voided);
+        const calls = books((method) => (method === "GET" ? { code: 0, invoice: { invoice_id: "zoho-inv-1", status: "sent" } } : { code: 0, message: "Invoice status has been changed to Void." }));
+        await runAccountingJob(env, db, voidJob);
+        expect(asked(calls)).toEqual([["GET", "invoices/zoho-inv-1"], ["POST", "invoices/zoho-inv-1/status/void"]]);
+        expect(calls[1]!.body).toBeNull();
+      });
+
+      // The void went through but its answer never came, and the outbox runs the job again.
+      it.each([
+        ["quickbooks", "qbo-inv-1", { Invoice: { Id: "qbo-inv-1", SyncToken: "4", TotalAmt: 0, Balance: 0, PrivateNote: "Voided" } }],
+        ["zoho_books", "zoho-inv-1", { code: 0, invoice: { invoice_id: "zoho-inv-1", status: "void" } }],
+      ] as const)("isn't voided twice in %s", async (provider, id, theirs) => {
+        const { db } = await ours(provider, { client: "cust-1", invoice: id }, [], voided);
+        const calls = books(() => theirs);
+        await runAccountingJob(env, db, voidJob);
+        expect(calls.map((c) => c.method)).toEqual(["GET"]);
+      });
+
+      it.each([
+        ["quickbooks", "accounting.void"],
+        ["zoho_books", "accounting.void"],
+        // Sent and voided before the books got it: its first sending finds it void, and makes nothing there.
+        ["quickbooks", "accounting.invoice"],
+        ["zoho_books", "accounting.invoice"],
+      ] as const)("does nothing in %s when the books never got it (%s)", async (provider, topic) => {
+        const { db, links } = await ours(provider, { client: "cust-1" }, [], voided);
+        const fetch = vi.fn();
+        vi.stubGlobal("fetch", fetch);
+        await runAccountingJob(env, db, { ...voidJob, topic });
+        expect(fetch).not.toHaveBeenCalled();
+        expect(links.has("invoice")).toBe(false);
+      });
+
+      it("is voided, not updated, by a change queued before it was voided", async () => {
+        const { db } = await ours("quickbooks", { client: "cust-1", invoice: "qbo-inv-1" }, [], voided);
+        const calls = books(() => ({ Invoice: { Id: "qbo-inv-1", SyncToken: "3", TotalAmt: 45 } }));
+        await runAccountingJob(env, db, invoiceJob);
+        expect(asked(calls)).toEqual([["GET", "invoice/qbo-inv-1"], ["POST", "invoice?operation=void"]]);
+      });
+
+      it("fails when the books refuse, for the outbox to try again", async () => {
+        const { db } = await ours("zoho_books", { client: "contact-1", invoice: "zoho-inv-1" }, [], voided);
+        vi.stubGlobal("fetch", async (_: string, init?: RequestInit) =>
+          init?.method === "POST" ? Response.json({ code: 1, message: "Payments are applied to this invoice." }, { status: 400 }) : Response.json({ code: 0, invoice: { status: "sent" } }));
+        await expect(runAccountingJob(env, db, voidJob)).rejects.toThrow("Payments are applied to this invoice.");
+      });
+
+      // A payment the task couldn't send until after the void: the books have no open invoice to put it on.
+      it("sends a payment of its own to the books unapplied, without making the invoice there", async () => {
+        const { db } = await ours("zoho_books", { client: "contact-1" }, [], voided);
+        const calls = books(() => ({ code: 0, customerpayments: [], payment: { payment_id: "zoho-pay-1" } }));
+        await runAccountingJob(env, db, paymentJob);
+        expect(asked(calls)).toEqual([["GET", "customerpayments"], ["POST", "customerpayments"]]);
+        expect(calls[1]!.body).toMatchObject({ amount: 45, invoices: [] });
+      });
     });
   });
 
@@ -1668,5 +1981,10 @@ describe("a day's route", () => {
     // Hours that were set are the hours.
     const set = planDay([visit], { tz: "America/New_York", settings: { working_hours: { start: "08:30", end: "16:00" } } }, "2026-10-19", { now });
     expect([set.stops[0]!.planned.start, set.workEnd]).toEqual([8 * 60 + 30, 16 * 60]);
+  });
+
+  it("says its times the way the business's country keeps time, a US business's as it always did", () => {
+    expect([clockLabel(15 * 60 + 40), clockLabel(15 * 60 + 40, "US"), clockLabel(9 * 60, "US"), clockLabel(0, null)]).toEqual(["3:40 pm", "3:40 pm", "9:00 am", "12:00 am"]);
+    expect([clockLabel(15 * 60 + 40, "CA"), clockLabel(15 * 60 + 40, "AU"), clockLabel(15 * 60 + 40, "GB"), clockLabel(9 * 60 + 5, "GB")]).toEqual(["3:40 p.m.", "3:40 pm", "15:40", "09:05"]);
   });
 });

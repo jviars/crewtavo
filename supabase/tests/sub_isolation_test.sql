@@ -130,6 +130,7 @@ insert into public.plan_files (company_id, job_id, title, path, file_name, crew_
   (:'co', :'j1', 'Signed contract', :'co' || '/plans/d1070000-0000-0000-0000-0000000000b2.pdf', 'contract.pdf', false),
   (:'co', :'j2', 'Gutter plan', :'co' || '/plans/d1070000-0000-0000-0000-0000000000b3.pdf', 'gutters.pdf', true);
 insert into public.messages (company_id, client_id, channel, direction, body) values (:'co', :'c1', 'note', 'internal', 'Gate sticks');
+insert into public.conversations_done (company_id, client_id) values (:'co', :'c1');
 insert into public.invoices (company_id, client_id, job_id) values (:'co', :'c1', :'j1');
 insert into public.expenses (company_id, amount, user_id, job_id) values (:'co', 54.20, 'd1070000-0000-0000-0000-000000000004', :'j1');
 insert into public.job_materials (company_id, job_id, name, quantity, unit, logged_by) values (:'co', :'j1', 'Shingles', 26, 'sq', 'd1070000-0000-0000-0000-000000000001');
@@ -259,6 +260,9 @@ select id as roof_invoice from public.invoices where company_id = :'co' limit 1 
 insert into public.app_secrets (name, ciphertext) values ('t1070', 'sealed');
 insert into public.assistant_calls (company_id, user_id, tool, ok) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'list_jobs', true);
 insert into public.assistant_connections (user_id, client_id, level) values ('d1070000-0000-0000-0000-000000000001', 't1070-client', 'read');
+insert into public.assistant_chats (company_id, user_id, title) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'Who is on tomorrow?') returning id as ai_chat \gset
+insert into public.assistant_messages (chat_id, role, text) values (:'ai_chat', 'user', 'Who is on tomorrow?');
+insert into public.ai_usage (company_id, user_id, model, cost_usd) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'claude-sonnet-5-5', 0.01);
 insert into public.calendar_sources (company_id, kind, app, name) values (:'co', 'file', 'ics_calendar', 'Holidays') returning id as cal_source \gset
 insert into public.calendar_events (company_id, source_id, key, title, starts_on, ends_on, all_day) values (:'co', :'cal_source', 'k1', 'Closed', current_date, current_date, true);
 insert into public.calendar_feeds (company_id, user_id, token_hash, token_sealed) values (:'co', 'd1070000-0000-0000-0000-000000000002', repeat('a', 64), 'sealed');
@@ -266,6 +270,14 @@ insert into public.campaigns (company_id, name) values (:'co', 'Spring tune-up')
 insert into public.campaign_recipients (company_id, campaign_id, email) values (:'co', :'campaign', 'ann@client.test');
 insert into public.chat_reads (company_id, channel_id, user_id) values (:'co', :'general', 'd1070000-0000-0000-0000-000000000001');
 insert into public.chat_reactions (company_id, channel_id, message_id, user_id, kind) values (:'co', :'general', :'first_chat', 'd1070000-0000-0000-0000-000000000002', 'seen');
+-- Team chat in the field (20261129103100 to 20261129103500): a voice note's words, a status, a message
+-- to send later and a reminder.
+insert into public.chat_messages (company_id, channel_id, author_id, attachments) values (:'co', :'general', 'd1070000-0000-0000-0000-000000000003',
+  jsonb_build_array(jsonb_build_object('path', :'co' || '/chat/' || :'general' || '/d1070000-0000-0000-0000-0000000000e1.webm', 'type', 'audio/webm', 'words', 'Tarp is on the north side'))) returning id as voice_chat \gset
+insert into public.chat_transcripts (message_id, path, words) values (:'voice_chat', :'co' || '/chat/' || :'general' || '/d1070000-0000-0000-0000-0000000000e1.webm', 'The tarp is on the north side.');
+insert into public.chat_statuses (company_id, user_id, kind) values (:'co', 'd1070000-0000-0000-0000-000000000003', 'on_job');
+insert into public.chat_scheduled_messages (company_id, channel_id, author_id, body, send_at) values (:'co', :'general', 'd1070000-0000-0000-0000-000000000001', 'Payday is Friday', now() + interval '1 day');
+insert into public.chat_reminders (message_id, user_id, remind_at) values (:'first_chat', 'd1070000-0000-0000-0000-000000000002', now() + interval '1 day');
 insert into public.document_templates (company_id, name) values (:'co', 'Plain');
 insert into public.equipment_financials (company_id, equipment_id, purchase_price) values (:'co', :'e1', 4200);
 insert into public.intake_forms (company_id, slug, name) values (:'co', 'roof-quote', 'Roof quote');
@@ -367,6 +379,9 @@ insert into public.client_duplicate_dismissals (company_id, client_a, client_b) 
 insert into public.sms_stops (company_id, phone_key, phone) values (:'co', '5405550190', '+15405550190');
 insert into public.sms_stop_changes (company_id, phone_key, phone, texts_on, source) values (:'co', '5405550190', '+15405550190', false, 'keyword');
 insert into public.unknown_texts (company_id, from_phone, phone_key, body) values (:'co', '+15405550191', '5405550191', 'Do you do gutters?');
+-- Quo's deliveries and the texts sent through it (20261126100100_quo.sql): the server's alone.
+insert into public.quo_events (company_id, event_id) values (:'co', 'msg_sweep');
+insert into public.quo_sent (company_id, message_id) values (:'co', 'ACsweep');
 -- A custom field on the business's jobs (20261103000700_custom_fields.sql): the team's, never a sub's.
 insert into public.custom_field_definitions (company_id, record_type, key, label, type) values (:'co', 'job', 'permit', 'Permit number', 'text');
 -- Ann's attic fan at the house Al roofs, serviced on his visit (20261106000200_property_equipment.sql): the team's, never a sub's.
@@ -598,6 +613,8 @@ select t1070.check(array(
   'acknowledge_worker_notices(uuid, text[], timestamp with time zone)',
   -- Adding work on site: the team on the visit only, never a sub (the job's prices are the client's).
   'add_field_line(uuid, uuid, numeric, uuid)',
+  -- What was spent on AI this month: runs as the caller over ai_usage, which a sub never reads (is_member leaves subs out).
+  'ai_spend_this_month(uuid, uuid)',
   'answer_sub_offer(uuid, boolean, text, integer, uuid)',
   -- Changing prices across repeating jobs (and price_change_history, price_change_preview and undo_price_change below): owners, admins and
   -- the office with Quotes and sales only (each checks), never a sub.
@@ -616,8 +633,18 @@ select t1070.check(array(
   -- Tagging many clients at once: runs as the caller, and no rule lets a sub change a client.
   'change_client_tags(uuid[], text, text)',
   'change_sub_offer(uuid, jsonb, timestamp with time zone)', 'chargeable_invoices(uuid, uuid)',
-  'chat_create_channel(uuid, text, text, text, text, uuid)', 'chat_mark_read(uuid)', 'chat_members(uuid)', 'chat_overview(uuid)',
-  'chat_save_roles(uuid, jsonb, jsonb)', 'chat_set_enabled(uuid, boolean)',
+  -- Team chat (20261019001600, and 20261129101000 to 104000): a sub has no rights in any channel
+  -- (private.chat_rights) and can't be in a direct conversation, so each refuses them or answers nothing:
+  -- channels and direct messages, threads, notification choices, "seen by", search and statuses (for the
+  -- team only: has_role leaves subs out). The switches are for owners and admins. Send now sends only
+  -- the caller's own scheduled message, as them, so a sub has none to send.
+  'chat_close_direct(uuid)', 'chat_create_channel(uuid, text, text, text, text, uuid)', 'chat_direct_people(uuid)',
+  'chat_follow(uuid, boolean)', 'chat_leave_direct(uuid)', 'chat_mark_read(uuid)', 'chat_members(uuid)', 'chat_overview(uuid)',
+  'chat_read_marks(uuid)', 'chat_save_roles(uuid, jsonb, jsonb)',
+  'chat_search(uuid, text, uuid, uuid, text[], timestamp with time zone, timestamp with time zone, text, integer, integer)',
+  'chat_seen_counts(uuid, uuid[])', 'chat_seen_list(uuid)', 'chat_send_scheduled_now(uuid)', 'chat_set_direct_messages(uuid, boolean)', 'chat_set_enabled(uuid, boolean)',
+  'chat_set_notify(uuid, text)', 'chat_start_direct(uuid, uuid[])', 'chat_statuses(uuid)', 'chat_thread_counts(uuid)',
+  'chat_thread_read(uuid)', 'chat_thread_summaries(uuid[])', 'chat_threads(uuid)',
   -- Finding and merging duplicate clients: the owner and the office with invoices only, never a sub.
   'client_duplicates(uuid, integer)', 'client_merge_preview(uuid, uuid, uuid)',
   -- Money added up for Home, Invoices and Deposits (collected_by_day, invoice_summary, stripe_fees): each
@@ -676,7 +703,7 @@ select t1070.check(array(
   'quote_exact_sent(uuid)',
   -- Why a quote can't be sent as it is (a payment's date to set, or past): runs as the caller, who reads only the quotes they can see. A sub sees none.
   'quote_send_problem(uuid)',
-  'record_photos(uuid, uuid, uuid)', 'referral_auto_apply(uuid, boolean)', 'referral_credits_for(uuid, uuid)', 'referral_give_credit(uuid)', 'referral_no_reward(uuid)',
+  'record_photos(uuid, uuid, uuid, uuid)', 'referral_auto_apply(uuid, boolean)', 'referral_credits_for(uuid, uuid)', 'referral_give_credit(uuid)', 'referral_no_reward(uuid)',
   'referral_set_given(uuid)', 'referral_stats(uuid, timestamp with time zone, timestamp with time zone)',
   -- Taking a late fee off an invoice: owners, admins and the office with invoices only (it checks), never a sub.
   'remove_late_fee(uuid)',
@@ -720,6 +747,9 @@ select t1070.check(array(
   'visit_extra_scope(uuid)',
   -- What visits bill: the roles that read a job's lines only (it checks), no rows for a sub.
   'visit_prices(uuid[])',
+  -- The conversations that wait in Messages, and the dot that counts them: both run as the caller over the clients and
+  -- messages they can already read, so they tell a sub nothing new.
+  'waiting_conversation_messages(uuid)', 'waiting_conversations(uuid)',
   'web_analytics_save(uuid, jsonb)', 'web_stats(uuid, date, date)',
   'website_forms_set_enabled(uuid, boolean)', 'withdraw_sub_offer(uuid)']::text[],
   'the functions a signed-in person can call are the known list (a new one needs a decision about subs, here)');
@@ -792,13 +822,19 @@ select t1070.check((select row(name, timezone, currency, phone, logo)::text = ro
 select t1070.check(not exists (select 1 from public.company_basics(:'other')), 'and nothing about another company');
 select t1070.check(public.my_crew_ids(:'co') = '{}' and not exists (select 1 from public.material_choices(:'co')) and not exists (select 1 from public.job_material_costs(:'j1')) and not exists (select 1 from public.job_estimated_materials(:'j1'))
   and not exists (select 1 from public.time_entry_places(:'co', array[:'cy_entry']::uuid[])) and not exists (select 1 from public.chat_overview(:'co'))
-  and not exists (select 1 from public.chat_members(:'general')),
-  'no crews, price list, material costs, what a job''s materials are estimated as, clock places or chat');
+  and not exists (select 1 from public.chat_members(:'general')) and not exists (select 1 from public.chat_statuses(:'co')),
+  'no crews, price list, material costs, what a job''s materials are estimated as, clock places, chat or anyone''s status in it');
 select t1070.expect_error(format('select public.add_field_line(%L, %L, 1)', :'v1', :'shingles_service'), 'add_field_line refuses, even on their own visit');
 select t1070.expect_error(format('select public.chat_mark_read(%L)', :'general'), 'chat_mark_read refuses');
 select t1070.expect_error(format('select public.chat_set_enabled(%L, false)', :'co'), 'chat_set_enabled refuses');
 select t1070.expect_error(format('select public.chat_create_channel(%L, %L, %L)', :'co', 'subs', 'everyone'), 'chat_create_channel refuses');
 select t1070.expect_error(format('select public.chat_save_roles(%L, %L, %L)', :'co', '[]', '[]'), 'chat_save_roles refuses');
+select t1070.check(not exists (select 1 from public.chat_direct_people(:'co')) and not exists (select 1 from public.chat_threads(:'co'))
+  and (select unread = 0 and mentions = 0 from public.chat_thread_counts(:'co')) and not exists (select 1 from public.chat_read_marks(:'general')),
+  'nobody to message directly, no threads and no read marks');
+select t1070.expect_error(format('select public.chat_start_direct(%L, %L)', :'co', '{d1070000-0000-0000-0000-000000000001}'), 'chat_start_direct refuses');
+select t1070.expect_error(format('select public.chat_set_direct_messages(%L, false)', :'co'), 'chat_set_direct_messages refuses');
+select t1070.expect_error(format('select public.chat_set_notify(%L, %L)', :'general', 'all'), 'chat_set_notify refuses');
 select t1070.expect_error(format('select public.web_stats(%L, current_date - 7, current_date)', :'co'), 'web_stats refuses');
 select t1070.expect_error(format('select public.web_analytics_save(%L, %L)', :'co', '{"enabled": true}'), 'web_analytics_save refuses');
 select t1070.expect_error(format('select public.set_sub_reminders(%L, false)', :'co'), 'set_sub_reminders refuses');

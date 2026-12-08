@@ -22,7 +22,7 @@ import { statusText } from "@/components/ui/StatusPill";
 import { Face } from "@/components/ui/Avatar";
 import { Select } from "@/components/ui/Select";
 import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
-import { addDaysIso, formatDate, formatTime, todayIn } from "@/lib/format";
+import { addDaysIso, englishDateLocale, formatDate, formatTime, todayIn } from "@/lib/format";
 import { shopPlace } from "@/lib/maps";
 import { useSession } from "@/lib/session";
 import { VisitChecklists } from "../jobs/FilledChecklists";
@@ -38,6 +38,8 @@ export interface VisitInput {
   id?: string;
   job_id?: string | null;
   request_id?: string | null;
+  /** The estimate a site visit is for (Roofing → Book a time). */
+  quote_id?: string | null;
   property_id?: string | null;
   title: string;
   kind?: string;
@@ -103,7 +105,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
   const [title, setTitle] = useState(visit.title);
   const [kind, setKind] = useState(visit.kind ?? (visit.job_id ? "job" : "task"));
   // A new visit from the schedule can be for any active job: pick it here.
-  const pickJob = isNew && !visit.job_id && !visit.request_id;
+  const pickJob = isNew && !visit.job_id && !visit.request_id && !visit.quote_id;
   const [job, setJob] = useState<PickedJob | null>(null);
   const [date, setDate] = useState(startDate);
   const [anytime, setAnytime] = useState(visit.anytime ?? (!visit.starts_at && !isNew ? true : !visit.starts_at && Boolean(visit.job_id)));
@@ -272,6 +274,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
         ...fields,
         job_id: visit.job_id ?? (kind === "job" ? job?.id ?? null : null),
         request_id: visit.request_id ?? null,
+        ...(visit.quote_id ? { quote_id: visit.quote_id } : {}),
         property_id: visit.property_id ?? (kind === "job" ? job?.property_id ?? null : null),
         kind: kind === "job" && !visit.job_id && !job ? "task" : kind,
         days: unscheduled ? 1 : days,
@@ -298,7 +301,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
     },
   });
 
-  const heading = isNew ? (kind === "assessment" ? "Schedule an assessment" : kind === "job" ? "Schedule a visit" : kind === "event" ? "New event" : "New task") : series ? `Edit visit · day ${series.day} of ${series.total}` : "Edit visit";
+  const heading = isNew ? (kind === "assessment" ? (visit.quote_id ? "Schedule the site visit" : "Schedule an assessment") : kind === "job" ? "Schedule a visit" : kind === "event" ? "New event" : "New task") : series ? `Edit visit · day ${series.day} of ${series.total}` : "Edit visit";
 
   return (
     <Dialog open onClose={onClose} title={heading} description={visit.context ? <Link to={visit.context.to}>{visit.context.label}</Link> : undefined} size="lg">
@@ -366,7 +369,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
                     const active = d === date && t === time;
                     return (
                       <button key={s.starts_at} type="button" className="tab" aria-pressed={active} onClick={() => { setDate(d); setTime(t); }}>
-                        {new Date(s.starts_at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz })}
+                        {new Date(s.starts_at).toLocaleString(englishDateLocale(), { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz })}
                       </button>
                     );
                   })}
@@ -504,7 +507,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
                 <div className="grow small" style={{ fontWeight: 400 }}>
                   {clashes.data.map((cl) => (
                     <div key={`${cl.equipment_id}-${cl.visit_id}`}>
-                      <strong>{machines.data.find((m) => m.id === cl.equipment_id)?.name}</strong> is also booked on {cl.title}{cl.starts_at ? ` (${new Date(cl.starts_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz })}${cl.ends_at ? `–${new Date(cl.ends_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz })}` : ""})` : " that day"}.
+                      <strong>{machines.data.find((m) => m.id === cl.equipment_id)?.name}</strong> is also booked on {cl.title}{cl.starts_at ? ` (${new Date(cl.starts_at).toLocaleTimeString(englishDateLocale(), { hour: "numeric", minute: "2-digit", timeZone: tz })}${cl.ends_at ? `–${new Date(cl.ends_at).toLocaleTimeString(englishDateLocale(), { hour: "numeric", minute: "2-digit", timeZone: tz })}` : ""})` : " that day"}.
                     </div>
                   ))}
                 </div>
@@ -640,4 +643,4 @@ export function workDays(first: string, count: number, skip: readonly number[]):
   }
   return out;
 }
-const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(englishDateLocale(), { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });

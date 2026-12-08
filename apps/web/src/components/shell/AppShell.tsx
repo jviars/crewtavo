@@ -1,7 +1,7 @@
 import { isPlaceholderEmail } from "@crewtavo/core/email";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useNavigation, useViewTransitionState } from "react-router-dom";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useNavigation, useNavigationType, useViewTransitionState } from "react-router-dom";
 import { supabase } from "@/lib/api";
 import { logoUrl } from "@/lib/files";
 import { announceTopLayer } from "@/lib/motion";
@@ -17,10 +17,13 @@ import { TaskIsland } from "../ui/TaskIsland";
 import { topLayerProps, useSpace, useTopLayer } from "../ui/topLayer";
 import { CommandPalette, openPalette } from "./CommandPalette";
 import { useChatBadge, useChatLive } from "@/features/chat/data";
+import { useAssistantOffered } from "@/features/assistant/data";
+import { useWaitingCount } from "@/features/messages/done";
 import { useMyJobs, waitingCount } from "@/features/field/myJobsData";
 import { signOutNote, subCodeWays } from "@/features/auth/textCode";
 import { inkOn } from "@/features/documents/words";
 import { createItems, foldedGroups, mobileTabs, NAV_GROUP_LABELS, NAV_GROUPS, navVisible, saveFoldedGroups, settingsItem, subCanOpen, type NavItem } from "./nav";
+import { flipSidebar, iconsOnly, sidebarClosed, startsClosed } from "./sidebar";
 import { HelpButton, openHelp } from "./Help";
 import { NotificationsButton } from "./Notifications";
 import { BrandLockup } from "./BrandMark";
@@ -31,7 +34,9 @@ import { getLocale, showScreenLang, t } from "@/lib/i18n";
 /** The sidebar for this person: its groups, each under its name, and the links kept at its foot. */
 function useVisibleNav(): { groups: Array<{ label: string | null; items: NavItem[] }>; foot: NavItem[] } {
   const session = useSession();
-  const shown = NAV_GROUPS.map((group, i) => ({ label: NAV_GROUP_LABELS[i] ?? null, items: group.filter((item) => navVisible(session, item)) }));
+  // The Assistant is listed once the business has an AI for it to answer with (Apps → Claude or ChatGPT).
+  const assistant = useAssistantOffered(!isSub(session));
+  const shown = NAV_GROUPS.map((group, i) => ({ label: NAV_GROUP_LABELS[i] ?? null, items: group.filter((item) => navVisible(session, item) && (!item.ai || assistant)) }));
   return {
     groups: shown.map((g) => ({ ...g, items: g.items.filter((item) => !item.foot) })).filter((g) => g.items.length),
     foot: shown.flatMap((g) => g.items.filter((item) => item.foot)),
@@ -105,6 +110,9 @@ function OfflinePill() {
   );
 }
 
+/** How far down each screen in this tab's history was scrolled, by its history entry (location.key). */
+const scrolledTo = new Map<string, number>();
+
 // Fields that don't bring up the phone's keyboard (or a picker in its place).
 const NO_KEYBOARD = new Set(["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image", "hidden"]);
 const opensKeyboard = (el: Element | null) =>
@@ -135,6 +143,44 @@ function useTyping() {
   return typing;
 }
 
+// Docked beside the screen, downloaded the first time it opens.
+const AssistantPanel = lazy(() => import("@/features/assistant/AssistantPanel").then((m) => ({ default: m.AssistantPanel })));
+const PANEL_KEY = "crewtavo.assistant.open";
+
+/** The assistant docked beside the screen: open or not, remembered on this device. */
+// On a phone the panel covers the screen, so it's neither remembered nor kept open across pages.
+const phone = () => window.matchMedia("(max-width: 900px)").matches;
+
+function useAssistantPanel(sub: boolean, pathname: string) {
+  const available = useAssistantOffered(!sub);
+  const [open, setOpen] = useState(() => {
+    try {
+      return !phone() && localStorage.getItem(PANEL_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const set = (next: boolean) => {
+    setOpen(next);
+    if (phone()) return;
+    try {
+      localStorage.setItem(PANEL_KEY, next ? "1" : "0");
+    } catch {
+      // Private browsing: remembered for this visit.
+    }
+  };
+  // A link followed from an answer on a phone shows its page rather than staying behind the panel.
+  const shown = useRef(pathname);
+  useEffect(() => {
+    if (shown.current === pathname) return;
+    shown.current = pathname;
+    if (phone()) setOpen(false);
+  }, [pathname]);
+  // Offered once the business has an AI connected and the assistant on; its own page has no need of it.
+  const offered = available && !/^\/assistant(\/|$)/.test(pathname);
+  return { offered, open: offered && open, set };
+}
+
 export function AppShell() {
   const session = useSession();
   const { groups, foot } = useVisibleNav();
@@ -150,10 +196,12 @@ export function AppShell() {
   const shellLang = getLocale() === "es" ? "es" : undefined;
   const navigate = useNavigate();
   const navigation = useNavigation();
+  const navigationType = useNavigationType();
   const online = useOnline();
   const typing = useTyping();
   const counts = useNavCounts();
   const chat = useChatBadge();
+  const waiting = useWaitingCount().data ?? 0;
   const theme = useTheme();
   useChatLive();
   // A sub's job offers waiting for their answer, beside My jobs.
@@ -161,6 +209,7 @@ export function AppShell() {
   const tabs = mobileTabs(session);
   // A sub has My day, My jobs, My paperwork and their profile: no search, Create, messages or More.
   const sub = isSub(session);
+  const assistant = useAssistantPanel(sub, location.pathname);
   // A sub on a sign-in Crewtavo made for them has no password: to get back in they ask for a code by
   // text or email, or, when neither goes out or their record has nothing to send it to, a new link
   // from the office. So they're asked first, and told how. (Someone's own account has its password.)
@@ -185,6 +234,36 @@ export function AppShell() {
       saveFoldedGroups(session.userId, next);
       return next;
     });
+  // The sidebar closed to its icons (the « in the top bar, or ⌘\), so a laptop or an iPad has the room.
+  const [chosenClosed, setClosed] = useState(sidebarClosed);
+  // On the Assistant's page it starts closed each visit, and opening it there isn't remembered (sidebar.ts startsClosed).
+  const onAssistant = startsClosed(location.pathname);
+  const [openedThere, setOpenedThere] = useState(false);
+  useEffect(() => {
+    if (!onAssistant) setOpenedThere(false);
+  }, [onAssistant]);
+  const closed = onAssistant ? !openedThere : chosenClosed;
+  const flip = () => (onAssistant ? setOpenedThere((was) => !was) : setClosed(flipSidebar));
+  // Measure keeps the sidebar at its icons whatever was chosen: the « is put away there (features.css) and ⌘\ does nothing.
+  const fixed = iconsOnly(location.pathname);
+  // Showing only its icons, either way: each says its name on hover, beside it.
+  // The assistant docked beside the screen takes the sidebar to its icons too, so the page keeps its room.
+  const narrow = closed || assistant.open;
+  const icons = narrow || fixed;
+  const mac = navigator.platform.toLowerCase().includes("mac");
+  const sidebarWords = `${closed ? t("Open sidebar") : t("Close sidebar")} (${mac ? "⌘\\" : t("Ctrl \\")})`;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key !== "\\" || e.defaultPrevented) return;
+      // A phone or narrow window has no sidebar, only the tabs: nothing there to open or close. Nor on Measure.
+      // Nor beside the docked assistant, which keeps the sidebar at its icons.
+      if (fixed || assistant.open || window.matchMedia("(max-width: 900px)").matches) return;
+      e.preventDefault();
+      flip();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fixed, assistant.open, onAssistant]); // eslint-disable-line react-hooks/exhaustive-deps -- flip changes only with onAssistant
   const shownEmail = isPlaceholderEmail(session.profile.email) ? null : session.profile.email;
   const myName = session.profile.full_name || shownEmail || t("Account");
 
@@ -197,8 +276,14 @@ export function AppShell() {
     }
   }, []);
 
+  // Where this history entry is scrolled to, kept for coming Back to it.
+  const entry = useRef(location.key);
+  entry.current = location.key;
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 4);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 4);
+      scrolledTo.set(entry.current, window.scrollY);
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -216,10 +301,31 @@ export function AppShell() {
     pill.setAttribute("data-placed", "");
   });
 
-  // New screen: start at the top and close the phone menu.
-  useEffect(() => {
-    window.scrollTo({ top: 0 });
+  // New screen: start at the top and close the phone menu. Back (or Forward) to a screen returns to
+  // where it was scrolled, so a client opened from far down the list comes back to that spot.
+  useLayoutEffect(() => {
     setMoreOpen(false);
+    const y = navigationType === "POP" ? scrolledTo.get(location.key) : undefined;
+    if (!y) return void window.scrollTo({ top: 0, behavior: "instant" });
+    // The list may still be drawing its rows: keep trying for a moment until it's tall enough. Someone
+    // scrolling meanwhile wins.
+    const until = performance.now() + 1000;
+    let frame = 0;
+    const restore = () => {
+      window.scrollTo({ top: y, behavior: "instant" });
+      if (Math.abs(window.scrollY - y) > 1 && performance.now() < until) frame = requestAnimationFrame(restore);
+    };
+    const stop = () => cancelAnimationFrame(frame);
+    restore();
+    window.addEventListener("wheel", stop, { once: true, passive: true });
+    window.addEventListener("touchstart", stop, { once: true, passive: true });
+    return () => {
+      stop();
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchstart", stop);
+    };
+    // Only a new screen: a filter or tab changing the address keeps the page where it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
   /**
@@ -278,12 +384,13 @@ export function AppShell() {
   ];
 
   return (
-    <div className="shell">
+    <div className="shell" data-sidebar={narrow ? "closed" : undefined}>
       <div className="route-progress" data-active={navigation.state !== "idle" || undefined} aria-hidden="true" />
       {!online && <OfflinePill />}
       <RestartBanner />
 
-      <aside className="sidebar" aria-label={t("Primary")} lang={shellLang}>
+      {/* Closed, or on Measure, each icon names itself on hover, beside it (Tooltips). */}
+      <aside className="sidebar" id="sidebar" aria-label={t("Primary")} lang={shellLang} data-tip={icons ? "right" : undefined}>
         <Link to={sub ? "/field" : "/"} className="brand" aria-label={t("Crewtavo home")} viewTransition>
           <BrandLockup size={30} />
         </Link>
@@ -293,7 +400,8 @@ export function AppShell() {
           {groups.map((group, i) => (
             <div key={i} className="nav" role={group.label ? "group" : undefined} aria-labelledby={group.label ? `nav-group-${i}` : undefined}>
               {group.label ? (
-                <button type="button" className="nav-label" id={`nav-group-${i}`} aria-expanded={!folded.includes(group.label)} aria-controls={`nav-rows-${i}`} onClick={() => toggleGroup(group.label!)}>
+                // Closed, a group's name turns into a short line and can't fold it: every link shows, as icons.
+                <button type="button" className="nav-label" id={`nav-group-${i}`} aria-expanded={!folded.includes(group.label)} aria-controls={`nav-rows-${i}`} onClick={() => toggleGroup(group.label!)} tabIndex={narrow ? -1 : undefined} aria-hidden={narrow || undefined}>
                   {t(group.label)}
                   <Icon name={folded.includes(group.label) ? "chevronRight" : "chevronDown"} size={12} />
                 </button>
@@ -302,8 +410,8 @@ export function AppShell() {
               )}
               <div className="nav" id={`nav-rows-${i}`}>
                 {/* A folded group still shows the page you're on, so you can see where you are. */}
-                {group.items.filter((item) => !group.label || !folded.includes(group.label) || here(item)).map((item) => (
-                  <NavLink key={item.to} to={item.to} end={item.to === "/"} className={navClass(item)} aria-current={current(item)} viewTransition>
+                {group.items.filter((item) => narrow || !group.label || !folded.includes(group.label) || here(item)).map((item) => (
+                  <NavLink key={item.to} to={item.to} end={item.to === "/"} className={navClass(item)} aria-current={current(item)} title={icons ? t(item.label) : undefined} viewTransition>
                     {({ isActive }) => (
                       <>
                         <Icon name={item.icon} size={18} filled={active(item, isActive)} />
@@ -319,7 +427,7 @@ export function AppShell() {
         </nav>
         <nav className="nav nav-bottom" aria-label={t("Settings")}>
           {[...foot, settings].map((item) => (
-            <NavLink key={item.to} to={item.to} className={navClass(item)} viewTransition>
+            <NavLink key={item.to} to={item.to} className={navClass(item)} title={icons ? t(item.label) : undefined} viewTransition>
               {({ isActive }) => (
                 <>
                   <Icon name={item.icon} size={18} filled={active(item, isActive)} />
@@ -334,6 +442,9 @@ export function AppShell() {
       <div className="main">
         {session.config.demo && <DemoBar />}
         <header className="topbar" data-scrolled={scrolled || undefined} lang={shellLang}>
+          <button type="button" className="icon-btn hide-mobile sidebar-toggle" style={assistant.open ? { visibility: "hidden" } : undefined} onClick={flip} aria-controls="sidebar" aria-expanded={!closed} aria-label={closed ? t("Open sidebar") : t("Close sidebar")} title={sidebarWords}>
+            <Icon name="chevronsLeft" size={18} />
+          </button>
           <div className="business">
             <BusinessTile name={session.company.name} settings={session.company.settings} />
             {session.companies.length > 1 ? (
@@ -351,13 +462,22 @@ export function AppShell() {
             <button type="button" className="search" onClick={openPalette} aria-label={t("Search (⌘K)")}>
               <Icon name="search" size={16} />
               <span>{t("Search")}</span>
-              <kbd className="kbd">{navigator.platform.toLowerCase().includes("mac") ? "⌘K" : t("Ctrl K")}</kbd>
+              <kbd className="kbd">{mac ? "⌘K" : t("Ctrl K")}</kbd>
             </button>
           )}
           {!sub && (
             <>
               <button type="button" className="icon-btn mobile-only" onClick={openPalette} aria-label={t("Search")}><Icon name="search" size={20} /></button>
-              <Link className="icon-btn hide-mobile" to="/messages" aria-label={t("Messages")} title={t("Messages")}><Icon name="messages" size={20} /></Link>
+              {assistant.offered && (
+                <button type="button" className="icon-btn" onClick={() => assistant.set(!assistant.open)} aria-pressed={assistant.open} aria-label={t("Assistant")} title={t("Assistant")}>
+                  <Icon name="sparkle" size={20} filled={assistant.open} />
+                </button>
+              )}
+              <Link className="icon-btn hide-mobile" to="/messages" aria-label={waiting ? t.plural(waiting, { one: "Messages, {count} waiting on a reply", other: "Messages, {count} waiting on a reply" }) : t("Messages")} title={t("Messages")}>
+                <Icon name="messages" size={20} />
+                {/* A client's message waits on the office: as the bell's dot, until it's answered or marked done. */}
+                {waiting > 0 && <span className="notif-dot" aria-hidden="true" />}
+              </Link>
             </>
           )}
           {/* On a phone the team finds Help in More; a sub, who has no More, keeps it here. */}
@@ -373,6 +493,12 @@ export function AppShell() {
 
         <Screen key={location.pathname} />
       </div>
+
+      {assistant.open && (
+        <Suspense fallback={null}>
+          <AssistantPanel onClose={() => assistant.set(false)} />
+        </Suspense>
+      )}
 
       <nav className="mobile-nav" aria-label={t("Primary")} lang={shellLang} data-typing={typing || undefined} style={{ gridTemplateColumns: `repeat(${tabs.length + (sub ? 0 : 1)}, minmax(0, 1fr))` }}>
         {tabs.map((item) => (
@@ -428,7 +554,7 @@ function Screen() {
   // Team chat fills the screen edge to edge, like a messaging app (its settings are a normal page),
   // and so does the website's editor.
   // Screens that fill the space under the top bar themselves: team chat, the website, and Measure's map.
-  const flush = (/^\/chat(\/|$)/.test(location.pathname) && !location.pathname.startsWith("/chat/settings")) || /^\/(website|measure)\/?$/.test(location.pathname);
+  const flush = (/^\/chat(\/|$)/.test(location.pathname) && !location.pathname.startsWith("/chat/settings")) || /^\/(website|measure)\/?$/.test(location.pathname) || /^\/assistant(\/|$)/.test(location.pathname);
   return (
     <main className={flush ? "content content-flush" : "content"} data-crossfade={crossFaded || undefined}>
       {/* A sub opening any other screen by its address (or Home) lands on My day. */}

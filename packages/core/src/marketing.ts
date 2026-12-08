@@ -706,7 +706,7 @@ export function textsOffWhy(stop: TextStop | null): string {
     return `Turned off by ${stop.set_by_name?.trim() || "the office"}: they asked${how}.${stop.note?.trim() ? ` ${stop.note.trim()}` : ""}`;
   }
   if (stop.source === "phrase") return `They texted “${(stop.note ?? "").trim().slice(0, 160)}”.`;
-  return "They texted STOP. Twilio won't deliver texts to this number until they text START, so it can't be turned back on here.";
+  return "They texted STOP. Your texting service won't deliver texts to this number until they text START, so it can't be turned back on here.";
 }
 
 /** As long as a text can be, tidied, and still be read as only asking for texts to stop. */
@@ -810,7 +810,7 @@ export const referralsReady = (settings: Settings) => {
 export function creditMoney(amount: Amount, currency = "USD"): string {
   const value = cents(amount);
   const digits = Number.isInteger(value) ? 0 : 2;
-  return new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+  return new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 }
 
 /** "10%", "12.5%". */

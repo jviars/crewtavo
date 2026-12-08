@@ -14,11 +14,12 @@
  * of a drawing saved for the property (`propertyId`). The rule sets what a drawing would on a quote.
  */
 import { evaluateFormula, formulaVariables } from "@crewtavo/core/formulas";
-import { countsOn, lineTotal, optionLabels, optionLines, toCents } from "@crewtavo/core/money";
+import { countsOn, discountedLine, lineDiscount, lineTotal, optionLabels, optionLines, regularPrice, repricedLine, toCents } from "@crewtavo/core/money";
 import { promoCodeOf, removedPromoWords } from "@crewtavo/core/promos";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button, cx } from "@/components/ui/Button";
+import { DecimalInput } from "@/components/ui/DecimalInput";
 import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
 import { NumberInput } from "@/components/ui/NumberInput";
@@ -27,7 +28,7 @@ import { Select } from "@/components/ui/Select";
 import { EmptyState } from "@/components/ui/States";
 import { supabase, unwrap } from "@/lib/api";
 import { ApiError, errorMessage, isAuthError, isNetworkError, isRestarting } from "@/lib/errors";
-import { formatMoneyCents, formatNumber } from "@/lib/format";
+import { currencySymbol, formatMoneyCents, formatNumber } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast, type ToastTone } from "@/lib/toast";
@@ -45,6 +46,8 @@ export interface Line {
   quantity: number;
   unit: string;
   unit_price: number;
+  /** A quote line sold for less: its regular price, shown struck through (core regularPrice). */
+  list_price?: number | null;
   unit_cost?: number | null;
   taxable: boolean;
   sort: number;
@@ -273,7 +276,7 @@ export function LineItems({
     mutationFn: async (line: Line) => {
       const row: Record<string, unknown> = Object.fromEntries(COPY_FIELDS.map((k) => [k, line[k] ?? null]));
       if (table !== "invoice_line_items") row.unit_cost = line.unit_cost ?? null;
-      if (table === "quote_line_items") Object.assign(row, { optional: line.optional ?? false, selected: line.selected ?? true, formula: line.formula ?? null });
+      if (table === "quote_line_items") Object.assign(row, { optional: line.optional ?? false, selected: line.selected ?? true, formula: line.formula ?? null, list_price: line.list_price ?? null });
       // The copy is where the line is: on every option, or on the one looked at.
       if (offers) row.option_id = line.option_id ?? null;
       setOpenId(await insert([row]));
@@ -524,7 +527,10 @@ function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { li
       </span>
       <span className="num line-qty" role={cell}>{qty}</span>
       <span className="line-unit" role={cell}>{line.unit}</span>
-      <span className="num line-price" role={cell}>{formatMoneyCents(line.unit_price)}</span>
+      <span className="num line-price" role={cell}>
+        {regularPrice(line) !== null && <s className="muted small" style={{ display: "block" }} aria-label={`Regular price ${formatMoneyCents(regularPrice(line)!)}`}>{formatMoneyCents(regularPrice(line)!)}</s>}
+        {formatMoneyCents(line.unit_price)}
+      </span>
       <span className="num total" role={cell}>{excluded ? <span className="line-out">Not included</span> : formatMoneyCents(amount)}</span>
     </>
   );
@@ -619,7 +625,9 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
     sized.current = text;
     if (!(Number(text) > 0)) return;
     try {
-      set(sizedPatch(rule!, Number(text)));
+      const patch = sizedPatch(rule!, Number(text));
+      // A quote line's own discount stays off the price its size gives.
+      set(table === "quote_line_items" && "unit_price" in patch ? repricedLine(draft, patch.unit_price) : patch);
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -640,7 +648,7 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
         <input className="input" aria-label="Unit" value={draft.unit} maxLength={20} onChange={(e) => { setDraft({ ...draft, unit: e.target.value }); edited(); }} onBlur={commitText("unit")} onKeyDown={blurOnEnter} />
       </div>
       <div className="num" role="cell"><span className="cell-label" aria-hidden="true">Price</span>
-        <NumberField label="Unit price" step="0.01" prefix="$" value={Number(draft.unit_price)} disabled={promo} describedBy={promo ? promoHint : undefined} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_price: v })} />
+        <NumberField label="Unit price" step="0.01" prefix={currencySymbol()} value={Number(draft.unit_price)} disabled={promo} describedBy={promo ? promoHint : undefined} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_price: v, ...(draft.list_price != null && v >= Number(draft.list_price) ? { list_price: null } : {}) })} />
       </div>
       <div className="total" role="cell"><span className="cell-label">Total</span>{excluded ? <span className="line-out">Not included</span> : formatMoneyCents(amount)}</div>
       <div role="cell" className="line-edit-actions">{actions}</div>
@@ -688,10 +696,17 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
             <input type="checkbox" checked={draft.taxable} onChange={(e) => set({ taxable: e.target.checked })} />
             Taxable
           </label>
+          {/* Not on a line that is itself money off (a price below zero). */}
+          {table === "quote_line_items" && !promo && Number(draft.unit_price) >= 0 && (
+            <label style={{ gap: 6 }} title="Taken off each one's price. The client sees the regular price crossed out.">
+              Discount
+              <span style={{ width: 96 }}><NumberField label="Discount off each" step="0.01" prefix={currencySymbol()} value={lineDiscount(draft)} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set(discountedLine(draft, v))} /></span>
+            </label>
+          )}
           {showCosts && (
             <label style={{ gap: 6 }}>
               Unit cost
-              <span style={{ width: 96 }}><NumberField label="Unit cost" step="0.01" prefix="$" value={Number(draft.unit_cost ?? 0)} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_cost: v })} /></span>
+              <span style={{ width: 96 }}><NumberField label="Unit cost" step="0.01" prefix={currencySymbol()} value={Number(draft.unit_cost ?? 0)} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_cost: v })} /></span>
             </label>
           )}
           {rule && !promo ? (
@@ -699,7 +714,7 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
               <label style={{ gap: 6 }} title={`${rule.target === "unit_price" ? "Price" : "Quantity"} = ${rule.formula}`}>
                 {rule.target === "unit_price" ? "Price by size" : "Quantity by size"}
                 <span className="input-group" style={{ width: 132 }}>
-                  <input className="input input-sm" aria-label="Size in square feet" inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value.replace(/[^0-9.]/g, ""))} onBlur={() => size !== sized.current && bySize(size)} onKeyDown={blurOnEnter} />
+                  <DecimalInput className="input input-sm" aria-label="Size in square feet" inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value.replace(/[^0-9.]/g, ""))} onBlur={() => size !== sized.current && bySize(size)} onKeyDown={blurOnEnter} />
                   <span className="addon addon-right addon-unit">sq ft</span>
                 </span>
               </label>

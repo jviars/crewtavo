@@ -11,13 +11,14 @@
  * as a signature on the Client Hub or the iPad does. The option math is core money.ts; options.ts has
  * the option records.
  */
+import { businessCountry } from "@crewtavo/core/countries";
 import { depositFor } from "@crewtavo/core/contracts";
 import { shownCustomFields } from "@crewtavo/core/customFields";
 import { usesDepth } from "@crewtavo/core/formulas";
 import type { Json, TablesUpdate } from "@crewtavo/core/database";
 import type { TemplateSettings } from "@crewtavo/core/documents";
 import { inRangeMode, sitePriceSet } from "@crewtavo/core/estimates";
-import { optionBaseTotal, optionTotals, taxPercent, taxRateFromPercent, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
+import { optionBaseTotal, optionTotals, taxName, taxPercent, taxRateFromPercent, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
 import { isPackagePicturePath } from "@crewtavo/core/presets";
 import { quotePromoRule } from "@crewtavo/core/promos";
 import { parseRule } from "@crewtavo/core/recurrence";
@@ -28,6 +29,7 @@ import { AnimatedNumber, MONEY_CENTS } from "@/components/ui/AnimatedNumber";
 import { ClientPreview } from "@/components/ui/ClientPreview";
 import { Button, cx } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Confirm";
+import { DecimalInput } from "@/components/ui/DecimalInput";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, FormError } from "@/components/ui/Field";
 import { ActionBar, DetailColumns, DetailHeader } from "@/components/ui/DetailPage";
@@ -42,7 +44,7 @@ import { PageError } from "@/components/ui/States";
 import { EntityStatus } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { ApiError, errorMessage, isAuthError, isNetworkError, isRestarting } from "@/lib/errors";
-import { addressLine, formatDate, formatMoney, formatMoneyCents, formatTaxRate, timeAgo, todayIn } from "@/lib/format";
+import { addressLine, companyCountry, currencySymbol, formatDate, formatMoney, formatMoneyCents, formatTaxRate, timeAgo, todayIn } from "@/lib/format";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -84,12 +86,14 @@ import { scheduleText } from "../jobs/repeatText";
 import { DrawingsCard } from "../measure/drawings";
 import { CustomFieldsCard, useCustomFields } from "../customFields/CustomFields";
 import { PlansCard } from "../plans/PlansCard";
+import { PhotosCard } from "../files/PhotosCard";
 import { WorksheetsCard } from "../paving/WorksheetsCard";
 import { dayText } from "../roofing/flow/model";
 import { QuotePrint, useQuotePrint } from "../roofing/flow/QuotePrint";
 import { SendEstimateDialog } from "../roofing/flow/SendEstimateDialog";
 import { PackagePicture } from "../roofing/PackageCards";
 import { lineSums, LineItems, visibleLines } from "./LineItems";
+import { OpenedWhen } from "./OpenedWhen";
 import { ALREADY_ANSWERED, duplicateQuote, hasOptionArt, optionsOpen, optionTabs, quoteOptionsKey, showOption, sortOptions, useQuoteOptions, viewedOption, type OptionsQuote, type QuoteOptionRow } from "./options";
 import styles from "./QuotePage.module.css";
 import { depthLines, lineDepths, type DepthLine } from "./depths";
@@ -124,9 +128,9 @@ async function loadQuoteRow(id: string) {
   return unwrapOne(
     await supabase()
       .from("quotes")
-      .select("id, number, title, status, message, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, deposit_percent, valid_until, recurrence_rule, active_months, starts_on, ends_on, sent_at, approved_at, approval, lost_reason, request_id, created_at, template_id, option_id, section_ids, roof_package_id, promo_code_id, promo_every_visit, promo:promo_codes(code, kind, value, description, every_visit), request:requests(promo_code, website_form_id, rejected_promo_code, promo_problem), client:clients(id, display_name, email, phone, billing_address, sms_opt_out_at, tax_exempt, tax_exempt_note), property:properties(id, line1, city, region, postal_code, lat, lng), lines:quote_line_items(id, name, description, quantity, unit, unit_price, unit_cost, taxable, optional, selected, option_group, option_id, formula, sort, service_id), jobs!jobs_company_id_quote_id_fkey(id, number), change_order_for, change_job:jobs!quotes_change_order_fkey(id, number, title), package:roof_packages!quotes_roof_package_fkey(name, warranty, price_mode, markup_pct), range_low, range_high, range_accepted_at, priced_on_site_at, exact_sent_at, custom_fields, is_template, left_out, payment_schedule, drafted")
+      .select("id, number, title, status, message, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, deposit_percent, valid_until, recurrence_rule, active_months, starts_on, ends_on, sent_at, approved_at, approval, lost_reason, request_id, created_at, template_id, option_id, section_ids, roof_package_id, promo_code_id, promo_every_visit, promo:promo_codes(code, kind, value, description, every_visit), request:requests(promo_code, website_form_id, rejected_promo_code, promo_problem), client:clients(id, display_name, email, phone, billing_address, sms_opt_out_at, tax_exempt, tax_exempt_note), property:properties(id, line1, city, region, postal_code, lat, lng), lines:quote_line_items(id, name, description, quantity, unit, unit_price, list_price, unit_cost, taxable, optional, selected, option_group, option_id, formula, sort, service_id), jobs!jobs_company_id_quote_id_fkey(id, number), change_order_for, change_job:jobs!quotes_change_order_fkey(id, number, title), package:roof_packages!quotes_roof_package_fkey(name, warranty, price_mode, markup_pct), range_low, range_high, range_accepted_at, priced_on_site_at, exact_sent_at, custom_fields, is_template, left_out, payment_schedule, drafted, opened:hub_opens(first_at, last_at)")
       .eq("id", id)
-      .order("sort", { referencedTable: "quote_line_items" })
+      .order("sort", { referencedTable: "lines" })
       .maybeSingle(),
     "This quote",
   );
@@ -323,7 +327,8 @@ export function paperDocument(input: {
 async function loadContract(companyId: string, input: QuoteContractInput): Promise<QuoteContract> {
   const ids = [...new Set([...input.template.sections, ...(input.option?.section_ids ?? []), ...(input.quote.section_ids ?? [])].map((s) => s.toLowerCase()))];
   const [company, library] = await Promise.all([
-    supabase().from("companies").select("name, phone, timezone").eq("id", companyId).single(),
+    // As the paper on screen reads it (documents/data.ts useContractCompany): the {Total} and {Date} it shows are the ones kept.
+    supabase().from("companies").select("name, phone, timezone, currency, country").eq("id", companyId).single(),
     // In the library's order, as the server reads it: an option's and the quote's sections print in it (core resolveSections).
     ids.length ? supabase().from("contract_sections").select("id, title, body, place, initials").eq("company_id", companyId).in("id", ids).order("sort").order("created_at").order("id") : null,
   ]);
@@ -380,6 +385,8 @@ export const quoteToSend = <Q extends object>(q: Q, options: readonly QuoteOptio
 export function QuotePage() {
   const { id = "" } = useParams();
   const session = useSession();
+  // What the business's documents call the tax ("VAT" in the UK), as they print it.
+  const tax = taxName(session.company.settings, businessCountry(session.company));
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<null | "send" | "exact" | "lost" | "template">(null);
@@ -608,11 +615,44 @@ export function QuotePage() {
           </Button>
         )
       : null;
-  // A lost or archived quote's way back: open to change and send again.
+  // A lost or archived quote's way back: open to change and send again. One the client signed
+  // themselves (online or on the iPad) is the record of what was agreed, so it stays as they signed
+  // it: its way back is a copy to send and sign. One the office marked approved can be reopened, which
+  // undoes the office's own click, and it's said first that it stops being approved.
+  const clientSigned = q.status === "archived" && Boolean(approval && approval.method !== "manual" && (approval.signature || approval.name));
+  const approvedBefore = q.status === "archived" && !clientSigned && Boolean(q.approved_at);
+  const reopen = async () => {
+    if (approvedBefore) {
+      const ok = await confirm({
+        title: "Reopen an approved quote as a draft?",
+        body: `This was marked approved${q.approved_at ? ` on ${formatDate(q.approved_at)}` : ""}. As a draft it isn't approved anymore: it can be changed, and it has to be sent and approved again.`,
+        confirmLabel: "Reopen as draft",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    update.mutate({ status: "draft", lost_reason: null });
+  };
   const reopenButton =
     canSell && !isTemplate && ["lost", "archived"].includes(q.status)
-      ? (bar?: boolean) => <Button key="reopen" className={bar ? undefined : "hide-mobile"} icon="undo" loading={update.isPending} onClick={() => update.mutate({ status: "draft", lost_reason: null })}>Reopen as draft</Button>
+      ? clientSigned
+        ? (bar?: boolean) => <Button key="reopen" className={bar ? undefined : "hide-mobile"} icon="copy" loading={copy.isPending} onClick={() => copy.mutate()}>Copy as new draft</Button>
+        : (bar?: boolean) => <Button key="reopen" className={bar ? undefined : "hide-mobile"} icon="undo" loading={update.isPending} onClick={() => void reopen()}>Reopen as draft</Button>
       : null;
+  // Archiving a signed quote takes it out of the work waiting to be scheduled: ask first.
+  const archive = async () => {
+    if (q.status === "approved") {
+      const who = approval?.name || q.client?.display_name || "The client";
+      const ok = await confirm({
+        title: "Archive this signed quote?",
+        body: `${who} signed it${q.approved_at ? ` on ${formatDate(q.approved_at)}` : ""}, and it's waiting to become a job. Archive it only if the work isn't going ahead.`,
+        confirmLabel: "Archive it",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    update.mutate({ status: "archived" });
+  };
   // The green one comes last, nearest the thumb and the edge.
   const mainButtons = (bar?: boolean) => (q.status === "approved" ? [sendButton?.(bar), convertButton?.(bar)] : [reopenButton?.(bar), convertButton?.(bar), sendButton?.(bar)]);
 
@@ -646,7 +686,7 @@ export function QuotePage() {
           ],
         },
         { separator: true },
-        { label: "Archive", icon: "archive", hidden: ["archived", "converted"].includes(q.status), onSelect: () => update.mutate({ status: "archived" }) },
+        { label: "Archive", icon: "archive", hidden: ["archived", "converted"].includes(q.status), onSelect: () => void archive() },
         {
           label: "Delete quote",
           icon: "trash",
@@ -685,7 +725,7 @@ export function QuotePage() {
         )}
         {/* A tax-exempt client's quote is kept at 0% by the database, so there's no rate to type. */}
         <div className="line">
-          <span>{taxExempt ? `Tax exempt${q.client?.tax_exempt_note ? ` · ${q.client.tax_exempt_note}` : ""}` : editable ? "Tax" : `Tax (${formatTaxRate(q.tax_rate)})`}</span>
+          <span>{taxExempt ? `Tax exempt${q.client?.tax_exempt_note ? ` · ${q.client.tax_exempt_note}` : ""}` : editable ? tax : `${tax} (${formatTaxRate(q.tax_rate)})`}</span>
           {editable && !taxExempt ? (
             <span className={styles.taxCell}>
               <MoneyInput percent label="Tax rate" width={84} value={taxPercent(q.tax_rate)} max={99.99} onSave={(v) => saveField({ tax_rate: taxRateFromPercent(v) })} onEdit={save.edited} onUnchanged={unchanged} />
@@ -710,7 +750,7 @@ export function QuotePage() {
             <span className={styles.deposit}>
               {/* A percent follows the total as lines change, and the option and add-ons the client picks. */}
               <span className="segmented" role="group" aria-label="Deposit as">
-                <button type="button" aria-pressed={!percentDeposit} title="An amount" onClick={() => percentDeposit && void saveField({ deposit_percent: null })}>$</button>
+                <button type="button" aria-pressed={!percentDeposit} title="An amount" onClick={() => percentDeposit && void saveField({ deposit_percent: null })}>{currencySymbol()}</button>
                 <button type="button" aria-pressed={percentDeposit} title="A percent of the total" onClick={() => !percentDeposit && void saveField({ deposit_percent: depositAsPercent(q.deposit_amount, q.total) })}>%</button>
               </span>
               {percentDeposit ? (
@@ -767,6 +807,7 @@ export function QuotePage() {
           !isTemplate && <EntityStatus kind="quote" status={q.status} />,
           q.status === "lost" && q.lost_reason,
           q.status === "sent" && q.sent_at && !ranged && `Sent ${timeAgo(q.sent_at)}`,
+          (q.status === "sent" || q.status === "changes_requested") && q.opened && <OpenedWhen opened={q.opened} />,
           <SaveStatus status={save.status} />,
           q.client && <ClientPreview id={q.client.id}><Link to={`/clients/${q.client.id}`} className={styles.client}>{q.client.display_name}</Link></ClientPreview>,
           q.property && addressLine(q.property),
@@ -862,6 +903,19 @@ export function QuotePage() {
             </div>
           </div>
         )}
+        {clientSigned && (
+          <div className="callout callout-info">
+            <Icon name="archive" size={16} />
+            <div className="grow">
+              <div>
+                {approval?.method === "in_person" ? "Signed on site" : "Signed"} {q.approved_at ? formatDate(q.approved_at) : ""}
+                {approval?.name ? ` by ${approval.name}` : ""}, then archived
+              </div>
+              <span className={styles.calloutNote}>It stays as they signed it. To do this work after all, copy it as a new draft and send that to sign.</span>
+              {signatures}
+            </div>
+          </div>
+        )}
         {changeJob && (
           <div className="callout callout-info">
             <Icon name="job" size={16} />
@@ -941,6 +995,7 @@ export function QuotePage() {
         {/* What prints with it, under its message: part of the document, and too long a list for the side. */}
         {canSell && <QuoteSections quote={q} optionSectionIds={viewedRow?.section_ids ?? null} approval={q.approval} />}
         {canSell && !isTemplate && <PlansCard scope={{ kind: "quote", id: q.id, propertyId: q.property?.id ?? null }} />}
+        {!isTemplate && <PhotosCard quoteId={q.id} />}
       </DetailColumns>
       {/* A phone's main steps, within thumb reach above the tab bar (the header's are hidden there). */}
       {(sendButton || convertButton || reopenButton) && <ActionBar>{mainButtons(true)}</ActionBar>}
@@ -997,6 +1052,7 @@ export function historyIcon(verb: string): IconName {
   if (verb.endsWith("approved") || verb.endsWith("accepted")) return "check";
   if (verb.endsWith("sent")) return "send";
   if (verb.endsWith("changes_requested")) return "messages";
+  if (verb.endsWith("viewed")) return "eye";
   if (verb.endsWith("converted")) return "job";
   if (verb.endsWith("lost")) return "x";
   return "history";
@@ -1056,7 +1112,7 @@ function QuotePaper({ quote: q, options, viewed, sheet, print }: { quote: QuoteR
     () =>
       ready
         ? paperDocument({
-            quote: { ...q, pdf_fields: shownCustomFields(fields, q.custom_fields, "pdf") },
+            quote: { ...q, pdf_fields: shownCustomFields(fields, q.custom_fields, "pdf", companyCountry()) },
             lines: q.lines,
             options,
             viewed,
@@ -1629,7 +1685,7 @@ function MeasurementsCard({ quoteId, propertyId, lat, lng, editable, onApplied }
             <p className="muted" style={{ margin: 0 }}>These lines work out their amount from a depth. Each starts with its price list item's own depth, or the drawing's. Check them, then fill the quantities.</p>
             {asking.lines.map((line, i) => (
               <Field key={line.id} label={`${line.name} (inches deep)`}>
-                <input
+                <DecimalInput
                   className="input"
                   inputMode="decimal"
                   value={line.depth}

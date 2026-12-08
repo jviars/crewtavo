@@ -3,8 +3,13 @@
  * start something from anywhere (G S, N R), and how a notification reads at a glance (its tone and
  * its short time).
  */
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CHAT_OFF_TAB, createItems, foldedGroups, MOBILE_TABS, mobileTabs, NAV_GROUPS, saveFoldedGroups, shortcutTarget } from "../src/components/shell/nav";
+import { iconsOnly, startsClosed } from "../src/components/shell/sidebar";
+import { ShellSkeleton } from "../src/components/ui/Skeleton";
+import { CHAT_OFF_TAB, createItems, foldedGroups, MOBILE_TABS, mobileTabs, NAV_GROUPS, navVisible, saveFoldedGroups, shortcutTarget } from "../src/components/shell/nav";
 import { noticeTone, shortWhen } from "../src/components/shell/Notifications";
 
 const chatOn = { team_chat: { enabled: true } };
@@ -19,6 +24,17 @@ describe("the phone's tab bar", () => {
   it("puts Clients in Chat's place while the business has team chat off, so it still has five", () => {
     expect(mobileTabs(person("office", [], {})).map((t) => t.to)).toEqual(["/", "/field", "/schedule", "/clients"]);
     expect(mobileTabs(person("office", [], {}))[3]).toBe(CHAT_OFF_TAB);
+  });
+});
+
+describe("the Assistant link", () => {
+  const assistant = NAV_GROUPS.flat().find((i) => i.to === "/assistant")!;
+  const roles = { assistants: { roles: { field_crew: "off", office: "ask" } } };
+
+  it("isn't there for a role an owner or admin turned AI off for, and is for the rest", () => {
+    expect(navVisible(person("field_crew", [], roles), assistant)).toBe(false);
+    expect(navVisible(person("office", [], roles), assistant)).toBe(true);
+    expect(navVisible(person("owner", [], { assistants: { roles: { owner: "off" } } }), assistant)).toBe(true);
   });
 });
 
@@ -85,6 +101,70 @@ describe("folded sidebar groups", () => {
     memory();
     localStorage.setItem("crewtavo.nav-folded.ana", "{oops");
     expect(foldedGroups("ana")).toEqual([]);
+  });
+});
+
+describe("the sidebar closed to its icons", () => {
+  it("starts closed on the Assistant's own page, which has a sidebar of its own, and nowhere else", () => {
+    expect(["/assistant", "/assistant/", "/assistant/50e695b2-328b-4c7d-9780-dd343887b7a5"].map(startsClosed)).toEqual([true, true, true]);
+    // Not a record with the assistant docked beside it, nor Settings → AI assistants.
+    expect(["/", "/jobs/50e695b2-328b-4c7d-9780-dd343887b7a5", "/settings", "/assistants", "/apps/ollama"].map(startsClosed)).toEqual([false, false, false, false, false]);
+  });
+
+  const base = readFileSync(new URL("../src/styles/base.css", import.meta.url), "utf8");
+  /** A selector's own declarations, from the rule that starts a line with it. */
+  const rule = (selector: string) => new RegExp(`^${selector.replace(/[.*+?^$()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`, "m").exec(base)?.[1] ?? "";
+
+  it("doesn't scroll sideways: a faded count takes no room there, and the links only scroll up and down", () => {
+    // A count is invisible but still as wide as its number, which made the 59px column 88px wide inside.
+    expect(rule('.shell[data-sidebar="closed"] .sidebar :is(.nav-count, .nav-dot)')).toMatch(/position:\s*absolute/);
+    expect(rule(".nav-scroll")).toMatch(/overflow-x:\s*hidden/);
+  });
+
+  describe("while the app loads", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const saved = (value: string | null) => vi.stubGlobal("localStorage", { getItem: (k: string) => (k === "crewtavo.sidebar-closed" ? value : null) });
+    const bars = (html: string) => html.split("<aside")[1]!.split("</aside>")[0]!.split('class="skeleton"').length - 1;
+
+    it("outlines a closed sidebar closed, so it doesn't show wide and snap narrow", () => {
+      saved("1");
+      const html = renderToStaticMarkup(createElement(ShellSkeleton));
+      expect(html).toContain('<div class="shell skeleton-wrap" data-sidebar="closed"');
+      // The logo and an icon a link, with no bars for the words beside them.
+      expect(bars(html)).toBe(12);
+    });
+
+    it("outlines it open otherwise, and when storage is off", () => {
+      saved(null);
+      const open = renderToStaticMarkup(createElement(ShellSkeleton));
+      expect(open).not.toContain("data-sidebar");
+      expect(bars(open)).toBe(24);
+      vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); } });
+      expect(renderToStaticMarkup(createElement(ShellSkeleton))).not.toContain("data-sidebar");
+    });
+
+    it("outlines it closed when the app loads on the Assistant's page, whatever was chosen", () => {
+      saved(null);
+      vi.stubGlobal("location", { pathname: "/assistant" });
+      expect(renderToStaticMarkup(createElement(ShellSkeleton))).toContain('data-sidebar="closed"');
+    });
+  });
+
+  it("is always so on Measure, where « is put away and each icon still says its name", () => {
+    expect(["/measure", "/measure/"].map(iconsOnly)).toEqual([true, true]);
+    expect(["/", "/measurements", "/schedule", "/settings/measure"].map(iconsOnly)).toEqual([false, false, false, false]);
+    // The button goes exactly where the stylesheet narrows the sidebar, and keeps its place so the top bar doesn't shift.
+    const features = readFileSync(new URL("../src/styles/features.css", import.meta.url), "utf8");
+    expect(features).toContain(".shell:has(.measure-page) { --sidebar-width: 68px; }");
+    expect(features).toContain(".shell:has(.measure-page) .sidebar-toggle { visibility: hidden; }");
+    const shell = readFileSync(new URL("../src/components/shell/AppShell.tsx", import.meta.url), "utf8");
+    expect(shell.split("title={icons ? t(item.label) : undefined}")).toHaveLength(3);
+    expect(shell).toContain('data-tip={icons ? "right" : undefined}');
+    expect(shell).not.toContain("title={closed ? t(item.label) : undefined}");
+  });
+
+  it("keeps a dot on the icon of a link that has a count", () => {
+    expect(rule('.shell[data-sidebar="closed"] .sidebar .nav-link:has(.nav-count, .nav-dot)::after')).toContain("border-radius: 50%");
   });
 });
 

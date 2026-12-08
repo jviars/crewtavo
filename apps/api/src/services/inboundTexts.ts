@@ -29,7 +29,7 @@
  */
 import { phoneMatchKey } from "@crewtavo/core/recipients";
 import type { Db } from "../lib/supabase";
-import { clearStop, noteStop, phoneKey, type StopDetails } from "./textsOff";
+import { clearStop, lastDigits, noteStop, phoneKey, type StopDetails } from "./textsOff";
 
 export interface InboundText {
   /** The number as Twilio gave it ("+15405550163"). */
@@ -57,7 +57,7 @@ const HOUR_MS = 3_600_000;
 type Notice = { title: string; body: string; link: string };
 
 /** The bell, for the people who hear about new messages: the company's owners, admins and office. */
-async function tellOffice(admin: Db, companyId: string, notice: Notice) {
+export async function tellOffice(admin: Db, companyId: string, notice: Notice) {
   const { data: office } = await admin.from("memberships").select("user_id").eq("company_id", companyId).eq("active", true).in("role", ["owner", "admin", "office"]);
   if (!office?.length) return;
   await admin.from("notifications").insert(office.map((m) => ({ company_id: companyId, user_id: m.user_id, kind: "client", title: notice.title.slice(0, 300), body: notice.body, link: notice.link })));
@@ -72,8 +72,8 @@ export async function receiveText(admin: Db, text: InboundText, companies: reado
   const stopped: StopDetails = phrase ? { source: "phrase", how: "text", note: body } : { source: "keyword" };
   const theirWords = `“${body.trim().slice(0, 160)}”`;
   // Match the sender by phone number (last 10 digits), across the companies the text can be for.
-  let clientRows = admin.from("clients").select("id, company_id, phone, display_name").not("phone", "is", null).ilike("phone", `%${from.slice(-4)}%`);
-  let contactRows = admin.from("client_contacts").select("id, company_id, client_id, name, phone").not("phone", "is", null).ilike("phone", `%${from.slice(-4)}%`);
+  let clientRows = admin.from("clients").select("id, company_id, phone, display_name").not("phone", "is", null).filter("phone", "match", lastDigits(from));
+  let contactRows = admin.from("client_contacts").select("id, company_id, client_id, name, phone").not("phone", "is", null).filter("phone", "match", lastDigits(from));
   if (companies) {
     clientRows = clientRows.in("company_id", [...companies]);
     contactRows = contactRows.in("company_id", [...companies]);
@@ -85,10 +85,6 @@ export async function receiveText(admin: Db, text: InboundText, companies: reado
 
   for (const client of clients) {
     touched.add(client.company_id);
-    await admin.from("messages").insert({
-      company_id: client.company_id, client_id: client.id, channel: "sms", direction: "in", status: "received",
-      body, external_id: text.sid, sent_by: null, from_phone: text.from,
-    });
     // Texts off from now, or back on: only a change is news (a YES that's an ordinary reply isn't).
     let changed = false;
     if (keyword === "stop") {
@@ -101,6 +97,12 @@ export async function receiveText(admin: Db, text: InboundText, companies: reado
       changed = Boolean(data?.length);
       await clearStop(admin, client.company_id, text.from);
     }
+    // Filed after the STOP or START is done: a delivery that fails partway leaves no text, so its retry does it all again.
+    const { error: fileError } = await admin.from("messages").insert({
+      company_id: client.company_id, client_id: client.id, channel: "sms", direction: "in", status: "received",
+      body, external_id: text.sid, sent_by: null, from_phone: text.from,
+    });
+    if (fileError) throw new Error(`Couldn't file a text from a client: ${fileError.message}`);
     const notice = changed && phrase
       ? { title: `${client.display_name} asked to stop texts`, body: `They texted ${theirWords}, so Crewtavo won't text them. If that isn't what they meant, you can turn texts back on from their page, only if they ask.` }
       : changed && keyword === "stop"

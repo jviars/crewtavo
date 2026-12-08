@@ -1,7 +1,7 @@
 /**
  * Who's in a channel: roles that show separately get their own group ("Crew lead · 2"), everyone
  * else online is under Online, and the rest under Offline. Opening someone shows their role, crews
- * and phone, with a button to @mention them.
+ * and phone, with buttons to message them directly (DirectMessages.tsx) and to @mention them.
  */
 import { STAFF } from "@crewtavo/core/roles";
 import { useQuery } from "@tanstack/react-query";
@@ -13,8 +13,10 @@ import { Fact, Facts } from "@/components/ui/Section";
 import { supabase } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useLive, type ChatMember } from "./data";
+import { StatusChip, StatusOnCard, useStatuses } from "./Status";
 import { Avatar, roleColor } from "./ui";
 import s from "./chat.module.css";
+import d from "./direct.module.css";
 import { t } from "@/lib/i18n";
 
 // The team's levels, top down (a sub is never in chat).
@@ -35,8 +37,14 @@ export function groupMembers(members: ChatMember[], online: Set<string>) {
   return [...groups.values()].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
 }
 
-export function MembersPanel({ members, onPerson, onClose }: { members: ChatMember[] | undefined; onPerson: (id: string) => void; onClose: () => void }) {
+export function MembersPanel({ members, onPerson, onClose, onMessage }: {
+  members: ChatMember[] | undefined; onPerson: (id: string) => void; onClose: () => void;
+  /** Message someone directly, while direct messages are on (never yourself). */
+  onMessage?: ((person: ChatMember) => void) | null;
+}) {
   const live = useLive();
+  const { userId } = useSession();
+  const statuses = useStatuses();
   return (
     <aside className={s.members} aria-label={t("Members")}>
       <div className={s.membersHead}>
@@ -50,15 +58,25 @@ export function MembersPanel({ members, onPerson, onClose }: { members: ChatMemb
             <h2 className={s.groupTitle}>{g.title} · {g.people.length}</h2>
             {g.people.map((m) => {
               const on = m.online || live.online.has(m.id);
-              return (
+              const row = (
                 <button key={m.id} type="button" className={s.member} data-offline={!on || undefined} onClick={() => onPerson(m.id)} aria-label={on ? `${m.name}, ${m.role_label}` : `${m.name}, ${t("{role} · offline", { role: m.role_label })}`}>
                   <span className={s.memberAvatar} style={{ background: m.avatar_color || "var(--avatar)" }} aria-hidden="true">
                     <Face name={m.name} photo={m.avatar_url} />
                     {on && <span className={s.presence} />}
                   </span>
                   <span className={s.memberName}>{m.name}</span>
-                  <span className={s.memberRole}>{m.role_label}</span>
+                  {/* A status takes the role's place: the row has room for one, and the group and the card say the role. */}
+                  {statuses.get(m.id) ? <StatusChip status={statuses.get(m.id)} className={s.memberRole} /> : <span className={s.memberRole}>{m.role_label}</span>}
                 </button>
+              );
+              if (!onMessage || m.id === userId) return row;
+              return (
+                <div key={m.id} className={d.memberRow}>
+                  {row}
+                  <button type="button" className={`icon-btn ${d.memberMessage}`} aria-label={t("Message {name}", { name: m.name })} title={t("Message {name}", { name: m.name })} onClick={() => onMessage(m)}>
+                    <Icon name="messages" size={14} />
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -67,9 +85,14 @@ export function MembersPanel({ members, onPerson, onClose }: { members: ChatMemb
   );
 }
 
-export function PersonDialog({ person, onClose, onMention }: { person: ChatMember | null; onClose: () => void; onMention: ((person: ChatMember) => void) | null }) {
+export function PersonDialog({ person, onClose, onMention, onMessage }: {
+  person: ChatMember | null; onClose: () => void; onMention: ((person: ChatMember) => void) | null;
+  /** Message them directly, while direct messages are on. */
+  onMessage?: ((person: ChatMember) => void) | null;
+}) {
   const { company, userId } = useSession();
   const live = useLive();
+  const statuses = useStatuses();
   const details = useQuery({
     queryKey: ["chat-person", company.id, person?.id],
     enabled: Boolean(person),
@@ -101,14 +124,18 @@ export function PersonDialog({ person, onClose, onMention }: { person: ChatMembe
               <span className="muted small">{person.id === userId ? t("You") : on ? t("Online now") : t("Offline")}</span>
             </div>
           </div>
+          <StatusOnCard personId={person.id} status={statuses.get(person.id)} />
           {details.data && details.data.crews.length > 0 && (
             <Facts>
               <Fact label={t("Crews")}>{details.data.crews.join(", ")}</Fact>
             </Facts>
           )}
           <div className="row wrap" style={{ gap: 8 }}>
+            {onMessage && person.id !== userId && (
+              <Button variant="primary" icon="messages" onClick={() => { onMessage(person); onClose(); }}>{t("Message", { context: "verb" })}</Button>
+            )}
             {onMention && person.id !== userId && (
-              <Button variant="primary" icon="mention" onClick={() => { onMention(person); onClose(); }}>{t("Mention")}</Button>
+              <Button variant={onMessage ? undefined : "primary"} icon="mention" onClick={() => { onMention(person); onClose(); }}>{t("Mention")}</Button>
             )}
             {details.data?.phone && (
               <a className="btn" href={`tel:${details.data.phone}`}><Icon name="phone" size={16} />{t("Call")}</a>

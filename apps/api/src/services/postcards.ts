@@ -24,7 +24,7 @@
 import { audienceKeys, type CampaignAudience } from "@crewtavo/core/campaigns";
 import { marketingOn } from "@crewtavo/core/marketing";
 import { CANT_SHARE, type CantShare } from "@crewtavo/core/social";
-import { addressLine, backFit, backHtml, frontHtml, mailable, messageProblem, POSTCARD_SIZE_INFO, postcardMessage, type AddressProblem, type MailingAddress, type PostcardSize } from "@crewtavo/core/postcards";
+import { addressLine, backFit, backHtml, frontHtml, mailable, messageProblem, POSTCARD_SIZE_INFO, postcardMessage, postcardsMailHere, postcardsUsOnly, type AddressProblem, type MailingAddress, type PostcardSize } from "@crewtavo/core/postcards";
 import type { Env } from "../env";
 import { createPostcard, listCards, lobAddress, lobMode, LobProblem, type LobMode, type LobSettings } from "../integrations/lob";
 import { loadSecret } from "../integrations/tokens";
@@ -73,7 +73,7 @@ export async function companyLob(env: Env, admin: Db, companyId: string): Promis
   if (error) throw new Error(error.message);
   if (!row || row.status === "disconnected") return null;
   const secret = await loadSecret(env, admin, companyId, "lob");
-  const mode = secret?.api_key ? lobMode(secret.api_key) : null;
+  const mode = secret?.api_key ? lobMode(secret.api_key, env) : null;
   return mode ? { key: secret!.api_key!, mode, labelled: (row.settings as unknown as LobSettings | null)?.mode ?? null } : null;
 }
 
@@ -85,7 +85,7 @@ export function keyLabelProblem(lob: Pick<CompanyLob, "mode" | "labelled">): str
   return `Apps → Lob says ${keyKind(lob.labelled)} is saved, but the key on file is ${keyKind(lob.mode)}, so nothing was sent. An owner or admin should connect Lob again in Apps.`;
 }
 
-type Company = { name: string; phone: string | null; website: string | null; address: unknown; slug: string | null; settings: unknown };
+type Company = { name: string; phone: string | null; website: string | null; address: unknown; country?: string | null; slug: string | null; settings: unknown };
 
 /** The company's return address as Lob takes it, or null when Lob wouldn't take it. Read as a client's is (mailable). */
 export function returnAddress(company: Pick<Company, "name" | "address">): MailingAddress | null {
@@ -100,10 +100,15 @@ const RETURN_ADDRESS_WORDS: Record<AddressProblem, string> = {
   too_long: "A line of your company's address (Settings → Company) is longer than the 64 characters Lob takes. Shorten it.",
 };
 
-/** What's wrong with the company's own address as a return address, or null: every card would be refused over it. */
-export function returnAddressProblem(company: Pick<Company, "address">): string | null {
+/**
+ * What's wrong with the company's own address as a return address, or null: every card would be
+ * refused over it. A business outside the US whose address isn't a US one is told that postcards
+ * are mailed in the US only, rather than what its address lacks.
+ */
+export function returnAddressProblem(company: Pick<Company, "address" | "country">): string | null {
   const found = mailable(company.address as Record<string, unknown> | null);
-  return typeof found === "object" ? null : RETURN_ADDRESS_WORDS[found];
+  if (typeof found === "object") return null;
+  return postcardsMailHere(company.country) ? RETURN_ADDRESS_WORDS[found] : postcardsUsOnly(company.country);
 }
 
 /**
@@ -293,7 +298,7 @@ async function readyToMail(env: Env, db: Db, companyId: string, id: string, ask:
   );
   if (campaign.status !== "draft") throw new HttpError(409, "This campaign has already been sent.");
   if (ask.draft && !sameDraft(campaign, ask.draft)) throw new HttpError(409, NOT_SAVED);
-  const company = must(await admin.from("companies").select("name, phone, website, address, slug, settings").eq("id", companyId).maybeSingle()) as Company;
+  const company = must(await admin.from("companies").select("name, phone, website, address, country, slug, settings").eq("id", companyId).maybeSingle()) as Company;
   const lob = await companyLob(env, admin, companyId);
   const size = campaign.size as PostcardSize;
   const link = await bookingLink(env, admin, companyId, company);
@@ -380,7 +385,7 @@ export async function mailProof(env: Env, db: Db, companyId: string, id: string,
   const base = (env.APP_URL ?? "").replace(/\/$/, "");
   try {
     const address = lobAddress(company.name, to);
-    const made = await createPostcard(lob.key, {
+    const made = await createPostcard(env, lob.key, {
       to: address,
       from: address,
       size,
@@ -518,7 +523,7 @@ export async function processPostcards(env: Env, options: { campaignId?: string 
         }
         next = index + 1;
         try {
-          const made = await createPostcard(lob.key, {
+          const made = await createPostcard(env, lob.key, {
             to: lobAddress(r.name, to),
             from: lobAddress(company.name, from),
             size: campaign.size as PostcardSize,
@@ -587,7 +592,7 @@ export async function checkMailedCards(env: Env) {
     try {
       const lob = await companyLob(env, admin, campaign.company_id);
       if (!lob || lob.mode !== campaign.mode) continue;
-      const { cards } = await listCards(lob.key, { campaign: campaign.id, failed: true });
+      const { cards } = await listCards(env, lob.key, { campaign: campaign.id, failed: true });
       counts.checked++;
       let marked = 0;
       for (const card of cards.filter((c) => c.status === "failed")) {
@@ -635,7 +640,7 @@ export async function settleStoppedCards(env: Env) {
   for (const row of stuck ?? []) campaigns.set(row.campaign_id, [...(campaigns.get(row.campaign_id) ?? []), row]);
   for (const [campaignId, rows] of campaigns) {
     const lob = await companyLob(env, admin, rows[0]!.company_id).catch(() => null);
-    const listing = lob && lob.mode === rows[0]!.mode ? await listCards(lob.key, { campaign: campaignId }).catch(() => null) : null;
+    const listing = lob && lob.mode === rows[0]!.mode ? await listCards(env, lob.key, { campaign: campaignId }).catch(() => null) : null;
     const cards = new Map((listing?.cards ?? []).filter((c) => c.metadata.crewtavo_campaign === campaignId && c.metadata.crewtavo_recipient).map((c) => [c.metadata.crewtavo_recipient!, c]));
     for (const row of rows) {
       const card = cards.get(String(row.id));

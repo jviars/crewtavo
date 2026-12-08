@@ -26,6 +26,7 @@ import {
   normalizeIntakeForm,
   inServiceArea,
   isPostalCode,
+  postalInArea,
   MONEY_REFUSAL,
   toAssistantAccess,
 } from "../src";
@@ -129,6 +130,32 @@ describe("postal codes", () => {
     // No areas: anywhere.
     expect(inServiceArea(undefined, [])).toBe(true);
   });
+
+  it("takes a UK postcode only into an area that ends where a part of its district does", () => {
+    // The same cases as supabase/tests/postcode_districts_test.sql, for the database's private.postal_in_area.
+    const key = (s: string | null) => (s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const matches = (code: string | null, areas: string[]) => areas.filter((a) => postalInArea(key(code), key(a))).join(" ") || "-";
+    expect(matches("22001", ["220", "2200", "22001", "221"])).toBe("220 2200 22001");
+    expect(matches("K1A 0B6", ["K", "K1", "K1A", "K1A0", "K1A 0B6", "K1B", "M5V"])).toBe("K K1 K1A K1A0 K1A 0B6");
+    expect(matches("K1A", ["K", "K1", "K1A", "K1B"])).toBe("K K1 K1A");
+    expect(matches("SW1A 1AA", ["S", "SW", "SW1", "SW1A", "SW1A 1", "SW1A 1AA", "SW10", "SW1B"])).toBe("SW SW1 SW1A SW1A 1 SW1A 1AA");
+    expect(matches("SW10 1AA", ["S", "SW", "SW1", "SW10", "SW10 1"])).toBe("SW SW10 SW10 1");
+    expect(matches("SW19 2AB", ["SW1", "SW19"])).toBe("SW19");
+    expect(matches("M1 1AE", ["M", "M1", "M11", "M2"])).toBe("M M1 M11");
+    expect(matches("M11 1AE", ["M", "M1", "M11"])).toBe("M M11");
+    expect(matches("S1 1AA", ["S", "S1", "SW", "S11"])).toBe("S S1 S11");
+    expect(matches("EC1A 1BB", ["E", "EC", "EC1", "EC1A", "EC2"])).toBe("EC EC1 EC1A");
+    expect(matches("W1A 0AX", ["W", "W1", "W1A", "W10", "WC"])).toBe("W W1 W1A");
+    expect(matches("SW10", ["SW1", "SW10", "SW"])).toBe("SW10 SW");
+    // The empty area (a salesperson's "everywhere else") takes everything; no postal code is in no other.
+    expect(postalInArea("SW1A1AA", "")).toBe(true);
+    expect(matches(null, ["SW1", "K1A"])).toBe("-");
+    // A booking form's service areas, typed as people type them.
+    expect(inServiceArea("SW10 1AA", ["SW1"])).toBe(false);
+    expect(inServiceArea("sw1a 1aa", ["sw1"])).toBe(true);
+    expect(inServiceArea("M11 1AE", ["M1", "M2"])).toBe(false);
+    expect(inServiceArea("22001", ["220"])).toBe(true);
+  });
 });
 
 describe("checklists", () => {
@@ -168,6 +195,24 @@ describe("guides from Markdown", () => {
     const note = markdownToGuide("Gate code 4411\nPile snow **west** of the lot\n- Keep the fire lane clear\n\nhttps://youtu.be/dQw4w9WgXcQ", { note: true });
     expect(note.html).toBe("<p>Gate code 4411<br>Pile snow <strong>west</strong> of the lot</p><ul><li><p>Keep the fire lane clear</p></li></ul><p>https://youtu.be/dQw4w9WgXcQ</p>");
     expect(note.text).toBe("Gate code 4411\nPile snow west of the lot\nKeep the fire lane clear\nhttps://youtu.be/dQw4w9WgXcQ");
+  });
+
+  it("shows an AI chat answer's links to Crewtavo's screens and its tables, and only there", () => {
+    const answer = markdownToGuide("Free tomorrow:\n\n| Crew | After |\n|---|---|\n| [Marco](/jobs/1) | 1 pm |\n| Sam | **2 pm** |\n\nSee [the job](/jobs/1), not [this](//evil.test).", { chat: true });
+    expect(answer.html).toBe(
+      "<p>Free tomorrow:</p><table><thead><tr><th>Crew</th><th>After</th></tr></thead><tbody><tr><td><a href=\"/jobs/1\">Marco</a></td><td>1 pm</td></tr><tr><td>Sam</td><td><strong>2 pm</strong></td></tr></tbody></table>" +
+        '<p>See <a href="/jobs/1">the job</a>, not this.</p>',
+    );
+    expect(answer.text).toBe("Free tomorrow:\nCrew  After\nMarco  1 pm\nSam  2 pm\nSee the job, not this.");
+    expect(markdownToGuide("See [the job](/jobs/1).\n\n| a |").html).toBe("<p>See the job.</p><p>| a |</p>");
+  });
+
+  it("reads whatever an AI wrote without failing or stalling on it", () => {
+    // The mark that stands in for code while a line is read, sent in as text.
+    expect(markdownToGuide("a \u00005\u0000 b and `code`", { chat: true }).html).toBe("<p>a 5 b and <code>code</code></p>");
+    const began = Date.now();
+    markdownToGuide("[".repeat(60_000), { chat: true });
+    expect(Date.now() - began).toBeLessThan(1500);
   });
 
   it("makes checklists and callouts like the editor's", () => {
@@ -364,7 +409,8 @@ describe("time and pay", () => {
     expect(paymentProblem(100.004, 100)).toBeNull();
     expect(paymentProblem(0, 100)).toBe("Enter an amount greater than zero.");
     expect(paymentProblem(150, 100)).toBe("That's more than the $100.00 balance.");
-    expect(paymentProblem(150, 100, "CAD")).toBe("That's more than the CA$100.00 balance.");
+    expect(paymentProblem(150, 100, "CAD")).toBe("That's more than the $100.00 balance.");
+    expect(paymentProblem(150, 100, "ZAR")).toBe("That's more than the R\u00a0100.00 balance.");
     expect(paymentProblem(150, 100, "EUR")).toBe("That's more than the €100.00 balance.");
   });
 });

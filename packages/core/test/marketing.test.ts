@@ -565,7 +565,7 @@ describe("why a number's texts are off, as the office reads it", () => {
   it("says a STOP is Twilio's to lift, which the office's own stops aren't", () => {
     for (const source of ["keyword", "carrier", null]) {
       expect(twilioHasStop(source), String(source)).toBe(true);
-      expect(textsOffWhy(stop({ source })), String(source)).toBe("They texted STOP. Twilio won't deliver texts to this number until they text START, so it can't be turned back on here.");
+      expect(textsOffWhy(stop({ source })), String(source)).toBe("They texted STOP. Your texting service won't deliver texts to this number until they text START, so it can't be turned back on here.");
     }
     for (const source of ["office", "phrase"]) expect(twilioHasStop(source), source).toBe(false);
     // Marked on the client alone (a merge, a number changed since): the office can turn it back on.
@@ -627,11 +627,11 @@ describe("referrals", () => {
   });
 
   it("says the credit in the business's currency", () => {
-    expect(creditMoney(1250, "CAD")).toBe("CA$1,250");
+    expect(creditMoney(1250, "CAD")).toBe("$1,250");
     expect(creditMoney("45.06", "GBP")).toBe("£45.06");
     expect(referralRewardWords({ kind: "amount", value: 50 }, "EUR")).toBe("a €50 credit");
-    expect(referrerLine({ kind: "amount", value: 50 }, "CAD")).toBe("You'll get a CA$50 credit on your next invoice once they pay their first one.");
-    expect(referralRewards({ referrals: { reward: { kind: "amount", value: 50 } } }, "AUD")).toBe("You'll get a A$50 credit on your next invoice once they pay their first one.");
+    expect(referrerLine({ kind: "amount", value: 50 }, "CAD")).toBe("You'll get a $50 credit on your next invoice once they pay their first one.");
+    expect(referralRewards({ referrals: { reward: { kind: "amount", value: 50 } } }, "AUD")).toBe("You'll get a $50 credit on your next invoice once they pay their first one.");
   });
 
   it("writes {{rewards}} as the friend's offer and the client's credit, each on its own line, or nothing", () => {
@@ -682,7 +682,7 @@ describe("referrals", () => {
     expect(text({ reward_status: "none", no_reward_reason: "already_client" })).toBe("No credit: they were already a client");
     expect(text({ status: "lost", reward_status: "none", no_reward_reason: "lost" })).toBe("No credit: the work was lost");
     expect(creditLine({ ...base, reward_status: "applied" }, [inv(1042, 50)])).toEqual(["$50 credit ", "on invoice ", { invoice: { id: "inv-1042", number: 1042 } }]);
-    expect(creditText(creditLine({ ...base, reward_status: "applied" }, [inv(1042, 50)], "CAD"))).toBe("CA$50 credit on invoice #1042");
+    expect(creditText(creditLine({ ...base, reward_status: "applied" }, [inv(1042, 50)], "GBP"))).toBe("£50 credit on invoice #1042");
   });
 
   it("shows one pill: the credit's once there is one, the referral's own otherwise", () => {

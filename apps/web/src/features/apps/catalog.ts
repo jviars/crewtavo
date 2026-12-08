@@ -53,8 +53,12 @@ export interface AppRow {
   meta?: MetaState;
   /** Twilio: whose account texts go from, and where the number's incoming texts go (routes/apps.ts). */
   twilio?: TwilioState | null;
+  /** Quo: the number texts go from, its webhook, the switches and the last import (routes/quo.ts). */
+  quo?: QuoState | null;
   /** Lob, once connected: whether its key is a test key (nothing mailed) or a live one. */
   lob?: { mode: "test" | "live" | null } | null;
+  /** Ollama only, once it's set up: its cloud, or the business's own server and its address. */
+  ollama?: { cloud: boolean; address: string | null } | null;
   /** ChatGPT, once the company's OpenAI key is saved: the model it uses and the ones to pick from. */
   openai?: OpenAiState;
   /** ChatGPT: the person looking has connected their own ChatGPT plan (each person's own). */
@@ -93,7 +97,53 @@ export interface TwilioState {
   other_webhook: string | null;
   /** This Crewtavo has a public https address, which Twilio needs to reach it. */
   reachable: boolean;
+  /** Quo is connected too, and texts go through it instead (Apps → Quo); Twilio takes over again if Quo is disconnected. */
+  quo?: boolean;
 }
+
+/** Bringing in a Quo number's past texts and calls (apps/api/src/lib/quo.ts QuoImportState). */
+export interface QuoImport {
+  status: "running" | "done" | "failed";
+  /** From this day (YYYY-MM-DD), or everything Quo has. */
+  since: string | null;
+  started_at: string;
+  finished_at?: string;
+  updated_at?: string;
+  error?: string;
+  /** skipped: texts and calls with numbers that aren't a client's or a contact's, left in Quo. */
+  counts: { texts: number; calls: number; skipped: number };
+  /** It was running, and stopped hearing from itself: its server restarted. Starting it again carries on. */
+  stopped?: boolean;
+}
+
+/** Quo on its app page (apps/api/src/routes/quo.ts QuoState). */
+export interface QuoState {
+  /** The number texts go from: Quo's id for it, the number in E.164 and its name in Quo. */
+  number: { id: string; number: string; name: string } | null;
+  webhook: {
+    /** Crewtavo made it in Quo, for this address. */
+    set: boolean;
+    /** It was made for another address (this Crewtavo moved): bringing it up to date fixes it. */
+    moved: boolean;
+    url: string;
+    /** Why it couldn't be set up, in words. */
+    problem: string | null;
+  };
+  /** Quo can reach this Crewtavo (a public https address). */
+  reachable: boolean;
+  /** When Quo's last delivery got through (noted every few minutes at most). */
+  heard_at: string | null;
+  /** The number's calls go on clients' timelines. */
+  calls: boolean;
+  /** Texts Crewtavo sends by itself go to Quo's Done view, not its inbox. */
+  quiet: boolean;
+  import: QuoImport | null;
+  /** The business has its own Twilio account connected too, which Quo takes texts over from. */
+  twilio: boolean;
+}
+
+/** A Quo import that's still going: running, and not one whose server stopped. */
+export const quoImportRunning = (state: QuoImport | null | undefined) => state?.status === "running" && !state.stopped;
 
 export interface MetaState {
   page: { id: string; name: string | null; picture: string | null } | null;
@@ -196,12 +246,14 @@ export interface AppsData {
 }
 
 /**
- * How often Apps is read again: every 3 seconds while a Stripe import runs, every 5 while Google
- * reviews are coming in for the first time (the app page's "Bringing in your reviews: 50 of 145",
- * as the Reviews tab does), and not otherwise.
+ * How often Apps is read again: every 3 seconds while a Stripe import runs, every 4 while a Quo
+ * number's past texts and calls come in, every 5 while Google reviews are coming in for the first
+ * time (the app page's "Bringing in your reviews: 50 of 145", as the Reviews tab does), and not
+ * otherwise.
  */
-export function appsPollMs(apps: ReadonlyArray<Pick<AppRow, "stripe" | "google_business">> | undefined): number | false {
+export function appsPollMs(apps: ReadonlyArray<Pick<AppRow, "stripe" | "google_business" | "quo">> | undefined): number | false {
   if (apps?.some((a) => importRunning(a.stripe?.import))) return 3000;
+  if (apps?.some((a) => quoImportRunning(a.quo?.import))) return 4000;
   if (apps?.some((a) => a.google_business?.progress)) return 5000;
   return false;
 }
@@ -221,7 +273,7 @@ export function useApps() {
     queryKey: ["apps", session.company.id],
     enabled: allowed,
     queryFn: () => api.get<AppsData>("/apps"),
-    // Follow a Stripe import while it runs, and a first sync of Google reviews while they come in.
+    // Follow a Stripe or Quo import while it runs, and a first sync of Google reviews while they come in.
     refetchInterval: (q) => appsPollMs(q.state.data?.apps),
   });
   return { allowed, ...query };
@@ -620,7 +672,7 @@ export const APP_INFO: Record<string, AppInfo> = {
     developer: "Anthropic",
     tagline: "Crewtavo's AI on your own Anthropic key",
     about:
-      "Power Crewtavo's own AI with Claude: rewriting a message, drafting a quote, a campaign, a caption or a reply to a review, answering a crew's question from your guides, and reading receipts. Add your Anthropic API key and everyone's asks, and anything Crewtavo drafts by itself, use it; Anthropic bills your account for what's used. Only what an ask is about goes to Anthropic: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the parts of your guides that match a question, the receipt to read. To use Crewtavo from inside Claude instead, add the connector in Settings → AI assistants.",
+      "Power Crewtavo's own AI with Claude: rewriting a message, drafting a quote, a campaign, a caption or a reply to a review, answering a crew's question from your guides, and reading receipts. It also answers in the Assistant, Crewtavo's own AI chat, which looks things up and makes changes as the person asking. Add your Anthropic API key and everyone's asks, and anything Crewtavo drafts by itself, use it; Anthropic bills your account for what's used. Only what an ask is about goes to Anthropic: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the parts of your guides that match a question, the receipt to read. To use Crewtavo from inside Claude instead, add the connector in Settings → AI assistants.",
     highlights: [
       { icon: "sparkle", title: "Drafts and answers", text: "Rewrites, quote and campaign drafts, captions, review replies and answers from your guides." },
       { icon: "receipt", title: "Receipts read for you", text: "A photo or a supplier's invoice fills in the expense for you to check, once you turn reading on." },
@@ -629,7 +681,7 @@ export const APP_INFO: Record<string, AppInfo> = {
     access: [
       "Send Anthropic what an ask is about: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the receipt to read",
       "Send the parts of your guides that match a question, to answer it",
-      "Nothing else: it can't look things up in Crewtavo or change anything",
+      "In the Assistant chat, send what someone asks and what it looks up to answer: the records that person's role can see. It changes things only as that person, within the limit set for their role",
       "Anthropic bills your account directly for what's used",
       "Uninstalling removes your key from Crewtavo",
     ],
@@ -657,15 +709,15 @@ export const APP_INFO: Record<string, AppInfo> = {
   },
   fal: {
     developer: "fal",
-    tagline: "Find all the paving in view at once",
+    tagline: "Find all the paving or lawn in view at once",
     about:
-      "With fal.ai, Find paving outlines all the asphalt and concrete on the aerial at once, cuts the islands and buildings out of the lot, and counts the striped stalls, so a takeoff starts drawn and you check it instead of tracing it. It runs Meta's Segment Anything model (SAM 3) on fal.ai, with your own fal.ai account: about half a cent for each thing it looks for, billed by fal. Only the aerial picture of the lot you're measuring goes to fal.ai. Without it, Find paving's free Tap to outline still outlines one surface per tap, right in the browser.",
+      "With fal.ai, Find everything in view outlines all the asphalt and concrete on the aerial at once, cuts the islands and buildings out of the lot, and counts the striped stalls. For a lawn, it outlines the grass with the buildings cut out and marks each tree, trampoline and play set to trim around. A takeoff starts drawn and you check it instead of tracing it. It runs Meta's Segment Anything model (SAM 3) on fal.ai, with your own fal.ai account: about half a cent for each thing it looks for, billed by fal. Only the aerial picture of the property you're measuring goes to fal.ai. Without it, the free Find in Measure still outlines one lot or lawn at a time, right in the browser, but can't pick out trees or play sets.",
     highlights: [
       { icon: "sparkle", title: "Outlined for you", text: "Asphalt and concrete come back as shapes on the map, each marked as its takeoff item and ready to edit." },
       { icon: "scissors", title: "Islands cut out", text: "Planted islands and buildings in the lot come out of the asphalt, so sealcoat isn't priced on grass." },
-      { icon: "pin", title: "Stalls counted", text: "Striped stalls are counted where the imagery is sharp enough to see the lines." },
+      { icon: "pin", title: "Stalls and trees counted", text: "Striped stalls are counted where the imagery is sharp enough to see the lines, and a lawn's trees and play sets are marked to price the trimming." },
     ],
-    access: ["Send fal.ai the aerial picture of the lot when someone uses Find paving's Find everything in view", "Nothing else: no clients, prices or anything else from Crewtavo", "fal.ai bills your account directly, about half a cent per thing found"],
+    access: ["Send fal.ai the aerial picture of the property when someone uses Find everything in view in Measure", "Nothing else: no clients, prices or anything else from Crewtavo", "fal.ai bills your account directly, about half a cent per thing found"],
     connectsWith: "Key from fal.ai",
     website: "https://fal.ai/",
     open: "/measure",
@@ -674,7 +726,7 @@ export const APP_INFO: Record<string, AppInfo> = {
     developer: "OpenAI",
     tagline: "Crewtavo's AI on your OpenAI key or your ChatGPT plan",
     about:
-      "Power Crewtavo's own AI with OpenAI: rewriting a message, drafting a quote, a campaign, a caption or a reply to a review, answering a crew's question from your guides, and reading receipts. There are two ways, and you can use both. An OpenAI API key is for the whole company: everyone's asks, and anything Crewtavo drafts by itself, use it, and OpenAI bills your API account for what's used. Continue with ChatGPT is each person's own: sign in with your ChatGPT account and what you ask the AI yourself is answered on your ChatGPT Plus or Pro plan, never anyone else's asks. Only what an ask is about goes to OpenAI: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the parts of your guides that match a question, the receipt to read. To use Crewtavo from inside ChatGPT instead, add the connector in Settings → AI assistants.",
+      "Power Crewtavo's own AI with OpenAI: rewriting a message, drafting a quote, a campaign, a caption or a reply to a review, answering a crew's question from your guides, and reading receipts. With an API key it also answers in the Assistant, Crewtavo's own AI chat, which looks things up and makes changes as the person asking. There are two ways, and you can use both. An OpenAI API key is for the whole company: everyone's asks, and anything Crewtavo drafts by itself, use it, and OpenAI bills your API account for what's used. Continue with ChatGPT is each person's own: sign in with your ChatGPT account and what you ask the AI yourself is answered on your ChatGPT Plus or Pro plan, never anyone else's asks. Only what an ask is about goes to OpenAI: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the parts of your guides that match a question, the receipt to read. To use Crewtavo from inside ChatGPT instead, add the connector in Settings → AI assistants.",
     highlights: [
       { icon: "sparkle", title: "Drafts and answers", text: "Rewrites, quote and campaign drafts, captions, review replies and answers from your guides." },
       { icon: "receipt", title: "Receipts read for you", text: "A photo or a supplier's invoice fills in the expense for you to check, once you turn reading on." },
@@ -683,13 +735,53 @@ export const APP_INFO: Record<string, AppInfo> = {
     access: [
       "Send OpenAI what an ask is about: the message to rewrite, the request and price list a quote is drafted from, the review a reply answers, the receipt to read",
       "Send the parts of your guides that match a question, to answer it",
-      "Nothing else: it can't look things up in Crewtavo or change anything",
+      "In the Assistant chat (with an API key), send what someone asks and what it looks up to answer: the records that person's role can see. It changes things only as that person, within the limit set for their role",
       "With an API key, OpenAI bills your API account directly for what's used",
       "With Continue with ChatGPT, your own ChatGPT plan pays for what you ask yourself, and what you ask goes to OpenAI on your own account",
       "Uninstalling removes your key from Crewtavo and signs your ChatGPT plan out",
     ],
     connectsWith: "OpenAI key or ChatGPT sign-in",
     website: "https://chatgpt.com/",
+  },
+  openrouter: {
+    developer: "OpenRouter",
+    tagline: "Hundreds of AI models for the Assistant, on one key",
+    about:
+      "OpenRouter is one account for AI models from many makers: Anthropic, OpenAI, Google, Meta, Mistral, DeepSeek and dozens more, some of them free. Add your OpenRouter key and Crewtavo's Assistant offers them all: the most used sit in its model menu, and the rest are a search away, each with its price. OpenRouter bills your account for what's used, and what each answer cost counts toward the monthly AI budgets you set in Settings → AI assistants. It powers the Assistant chat only: writing help, answers from your guides and receipt reading still use Claude or ChatGPT. What the Assistant looks up to answer someone goes to OpenRouter and on to the maker of the model they picked, so pick models from makers you're comfortable sending your business's records to.",
+    highlights: [
+      { icon: "sparkle", title: "Any model you like", text: "Search hundreds of models by name or maker, with each one's price beside it." },
+      { icon: "dollar", title: "One bill, held to budget", text: "OpenRouter bills your account, and each answer's real cost counts toward your team's AI budgets." },
+      { icon: "lock", title: "Held to each person's role", text: "Whatever the model, the Assistant sees and changes only what the person asking can." },
+    ],
+    access: [
+      "Send OpenRouter, and through it the maker of the model picked, what someone asks the Assistant and what it looks up to answer: the clients, jobs, quotes and other records that person's role can see",
+      "Nothing on its own: it works only when someone asks, as that person, within the limit set for their role",
+      "OpenRouter bills your account directly for what's used",
+      "Uninstalling removes your key from Crewtavo",
+    ],
+    connectsWith: "Key from OpenRouter",
+    website: "https://openrouter.ai/",
+    open: "/assistant",
+  },
+  ollama: {
+    developer: "Ollama",
+    tagline: "Open AI models for the Assistant, on Ollama's cloud or your own computer",
+    about:
+      "Ollama runs open AI models: Qwen, Gemma, DeepSeek, gpt-oss and many more. Use it two ways. With Ollama Cloud, Ollama runs the models and you add a key from your Ollama account. With a computer or server of your own that runs Ollama, you give Crewtavo its address, and what the Assistant looks up never leaves your own machines. Either way, Crewtavo's Assistant offers the models that can use tools, in its model menu. It powers the Assistant chat only: writing help, answers from your guides and receipt reading still use Claude or ChatGPT. Ollama doesn't charge for each answer (its cloud is a plan with its own limits, and your own computer is yours), so its answers don't count toward the monthly AI budgets. Models that can see take photos; none of them read PDFs here. A model on your own computer needs room for a long conversation, since the Assistant works with about 150 tools: bigger models on a computer with plenty of memory answer better and faster.",
+    highlights: [
+      { icon: "lock", title: "Can stay on your own computer", text: "With your own server, what the Assistant reads to answer goes to it and nowhere else." },
+      { icon: "sparkle", title: "Open models", text: "Pick from the models your server has pulled, or Ollama's cloud models, right in the Assistant's menu." },
+      { icon: "dollar", title: "No charge for each answer", text: "Your own computer costs nothing to ask. Ollama's cloud is a plan, not a bill for each answer." },
+    ],
+    access: [
+      "Send Ollama's cloud, or the server whose address you give, what someone asks the Assistant and what it looks up to answer: the clients, jobs, quotes and other records that person's role can see",
+      "Nothing on its own: it works only when someone asks, as that person, within the limit set for their role",
+      "Ask your own server only at the address you give, and one on a private network only when whoever runs Crewtavo allows it",
+      "Uninstalling removes your key from Crewtavo",
+    ],
+    connectsWith: "Ollama Cloud key, or your server's address",
+    website: "https://ollama.com/",
+    open: "/assistant",
   },
   quickbooks: {
     developer: "Intuit",
@@ -701,7 +793,7 @@ export const APP_INFO: Record<string, AppInfo> = {
       { icon: "dollar", title: "Payments", text: "Each payment is recorded against the right invoice." },
       { icon: "users", title: "Customers", text: "Clients are matched by name, or added." },
     ],
-    access: ["Read your company's name", "Add customers, invoices and payments, and update the invoices it added"],
+    access: ["Read your company's name", "Add customers, invoices and payments, and update or void the invoices it added"],
     connectsWith: "Intuit sign-in",
     website: "https://quickbooks.intuit.com/",
     open: "https://qbo.intuit.com/",
@@ -713,11 +805,11 @@ export const APP_INFO: Record<string, AppInfo> = {
     about:
       "When Zoho Books is your book of record, Crewtavo sends clients, invoices and payments there as they happen, in whichever Zoho data center your account lives.",
     highlights: [
-      { icon: "invoice", title: "Invoices", text: "Sent invoices arrive with their lines and discounts, and keep up when they change." },
+      { icon: "invoice", title: "Invoices", text: "Sent invoices arrive with their lines and discounts, and their tax as an adjustment, and keep up when they change." },
       { icon: "dollar", title: "Payments", text: "Each payment is recorded against the right invoice." },
       { icon: "users", title: "Contacts", text: "Clients are added as customers." },
     ],
-    access: ["Read your organization's name", "Add contacts, invoices and payments, and update the invoices it added"],
+    access: ["Read your organization's name", "Add contacts, invoices and payments, and update or void the invoices it added"],
     connectsWith: "Zoho sign-in",
     website: "https://www.zoho.com/books/",
     open: "https://books.zoho.com/",
@@ -791,6 +883,25 @@ export const APP_INFO: Record<string, AppInfo> = {
     access: ["Send texts from your number", "Receive replies, and stop texting anyone who texts STOP", "Set where your number sends incoming texts, only when you ask"],
     connectsWith: "Your Twilio account",
     website: "https://www.twilio.com/",
+    open: "/messages",
+  },
+  quo: {
+    developer: "Quo",
+    tagline: "Texts and calls from your Quo (OpenPhone) number",
+    about:
+      "Quo, once called OpenPhone, is a phone system for small businesses. Connect your Quo workspace with an API key and pick one of its numbers: visit reminders, on-my-way texts and the texts you send from Messages then go out from that number, and show in your Quo inbox. Replies come into Messages, texts your team sends from the Quo app land on the client's timeline, and so do the number's calls, answered, missed or a voicemail, with Quo's summary, next steps and the voicemail's words. Calls from numbers that aren't clients wait under Unknown numbers in Messages, like texts do. Past texts and calls can be brought in too. Quo charges for texts sent through its API from your workspace's prepaid credits (about $0.01 a segment, per Quo's pricing page), and call summaries need a Quo plan that has them (Business or Scale). If you also have Twilio connected, Quo takes over your texts while it's connected.",
+    highlights: [
+      { icon: "messages", title: "Your Quo number", text: "Reminders and replies go out from the number your clients already know, and show in Quo too." },
+      { icon: "phone", title: "Calls on the timeline", text: "Missed calls, voicemails and Quo's call summaries, on the client they were with." },
+      { icon: "download", title: "Your history too", text: "Bring in past texts and calls. Running it again never adds one twice." },
+    ],
+    access: [
+      "Send texts from your Quo number",
+      "Receive replies, texts sent from the Quo app and the number's calls, with Quo's summaries",
+      "Set up a webhook in your Quo workspace",
+    ],
+    connectsWith: "Your Quo workspace",
+    website: "https://www.quo.com/",
     open: "/messages",
   },
   sveltia: {

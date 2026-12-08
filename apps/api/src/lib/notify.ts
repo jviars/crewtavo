@@ -4,20 +4,23 @@
  *      SMTP with an app password, or the company's Resend key;
  *   2. the server's Resend account (RESEND_API_KEY, EMAIL_FROM), if whoever installed it set one;
  *   3. in development, the local Mailpit inbox (MAILPIT_URL).
- * SMS uses Twilio over REST: the company's own account when it connected one (Apps → Twilio), else
- * the server's (lib/twilio.ts). When nothing is set up, sends are skipped and the caller gets
+ * SMS goes through the company's Quo number when it connected one (Apps → Quo, lib/quo.ts), else
+ * Twilio over REST: the company's own account when it connected one (Apps → Twilio), else the
+ * server's (lib/twilio.ts). When nothing is set up, sends are skipped and the caller gets
  * { sent: false } plus the reason; the UI can then offer the link to copy instead.
  * How each send for a company went is noted (noteSending), so its owners and admins hear on the bell
  * and by push when its email or texts stop going out, and not only on Settings → Email.
  */
 import { isPersonalMailDomain, isPlaceholderEmail } from "@crewtavo/core/email";
-import type { Env } from "../env";
+import { phoneE164, textedNumber } from "@crewtavo/core/phone";
+import { serviceUrl, type Env } from "../env";
 import { decryptJson } from "./crypto";
 import { isDemo } from "./demoMode";
 import { reportError } from "./monitoring";
 import { smtpReach, smtpSend, SmtpError, type SmtpReach, type SmtpSettings } from "./smtp";
+import { companyQuo, forgetQuo, postQuoText, quoKeptMark, quoUserFor, type QuoAccount } from "./quo";
 import { adminClient } from "./supabase";
-import { companyTwilio, postMessage, twilioFor, type TwilioAccount } from "./twilio";
+import { companyTwilio, postMessage, textingCountry, twilioFor, twilioStatusUrl, type TwilioAccount } from "./twilio";
 
 export interface SendResult {
   sent: boolean;
@@ -27,7 +30,18 @@ export interface SendResult {
   status?: number;
   /** Twilio's error code when it refused a text: 21610 is a number that texted STOP. */
   code?: number;
+  /** The provider couldn't be connected to at all, so nothing left this server: the same send is safe to make again (sendBusy). */
+  unreached?: true;
 }
+
+/** How fetch says no connection was made: refused, no such host, no route there. */
+const NEVER_LEFT = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"];
+
+/**
+ * A request that failed before it reached the provider, so nothing was sent. A provider that took
+ * the request and didn't answer in time, or dropped the connection, isn't one: it may have sent it.
+ */
+export const neverLeft = (error: unknown): boolean => NEVER_LEFT.includes(String((error as { cause?: { code?: unknown } } | null)?.cause?.code ?? ""));
 
 export interface EmailMessage {
   to: string;
@@ -127,8 +141,9 @@ export async function emailReady(env: Env, companyId?: string | null): Promise<b
   return emailConfigured(env);
 }
 
-/** Can this company send texts (its own Twilio account, or the server's)? */
+/** Can this company send texts (its Quo number, its own Twilio account, or the server's)? */
 export async function smsReady(env: Env, companyId?: string | null): Promise<boolean> {
+  if (companyId && (await companyQuo(env, companyId).catch(() => null))) return true;
   if (companyId && (await companyTwilio(env, companyId).catch(() => null))) return true;
   return smsConfigured(env);
 }
@@ -147,10 +162,10 @@ const smtpOf = (settings: MailboxSettings, secret: MailboxSecret): SmtpSettings 
  * Send through a mailbox's settings (also used by Settings → Email to test before saving). `reach`
  * is smtpReach(env): a mail server on a private network only when the server allows that one.
  */
-export async function sendWithMailbox(settings: MailboxSettings, secret: MailboxSecret, message: EmailMessage, reach: SmtpReach = "public"): Promise<SendResult> {
+export async function sendWithMailbox(env: Pick<Env, "LOOKALYKE_URL">, settings: MailboxSettings, secret: MailboxSecret, message: EmailMessage, reach: SmtpReach = "public"): Promise<SendResult> {
   const fromName = settings.from_name || message.fromName || null;
   if (settings.kind === "resend") {
-    return resendSend(secret.api_key ?? "", fromAddress(fromName, settings.from_email), message);
+    return resendSend(env, secret.api_key ?? "", fromAddress(fromName, settings.from_email), message);
   }
   const smtp = smtpOf(settings, secret);
   try {
@@ -224,7 +239,7 @@ export async function sendEmail(env: Env, message: EmailMessage, companyId?: str
   if (companyId) {
     const mailbox = await loadMailbox(env, companyId).catch(() => null);
     if (mailbox && (!options.adminAccount || (await mailboxOwnerSet(env, companyId)))) {
-      const result = await sendWithMailbox(mailbox.settings, mailbox.secret, message, smtpReach(env));
+      const result = await sendWithMailbox(env, mailbox.settings, mailbox.secret, message, smtpReach(env));
       await noteMailboxHealth(env, companyId, mailbox, result);
       await noteSending(env, companyId, "email", result);
       return result;
@@ -234,7 +249,7 @@ export async function sendEmail(env: Env, message: EmailMessage, companyId?: str
   if ((!env.RESEND_API_KEY || !env.EMAIL_FROM) && env.MAILPIT_URL) return mailpit(env, { ...message, from: env.EMAIL_FROM });
   if (passedOver && (!env.RESEND_API_KEY || !env.EMAIL_FROM)) return { sent: false, reason: NOT_OWNERS_MAILBOX };
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return { sent: false, reason: "Email isn't set up yet. An owner can connect the company's email in Settings → Email." };
-  const result = await resendSend(env.RESEND_API_KEY, env.EMAIL_FROM, message);
+  const result = await resendSend(env, env.RESEND_API_KEY, env.EMAIL_FROM, message);
   if (companyId) await noteSending(env, companyId, "email", result);
   return result;
 }
@@ -258,6 +273,8 @@ const SENDING_WARNING = {
 };
 /** The same for a company on its own Twilio account, which it fixes itself on the Apps page. */
 const OWN_TWILIO_FIX = "Reminders and other texts won't reach anyone until it's fixed. Check your Twilio account, then connect it again in Apps → Twilio.";
+/** And on its Quo number. */
+const OWN_QUO_FIX = "Reminders and other texts won't reach anyone until it's fixed. Check your Quo workspace, then connect it again in Apps → Quo if its key changed.";
 
 /**
  * Tells the database how a company's email or text went, so its owners and admins hear when sending
@@ -266,7 +283,7 @@ const OWN_TWILIO_FIX = "Reminders and other texts won't reach anyone until it's 
  * that can't be sent to says nothing about the company's sending, so it isn't counted. Never throws:
  * whether the message went is already known, and this mustn't change it.
  */
-export async function noteSending(env: Env, companyId: string, channel: "email" | "sms", result: SendResult, ownTwilio = false): Promise<void> {
+export async function noteSending(env: Env, companyId: string, channel: "email" | "sms", result: SendResult, own: boolean | "quo" = false): Promise<void> {
   const problem = result.sent ? null : sendProblem(result);
   if (problem === "unset" || problem === "recipient") return;
   const key = `${companyId}:${channel}`;
@@ -281,7 +298,7 @@ export async function noteSending(env: Env, companyId: string, channel: "email" 
       problem
         ? {
             p_company: companyId, p_channel: channel, p_ok: false, p_error: reason, p_refused: problem === "sign_in",
-            p_title: words.title, p_body: [problem === "sign_in" ? "" : words.lead, reason, channel === "sms" && ownTwilio ? OWN_TWILIO_FIX : words.fix].filter(Boolean).join(" "),
+            p_title: words.title, p_body: [problem === "sign_in" ? "" : words.lead, reason, channel === "sms" && own === "quo" ? OWN_QUO_FIX : channel === "sms" && own ? OWN_TWILIO_FIX : words.fix].filter(Boolean).join(" "),
           }
         : { p_company: companyId, p_channel: channel, p_ok: true },
     );
@@ -316,6 +333,15 @@ export function sendProblem(result: SendResult): "unset" | "recipient" | "sign_i
 }
 
 /**
+ * The provider turned an email or text away for now, and it didn't go: too many at once (429), its
+ * own trouble (5xx), or it couldn't be connected to. An automatic send waits and tries again
+ * (services/automations.ts). Not a daily or monthly limit, which a minute's wait won't lift, nor a
+ * provider that didn't answer, which may have sent it.
+ */
+export const sendBusy = (result: SendResult): boolean =>
+  !result.sent && (result.unreached === true || (result.status === 429 && !/sending limit/i.test(result.reason ?? "")) || (result.status ?? 0) >= 500);
+
+/**
  * Show a broken mailbox (changed password, revoked app password, a Resend key that's revoked or not
  * allowed to send) in Settings, and clear it once it works again.
  */
@@ -331,8 +357,8 @@ async function noteMailboxHealth(env: Env, companyId: string, mailbox: Mailbox, 
     .eq("provider", "email");
 }
 
-async function resendSend(apiKey: string, from: string, message: EmailMessage): Promise<SendResult> {
-  const response = await fetch("https://api.resend.com/emails", {
+async function resendSend(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string, from: string, message: EmailMessage): Promise<SendResult> {
+  const response = await fetch(`${serviceUrl(env, "resend", "https://api.resend.com")}/emails`, {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -345,8 +371,8 @@ async function resendSend(apiKey: string, from: string, message: EmailMessage): 
       headers: message.headers,
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
-  }).catch(() => null);
-  if (!response) return { sent: false, reason: "Couldn't reach Resend. Try again." };
+  }).catch((error: unknown) => (neverLeft(error) ? ("unreached" as const) : null));
+  if (!response || response === "unreached") return { sent: false, reason: "Couldn't reach Resend. Try again.", ...(response ? { unreached: true as const } : {}) };
   if (!response.ok) {
     const detail = (await response.json().catch(() => ({}))) as { message?: string };
     return { sent: false, status: response.status, reason: resendProblem(response.status, detail.message ?? "") };
@@ -419,14 +445,163 @@ async function mailpit(env: Env, message: EmailMessage & { from?: string }): Pro
  * `companyId` (sends nobody is watching: notifications, automations, review asks), how it went is
  * also noted, so its owners hear when texts stop going out (noteSending).
  */
-export async function sendSms(env: Env, message: { to: string; body: string; company?: string | null }, companyId?: string | null): Promise<SendResult> {
+export async function sendSms(env: Env, message: SmsMessage, companyId?: string | null): Promise<SendResult> {
   if (isDemo(env)) return DEMO_SENT;
   const whose = companyId ?? message.company ?? null;
+  // A company with its Quo number texts from it, whatever else it has (lib/quo.ts). When that
+  // can't be read, nothing is sent: it mustn't go out from another number instead.
+  let quo: QuoAccount | null = null;
+  if (whose) {
+    try {
+      quo = await companyQuo(env, whose);
+    } catch (error) {
+      reportError(error, { feature: "quo" });
+      return { sent: false, reason: "Couldn't read how this business sends texts. Try again in a minute." };
+    }
+  }
+  if (quo) {
+    const result = await quoTextOut(env, quo, message);
+    await noteQuoHealth(env, quo, result);
+    if (companyId) await noteSending(env, companyId, "sms", result, "quo");
+    return result;
+  }
   const account = await twilioFor(env, whose);
-  const result = await textOut(env, account, message);
+  // A text kept on a timeline is reported on by Twilio afterwards, so one it took and couldn't deliver shows as failed.
+  const statusCallback = whose && message.kept ? twilioStatusUrl(env, whose) : null;
+  const result = await textOut(env, account, { to: await numberToText(env, whose, message.to), body: message.body, statusCallback });
   if (account?.own && whose) await noteTwilioHealth(env, whose, account, result);
   if (companyId) await noteSending(env, companyId, "sms", result, Boolean(account?.own));
   return result;
+}
+
+export interface SmsMessage {
+  to: string;
+  body: string;
+  /** Whose number it goes from, when someone is sending by hand and watching how it goes. */
+  company?: string | null;
+  /**
+   * Someone wrote it themselves (Messages): on Quo it's sent as them when they're on the number
+   * (by their sign-in email), and the conversation stays open in Quo's inbox. Anything else
+   * Crewtavo sends by itself goes to Quo's Done view, unless the company turned that off.
+   */
+  by?: { userId: string } | null;
+  /**
+   * The sender keeps this text on a client's timeline, as a message with the id it's given back.
+   * On Quo, a delivery report that comes before that message is saved then waits for it
+   * (services/quo.ts). Left out for a text nobody keeps by its id (a sign-in code, a notice to the
+   * team, a sub's or autopay's text): Quo's reports on those are let go. Twilio is asked to report
+   * only on a kept text (services/twilioStatus.ts).
+   */
+  kept?: boolean;
+}
+
+/**
+ * Quo's refusals, said the way the rest of Crewtavo reads a text that wasn't sent (sendProblem,
+ * services/textsOff.ts): a number that opted out as Twilio's 21610, one that isn't a number or
+ * can't get texts as Twilio's 21211 and 21612, and a key Quo no longer takes as a 401.
+ */
+const QUO_CODES: Record<string, number> = {
+  "User Opted Out": 21610,
+  "Invalid `to` Phone Number": 21211,
+  "Unreachable `to` Phone Number": 21612,
+};
+
+/** In words for the office, for Quo's refusals that aren't plain. */
+const QUO_WORDS: Record<string, string> = {
+  "User Opted Out": "They opted out of texts from your Quo number.",
+  "Not Enough Credits": "Your Quo workspace is out of prepaid credits for texts sent through its API. Add credits in Quo's billing settings.",
+  "Subscription Expired": "Your Quo subscription has expired.",
+  "Not Phone Number User": "The Quo number's owner isn't a member of it anymore, so Quo won't send from it. Check the number's members in Quo.",
+  "A2P Registration Not Approved": "Quo hasn't approved your business for texting yet (A2P 10DLC registration). Check its status in Quo.",
+  "A2P 10DLC Daily Message Cap Reached": "Your Quo number reached its daily texting limit. Quo's support can raise it.",
+  "International Messaging Not Allowed": "International texting isn't turned on for your Quo number.",
+  "Not TFN Registered": "Your Quo toll-free number isn't registered for texting yet.",
+};
+
+async function quoTextOut(env: Env, account: QuoAccount, message: SmsMessage): Promise<SendResult> {
+  if (!message.body.trim()) return { sent: false, reason: "There's nothing to text." };
+  // Quo takes numbers only in E.164 ("+15405550101"), completed for the company's country as Twilio's are.
+  const to = phoneE164(await numberToText(env, account.companyId, message.to));
+  if (!to) return { sent: false, reason: `${message.to} isn't a whole phone number.`, code: 21211 };
+  const senderUserId = message.by ? await quoUserFor(env, account, await signInEmail(env, message.by.userId)) : null;
+  // To Quo's Done view only when nothing from that number may be waiting for an answer: Done moves
+  // the whole conversation, a question they texted included.
+  const quiet = !message.by && account.settings.quiet !== false && !(await textedLately(env, account.companyId, to));
+  const sent = await postQuoText(env, account, { to, body: message.body.slice(0, 1600), quiet, senderUserId });
+  if (sent.ok) {
+    // Before anything else: Quo reports every text the number sends, and this one is Crewtavo's.
+    // With it, whether a message is about to be saved for the report to land on (quoKeptMark).
+    const mark = message.kept ? quoKeptMark(sent.id) : null;
+    const { error } = await adminClient(env)
+      .from("quo_sent")
+      .upsert([{ company_id: account.companyId, message_id: sent.id }, ...(mark ? [{ company_id: account.companyId, message_id: mark }] : [])]);
+    if (error) reportError(new Error(`Couldn't note a text sent through Quo: ${error.message}`), { feature: "quo" });
+    return { sent: true, id: sent.id };
+  }
+  // No answer can mean Quo sent it anyway: say so, so nobody texts the client twice.
+  if (sent.status === 0) return { sent: false, reason: "Quo didn't answer, so this text may or may not have gone out. Check the conversation in Quo before sending it again." };
+  const code = sent.title ? QUO_CODES[sent.title] : undefined;
+  const words = (sent.title && QUO_WORDS[sent.title]) || sent.message;
+  return {
+    sent: false,
+    // A key Quo turned down, or a number nobody may send from, is the company's to fix; Quo's other 403s (a daily cap) aren't.
+    // A 429 is said too: Quo didn't act on it, so an automatic text is tried again (sendBusy). Its 5xx
+    // isn't: Quo may have sent the text (lib/quo.ts quoRequest), so nothing sends it a second time.
+    ...(sent.status === 401 || sent.status === 429 || sent.title === "Not Phone Number User" ? { status: sent.status } : {}),
+    reason: `Quo refused it (${sent.status}${words ? `: ${words}` : ""}).`,
+    ...(code ? { code } : {}),
+  };
+}
+
+/** How far back a text from a number keeps Crewtavo's own texts to it in Quo's inbox. */
+const LATELY_MS = 3 * 86_400_000;
+
+/** The number texted the company in the last few days (or that can't be told). */
+async function textedLately(env: Env, companyId: string, to: string): Promise<boolean> {
+  const key = to.replace(/\D/g, "").slice(-10);
+  if (key.length < 7) return false;
+  const since = new Date(Date.now() - LATELY_MS).toISOString();
+  const pattern = `${key.slice(-4).split("").join("[^0-9]*")}[^0-9]*$`;
+  const [client, stranger] = await Promise.all([
+    adminClient(env).from("messages").select("id").eq("company_id", companyId).eq("direction", "in").eq("channel", "sms").gte("created_at", since).filter("from_phone", "match", pattern).limit(1),
+    adminClient(env).from("unknown_texts").select("id").eq("company_id", companyId).eq("phone_key", key).gte("created_at", since).limit(1),
+  ]);
+  if (client.error || stranger.error) return true;
+  return Boolean(client.data?.length || stranger.data?.length);
+}
+
+/** A person's sign-in email, or null when it can't be read. */
+async function signInEmail(env: Env, userId: string): Promise<string | null> {
+  const { data, error } = await adminClient(env).auth.admin.getUserById(userId);
+  return error ? null : (data.user?.email ?? null);
+}
+
+/** Show a Quo key that stopped working on the Apps page (status "error"), and clear it once a text goes through again. */
+async function noteQuoHealth(env: Env, account: QuoAccount, result: SendResult) {
+  const refused = !result.sent && result.status === 401;
+  const next = result.sent ? "connected" : refused ? "error" : account.status;
+  if (next === account.status) return;
+  account.status = next;
+  // Never over a disconnect that happened while the text was on its way.
+  await adminClient(env)
+    .from("integrations")
+    .update({ status: next, last_error: result.sent ? null : (result.reason ?? "").slice(0, 500) })
+    .eq("company_id", account.companyId)
+    .eq("provider", "quo")
+    .neq("status", "disconnected");
+  forgetQuo(account.companyId);
+}
+
+/**
+ * The number Twilio is given. Numbers are kept as the office typed them, which outside North
+ * America leaves out the country code Twilio needs ("07700 900123"): the company's country
+ * completes it (core textedNumber), where replies and STOPs from the completed number still find
+ * the client. A US or Canadian company's go as typed, as they always have, and so does every
+ * number when the company's country can't be read.
+ */
+async function numberToText(env: Env, companyId: string | null, to: string): Promise<string> {
+  if (!companyId || /^\+[0-9]+$/.test(to)) return to;
+  return textedNumber(to, await textingCountry(env, companyId).catch(() => null));
 }
 
 /**
@@ -445,14 +620,18 @@ async function noteTwilioHealth(env: Env, companyId: string, account: TwilioAcco
     .eq("provider", "twilio");
 }
 
-async function textOut(env: Env, account: TwilioAccount | null, message: { to: string; body: string }): Promise<SendResult> {
+async function textOut(env: Env, account: TwilioAccount | null, message: { to: string; body: string; statusCallback?: string | null }): Promise<SendResult> {
   if (!account && env.MAILPIT_URL) {
     const digits = message.to.replace(/[^0-9]/g, "") || "unknown";
     return mailpit(env, { to: `sms-${digits}@sms.local`, subject: `Text to ${message.to}`, text: message.body });
   }
-  if (!account) return { sent: false, reason: "Texting isn't set up yet. An admin can connect a Twilio account in Apps → Twilio." };
-  const response = await postMessage(account, message);
-  if (!response) return { sent: false, reason: "Couldn't reach the text provider. Try again." };
+  if (!account) return { sent: false, reason: "Texting isn't set up yet. An admin can connect Quo or Twilio in Apps." };
+  let response: Response;
+  try {
+    response = await postMessage(env, account, message);
+  } catch (error) {
+    return { sent: false, reason: "Couldn't reach the text provider. Try again.", ...(neverLeft(error) ? { unreached: true as const } : {}) };
+  }
   if (!response.ok) {
     const detail = (await response.json().catch(() => ({}))) as { message?: string; code?: number };
     return {

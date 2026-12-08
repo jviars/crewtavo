@@ -19,7 +19,7 @@ import { EmptyState, ErrorState, PageError } from "@/components/ui/States";
 import { EntityStatus, statusText } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { addressLine, formatDate, formatMoney } from "@/lib/format";
+import { addressLine, companyCountry, formatDate, formatMoney } from "@/lib/format";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
 import { ClientShowcaseChip, ClientShowcaseNote } from "../marketing/ClientShowcases";
@@ -40,6 +40,7 @@ import { askedNot, sendWay } from "./sendWays";
 import { MergeClientsDialog } from "./MergeClientsDialog";
 import { TextsSwitch, useTextStops } from "./TextsSwitch";
 import { Timeline } from "./Timeline";
+import { lastWhen, nextWhen, useClientVisits, visitLink } from "@/lib/clientVisits";
 import { PhotosCard } from "../files/PhotosCard";
 import { socialKey } from "../marketing/socialData";
 import { askToastKind, type AskResult } from "../marketing/askForm";
@@ -69,6 +70,7 @@ export function ClientPage() {
   const seesMoney = isOffice && can(session, "invoices");
   const autopayOn = autopaySettings(session.company.settings, session.company.trade_preset).enabled;
   const contacts = useClientContacts(id);
+  const visits = useClientVisits(id);
   const clientFields = useCustomFields("client");
   const propertyFields = useCustomFields("property");
   const autopayInvite = useAutopayInvite(id);
@@ -350,6 +352,9 @@ export function ClientPage() {
         ) : c.sms_opt_out_at ? (
           <Fact label="Texts">Off since {formatDate(c.sms_opt_out_at)}. They asked not to be texted.</Fact>
         ) : null}
+        {/* For "when are you coming?" on the phone: the day as a link to its job, what it is under it. */}
+        <Fact label="Next visit">{visits.data?.next && <><Link to={visitLink(visits.data.next)}>{nextWhen(visits.data.next, session.company.timezone)}</Link><span className={styles.hint}>{visits.data.next.title}</span></>}</Fact>
+        <Fact label="Last visit">{visits.data?.last && <><Link to={visitLink(visits.data.last)}>{lastWhen(visits.data.last, session.company.timezone)}</Link><span className={styles.hint}>{visits.data.last.title}</span></>}</Fact>
         <Fact label="Balance">
           {owed > 0 && (
             <>
@@ -482,7 +487,7 @@ export function ClientPage() {
                 const codes = accessFor(p.id);
                 // A label that only repeats the street isn't a name: the address is the heading then.
                 const label = p.label?.trim() && p.label.trim().toLowerCase() !== p.line1.trim().toLowerCase() ? p.label.trim() : null;
-                const custom = shownCustomFields(propertyFields, p.custom_fields);
+                const custom = shownCustomFields(propertyFields, p.custom_fields, "record", companyCountry());
                 return (
                   <li key={p.id} className={styles.prop}>
                     <div className={styles.propMain}>
@@ -580,7 +585,7 @@ export function ClientPage() {
 
         {c.properties.length > 0 && <PlansCard scope={{ kind: "client", properties: c.properties.map((p) => ({ id: p.id, label: p.label || p.line1 })) }} />}
 
-        <Timeline clientId={c.id} />
+        <Timeline clientId={c.id} clientName={c.display_name} />
       </DetailColumns>
 
       {canSell && (

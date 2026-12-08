@@ -1,8 +1,10 @@
 /**
  * AI assistants (Claude, ChatGPT): the ones you've connected, each only reading until you choose what
  * it can change or give it full access; and owner and admin controls for the company: on or off,
- * read-only, and what they did.
+ * read-only, how far it goes for each role (TeamAiLimits.tsx), which models they pick from (TeamAiModels.tsx), what each role and person may spend on
+ * it a month (AiBudgets.tsx), and what they did.
  */
+import { TAVO_NOTES_CHARS } from "@crewtavo/core/assistantChat";
 import { ASSISTANT_AREA_GROUPS, ASSISTANT_AREAS, ASSISTANT_TOOL_LABELS, areasForRole, describeAssistantAccess, type AssistantAccess as Access, type AssistantArea } from "@crewtavo/core/assistants";
 import { PERMISSIONS } from "@crewtavo/core/roles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,6 +22,10 @@ import { useSession } from "@/lib/session";
 import { Fold, kit, Row, RowsSkeleton, SwitchLine } from "./PanelKit";
 import { disconnect, endTeamConnection, loadConnections, loadTeamConnections, setAccess, type AssistantConnection, type TeamConnection } from "./assistantConnections";
 import { loadSettings } from "@/lib/companySettings";
+import { TEAM_LIMITS_NOTE, TeamAiLimits } from "./TeamAiLimits";
+import { TeamAiModels } from "./TeamAiModels";
+import { AiBudgets } from "./AiBudgets";
+import { assistantKeys } from "../assistant/data";
 
 /** The assistants the signed-in person has connected; `poll` checks again every so many milliseconds. */
 export function useAssistantConnections(poll: number | false = false) {
@@ -29,17 +35,23 @@ export function useAssistantConnections(poll: number | false = false) {
 
 export function AssistantAccess() {
   const session = useSession();
+  const queryClient = useQueryClient();
   const { company } = session;
   const settings = (company.settings ?? {}) as { assistants?: { enabled?: boolean; read_only?: boolean } };
   const enabled = settings.assistants?.enabled !== false;
   const readOnly = settings.assistants?.read_only === true;
   // The switches change in place, which says it worked.
   const save = useMutation({
+    scope: { id: `settings:${company.id}` },
     mutationFn: async (patch: { enabled?: boolean; read_only?: boolean }) => {
       const s = await loadSettings(company.id);
       unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: { enabled, read_only: readOnly, ...(s.assistants as object), ...patch } } as never }).eq("id", company.id));
     },
-    onSuccess: () => session.refresh(),
+    onSuccess: async () => {
+      await session.refresh();
+      // The Assistant's link and the chat's menu follow the switches.
+      queryClient.invalidateQueries({ queryKey: assistantKeys.options(company.id) });
+    },
   });
   const calls = useQuery({
     queryKey: ["assistant-calls", company.id],
@@ -59,6 +71,15 @@ export function AssistantAccess() {
         <SwitchLine label="Look things up only, whatever each person allows" checked={readOnly} disabled={!enabled || save.isPending} onChange={(on) => save.mutate({ read_only: on })} />
       </div>
       <p className={kit.note}>Each person signs in with their own Crewtavo account, and an assistant can only see and do what that person's role allows.</p>
+      <p className={kit.label}>What each role can do with AI</p>
+      <TeamAiLimits />
+      <p className={kit.note}>{TEAM_LIMITS_NOTE}</p>
+      <p className={kit.label}>Which models your team can pick</p>
+      <TeamAiModels />
+      <p className={kit.label}>What each role can spend on AI a month</p>
+      <AiBudgets />
+      <p className={kit.label}>What Tavo should know about your business</p>
+      <TavoNotes />
       <Fold summary="Recent assistant activity">
         {calls.isPending ? (
           <RowsSkeleton rows={2} />
@@ -78,6 +99,43 @@ export function AssistantAccess() {
         )}
       </Fold>
     </div>
+  );
+}
+
+/**
+ * House rules for Tavo, written by an owner or admin and told with every question (the API's
+ * routes/assistant.ts businessOf). Saved as it's left. An AI can't change them (ai_chat_guards).
+ */
+function TavoNotes() {
+  const session = useSession();
+  const { company } = session;
+  const saved = ((company.settings ?? {}) as { assistants?: { notes?: string } }).assistants?.notes ?? "";
+  const [text, setText] = useState(saved);
+  const save = useMutation({
+    scope: { id: `settings:${company.id}` },
+    mutationFn: async (notes: string) => {
+      const s = await loadSettings(company.id);
+      const was = (s.assistants ?? {}) as Record<string, unknown>;
+      unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: { ...was, notes: notes || undefined } } as never }).eq("id", company.id));
+    },
+    onSuccess: () => session.refresh(),
+  });
+  const left = TAVO_NOTES_CHARS - text.length;
+  return (
+    <>
+      <textarea
+        className="textarea"
+        aria-label="What Tavo should know about your business"
+        rows={4}
+        maxLength={TAVO_NOTES_CHARS}
+        value={text}
+        placeholder="We call estimates bids. Never schedule on Sundays. A mowing visit is 30 minutes unless the job says otherwise."
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => text.trim() !== saved.trim() && save.mutate(text.trim())}
+      />
+      <FormError error={save.error} />
+      <p className={kit.note}>Tavo reads this with every question and follows it, for everyone on your team.{left < 200 ? ` ${left} characters left.` : ""}</p>
+    </>
   );
 }
 

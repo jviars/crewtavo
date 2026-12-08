@@ -16,6 +16,8 @@ export interface ToolContext {
   userId: string;
   companyId: string;
   timezone: string;
+  /** Where the business is (companies.country): words the tools write for people (an invoice line's days) follow it. */
+  country?: string | null;
   /** The person's level and the areas their role gives them, as requireCompany works them out. */
   role: Role;
   permissions: Permission[];
@@ -23,7 +25,10 @@ export interface ToolContext {
   access: AssistantAccess | null;
   /** Where this Crewtavo is, for links people share (booking forms). */
   origin: string;
-  assistants: { enabled: boolean; read_only: boolean };
+  /** How the company has assistants set up for this person: off, only looking, or (no_money) changing nothing with money and deleting nothing. */
+  assistants: { enabled: boolean; read_only: boolean; no_money?: boolean };
+  /** In Tavo, the chat inside Crewtavo: the files the person attached in this chat, oldest first. None for an assistant from outside. */
+  chatFiles?: ReadonlyArray<{ path: string; name: string; type: string; size: number }>;
 }
 
 /**

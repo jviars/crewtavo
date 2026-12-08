@@ -2,6 +2,7 @@
 import { ADMINS, weatherSourceOf, type Role } from "@crewtavo/core";
 import { phoneDisplay } from "@crewtavo/core/phone";
 import { marketingOn } from "@crewtavo/core/marketing";
+import { dateTag } from "@crewtavo/core/regional";
 import { projectNumber } from "@crewtavo/core/reviews";
 import { websiteOf } from "@crewtavo/core/website";
 import { Hono, type Context } from "hono";
@@ -15,14 +16,18 @@ import { renderEmail } from "../lib/email";
 import { endConnection, teamConnections } from "../lib/assistants";
 import { appUrl, asJson, dbError, HttpError, isoDate, must, readJson, uuid } from "../lib/http";
 import { emailReady, sendEmail, sendingWorks } from "../lib/notify";
-import { checkTwilio, companyTwilio, forgetTwilio, serverTwilio, setSmsWebhook, TwilioProblem, type TwilioSettings } from "../lib/twilio";
+import { checkTwilio, companyTwilio, forgetTwilio, serverTwilio, setSmsWebhook, textingCountry, TwilioProblem, type TwilioSettings } from "../lib/twilio";
+import { deleteQuoWebhook, forgetQuo, type QuoSettings } from "../lib/quo";
+import { quoState } from "./quo";
 import { adminClient, type Db } from "../lib/supabase";
-import { aiChoice, askerOf, complete, countAiAsk, teamPlans, type OpenAiSettings } from "../services/ai";
+import { aiChoice, askerOf, checkAnthropicKey, complete, countAiAsk, teamPlans, type OpenAiSettings } from "../services/ai";
 import { analyticsSettings } from "../services/analytics";
 import { AbcProblem, chooseAbcAccount, connectAbc, settingsOf as abcSettingsOf } from "../integrations/abcSupply";
 import { describeAccount, retryAccounting } from "../integrations/accounting";
 import { deleteVisitsCalendar, describeGoogleAccount, pushUpcomingVisits } from "../integrations/calendars";
 import { loadPlan } from "../integrations/chatgptPlan";
+import { checkOllama, forgetOllamaModels, isOllamaCloud, ollamaAddress, OLLAMA_CLOUD, ollamaHost, OllamaProblem, ollamaWords, type OllamaServer } from "../integrations/ollama";
+import { checkOpenRouterKey } from "../integrations/openrouter";
 import { checkFalKey } from "../integrations/fal";
 import { checkOpenMeteoKey } from "../services/forecast";
 import { checkLobKey, LobProblem, type LobSettings } from "../integrations/lob";
@@ -119,9 +124,16 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   if (!twilioRow) byProvider.delete("twilio");
   if (serverTexts) byProvider.set("twilio", { provider: "twilio", status: "connected", account_label: "Set up for this server", connected_at: null, last_sync_at: null, last_error: null });
   const twilio = twilioState(appUrl(c), twilioRow ? (twilioRow.settings as unknown as TwilioSettings) : null, serverTexts);
+  // Quo: the number picked, its webhook, the switches and the last import (routes/quo.ts). Twilio
+  // says when Quo has taken its texts over.
+  const quoRow = integrations.find((r) => r.provider === "quo" && r.status !== "disconnected");
+  const quo = quoState(c.env, appUrl(c), c.var.companyId, quoRow ? (quoRow.settings as unknown as QuoSettings) : null, Boolean(twilioRow));
   // Lob: whether its key is a test key (cards made but never mailed) or a live one.
   const lobRow = integrations.find((r) => r.provider === "lob" && r.status !== "disconnected");
   const lob = lobRow ? { mode: (lobRow.settings as unknown as LobSettings | null)?.mode ?? null } : null;
+  // Ollama: its cloud, or the company's own server and its address (the key is never returned).
+  const ollamaUrl = (integrations.find((r) => r.provider === "ollama" && r.status !== "disconnected")?.settings as { url?: unknown } | null)?.url;
+  const ollama = typeof ollamaUrl === "string" ? { cloud: ollamaUrl === OLLAMA_CLOUD, address: ollamaUrl === OLLAMA_CLOUD ? null : ollamaUrl } : null;
   // Without the company's email or the server's, the owners hear about Stripe changes on the bell only.
   const ownersEmailed = await emailReady(c.env, c.var.companyId);
   // Crewtavo's own AI (services/ai.ts): which keys the company added, the one it chose when it has
@@ -160,8 +172,10 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
         ...(entry.auth === "site" ? { website } : {}),
         ...(entry.id === "stripe" ? { ...(stripe ? { stripe } : {}), owners_emailed: ownersEmailed } : {}),
         ...(entry.id === "abc_supply" && abc ? { supplier: abc } : {}),
-        ...(entry.id === "twilio" ? { twilio } : {}),
+        ...(entry.id === "twilio" ? { twilio: twilio && { ...twilio, quo: Boolean(quoRow) } } : {}),
+        ...(entry.id === "quo" ? { quo } : {}),
         ...(entry.id === "lob" ? { lob } : {}),
+        ...(entry.id === "ollama" && ollama ? { ollama } : {}),
         ...(entry.id === "google_business" ? { google_business: business } : {}),
         ...(entry.id === "meta" ? { meta } : {}),
         ...(entry.id === "chatgpt" ? { ...(openai ? { openai } : {}), my_plan: myPlan, team_plans: teamPlans(company.data?.settings) } : {}),
@@ -273,9 +287,9 @@ apps.post("/apps/:provider/connect", requireUser, requireCompany(ADMINS, "apps")
   // The company's own app at the provider when it saved one, otherwise the server's.
   const keys = entry?.appKeys ? appKeysOf((await loadSecret(c.env, adminClient(c.env), c.var.companyId, provider).catch(() => null))?.extra) : {};
   const client = config ? oauthClient(c.env, provider, keys) : null;
-  if (!entry || !config || entry.auth !== "oauth" || !client) throw new HttpError(400, "That app isn't available yet.");
-
+  // Meta has no server app: before its App ID and secret are saved, say so rather than "not available".
   if (provider === "meta" && !keys.client_id) throw new HttpError(400, "Add your Meta app's App ID and secret first.");
+  if (!entry || !config || entry.auth !== "oauth" || !client) throw new HttpError(400, "That app isn't available yet.");
   const nonce = randomId();
   const state = await signToken(c.env, {
     company: c.var.companyId,
@@ -289,7 +303,7 @@ apps.post("/apps/:provider/connect", requireUser, requireCompany(ADMINS, "apps")
   // the two a Page in a business portfolio needs for Instagram when asked (?ads=1).
   if (provider === "meta") {
     const options = { ads: c.req.query("ads") === "1", again: c.req.query("again") === "1" };
-    return c.json({ authorization_url: metaAuthorizeUrl(keys as unknown as MetaKeys, state, callbackUrl(appUrl(c), provider), options) });
+    return c.json({ authorization_url: metaAuthorizeUrl(c.env, keys as unknown as MetaKeys, state, callbackUrl(appUrl(c), provider), options) });
   }
 
   const params = new URLSearchParams({
@@ -315,6 +329,9 @@ apps.get("/apps/:provider/callback", async (c) => {
   const nonce = getCookie(c, STATE_COOKIE);
   deleteCookie(c, STATE_COOKIE, { path: "/api/apps" });
   if (!state || state.provider !== provider || !nonce || nonce !== state.nonce) return done("error", "The sign-in link expired. Try connecting again.");
+  // Cancelling on the provider's page comes back as access_denied: the code alone from Intuit, Zoho
+  // and Google, with "Permissions error" from Meta. Neither says what happened, so it's said here.
+  if (query.error === "access_denied") return done("error", `You cancelled the sign-in, so ${catalogEntry(provider)?.name ?? "it"} wasn't connected.`);
   if (query.error || !query.code) return done("error", query.error_description ?? query.error ?? "Sign-in was cancelled.");
 
   const admin = adminClient(c.env);
@@ -330,7 +347,7 @@ apps.get("/apps/:provider/callback", async (c) => {
     const secret = await exchangeCode(c.env, provider, query.code, callbackUrl(appUrl(c), provider), { query }, saved?.extra);
     // Google Business Profile names itself after the location once one is picked.
     const account = provider === "google_calendar"
-      ? await describeGoogleAccount(secret.access_token!)
+      ? await describeGoogleAccount(c.env, secret.access_token!)
       : provider === "google_business"
         ? { account_label: null, external_account_id: null }
         : await describeAccount(c.env, provider, secret.access_token!, query, secret.extra);
@@ -402,9 +419,17 @@ apps.post("/apps/:provider/disconnect", requireUser, requireCompany(ADMINS, "app
     await admin.from("outbox").update({ done_at: new Date().toISOString() }).match({ company_id: c.var.companyId, topic: "calendar.visit" }).is("done_at", null);
   }
   const secret = await loadSecret(c.env, admin, c.var.companyId, provider).catch(() => null);
+  // Meta didn't confirm the sign-out: the uninstall goes on, and says the access may still be listed at Facebook.
+  let metaSignedOut = true;
   // Stripe's open invoices are voided with the old key, which can finish after the response.
   if (secret && provider === "stripe") runInBackground(c, (await disconnectStripe(c.env, admin, c.var.companyId, secret)).settled);
-  else if (secret && provider === "meta") await signOutMeta(c.env, secret);
+  else if (secret && provider === "meta") metaSignedOut = await signOutMeta(c.env, secret);
+  else if (secret?.api_key && provider === "quo") {
+    // Quo stops sending here: the webhook Crewtavo made goes, if Quo still has it.
+    const { data } = await admin.from("integrations").select("settings").match({ company_id: c.var.companyId, provider }).maybeSingle();
+    const hook = (data?.settings as unknown as QuoSettings | null)?.webhook_id;
+    if (hook) await deleteQuoWebhook(c.env, secret.api_key, hook).catch((error) => console.error("Couldn't take the webhook out of Quo", error instanceof Error ? error.message : error));
+  }
   else if (secret && !shared) await revoke(c.env, provider, secret);
   // The company's own app keys stay, so connecting again is one click.
   const keys = catalogEntry(provider)?.appKeys ? appKeysOf(secret?.extra) : {};
@@ -426,7 +451,9 @@ apps.post("/apps/:provider/disconnect", requireUser, requireCompany(ADMINS, "app
   if (who && was) runInBackground(c, noteStripeChange(c, who, { before: was.label, after: null, from: was.id, to: null, moved: null }));
   // Texts go from the server's account again, if it has one, from the next one on.
   if (provider === "twilio") forgetTwilio(c.var.companyId);
-  return c.json({ provider, status: "disconnected", ...(provider === "google_business" ? { removed } : {}), ...(shared ? { revoked: false } : {}) });
+  // Texts go from Twilio again, if it's connected, from the next one on.
+  if (provider === "quo") forgetQuo(c.var.companyId);
+  return c.json({ provider, status: "disconnected", ...(provider === "google_business" ? { removed } : {}), ...(shared || !metaSignedOut ? { revoked: false } : {}) });
 });
 
 /**
@@ -532,7 +559,7 @@ apps.put("/apps/:provider/app-keys", requireUser, requireCompany(ADMINS, "apps")
   let accountsServer: string | undefined;
   if (provider === "zoho_books") {
     try {
-      accountsServer = zohoAccountsServer(body.accounts_server ?? "https://accounts.zoho.com");
+      accountsServer = zohoAccountsServer(c.env, body.accounts_server ?? "https://accounts.zoho.com");
     } catch {
       throw new HttpError(400, "Pick where your Zoho account is.");
     }
@@ -644,7 +671,7 @@ apps.put("/apps/twilio/account", requireUser, requireCompany(ADMINS, "apps"), as
   );
   let checked;
   try {
-    checked = await checkTwilio(body);
+    checked = await checkTwilio(c.env, { ...body, country: await textingCountry(c.env, c.var.companyId).catch(() => null) });
   } catch (error) {
     if (error instanceof TwilioProblem) throw new HttpError(400, error.message);
     throw error;
@@ -671,6 +698,51 @@ apps.put("/apps/twilio/account", requireUser, requireCompany(ADMINS, "apps"), as
 });
 
 /**
+ * Ollama: its cloud with a key from ollama.com/settings/keys, or a server of the company's own at
+ * the address given (with a key only if something in front of it asks for one). Checked before it's
+ * saved: the key with Ollama, a server by listing its models (integrations/ollama.ts, which also
+ * says which addresses this server may ask). The key is kept encrypted and never returned.
+ */
+apps.put("/apps/ollama/server", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
+  const key = z.string().trim().max(500).regex(/^\S*$/, "Paste the key without spaces.");
+  const body = await readJson(
+    c,
+    z.discriminatedUnion("where", [
+      z.object({ where: z.literal("cloud"), api_key: key.min(10, "That looks too short. Copy the whole key.") }),
+      z.object({ where: z.literal("own"), address: z.string().trim().min(1, "Enter your server's address.").max(300), api_key: key.optional() }),
+    ]),
+  );
+  let server: OllamaServer;
+  try {
+    server = { url: body.where === "cloud" ? OLLAMA_CLOUD : ollamaAddress(body.address), apiKey: body.api_key || null };
+  } catch (error) {
+    if (error instanceof OllamaProblem) throw new HttpError(400, ollamaWords(error, { url: OLLAMA_CLOUD }));
+    throw error;
+  }
+  // Typed as a server of their own, Ollama's cloud is still its cloud, and needs its key.
+  if (isOllamaCloud(server) && !server.apiKey) throw new HttpError(400, "Ollama's cloud needs a key. Choose Ollama Cloud and paste one from ollama.com/settings/keys.");
+  const problem = await checkOllama(c.env, server);
+  if (problem) throw new HttpError(400, problem);
+  const admin = adminClient(c.env);
+  const { error } = await admin.from("integrations").upsert({
+    company_id: c.var.companyId,
+    provider: "ollama",
+    status: "connected",
+    account_label: (isOllamaCloud(server) ? `Ollama Cloud · key ending ${server.apiKey!.slice(-4)}` : `Your server at ${ollamaHost(server)}`).slice(0, 200),
+    settings: asJson({ url: server.url }),
+    connected_by: c.var.userId,
+    connected_at: new Date().toISOString(),
+    last_error: null,
+  });
+  if (error) throw dbError(error);
+  // A server with no key keeps none: one saved for the server before it doesn't go to this one.
+  if (server.apiKey) await saveSecret(c.env, admin, c.var.companyId, "ollama", { api_key: server.apiKey });
+  else await admin.from("integration_secrets").delete().match({ company_id: c.var.companyId, provider: "ollama" });
+  forgetOllamaModels();
+  return c.json({ provider: "ollama", status: "connected" });
+});
+
+/**
  * Twilio: point the company's number's incoming texts at this Crewtavo (the number's "A message
  * comes in" webhook), so replies land in Messages without anyone pasting the address into Twilio.
  * Only when asked: it replaces wherever the number sent them before.
@@ -685,7 +757,7 @@ apps.post("/apps/twilio/webhook", requireUser, requireCompany(ADMINS, "apps"), a
   const settings = (row?.settings ?? null) as unknown as TwilioSettings | null;
   if (!account || !settings?.phone_sid) throw new HttpError(409, "Connect your Twilio account first.");
   try {
-    await setSmsWebhook(account, settings.phone_sid, twilioWebhook(base));
+    await setSmsWebhook(c.env, account, settings.phone_sid, twilioWebhook(base));
   } catch (error) {
     if (error instanceof TwilioProblem) throw new HttpError(502, error.message);
     throw error;
@@ -767,9 +839,9 @@ export async function emailOwners(
   if (!ownerIds.length) return;
   const { companyId } = c.var;
   const admin = adminClient(c.env);
-  const { data: company } = await admin.from("companies").select("name, timezone").eq("id", companyId).maybeSingle();
+  const { data: company } = await admin.from("companies").select("name, timezone, country").eq("id", companyId).maybeSingle();
   const companyName = company?.name ?? "your company";
-  const when = new Date().toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short", timeZone: company?.timezone || "UTC" });
+  const when = new Date().toLocaleString(dateTag(company?.country), { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short", timeZone: company?.timezone || "UTC" });
   const text = `${note.title} in Crewtavo for ${companyName}.\n\nWho: ${note.who.full_name || note.who.email} (${note.who.email})\nWhen: ${when}\n${note.details}\n\n${note.ifNotYou}\n\n${appUrl(c)}${note.link}`;
   const { data: people } = await admin.from("profiles").select("email").in("user_id", ownerIds);
   for (const person of people ?? []) {
@@ -786,6 +858,8 @@ apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), asy
   if (!entry || entry.auth !== "api_key") throw new HttpError(400, "That app doesn't use a key.");
   if (provider === "abc_supply") throw new HttpError(400, "ABC Supply takes your app's Client ID and secret.");
   if (provider === "twilio") throw new HttpError(400, "Twilio takes your Account SID, Auth Token and number.");
+  if (provider === "quo") throw new HttpError(400, "Quo takes your API key and the number to text from, on its page.");
+  if (provider === "ollama") throw new HttpError(400, "Ollama takes its cloud key or your own server's address, on its page.");
   const body = await readJson(c, z.object({ api_key: z.string().trim().min(10).max(500) }));
   const admin = adminClient(c.env);
   if (provider === "stripe") {
@@ -799,7 +873,7 @@ apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), asy
   }
   // fal.ai: checked against its free price list first, so a key pasted wrong says so now.
   if (provider === "fal") {
-    const problem = await checkFalKey(body.api_key);
+    const problem = await checkFalKey(c.env, body.api_key);
     if (problem) throw new HttpError(400, problem);
   }
   // Open-Meteo's paid service: asked one small question with the key, for the same reason.
@@ -807,11 +881,23 @@ apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), asy
     const problem = await checkOpenMeteoKey(body.api_key);
     if (problem) throw new HttpError(400, problem);
   }
+  // Claude: checked by reading the model's details with the key (free), so a key pasted wrong says
+  // so now instead of showing as installed and failing the first ask. When Anthropic can't be
+  // reached or is busy the key isn't saved unchecked: it says to try again, as the checks above do.
+  if (provider === "anthropic") {
+    const problem = await checkAnthropicKey(c.env, body.api_key);
+    if (problem) throw new HttpError(400, problem);
+  }
+  // OpenRouter: checked by asking it about the key (free), for the same reason.
+  if (provider === "openrouter") {
+    const problem = await checkOpenRouterKey(c.env, body.api_key);
+    if (problem) throw new HttpError(400, problem);
+  }
   // OpenAI: checked by listing the models the key can use (free). The list is kept for the admin to
   // pick from, with one picked to begin with: the one picked before, if it's still there.
   let openai: OpenAiSettings | null = null;
   if (provider === "chatgpt") {
-    const checked = await checkOpenAiKey(body.api_key);
+    const checked = await checkOpenAiKey(c.env, body.api_key);
     if ("problem" in checked) throw new HttpError(400, checked.problem);
     const { data: was } = await admin.from("integrations").select("settings").match({ company_id: c.var.companyId, provider }).maybeSingle();
     openai = { model: pickModel(c.env, checked.models, (was?.settings as OpenAiSettings | null)?.model), models: checked.models };
@@ -820,7 +906,7 @@ apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), asy
   let lob: LobSettings | null = null;
   if (provider === "lob") {
     try {
-      lob = await checkLobKey(body.api_key);
+      lob = await checkLobKey(c.env, body.api_key);
     } catch (error) {
       if (error instanceof LobProblem) throw new HttpError(400, error.message);
       throw error;

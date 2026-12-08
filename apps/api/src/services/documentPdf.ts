@@ -1,8 +1,8 @@
 /**
- * The PDF of an estimate or invoice (pdf/DocumentPdf.tsx), made here rather than in the browser:
- * Safari on an iPhone crashes making one (its JavaScript engine runs out of stack in react-pdf's
- * dependencies), and a PDF from the server is just a file the phone shows and prints, on the whole
- * sheet with no browser header or footer.
+ * The PDF of an estimate or invoice (pdf/document.ts and document.typ, laid out by Typst), made here
+ * rather than in the browser: Safari on an iPhone crashes making one in the page, and a PDF from the
+ * server is just a file the phone shows and prints, on the whole sheet with no browser header or
+ * footer.
  *
  * It's made for someone the server knows: the page asks for a print ticket first (printTicket), as a
  * signed-in member of the business or with a Client Hub link, and the ticket says whose document it
@@ -10,7 +10,7 @@
  * the letterhead, logo and package pictures by their /api/public paths, a signature or initials as
  * the PNG it was drawn as. Any other picture is left off.
  *
- * A document is limited in size (PDF_LIMITS), and its PDF is made on a thread of its own
+ * A document is limited in size (PDF_LIMITS), and its PDF is made in a process of its own
  * (pdf/worker.ts), a couple at once, each stopped when it takes too long: making one never holds up
  * the rest of the server.
  */
@@ -24,9 +24,9 @@ import { signToken, verifyToken } from "../lib/crypto";
 import { assetDir } from "../lib/reviewCard";
 import { storedFile } from "../lib/storedFile";
 import { adminClient, type Db } from "../lib/supabase";
-import { documentPictures, type PdfPicture } from "../pdf/DocumentPdf";
+import { documentPictures, type PdfPicture } from "../pdf/document";
 import { renderDocument, type RenderJob } from "../pdf/render";
-import { gate, onThread } from "../pdf/threads";
+import { gate, onProcess } from "../pdf/threads";
 import { LETTERHEAD_MAX_BYTES } from "./letterhead";
 import { isDrawnPng, isPng, LOGO_MAX_BYTES, pngSize } from "./logo";
 import { PACKAGE_PICTURE_MAX_BYTES } from "./packagePictures";
@@ -109,7 +109,19 @@ const block = z.union([
 /** What a page sends to be made into a PDF: the document as it shows it, and the business's currency. */
 export const documentPdfInput = z.object({
   template: z.unknown(),
-  company: z.object({ name: text(300), phone: text(100).nullable(), email: text(300).nullable(), website: text(500).nullable(), address: z.array(text(300)).max(10), logo: text(500).nullable(), settings: z.unknown().optional() }),
+  company: z.object({
+    name: text(300),
+    phone: text(100).nullable(),
+    email: text(300).nullable(),
+    website: text(500).nullable(),
+    address: z.array(text(300)).max(10),
+    logo: text(500).nullable(),
+    settings: z.unknown().optional(),
+    // What its tax is called and its number for it, and its paper (left out by pages from before they printed: letter).
+    taxName: text(40).optional(),
+    taxNumber: text(60).nullish(),
+    paper: z.enum(["letter", "a4"]).optional(),
+  }),
   currency: text(3),
   timeZone: text(64).optional(),
   data: z.object({
@@ -121,12 +133,13 @@ export const documentPdfInput = z.object({
     title: text(500).nullish(),
     facts: z.array(text(500)).max(20).optional(),
     client: z.object({ name: text(300), lines: z.array(text(300)).max(10) }),
-    lines: z.array(z.object({ name: text(500), description: text(5000).nullish(), quantity: amount, unit: text(40), unit_price: amount, total: amount })).max(1000),
+    lines: z.array(z.object({ name: text(500), description: text(5000).nullish(), quantity: amount, unit: text(40), unit_price: amount, list_price: amount.nullish(), total: amount })).max(1000),
     subtotal: amount,
     discount: amount,
     discountLabel: text(200).optional(),
     credits: z.array(z.object({ label: text(300), amount })).max(50).optional(),
     tax: amount,
+    taxRate: amount.nullish(),
     taxExempt: text(300).optional(),
     total: amount,
     deposit: amount.nullish(),
@@ -282,16 +295,16 @@ export function tooMuchToDraw(data: DocumentData): boolean {
 }
 
 /**
- * Making PDFs: two at once, eight more waiting their turn (past that, Busy), each on its thread for
- * 20 seconds at most and with a cap on the memory it holds.
+ * Making PDFs: two at once, eight more waiting their turn (past that, Busy), each in its process for
+ * 20 seconds at most and with a cap on the memory its JavaScript holds.
  */
-const THREADS = { size: 2, waiting: 8, timeoutMs: 20_000, memoryMb: 320 };
-const turn = gate(THREADS.size, THREADS.waiting);
+const PROCESSES = { size: 2, waiting: 8, timeoutMs: 20_000, memoryMb: 320 };
+const turn = gate(PROCESSES.size, PROCESSES.waiting);
 
 let worker: URL | null | undefined;
 
 /**
- * The thread's script, next to the bundled server (dist/server/pdf-worker.mjs, scripts/build-server.mjs).
+ * The PDF process's script, next to the bundled server (dist/server/pdf-worker.mjs, scripts/build-server.mjs).
  * Without one (running from the source, as the tests do), the PDF is made on this thread, still
  * within the limits on how many at once.
  */
@@ -303,29 +316,30 @@ function pdfWorker(): URL | null {
   return worker;
 }
 
-/** For tests: the thread's script to use (a build of pdf/worker.ts), or null to make PDFs on this thread. */
+/** For tests: the PDF process's script to use (a build of pdf/worker.ts), or null to make PDFs on this thread. */
 export function setPdfWorker(file: URL | null) {
   worker = file;
 }
 
 /**
  * The PDF of a document on the business's template, with its pictures from the business's storage
- * (`companyId`, the print ticket's). Throws Busy when too many are being made, and TookTooLong when
- * this one runs out of time (pdf/threads.ts).
+ * (`companyId`, the print ticket's), and its dates the way the business's country writes them.
+ * Throws Busy when too many are being made, and TookTooLong when this one runs out of time
+ * (pdf/threads.ts).
  */
 export async function documentPdf(env: Env, input: { companyId: string; template: TemplateSettings; company: DocumentCompany; data: DocumentData; currency: string; timeZone?: string }): Promise<Buffer> {
   const done = await turn();
   try {
     const admin = adminClient(env);
     const urls = documentPictures(input.template, input.company, input.data);
-    const loaded = await Promise.all(urls.map((url) => pictureFor(admin, url, input.companyId)));
+    const [loaded, business] = await Promise.all([Promise.all(urls.map((url) => pictureFor(admin, url, input.companyId))), admin.from("companies").select("country").eq("id", input.companyId).maybeSingle()]);
     const { template, company, data, currency } = input;
-    const job: RenderJob = { template, company, data, currency, timeZone: knownTimeZone(input.timeZone), pictures: urls.map((url, i): [string, PdfPicture | null] => [url, loaded[i] ?? null]) };
+    const job: RenderJob = { template, company, data, currency, timeZone: knownTimeZone(input.timeZone), country: business.data?.country ?? null, pictures: urls.map((url, i): [string, PdfPicture | null] => [url, loaded[i] ?? null]) };
     const fonts = assetDir().fonts;
     const file = pdfWorker();
     if (!file) return Buffer.from(await renderDocument(job, fonts));
-    const reply = await onThread<{ pdf?: Uint8Array; error?: string }>(file, job, { fonts }, THREADS);
-    if (!reply.pdf) throw new Error(reply.error ?? "The PDF's thread answered without one.");
+    const reply = await onProcess<{ pdf?: Uint8Array; error?: string }>(file, job, { fonts }, PROCESSES);
+    if (!reply.pdf) throw new Error(reply.error ?? "The PDF's process answered without one.");
     return Buffer.from(reply.pdf.buffer, reply.pdf.byteOffset, reply.pdf.byteLength);
   } finally {
     done();

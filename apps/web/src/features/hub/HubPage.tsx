@@ -13,13 +13,14 @@
 import { greetingName } from "@crewtavo/core/automations";
 import { documentColor } from "@crewtavo/core/documents";
 import { notIncludedText } from "@crewtavo/core/estimates";
-import { lineTotal } from "@crewtavo/core/money";
+import { lineTotal, regularPrice } from "@crewtavo/core/money";
 import { promoRuleWords } from "@crewtavo/core/promos";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useParams, useSearchParams } from "react-router-dom";
 import { Button, cx } from "@/components/ui/Button";
+import { DecimalInput } from "@/components/ui/DecimalInput";
 import { Field, FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { PrivacyLink } from "@/components/ui/PrivacyLink";
@@ -32,6 +33,7 @@ import {
   initialSection,
   licenseLine,
   stillInitialed,
+  taxLine,
   websiteLabel,
   withInitials,
   type InitialedSections,
@@ -45,7 +47,7 @@ import { inkOn } from "@/features/documents/words";
 import { nextFrames, paperSettled } from "@/features/documents/paper";
 import type { DocumentSection } from "@/features/documents/types";
 import { ApiError } from "@/lib/api";
-import { dateIn, formatDate, formatMoney, formatMoneyCents, setCurrency, todayIn } from "@/lib/format";
+import { currencySymbol, dateIn, formatDate, formatMoney, formatMoneyCents, setCountry, setCurrency, todayIn } from "@/lib/format";
 import { sanitizeContractHtml } from "@/lib/html";
 import { ClientPortal, hubZone, MessageDialog, type ClientView, type PortalVisit } from "./ClientPortal";
 import { CARD_REQUIRED } from "./HubAutopay";
@@ -86,6 +88,7 @@ import {
   reviewChange,
   roofTiles,
   signedThanks,
+  teamMemberHere,
   TIP_MINIMUM,
   TIP_PERCENTS,
   trustBadges,
@@ -114,10 +117,10 @@ type View = QuoteView | InvoiceView | ClientView;
 async function hubFetch<T>(path: string, body?: unknown, method?: "DELETE"): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(
-      `/api/hub/${path}`,
-      method ? { method } : body === undefined ? undefined : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
-    );
+    // Someone signed in to Crewtavo here is the office looking, which the server doesn't count as the client opening it.
+    const member = teamMemberHere();
+    const headers = { ...(member ? { "X-Team-Member": member } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
+    res = await fetch(`/api/hub/${path}`, method ? { method, headers } : body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) });
   } catch {
     throw new ApiError("Couldn't connect. Check your internet connection and try again.", 0);
   }
@@ -218,8 +221,12 @@ export function HubPage() {
   }, [view.data, printing, printHere]);
 
   const d = view.data;
-  // The Hub has no session: its money shows in the business's currency from the page itself.
-  if (d) setCurrency((d.company as { currency?: string | null }).currency);
+  // The Hub has no session: its money shows in the business's currency, and its dates the way its
+  // country writes them, from the page itself.
+  if (d) {
+    setCurrency((d.company as { currency?: string | null }).currency);
+    setCountry(d.company);
+  }
   // The business's brand color, else the navy its paper prints in without one (Settings → Document
   // style says the brand color is also the Client Hub's): never Crewtavo's own green.
   const brand = documentColor({ color: null }, { branding: d?.company.branding ?? null });
@@ -306,6 +313,12 @@ export function HubPage() {
 
 const sizeText = (value: number, unit: string) => `${Number(value).toLocaleString(undefined, { maximumFractionDigits: unit === "ft" ? 1 : 0 })} ${unit}`;
 
+/** Beside "Roofing squares": the pitch, and that the number already has the waste in it. " (6/12 pitch, with 10% waste)". */
+const squaresNote = (pitch: string | null | undefined, waste: number | null | undefined) => {
+  const parts = [pitch ? `${pitch} pitch` : "", Number(waste) > 0 ? `with ${Number(waste)}% waste` : ""].filter(Boolean);
+  return parts.length ? ` (${parts.join(", ")})` : "";
+};
+
 /** The drawings on a quote or invoice: the picture of the map, then what was measured. */
 function HubDrawings({ token, drawings }: { token: string; drawings?: HubDrawing[] }) {
   const [broken, setBroken] = useState<string[]>([]);
@@ -336,9 +349,9 @@ function HubDrawings({ token, drawings }: { token: string; drawings?: HubDrawing
                 {[...counts].map(([label, n]) => <div key={label} className="line"><span>{label}</span><span className="tabular">{n.toLocaleString()}</span></div>)}
                 {cutouts.map((s, i) => <div key={`cut${i}`} className="line hub-quiet"><span>{/^Cutout \d+$/.test(s.label) ? "Left out" : `${s.label} (left out)`}</span><span className="tabular">{sizeText(s.value, s.unit)}</span></div>)}
                 {measured.filter((s) => s.kind === "Area").length > 1 && <div className="line grand"><span>Total area</span><span className="tabular">{sizeText(d.total_area_sqft, "sq ft")}</span></div>}
-                {d.roofing_squares && <div className="line"><span>Roofing squares{mixed ? "" : d.roof_pitch ? ` (${d.roof_pitch} pitch)` : ""}</span><span className="tabular">{Number(d.roofing_squares).toLocaleString()}</span></div>}
+                {d.roofing_squares && <div className="line"><span>Roofing squares{squaresNote(mixed ? null : d.roof_pitch, d.waste_pct)}</span><span className="tabular">{Number(d.roofing_squares).toLocaleString()}</span></div>}
               </div>
-              <p className="hub-fine">Measured from aerial imagery{d.imagery ? ` (${d.imagery})` : ""}. Sizes on site may differ slightly.</p>
+              <p className="hub-fine">{d.from_report ? "From a roof measurement report" : `Measured from aerial imagery${d.imagery ? ` (${d.imagery})` : ""}`}. Sizes on site may differ slightly.</p>
             </div>
           </section>
         );
@@ -519,7 +532,8 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
   const thanks = useRef<HTMLDivElement>(null);
   const accept = useMutation({
     meta: { inline: true },
-    mutationFn: () => hubFetch<{ accepted_at: string }>(`${token}/accept-range`, leaning ? { option_id: leaning } : {}),
+    // With the range on the screen, so a yes is never taken against a newer one they haven't seen.
+    mutationFn: () => hubFetch<{ accepted_at: string }>(`${token}/accept-range`, { ...(leaning ? { option_id: leaning } : {}), low: range.low, high: range.high }),
     onSuccess: onChanged,
     // Answered already (the office may have marked it after a phone call), or priced on site since
     // the page loaded, or the options changed: show where it is now.
@@ -1319,7 +1333,9 @@ function LinesCard({ data, lines, chosen, onChoose, editable, title }: {
               <strong>{l.name}</strong>
               {l.optional && <span className="tag">{groupOf(l) ? tiers.get(l.id!) ?? "Choice" : "Optional"}</span>}
               {l.description && <span className="hub-line-desc pre-wrap">{l.description}</span>}
-              <span className="hub-line-qty">{Number(l.quantity).toLocaleString()} {l.unit} × {formatMoneyCents(l.unit_price)}</span>
+              <span className="hub-line-qty">
+                {Number(l.quantity).toLocaleString()} {l.unit} × {regularPrice(l) !== null && <><s aria-label={`Regular price ${formatMoneyCents(regularPrice(l)!)}`}>{formatMoneyCents(regularPrice(l)!)}</s> </>}{formatMoneyCents(l.unit_price)}
+              </span>
             </div>
             <span className="hub-line-total">{formatMoneyCents(lineTotal(l.quantity, l.unit_price))}</span>
           </div>
@@ -1372,7 +1388,7 @@ function QuoteTotals({ token, data, lines, optionId, chosen, editable, totals, e
           <div className="grow">{q.promo?.code} needs an order of at least {formatMoneyCents(short)}. Remove the code, or change your choices.</div>
         </div>
       )}
-      {totals.tax > 0 && <div className="line"><span>Tax</span><span>{formatMoneyCents(totals.tax)}</span></div>}
+      {totals.tax > 0 && <div className="line"><span>{taxLine(hubLetterhead(data.company), { taxRate: q.tax_rate })}</span><span>{formatMoneyCents(totals.tax)}</span></div>}
       {q.client?.tax_exempt && totals.tax === 0 && <div className="line"><span>Tax exempt{q.client.tax_exempt_note ? ` · ${q.client.tax_exempt_note}` : ""}</span><span>{formatMoneyCents(0)}</span></div>}
       <div className="line grand"><span>{q.recurrence_rule ? "Total per visit" : "Total"}</span><span>{formatMoneyCents(totals.total)}</span></div>
       {q.recurrence_rule && <div className="line"><span>How often</span><span>{scheduleText(q.recurrence_rule, q.active_months)}</span></div>}
@@ -1492,7 +1508,7 @@ function TipChoices({ percents, base, choice, onChoice, custom, onCustom }: {
       <div className="hub-tip-other">
         <button type="button" className="hub-link" aria-pressed={choice === "custom"} onClick={() => onChoice("custom")}>Other amount</button>
         {choice === "custom" && (
-          <span className="input-group"><span className="addon">$</span><input className="input" inputMode="decimal" aria-label="Tip amount" value={custom} onChange={(e) => onCustom(e.target.value.replace(/[^0-9.]/g, ""))} autoFocus /></span>
+          <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" inputMode="decimal" aria-label="Tip amount" value={custom} onChange={(e) => onCustom(e.target.value.replace(/[^0-9.]/g, ""))} autoFocus /></span>
         )}
       </div>
     </>
@@ -1635,7 +1651,7 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
                 onChanged={onChanged}
               />
               {(doc.data.credits ?? []).map((c, i) => <div key={i} className="line"><span>{c.label}</span><span className="nowrap">−{formatMoneyCents(c.amount)}</span></div>)}
-              {Number(inv.tax_amount) > 0 && <div className="line"><span>Tax</span><span>{formatMoneyCents(inv.tax_amount)}</span></div>}
+              {Number(inv.tax_amount) > 0 && <div className="line"><span>{taxLine(doc.company, { taxRate: inv.tax_rate })}</span><span>{formatMoneyCents(inv.tax_amount)}</span></div>}
               {inv.client?.tax_exempt && Number(inv.tax_amount) === 0 && <div className="line"><span>Tax exempt{inv.client.tax_exempt_note ? ` · ${inv.client.tax_exempt_note}` : ""}</span><span>{formatMoneyCents(0)}</span></div>}
               <div className="line"><span>Total</span><span>{formatMoneyCents(inv.total)}</span></div>
               {Number(inv.retainage_amount) > 0 && <div className="line"><span>Retainage (billed later)</span><span>−{formatMoneyCents(inv.retainage_amount)}</span></div>}

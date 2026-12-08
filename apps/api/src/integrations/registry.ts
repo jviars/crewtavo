@@ -13,6 +13,7 @@
  *   site      - the company's website editor, by its address (Sveltia CMS: companies.settings.website, integrations/website.ts)
  * ABC Supply is an api_key app with two keys: its own app's Client ID and secret (integrations/abcSupply.ts).
  * Twilio is an api_key app with an Account SID, an Auth Token and the number texts go from (lib/twilio.ts).
+ * Quo is an api_key app: its API key and the number picked; texts go through it instead of Twilio (lib/quo.ts).
  * Lob is an api_key app: its secret key, test or live, mails postcard campaigns (integrations/lob.ts).
  * Google Business Profile signs in like Google Calendar, with the same Google app, and brings the
  * business's reviews into Marketing → Reviews while Marketing is installed (services/googleReviews.ts).
@@ -24,11 +25,11 @@
  * each person sign in with their own ChatGPT plan (integrations/chatgptPlan.ts). Using Crewtavo from inside
  * either chat app is the MCP connector at /mcp, added in Settings → AI assistants, and no app here.
  */
-import type { Env } from "../env";
+import { serviceUrl, type Env } from "../env";
 import { DIALOG, GRAPH_VERSION, META_SCOPES } from "./metaConfig";
 
 /** Apps with a row in integrations (and maybe integration_secrets). */
-export type Provider = "quickbooks" | "zoho_books" | "google_calendar" | "google_business" | "meta" | "stripe" | "twilio" | "anthropic" | "chatgpt" | "fal" | "railway" | "abc_supply" | "lob" | "open_meteo";
+export type Provider = "quickbooks" | "zoho_books" | "google_calendar" | "google_business" | "meta" | "stripe" | "twilio" | "quo" | "anthropic" | "chatgpt" | "openrouter" | "ollama" | "fal" | "railway" | "abc_supply" | "lob" | "open_meteo";
 /** Apps whose calendars are added by link. They're also the calendar_sources.app values (with google_calendar). */
 export type LinkApp = "zoho_calendar" | "outlook_calendar" | "apple_calendar" | "ics_calendar";
 export type AppId = Provider | LinkApp | "team_chat" | "website_analytics" | "website_forms" | "careers" | "drive" | "marketing" | "paving" | "roofing" | "snow" | "sveltia";
@@ -223,7 +224,7 @@ export const CATALOG: CatalogEntry[] = [
     id: "fal",
     name: "fal.ai",
     category: "AI",
-    description: "Find paving on the aerial in one tap: asphalt, concrete and stalls outlined for you, with your own fal.ai account.",
+    description: "Find everything on the aerial in one tap: asphalt, concrete and stalls, or a lawn with its trees and play sets, with your own fal.ai account.",
     auth: "api_key",
     docs: "https://crewtavo.com/docs/connections/fal/",
     available: () => true,
@@ -235,6 +236,24 @@ export const CATALOG: CatalogEntry[] = [
     description: "Power Crewtavo's writing help, SOP answers and receipt reading with your own OpenAI key or ChatGPT plan.",
     auth: "api_key",
     docs: "https://platform.openai.com/docs/",
+    available: () => true,
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    category: "AI",
+    description: "Pick from hundreds of AI models, from many makers, for Crewtavo's Assistant, with your own OpenRouter key.",
+    auth: "api_key",
+    docs: "https://openrouter.ai/docs",
+    available: () => true,
+  },
+  {
+    id: "ollama",
+    name: "Ollama",
+    category: "AI",
+    description: "Run Crewtavo's Assistant on open models: on Ollama's cloud, or on a computer of your own, where nothing leaves it.",
+    auth: "api_key",
+    docs: "https://docs.ollama.com/",
     available: () => true,
   },
   {
@@ -289,10 +308,20 @@ export const CATALOG: CatalogEntry[] = [
     available: () => true,
   },
   {
+    id: "quo",
+    name: "Quo",
+    category: "Messaging",
+    description: "Text from your Quo number, with replies, texts from the Quo app and your calls' summaries on each client's timeline.",
+    auth: "api_key",
+    docs: "https://www.quo.com/docs/2026-03-30/introduction",
+    // Each business connects its own Quo workspace with an API key (lib/quo.ts): nothing to set up on the server.
+    available: () => true,
+  },
+  {
     id: "lob",
     name: "Lob",
     category: "Marketing",
-    description: "Postcards printed and mailed for your campaigns, through your own Lob account.",
+    description: "Postcards printed and mailed to US addresses for your campaigns, through your own Lob account.",
     auth: "api_key",
     docs: "https://docs.lob.com/",
     // Each business uses its own Lob account and key, so nothing to set up on the server.
@@ -358,32 +387,38 @@ function trustedOrigin(value: string, hosts: Set<string>): string | null {
   }
 }
 
+/** Lookalyke's Zoho, while LOOKALYKE_URL is set: its sign-in names its own address as the accounts server and API domain. */
+function lookalykeZoho(env: Pick<Env, "LOOKALYKE_URL">, value: string): string | null {
+  const fake = serviceUrl(env, "zoho", "");
+  return fake && value.replace(/\/+$/, "") === fake ? fake : null;
+}
+
 /**
  * The accounts server Zoho's callback names (?accounts-server=). It arrives in the browser's URL
  * and the client secret is sent there, so only Zoho's own accounts servers are accepted.
  */
-export function zohoAccountsServer(value: string): string {
-  const origin = trustedOrigin(value, ZOHO_ACCOUNTS);
+export function zohoAccountsServer(env: Pick<Env, "LOOKALYKE_URL">, value: string): string {
+  const origin = lookalykeZoho(env, value) ?? trustedOrigin(value, ZOHO_ACCOUNTS);
   if (!origin) throw new UntrustedServerError("That sign-in came back from a server that isn't Zoho's, so Zoho Books wasn't connected. Try connecting again.");
   return origin;
 }
 
 /** The API domain from Zoho's token response: only Zoho's own API servers (zohoapis.*) are used. */
-export function zohoApiDomain(value: string | undefined): string {
-  if (!value) return "https://www.zohoapis.com";
-  const origin = trustedOrigin(value, ZOHO_APIS);
+export function zohoApiDomain(env: Pick<Env, "LOOKALYKE_URL">, value: string | undefined): string {
+  if (!value) return serviceUrl(env, "zoho", "https://www.zohoapis.com");
+  const origin = lookalykeZoho(env, value) ?? trustedOrigin(value, ZOHO_APIS);
   if (!origin) throw new UntrustedServerError("Zoho gave an API address that isn't one of Zoho's servers, so it wasn't used. Connect Zoho Books again.");
   return origin;
 }
 
 const zohoAccounts = (env: Env, saved?: Record<string, string>) =>
-  saved?.accounts_server ? zohoAccountsServer(saved.accounts_server) : (env.ZOHO_ACCOUNTS_URL ?? "https://accounts.zoho.com").replace(/\/$/, "");
+  saved?.accounts_server ? serviceUrl(env, "zoho", zohoAccountsServer(env, saved.accounts_server)) : (env.ZOHO_ACCOUNTS_URL ?? serviceUrl(env, "zoho", "https://accounts.zoho.com")).replace(/\/$/, "");
 
 export const OAUTH: Partial<Record<Provider, OAuthConfig>> = {
   quickbooks: {
-    authorizeUrl: () => "https://appcenter.intuit.com/connect/oauth2",
-    tokenUrl: () => "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer",
-    revokeUrl: () => "https://developer.api.intuit.com/v2/oauth2/tokens/revoke",
+    authorizeUrl: (env) => `${serviceUrl(env, "quickbooks", "https://appcenter.intuit.com")}/connect/oauth2`,
+    tokenUrl: (env) => `${serviceUrl(env, "quickbooks", "https://oauth.platform.intuit.com")}/oauth2/v1/tokens/bearer`,
+    revokeUrl: (env) => `${serviceUrl(env, "quickbooks", "https://developer.api.intuit.com")}/v2/oauth2/tokens/revoke`,
     scope: "com.intuit.quickbooks.accounting",
     clientId: (env) => env.QUICKBOOKS_CLIENT_ID,
     clientSecret: (env) => env.QUICKBOOKS_CLIENT_SECRET,
@@ -393,7 +428,7 @@ export const OAUTH: Partial<Record<Provider, OAuthConfig>> = {
     // A company's own Zoho app lives in its own data center, so sign-in starts there.
     authorizeUrl: (env, saved) => `${zohoAccounts(env, saved)}/oauth/v2/auth`,
     // Zoho's callback says which data center the account is in; tokens must come from there.
-    tokenUrl: (env, ctx, saved) => `${ctx?.query["accounts-server"] ? zohoAccountsServer(ctx.query["accounts-server"]) : zohoAccounts(env, saved)}/oauth/v2/token`,
+    tokenUrl: (env, ctx, saved) => `${ctx?.query["accounts-server"] ? zohoAccountsServer(env, ctx.query["accounts-server"]) : zohoAccounts(env, saved)}/oauth/v2/token`,
     revokeUrl: (env, saved) => `${zohoAccounts(env, saved)}/oauth/v2/token/revoke`,
     scope: "ZohoBooks.fullaccess.all",
     clientId: (env) => env.ZOHO_CLIENT_ID,
@@ -402,9 +437,9 @@ export const OAUTH: Partial<Record<Provider, OAuthConfig>> = {
     extraParams: { access_type: "offline", prompt: "consent" },
   },
   google_calendar: {
-    authorizeUrl: () => "https://accounts.google.com/o/oauth2/v2/auth",
-    tokenUrl: () => "https://oauth2.googleapis.com/token",
-    revokeUrl: () => "https://oauth2.googleapis.com/revoke",
+    authorizeUrl: (env) => `${serviceUrl(env, "google", "https://accounts.google.com")}/o/oauth2/v2/auth`,
+    tokenUrl: (env) => `${serviceUrl(env, "google", "https://oauth2.googleapis.com")}/token`,
+    revokeUrl: (env) => `${serviceUrl(env, "google", "https://oauth2.googleapis.com")}/revoke`,
     // As little as the features need: see which calendars there are, read their events, and keep
     // the one calendar Crewtavo makes for visits. Never change anyone's own events.
     scope: [
@@ -418,6 +453,7 @@ export const OAUTH: Partial<Record<Provider, OAuthConfig>> = {
     extraParams: { access_type: "offline", prompt: "consent" },
   },
   google_business: {
+    // Always Google's own: Lookalyke has no Business Profile APIs, so its sign-in would give a token nothing takes.
     authorizeUrl: () => "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: () => "https://oauth2.googleapis.com/token",
     revokeUrl: () => "https://oauth2.googleapis.com/revoke",
@@ -432,8 +468,8 @@ export const OAUTH: Partial<Record<Provider, OAuthConfig>> = {
   },
   meta: {
     // Signing in, the token and revoking are integrations/meta.ts's: these are for /connect.
-    authorizeUrl: () => `${DIALOG}/${GRAPH_VERSION}/dialog/oauth`,
-    tokenUrl: () => `https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token`,
+    authorizeUrl: (env) => `${serviceUrl(env, "meta", DIALOG)}/${GRAPH_VERSION}/dialog/oauth`,
+    tokenUrl: (env) => `${serviceUrl(env, "meta", "https://graph.facebook.com")}/${GRAPH_VERSION}/oauth/access_token`,
     scope: META_SCOPES.join(","),
     clientId: () => undefined,
     clientSecret: () => undefined,

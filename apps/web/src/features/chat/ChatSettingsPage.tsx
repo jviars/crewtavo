@@ -23,8 +23,11 @@ import { api } from "@/lib/api";
 import { hasRole, useSession } from "@/lib/session";
 import { chatKeys, chatOn } from "./data";
 import { Avatar, badgeStyle, ChannelIcon, channelLabel, roleColor } from "./ui";
+import { DirectMessagesSwitch } from "./DirectSwitch";
 import s from "./chat.module.css";
 import { Select } from "@/components/ui/Select";
+import { VoiceWordsSetting } from "./VoiceWordsSetting";
+import { t } from "@/lib/i18n";
 
 interface SettingsChannel {
   id: string;
@@ -116,6 +119,7 @@ export function ChatSettingsPage() {
         </Loading>
       )}
       {data.data && (tab === "roles" ? <RolesTab data={data.data} /> : <ChannelsTab data={data.data} adding={adding} onAdding={setAdding} />)}
+      {data.data && tab === "channels" && <VoiceWordsSetting />}
     </>
   );
 }
@@ -384,6 +388,9 @@ function ChannelsTab({ data, adding, onAdding: setAdding }: { data: SettingsData
   return (
     <div className="stack">
       <p className={s.channelsNote}>Who can see each channel is on the Roles tab.</p>
+      <Section title={t("Direct messages")}>
+        <DirectMessagesSwitch />
+      </Section>
       {categories.map((cat) => {
         const list = active.filter((c) => c.category === cat).sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
         return (

@@ -8,13 +8,14 @@ import { lateFeeCouldApply, lateFeeSettings } from "@crewtavo/core/billing";
 import { contractValues, fillIn } from "@crewtavo/core/contracts";
 import { shownCustomFields } from "@crewtavo/core/customFields";
 import { pickTemplate, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
-import { hidesExactPrice, inRangeMode, isSiteAdjustment, notIncluded, optionsRange, priceRange, rangeSettings } from "@crewtavo/core/estimates";
+import { hidesExactPrice, inRangeMode, isSiteAdjustment, notIncluded, optionsRange, priceRange, rangeSettings, rangeWithin, sentRangeLines } from "@crewtavo/core/estimates";
 import { clientAnswers, inServiceArea, type ClientChecklist } from "@crewtavo/core/forms";
 import { marketingOn, referralSettings, referralsReady, referrerDisclosure, referrerLine } from "@crewtavo/core/marketing";
-import { chosenTotals, countsOn, optionBaseTotal, optionTotals, scheduleRows, type OptionLine } from "@crewtavo/core/money";
+import { chosenTotals, countsOn, optionBaseTotal, optionTotals, scheduleRows } from "@crewtavo/core/money";
 import { isPackagePicturePath, packagePictureSrc } from "@crewtavo/core/presets";
 import { privacyUrl } from "@crewtavo/core/privacyPolicy";
 import { quotePromoRule } from "@crewtavo/core/promos";
+import { isReportRoof, roofReportOf } from "@crewtavo/core/roofing";
 import { brandColor } from "@crewtavo/core/social";
 import { changeableOnline, openSlots, SLOT_DAYS, SLOT_LEAD_DAYS, slotStep, workdays, type OpenSlot } from "@crewtavo/core/slots";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
@@ -90,7 +91,7 @@ import { buildCalendar } from "../lib/ics";
 import { bookingVisit } from "../services/analytics";
 import { StripeError, verifyStripeSignature, type StripeEvent } from "../services/stripe";
 import { UPLOAD_LIMIT } from "../services/uploads";
-import { membersOfCrews } from "../services/visitPeople";
+import { membersOfCrews, peopleOnVisits } from "../services/visitPeople";
 
 export const publicRoutes = new Hono<AppEnv>();
 
@@ -138,14 +139,16 @@ async function refuseReplaced(c: Parameters<typeof appUrl>[0], l: ClientLink) {
  * unmarked link can't become the client's own by opening an invoice from the client's home. They
  * keep when it was made too (at; 0 for a link from before links carried one), so a link minted from
  * an old link ends with it when the office resets the client's links; whether it leaves the money
- * out (nm); and when it runs out (exp): a link minted from another never outlives it, so opening
- * one can't hand out fresh links that keep it going for good.
+ * out (nm); whether it's the sender's own copy of a send (cc), which never counts as the client
+ * opening anything; and when it runs out (exp): a link minted from another never outlives it, so
+ * opening one can't hand out fresh links that keep it going for good.
  */
 const viaOf = (l: Pick<ClientLink, "via">): "client" | "office" => (l.via === "office" ? "office" : "client");
-const keepVia = (l: Pick<ClientLink, "via" | "own" | "at" | "nm" | "exp">) => ({
+const keepVia = (l: Pick<ClientLink, "via" | "own" | "at" | "nm" | "cc" | "exp">) => ({
   ...(l.via === "office" ? { via: "office" as const } : l.own === 1 ? { own: 1 as const } : {}),
   at: l.at ?? 0,
   ...(l.nm === 1 ? { nm: 1 as const } : {}),
+  ...(l.cc === 1 ? { cc: 1 as const } : {}),
   exp: l.exp,
 });
 
@@ -192,13 +195,18 @@ async function chargingNow(admin: ReturnType<typeof adminClient>, companyId: str
 }
 const CHARGING_NOW = "This invoice is being charged to your saved card right now.";
 
-/** Locate a new property in the background so routing and weather checks work for it. */
+/**
+ * Locate a new property in the background so routing and weather checks work for it, in the
+ * country it was saved in (its business's, 20261124100200_property_country.sql).
+ */
 export function geocodeLater(c: Parameters<typeof appUrl>[0], propertyId: string, address: { line1: string; city?: string; postal_code?: string }) {
   runInBackground(
     c,
     (async () => {
-      const hit = await geocodeAddress([address.line1, address.city, address.postal_code].filter(Boolean).join(", "));
-      if (hit) await saveLocation(adminClient(c.env), propertyId, hit);
+      const admin = adminClient(c.env);
+      const { data: property } = await admin.from("properties").select("country").eq("id", propertyId).maybeSingle();
+      const hit = await geocodeAddress([address.line1, address.city, address.postal_code].filter(Boolean).join(", "), { country: property?.country });
+      if (hit) await saveLocation(admin, propertyId, hit);
     })(),
   );
 }
@@ -227,8 +235,10 @@ async function verifyTurnstile(c: Parameters<typeof appUrl>[0], token: string | 
 // The range settings (company_private_settings' roofing), whether Roofing is installed, the autopay settings and the
 // trade are read here but never sent: the room on top is the business's own, Roofing only decides
 // whether a preview shows a roofing range, autopay's only say whether a card is required, and the
-// trade only picks the starter terms.
-const BRANDING = "name, phone, email, website, timezone, currency, address, trade_preset, settings->branding, settings->hub_tips, settings->roofing_app, settings->paving_app, settings->autopay, settings->privacy_url";
+// trade only picks the starter terms. The country, the tax's name and the business's number for it
+// are sent: its quotes and invoices print them (core taxName).
+const BRANDING =
+  "name, phone, email, website, timezone, currency, country, address, trade_preset, settings->branding, settings->hub_tips, settings->roofing_app, settings->paving_app, settings->autopay, settings->privacy_url, settings->tax_name, settings->tax_number";
 
 /** The company as its clients see it, with where its logo loads from (null without one). */
 const withLogo = <T extends { branding?: unknown }>(companyId: string, company: T) => ({ ...company, logo: logoImage("", companyId, { branding: company.branding })?.src ?? null });
@@ -313,7 +323,9 @@ const perUnit = (unit: string) => (/^(ea|each|lump ?sum|job|flat)$/i.test(unit.t
  * What the client sees with a price range: what's included (the lines on the estimate, without a
  * price set on site; with options, the shared lines and the shown option's), and up to three things
  * that could move the price: the package's quick adds for rotten decking and chimneys that aren't on
- * it already, and another layer of old shingles at the tear-off's price a square.
+ * it already, and another layer of old shingles: at the business's own price for one where the
+ * package has a quick add for it ("Tear-off, second layer", the price + on the tear-off adds on the
+ * iPad too), else at the tear-off's price a square.
  */
 export function rangeDetails(lines: readonly RangeLine[], quickAdds: readonly RangeQuickAdd[], shownOptionId: string | null = null) {
   const counted = lines.filter((l) => countsOn(l, shownOptionId) && !isSiteAdjustment(l));
@@ -323,7 +335,8 @@ export function rangeDetails(lines: readonly RangeLine[], quickAdds: readonly Ra
   const decking = offered.filter((q) => /deck/i.test(q.name)).map((q) => item(q.name, q.unit_price, q.unit));
   const chimney = offered.filter((q) => /chimney/i.test(q.name)).map((q) => item(q.name, q.unit_price, q.unit));
   const tearOff = counted.find((l) => l.formula && TEAR_OFF.test(l.name) && Number(l.unit_price) > 0);
-  const layer = tearOff ? [item("Another layer of old shingles", tearOff.unit_price, tearOff.unit)] : [];
+  const extraLayer = quickAdds.find((q) => /layer/i.test(q.name) && TEAR_OFF.test(q.name) && Number(q.unit_price) > 0) ?? tearOff;
+  const layer = tearOff && extraLayer ? [item("Another layer of old shingles", extraLayer.unit_price, extraLayer.unit)] : [];
   return {
     included: [...new Set(counted.map((l) => l.name.trim()).filter(Boolean))],
     maybe: [...decking.slice(0, 1), ...layer, ...decking.slice(1), ...chimney].slice(0, 3),
@@ -341,26 +354,6 @@ async function packageQuickAdds(admin: ReturnType<typeof adminClient>, companyId
     const s = byId.get(id);
     return s ? [{ service_id: s.id, name: s.name, unit: s.unit, unit_price: Number(s.unit_price) }] : [];
   });
-}
-
-/**
- * The lines a range was sent with (quotes.range_lines, core estimates.ts snapshotLines), as lines an
- * option's total is worked out from: the shared lines and each option's required lines, all counted.
- * Null when the range was sent before the lines were kept with it.
- */
-function sentRangeLines(raw: unknown): OptionLine[] | null {
-  if (!Array.isArray(raw)) return null;
-  return raw.flatMap((s) => {
-    if (!s || typeof s !== "object") return [];
-    const line = s as Record<string, unknown>;
-    return [{ option_id: typeof line.option_id === "string" ? line.option_id : null, quantity: Number(line.quantity ?? 0), unit_price: Number(line.unit_price ?? 0), taxable: line.taxable !== false, optional: false, selected: true }];
-  });
-}
-
-/** A range kept inside another: an option's own range inside the range the homeowner was sent. */
-function within(range: { low: number; high: number }, outer: { low: number; high: number }) {
-  const low = Math.min(Math.max(range.low, outer.low), outer.high);
-  return { low, high: Math.max(Math.min(range.high, outer.high), low) };
 }
 
 /** An option's card as it was signed (approval.option), with its picture where the Client Hub loads it. */
@@ -393,17 +386,25 @@ async function businessSignature(admin: ReturnType<typeof adminClient>, companyI
 async function hubDrawings(admin: ReturnType<typeof adminClient>, companyId: string, on: "quote_id" | "invoice_id", id: string) {
   const { data } = await admin
     .from("measurements")
-    .select("id, title, sections, total_area_sqft, total_length_ft, roofing_squares, roof_pitch, snapshot_path, view, updated_at")
+    .select("id, title, sections, total_area_sqft, total_length_ft, roofing_squares, roof_pitch, waste_pct, provider, snapshot_path, view, updated_at")
     .eq("company_id", companyId)
     .eq(on, id)
     .eq(on === "quote_id" ? "show_on_quote" : "show_on_invoice", true)
     .order("created_at");
-  return (data ?? []).map((m) => ({
+  return (data ?? []).map((m) => {
+    // Typed in from a report: its one area is saved as the roof seen from above (worked back from the
+    // report's surface, core roofReportCollection), a number the report never gave. The homeowner
+    // reads the report's own: the roof's surface.
+    const report = isReportRoof(m) ? roofReportOf(m) : null;
+    return {
     id: m.id,
     title: m.title,
     has_picture: Boolean(m.snapshot_path),
+    from_report: Boolean(report),
+    // The waste the squares below already carry, so the page can say they do.
+    waste_pct: Number(m.waste_pct) || 0,
     // A roof section's pitch, so one at another pitch (a porch) can say so.
-    sections: ((m.sections ?? []) as Array<{ label: string; kind: string; value: number; unit: string; pitch?: string | null }>).map((s) => ({ label: s.label, kind: s.kind, value: s.value, unit: s.unit, ...(s.kind === "Area" && s.pitch ? { pitch: s.pitch } : {}) })),
+    sections: ((m.sections ?? []) as Array<{ label: string; kind: string; value: number; unit: string; pitch?: string | null }>).map((s) => ({ label: report && s.kind === "Area" ? "Roof area" : s.label, kind: s.kind, value: report && s.kind === "Area" ? Math.round(report.squares * 100) : s.value, unit: s.unit, ...(s.kind === "Area" && s.pitch ? { pitch: s.pitch } : {}) })),
     total_area_sqft: m.total_area_sqft,
     total_length_ft: m.total_length_ft,
     roofing_squares: m.roofing_squares,
@@ -411,14 +412,15 @@ async function hubDrawings(admin: ReturnType<typeof adminClient>, companyId: str
     imagery: ((m.view ?? {}) as { attribution?: string }).attribution ?? null,
     // When the roof was last measured, for "Measured from aerial photos on …".
     measured_at: m.updated_at,
-  }));
+    };
+  });
 }
 
 /**
  * A quote's or invoice's custom fields the business marked to print (pdf_fields) and to show on the
  * Hub (portal_fields), as they read: the other fields, and the values behind them, are never sent.
  */
-async function hubFields(admin: ReturnType<typeof adminClient>, companyId: string, record: "quote" | "invoice", values: unknown) {
+async function hubFields(admin: ReturnType<typeof adminClient>, companyId: string, record: "quote" | "invoice", values: unknown, country?: string | null) {
   const { data } = await admin
     .from("custom_field_definitions")
     .select("key, label, type, choices, show_on_pdf, show_in_portal, sort, archived_at")
@@ -426,8 +428,49 @@ async function hubFields(admin: ReturnType<typeof adminClient>, companyId: strin
     .eq("record_type", record)
     .is("archived_at", null)
     .order("sort");
-  const shown = (where: "pdf" | "portal") => shownCustomFields(data ?? [], values, where).map(({ label, text }) => ({ label, text }));
+  const shown = (where: "pdf" | "portal") => shownCustomFields(data ?? [], values, where, country).map(({ label, text }) => ({ label, text }));
   return { pdf_fields: shown("pdf"), portal_fields: shown("portal") };
+}
+
+/**
+ * Who is signed in to Crewtavo in the browser a Hub page was opened in, as the page says it (their
+ * user id; apps/web features/hub/document.ts teamMemberHere). Nothing is trusted to it: it only ever
+ * keeps an open from being counted as the client's.
+ */
+const TEAM_MEMBER_HEADER = "x-team-member";
+
+/** Whether the person a Hub page names as signed in is on this business's team now. */
+async function onTheTeam(admin: ReturnType<typeof adminClient>, companyId: string, userId: string | undefined): Promise<boolean> {
+  if (!userId || !uuid.safeParse(userId).success) return false;
+  const { data, error } = await admin.from("memberships").select("user_id").eq("company_id", companyId).eq("user_id", userId).eq("active", true).limit(1);
+  if (error) throw dbError(error);
+  return Boolean(data?.length);
+}
+
+/**
+ * A quote or invoice opened through a client's link: when, for the office's lists and pages, and on
+ * the first open a line in its history that automations can follow (20261125100200_hub_opens.sql).
+ * Never the office's own look at it: not its preview (pv), not the sender's own copy of a send (cc),
+ * and not a link opened where someone on the business's team is signed in (the "Client link" a send
+ * hands back, or Copy Client Hub link, pasted into their own browser). The same links count once
+ * they're passed on and opened anywhere else: a contact's link is the office's copy too. Nor a
+ * crawler or a scanner that loads the page and says what it is (the Hub page asks from the browser
+ * it's in, so the request carries that browser's User-Agent; lib/links linkPreview). In the
+ * background, so it never slows or fails the page.
+ */
+function opened(c: Context<AppEnv>, l: ClientLink) {
+  if (l.pv || l.cc || (l.t !== "quote" && l.t !== "invoice")) return;
+  if (linkPreview(c.req.header("User-Agent"))) return;
+  const member = c.req.header(TEAM_MEMBER_HEADER);
+  runInBackground(
+    c,
+    (async () => {
+      if (await onTheTeam(adminClient(c.env), l.c, member)) return;
+      const { data: first, error } = await adminClient(c.env).rpc("hub_opened", { p_company: l.c, p_kind: l.t, p_id: l.id });
+      if (error) throw dbError(error);
+      if (first) kickAutomations(c, l.c);
+    })(),
+  );
 }
 
 publicRoutes.get("/hub/:token", async (c) => {
@@ -450,17 +493,18 @@ publicRoutes.get("/hub/:token", async (c) => {
     if (quote.status === "draft" && !l.pv) throw new HttpError(404, "This quote isn't ready yet.");
     // A quote template (no client) never reaches the Client Hub, not even as a preview.
     if (!quote.client_id) throw new HttpError(404, "Quote not found.");
+    opened(c, l);
     const signed = quote.status === "approved" || quote.status === "converted";
     const [lineRows, options, drawings, template, roofPackage, home, fields, reviews] = await Promise.all([
       // The formula only tells the server which line is the tear-off; it's never sent.
-      admin.from("quote_line_items").select("id, option_id, service_id, name, description, quantity, unit, unit_price, taxable, optional, selected, option_group, sort, formula").eq("company_id", l.c).eq("quote_id", quote.id).order("sort"),
+      admin.from("quote_line_items").select("id, option_id, service_id, name, description, quantity, unit, unit_price, list_price, taxable, optional, selected, option_group, sort, formula").eq("company_id", l.c).eq("quote_id", quote.id).order("sort"),
       loadOptions(admin, l.c, quote.id),
       hubDrawings(admin, l.c, "quote_id", quote.id),
       // Signed, it prints with the template it was signed with.
       hubTemplate(admin, l.c, quote.template_id, trade, signed ? quote.approval : null),
       quote.roof_package_id ? admin.from("roof_packages").select("name, warranty, roof_service_id").eq("company_id", l.c).eq("id", quote.roof_package_id).maybeSingle() : null,
       l.pv ? null : homeLink(c, l.c, quote.client_id, l),
-      hubFields(admin, l.c, "quote", quote.custom_fields),
+      hubFields(admin, l.c, "quote", quote.custom_fields, company.country),
       // The business's Google rating and reviews, when it shows them on quotes.
       quoteReviewsFor(admin, l.c).catch((error) => {
         console.error("Couldn't read the reviews for a quote", error);
@@ -497,7 +541,21 @@ publicRoutes.get("/hub/:token", async (c) => {
     if (inRangeMode(quote) || previewRange) {
       between = previewRange ? (options.length ? optionsRange(priced, settings) : priceRange(quote.total, settings)) : { low: Number(quote.range_low), high: Number(quote.range_high) };
       const quickAdds = quote.roof_package_id ? await packageQuickAdds(admin, l.c, quote.roof_package_id) : [];
-      range = { ...between, sent_at: quote.range_sent_at, accepted_at: quote.range_accepted_at, ...rangeDetails(lines, quickAdds, shown) };
+      // What's included is what the range was priced from: the lines it went out with, so work added
+      // to the estimate since isn't listed under a range that doesn't cover it (a new range says so).
+      const sentLines: RangeLine[] | null = !previewRange && Array.isArray(quote.range_lines)
+        ? (quote.range_lines as unknown as Array<Record<string, unknown>>).filter((s) => s && typeof s === "object").map((s) => ({
+            service_id: typeof s.service_id === "string" ? s.service_id : null,
+            option_id: typeof s.option_id === "string" ? s.option_id : null,
+            name: String(s.name ?? ""),
+            unit: String(s.unit ?? ""),
+            unit_price: Number(s.unit_price ?? 0),
+            formula: typeof s.formula === "string" ? s.formula : null,
+            optional: false,
+            selected: true,
+          }))
+        : null;
+      range = { ...between, sent_at: quote.range_sent_at, accepted_at: quote.range_accepted_at, ...rangeDetails(sentLines ?? lines, quickAdds, shown) };
     }
     // Each option's own range. A range that was sent keeps the lines it was sent with, so editing the
     // estimate after doesn't move an option's range away from the range the homeowner got (an option
@@ -506,7 +564,7 @@ publicRoutes.get("/hub/:token", async (c) => {
     const optionRange = (id: string) => {
       const base = sentWith ? optionBaseTotal(sentWith, id, money) : (bases.get(id) ?? null);
       if (!between || base === null) return null;
-      return previewRange ? priceRange(base, settings) : within(priceRange(base, settings), between);
+      return previewRange ? priceRange(base, settings) : rangeWithin(priceRange(base, settings), between);
     };
     // A range marked lost or archived no longer shows the range, but its exact price stays hidden too:
     // the client never saw one.
@@ -623,7 +681,7 @@ publicRoutes.get("/hub/:token", async (c) => {
     await admin
       .from("invoices")
       .select(
-        "id, number, kind, status, subject, notes, issued_on, due_on, late_fee_at, no_late_fee, subtotal, discount_amount, credit_amount, tax_amount, total, retainage_amount, amount_paid, balance_due, client_id, job_id, billing_month, promo:promo_codes(code, kind, value, description), credits:referral_credits(amount, note, created_at), client:clients(display_name, billing_address, tax_exempt, tax_exempt_note), job:jobs(property:properties(line1, city, region, postal_code), quote:quotes!jobs_company_id_quote_id_fkey(approval, option_id, roof_package_id, option:quote_options!quotes_option_fkey(name, warranty))), lines:invoice_line_items(name, description, quantity, unit, unit_price, sort, discount_quote_id), payments(amount, tip_amount, received_at), custom_fields",
+        "id, number, kind, status, subject, notes, issued_on, due_on, late_fee_at, no_late_fee, subtotal, discount_amount, credit_amount, tax_rate, tax_amount, total, retainage_amount, amount_paid, balance_due, client_id, job_id, billing_month, promo:promo_codes(code, kind, value, description), credits:referral_credits(amount, note, created_at), client:clients(display_name, billing_address, tax_exempt, tax_exempt_note), job:jobs(property:properties(line1, city, region, postal_code), quote:quotes!jobs_company_id_quote_id_fkey(approval, option_id, roof_package_id, option:quote_options!quotes_option_fkey(name, warranty))), lines:invoice_line_items(name, description, quantity, unit, unit_price, sort, discount_quote_id), payments(amount, tip_amount, received_at), custom_fields",
       )
       .eq("company_id", l.c)
       .eq("id", l.id)
@@ -631,6 +689,7 @@ publicRoutes.get("/hub/:token", async (c) => {
     "Invoice not found.",
   );
   if ((invoice.status === "draft" && !l.pv) || invoice.status === "void") throw new HttpError(404, invoice.status === "void" ? "This invoice was cancelled. Contact us with any questions." : "This invoice isn't ready yet.");
+  opened(c, l);
   (invoice.lines as Array<{ sort: number }>).sort((a, b) => a.sort - b.sort);
   // The Hub lists what was paid and refunded against the total. A payment that was only a tip (or
   // the refund of one) doesn't change what's owed, so it isn't among them.
@@ -639,7 +698,7 @@ publicRoutes.get("/hub/:token", async (c) => {
     hubPayment(c.env, admin, l.c, invoice.id),
     hubTemplate(admin, l.c, null, trade),
     hubDrawings(admin, l.c, "invoice_id", invoice.id),
-    hubFields(admin, l.c, "invoice", invoice.custom_fields),
+    hubFields(admin, l.c, "invoice", invoice.custom_fields, company.country),
     invoiceChecklists(admin, l.c, invoice),
     admin.from("companies").select("settings->late_fee").eq("id", l.c).maybeSingle(),
   ]);
@@ -732,7 +791,7 @@ publicRoutes.post("/hub/:token/approve", async (c) => {
   const [lineRows, options, business] = await Promise.all([
     admin.from("quote_line_items").select("id, option_id, quantity, unit_price, taxable, optional, selected, option_group").eq("company_id", l.c).eq("quote_id", l.id),
     loadOptions(admin, l.c, l.id),
-    admin.from("companies").select("name, phone, timezone, trade_preset").eq("id", l.c).maybeSingle(),
+    admin.from("companies").select("name, phone, timezone, currency, country, trade_preset").eq("id", l.c).maybeSingle(),
   ]);
   const lines = must(lineRows);
 
@@ -859,11 +918,14 @@ publicRoutes.post("/hub/:token/request-changes", async (c) => {
   const admin = adminClient(c.env);
   const quote = must(await admin.from("quotes").select("client_id, status").eq("company_id", l.c).eq("id", l.id).maybeSingle(), "Quote not found.");
   if (quote.status !== "sent") throw new HttpError(409, "This quote isn't waiting for a response.");
+  // Only while it's still sent: an approval at the same moment isn't undone, nor a second one let in after.
+  const moved = await admin.from("quotes").update({ status: "changes_requested" }).eq("company_id", l.c).eq("id", l.id).eq("status", "sent").select("id");
+  if (moved.error) throw dbError(moved.error);
+  if (!moved.data?.length) throw new HttpError(409, "This quote isn't waiting for a response.");
   await admin.from("messages").insert({
     company_id: l.c, client_id: quote.client_id, channel: "note", direction: "in", status: "received",
     subject: "Changes requested", body: body.message, related_type: "quote", related_id: l.id, sent_by: null,
   });
-  await admin.from("quotes").update({ status: "changes_requested" }).eq("id", l.id);
   kickAutomations(c, l.c);
   return c.json({ status: "changes_requested" });
 });
@@ -878,9 +940,16 @@ publicRoutes.post("/hub/:token/accept-range", async (c) => {
   if (l.t !== "quote") throw new HttpError(400, "Only an estimate has a price range.");
   if (l.pv) throw new HttpError(400, "This is a preview, so nothing was sent.");
   // The option they're leaning toward, when the estimate offers options.
-  const body = await readJson(c, z.object({ option_id: postedId.optional() }));
+  // low and high: the range on their screen, so a yes is never taken against a newer range they haven't seen.
+  const body = await readJson(c, z.object({ option_id: postedId.optional(), low: z.number().min(0).optional(), high: z.number().min(0).optional() }));
   if (!(await allow(c.env, `hub-range:${clientIp(c)}`, 20, 60 * 60))) throw new HttpError(429, "Too many tries. Try again later, or call us.");
   const admin = adminClient(c.env);
+  if (body.low !== undefined && body.high !== undefined) {
+    const { data: now } = await admin.from("quotes").select("range_low, range_high").eq("id", l.id).eq("company_id", l.c).maybeSingle();
+    if (now && now.range_low !== null && now.range_high !== null && (Math.round(Number(now.range_low) * 100) !== Math.round(body.low * 100) || Math.round(Number(now.range_high) * 100) !== Math.round(body.high * 100))) {
+      throw new HttpError(409, "The price range changed since you opened this page. Please look it over again.");
+    }
+  }
   if (body.option_id && !(await loadOptions(admin, l.c, l.id)).some((o) => o.id === body.option_id)) {
     throw new HttpError(409, "The options on this estimate changed. Please look it over again.");
   }
@@ -1094,7 +1163,7 @@ publicRoutes.post("/hub/:token/tip", async (c) => {
 
 async function findForm(c: Parameters<typeof appUrl>[0]) {
   const admin = adminClient(c.env);
-  const company = must(await admin.from("companies").select("id, name, phone, timezone, settings").eq("slug", c.req.param("company") ?? "").maybeSingle(), "Form not found.");
+  const company = must(await admin.from("companies").select("id, name, phone, timezone, country, settings").eq("slug", c.req.param("company") ?? "").maybeSingle(), "Form not found.");
   const form = must(
     await admin
       .from("intake_forms")
@@ -1122,8 +1191,9 @@ publicRoutes.get("/public/forms/:company/:form", async (c) => {
   return c.json({
     // `texts`: the business can text, so the phone box says what giving a number agrees to.
     // `logo` and `color`: the page wears the business's own logo and brand color (null without them).
+    // `country`: the address boxes are called what they are there (core addressLabels).
     company: {
-      name: company.name, phone: company.phone, logo: logoImage("", company.id, company.settings)?.src ?? null, color: brandColor(company.settings),
+      name: company.name, phone: company.phone, country: company.country, logo: logoImage("", company.id, company.settings)?.src ?? null, color: brandColor(company.settings),
       texts: await smsReady(c.env, company.id), privacy_url: privacyUrl(company.settings as Record<string, unknown> | null),
     },
     form: { name: form.name, kind: form.kind, questions: form.questions },
@@ -1230,7 +1300,7 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
     // They always hear about a time they picked themselves; the "visit booked" rule then stays quiet.
     const told = await confirmBooking(
       c.env, admin,
-      { companyId: company.id, clientId: made.client_id, requestId: made.request_id, visitId: made.visit_id, title, startsAt: made.starts_at, booked: made.booked, text: Boolean(body.phone) },
+      { companyId: company.id, clientId: made.client_id, requestId: made.request_id, visitId: made.visit_id, title, startsAt: made.starts_at, booked: made.booked, text: Boolean(body.phone), typed: { email: body.email ?? undefined, phone: body.phone ?? undefined } },
       appUrl(c),
     );
     if (made.visit_id) await callOffBookedNotice(admin, made.visit_id);
@@ -1357,7 +1427,7 @@ publicRoutes.post("/webhooks/stripe/:company", async (c) => {
 // ---------------------------------------------------------------------------------------------
 
 /** The client's Hub home. Minted from an office copy of a link (`from`), it stays one; from the client's own (own), so does it. It runs out with `from`. */
-const homeLink = (c: Parameters<typeof appUrl>[0], companyId: string, clientId: string, from: Pick<ClientLink, "via" | "own" | "at" | "nm" | "exp">) =>
+const homeLink = (c: Parameters<typeof appUrl>[0], companyId: string, clientId: string, from: Pick<ClientLink, "via" | "own" | "at" | "nm" | "cc" | "exp">) =>
   clientLink(c.env, appUrl(c), { c: companyId, t: "client", id: clientId, ...keepVia(from) });
 const firstNames = (rows: Array<{ user_id: string }>, names: Map<string, string>) => rows.map((r) => names.get(r.user_id)).filter(Boolean) as string[];
 
@@ -1534,9 +1604,13 @@ async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typ
   const onIt = (v: (typeof shown)[number]) => visitPeople({ crew_id: v.crew_id, assignees: v.assignees as Array<{ user_id: string }> }, crews).map((user_id) => ({ user_id }));
   const people = [...new Set(shown.flatMap((v) => onIt(v).map((a) => a.user_id)))];
   const names = new Map<string, string>();
+  // Who has a photo to show in place of their initial, when the business shows them (Settings →
+  // Company): never a sub's, whose profile is their own. Served by /hub/:token/visits/:id/faces/:user.
+  const withPhoto = new Set<string>();
+  const showFaces = (settings.settings as { hub_crew_photos?: unknown } | null)?.hub_crew_photos === true;
   if (people.length) {
     const [profiles, subLogins] = await Promise.all([
-      admin.from("profiles").select("user_id, full_name").in("user_id", people),
+      admin.from("profiles").select("user_id, full_name, avatar_url").in("user_id", people),
       admin.from("memberships").select("user_id, subcontractor_id").eq("company_id", companyId).in("user_id", people).not("subcontractor_id", "is", null),
     ]);
     const subOf = new Map((subLogins.data ?? []).map((m) => [m.user_id, m.subcontractor_id as string]));
@@ -1549,6 +1623,7 @@ async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typ
       const name = sub ? contactOf.get(sub) : (profiles.data ?? []).find((p) => p.user_id === id)?.full_name;
       const first = name?.trim().split(/\s+/)[0];
       if (first) names.set(id, first);
+      if (showFaces && !sub && (profiles.data ?? []).some((p) => p.user_id === id && p.avatar_url)) withPhoto.add(id);
     }
   }
   // A move or cancel they asked for that's waiting on the office.
@@ -1560,6 +1635,8 @@ async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typ
     id: v.id, title: v.title, scheduled_on: v.scheduled_on, starts_at: v.starts_at, ends_at: v.ends_at, status: v.status, completed_at: v.completed_at,
     address: (v.property as unknown as { line1: string } | null)?.line1 ?? null,
     crew: firstNames(onIt(v), names),
+    // Each of them in the same order: whose photo to show (their id), or null for their initial.
+    faces: onIt(v).filter((a) => names.has(a.user_id)).map((a) => (withPhoto.has(a.user_id) ? a.user_id : null)),
     // Reschedule and Cancel, or "call us": started, done or today's visits aren't changed online.
     can_change: changeableOnline(v, today),
     change_requested: asked.find((a) => a.visit_id === v.id)?.kind ?? null,
@@ -1734,6 +1811,39 @@ publicRoutes.get("/hub/:token/photos/:file", async (c) => {
   if (!within) throw new HttpError(429, LINK_PAUSED);
   return c.body(small.body, 200, { "Content-Type": small.type, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600" });
 });
+/** A crew member's face on the client's visit card: shown 36px, so this is sharp on any screen. */
+const FACE_PX = 144;
+
+// A crew member's photo on one of the client's visits, through the link to their account, when the
+// business shows them (Settings → Company, hub_crew_photos): only someone on that visit and never a
+// sub (their profile is their own), small, and never as a storage link. Else the page shows initials.
+publicRoutes.get("/hub/:token/visits/:id/faces/:file", async (c) => {
+  if (!(await allow(c.env, `hub-photos:ip:${clientIp(c)}`, PHOTOS_AN_HOUR, 60 * 60))) throw new HttpError(429, "Too many requests. Try again later.");
+  const l = await link(c, ["client"]);
+  const visitId = c.req.param("id") ?? "";
+  const userId = (c.req.param("file") ?? "").replace(/\.jpg$/i, "");
+  if (!z.uuid().safeParse(visitId).success || !z.uuid().safeParse(userId).success) throw new HttpError(404, "Photo not found.");
+  const admin = adminClient(c.env);
+  const [company, visit] = await Promise.all([
+    admin.from("companies").select("settings->hub_crew_photos").eq("id", l.c).maybeSingle(),
+    admin.from("visits").select("status, job:jobs(client_id), request:requests(client_id, asked_starts_at)").eq("company_id", l.c).eq("id", visitId).maybeSingle(),
+  ]);
+  if ((company.data as { hub_crew_photos?: unknown } | null)?.hub_crew_photos !== true) throw new HttpError(404, "Photo not found.");
+  const v = must(visit, "Photo not found.");
+  if (v.status === "cancelled" || !clientsVisit(v, l.id)) throw new HttpError(404, "Photo not found.");
+  if (!(await peopleOnVisits(admin, l.c, [visitId])).get(visitId)?.includes(userId)) throw new HttpError(404, "Photo not found.");
+  const [member, profile] = await Promise.all([
+    admin.from("memberships").select("subcontractor_id").eq("company_id", l.c).eq("user_id", userId).maybeSingle(),
+    admin.from("profiles").select("avatar_url").eq("user_id", userId).maybeSingle(),
+  ]);
+  const path = profile.data?.avatar_url;
+  if (!member.data || member.data.subcontractor_id || !path) throw new HttpError(404, "Photo not found.");
+  const stored = await storedFile(admin, path, PHOTO_MAX_BYTES);
+  if (!stored || !isJpeg(stored)) throw new HttpError(404, "Photo not found.");
+  const small = await thumbnail(stored, "image/jpeg", FACE_PX);
+  return c.body(small.body, 200, { "Content-Type": small.type, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600" });
+});
+
 /** The business's public pictures one visitor's address may ask for in an hour: browsers and mail apps keep each one, so a person asks once. */
 const PICTURES_AN_HOUR = 600;
 const TOO_MANY_PICTURES = "Too many requests. Try again later.";
@@ -2130,13 +2240,13 @@ publicRoutes.get("/public/refer/:token", async (c) => {
   const l = await link(c, ["refer"]);
   const admin = adminClient(c.env);
   const [company, client] = await Promise.all([
-    admin.from("companies").select("name, phone, website, settings").eq("id", l.c).maybeSingle(),
+    admin.from("companies").select("name, phone, website, country, settings").eq("id", l.c).maybeSingle(),
     admin.from("clients").select("display_name").eq("company_id", l.c).eq("id", l.id).maybeSingle(),
   ]);
   if (!company.data || !client.data) throw new HttpError(404, "This referral link isn't valid anymore.");
   const referrals = referralSettings(company.data.settings as Record<string, unknown> | null);
   return c.json({
-    company: { name: company.data.name, phone: company.data.phone, website: company.data.website, logo: logoImage("", l.c, company.data.settings)?.src ?? null, color: brandColor(company.data.settings), texts: await smsReady(c.env, l.c), privacy_url: privacyUrl(company.data.settings as Record<string, unknown> | null) },
+    company: { name: company.data.name, phone: company.data.phone, website: company.data.website, country: company.data.country, logo: logoImage("", l.c, company.data.settings)?.src ?? null, color: brandColor(company.data.settings), texts: await smsReady(c.env, l.c), privacy_url: privacyUrl(company.data.settings as Record<string, unknown> | null) },
     referrer: firstName(client.data.display_name),
     offer: referrals.offer,
     // That the person recommending gets a credit, for the friend to know (core referrerDisclosure). Null when none is set.

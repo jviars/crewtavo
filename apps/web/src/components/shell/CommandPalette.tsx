@@ -1,7 +1,7 @@
 /**
  * ⌘K / Ctrl+K: search every client (by name, contacts, email, phone or tag), address, request, quote, job,
  * invoice, measurement, guide, campaign, automation, price list service, file, piece of equipment (the
- * company's or at a client's property), subcontractor, applicant, chat channel, promo code and app, jump to
+ * company's or at a client's property), subcontractor, applicant, chat channel or message, promo code and app, jump to
  * any screen or section of Settings, or start something new. "/" also opens it when you're not typing in a field.
  *
  * Outside a field, G then a screen's key goes there and N then a Create item's key starts it (nav.ts
@@ -21,7 +21,8 @@ import { settingsGroups } from "@/features/settings/sections";
 import { managesSubs } from "@/features/subs/subsData";
 import { afterExit, announceTopLayer } from "@/lib/motion";
 import { getRecents } from "@/lib/recent";
-import { can, hasRole, useSession } from "@/lib/session";
+import { can, hasRole, isSub, useSession } from "@/lib/session";
+import { useAssistantOffered } from "@/features/assistant/data";
 import { Spinner } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
 import { createItems, NAV_GROUPS, navVisible, OTHER_SCREENS, shortcutTarget } from "./nav";
@@ -46,9 +47,9 @@ interface Item {
 const KIND_ICON: Record<string, IconName> = {
   client: "clients", property: "pin", request: "requests", quote: "quote", job: "job", invoice: "invoice", equipment: "truck",
   measurement: "area", kb: "book", campaign: "marketing", rule: "bolt", service: "list", sub: "users", file: "file",
-  applicant: "user", channel: "hash", asset: "wrench", promo: "tag",
+  applicant: "user", channel: "hash", asset: "wrench", promo: "tag", chat: "chat",
 };
-const KIND_PATH: Record<string, (r: { id: string; client_id: string | null; title: string }) => string> = {
+const KIND_PATH: Record<string, (r: { id: string; client_id: string | null; title: string; parent_id: string | null }) => string> = {
   client: (r) => `/clients/${r.id}`,
   property: (r) => `/clients/${r.client_id}`,
   request: (r) => `/requests/${r.id}`,
@@ -66,6 +67,8 @@ const KIND_PATH: Record<string, (r: { id: string; client_id: string | null; titl
   file: (r) => `/drive?file=${r.id}`,
   applicant: (r) => `/applicants/${r.id}`,
   channel: (r) => `/chat/${r.id}`,
+  // A team chat message, in its channel.
+  chat: (r) => `/chat/${r.parent_id}?message=${r.id}`,
   // Shown on the client's page, under its property.
   asset: (r) => `/clients/${r.client_id}`,
   promo: () => "/marketing?tab=promos",
@@ -74,7 +77,7 @@ const KIND_PATH: Record<string, (r: { id: string; client_id: string | null; titl
 const KIND_GROUP: Record<string, string> = {
   client: msg("Clients"), property: msg("Properties"), request: msg("Requests"), quote: msg("Quotes"), job: msg("Jobs"), invoice: msg("Invoices"), equipment: msg("Equipment"),
   measurement: msg("Measurements"), kb: msg("Guides"), campaign: msg("Campaigns"), rule: msg("Automations"), service: msg("Price list"), sub: msg("Subcontractors"), file: msg("Files"),
-  applicant: msg("Applicants"), channel: msg("Team chat"), asset: msg("Property equipment"), promo: msg("Promo codes"),
+  applicant: msg("Applicants"), channel: msg("Team chat"), asset: msg("Property equipment"), promo: msg("Promo codes"), chat: msg("Chat messages"),
 };
 /** A two-key shortcut as it reads: "G then S". */
 const keys = (first: string, second: string) => t("{first} then {second}", { first, second });
@@ -85,10 +88,11 @@ const OWN_KEYS = /^\/(measure|paving|roofing)(\/|$)/;
 const SEQUENCE_MS = 1500;
 
 /** Kinds that live in an app or area someone may not have: shown only to whoever sees that screen. */
-const KIND_SCREEN: Record<string, string> = { applicant: "/applicants", channel: "/chat", promo: "/marketing?tab=promos", campaign: "/marketing" };
+const KIND_SCREEN: Record<string, string> = { applicant: "/applicants", channel: "/chat", chat: "/chat", promo: "/marketing?tab=promos", campaign: "/marketing" };
 
 export function CommandPalette() {
   const session = useSession();
+  const assistant = useAssistantOffered(!isSub(session));
   const navigate = useNavigate();
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -198,10 +202,10 @@ export function CommandPalette() {
           : Promise.resolve({ data: [], error: null }),
       ]);
       const records = unwrap(found);
-      const equipment: Array<Omit<(typeof records)[number], "number" | "client_id"> & { number: number | null; client_id: string | null }> = unwrap(gear).map((g) => ({
-        kind: "equipment", id: g.id, title: g.name, subtitle: [kindLabel(g.kind), g.make, g.model].filter(Boolean).join(" "), status: "", number: null, client_id: null,
+      const equipment: Array<Omit<(typeof records)[number], "number" | "client_id" | "parent_id"> & { number: number | null; client_id: string | null; parent_id: string | null }> = unwrap(gear).map((g) => ({
+        kind: "equipment", id: g.id, title: g.name, subtitle: [kindLabel(g.kind), g.make, g.model].filter(Boolean).join(" "), status: "", number: null, client_id: null, parent_id: null,
       }));
-      const subcontractors: typeof equipment = unwrap(subs).map((s) => ({ kind: "sub", id: s.id, title: s.name, subtitle: s.trade ?? "", status: "", number: null, client_id: null }));
+      const subcontractors: typeof equipment = unwrap(subs).map((s) => ({ kind: "sub", id: s.id, title: s.name, subtitle: s.trade ?? "", status: "", number: null, client_id: null, parent_id: null }));
       // Files open in Drive, which is the office's: crews find theirs on their visits.
       const opensFiles = hasRole(session, "admin", "office", "estimator");
       const opens = (kind: string) => !KIND_SCREEN[kind] || SCREENS.some((n) => n.to === KIND_SCREEN[kind] && navVisible(session, n));
@@ -238,7 +242,7 @@ export function CommandPalette() {
       ...(managesSubs(session) ? [{ id: "new-sub", group: msg("Create"), icon: "users" as IconName, title: t("New subcontractor"), keywords: "add sub contractor vendor", run: () => go("/subs?new=1") }] : []),
     ];
     const screens: Item[] = SCREENS
-      .filter((n) => navVisible(session, n))
+      .filter((n) => navVisible(session, n) && (!n.ai || assistant))
       // Found by its name in either language ("agenda" or "schedule").
       .map((n) => ({ id: `go-${n.to}`, group: msg("Go to"), icon: n.icon, title: t(n.label), keywords: `${english(n.label)} ${n.to} ${n.keywords ?? ""}`, kbd: n.go ? keys("G", n.go) : undefined, run: () => go(n.to) }));
     screens.push({ id: "go-settings", group: msg("Go to"), icon: "settings", title: t("Settings"), keywords: "preferences options setup", run: () => go("/settings") });
@@ -284,7 +288,7 @@ export function CommandPalette() {
     }));
     return [...best, ...records, ...local.filter((i) => !best.some((b) => b.id === i.id))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, searchable, results.data, apps.data, session.company.id, session.role, session.permissions]);
+  }, [query, searchable, results.data, apps.data, session.company.id, session.role, session.permissions, assistant]);
 
   useEffect(() => setIndex(0), [query]);
   useEffect(() => {

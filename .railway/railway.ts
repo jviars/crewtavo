@@ -87,6 +87,8 @@ export default defineRailway(() => {
       GOTRUE_MAILER_OTP_LENGTH: "10",
       GOTRUE_EXTERNAL_PHONE_ENABLED: "false",
       GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false",
+      // As Crewtavo asks for (POST /api/account/password); Auth's own default is 6.
+      GOTRUE_PASSWORD_MIN_LENGTH: "8",
       GOTRUE_JWT_SECRET: jwtSecret,
       GOTRUE_JWT_EXP: "3600",
       GOTRUE_JWT_AUD: "authenticated",
@@ -110,6 +112,9 @@ export default defineRailway(() => {
       PGRST_JWT_SECRET: jwtSecret,
       PGRST_APP_SETTINGS_JWT_EXP: "3600",
       PGRST_SERVER_HOST: "*",
+      // Two worker threads. PostgREST otherwise starts one for every CPU the machine has, and on
+      // Railway's hosts that's about 400 MB of memory for nothing (about 45 MB with two).
+      GHCRTS: "-N2",
     },
   });
 

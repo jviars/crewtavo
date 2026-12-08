@@ -56,6 +56,12 @@ export interface Env {
    * Unset, Settings → Email only reaches mail servers on the internet.
    */
   CREWTAVO_SMTP_PRIVATE_HOSTS?: string;
+  /**
+   * Ollama servers on a private network that a company may point the Assistant at (integrations/ollama.ts):
+   * exact names or addresses, separated by commas, e.g. "localhost,192.168.1.20,host.docker.internal".
+   * Unset, Apps → Ollama only reaches Ollama's cloud and servers on the internet.
+   */
+  CREWTAVO_OLLAMA_PRIVATE_HOSTS?: string;
 
   /**
    * Where Graph API calls go instead of https://graph.facebook.com: a local stub, for checking the
@@ -93,6 +99,18 @@ export interface Env {
   TWILIO_ACCOUNT_SID?: string;
   TWILIO_AUTH_TOKEN?: string;
   TWILIO_FROM_NUMBER?: string;
+  /**
+   * Development and tests only: a Lookalyke server's address (http://127.0.0.1:4100, or a hosted copy). Every outside
+   * service Lookalyke has a fake of then goes to it at <address>/<app> (serviceUrl; Quo through QUO_API_URL).
+   * Ignored when NODE_ENV is "production", as in the Docker image (readEnv).
+   */
+  LOOKALYKE_URL?: string;
+  /**
+   * Testing only: where Quo's API is, for a stand-in such as Lookalyke's <address>/quo (lib/quo.ts).
+   * Unset is Quo's own (https://api.quo.com). Set, the Apps page also makes Quo's webhook on a plain
+   * http address. Ignored when NODE_ENV is "production", as in the Docker image (readEnv).
+   */
+  QUO_API_URL?: string;
   /** Development only: deliver email and texts to a local Mailpit inbox (e.g. http://localhost:56324). */
   MAILPIT_URL?: string;
   TURNSTILE_SITE_KEY?: string;
@@ -129,6 +147,12 @@ export type AppEnv = { Bindings: Env & { incoming?: IncomingMessage }; Variables
 const normalized = new WeakMap<object, Env>();
 
 /**
+ * Settings that point an outside service at a stand-in. Never honored in production (readEnv): one
+ * left in a deploy would send every email and text to a Mailpit inbox, or Meta's calls to a stub.
+ */
+const STAND_INS = ["LOOKALYKE_URL", "QUO_API_URL", "MAILPIT_URL", "META_GRAPH_URL"];
+
+/**
  * Settings as the app reads them. A blank value counts as unset (an empty line copied from
  * .env.example, or a field left empty in a deploy form), and APP_URL falls back to the address the
  * platform gives the deployment, so emails sent by background tasks have working links.
@@ -142,8 +166,26 @@ export function readEnv(source: object): Env {
     env[name] = value;
   }
   env.APP_URL ??= platformUrl(env);
+  // Stand-ins for outside services (Lookalyke) are for development and tests: a production build talks to the real ones.
+  if (env.NODE_ENV === "production") {
+    for (const name of STAND_INS) {
+      if (!env[name]) continue;
+      console.warn(`${name} is ignored in a production build: Crewtavo talks to the real services.`);
+      delete env[name];
+    }
+  }
+  // One switch: each service that can use a stand-in goes to its Lookalyke fake, unless its own setting names another.
+  if (typeof env.LOOKALYKE_URL === "string") env.QUO_API_URL ??= serviceUrl(env, "quo", "");
   normalized.set(source, env as unknown as Env);
   return env as unknown as Env;
+}
+
+/**
+ * Where an outside service is: `real` (its own base address), or Lookalyke's fake of it at <LOOKALYKE_URL>/<app> when
+ * that development setting is on. readEnv has already dropped LOOKALYKE_URL in a production build.
+ */
+export function serviceUrl(env: Pick<Env, "LOOKALYKE_URL">, app: string, real: string): string {
+  return env.LOOKALYKE_URL ? `${env.LOOKALYKE_URL.replace(/\/+$/, "")}/${app}` : real;
 }
 
 function platformUrl(env: Record<string, unknown>): string | undefined {

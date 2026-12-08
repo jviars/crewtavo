@@ -13,16 +13,19 @@
  * price list they belong to, never next to another supplier's.
  */
 import type { Db } from "../lib/supabase";
-import type { Env } from "../env";
+import { serviceUrl, type Env } from "../env";
 import { IntegrationError, providerTimeout } from "./registry";
 import { loadSecret, saveSecret, type StoredSecret } from "./tokens";
 
 export type AbcEnvironment = "production" | "sandbox";
 
-const ENVIRONMENTS: Record<AbcEnvironment, { api: string; token: string }> = {
-  production: { api: "https://partners.abcsupply.com", token: "https://auth.partners.abcsupply.com/oauth2/ausvvp0xuwGKLenYy357/v1/token" },
-  sandbox: { api: "https://partners-sb.abcsupply.com", token: "https://sandbox.auth.partners.abcsupply.com/oauth2/aus1vp07knpuqf6Xz0h8/v1/token" },
+const ENVIRONMENTS: Record<AbcEnvironment, { api: string; auth: string; token: string }> = {
+  production: { api: "https://partners.abcsupply.com", auth: "https://auth.partners.abcsupply.com", token: "/oauth2/ausvvp0xuwGKLenYy357/v1/token" },
+  sandbox: { api: "https://partners-sb.abcsupply.com", auth: "https://sandbox.auth.partners.abcsupply.com", token: "/oauth2/aus1vp07knpuqf6Xz0h8/v1/token" },
 };
+type Where = Pick<Env, "LOOKALYKE_URL">;
+const apiOf = (env: Where, environment: AbcEnvironment) => serviceUrl(env, "abc-supply", ENVIRONMENTS[environment].api);
+const tokenUrlOf = (env: Where, environment: AbcEnvironment) => `${serviceUrl(env, "abc-supply", ENVIRONMENTS[environment].auth)}${ENVIRONMENTS[environment].token}`;
 
 /** What Crewtavo asks ABC for: the account and its branches, the catalog and prices. No orders or invoices. */
 const SCOPES = "account.read location.read product.read pricing.read";
@@ -165,8 +168,8 @@ const SCOPE_REFUSED =
   "ABC Supply won't give this app prices. It has to be an app for your own company, not a software company's: in ABC's developer portal, make a new app, answer No when ABC asks if it will be used by multiple ABC customers, and paste its keys.";
 
 /** A token for the app, from ABC's sign-in server (they last 30 minutes). */
-export async function requestToken(keys: AbcKeys, fetcher: FetchLike = fetch): Promise<{ access_token: string; expires_at: number }> {
-  const res = await fetcher(ENVIRONMENTS[keys.environment].token, {
+export async function requestToken(env: Where, keys: AbcKeys, fetcher: FetchLike = fetch): Promise<{ access_token: string; expires_at: number }> {
+  const res = await fetcher(tokenUrlOf(env, keys.environment), {
     method: "POST",
     headers: {
       Authorization: `Basic ${btoa(`${keys.client_id}:${keys.client_secret}`)}`,
@@ -195,6 +198,18 @@ function apiProblem(status: number, body: string): AbcProblem {
     return new AbcProblem(`ABC Supply couldn't use that${said ? `: ${said.replace(/\.$/, "")}` : ""}.`, 400);
   }
   return new AbcProblem("ABC Supply isn't answering right now. Try again in a minute.", 502);
+}
+
+/**
+ * A 401 that a new token didn't cure isn't about signing in. ABC answers 401 as well when the app's
+ * user can't use the account asked about: Price Items for the ship-to ("The user does not have
+ * access to the provided ship-to number"), frequent and recent items for the bill-to. Picking the
+ * account again under Apps → ABC Supply also reads its bill-to afresh.
+ */
+function accountProblem(path: string, body: string): AbcProblem {
+  const said = abcSays(body)?.replace(/\.$/, "");
+  const what = path.startsWith("/api/pricing/") ? "get prices for the ship-to account" : /\/(frequents|recents)\b/.test(path) ? "read the bill-to account" : "use the account";
+  return new AbcProblem(`ABC Supply says this app can't ${what} that's picked${said && !/^unauthori[sz]ed$/i.test(said) ? ` (ABC's words: ${said})` : ""}. Pick another account under Apps → ABC Supply.`, 403);
 }
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
@@ -227,9 +242,15 @@ export function abcSays(body: string): string | null {
   return words || null;
 }
 
-/** A level of ABC's product categories (product group, category, product type...). */
+/**
+ * A level of ABC's product categories (product group, category, product type...). ABC's docs give
+ * each a `label` and a `description` in words; `name` can be only the code (the product group's
+ * "1000") or the words with a code in front ("000013 - Steep Slope Roofing").
+ */
 interface RawLevel {
   name?: string | null;
+  code?: string | null;
+  label?: string | null;
   description?: string | null;
   category?: RawLevel | null;
   productType?: RawLevel | null;
@@ -267,8 +288,15 @@ const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"'
 /**
  * A category's name without ABC's code in front, and with its HTML entities read:
  * "000013  -  Steep Slope Roofing (&gt;2/12 Pitch)" is "Steep Slope Roofing (>2/12 Pitch)".
+ * ABC's docs write the same sign as "<gt/>".
  */
-const levelName = (value: unknown) => text(text(value)?.replace(/^\d+\s*-\s*/, "").replace(/&(amp|lt|gt|quot|#39|apos);/g, (_, e: string) => ENTITIES[e]!));
+const levelName = (value: unknown) => text(text(value)?.replace(/^\d+\s*-\s*/, "").replace(/&(amp|lt|gt|quot|#39|apos);|<(amp|lt|gt)\/>/g, (_, e: string, tag: string) => ENTITIES[e ?? tag]!));
+
+/** A level's name in words: its label, else its description, else its name unless that's only the code. */
+function levelWords(level: RawLevel | null | undefined): string | null {
+  const name = levelName(level?.name);
+  return levelName(level?.label) ?? levelName(level?.description) ?? (name && !/^\d+$/.test(name) && name !== text(level?.code) ? name : null);
+}
 
 const LEGAL_ENDING = /[\s,.]+(sales|llc|l\.l\.c|inc|incorporated|co|corp|corporation|company|ltd|lp|mfg)\.?$/i;
 
@@ -287,7 +315,7 @@ export function brandOf(value: unknown): string | null {
 function pathOf(raw: RawItem): string[] {
   const group = raw.hierarchy?.productGroup;
   const levels = [group, group?.category, group?.category?.productType, group?.category?.productType?.materialComposition];
-  return levels.map((level) => levelName(level?.name) ?? levelName(level?.description)).filter((name): name is string => Boolean(name));
+  return levels.map(levelWords).filter((name): name is string => Boolean(name));
 }
 
 /** A unit as the list of usual items gives it ("PC - PIECE"), as its code (PC) and words (Piece). */
@@ -393,11 +421,13 @@ export function firstAnswer<T>(ask: () => Promise<T>, after: number): Promise<T>
 }
 
 /**
- * ABC's API for one app's token. A 401 means the token ran out: get another and call again.
- * `lane` (the company) keeps its calls under ABC's limit (pace).
+ * ABC's API for one app's token. A 401 can mean the token ran out: one new token is fetched, however
+ * many calls the old one failed, and each is asked once more. A 401 with the new token means the
+ * account can't be used (accountProblem). `lane` (the company) keeps its calls under ABC's limit (pace).
  */
 export class AbcClient {
   constructor(
+    private readonly env: Where,
     private readonly environment: AbcEnvironment,
     private token: string,
     private readonly fetcher: FetchLike = fetch,
@@ -405,13 +435,25 @@ export class AbcClient {
     private readonly lane?: string,
   ) {}
 
+  private renewal: Promise<string> | null = null;
+
+  /** After a 401 to a call sent with `sent`: the new token, fetched once. False when `sent` already was the new one, so asking again can't help. */
+  private async renewed(sent: string): Promise<boolean> {
+    if (!this.renew) return false;
+    const first = !this.renewal;
+    this.renewal ??= this.renew();
+    this.token = await this.renewal;
+    return first || this.token !== sent;
+  }
+
   private async call<T>(path: string, init: { method?: string; body?: unknown; wait?: number } = {}, retried = false): Promise<T> {
     if (this.lane) await pace(this.lane);
     const started = Date.now();
     let timedOut = false;
-    const res = await this.fetcher(`${ENVIRONMENTS[this.environment].api}${path}`, {
+    const token = this.token;
+    const res = await this.fetcher(`${apiOf(this.env, this.environment)}${path}`, {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
-      headers: { Authorization: `Bearer ${this.token}`, Accept: "application/json", ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: init.wait ? AbortSignal.timeout(init.wait) : providerTimeout(),
     }).catch((error: unknown) => {
@@ -422,27 +464,25 @@ export class AbcClient {
     });
     if (!res) throw new AbcProblem(timedOut ? NOT_ANSWERED : NOT_REACHED, 502);
     if (Date.now() - started > SLOW_MS) console.warn(`ABC Supply took ${Math.round((Date.now() - started) / 1000)} s to answer ${path} (${res.status})`);
-    if (res.status === 401 && this.renew && !retried) {
-      this.token = await this.renew();
-      return this.call(path, init, true);
-    }
+    if (res.status === 401 && !retried && (await this.renewed(token))) return this.call(path, init, true);
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       // For the server's logs: what was asked and ABC's whole answer, since the person only sees the gist.
       console.warn(`ABC Supply answered ${res.status} to ${path}: ${body.slice(0, 1000) || "(nothing)"}${init.body === undefined ? "" : ` (sent ${JSON.stringify(init.body).slice(0, 1000)})`}`);
-      throw apiProblem(res.status, body);
+      // Still 401 with a token ABC has just given: it's the account, not the sign-in.
+      throw res.status === 401 && this.renewal ? accountProblem(path, body) : apiProblem(res.status, body);
     }
     return (await res.json().catch(() => ({}))) as T;
   }
 
-  /** The ship-to accounts this app prices for, with their branches. Retired ones (no branches) are left out, as ABC asks. */
+  /** The ship-to accounts this app prices for, with their branches. Retired ones (no branches) are left out, as ABC asks, and so are branches ABC lists as inactive. */
   async accounts(): Promise<AbcAccount[]> {
     const body = await this.call<{ shipTos?: Array<{ number?: string; name?: string; status?: string; address?: { city?: string; state?: string }; billTo?: { number?: string } | null; branches?: Array<{ number?: string; name?: string; homeBranch?: boolean; status?: string }> }> }>(
       "/api/account/v1/search/accounts",
       { body: { filters: [{ key: "accountType", condition: "equals", values: ["Ship-To"] }], pagination: { itemsPerPage: 100, pageNumber: 1 } } },
     );
     return (body.shipTos ?? []).flatMap((s): AbcAccount[] => {
-      const branches = (s.branches ?? []).flatMap((b): AbcBranch[] => (text(b.number) ? [{ number: b.number!.trim(), name: text(b.name) ?? `Branch ${b.number}`, home: b.homeBranch === true }] : []));
+      const branches = (s.branches ?? []).flatMap((b): AbcBranch[] => (text(b.number) && text(b.status)?.toLowerCase() !== "inactive" ? [{ number: b.number!.trim(), name: text(b.name) ?? `Branch ${b.number}`, home: b.homeBranch === true }] : []));
       if (!text(s.number) || !branches.length || (s.status && s.status.toLowerCase() === "inactive")) return [];
       return [{ number: s.number!.trim(), name: text(s.name) ?? `Account ${s.number}`, city: text(s.address?.city), state: text(s.address?.state), bill_to: text(s.billTo?.number), branches }];
     });
@@ -572,15 +612,13 @@ export class AbcClient {
   /** ABC's picture of an item (its docs say a PNG up to 250 px; production sends larger JPEGs), or null when it has none. */
   async image(assetId: string, retried = false): Promise<{ body: ArrayBuffer; type: string } | null> {
     if (this.lane) await pace(this.lane);
-    const res = await this.fetcher(`${ENVIRONMENTS[this.environment].api}/api/product/v1/items/${encodeURIComponent(assetId)}/images`, {
-      headers: { Authorization: `Bearer ${this.token}`, Accept: "image/png, image/*" },
+    const token = this.token;
+    const res = await this.fetcher(`${apiOf(this.env, this.environment)}/api/product/v1/items/${encodeURIComponent(assetId)}/images`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: "image/png, image/*" },
       signal: providerTimeout(),
     }).catch(() => null);
     if (!res) throw new AbcProblem(NOT_REACHED, 502);
-    if (res.status === 401 && this.renew && !retried) {
-      this.token = await this.renew();
-      return this.image(assetId, true);
-    }
+    if (res.status === 401 && !retried && (await this.renewed(token))) return this.image(assetId, true);
     if (res.status === 404 || res.status === 400) return null;
     if (!res.ok) throw apiProblem(res.status, await res.text().catch(() => ""));
     const type = res.headers.get("Content-Type") ?? "image/png";
@@ -653,8 +691,8 @@ const labelOf = (s: Pick<AbcSettings, "ship_to_name" | "branch_name">) => `${s.s
  * branch. Saves it all, the keys encrypted, so prices can come from it.
  */
 export async function connectAbc(env: Env, admin: Db, opts: { companyId: string; userId: string; keys: AbcKeys }, fetcher: FetchLike = fetch): Promise<AbcSettings> {
-  const token = await requestToken(opts.keys, fetcher);
-  const accounts = await new AbcClient(opts.keys.environment, token.access_token, fetcher).accounts();
+  const token = await requestToken(env, opts.keys, fetcher);
+  const accounts = await new AbcClient(env, opts.keys.environment, token.access_token, fetcher).accounts();
   const choice = defaultChoice(accounts);
   if (!choice) throw new AbcProblem(NO_ACCOUNTS[opts.keys.environment], 400);
   const settings: AbcSettings = {
@@ -694,7 +732,7 @@ export async function abcConnection(env: Env, admin: Db, companyId: string, fetc
   if (!row || row.status === "disconnected" || !settings || !keys) throw new AbcProblem("Material prices come from ABC Supply. An owner or admin can install it on the Apps page.", 409);
   const renew = async () => {
     try {
-      const token = await requestToken(keys, fetcher);
+      const token = await requestToken(env, keys, fetcher);
       await saveSecret(env, admin, companyId, "abc_supply", { ...secret, ...token });
       if (row.status === "error") await admin.from("integrations").update({ status: "connected", last_error: null }).match({ company_id: companyId, provider: "abc_supply" });
       return token.access_token;
@@ -707,7 +745,7 @@ export async function abcConnection(env: Env, admin: Db, companyId: string, fetc
     }
   };
   const fresh = secret?.access_token && secret.expires_at && secret.expires_at - Date.now() > 120_000 ? secret.access_token : await renew();
-  return { client: new AbcClient(settings.environment, fresh, fetcher, renew, companyId), settings };
+  return { client: new AbcClient(env, settings.environment, fresh, fetcher, renew, companyId), settings };
 }
 
 function keysOf(secret: StoredSecret | null): AbcKeys | null {

@@ -1,13 +1,14 @@
+import { readFileSync } from "node:fs";
 import { polygonAreaM2, type Section } from "@crewtavo/core/geo";
 import { optionTotals, quoteTotals } from "@crewtavo/core/money";
 import { describe, expect, it } from "vitest";
-import { centers, gridPolygons, outlines, pieceAt, ringArea, simplifyRing } from "../src/features/measure/detect";
+import { centers, findSummary, gridPolygons, outlines, pieceAt, ringArea, simplifyRing } from "../src/features/measure/detect";
 import { lotAt } from "../src/features/measure/buildings";
 import { contours, guessPolygons, opened } from "../src/features/measure/maskOutline";
 import { pickMask, pixelValues, SAM_SIZE } from "../src/features/measure/samLocal";
-import { combine, padBox, tidy, withoutBuildings, withoutScraps } from "../src/features/measure/TapOutline";
+import { areasAndCutouts, combine, lawnShape, padBox, tidy, withoutBuildings, withoutScraps } from "../src/features/measure/TapOutline";
 import { feetPerPixel, scaleLength } from "../src/features/measure/takeoffSheet";
-import { currentStep, estimateSums, formulaValue, groupProjects, pavesAsphalt, projectGroup, serviceKind, stageLabel, takeoffVariables, usesDepth, viewedLines, type SumsLine, type TakeoffRow } from "../src/features/paving/data";
+import { currentStep, estimateSums, formulaValue, groupProjects, isOpenProject, owed, pavesAsphalt, pricedOnce, projectGroup, serviceKind, stageLabel, stallPricing, takeoffVariables, usesDepth, viewedLines, type SumsLine, type TakeoffRow } from "../src/features/paving/data";
 import { lineDestination } from "../src/features/roofing/estimate/rows";
 
 /** A cells × cells grid with the given rectangles filled ([x0, y0, x1, y1], end exclusive). */
@@ -59,6 +60,34 @@ describe("Find paving's outlines", () => {
 
   it("puts a count at the middle of each stall it found", () => {
     expect(centers([grid(10, [0, 0, 2, 4]), grid(10, [6, 6, 10, 10]), grid(10)], 100, 10)).toEqual([[10, 20], [80, 80]]);
+  });
+});
+
+describe("what Find everything in view says when it's done", () => {
+  it("says what was found, or that nothing was, as before", () => {
+    expect(findSummary(["1 lawn", "3 trees"], [], "yard")).toEqual({ kind: "success", title: "Found 1 lawn and 3 trees. Check them against the imagery and drag any corners that are off." });
+    expect(findSummary([], [], "lot")).toEqual({ kind: "info", title: "Nothing found here. Zoom so the lot fills the map, or outline it with Find in the dock." });
+  });
+
+  it("keeps what was found when fal didn't answer for one thing, and says which and why", () => {
+    const busy = "fal.ai is busy right now. Try again in a minute.";
+    expect(findSummary(["1 lawn", "3 obstacles"], [{ what: "trees", error: busy }], "yard")).toEqual({
+      kind: "warning",
+      title: "Found 1 lawn and 3 obstacles. fal.ai didn't answer for trees.",
+      description: `${busy} What was found is on the map, so tick only what's missing to look again.`,
+    });
+    // Nothing else turned up: it still names what wasn't looked for, instead of "Nothing found here".
+    expect(findSummary([], [{ what: "trees", error: busy }, { what: "play sets", error: busy }], "yard")).toEqual({
+      kind: "warning",
+      title: "fal.ai didn't answer for trees and play sets, and nothing else was found here.",
+      description: busy,
+    });
+  });
+
+  it("reads the server's list of what fal didn't answer for", () => {
+    const panel = readFileSync(new URL("../src/features/measure/FindInView.tsx", import.meta.url), "utf8");
+    expect(panel).toContain("const { results, failed = [] } = await api.post<{ results: Result[]; failed?: Unread[] }>(\"/paving/detect\"");
+    expect(panel).toContain("findSummary(");
   });
 });
 
@@ -195,6 +224,38 @@ describe("adding to and taking out of an outline", () => {
     expect(withoutBuildings([lot], [[square(-79.2, 37.4, 0.0002)]]).osm).toBe(false);
   });
 
+  it("keeps the shade under a lawn's trees in the lawn, and cuts the house out", () => {
+    const canopy = square(-79.1826, 37.3624, 0.0002); // a tree the model left out of the grass
+    const house = [square(-79.1822, 37.3628, 0.0002)];
+    const shaded = lawnShape([[lot[0], canopy]], []);
+    expect(shaded).toEqual({ polygons: [[lot[0]]], osm: false });
+    const cut = lawnShape([[lot[0], canopy]], [house]);
+    expect(cut.osm).toBe(true);
+    expect(polygonAreaM2(cut.polygons[0])).toBeCloseTo(polygonAreaM2(lot) - polygonAreaM2(house), -1);
+  });
+
+  it("puts a lawn with the house inside it on the map as the lawn and a cutout, never one shape with a hole", () => {
+    // The paid Find's lawn: the model's outline, with OpenStreetMap's house in the middle of it cut out.
+    const house = [square(-79.1826, 37.3624, 0.0002)];
+    const found = lawnShape([lot], [house]);
+    expect(found.polygons).toHaveLength(1);
+    expect(found.polygons[0]).toHaveLength(2); // the lawn's outline and the house's hole
+    const { areas, cutouts } = areasAndCutouts(found.polygons);
+    // The map (Terra Draw) refuses a polygon with a hole, so every shape handed to it is one ring.
+    expect([...areas, ...cutouts].every((p) => p.length === 1)).toBe(true);
+    expect(areas).toEqual([[found.polygons[0][0]]]);
+    expect(cutouts).toEqual([[found.polygons[0][1]]]);
+    expect(polygonAreaM2(cutouts[0])).toBeCloseTo(polygonAreaM2(house), 0);
+    // Both ways of finding a lawn hand the map their shapes this way.
+    const paid = readFileSync(new URL("../src/features/measure/FindInView.tsx", import.meta.url), "utf8");
+    expect(paid).toContain("const lawnShapes = areasAndCutouts(lawnFound.polygons);");
+    expect(paid).toContain('handle.add(lawnShapes.areas, "Area")');
+    expect(paid).toContain('handle.add(lawnShapes.cutouts, "Cutout")');
+    expect(paid).not.toContain("handle.add(lawnFound.polygons");
+    const free = readFileSync(new URL("../src/features/measure/TapOutline.tsx", import.meta.url), "utf8");
+    expect(free).toContain('handle.add(shapes.areas, "Area")');
+  });
+
   it("drops scraps and car-sized holes", () => {
     const car = square(-79.1825, 37.3625, 0.00002); // about 2 m across
     const scrap = [square(-79.19, 37.36, 0.00001)];
@@ -278,6 +339,68 @@ describe("the paving flow", () => {
     expect(stageLabel({ status: "draft", lines: [] }, true).label).toBe("Estimate");
     // A lost proposal is quiet, as a lost quote is everywhere else.
     expect(stageLabel({ status: "lost", lines: [{}] }, true).tone).toBe("muted");
+    // And it stopped at the proposal: scheduling isn't what's next.
+    expect(currentStep({ status: "lost", lines: [{}], jobs: [] }, m)).toBe("proposal");
+    expect(currentStep({ status: "archived", lines: [{}], jobs: [] }, m)).toBe("proposal");
+  });
+
+  it("takes a job priced on the calculator past the takeoff it never needed", () => {
+    // Started and nothing more: still to measure.
+    expect(currentStep({ status: "draft", lines: [], jobs: [] }, null)).toBe("takeoff");
+    expect(stageLabel({ status: "draft", lines: [] }, false).label).toBe("Takeoff");
+    // One line from the calculator, no takeoff: it's ready to send, and goes on from there.
+    expect(currentStep({ status: "draft", lines: [{}], jobs: [] }, null)).toBe("proposal");
+    expect(currentStep({ status: "approved", lines: [{}], jobs: [] }, null)).toBe("schedule");
+    expect(stageLabel({ status: "draft", lines: [{}] }, false).label).toBe("Ready to send");
+  });
+
+  it("says when a job is waiting to be invoiced, and that an archived one is done", () => {
+    const job = (status: string) => ({ status: "converted", lines: [{}], jobs: [{ status }] });
+    expect([projectGroup(job("requires_invoicing")), stageLabel(job("requires_invoicing"), true).label]).toEqual(["invoice", "To invoice"]);
+    expect([projectGroup(job("archived")), stageLabel(job("archived"), true).label]).toEqual(["done", "Done"]);
+    expect([projectGroup(job("active")), stageLabel(job("active"), true).label]).toEqual(["job", "Job"]);
+    // To invoice comes before the proposals still out, with the other things to act on.
+    const groups = groupProjects([{ quote: job("active") }, { quote: { status: "sent", lines: [{}], jobs: [] } }, { quote: job("requires_invoicing") }]);
+    expect(groups.map((g) => g.key)).toEqual(["invoice", "sent", "job"]);
+  });
+
+  it("keeps a finished job open until its invoices are sent and paid", () => {
+    const billed = (...invoices: string[]) => ({ status: "converted", lines: [{}], jobs: [{ status: "completed", invoices: invoices.map((status) => ({ status })) }] });
+    const reads = (q: ReturnType<typeof billed>) => [projectGroup(q), stageLabel(q, true).label, isOpenProject(q)];
+    // An invoice made and never sent still has to go out, even beside a deposit that's paid.
+    expect(reads(billed("draft"))).toEqual(["invoice", "Invoice not sent", true]);
+    expect(reads(billed("paid", "draft"))).toEqual(["invoice", "Invoice not sent", true]);
+    // Sent, part paid or overdue: waiting on the client.
+    expect(reads(billed("sent"))).toEqual(["unpaid", "Awaiting payment", true]);
+    expect(reads(billed("paid", "partially_paid"))).toEqual(["unpaid", "Awaiting payment", true]);
+    expect(reads(billed("overdue"))).toEqual(["unpaid", "Awaiting payment", true]);
+    // Paid, voided or written off: nothing left to collect.
+    expect(reads(billed("paid", "void", "written_off"))).toEqual(["done", "Done", false]);
+    // No invoices came back (closed without one, or someone who can't see invoices): done, as before.
+    expect(reads(billed())).toEqual(["done", "Done", false]);
+    expect(owed({ status: "completed" })).toBeNull();
+    // A job put away is done whatever its invoices say; one still running isn't asked about them yet.
+    expect(owed({ status: "archived", invoices: [{ status: "sent" }] })).toBeNull();
+    expect(owed({ status: "active", invoices: [{ status: "draft" }] })).toBeNull();
+    expect(owed({ status: "requires_invoicing", invoices: [] })).toBe("invoice");
+    // Waiting to be paid sits with the proposals still out, after the things to act on.
+    const groups = groupProjects([{ quote: billed("sent") }, { quote: { status: "sent", lines: [{}], jobs: [] } }, { quote: billed("draft") }, { quote: billed("paid") }]);
+    expect(groups.map((g) => g.key)).toEqual(["invoice", "sent", "unpaid", "done"]);
+    // Lost and archived proposals aren't open either.
+    expect([isOpenProject({ status: "lost", lines: [{}] }), isOpenProject({ status: "draft", lines: [] })]).toEqual([false, true]);
+  });
+
+  it("knows the two ways a price list prices a row of stalls, and what goes on an estimate once", () => {
+    // A stall row's lines are in stripe_ft and its stalls in stalls: one of each prices it twice.
+    expect([stallPricing("stripe_ft"), stallPricing("stripe_white_ft * 1.1"), stallPricing("stalls"), stallPricing("stalls - ada_stalls")]).toEqual(["foot", "foot", "stall", "stall"]);
+    expect([stallPricing("ada_stalls"), stallPricing("crack_ft"), stallPricing(null), stallPricing("stripe_ft +")]).toEqual([null, null, null, null]);
+    // Mobilization has no formula and is charged once, so the estimate offers it; a per-foot one with no formula has no amount to offer.
+    expect(pricedOnce({ formula: null, unit: "ea", category: "Paving" })).toBe(true);
+    expect(pricedOnce({ formula: null, unit: "sq ft", category: "Paving" })).toBe(false);
+    expect(pricedOnce({ formula: "wheel_stops", unit: "ea", category: "Curb and site" })).toBe(false);
+    // Another trade's flat charge on the same price list stays off a lot's estimate.
+    expect(pricedOnce({ formula: null, unit: "ea", category: "Gutters" })).toBe(false);
+    expect(pricedOnce({ formula: null, unit: "ea", category: null })).toBe(false);
   });
 
   it("groups the project list by what needs doing first, in the list's order, and skips empty groups", () => {

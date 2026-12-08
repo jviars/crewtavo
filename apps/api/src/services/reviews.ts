@@ -65,8 +65,9 @@ export class WaitUntil extends Error {
 }
 
 /**
- * The email service was too busy to take an email (Resend's 429, or its 5xx): the automation run
- * waits and tries again, longer each time (services/automations.ts), and fails only after a few.
+ * The email or text service was too busy to take a message (a 429 or 5xx, or it couldn't be
+ * connected to): the automation run waits and tries again, longer each time (services/automations.ts),
+ * and fails only after a few.
  */
 export class Busy extends WaitUntil {
   override name = "Busy";
@@ -175,7 +176,7 @@ async function deliver(
     if (channel === "email") {
       result = await emailClient(env, { companyId: d.companyId, company: d.company, client: d.client, subject: d.subject, text: body, baseUrl: d.baseUrl, footer: companyFooter(d.company) });
     } else {
-      result = await sendSms(env, { to: d.client.phone!, body }, d.companyId);
+      result = await sendSms(env, { to: d.client.phone!, body, kept: true }, d.companyId);
       await noteRefusedText(admin, d.client, d.client.phone!, result, d.companyId);
       // They've been told how to stop, so their next text from the business doesn't say it again.
       if (result.sent) await noteTold(admin, d.companyId, d.client.phone!);
@@ -216,7 +217,7 @@ export async function sendReviewRequest(env: Env, admin: Db, args: ReviewArgs): 
   const client = await withNumberStop(admin, args.companyId, args.client);
   const name = client.display_name;
   const skipped = (detail: string): ReviewResult => ({ sent: false, link: "", detail, id: "", skipped: true });
-  const { data: company } = await admin.from("companies").select("name, phone, email, address, timezone, settings").eq("id", args.companyId).maybeSingle();
+  const { data: company } = await admin.from("companies").select("name, phone, email, address, country, timezone, settings").eq("id", args.companyId).maybeSingle();
   if (!company) throw new Error("Company not found.");
   const settings = (company.settings ?? {}) as Record<string, unknown> & { review_url?: string; review_message?: string };
 
@@ -339,7 +340,7 @@ export async function sendDueReminders(env: Env) {
   if (!claimed.length) return tally;
 
   const [companies, clients] = await Promise.all([
-    admin.from("companies").select("id, name, phone, email, address, timezone, settings").in("id", [...new Set(claimed.map((r) => r.company_id))]),
+    admin.from("companies").select("id, name, phone, email, address, country, timezone, settings").in("id", [...new Set(claimed.map((r) => r.company_id))]),
     admin.from("clients").select("id, display_name, email, phone, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at").in("id", [...new Set(claimed.map((r) => r.client_id))]),
   ]);
   if (companies.error) throw new Error(companies.error.message);

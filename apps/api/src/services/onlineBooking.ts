@@ -9,6 +9,7 @@
  * rules say: on the page, by email, and by text when the company can text and they gave a number.
  * The "visit booked" rule's own message is then called off, so they aren't told twice.
  */
+import { endWithStop } from "@crewtavo/core/regional";
 import { SALES } from "@crewtavo/core/roles";
 import { BOOKING_WEEK_DAYS, bookingDays, bookingLength, bookingOpenings, slotLabel, timeZoneLabel, type OpenSlot } from "@crewtavo/core/slots";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
@@ -186,32 +187,40 @@ export interface Confirmation {
  * By email to the client and their contacts ticked for emails, and by text when the company can
  * text and `text` says they gave a number (services/recipients.ts decides who; a number that texted
  * STOP is never texted). What went is kept on their timeline. Never throws: the booking stands
- * whether or not a message could go.
+ * whether or not a message could go. `typed`, from a public form: it's told it emailed or texted
+ * whenever an address or number was typed there and the business emails or texts at all, whoever
+ * the message went to and whether or not it went. An answer that followed the client's record
+ * would tell a stranger whether a number or address is a client's: typed with a made-up email, a
+ * client's number would answer differently from a new one.
  */
 export async function confirmBooking(
   env: Env,
   admin: Db,
-  booking: { companyId: string; clientId: string; requestId: string; visitId: string | null; title: string; startsAt: string; booked: boolean; text: boolean; sentBy?: string | null },
+  booking: { companyId: string; clientId: string; requestId: string; visitId: string | null; title: string; startsAt: string; booked: boolean; text: boolean; sentBy?: string | null; typed?: { email?: string; phone?: string } },
   baseUrl: string | null,
 ): Promise<Confirmation> {
   const result: Confirmation = { emailed: false, texted: false };
+  // Whether the business emails and texts at all, which is all a public form's answer goes by.
+  const can = { email: false, text: false };
   try {
     const [company, found] = await Promise.all([
-      admin.from("companies").select("id, name, email, phone, timezone, settings, address").eq("id", booking.companyId).maybeSingle(),
+      admin.from("companies").select("id, name, email, phone, timezone, country, settings, address").eq("id", booking.companyId).maybeSingle(),
       admin.from("clients").select("id, display_name, email, phone, sms_opt_out_at").eq("company_id", booking.companyId).eq("id", booking.clientId).maybeSingle(),
     ]);
     const co = company.data;
     const client = found.data;
     if (!co || !client) return result;
     const tz = co.timezone || "UTC";
-    const when = slotLabel({ date: localDate(new Date(booking.startsAt), tz), starts_at: booking.startsAt }, tz, arrivalWindowMin(co.settings));
+    const when = slotLabel({ date: localDate(new Date(booking.startsAt), tz), starts_at: booking.startsAt }, tz, arrivalWindowMin(co.settings), co.country);
     const about = booking.visitId ? { related_type: "visit", related_id: booking.visitId } : { related_type: "request", related_id: booking.requestId };
     const [subject, line] = booking.booked
-      ? [`You're booked for ${when}`, `You're booked: ${booking.title} on ${when}.`]
-      : [`We got your request for ${when}`, `We got your request for ${booking.title} on ${when}. This time isn't confirmed yet: we'll let you know as soon as it is.`];
+      ? [`You're booked for ${when}`, endWithStop(`You're booked: ${booking.title} on ${when}`)]
+      : [`We got your request for ${when}`, `${endWithStop(`We got your request for ${booking.title} on ${when}`)} This time isn't confirmed yet: we'll let you know as soon as it is.`];
     const call = co.phone ? ` or call ${co.phone}` : "";
 
-    if (await emailReady(env, co.id)) {
+    can.email = await emailReady(env, co.id);
+    can.text = booking.text && (await smsReady(env, co.id));
+    if (can.email) {
       const people = await recipientsFor(admin, co.id, client, "email", co.settings);
       if (people.length) {
         // The client's own page, where a booked visit can be moved or cancelled. Only ever sent to
@@ -238,12 +247,12 @@ export async function confirmBooking(
         }
       }
     }
-    if (booking.text && (await smsReady(env, co.id))) {
+    if (can.text) {
       const people = await recipientsFor(admin, co.id, client, "sms", co.settings);
       if (people.length) {
         const body = `${co.name}: ${line}${co.phone ? ` Questions? Call ${co.phone}.` : ""}`;
         const delivery = await sendToEach(people, async (person) => {
-          const sent = await textWithStopLine(admin, co.id, person.to, body, (text) => sendSms(env, { to: person.to, body: text }, co.id));
+          const sent = await textWithStopLine(admin, co.id, person.to, body, (text) => sendSms(env, { to: person.to, body: text, kept: true }, co.id));
           await noteRefusedText(admin, client, person.to, sent, co.id);
           return sent;
         });
@@ -251,7 +260,7 @@ export async function confirmBooking(
           result.texted = true;
           await admin.from("messages").insert({
             company_id: co.id, client_id: client.id, channel: "sms", direction: "out", status: "sent", body,
-            ...about, external_id: delivery.id, sent_by: booking.sentBy ?? null, recipients: recipientsColumn(delivery),
+            ...about, external_id: delivery.id, sent_by: booking.sentBy ?? null, recipients: recipientsColumn(delivery, true),
           });
         }
       }
@@ -259,7 +268,8 @@ export async function confirmBooking(
   } catch (error) {
     console.error("A booking's confirmation didn't go out", error);
   }
-  return result;
+  const typed = booking.typed;
+  return typed ? { emailed: Boolean(typed.email) && can.email, texted: Boolean(typed.phone) && can.text } : result;
 }
 
 /** The "visit booked" rule's message about this visit doesn't go: the client was told here. */

@@ -18,14 +18,16 @@
  * exactly what it had before OpenAI could be used at all.
  */
 import Anthropic from "@anthropic-ai/sdk";
-import type { Env } from "../env";
+import { ADMINS, type Permission, type Role } from "@crewtavo/core";
+import { serviceUrl, type Env } from "../env";
 import { ELIGIBLE, loadPlan, notePlanProblem, notePlanUnsupported, planAccess, PlanTrouble, refreshPlanModels, USAGE_URL, type Person, type PlanRow } from "../integrations/chatgptPlan";
-import { askWithKey, askWithPlan, checkOpenAiKey, listKeyModels, OpenAiProblem, pickModel, type OpenAiAsk, type OpenAiModel } from "../integrations/openai";
+import { answerOf, askWithPlan, checkOpenAiKey, listKeyModels, OpenAiProblem, pickModel, respondWithKey, responsesBody, type OpenAiAsk, type OpenAiModel } from "../integrations/openai";
 import { loadSecret } from "../integrations/tokens";
 import { asJson, HttpError } from "../lib/http";
 import { DEMO_OFF, isDemo } from "../lib/demoMode";
 import { allow } from "../lib/limit";
 import { adminClient, type Db } from "../lib/supabase";
+import { claudeTokens, holdToBudget, openAiTokens, recordAiUse, type OpenAiUsage } from "./aiSpend";
 
 /**
  * Who an ask is for: the company, and the person who asked for it themselves while signed in.
@@ -72,6 +74,8 @@ export const aiChoice = (settings: unknown): "claude" | "chatgpt" | null => {
 
 /** Whether a company lets everyone on its team connect their own ChatGPT plan (settings.ai.team_plans; off until an owner or admin turns it on). */
 export const teamPlans = (settings: unknown) => (settings as { ai?: { team_plans?: unknown } } | null)?.ai?.team_plans === true;
+/** Who may use their own ChatGPT plan here: owners and admins who manage apps, and the rest of the team once the company allows it. */
+export const mayUsePlan = (role: Role, permissions: readonly Permission[], settings: unknown) => (ADMINS.includes(role) && permissions.includes("apps")) || teamPlans(settings);
 
 export type CompanyAi =
   /** `own`: the company's key, not the deployment's. */
@@ -137,18 +141,24 @@ export async function allowReceiptRead(env: Env, companyId: string, userId: stri
 /** The Claude model in-app AI uses. */
 export const aiModel = (env: Env) => env.AI_MODEL || "claude-opus-5-5";
 
+export const claudeApi = (env: Env) => serviceUrl(env, "anthropic", "https://api.anthropic.com");
+
+/** Anthropic has no such model for the key (404), or won't let the key use it (403): said when a key is checked and when someone asks. */
+const cantUseModel = (env: Env) => `The Claude key can't use ${aiModel(env)}. Check the key's workspace in the Claude Console${env.AI_MODEL ? ", or the model this server is set to (AI_MODEL)" : ""}.`;
+const noSuchModel = (error: unknown) => error instanceof Anthropic.PermissionDeniedError || error instanceof Anthropic.NotFoundError;
+
 /**
  * Whether a Claude key works, asked of Anthropic before a feature that spends it is turned on: null
  * when it does, else what to fix. Reading the model's details costs nothing.
  */
 export async function checkAnthropicKey(env: Env, apiKey: string): Promise<string | null> {
-  const client = new Anthropic({ apiKey, timeout: 15_000, maxRetries: 1 });
+  const client = new Anthropic({ apiKey, baseURL: claudeApi(env), timeout: 15_000, maxRetries: 1 });
   try {
     await client.models.retrieve(aiModel(env));
     return null;
   } catch (error) {
     if (error instanceof Anthropic.AuthenticationError) return "Anthropic turned the Claude key down. Check that it was copied correctly on the Apps page, or make a new one in the Claude Console.";
-    if (error instanceof Anthropic.PermissionDeniedError || error instanceof Anthropic.NotFoundError) return `The Claude key can't use ${aiModel(env)}. Check the key's workspace in the Claude Console.`;
+    if (noSuchModel(error)) return cantUseModel(env);
     if (error instanceof Anthropic.RateLimitError) return "Anthropic is busy right now. Try again in a minute.";
     return "Crewtavo couldn't reach Anthropic to check the Claude key. Try again in a minute.";
   }
@@ -166,7 +176,7 @@ export async function checkCompanyAi(env: Env, admin: Db, companyId: string): Pr
   const ai = await companyAi(env, admin, companyId);
   if (!ai) return "Add a Claude or OpenAI key on the Apps page first, then turn this on.";
   if (ai.service === "claude") return checkAnthropicKey(env, ai.apiKey);
-  const checked = await checkOpenAiKey(ai.apiKey);
+  const checked = await checkOpenAiKey(env, ai.apiKey);
   return "problem" in checked ? `${checked.problem} The key is under Apps → ChatGPT.` : null;
 }
 
@@ -220,15 +230,17 @@ async function answer(env: Env, asker: Asker, ask: Ask): Promise<string> {
   }
   const ai = await companyAi(env, admin, asker.companyId);
   if (!ai) throw instead ?? new HttpError(501, NO_AI);
-  return ai.service === "chatgpt" ? askOpenAiKey(env, admin, asker.companyId, ai, ask) : ask.file ? readWithClaude(env, ai.apiKey, ask) : completeWithClaude(env, ai.apiKey, ask);
+  // The company's key is where a person's monthly AI budget holds.
+  if (asker.userId) await holdToBudget(admin, asker.companyId, asker.userId);
+  return ai.service === "chatgpt" ? askOpenAiKey(env, admin, asker, ai, ask) : ask.file ? readWithClaude(env, admin, asker, ai.apiKey, ask) : completeWithClaude(env, admin, asker, ai.apiKey, ask);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Claude
 // ---------------------------------------------------------------------------------------------
 
-async function readWithClaude(env: Env, apiKey: string, ask: Ask): Promise<string> {
-  const client = new Anthropic({ apiKey, timeout: ask.timeoutMs, maxRetries: 0 });
+async function readWithClaude(env: Env, admin: Db, asker: Asker, apiKey: string, ask: Ask): Promise<string> {
+  const client = new Anthropic({ apiKey, baseURL: claudeApi(env), timeout: ask.timeoutMs, maxRetries: 0 });
   const file: Anthropic.Beta.BetaContentBlockParam =
     ask.file!.mediaType === "application/pdf"
       ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: ask.file!.data } }
@@ -243,6 +255,7 @@ async function readWithClaude(env: Env, apiKey: string, ask: Ask): Promise<strin
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
     });
+    await recordAiUse(admin, asker, response.model, claudeTokens(response.usage));
     if (response.stop_reason === "refusal") throw new HttpError(422, DECLINED_FILE);
     if (response.stop_reason === "max_tokens") throw new HttpError(502, "The AI's answer was cut off before it finished.");
     const text = response.content
@@ -256,18 +269,19 @@ async function readWithClaude(env: Env, apiKey: string, ask: Ask): Promise<strin
     if (error instanceof HttpError) throw error;
     if (error instanceof Anthropic.APIConnectionTimeoutError) throw new HttpError(504, "Reading it took too long.");
     if (error instanceof Anthropic.AuthenticationError) throw new HttpError(502, "The Claude key on the Apps page didn't work. Check that it was copied correctly.");
+    if (noSuchModel(error)) throw new HttpError(502, cantUseModel(env));
     if (error instanceof Anthropic.RateLimitError) throw new HttpError(429, BUSY);
     if (error instanceof Anthropic.APIError) throw new HttpError(502, HAD_A_PROBLEM);
     throw error;
   }
 }
 
-async function completeWithClaude(env: Env, apiKey: string, ask: Ask): Promise<string> {
-  const client = new Anthropic({ apiKey });
+async function completeWithClaude(env: Env, admin: Db, asker: Asker, apiKey: string, ask: Ask): Promise<string> {
+  const client = new Anthropic({ apiKey, baseURL: claudeApi(env) });
 
   try {
     const response = await client.beta.messages.create({
-      model: env.AI_MODEL || "claude-opus-5-5",
+      model: aiModel(env),
       max_tokens: ask.maxTokens,
       system: ask.system,
       messages: [{ role: "user", content: ask.prompt }],
@@ -276,6 +290,7 @@ async function completeWithClaude(env: Env, apiKey: string, ask: Ask): Promise<s
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
     });
+    await recordAiUse(admin, asker, response.model, claudeTokens(response.usage));
     if (response.stop_reason === "refusal") {
       throw new HttpError(422, DECLINED);
     }
@@ -293,6 +308,7 @@ async function completeWithClaude(env: Env, apiKey: string, ask: Ask): Promise<s
   } catch (error) {
     if (error instanceof HttpError) throw error;
     if (error instanceof Anthropic.AuthenticationError) throw new HttpError(502, "The Claude key on the Apps page didn't work. Check that it was copied correctly.");
+    if (noSuchModel(error)) throw new HttpError(502, cantUseModel(env));
     if (error instanceof Anthropic.RateLimitError) throw new HttpError(429, BUSY);
     if (error instanceof Anthropic.APIError) throw new HttpError(502, HAD_A_PROBLEM);
     throw error;
@@ -300,12 +316,12 @@ async function completeWithClaude(env: Env, apiKey: string, ask: Ask): Promise<s
 }
 
 // What people are told, the same whichever service answered.
-const DECLINED = "The AI declined that request. Try rephrasing it.";
+export const DECLINED = "The AI declined that request. Try rephrasing it.";
 const DECLINED_FILE = "The AI declined to read that file.";
-const CUT_OFF = "The AI's answer was cut off before it finished. Try again, or ask for something shorter.";
+export const CUT_OFF = "The AI's answer was cut off before it finished. Try again, or ask for something shorter.";
 const EMPTY = "The AI returned an empty answer. Try again.";
-const BUSY = "The AI is busy right now. Try again in a minute.";
-const HAD_A_PROBLEM = "The AI service had a problem. Try again.";
+export const BUSY = "The AI is busy right now. Try again in a minute.";
+export const HAD_A_PROBLEM = "The AI service had a problem. Try again.";
 
 // ---------------------------------------------------------------------------------------------
 // OpenAI, with the company's key
@@ -345,7 +361,8 @@ async function saveOpenAiSettings(admin: Db, companyId: string, settings: OpenAi
  * on, a schema strict mode refuses is sent without strict mode, and a picked model that's gone is
  * replaced by one OpenAI lists now (unless OPENAI_MODEL names it).
  */
-async function askOpenAiKey(env: Env, admin: Db, companyId: string, ai: Extract<CompanyAi, { service: "chatgpt" }>, ask: Ask): Promise<string> {
+async function askOpenAiKey(env: Env, admin: Db, asker: Asker, ai: Extract<CompanyAi, { service: "chatgpt" }>, ask: Ask): Promise<string> {
+  const companyId = asker.companyId;
   let settings = ai.settings;
   const picked = pickModel(env, settings.models ?? [], settings.model) ?? settings.model;
   if (!picked) throw new HttpError(502, "Pick a model for your OpenAI key under Apps → ChatGPT.");
@@ -354,7 +371,10 @@ async function askOpenAiKey(env: Env, admin: Db, companyId: string, ai: Extract<
   let strict = true;
   for (let tries = 0; ; tries++) {
     try {
-      return await askWithKey(ai.apiKey, { ...ask, model, effort, strict });
+      const response = (await respondWithKey(env, ai.apiKey, responsesBody({ ...ask, model, effort, strict }, "key"), ask.timeoutMs)) as (Parameters<typeof answerOf>[0] & { model?: string; usage?: OpenAiUsage }) | null;
+      // Billed even when it isn't a whole answer.
+      await recordAiUse(admin, asker, response?.model ?? model, openAiTokens(response?.usage));
+      return answerOf(response, "key");
     } catch (error) {
       if (!(error instanceof OpenAiProblem)) throw error;
       if (tries < 3 && error.kind === "unsupported" && error.param?.startsWith("reasoning") && effort) {
@@ -369,7 +389,7 @@ async function askOpenAiKey(env: Env, admin: Db, companyId: string, ai: Extract<
       }
       if (tries < 3 && error.kind === "model" && !env.OPENAI_MODEL) {
         const gone = model;
-        const models = await listKeyModels(ai.apiKey).catch(() => null);
+        const models = await listKeyModels(env, ai.apiKey).catch(() => null);
         const next: string | null = models ? pickModel(env, models, models.some((m) => m.slug === gone) ? gone : null) : null;
         if (models && next && next !== model) {
           settings = { ...settings, model: next, models };

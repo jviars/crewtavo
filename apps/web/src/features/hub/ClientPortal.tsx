@@ -16,7 +16,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Field, FormError } from "@/components/ui/Field";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { dateIn, formatDate, formatMoney, formatMoneyCents, formatTime } from "@/lib/format";
+import { companyCountry, dateIn, dateLocale, formatDate, formatMoney, formatMoneyCents, formatTime } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { needsNewCard, waitingInvoices, yoursToPayNote, type HubAutopay, type HubInvoiceAutopay } from "./document";
 import { AutopayView, CARD_REQUIRED, ON_HOLD_TEXT } from "./HubAutopay";
@@ -31,6 +31,8 @@ export interface PortalVisit {
   completed_at: string | null;
   address: string | null;
   crew: string[];
+  /** The crew in the same order: whose photo to show (served by /hub/:token/visits/:id/faces/:id), or null for their initial. Servers that don't send it have initials. */
+  faces?: Array<string | null>;
   /** Reschedule and Cancel work online: not started, and not today. Servers that don't send it have only Ask to change. */
   can_change?: boolean;
   /** A move or cancel they asked for, waiting on the office. */
@@ -140,7 +142,7 @@ function dayWords(date: string, tz: string): string {
   const today = dateIn(new Date().toISOString(), tz);
   if (date === today) return "Today";
   if (date === new Date(Date.parse(`${today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) return "Tomorrow";
-  return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 /** Where a visit is on its day, as delivery apps show it: a bar for each step, filled up to this one. */
@@ -155,11 +157,23 @@ function Progress({ status }: { status: string }) {
   );
 }
 
-function Crew({ crew }: { crew: string[] }) {
+function Crew({ token, visit }: { token: string; visit: PortalVisit }) {
+  const { crew } = visit;
   if (!crew.length) return null;
   return (
     <span className="hub-crew">
-      <span className="faces" aria-hidden="true">{crew.slice(0, 3).map((n) => <span key={n} className="face">{n.slice(0, 1)}</span>)}</span>
+      <span className="faces" aria-hidden="true">
+        {crew.slice(0, 3).map((n, i) => {
+          const photo = visit.faces?.[i];
+          // The initial stays under the photo: it shows while the photo loads, and if it can't.
+          return (
+            <span key={`${n}-${i}`} className="face">
+              {n.slice(0, 1)}
+              {photo && <img src={`/api/hub/${token}/visits/${visit.id}/faces/${photo}.jpg`} alt="" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} />}
+            </span>
+          );
+        })}
+      </span>
       <span className="who"><strong>{names(crew)}</strong><span>Your crew</span></span>
     </span>
   );
@@ -206,7 +220,7 @@ function VisitCard({ token, visit, tz, windowMin, onMessage, onChange }: { token
         {visit.address && <span className="hub-sub">{visit.address}</span>}
         {visit.change_requested && <span className="hub-sub">We'll let you know by email.</span>}
       </div>
-      <Crew crew={visit.crew} />
+      <Crew token={token} visit={visit} />
       {/* Two buttons (Client-Phone); a message and cancelling, asked for less often, as quiet words under them. */}
       <div className="hub-acts">
         {online && <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" onClick={() => onChange(visit, "reschedule")}><Icon name="calendar" size={16} />Reschedule</button>}
@@ -368,7 +382,7 @@ function AutopayCard({ autopay, timeZone, go }: { autopay: HubAutopay; timeZone:
     return (
       <article className="hub-card hub-todo hub-autopay" aria-label="Autopay">
         <span className="hub-autopay-head"><Icon name="card" size={18} /><strong className="hub-title">Paid automatically · {label}</strong></span>
-        <span className="hub-sub">{autopay.next_charge ? `Next charge ${autopayDueText(autopay.next_charge, timeZone)}` : `Charged ${autopay.timing}`}</span>
+        <span className="hub-sub">{autopay.next_charge ? `Next charge ${autopayDueText(autopay.next_charge, timeZone, undefined, companyCountry())}` : `Charged ${autopay.timing}`}</span>
         <div className="hub-acts">
           <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" onClick={open}><Icon name="card" size={16} />Change card</button>
           <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" onClick={open}><Icon name="x" size={16} />Turn off</button>
@@ -597,12 +611,12 @@ function ChangeVisitDialog({ token, data, visit, kind, hubFetch, onClose, onDone
           <>
             <div className="hub-pick">
               <strong>Day</strong>
-              <div className="hub-choices hub-days" role="group" aria-label="Day">{days.map((d) => choice(d, d === shownDay && (!open.data!.anytime || picked?.date === d), slotLabel({ date: d, starts_at: null }, tz), () => { setDay(d); setPicked(open.data!.anytime ? slots.find((s) => s.date === d)! : null); }))}</div>
+              <div className="hub-choices hub-days" role="group" aria-label="Day">{days.map((d) => choice(d, d === shownDay && (!open.data!.anytime || picked?.date === d), slotLabel({ date: d, starts_at: null }, tz, 0, companyCountry()), () => { setDay(d); setPicked(open.data!.anytime ? slots.find((s) => s.date === d)! : null); }))}</div>
             </div>
             {!open.data!.anytime && (
               <div className="hub-pick">
                 <strong>{open.data!.window_min ? "Arrival window" : "Time"}</strong>
-                <div className="hub-slots" role="group" aria-label="Time">{slots.filter((s) => s.date === shownDay).map((s) => choice(s.starts_at!, picked?.starts_at === s.starts_at, slotTime(s.starts_at!, tz, open.data!.window_min), () => setPicked(s), "hub-slot"))}</div>
+                <div className="hub-slots" role="group" aria-label="Time">{slots.filter((s) => s.date === shownDay).map((s) => choice(s.starts_at!, picked?.starts_at === s.starts_at, slotTime(s.starts_at!, tz, open.data!.window_min, companyCountry()), () => setPicked(s), "hub-slot"))}</div>
               </div>
             )}
             <button type="button" className="hub-link hub-link-start" onClick={() => setOwnWords(true)}>None of these work? Tell us what suits you</button>

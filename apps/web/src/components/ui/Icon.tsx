@@ -107,12 +107,19 @@ const ICONS = {
   /** Send, on a phone's round send button. */
   arrowUp: "arrow-up",
   phone: "phone",
+  /** A call nobody answered, and one that left a voicemail (calls on a Quo number, on a client's timeline). */
+  phoneMissed: "phone-x",
+  voicemail: "voicemail",
   mail: "envelope-simple",
   logout: "sign-out",
   chevronRight: "caret-right",
   chevronLeft: "caret-left",
   chevronDown: "caret-down",
   chevronUp: "caret-up",
+  /** The sidebar's open and close button (AppShell): two thin carets, turned to point the way it goes. */
+  chevronsLeft: "caret-double-left",
+  /** Showing or hiding the Assistant's earlier chats (ChatGPT's panel button). */
+  sidebar: "sidebar-simple",
   more: "dots-three",
   grip: "dots-six-vertical",
   filter: "funnel-simple",
@@ -178,6 +185,9 @@ const ICONS = {
   hash: "hash",
   megaphone: "megaphone",
   reply: "arrow-bend-up-left",
+  /** Team chat: a new direct message, and a channel whose notifications are off. */
+  compose: "note-pencil",
+  bellOff: "bell-slash",
   react: "smiley",
   mention: "at",
   onIt: "check-circle",
@@ -237,6 +247,32 @@ const ICONS = {
   shieldCheck: "shield-check",
   /** Lawn care, on the demo's start screen. */
   lawn: "plant",
+  /** Where marketing goes and where clients come from (Marketing: Social, lead and website sources). */
+  facebook: "facebook-logo",
+  instagram: "instagram-logo",
+  google: "google-logo",
+  youtube: "youtube-logo",
+  tiktok: "tiktok-logo",
+  xLogo: "x-logo",
+  signpost: "signpost",
+  mailbox: "mailbox",
+  handshake: "handshake",
+  gavel: "gavel",
+  microphone: "microphone",
+  stop: "stop",
+  coffee: "coffee",
+  office: "building-office",
+  busy: "minus-circle",
+  alarm: "alarm",
+  /** A document by its kind (a file in team chat): PDF, Word, Excel, PowerPoint, CSV, text. */
+  filePdf: "file-pdf",
+  fileDoc: "file-doc",
+  fileXls: "file-xls",
+  filePpt: "file-ppt",
+  fileCsv: "file-csv",
+  fileTxt: "file-txt",
+  /** Saved for later (team chat). */
+  bookmark: "bookmark-simple",
 } satisfies Record<string, PhosphorName | Own>;
 
 export type IconName = keyof typeof ICONS;

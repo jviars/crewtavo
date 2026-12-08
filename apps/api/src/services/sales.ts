@@ -6,9 +6,10 @@
  * the client chooses, and the most its deposit can be.
  */
 import { laborRates, localDate, workLines, workToBill } from "@crewtavo/core";
-import { hidesExactPrice, inRangeMode, optionsIntroText, rangeIntroText } from "@crewtavo/core/estimates";
+import { hidesExactPrice, inRangeMode, optionsIntroText, quoteIntroText, rangeIntroText } from "@crewtavo/core/estimates";
 import { optionBaseTotal, toCents, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
 import { clientRecipients, emailMatchKey, MAX_RECIPIENTS, phoneMatchKey, uniqueAddresses, type Recipient } from "@crewtavo/core/recipients";
+import { dateTag } from "@crewtavo/core/regional";
 import { z } from "zod";
 import type { Env } from "../env";
 import { stripeAccess, syncStripeInvoice } from "../integrations/stripe";
@@ -39,6 +40,11 @@ export interface SalesScope {
    * (sendTo), and never just for the link (lib/noAssistants.ts).
    */
   assistant?: boolean;
+  /**
+   * "Send me a copy": the sending person's own email on file (routes/sales.ts), never an address the
+   * browser names. Empty when they asked for one and have no email on file.
+   */
+  copyTo?: string;
 }
 
 export const sendSchema = z.object({
@@ -55,6 +61,8 @@ export const sendSchema = z.object({
     .describe("Every email address (or phone number, for a text) to send it to, 10 at most. Leave out to send to the client and their contacts ticked for emails or texts."),
   subject: z.string().trim().max(200).optional(),
   message: z.string().max(4000).optional(),
+  // An email copy to the person sending: the route reads their address (SalesScope.copyTo).
+  copy: z.boolean().optional(),
 });
 export type SendBody = z.infer<typeof sendSchema>;
 
@@ -77,7 +85,7 @@ export const assistantSendSchema = z.object({
 export const notOnFile = (to: string) =>
   `An AI assistant only sends quotes and invoices to the client and their contacts on file, and ${to} isn't one of them. Send it from Crewtavo instead.`;
 
-type Deliverable = { id: string; number: number | null; client_id: string | null; total?: number; balance_due?: number; recurrence_rule?: string | null; client: { display_name: string; email: string | null; phone: string | null } | null };
+type Deliverable = { id: string; number: number | null; status?: string; client_id: string | null; total?: number; balance_due?: number; recurrence_rule?: string | null; client: { display_name: string; email: string | null; phone: string | null } | null };
 
 export const TEMPLATE_NOT_SENT = "A quote template can't be sent. Make a quote from it first.";
 
@@ -98,7 +106,7 @@ export interface DeliverDefaults {
  * (`optionCount`) the range runs across them.
  */
 export function rangeMessage(company: { name: string; currency: string | null }, low: number, high: number, optionCount = 0): Required<Pick<DeliverDefaults, "intro" | "subject">> {
-  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: company.currency || "USD", maximumFractionDigits: 0 });
+  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: company.currency || "USD", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 });
   return {
     intro: rangeIntroText(money.format(low), money.format(high), optionCount),
     subject: `Your roof estimate from ${company.name}`,
@@ -128,7 +136,7 @@ export function optionPrices(quote: {
  */
 export function optionsMessage(currency: string | null, prices: readonly number[]): DeliverDefaults | null {
   if (prices.length < 2) return null;
-  return { intro: optionsIntroText(prices.length, new Intl.NumberFormat("en-US", { style: "currency", currency: currency || "USD" }).format(Math.min(...prices))) };
+  return { intro: optionsIntroText(prices.length, new Intl.NumberFormat("en-US", { style: "currency", currency: currency || "USD", currencyDisplay: "narrowSymbol" }).format(Math.min(...prices))) };
 }
 
 /**
@@ -204,6 +212,8 @@ export interface Delivered {
   sent_to?: string[];
   /** It reached some and not these. */
   not_sent?: Array<{ to: string; reason: string }>;
+  /** The sender's own copy, when they asked for one: whether it went, and why not. */
+  copy?: { to: string; sent: boolean; reason?: string };
 }
 
 /**
@@ -221,18 +231,24 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
   const company = must(await adminClient(s.env).from("companies").select("name, email, phone, address, currency, settings").eq("id", s.companyId).maybeSingle());
   const links = await clientLinks(s.env, s.baseUrl, { c: s.companyId, t: kind, id: record.id, ...(s.noMoney && { nm: 1 as const }) });
   const label = `${kind === "quote" ? "Quote" : "Invoice"} #${record.number}`;
-  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: company.currency || "USD" }).format(Number(kind === "quote" ? record.total ?? 0 : record.balance_due ?? 0));
+  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: company.currency || "USD", currencyDisplay: "narrowSymbol" }).format(Number(kind === "quote" ? record.total ?? 0 : record.balance_due ?? 0));
   const amount = record.recurrence_rule ? `${money} per visit` : money;
   const greeting = `Hi ${firstName(record.client?.display_name)},`;
   const intro =
     body.message?.trim() ||
     defaults.intro ||
-    (kind === "quote" ? `Thanks for the opportunity. Here's your quote (${amount}). You can review the details, choose any options and approve it online:` : `Here's your invoice for ${amount}. ${defaults.note ? `${defaults.note} ` : ""}${await invoiceLinkLine(s)}`);
+    (kind === "quote" ? quoteIntroText(amount) : `Here's your invoice for ${amount}. ${defaults.note ? `${defaults.note} ` : ""}${await invoiceLinkLine(s)}`);
   const message = (link: string) => `${greeting}\n\n${intro}\n\n${link}\n\nThanks,\n${company.name}`;
   // The client's own link only to their own email or phone on file; any other address gets the office's copy.
   const linkFor = (channel: "email" | "sms", to: string) => (sentToClient(channel, to, record.client) ? links.own : links.office);
+  // A draft going out (again): what the client opened before was an earlier version (forgetOpens).
+  // Once the send is let through, so one that's refused changes nothing.
+  const forgetEarlier = async () => {
+    if (record.status === "draft") await forgetOpens(s, kind, record.id);
+  };
   if (body.channel === "link") {
     if (s.assistant) throw new HttpError(403, NO_LINKS_FOR_ASSISTANTS);
+    await forgetEarlier();
     return { link: links.office, sent: false, reason: "Link only" };
   }
   const channel = body.channel;
@@ -240,16 +256,16 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
   const { data: onFile } = await s.db.from("clients").select("id, display_name, email, phone, sms_opt_out_at").eq("id", record.client_id).maybeSingle();
   const client = onFile ?? { id: record.client_id, display_name: record.client?.display_name ?? "This client", email: record.client?.email ?? null, phone: record.client?.phone ?? null, sms_opt_out_at: null };
   const people = await sendTo(admin, s.companyId, channel, client, body, company.settings, s.assistant === true);
+  await forgetEarlier();
+  const subject = body.subject || defaults.subject || `${label} from ${company.name}`;
+  const footer = [company.name, companyAddress(company.address as Record<string, string>), company.phone].filter(Boolean).join(" · ");
+  const email = (to: string, text: string) =>
+    sendEmail(s.env, { to, subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, s.companyId, company.settings), text, footer }), replyTo: company.email ?? undefined, fromName: company.name }, s.companyId);
   const delivery =
     channel === "email"
-      ? await sendToEach(people, (person) => {
-          const subject = body.subject || defaults.subject || `${label} from ${company.name}`;
-          const footer = [company.name, companyAddress(company.address as Record<string, string>), company.phone].filter(Boolean).join(" · ");
-          const text = message(linkFor("email", person.to));
-          return sendEmail(s.env, { to: person.to, subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, s.companyId, company.settings), text, footer }), replyTo: company.email ?? undefined, fromName: company.name }, s.companyId);
-        })
+      ? await sendToEach(people, (person) => email(person.to, message(linkFor("email", person.to))))
       : await sendToEach(people, async (person) => {
-          const result = await textWithStopLine(admin, s.companyId, person.to, `${company.name}: ${intro} ${linkFor("sms", person.to)}`, (text) => sendSms(s.env, { to: person.to, body: text, company: s.companyId }));
+          const result = await textWithStopLine(admin, s.companyId, person.to, `${company.name}: ${intro} ${linkFor("sms", person.to)}`, (text) => sendSms(s.env, { to: person.to, body: text, company: s.companyId, kept: true }));
           await noteRefusedText(admin, client, person.to, result, s.companyId);
           return result;
         });
@@ -265,8 +281,23 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
       related_type: kind,
       related_id: record.id,
       external_id: delivery.id,
-      recipients: recipientsColumn(delivery),
+      // A text keeps each person's own id, so a report that one of them failed marks that person (services/quo.ts).
+      recipients: recipientsColumn(delivery, channel === "sms"),
     });
+  }
+  // A separate email, not a Bcc: the client's own link says yes and pays as them, so the sender's
+  // copy carries the office's, marked as theirs: looking at it isn't the client opening it (lib/links `cc`).
+  // It isn't put on the timeline, and one that doesn't go never undoes the send.
+  let copy: Delivered["copy"];
+  if (channel === "email" && s.copyTo !== undefined && delivery.went.length) {
+    const to = s.copyTo;
+    if (!isEmail(to)) copy = { to, sent: false, reason: "There's no email address on your profile to send the copy to." };
+    else if (delivery.went.some((person) => emailMatchKey(person.to) === emailMatchKey(to))) copy = { to, sent: true };
+    else {
+      const went = delivery.went.map((person) => person.to).join(", ");
+      const result = await email(to, `Your copy of what was sent to ${went}.\n\n${message(links.copy)}`).catch((error: unknown) => ({ sent: false, reason: error instanceof Error ? error.message : undefined }));
+      copy = result.sent ? { to, sent: true } : { to, sent: false, reason: result.reason || "The copy couldn't be sent." };
+    }
   }
   const first = delivery.failed[0];
   return {
@@ -278,7 +309,21 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
     sent_to: delivery.went.map((person) => person.to),
     // Reached some and not others: who it didn't reach, and why.
     ...(delivery.went.length && delivery.failed.length ? { not_sent: delivery.failed.map((person) => ({ to: person.to, reason: person.reason })) } : {}),
+    ...(copy ? { copy } : {}),
   };
+}
+
+/**
+ * A draft going out is new to the client, or going out again after it was moved back to draft and
+ * changed. When they opened the earlier version (hub_opens) is forgotten, so "Opened" is about what
+ * they're sent now and their next open is a first one again: the line in its history, and the rules
+ * that follow an open. Done before anything goes: nothing opens a draft (routes/public.ts,
+ * hub_opened), so no open of the new one is lost. With the server's key, as only the server writes
+ * hub_opens; one that can't be cleared never stops the send.
+ */
+async function forgetOpens(s: SalesScope, kind: "quote" | "invoice", id: string) {
+  const { error } = await adminClient(s.env).from("hub_opens").delete().eq("company_id", s.companyId).eq(kind === "quote" ? "quote_id" : "invoice_id", id);
+  if (error) console.error("Couldn't forget when an earlier version was opened", error.message);
 }
 
 type SendClient = { id: string; display_name: string; email: string | null; phone: string | null; sms_opt_out_at: string | null };
@@ -497,7 +542,8 @@ export const TOO_MANY_JOBS = `Invoice at most ${BATCH_JOBS} jobs at a time: send
 export async function invoiceJobs(s: SalesScope, jobIds: readonly string[], send: boolean, work?: { rateId?: string }) {
   const jobs = must(await s.db.from("jobs").select("id, number, title, kind, billing_mode, pricing").eq("company_id", s.companyId).in("id", [...jobIds]));
   const ids = jobs.map((j) => j.id);
-  const timeZone = work ? must(await s.db.from("companies").select("timezone").eq("id", s.companyId).maybeSingle()).timezone || "UTC" : "UTC";
+  const clock = work ? must(await s.db.from("companies").select("timezone, country").eq("id", s.companyId).maybeSingle()) : null;
+  const timeZone = clock?.timezone || "UTC";
   const [{ data: waiting }, { data: due }] = await Promise.all([
     s.db.from("autopay_charges").select("job_id").eq("company_id", s.companyId).eq("status", "waiting").in("job_id", ids),
     s.db.from("due_invoices").select("job_id, month").eq("company_id", s.companyId).in("job_id", ids).order("month"),
@@ -520,7 +566,7 @@ export async function invoiceJobs(s: SalesScope, jobIds: readonly string[], send
       const invoiceId = created.data as string;
       if (work) {
         try {
-          await addLoggedWork(s, invoiceId, job.id, work.rateId, timeZone);
+          await addLoggedWork(s, invoiceId, job.id, work.rateId, timeZone, clock?.country);
         } catch (e) {
           // Not sent without it: the draft is there to finish by hand.
           results.push({ job_id: job.id, number: job.number, ...(month && { month }), ok: false, invoice_id: invoiceId, error: `Its logged work couldn't be added (${e instanceof Error ? e.message : "try again"}). The invoice is in Drafts.` });
@@ -566,10 +612,10 @@ export async function loggedWork(db: Db, companyId: string, jobId: string) {
  * logged work starts out ticked (core workLines): the hours at `rateId` (else the first item sold by
  * the hour; none without one), and the materials that have a price.
  */
-async function addLoggedWork(s: SalesScope, invoiceId: string, jobId: string, rateId: string | undefined, timeZone: string) {
+async function addLoggedWork(s: SalesScope, invoiceId: string, jobId: string, rateId: string | undefined, timeZone: string, country?: string | null) {
   const work = await loggedWork(s.db, s.companyId, jobId);
   const rate = work.rates.find((r) => r.id === rateId) ?? work.rates[0] ?? null;
-  const lines = workLines({ hours: rate ? work.hours : [], rate, materials: work.materials.filter((m) => m.unit_price !== null), timeZone });
+  const lines = workLines({ hours: rate ? work.hours : [], rate, materials: work.materials.filter((m) => m.unit_price !== null), timeZone, country });
   if (!lines.length) return;
   const sort = Math.max(0, ...must(await s.db.from("invoice_line_items").select("sort").eq("invoice_id", invoiceId)).map((l) => l.sort));
   must(await s.db.from("invoice_line_items").insert(lines.map((l, i) => ({ ...l, company_id: s.companyId, invoice_id: invoiceId, sort: sort + i + 1 }))).select("id"));
@@ -580,7 +626,7 @@ async function addLoggedWork(s: SalesScope, invoiceId: string, jobId: string, ra
  * while autopay is charging it or will try the card again (its own notice already went).
  */
 export async function remindInvoices(s: SalesScope, invoiceIds: readonly string[]) {
-  const company = must(await s.db.from("companies").select("name, currency, timezone").eq("id", s.companyId).maybeSingle());
+  const company = must(await s.db.from("companies").select("name, currency, timezone, country").eq("id", s.companyId).maybeSingle());
   const today = localDate(new Date(), company.timezone || "UTC");
   const invoices = must(
     await s.db
@@ -613,10 +659,10 @@ export async function remindInvoices(s: SalesScope, invoiceIds: readonly string[
       skipped.push({ number: invoice.number, reason: autopay.get(invoice.id) === "charging" ? "It's being charged automatically" : "Autopay will try the card again" });
       continue;
     }
-    const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: company.currency || "USD" }).format(Number(invoice.balance_due));
+    const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: company.currency || "USD", currencyDisplay: "narrowSymbol" }).format(Number(invoice.balance_due));
     // An early reminder says when it's due; once that day has passed, when it was.
     const due = invoice.due_on
-      ? `${invoice.due_on < today ? "was" : "is"} due ${new Date(`${invoice.due_on}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}`
+      ? `${invoice.due_on < today ? "was" : "is"} due ${new Date(`${invoice.due_on}T12:00:00Z`).toLocaleDateString(dateTag(company.country), { month: "long", day: "numeric", timeZone: "UTC" })}`
       : null;
     try {
       const result = await deliver(s, "invoice", invoice, {

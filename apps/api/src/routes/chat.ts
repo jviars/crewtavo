@@ -8,22 +8,32 @@
  * them at once (lib/chatHub.ts).
  */
 import type { TablesUpdate } from "@crewtavo/core";
-import { ADMINS, channelSlug, CHAT_COLORS, CHAT_REACTIONS, chatRoleKey, isChatColor, isRole, ROLE_LABELS, STAFF, type ChatColor, type Role } from "@crewtavo/core";
+import { ADMINS, channelSlug, CHAT_COLORS, CHAT_MAX_CHARS, chatRoleKey, isChatColor, isRole, ROLE_LABELS, STAFF, type ChatColor, type Role } from "@crewtavo/core";
+import { isReactionKind, orderReactions, reactionKind } from "@crewtavo/core/chatEmoji";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import { requireCompany, requireUser } from "../lib/auth";
 import { forgetAudiences, onlineUsers, subscribe, toChannel, toCompany, toUser, type ChatEvent } from "../lib/chatHub";
+import { channelKind, noteSeen } from "../lib/chatSeen";
+import { IN_CHANNEL, threadSummaries } from "../lib/chatThreads";
 import { dbError, HttpError, must, readJson, uuid } from "../lib/http";
 import { reportError } from "../lib/monitoring";
+import { allow } from "../lib/limit";
 import { adminClient, type Db } from "../lib/supabase";
+import { loadTranscripts, withTranscripts } from "../lib/chatWords";
+import { afterMessage } from "../services/chatVoice";
 
 export const chat = new Hono<AppEnv>();
 
 /** A live connection lasts this long, then the browser opens a new one (with a fresh sign-in). */
 const LIVE_MS = 10 * 60_000;
 const PING_MS = 20_000;
+/** Messages one person can send in a minute: far more than anyone types, few enough that no one floods everyone's notifications. */
+const POSTS_PER_MINUTE = 30;
+/** Events waiting for a tab that has stopped reading: past this, it's let go (it opens a new one when it reads again). */
+const MOST_WAITING_BYTES = 1_000_000;
 const PAGE = 50;
 
 const OFF = "Team chat is turned off. An owner or admin can turn it on in Apps.";
@@ -50,9 +60,14 @@ interface Attachment {
   size?: number;
   width?: number;
   height?: number;
+  /** A voice note's length, in seconds. */
+  duration?: number;
+  /** A voice note's words: the phone's, or the server's transcript (words_by "server"). */
+  words?: string;
+  words_by?: "server";
 }
 
-interface MessageRow {
+export interface MessageRow {
   id: string;
   channel_id: string;
   author_id: string | null;
@@ -60,6 +75,9 @@ interface MessageRow {
   attachments: unknown;
   job_id: string | null;
   reply_to: string | null;
+  /** A thread reply's root (routes/chatThreads.ts), and whether it was also sent to the channel. */
+  thread_root: string | null;
+  also_in_channel: boolean;
   mention_users: string[];
   mention_roles: string[];
   mention_all: boolean;
@@ -80,14 +98,16 @@ export interface ChatMessageOut extends Omit<MessageRow, "attachments"> {
   author: ChatPerson | null;
   reply: { id: string; author: string; body: string; deleted: boolean } | null;
   reactions: ChatReactionOut[];
+  /** A message with replies in a thread: how many, the last one's time, and who replied. */
+  thread: { replies: number; last_reply_at: string; people: ChatPerson[] } | null;
 }
 
-const MESSAGE_COLUMNS = "id, channel_id, author_id, body, attachments, job_id, reply_to, mention_users, mention_roles, mention_all, pinned_at, pinned_by, edited_at, deleted_at, created_at";
+export const MESSAGE_COLUMNS = "id, channel_id, author_id, body, attachments, job_id, reply_to, thread_root, also_in_channel, mention_users, mention_roles, mention_all, pinned_at, pinned_by, edited_at, deleted_at, created_at";
 
 const roleLabel = (key: string, custom: Map<string, string>) => (isRole(key) ? ROLE_LABELS[key] : custom.get(key) ?? "Team");
 
 /** People by id, as chat shows them: name, and their role's label and color. */
-async function loadPeople(db: Db, companyId: string, ids: Iterable<string>): Promise<Map<string, ChatPerson>> {
+export async function loadPeople(db: Db, companyId: string, ids: Iterable<string>): Promise<Map<string, ChatPerson>> {
   const wanted = [...new Set([...ids].filter(Boolean))];
   const out = new Map<string, ChatPerson>();
   if (!wanted.length) return out;
@@ -121,59 +141,105 @@ async function loadPeople(db: Db, companyId: string, ids: Iterable<string>): Pro
   return out;
 }
 
+/**
+ * Every reaction on these messages, a thousand at a time: the database answers at most that many
+ * rows at once, and a busy page can have more (a dozen people, a dozen reactions each).
+ */
+async function reactionsOf(db: Db, messageIds: string[]) {
+  const all: Array<{ message_id: string; user_id: string; kind: string; created_at: string }> = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("chat_reactions")
+      .select("message_id, user_id, kind, created_at")
+      .in("message_id", messageIds)
+      .order("created_at")
+      .order("message_id")
+      .order("user_id")
+      .order("kind")
+      .range(from, from + 999);
+    if (error) return { data: null, error };
+    all.push(...(data ?? []));
+    if ((data ?? []).length < 1000) return { data: all, error: null };
+  }
+}
+
 /** Messages with their authors, the message each replies to, and their reactions. */
-async function shapeMessages(db: Db, companyId: string, rows: MessageRow[]): Promise<ChatMessageOut[]> {
+export async function shapeMessages(db: Db, companyId: string, rows: MessageRow[]): Promise<ChatMessageOut[]> {
   if (!rows.length) return [];
   const replyIds = [...new Set(rows.map((r) => r.reply_to).filter((id): id is string => Boolean(id)))];
-  const [reactions, replies] = await Promise.all([
-    db.from("chat_reactions").select("message_id, user_id, kind, created_at").in("message_id", rows.map((r) => r.id)).order("created_at"),
+  const [reactions, replies, threads, words] = await Promise.all([
+    reactionsOf(db, rows.map((r) => r.id)),
     replyIds.length ? db.from("chat_messages").select("id, author_id, body, deleted_at").in("id", replyIds) : Promise.resolve({ data: [], error: null }),
+    threadSummaries(db, rows.filter((r) => !r.thread_root).map((r) => r.id)),
+    loadTranscripts(db, rows.filter((r) => Array.isArray(r.attachments) && r.attachments.length).map((r) => r.id)),
   ]);
   if (reactions.error) throw dbError(reactions.error);
   if (replies.error) throw dbError(replies.error);
-  const people = await loadPeople(db, companyId, [...rows.map((r) => r.author_id ?? ""), ...(replies.data ?? []).map((r) => r.author_id ?? "")]);
+  const people = await loadPeople(db, companyId, [...rows.map((r) => r.author_id ?? ""), ...(replies.data ?? []).map((r) => r.author_id ?? ""), ...[...threads.values()].flatMap((t) => t.people)]);
   const replyOf = new Map((replies.data ?? []).map((r) => [r.id, r]));
   return rows.map((row) => {
     const reply = row.reply_to ? replyOf.get(row.reply_to) : null;
     return {
       ...row,
-      attachments: Array.isArray(row.attachments) ? (row.attachments as Attachment[]) : [],
+      attachments: withTranscripts(Array.isArray(row.attachments) ? (row.attachments as Attachment[]) : [], words.get(row.id)),
       author: row.author_id ? people.get(row.author_id) ?? null : null,
       reply: reply
         ? { id: reply.id, author: (reply.author_id && people.get(reply.author_id)?.name) || "Crewtavo", body: reply.deleted_at ? "" : reply.body.slice(0, 300), deleted: Boolean(reply.deleted_at) }
         : null,
       reactions: groupReactions((reactions.data ?? []).filter((r) => r.message_id === row.id)),
+      thread: threadOut(threads.get(row.id), people),
     };
   });
 }
 
+function threadOut(summary: { replies: number; last_reply_at: string; people: string[] } | undefined, people: Map<string, ChatPerson>) {
+  if (!summary) return null;
+  return { replies: summary.replies, last_reply_at: summary.last_reply_at, people: summary.people.flatMap((id) => people.get(id) ?? []) };
+}
+
+/** Reactions by kind, who added each in the order they did: the quick ones first, then emoji as they came (core orderReactions). */
 function groupReactions(rows: Array<{ user_id: string; kind: string }>): ChatReactionOut[] {
-  return CHAT_REACTIONS.map((r) => ({ kind: r.key, users: rows.filter((x) => x.kind === r.key).map((x) => x.user_id) })).filter((r) => r.users.length);
+  const groups = new Map<string, string[]>();
+  for (const row of rows) groups.set(row.kind, [...(groups.get(row.kind) ?? []), row.user_id]);
+  return orderReactions([...groups].map(([kind, users]) => ({ kind, users })));
 }
 
 /** Whether the company has Team chat on: read with the server's key (the browser's role doesn't read the company's settings). */
-async function chatEnabled(env: Env, companyId: string): Promise<boolean> {
-  const { data, error } = await adminClient(env).from("companies").select("settings").eq("id", companyId).maybeSingle();
-  if (error) throw dbError(error);
-  const settings = (data?.settings ?? {}) as { team_chat?: { enabled?: boolean } };
-  return settings.team_chat?.enabled === true;
+export async function chatEnabled(env: Env, companyId: string): Promise<boolean> {
+  return (await chatSwitches(env, companyId)).enabled;
 }
 
-async function requireOn(c: Context<AppEnv>) {
+/** Team chat's switches: chat itself, and direct messages (on unless an owner or admin turned them off). */
+export async function chatSwitches(env: Env, companyId: string): Promise<{ enabled: boolean; direct: boolean }> {
+  const { data, error } = await adminClient(env).from("companies").select("settings").eq("id", companyId).maybeSingle();
+  if (error) throw dbError(error);
+  const settings = (data?.settings ?? {}) as { team_chat?: { enabled?: boolean; direct_messages?: boolean } };
+  return { enabled: settings.team_chat?.enabled === true, direct: settings.team_chat?.direct_messages !== false };
+}
+
+export async function requireOn(c: Context<AppEnv>) {
   if (!(await chatEnabled(c.env, c.var.companyId))) throw new HttpError(409, OFF);
 }
 
-async function messageById(db: Db, id: string): Promise<MessageRow> {
+export async function messageById(db: Db, id: string): Promise<MessageRow> {
   return must(await db.from("chat_messages").select(MESSAGE_COLUMNS).eq("id", id).maybeSingle(), "That message isn't here anymore.") as MessageRow;
 }
 
 /** Tell the channel, without holding up the answer to the person who made the change. */
-function publish(c: Context<AppEnv>, channelId: string, event: ChatEvent, options: { except?: string } = {}) {
+export function publish(c: Context<AppEnv>, channelId: string, event: ChatEvent, options: { except?: string } = {}) {
   toChannel(adminClient(c.env), c.var.companyId, channelId, event, options).catch((error) => reportError(error, { feature: "chat-live" }));
 }
 
+/** A thread's root with its new count of replies, to everyone looking at its channel (after the answer, like publish). */
+async function publishRoot(c: Context<AppEnv>, rootId: string) {
+  const { data, error } = await c.var.db.from("chat_messages").select(MESSAGE_COLUMNS).eq("id", rootId).maybeSingle();
+  if (error || !data) return;
+  const [root] = await shapeMessages(c.var.db, c.var.companyId, [data as MessageRow]);
+  publish(c, root.channel_id, { type: "message_updated", channel_id: root.channel_id, message: root });
+}
+
 /** Database refusals in words people understand. */
-function chatDbError(error: { message: string; code?: string }): HttpError {
+export function chatDbError(error: { message: string; code?: string }): HttpError {
   if (error.code === "42501" && /row-level security/i.test(error.message)) return new HttpError(403, "You can't post in this channel.");
   if (error.code === "42501" || error.code === "23514" || error.code === "22023") return new HttpError(error.code === "42501" ? 403 : 400, error.message);
   return dbError(error);
@@ -186,14 +252,18 @@ function chatDbError(error: { message: string; code?: string }): HttpError {
 /** Chat for this person: on or off, their channels with what's new, and the roles to @mention. */
 chat.get("/chat/state", requireUser, requireCompany(), async (c) => {
   const { db, companyId, userId, role } = c.var;
-  if (!(await chatEnabled(c.env, companyId))) return c.json({ enabled: false, channels: [], roles: [], me: null });
-  const [overview, me, roles, settings] = await Promise.all([
+  const switches = await chatSwitches(c.env, companyId);
+  if (!switches.enabled) return c.json({ enabled: false, direct_messages: false, channels: [], roles: [], me: null, people: {}, threads: { unread: 0, mentions: 0 } });
+  const [overview, me, roles, settings, threads] = await Promise.all([
     db.rpc("chat_overview", { p_company: companyId }),
     db.from("memberships").select("role, role_id").eq("company_id", companyId).eq("user_id", userId).maybeSingle(),
     db.from("company_roles").select("id, name, base_role").eq("company_id", companyId).order("name"),
     db.from("chat_role_settings").select("role, role_id, color, mentionable, show_separately").eq("company_id", companyId),
+    // The threads I follow: how many have new replies, and the mentions in them (routes/chatThreads.ts).
+    db.rpc("chat_thread_counts", { p_company: companyId }),
   ]);
-  for (const r of [overview, me, roles, settings]) if (r.error) throw dbError(r.error);
+  for (const r of [overview, me, roles, settings, threads]) if (r.error) throw dbError(r.error);
+  const threadCounts = (Array.isArray(threads.data) ? threads.data[0] : threads.data) as { unread: number; mentions: number } | undefined;
   const rows = settings.data ?? [];
   const settingFor = (level: Role | null, roleId: string | null) =>
     (roleId && rows.find((s) => s.role_id === roleId)) || rows.find((s) => s.role === level) || null;
@@ -206,11 +276,16 @@ chat.get("/chat/state", requireUser, requireCompany(), async (c) => {
     mentionable: setting?.mentionable ?? true,
     show_separately: setting?.show_separately ?? true,
   }));
+  // The people in each direct conversation, to show their names and faces.
+  const people = await loadPeople(db, companyId, (overview.data ?? []).flatMap((ch) => ch.people ?? []));
   return c.json({
     enabled: true,
+    direct_messages: switches.direct,
     me: { user_id: userId, role_key: chatRoleKey(me.data?.role ?? role, me.data?.role_id ?? null), admin: ADMINS.includes(role) },
     channels: overview.data ?? [],
     roles: roleList,
+    people: Object.fromEntries(people),
+    threads: { unread: threadCounts?.unread ?? 0, mentions: threadCounts?.mentions ?? 0 },
   });
 });
 
@@ -227,16 +302,20 @@ chat.get("/chat/channels/:id/messages", requireUser, requireCompany(), async (c)
   if (query.around) {
     const target = await messageById(db, query.around);
     if (target.channel_id !== id) throw new HttpError(404, "That message isn't in this channel.");
+    // A reply that's only in its thread: the page opens the thread there instead (a search result,
+    // a saved message, a reminder or a copied link can point at one).
+    if (target.thread_root && !target.also_in_channel) return c.json({ messages: [], has_more: false, thread_root: target.thread_root });
     const half = Math.floor(query.limit / 2);
     const [older, newer] = await Promise.all([
-      db.from("chat_messages").select(MESSAGE_COLUMNS).eq("channel_id", id).lte("created_at", target.created_at).order("created_at", { ascending: false }).limit(half + 1),
-      db.from("chat_messages").select(MESSAGE_COLUMNS).eq("channel_id", id).gt("created_at", target.created_at).order("created_at").limit(half),
+      db.from("chat_messages").select(MESSAGE_COLUMNS).eq("channel_id", id).or(IN_CHANNEL).lte("created_at", target.created_at).order("created_at", { ascending: false }).limit(half + 1),
+      db.from("chat_messages").select(MESSAGE_COLUMNS).eq("channel_id", id).or(IN_CHANNEL).gt("created_at", target.created_at).order("created_at").limit(half),
     ]);
     const before = must(older) as MessageRow[];
     hasMore = before.length > half;
     rows = [...before.slice(0, half).reverse(), ...(must(newer) as MessageRow[])];
   } else {
-    let q = db.from("chat_messages").select(MESSAGE_COLUMNS).eq("channel_id", id).order("created_at", { ascending: false }).limit(query.limit + 1);
+    // Thread replies stay in their thread, unless they were also sent to the channel.
+    let q = db.from("chat_messages").select(MESSAGE_COLUMNS).eq("channel_id", id).or(IN_CHANNEL).order("created_at", { ascending: false }).limit(query.limit + 1);
     if (query.before) q = q.lt("created_at", query.before);
     const page = must(await q) as MessageRow[];
     hasMore = page.length > query.limit;
@@ -280,32 +359,61 @@ chat.get("/chat/channels/:id/members", requireUser, requireCompany(), async (c) 
   });
 });
 
-const messageBody = z.string().max(4000, "Messages can be up to 4,000 characters.");
-const attachment = z.object({
+export const messageBody = z.string().max(CHAT_MAX_CHARS, "Messages can be up to 20,000 characters.");
+export const attachment = z.object({
   path: z.string().max(300),
   name: z.string().max(200).optional(),
   type: z.string().max(100).optional(),
   size: z.number().int().nonnegative().optional(),
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
+  duration: z.number().nonnegative().max(3600).optional(),
+  words: z.string().max(5000).optional(),
 });
 
 chat.post("/chat/channels/:id/messages", requireUser, requireCompany(), async (c) => {
   const id = uuid.parse(c.req.param("id"));
   const body = await readJson(
     c,
-    z.object({ body: messageBody.default(""), attachments: z.array(attachment).max(6).default([]), job_id: uuid.nullable().default(null), reply_to: uuid.nullable().default(null) }),
+    z.object({
+      // Chosen by the browser, so a message sent again after an answer that never arrived is the same one (features/chat/outbox.ts).
+      id: uuid.optional(),
+      body: messageBody.default(""),
+      attachments: z.array(attachment).max(6).default([]),
+      job_id: uuid.nullable().default(null),
+      reply_to: uuid.nullable().default(null),
+      thread_root: uuid.nullable().default(null),
+      also_in_channel: z.boolean().default(false),
+    }),
   );
   const { db, companyId, userId } = c.var;
   await requireOn(c);
+  // Each message can notify a whole channel, so one person can't send a flood of them.
+  if (!(await allow(c.env, `chat-post:${userId}`, POSTS_PER_MINUTE, 60))) {
+    throw new HttpError(429, "That's a lot of messages at once. Wait a moment, then send it again.");
+  }
   const { data, error } = await db
     .from("chat_messages")
-    .insert({ company_id: companyId, channel_id: id, author_id: userId, body: body.body, attachments: body.attachments as never, job_id: body.job_id, reply_to: body.reply_to })
+    .insert({
+      ...(body.id && { id: body.id }),
+      company_id: companyId, channel_id: id, author_id: userId, body: body.body, attachments: body.attachments as never, job_id: body.job_id, reply_to: body.reply_to,
+      thread_root: body.thread_root, also_in_channel: body.thread_root ? body.also_in_channel : false,
+    })
     .select(MESSAGE_COLUMNS)
     .single();
-  if (error) throw chatDbError(error);
+  if (error) {
+    // Sent before: the answer is that message, once, as long as it's theirs in this channel.
+    if (error.code === "23505" && body.id) {
+      const sent = (await db.from("chat_messages").select(MESSAGE_COLUMNS).eq("id", body.id).maybeSingle()).data as MessageRow | null;
+      if (sent && sent.author_id === userId && sent.channel_id === id) return c.json({ message: (await shapeMessages(db, companyId, [sent]))[0] }, 200);
+      throw new HttpError(409, "That message can't be sent again. Write it again.");
+    }
+    throw chatDbError(error);
+  }
   const [message] = await shapeMessages(db, companyId, [data as MessageRow]);
   publish(c, id, { type: "message", channel_id: id, message });
+  if (message.thread_root) publishRoot(c, message.thread_root).catch((error) => reportError(error, { feature: "chat-live" }));
+  afterMessage(c, message);
   return c.json({ message }, 201);
 });
 
@@ -333,6 +441,7 @@ chat.delete("/chat/messages/:id", requireUser, requireCompany(), async (c) => {
   if (!data) throw new HttpError(403, "You can only delete your own messages.");
   const [message] = await shapeMessages(db, companyId, [data as MessageRow]);
   publish(c, message.channel_id, { type: "message_updated", channel_id: message.channel_id, message });
+  if (message.thread_root) publishRoot(c, message.thread_root).catch((error) => reportError(error, { feature: "chat-live" }));
   return c.json({ message });
 });
 
@@ -351,7 +460,8 @@ chat.post("/chat/messages/:id/pin", requireUser, requireCompany(), async (c) => 
 
 chat.post("/chat/messages/:id/reactions", requireUser, requireCompany(), async (c) => {
   const id = uuid.parse(c.req.param("id"));
-  const body = await readJson(c, z.object({ kind: z.enum(CHAT_REACTIONS.map((r) => r.key) as [string, ...string[]]), on: z.boolean() }));
+  // A quick reaction's key, or an emoji from core's list (👍 is the thumbs up already).
+  const body = await readJson(c, z.object({ kind: z.string().max(40).transform(reactionKind).refine(isReactionKind, "Pick a reaction from the list."), on: z.boolean() }));
   const { db, userId } = c.var;
   await requireOn(c);
   const message = await messageById(db, id);
@@ -374,6 +484,9 @@ chat.post("/chat/channels/:id/read", requireUser, requireCompany(), async (c) =>
   const { error } = await db.rpc("chat_mark_read", { p_channel: id });
   if (error) throw chatDbError(error);
   toUser(companyId, userId, { type: "read", channel_id: id });
+  // "Seen by" in announcements and direct conversations (lib/chatSeen.ts).
+  const kind = await channelKind(db, id);
+  if (kind) noteSeen(adminClient(c.env), companyId, { id, kind }, userId, new Date().toISOString(), (e) => reportError(e, { feature: "chat-live" }));
   return c.json({ ok: true });
 });
 
@@ -412,6 +525,13 @@ chat.patch("/chat/channels/:id", requireUser, requireCompany(), async (c) => {
 // The live connection
 // ---------------------------------------------------------------------------------------------
 
+/** Whether someone is still an active member of the team (not a subcontractor). A database hiccup keeps them on. */
+async function stillOnTeam(admin: Db, companyId: string, userId: string): Promise<boolean> {
+  const { data, error } = await admin.from("memberships").select("active, role").eq("company_id", companyId).eq("user_id", userId).maybeSingle();
+  if (error) return true;
+  return Boolean(data?.active && data.role !== "subcontractor");
+}
+
 /**
  * Server-sent events over a plain request (Railway passes them straight through; no extra
  * service). The browser reads it with fetch, so it can send the sign-in as a header, and opens a
@@ -421,15 +541,25 @@ chat.get("/chat/live", requireUser, requireCompany(), async (c) => {
   const { companyId, userId } = c.var;
   await requireOn(c);
   c.header("X-Accel-Buffering", "no");
+  const admin = adminClient(c.env);
   return streamSSE(c, async (stream) => {
     let open = true;
-    const send = (event: ChatEvent) => {
+    let waiting = 0;
+    const end = () => {
       if (!open) return;
-      stream.writeSSE({ event: event.type, data: JSON.stringify(event) }).catch(() => {
-        open = false;
-      });
+      open = false;
+      stream.abort();
     };
-    const stop = subscribe(companyId, userId, send);
+    const send = (event: ChatEvent, data: string) => {
+      if (!open) return;
+      if (waiting > MOST_WAITING_BYTES) return end();
+      waiting += data.length;
+      stream.writeSSE({ event: event.type, data }).then(
+        () => void (waiting -= data.length),
+        () => void (open = false),
+      );
+    };
+    const stop = subscribe(companyId, userId, send, end);
     stream.onAbort(() => {
       open = false;
       stop();
@@ -439,6 +569,8 @@ chat.get("/chat/live", requireUser, requireCompany(), async (c) => {
       const until = Date.now() + LIVE_MS;
       while (open && Date.now() < until) {
         await stream.sleep(PING_MS);
+        // Someone made inactive, or a subcontractor now, stops hearing the team at once.
+        if (open && !(await stillOnTeam(admin, companyId, userId))) break;
         if (open) await stream.writeSSE({ event: "ping", data: "{}" });
       }
     } finally {
@@ -466,7 +598,8 @@ chat.get("/chat/settings", requireUser, requireCompany(ADMINS), async (c) => {
   const { db, companyId } = c.var;
   await requireOn(c);
   const [channels, rules, settings, roles, members, crews] = await Promise.all([
-    db.from("chat_channels").select("id, kind, name, category, topic, crew_id, position, archived_at").eq("company_id", companyId).order("position").order("name"),
+    // Direct conversations are their people's, not the business's to set up.
+    db.from("chat_channels").select("id, kind, name, category, topic, crew_id, position, archived_at").eq("company_id", companyId).neq("kind", "direct").order("position").order("name"),
     db.from("chat_role_rules").select("channel_id, role, role_id, can_see, can_post, can_manage").eq("company_id", companyId),
     db.from("chat_role_settings").select("role, role_id, color, show_separately, mentionable, own_crew_only").eq("company_id", companyId),
     db.from("company_roles").select("id, name, description, base_role").eq("company_id", companyId).order("name"),
@@ -554,7 +687,7 @@ chat.patch("/chat/settings/channels/:id", requireUser, requireCompany(ADMINS), a
   );
   const { db, companyId } = c.var;
   await requireOn(c);
-  const current = must(await db.from("chat_channels").select("kind").eq("id", id).eq("company_id", companyId).maybeSingle(), "That channel isn't here anymore.");
+  const current = must(await db.from("chat_channels").select("kind").eq("id", id).eq("company_id", companyId).neq("kind", "direct").maybeSingle(), "That channel isn't here anymore.");
   const patch: TablesUpdate<"chat_channels"> = {};
   if (body.name !== undefined) patch.name = current.kind === "announcement" ? body.name : channelSlug(body.name);
   if (body.category !== undefined) patch.category = body.category;

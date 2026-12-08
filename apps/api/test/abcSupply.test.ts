@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
-import { AbcClient, abcSays, brandOf, requestToken, uomOf } from "../src/integrations/abcSupply";
+import { AbcClient, AbcProblem, abcSays, brandOf, requestToken, uomOf } from "../src/integrations/abcSupply";
 import { decryptJson, encryptJson } from "../src/lib/crypto";
 
 // Stand-ins for the signed-in person's Supabase client and the service-role client: tables of rows
@@ -140,7 +140,7 @@ async function roofer({ connected = true }: { connected?: boolean } = {}) {
 describe("ABC Supply", () => {
   it("signs in as the business's own app, asking only for what pricing needs", async () => {
     answer();
-    const token = await requestToken(KEYS, abc as never);
+    const token = await requestToken({}, KEYS, abc as never);
     expect(token.access_token).toBe("token-1");
     const [url, init] = abc.mock.calls[0]!;
     expect(url).toBe("https://sandbox.auth.partners.abcsupply.com/oauth2/aus1vp07knpuqf6Xz0h8/v1/token");
@@ -152,11 +152,11 @@ describe("ABC Supply", () => {
 
   it("says why ABC turned the keys down", async () => {
     abc.mockImplementation(async () => Response.json({ error: "invalid_client" }, { status: 401 }));
-    await expect(requestToken({ ...KEYS, environment: "production" }, abc as never)).rejects.toThrow(/didn't accept that Client ID and secret for your real prices/);
+    await expect(requestToken({}, { ...KEYS, environment: "production" }, abc as never)).rejects.toThrow(/didn't accept that Client ID and secret for your real prices/);
     abc.mockImplementation(async () => Response.json({ error: "invalid_scope" }, { status: 400 }));
-    await expect(requestToken(KEYS, abc as never)).rejects.toThrow(/multiple ABC customers/);
+    await expect(requestToken({}, KEYS, abc as never)).rejects.toThrow(/multiple ABC customers/);
     abc.mockImplementation(async () => { throw new Error("offline"); });
-    await expect(requestToken(KEYS, abc as never)).rejects.toThrow(/Couldn't reach ABC Supply/);
+    await expect(requestToken({}, KEYS, abc as never)).rejects.toThrow(/Couldn't reach ABC Supply/);
   });
 
   it("passes on ABC's own words when it can't use a request, whatever shape they come in", async () => {
@@ -173,7 +173,7 @@ describe("ABC Supply", () => {
 
     vi.spyOn(console, "warn").mockImplementation(() => {});
     abc.mockImplementation(async () => Response.json({ title: "One or more validation errors occurred.", errors: { purpose: ["The purpose field is invalid."] } }, { status: 400 }));
-    await expect(new AbcClient("production", "token-1", abc as never).prices("2142885-2", "525", [{ id: "1", item_number: "A", quantity: 1, uom: "BD" }])).rejects.toThrow(
+    await expect(new AbcClient({}, "production", "token-1", abc as never).prices("2142885-2", "525", [{ id: "1", item_number: "A", quantity: 1, uom: "BD" }])).rejects.toThrow(
       "ABC Supply couldn't use that: One or more validation errors occurred. The purpose field is invalid.",
     );
     expect(console.warn).toHaveBeenCalledWith(expect.stringMatching(/^ABC Supply answered 400 to \/api\/pricing\/v2\/prices: .*purpose field.*\(sent .*"shipToNumber":"2142885-2"/));
@@ -181,9 +181,23 @@ describe("ABC Supply", () => {
 
   it("lists the ship-to accounts it can price for, without retired ones", async () => {
     answer();
-    const accounts = await new AbcClient("sandbox", "token-1", abc as never).accounts();
+    const accounts = await new AbcClient({}, "sandbox", "token-1", abc as never).accounts();
     expect(accounts).toEqual([{ number: "1163698", name: "EASY ROOFING", city: "MADISON", state: "WI", bill_to: "116660", branches: [{ number: "18", name: "ABC Supply - Madison, WI", home: true }] }]);
     expect(sent("/search/accounts")[0].filters).toEqual([{ key: "accountType", condition: "equals", values: ["Ship-To"] }]);
+  });
+
+  it("doesn't offer a branch ABC lists as inactive, or an account left with none", async () => {
+    const branch = (number: string, status?: string) => ({ number, name: `ABC Supply - ${number}`, homeBranch: number === "18", ...(status ? { status } : {}) });
+    abc.mockImplementation(async () =>
+      Response.json({
+        shipTos: [
+          { name: "EASY ROOFING", number: "1163698", status: "active", branches: [branch("18", "active"), branch("21", "Inactive"), branch("33")] },
+          { name: "CLOSED BRANCH ONLY", number: "777", status: "active", branches: [branch("21", "inactive")] },
+        ],
+      }),
+    );
+    const accounts = await new AbcClient({}, "sandbox", "token-1", abc as never).accounts();
+    expect(accounts.map((a) => [a.number, a.branches.map((b) => b.number)])).toEqual([["1163698", ["18", "33"]]]);
   });
 
   it("searches the branch's catalog, and tries the longest word when the whole phrase finds nothing", async () => {
@@ -197,7 +211,7 @@ describe("ABC Supply", () => {
         ],
       });
     });
-    const items = await new AbcClient("sandbox", "token-1", abc as never).searchItems("timberline charcoal", "18");
+    const items = await new AbcClient({}, "sandbox", "token-1", abc as never).searchItems("timberline charcoal", "18");
     expect(items.map((i) => i.item_number)).toEqual(["02GATZ3CH"]);
     expect(items[0]).toMatchObject({ stocking_uom: "BD", uoms: [{ code: "SQ", name: "Square", role: "costing" }, { code: "BD", name: "Bundle", role: "stocking" }] });
     expect(sent("/search/items")[0].filters[1]).toEqual({ key: "branchNumber", condition: "equals", values: ["18"], joinCondition: null });
@@ -206,7 +220,7 @@ describe("ABC Supply", () => {
   it("prices 50 lines at a time, and doesn't take a branch's 0.00 as a price", async () => {
     answer({ A: 12.345 });
     const lines = Array.from({ length: 51 }, (_, i) => ({ id: String(i), item_number: i === 50 ? "B" : "A", quantity: 2.2, uom: "BD" }));
-    const prices = await new AbcClient("sandbox", "token-1", abc as never).prices("1163698", "18", lines);
+    const prices = await new AbcClient({}, "sandbox", "token-1", abc as never).prices("1163698", "18", lines);
     expect(sent("/pricing/v2/prices").map((b) => b.lines.length)).toEqual([50, 1]);
     expect(sent("/pricing/v2/prices")[0]).toMatchObject({ shipToNumber: "1163698", branchNumber: "18", purpose: "quoting", lines: expect.arrayContaining([{ id: "0", itemNumber: "A", quantity: 3, uom: "BD" }]) });
     // Production ABC turns a price request without a requestId down; each one gets its own.
@@ -225,7 +239,7 @@ describe("ABC Supply", () => {
     abc.mockImplementation((url, init) => (String(url).includes("/pricing/v2/prices") && asked++ === 0 ? new Promise<Response>(() => {}) : answers(url, init)));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      const pending = new AbcClient("sandbox", "token-1", abc as never).prices("1163698", "18", [{ id: "1", item_number: "A", quantity: 1, uom: "BD" }], "estimating");
+      const pending = new AbcClient({}, "sandbox", "token-1", abc as never).prices("1163698", "18", [{ id: "1", item_number: "A", quantity: 1, uom: "BD" }], "estimating");
       await vi.advanceTimersByTimeAsync(5_900);
       expect(sent("/pricing/v2/prices")).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(100);
@@ -242,7 +256,7 @@ describe("ABC Supply", () => {
     const answers = abc.getMockImplementation()!;
     let asked = 0;
     abc.mockImplementation((url, init) => (String(url).includes("/pricing/v2/prices") && asked++ === 0 ? Promise.resolve(new Response("upstream error", { status: 500 })) : answers(url, init)));
-    const client = new AbcClient("sandbox", "token-1", abc as never);
+    const client = new AbcClient({}, "sandbox", "token-1", abc as never);
     const line = [{ id: "1", item_number: "A", quantity: 1, uom: "BD" }];
     expect((await client.prices("1163698", "18", line)).get("1")!.unit_price).toBe(12);
     expect(sent("/pricing/v2/prices")).toHaveLength(2);
@@ -258,7 +272,7 @@ describe("ABC Supply", () => {
     abc.mockImplementation(async () => {
       throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     });
-    await expect(new AbcClient("sandbox", "token-1", abc as never).prices("1163698", "18", [{ id: "1", item_number: "A", quantity: 1, uom: "BD" }])).rejects.toThrow(
+    await expect(new AbcClient({}, "sandbox", "token-1", abc as never).prices("1163698", "18", [{ id: "1", item_number: "A", quantity: 1, uom: "BD" }])).rejects.toThrow(
       "ABC Supply didn't answer in time. Try again in a minute.",
     );
     expect(sent("/pricing/v2/prices")).toHaveLength(2);
@@ -269,9 +283,52 @@ describe("ABC Supply", () => {
     let calls = 0;
     abc.mockImplementation(async () => (calls++ === 0 ? new Response("", { status: 401 }) : Response.json({ shipTos: [] })));
     const renew = vi.fn(async () => "token-2");
-    await new AbcClient("sandbox", "token-1", abc as never, renew).accounts();
+    await new AbcClient({}, "sandbox", "token-1", abc as never, renew).accounts();
     expect(renew).toHaveBeenCalledOnce();
     expect((abc.mock.calls[1]![1]!.headers as Record<string, string>).Authorization).toBe("Bearer token-2");
+  });
+
+  it("says the account can't be used when a new token still gets a 401, instead of asking to sign in again", async () => {
+    // ABC answers 401 for an account the app's user can't use too (Price Items: the ship-to; frequent items: the bill-to).
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const refusal = (message: string) => Response.json({ code: "UNAUTHORIZED", message }, { status: 401 });
+    abc.mockImplementation(async (url) => refusal(String(url).includes("/pricing/") ? "The user does not have access to the provided ship-to number." : "Account 7654321-001 is not a Bill-To account this user can read."));
+    const renew = vi.fn(async () => "token-2");
+    const client = new AbcClient({}, "sandbox", "token-1", abc as never, renew);
+    const usual = await client.usual("7654321-001", "18").catch((e: unknown) => e as AbcProblem);
+    expect(usual).toBeInstanceOf(AbcProblem);
+    expect((usual as AbcProblem).status).toBe(403);
+    expect((usual as AbcProblem).message).toBe(
+      "ABC Supply says this app can't read the bill-to account that's picked (ABC's words: Account 7654321-001 is not a Bill-To account this user can read). Pick another account under Apps → ABC Supply.",
+    );
+    // One new token for the frequent and the recent items between them, and each asked once more with it.
+    expect(renew).toHaveBeenCalledOnce();
+    expect(abc.mock.calls.map(([, init]) => (init!.headers as Record<string, string>).Authorization).sort()).toEqual(["Bearer token-1", "Bearer token-1", "Bearer token-2", "Bearer token-2"]);
+
+    // Prices next, with the token that's already new: no third try and no other token.
+    abc.mockClear();
+    const priced = await client.prices("999", "18", [{ id: "a", item_number: "02GASTZ3WW", quantity: 1, uom: "BD" }]).catch((e: unknown) => e as AbcProblem);
+    expect((priced as AbcProblem).message).toBe(
+      "ABC Supply says this app can't get prices for the ship-to account that's picked (ABC's words: The user does not have access to the provided ship-to number). Pick another account under Apps → ABC Supply.",
+    );
+    expect(renew).toHaveBeenCalledOnce();
+    expect(abc).toHaveBeenCalledOnce();
+  });
+
+  it("tells the office which account to change when ABC won't let the app use it", async () => {
+    await roofer();
+    state.tables.integrations![0]!.settings = { ...(state.tables.integrations![0]!.settings as Row), bill_to: "7654321-001" };
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    abc.mockImplementation(async (url) =>
+      String(url).includes("/oauth2/") ? Response.json({ access_token: "token-9", expires_in: 1800 }) : Response.json({ code: "UNAUTHORIZED", message: "Unauthorized" }, { status: 401 }),
+    );
+    const usual = await send("/materials/usual");
+    expect(await usual.json()).toMatchObject({ items: [], note: "ABC Supply didn't share what you usually buy. ABC Supply says this app can't read the bill-to account that's picked. Pick another account under Apps → ABC Supply." });
+    // The saved token had run out, so one was fetched to begin with; the 401s fetched one more between them.
+    expect(abc.mock.calls.filter(([u]) => String(u).includes("/oauth2/"))).toHaveLength(2);
+    const prices = await send("/materials/prices", { lines: [{ item_number: "02GASTZ3WW", uom: "BD" }] });
+    expect(prices.status).toBe(403);
+    expect(((await prices.json()) as { error: string }).error).toMatch(/can't get prices for the ship-to account that's picked.*Pick another account under Apps → ABC Supply\./);
   });
 
   it("connects with pasted keys, starting at the first account's home branch", async () => {
@@ -360,7 +417,7 @@ describe("ABC Supply's catalog", () => {
       if (u.includes("/search/items")) return Response.json({ items: [ITEM, { ...ITEM, itemNumber: "OLD1", status: "Inactive" }, { ...ITEM, itemNumber: "02OCTDDGT", supplierName: "OWENS CORNING SALES LLC", color: { name: "N/A" } }, { ...ITEM, itemNumber: "07DRIP", color: { description: "Product Color", name: null } }] });
       return Response.json(ITEM);
     });
-    const client = new AbcClient("sandbox", "token-1", abc as never);
+    const client = new AbcClient({}, "sandbox", "token-1", abc as never);
     const found = await client.searchItems("timberline", "18");
     expect(found.map((i) => i.item_number)).toEqual(["02GATZ3CH", "02OCTDDGT", "07DRIP"]);
     expect(found[0]).toMatchObject({ brand: "GAF Materials", kind: "Laminated Shingles", image: "IMG-77", family_id: "FAM-HDZ", color: "Charcoal", active: true });
@@ -380,6 +437,27 @@ describe("ABC Supply's catalog", () => {
 
     await client.family("FAM-HDZ", "18");
     expect(sent("/search/items").at(-1).filters[0]).toEqual({ key: "productFamilyId", condition: "equals", values: ["FAM-HDZ"], joinCondition: "and" });
+  });
+
+  it("reads a category's name in words where ABC's `name` is only its code", async () => {
+    // As ABC's Get Item and Search Items pages show a hierarchy: the product group's name is its code, and the words are in label and description.
+    const documented = {
+      productGroup: {
+        name: "1000", code: "1000", label: "Steep Slope Products", description: "Steep Slope Products",
+        category: {
+          name: "000013 - Steep Slope Roofing (<gt/>2:12 Pitch)", code: "13", label: "Steep Slope Roofing (<gt/>2:12 Pitch)", description: "Steep Slope Roofing (<gt/>2:12 Pitch)",
+          productType: { name: "000070 - Fiberglass Laminated Shingles", code: "70", label: "Fiberglass Laminated Shingles", description: "Fiberglass Laminated Shingles", materialComposition: { name: "000062 - Asphalt Composition Shingles and Hip & Ridge", code: "62", description: "Asphalt Composition Shingles and Hip & Ridge" } },
+        },
+      },
+    };
+    // A level with nothing but a code has no name to show; one with only a name in words keeps it.
+    const sparse = { productGroup: { name: "1000", code: "1000", category: { name: "Accessories", code: "44", productType: { name: "70", code: "000070" } } } };
+    abc.mockImplementation(async (url) => Response.json({ ...ITEM, hierarchy: String(url).includes("SPARSE") ? sparse : documented }));
+    const client = new AbcClient({}, "sandbox", "token-1", abc as never);
+    const item = await client.item("02GATZ3CH");
+    expect(item.path).toEqual(["Steep Slope Products", "Steep Slope Roofing (>2:12 Pitch)", "Fiberglass Laminated Shingles", "Asphalt Composition Shingles and Hip & Ridge"]);
+    expect(item.kind).toBe("Fiberglass Laminated Shingles");
+    expect((await client.item("SPARSE")).path).toEqual(["Accessories"]);
   });
 
   it("shows what the account usually buys, then its prices, finding its bill-to account the first time", async () => {
@@ -572,7 +650,7 @@ describe("ABC Supply's catalog", () => {
 
   it("keeps a company's calls to ABC under its limit of 10 a second", async () => {
     abc.mockImplementation(async () => Response.json({ shipTos: [] }));
-    const client = new AbcClient("sandbox", "token-1", abc as never, undefined, "pace-test");
+    const client = new AbcClient({}, "sandbox", "token-1", abc as never, undefined, "pace-test");
     const started = Date.now();
     await Promise.all(Array.from({ length: 12 }, () => client.accounts()));
     // A burst of 8 goes at once; the next 4 wait an eighth of a second each.

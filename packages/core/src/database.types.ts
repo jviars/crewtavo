@@ -26,6 +26,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ai_usage": {
+                  Row: {
+                    "cache_write_tokens": number,"cached_tokens": number,"company_id": string,"cost_usd": number,"created_at": string,"id": number,"input_tokens": number,"model": string,"output_tokens": number,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cache_write_tokens"?: number,"cached_tokens"?: number,"company_id": string,"cost_usd": number,"created_at"?: string,"id"?: never,"input_tokens"?: number,"model": string,"output_tokens"?: number,"user_id"?: string | null
+                  }
+                  Update: {
+                    "cache_write_tokens"?: number,"cached_tokens"?: number,"company_id"?: string,"cost_usd"?: number,"created_at"?: string,"id"?: never,"input_tokens"?: number,"model"?: string,"output_tokens"?: number,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_usage_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"app_secrets": {
                   Row: {
                     "ciphertext": string,"created_at": string,"name": string
@@ -60,6 +80,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"assistant_chats": {
+                  Row: {
+                    "company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_chats_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"assistant_connections": {
                   Row: {
                     "areas": (string)[],"client_id": string,"level": string,"updated_at": string,"user_id": string
@@ -73,6 +113,32 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"assistant_messages": {
+                  Row: {
+                    "changes": NonNullable<Json>,"chat_id": string,"context": Json | null,"created_at": string,"current": boolean,"files": NonNullable<Json>,"id": string,"model": string | null,"note": string | null,"pending": Json | null,"reply_to": string | null,"role": string,"state": string,"steps": NonNullable<Json>,"text": string,"thought": Json | null,"transcript": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "changes"?: NonNullable<Json>,"chat_id": string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"model"?: string | null,"note"?: string | null,"pending"?: Json | null,"reply_to"?: string | null,"role": string,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
+                  }
+                  Update: {
+                    "changes"?: NonNullable<Json>,"chat_id"?: string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"model"?: string | null,"note"?: string | null,"pending"?: Json | null,"reply_to"?: string | null,"role"?: string,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_messages_chat_id_fkey"
+      columns: ["chat_id"]
+isOneToOne: false
+      referencedRelation: "assistant_chats"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_messages_reply_to_fkey"
+      columns: ["reply_to"]
+isOneToOne: false
+      referencedRelation: "assistant_messages"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"attachments": {
                   Row: {
@@ -392,16 +458,36 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"chat_channels": {
+                },"chat_channel_prefs": {
                   Row: {
-                    "archived_at": string | null,"category": string,"company_id": string,"created_at": string,"created_by": string | null,"crew_id": string | null,"id": string,"kind": string,"name": string,"position": number,"topic": string | null,"updated_at": string
+                    "channel_id": string,"company_id": string,"notify": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"category"?: string,"company_id": string,"created_at"?: string,"created_by"?: string | null,"crew_id"?: string | null,"id"?: string,"kind"?: string,"name": string,"position"?: number,"topic"?: string | null,"updated_at"?: string
+                    "channel_id": string,"company_id": string,"notify": string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "archived_at"?: string | null,"category"?: string,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"crew_id"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"position"?: number,"topic"?: string | null,"updated_at"?: string
+                    "channel_id"?: string,"company_id"?: string,"notify"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_channel_prefs_company_id_channel_id_fkey"
+      columns: ["company_id","channel_id"]
+isOneToOne: false
+      referencedRelation: "chat_channels"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"chat_channels": {
+                  Row: {
+                    "archived_at": string | null,"category": string,"company_id": string,"created_at": string,"created_by": string | null,"crew_id": string | null,"direct_key": string | null,"id": string,"kind": string,"name": string,"position": number,"topic": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived_at"?: string | null,"category"?: string,"company_id": string,"created_at"?: string,"created_by"?: string | null,"crew_id"?: string | null,"direct_key"?: string | null,"id"?: string,"kind"?: string,"name": string,"position"?: number,"topic"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "archived_at"?: string | null,"category"?: string,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"crew_id"?: string | null,"direct_key"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"position"?: number,"topic"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -418,16 +504,56 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"chat_messages": {
+                },"chat_direct_members": {
                   Row: {
-                    "attachments": NonNullable<Json>,"author_id": string | null,"body": string,"channel_id": string,"company_id": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"id": string,"job_id": string | null,"mention_all": boolean,"mention_roles": (string)[],"mention_users": (string)[],"pinned_at": string | null,"pinned_by": string | null,"reply_to": string | null
+                    "channel_id": string,"closed_at": string | null,"company_id": string,"joined_at": string,"left_at": string | null,"left_company": boolean,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "attachments"?: NonNullable<Json>,"author_id"?: string | null,"body"?: string,"channel_id": string,"company_id": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"job_id"?: string | null,"mention_all"?: boolean,"mention_roles"?: (string)[],"mention_users"?: (string)[],"pinned_at"?: string | null,"pinned_by"?: string | null,"reply_to"?: string | null
+                    "channel_id": string,"closed_at"?: string | null,"company_id": string,"joined_at"?: string,"left_at"?: string | null,"left_company"?: boolean,"user_id": string
                   }
                   Update: {
-                    "attachments"?: NonNullable<Json>,"author_id"?: string | null,"body"?: string,"channel_id"?: string,"company_id"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"job_id"?: string | null,"mention_all"?: boolean,"mention_roles"?: (string)[],"mention_users"?: (string)[],"pinned_at"?: string | null,"pinned_by"?: string | null,"reply_to"?: string | null
+                    "channel_id"?: string,"closed_at"?: string | null,"company_id"?: string,"joined_at"?: string,"left_at"?: string | null,"left_company"?: boolean,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_direct_members_company_id_channel_id_fkey"
+      columns: ["company_id","channel_id"]
+isOneToOne: false
+      referencedRelation: "chat_channels"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"chat_link_previews": {
+                  Row: {
+                    "company_id": string,"description": string | null,"fetched_at": string,"final_url": string | null,"image": string | null,"ok": boolean,"site_name": string | null,"title": string | null,"url": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"description"?: string | null,"fetched_at"?: string,"final_url"?: string | null,"image"?: string | null,"ok": boolean,"site_name"?: string | null,"title"?: string | null,"url": string
+                  }
+                  Update: {
+                    "company_id"?: string,"description"?: string | null,"fetched_at"?: string,"final_url"?: string | null,"image"?: string | null,"ok"?: boolean,"site_name"?: string | null,"title"?: string | null,"url"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_link_previews_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"chat_messages": {
+                  Row: {
+                    "also_in_channel": boolean,"attachments": NonNullable<Json>,"author_id": string | null,"body": string,"channel_id": string,"company_id": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"id": string,"job_id": string | null,"mention_all": boolean,"mention_roles": (string)[],"mention_users": (string)[],"pinned_at": string | null,"pinned_by": string | null,"reply_to": string | null,"search": unknown,"search_text": string | null,"thread_root": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "also_in_channel"?: boolean,"attachments"?: NonNullable<Json>,"author_id"?: string | null,"body"?: string,"channel_id": string,"company_id": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"job_id"?: string | null,"mention_all"?: boolean,"mention_roles"?: (string)[],"mention_users"?: (string)[],"pinned_at"?: string | null,"pinned_by"?: string | null,"reply_to"?: string | null,"search"?: never,"search_text"?: never,"thread_root"?: string | null
+                  }
+                  Update: {
+                    "also_in_channel"?: boolean,"attachments"?: NonNullable<Json>,"author_id"?: string | null,"body"?: string,"channel_id"?: string,"company_id"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"job_id"?: string | null,"mention_all"?: boolean,"mention_roles"?: (string)[],"mention_users"?: (string)[],"pinned_at"?: string | null,"pinned_by"?: string | null,"reply_to"?: string | null,"search"?: never,"search_text"?: never,"thread_root"?: string | null
                   }
                   Relationships: [
                     {
@@ -448,6 +574,32 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "chat_messages"
       referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "chat_messages_thread_fkey"
+      columns: ["company_id","thread_root"]
+isOneToOne: false
+      referencedRelation: "chat_messages"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"chat_quiet_hours": {
+                  Row: {
+                    "company_id": string,"days": (number)[],"ends": string,"paused_until": string | null,"quiet_on": boolean,"starts": string,"time_zone": string | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"days"?: (number)[],"ends"?: string,"paused_until"?: string | null,"quiet_on"?: boolean,"starts"?: string,"time_zone"?: string | null,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"days"?: (number)[],"ends"?: string,"paused_until"?: string | null,"quiet_on"?: boolean,"starts"?: string,"time_zone"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_quiet_hours_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
     }
                   ]
                 },"chat_reactions": {
@@ -493,6 +645,32 @@ isOneToOne: false
       columns: ["company_id","channel_id"]
 isOneToOne: false
       referencedRelation: "chat_channels"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"chat_reminders": {
+                  Row: {
+                    "channel_id": string,"company_id": string,"created_at": string,"id": string,"message_id": string,"remind_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"company_id": string,"created_at"?: string,"id"?: string,"message_id": string,"remind_at": string,"user_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"company_id"?: string,"created_at"?: string,"id"?: string,"message_id"?: string,"remind_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_reminders_company_id_channel_id_fkey"
+      columns: ["company_id","channel_id"]
+isOneToOne: false
+      referencedRelation: "chat_channels"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "chat_reminders_company_id_message_id_fkey"
+      columns: ["company_id","message_id"]
+isOneToOne: false
+      referencedRelation: "chat_messages"
       referencedColumns: ["company_id","id"]
     }
                   ]
@@ -545,6 +723,136 @@ isOneToOne: false
       columns: ["company_id","role_id"]
 isOneToOne: false
       referencedRelation: "company_roles"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"chat_saved": {
+                  Row: {
+                    "channel_id": string,"company_id": string,"created_at": string,"message_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"company_id": string,"created_at"?: string,"message_id": string,"user_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"company_id"?: string,"created_at"?: string,"message_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_saved_company_id_channel_id_fkey"
+      columns: ["company_id","channel_id"]
+isOneToOne: false
+      referencedRelation: "chat_channels"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "chat_saved_company_id_message_id_fkey"
+      columns: ["company_id","message_id"]
+isOneToOne: false
+      referencedRelation: "chat_messages"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"chat_scheduled_messages": {
+                  Row: {
+                    "attachments": NonNullable<Json>,"author_id": string,"body": string,"channel_id": string,"company_id": string,"created_at": string,"id": string,"job_id": string | null,"reply_to": string | null,"retry_at": string | null,"send_at": string,"tries": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attachments"?: NonNullable<Json>,"author_id": string,"body"?: string,"channel_id": string,"company_id": string,"created_at"?: string,"id"?: string,"job_id"?: string | null,"reply_to"?: string | null,"retry_at"?: string | null,"send_at": string,"tries"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "attachments"?: NonNullable<Json>,"author_id"?: string,"body"?: string,"channel_id"?: string,"company_id"?: string,"created_at"?: string,"id"?: string,"job_id"?: string | null,"reply_to"?: string | null,"retry_at"?: string | null,"send_at"?: string,"tries"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_scheduled_messages_company_id_channel_id_fkey"
+      columns: ["company_id","channel_id"]
+isOneToOne: false
+      referencedRelation: "chat_channels"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "chat_scheduled_messages_company_id_job_id_fkey"
+      columns: ["company_id","job_id"]
+isOneToOne: false
+      referencedRelation: "jobs"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "chat_scheduled_messages_company_id_reply_to_fkey"
+      columns: ["company_id","reply_to"]
+isOneToOne: false
+      referencedRelation: "chat_messages"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"chat_statuses": {
+                  Row: {
+                    "company_id": string,"kind": string,"until": string | null,"updated_at": string,"user_id": string,"words": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"kind": string,"until"?: string | null,"updated_at"?: string,"user_id": string,"words"?: string | null
+                  }
+                  Update: {
+                    "company_id"?: string,"kind"?: string,"until"?: string | null,"updated_at"?: string,"user_id"?: string,"words"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_statuses_company_id_user_id_fkey"
+      columns: ["company_id","user_id"]
+isOneToOne: true
+      referencedRelation: "memberships"
+      referencedColumns: ["company_id","user_id"]
+    }
+                  ]
+                },"chat_thread_follows": {
+                  Row: {
+                    "channel_id": string,"company_id": string,"following": boolean,"last_read_at": string | null,"root_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"company_id": string,"following"?: boolean,"last_read_at"?: string | null,"root_id": string,"user_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"company_id"?: string,"following"?: boolean,"last_read_at"?: string | null,"root_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_thread_follows_company_id_channel_id_fkey"
+      columns: ["company_id","channel_id"]
+isOneToOne: false
+      referencedRelation: "chat_channels"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "chat_thread_follows_company_id_root_id_fkey"
+      columns: ["company_id","root_id"]
+isOneToOne: false
+      referencedRelation: "chat_messages"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"chat_transcripts": {
+                  Row: {
+                    "channel_id": string,"company_id": string,"created_at": string,"message_id": string,"path": string,"words": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"company_id": string,"created_at"?: string,"message_id": string,"path": string,"words": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"company_id"?: string,"created_at"?: string,"message_id"?: string,"path"?: string,"words"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_transcripts_company_id_channel_id_fkey"
+      columns: ["company_id","channel_id"]
+isOneToOne: false
+      referencedRelation: "chat_channels"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "chat_transcripts_company_id_message_id_fkey"
+      columns: ["company_id","message_id"]
+isOneToOne: false
+      referencedRelation: "chat_messages"
       referencedColumns: ["company_id","id"]
     }
                   ]
@@ -780,14 +1088,14 @@ isOneToOne: false
                   ]
                 },"companies": {
                   Row: {
-                    "address": NonNullable<Json>,"created_at": string,"currency": string,"email": string | null,"id": string,"name": string,"phone": string | null,"settings": NonNullable<Json>,"slug": string,"timezone": string,"trade_preset": string,"updated_at": string,"website": string | null
+                    "address": NonNullable<Json>,"country": string,"created_at": string,"currency": string,"email": string | null,"id": string,"name": string,"phone": string | null,"settings": NonNullable<Json>,"slug": string,"timezone": string,"trade_preset": string,"updated_at": string,"website": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: NonNullable<Json>,"created_at"?: string,"currency"?: string,"email"?: string | null,"id"?: string,"name": string,"phone"?: string | null,"settings"?: NonNullable<Json>,"slug": string,"timezone"?: string,"trade_preset"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: NonNullable<Json>,"country"?: string,"created_at"?: string,"currency"?: string,"email"?: string | null,"id"?: string,"name": string,"phone"?: string | null,"settings"?: NonNullable<Json>,"slug": string,"timezone"?: string,"trade_preset"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Update: {
-                    "address"?: NonNullable<Json>,"created_at"?: string,"currency"?: string,"email"?: string | null,"id"?: string,"name"?: string,"phone"?: string | null,"settings"?: NonNullable<Json>,"slug"?: string,"timezone"?: string,"trade_preset"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: NonNullable<Json>,"country"?: string,"created_at"?: string,"currency"?: string,"email"?: string | null,"id"?: string,"name"?: string,"phone"?: string | null,"settings"?: NonNullable<Json>,"slug"?: string,"timezone"?: string,"trade_preset"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Relationships: [
                     
@@ -852,6 +1160,32 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "contract_sections_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"conversations_done": {
+                  Row: {
+                    "client_id": string,"company_id": string,"done_at": string,"done_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id": string,"company_id": string,"done_at"?: string,"done_by"?: string | null
+                  }
+                  Update: {
+                    "client_id"?: string,"company_id"?: string,"done_at"?: string,"done_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "conversations_done_company_id_client_id_fkey"
+      columns: ["company_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "conversations_done_company_id_fkey"
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "companies"
@@ -1163,6 +1497,38 @@ isOneToOne: false
       columns: ["company_id","equipment_id"]
 isOneToOne: false
       referencedRelation: "equipment"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"hub_opens": {
+                  Row: {
+                    "company_id": string,"first_at": string,"invoice_id": string | null,"last_at": string,"quote_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"first_at"?: string,"invoice_id"?: string | null,"last_at"?: string,"quote_id"?: string | null
+                  }
+                  Update: {
+                    "company_id"?: string,"first_at"?: string,"invoice_id"?: string | null,"last_at"?: string,"quote_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "hub_opens_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "hub_opens_invoice_fkey"
+      columns: ["company_id","invoice_id"]
+isOneToOne: true
+      referencedRelation: "invoices"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "hub_opens_quote_fkey"
+      columns: ["company_id","quote_id"]
+isOneToOne: true
+      referencedRelation: "quotes"
       referencedColumns: ["company_id","id"]
     }
                   ]
@@ -1772,14 +2138,14 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "body": string,"channel": string,"client_id": string | null,"company_id": string,"created_at": string,"direction": string,"external_id": string | null,"from_name": string | null,"from_phone": string | null,"id": string,"recipients": Json | null,"related_id": string | null,"related_type": string | null,"sent_by": string | null,"status": string,"subject": string | null
+                    "body": string,"call": Json | null,"channel": string,"client_id": string | null,"company_id": string,"created_at": string,"direction": string,"external_id": string | null,"from_name": string | null,"from_phone": string | null,"id": string,"origin": string | null,"recipients": Json | null,"related_id": string | null,"related_type": string | null,"sent_by": string | null,"status": string,"subject": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"channel": string,"client_id"?: string | null,"company_id": string,"created_at"?: string,"direction"?: string,"external_id"?: string | null,"from_name"?: string | null,"from_phone"?: string | null,"id"?: string,"recipients"?: Json | null,"related_id"?: string | null,"related_type"?: string | null,"sent_by"?: string | null,"status"?: string,"subject"?: string | null
+                    "body": string,"call"?: Json | null,"channel": string,"client_id"?: string | null,"company_id": string,"created_at"?: string,"direction"?: string,"external_id"?: string | null,"from_name"?: string | null,"from_phone"?: string | null,"id"?: string,"origin"?: string | null,"recipients"?: Json | null,"related_id"?: string | null,"related_type"?: string | null,"sent_by"?: string | null,"status"?: string,"subject"?: string | null
                   }
                   Update: {
-                    "body"?: string,"channel"?: string,"client_id"?: string | null,"company_id"?: string,"created_at"?: string,"direction"?: string,"external_id"?: string | null,"from_name"?: string | null,"from_phone"?: string | null,"id"?: string,"recipients"?: Json | null,"related_id"?: string | null,"related_type"?: string | null,"sent_by"?: string | null,"status"?: string,"subject"?: string | null
+                    "body"?: string,"call"?: Json | null,"channel"?: string,"client_id"?: string | null,"company_id"?: string,"created_at"?: string,"direction"?: string,"external_id"?: string | null,"from_name"?: string | null,"from_phone"?: string | null,"id"?: string,"origin"?: string | null,"recipients"?: Json | null,"related_id"?: string | null,"related_type"?: string | null,"sent_by"?: string | null,"status"?: string,"subject"?: string | null
                   }
                   Relationships: [
                     {
@@ -2326,6 +2692,46 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"quo_events": {
+                  Row: {
+                    "company_id": string,"done_at": string | null,"event_id": string,"received_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"done_at"?: string | null,"event_id": string,"received_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"done_at"?: string | null,"event_id"?: string,"received_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "quo_events_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"quo_sent": {
+                  Row: {
+                    "company_id": string,"message_id": string,"sent_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"message_id": string,"sent_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"message_id"?: string,"sent_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "quo_sent_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"quote_alerts": {
                   Row: {
                     "company_id": string,"created_at": string,"event": string,"quote_id": string,"total": number
@@ -2348,14 +2754,14 @@ isOneToOne: false
                   ]
                 },"quote_line_items": {
                   Row: {
-                    "company_id": string,"description": string | null,"formula": string | null,"id": string,"material_cost": number | null,"materials": Json | null,"name": string,"option_group": string | null,"option_id": string | null,"optional": boolean,"parts": Json | null,"quantity": number,"quote_id": string,"selected": boolean,"service_id": string | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
+                    "company_id": string,"description": string | null,"formula": string | null,"formula_target": string,"id": string,"list_price": number | null,"material_cost": number | null,"materials": Json | null,"name": string,"option_group": string | null,"option_id": string | null,"optional": boolean,"parts": Json | null,"quantity": number,"quote_id": string,"selected": boolean,"service_id": string | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"description"?: string | null,"formula"?: string | null,"id"?: string,"material_cost"?: number | null,"materials"?: Json | null,"name": string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id": string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "company_id": string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"name": string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id": string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Update: {
-                    "company_id"?: string,"description"?: string | null,"formula"?: string | null,"id"?: string,"material_cost"?: number | null,"materials"?: Json | null,"name"?: string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id"?: string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "company_id"?: string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"name"?: string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id"?: string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Relationships: [
                     {
@@ -3736,18 +4142,38 @@ isOneToOne: false
                   ]
                 },"unknown_texts": {
                   Row: {
-                    "body": string,"company_id": string,"created_at": string,"external_id": string | null,"from_phone": string,"id": string,"phone_key": string
+                    "body": string,"call": Json | null,"channel": string,"company_id": string,"created_at": string,"external_id": string | null,"from_phone": string,"id": string,"phone_key": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"company_id": string,"created_at"?: string,"external_id"?: string | null,"from_phone": string,"id"?: string,"phone_key": string
+                    "body": string,"call"?: Json | null,"channel"?: string,"company_id": string,"created_at"?: string,"external_id"?: string | null,"from_phone": string,"id"?: string,"phone_key": string
                   }
                   Update: {
-                    "body"?: string,"company_id"?: string,"created_at"?: string,"external_id"?: string | null,"from_phone"?: string,"id"?: string,"phone_key"?: string
+                    "body"?: string,"call"?: Json | null,"channel"?: string,"company_id"?: string,"created_at"?: string,"external_id"?: string | null,"from_phone"?: string,"id"?: string,"phone_key"?: string
                   }
                   Relationships: [
                     {
       foreignKeyName: "unknown_texts_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"upload_links": {
+                  Row: {
+                    "company_id": string,"created_at": string,"expires_at": string,"kind": string,"max_bytes": number,"path": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"expires_at": string,"kind": string,"max_bytes": number,"path": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"expires_at"?: string,"kind"?: string,"max_bytes"?: number,"path"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "upload_links_company_id_fkey"
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "companies"
@@ -3918,14 +4344,14 @@ isOneToOne: false
                   ]
                 },"visits": {
                   Row: {
-                    "address": string | null,"company_id": string,"completed_at": string | null,"completed_by": string | null,"created_at": string,"crew_id": string | null,"ends_at": string | null,"eta_at": string | null,"hold_reason": string | null,"id": string,"invoice_id": string | null,"job_id": string | null,"kind": string,"notes": string | null,"price": number | null,"price_note": string | null,"property_id": string | null,"recurrence_key": string | null,"request_id": string | null,"route_order": number | null,"scheduled_on": string | null,"series_day": number | null,"series_id": string | null,"series_total": number | null,"starts_at": string | null,"status": string,"time_fixed": boolean,"title": string,"updated_at": string
+                    "address": string | null,"company_id": string,"completed_at": string | null,"completed_by": string | null,"created_at": string,"crew_id": string | null,"ends_at": string | null,"eta_at": string | null,"hold_reason": string | null,"id": string,"invoice_id": string | null,"job_id": string | null,"kind": string,"notes": string | null,"price": number | null,"price_note": string | null,"property_id": string | null,"quote_id": string | null,"recurrence_key": string | null,"request_id": string | null,"route_order": number | null,"scheduled_on": string | null,"series_day": number | null,"series_id": string | null,"series_total": number | null,"starts_at": string | null,"status": string,"time_fixed": boolean,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"company_id": string,"completed_at"?: string | null,"completed_by"?: string | null,"created_at"?: string,"crew_id"?: string | null,"ends_at"?: string | null,"eta_at"?: string | null,"hold_reason"?: string | null,"id"?: string,"invoice_id"?: string | null,"job_id"?: string | null,"kind"?: string,"notes"?: string | null,"price"?: number | null,"price_note"?: string | null,"property_id"?: string | null,"recurrence_key"?: string | null,"request_id"?: string | null,"route_order"?: number | null,"scheduled_on"?: string | null,"series_day"?: number | null,"series_id"?: string | null,"series_total"?: number | null,"starts_at"?: string | null,"status"?: string,"time_fixed"?: boolean,"title": string,"updated_at"?: string
+                    "address"?: string | null,"company_id": string,"completed_at"?: string | null,"completed_by"?: string | null,"created_at"?: string,"crew_id"?: string | null,"ends_at"?: string | null,"eta_at"?: string | null,"hold_reason"?: string | null,"id"?: string,"invoice_id"?: string | null,"job_id"?: string | null,"kind"?: string,"notes"?: string | null,"price"?: number | null,"price_note"?: string | null,"property_id"?: string | null,"quote_id"?: string | null,"recurrence_key"?: string | null,"request_id"?: string | null,"route_order"?: number | null,"scheduled_on"?: string | null,"series_day"?: number | null,"series_id"?: string | null,"series_total"?: number | null,"starts_at"?: string | null,"status"?: string,"time_fixed"?: boolean,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "address"?: string | null,"company_id"?: string,"completed_at"?: string | null,"completed_by"?: string | null,"created_at"?: string,"crew_id"?: string | null,"ends_at"?: string | null,"eta_at"?: string | null,"hold_reason"?: string | null,"id"?: string,"invoice_id"?: string | null,"job_id"?: string | null,"kind"?: string,"notes"?: string | null,"price"?: number | null,"price_note"?: string | null,"property_id"?: string | null,"recurrence_key"?: string | null,"request_id"?: string | null,"route_order"?: number | null,"scheduled_on"?: string | null,"series_day"?: number | null,"series_id"?: string | null,"series_total"?: number | null,"starts_at"?: string | null,"status"?: string,"time_fixed"?: boolean,"title"?: string,"updated_at"?: string
+                    "address"?: string | null,"company_id"?: string,"completed_at"?: string | null,"completed_by"?: string | null,"created_at"?: string,"crew_id"?: string | null,"ends_at"?: string | null,"eta_at"?: string | null,"hold_reason"?: string | null,"id"?: string,"invoice_id"?: string | null,"job_id"?: string | null,"kind"?: string,"notes"?: string | null,"price"?: number | null,"price_note"?: string | null,"property_id"?: string | null,"quote_id"?: string | null,"recurrence_key"?: string | null,"request_id"?: string | null,"route_order"?: number | null,"scheduled_on"?: string | null,"series_day"?: number | null,"series_id"?: string | null,"series_total"?: number | null,"starts_at"?: string | null,"status"?: string,"time_fixed"?: boolean,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -3963,6 +4389,12 @@ isOneToOne: false
       columns: ["company_id","invoice_id"]
 isOneToOne: false
       referencedRelation: "invoices"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "visits_quote_fkey"
+      columns: ["company_id","quote_id"]
+isOneToOne: false
+      referencedRelation: "quotes"
       referencedColumns: ["company_id","id"]
     }
                   ]
@@ -4169,6 +4601,11 @@ isOneToOne: false
 "admin_grant_allow":
 { Args: { "p_company": string,"p_target": string,"p_user": string }; Returns: undefined
                            },
+"ai_spend_this_month":
+{ Args: { "p_company": string,"p_user"?: string }; Returns: {
+              "spent": number,"user_id": string
+            }[]
+                           },
 "answer_sub_offer":
 { Args: { "p_accept": boolean,"p_company"?: string,"p_pay": string,"p_reason"?: string,"p_round"?: number }; Returns: boolean
                            },
@@ -4336,8 +4773,22 @@ isOneToOne: false
 "chat_audience":
 { Args: { "p_channel": string }; Returns: string[]
                            },
+"chat_close_direct":
+{ Args: { "p_channel": string }; Returns: undefined
+                           },
 "chat_create_channel":
 { Args: { "p_category"?: string,"p_company": string,"p_crew"?: string,"p_name": string,"p_preset": string,"p_topic"?: string }; Returns: string
+                           },
+"chat_direct_people":
+{ Args: { "p_company": string }; Returns: {
+              "avatar_color": string,"avatar_url": string,"color": string,"full_name": string,"role_key": string,"role_name": string,"user_id": string
+            }[]
+                           },
+"chat_follow":
+{ Args: { "p_following": boolean,"p_root": string }; Returns: boolean
+                           },
+"chat_leave_direct":
+{ Args: { "p_channel": string }; Returns: undefined
                            },
 "chat_mark_read":
 { Args: { "p_channel": string }; Returns: undefined
@@ -4349,14 +4800,77 @@ isOneToOne: false
                            },
 "chat_overview":
 { Args: { "p_company": string }; Returns: {
-              "archived": boolean,"can_manage": boolean,"can_post": boolean,"category": string,"crew_id": string,"id": string,"kind": string,"last_message_at": string,"mentions": number,"name": string,"position": number,"topic": string,"unread": number
+              "archived": boolean,"can_manage": boolean,"can_post": boolean,"category": string,"closed": boolean,"created_at": string,"crew_id": string,"id": string,"kind": string,"last_message_at": string,"mentions": number,"name": string,"notify": string,"people": (string)[],"position": number,"topic": string,"unread": number
+            }[]
+                           },
+"chat_read_marks":
+{ Args: { "p_channel": string }; Returns: {
+              "last_read_at": string,"user_id": string
             }[]
                            },
 "chat_save_roles":
 { Args: { "p_company": string,"p_rules": Json,"p_settings": Json }; Returns: undefined
                            },
+"chat_search":
+{ Args: { "p_after"?: string,"p_author"?: string,"p_before"?: string,"p_channel"?: string,"p_company": string,"p_has"?: (string)[],"p_limit"?: number,"p_offset"?: number,"p_order"?: string,"p_query"?: string }; Returns: {
+              "channel_id": string,"id": string,"rank": number
+            }[]
+                           },
+"chat_seen_counts":
+{ Args: { "p_channel": string,"p_messages": (string)[] }; Returns: {
+              "message_id": string,"seen": number,"total": number
+            }[]
+                           },
+"chat_seen_list":
+{ Args: { "p_message": string }; Returns: {
+              "seen_at": string,"user_id": string
+            }[]
+                           },
+"chat_send_due":
+{ Args: { "p_limit"?: number }; Returns: {
+              "author_id": string,"channel_id": string,"company_id": string,"message_id": string,"problem": string,"scheduled_id": string
+            }[]
+                           },
+"chat_send_due_reminders":
+{ Args: { "p_limit"?: number }; Returns: {
+              "company_id": string,"reminder_id": string,"told": boolean,"user_id": string
+            }[]
+                           },
+"chat_send_scheduled_now":
+{ Args: { "p_id": string }; Returns: string
+                           },
+"chat_set_direct_messages":
+{ Args: { "p_company": string,"p_on": boolean }; Returns: boolean
+                           },
 "chat_set_enabled":
 { Args: { "p_company": string,"p_enabled": boolean }; Returns: boolean
+                           },
+"chat_set_notify":
+{ Args: { "p_channel": string,"p_notify": string }; Returns: string
+                           },
+"chat_start_direct":
+{ Args: { "p_company": string,"p_people": (string)[] }; Returns: string
+                           },
+"chat_statuses":
+{ Args: { "p_company": string }; Returns: {
+              "by_clock": boolean,"kind": string,"until": string,"user_id": string,"words": string
+            }[]
+                           },
+"chat_thread_counts":
+{ Args: { "p_company": string }; Returns: Record<string, unknown>
+                           },
+"chat_thread_read":
+{ Args: { "p_root": string }; Returns: undefined
+                           },
+"chat_thread_summaries":
+{ Args: { "p_roots": (string)[] }; Returns: {
+              "last_reply_at": string,"people": (string)[],"replies": number,"root_id": string
+            }[]
+                           },
+"chat_threads":
+{ Args: { "p_company": string }; Returns: {
+              "channel_id": string,"last_reply_at": string,"mentions": number,"replies": number,"root_id": string,"unread": number
+            }[]
                            },
 "chatgpt_host_id":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -4652,7 +5166,7 @@ isOneToOne: false
                            },
 "company_basics":
 { Args: { "p_company": string }; Returns: {
-              "currency": string,"id": string,"logo": string,"name": string,"phone": string,"settings": Json,"timezone": string
+              "country": string,"currency": string,"id": string,"logo": string,"name": string,"phone": string,"settings": Json,"timezone": string
             }[]
                            },
 "company_settings":
@@ -4780,6 +5294,11 @@ isOneToOne: false
 "expire_sub_offers":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"expired_upload_links":
+{ Args: { "p_limit"?: number }; Returns: {
+              "company_id": string,"links": number,"paths": (string)[]
+            }[]
+                           },
 "finish_automation_run":
 { Args: { "p_error"?: string,"p_id": number,"p_result": Json,"p_status": string,"p_token": string }; Returns: boolean
                            },
@@ -4803,7 +5322,7 @@ isOneToOne: false
                            },
 "global_search":
 { Args: { "p_company_id": string,"p_limit"?: number,"p_query": string }; Returns: {
-              "client_id": string,"id": string,"kind": string,"number": number,"status": string,"subtitle": string,"title": string
+              "client_id": string,"id": string,"kind": string,"number": number,"parent_id": string,"status": string,"subtitle": string,"title": string
             }[]
                            },
 "guide_feedback":
@@ -4817,6 +5336,9 @@ isOneToOne: false
                            },
 "hub_deposit_invoice":
 { Args: { "p_company": string,"p_online"?: boolean,"p_quote": string }; Returns: string
+                           },
+"hub_opened":
+{ Args: { "p_company": string,"p_id": string,"p_kind": string }; Returns: boolean
                            },
 "import_jobber":
 { Args: { "p_company": string,"p_kind": string,"p_rows": Json }; Returns: Json
@@ -5231,6 +5753,14 @@ isOneToOne: false
               "discounted": number,"promo_code_id": string,"uses": number
             }[]
                            },
+"properties_to_find":
+{ Args: { "p_after"?: string,"p_limit"?: number }; Returns: {
+              "city": string,"company_id": string,"country": string,"id": string,"line1": string,"line2": string,"postal_code": string,"region": string
+            }[]
+                           },
+"property_found":
+{ Args: { "p_lat"?: number,"p_lng"?: number,"p_property": string,"p_source"?: string }; Returns: boolean
+                           },
 "put_quote_package":
 { Args: { "p_lines": Json,"p_package": string,"p_quote": string,"p_replace"?: boolean }; Returns: boolean
                            },
@@ -5250,7 +5780,7 @@ isOneToOne: false
 { Args: { "p_amount": number,"p_key": string,"p_max": number,"p_window_seconds": number }; Returns: boolean
                            },
 "record_photos":
-{ Args: { "p_client"?: string,"p_company": string,"p_job"?: string }; Returns: {
+{ Args: { "p_client"?: string,"p_company": string,"p_job"?: string,"p_quote"?: string }; Returns: {
               "can_share": boolean,"cant_share": string,"content_type": string,"created_at": string,"created_by": string,"file_name": string,"id": string,"job_id": string,"job_number": number,"job_title": string,"marked_path": string,"owner_type": string,"path": string,"shareable": boolean,"shareable_at": string,"visit_id": string,"visit_on": string
             }[]
                            },
@@ -5644,6 +6174,11 @@ isOneToOne: false
               "company_id": string,"paths": (string)[]
             }[]
                            },
+"unused_ai_chat_files":
+{ Args: { "p_limit"?: number }; Returns: {
+              "company_id": string,"paths": (string)[]
+            }[]
+                           },
 "user_id_for_email":
 { Args: { "p_email": string }; Returns: string
                            },
@@ -5672,6 +6207,36 @@ isOneToOne: false
 { Args: { "p_visits": (string)[] }; Returns: {
               "id": string,"price": number,"price_note": string
             }[]
+                           },
+"waiting_conversation_messages":
+{ Args: { "p_company": string }; Returns: {
+              "body": string,
+"call": Json | null,
+"channel": string,
+"client_id": string | null,
+"company_id": string,
+"created_at": string,
+"direction": string,
+"external_id": string | null,
+"from_name": string | null,
+"from_phone": string | null,
+"id": string,
+"origin": string | null,
+"recipients": Json | null,
+"related_id": string | null,
+"related_type": string | null,
+"sent_by": string | null,
+"status": string,
+"subject": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "messages"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"waiting_conversations":
+{ Args: { "p_company": string }; Returns: number
                            },
 "web_analytics_save":
 { Args: { "p_changes": Json,"p_company": string }; Returns: Json

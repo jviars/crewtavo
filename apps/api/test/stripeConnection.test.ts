@@ -132,8 +132,11 @@ function fakeDb(tables: Record<string, Row[]>) {
       }
       out = out.map((r) => {
         const copy = { ...r };
-        // settings->hub_tips and the like.
-        for (const part of cols.split(",").map((c) => c.trim()).filter((c) => c.includes("->"))) copy[part.split("->")[1]!] = r[part.split("->")[0]!]?.[part.split("->")[1]!];
+        // settings->hub_tips and the like, under another name too (tax_number:settings->tax_number).
+        for (const part of cols.split(",").map((c) => c.trim()).filter((c) => c.includes("->"))) {
+          const [column, key] = part.slice(part.indexOf(":") + 1).split("->") as [string, string];
+          copy[part.includes(":") ? part.split(":")[0]! : key] = r[column]?.[key];
+        }
         return copy;
       });
       if (order) {
@@ -543,7 +546,7 @@ async function answer(url: URL, method: string, path: string, key: string, body:
     Object.assign(invoice, { status: "paid", amount_paid: invoice.amount_due, charge, status_transitions: { ...invoice.status_transitions, paid_at: 1_760_000_500 } });
     return json(invoice);
   }
-  if ((m = path.match(/^\/v1\/invoices\/([^/]+)\/void_invoice$/))) {
+  if ((m = path.match(/^\/v1\/invoices\/([^/]+)\/void$/))) {
     const invoice = s.invoices.get(m[1]!);
     if (!invoice) return noInvoice(m[1]!);
     if (invoice.status !== "open") return json({ error: { message: `You can only void open invoices. This one is ${invoice.status}.` } }, 400);
@@ -619,6 +622,8 @@ async function fakeServices(input: string | URL, init: RequestInit = {}): Promis
     others.emails.push(JSON.parse(String(init.body)));
     return Response.json({ id: `email_${others.emails.length}` });
   }
+  // Apps → Claude checks its key by reading the model's details.
+  if (url.startsWith("https://api.anthropic.com/v1/models/")) return Response.json({ id: "claude-opus-5-5", type: "model" });
   return fakeStripe(input, init);
 }
 
@@ -705,7 +710,7 @@ describe("switching to another Stripe account", () => {
 
     stripe.calls.length = 0;
     await connect(live);
-    expect(stripe.calls).toContain(`sk_test_A POST /v1/invoices/${made!.stripe_id}/void_invoice`);
+    expect(stripe.calls).toContain(`sk_test_A POST /v1/invoices/${made!.stripe_id}/void`);
     expect(stripeInvoice(made!.stripe_id)!.status).toBe("void");
     expect(rowsFor(INV)[0]).toMatchObject({ status: "void", detached_at: expect.any(String) });
 
@@ -1201,6 +1206,15 @@ describe("Hub Pay", () => {
     expect(db.rpcs.filter((r) => r.fn === "remove_promo_code")).toHaveLength(10);
   });
 
+  // A VAT invoice has to show the business's number; Stripe's page is the one the client pays on.
+  it("puts the business's tax number on Stripe's invoice, beside the invoice's number", async () => {
+    Object.assign(db.tables.companies![0]!, { country: "GB", settings: { hub_tips: true, tax_number: "GB123456789" } });
+    await connect(stripeKey("sk_live_A", "acct_A"));
+    expect((await pay(await token(), 0)).status).toBe(200);
+    const sent = sentTo("POST", /^\/v1\/invoices$/).at(-1)!.body;
+    expect([0, 1, 2].map((i) => [sent.get(`custom_fields[${i}][name]`), sent.get(`custom_fields[${i}][value]`)])).toEqual([["Invoice", "#42"], ["VAT number", "GB123456789"], [null, null]]);
+  });
+
   it("lists what was paid against the total, not a payment that was only a tip", async () => {
     await connect(stripeKey("sk_live_A", "acct_A"));
     // Pat's credit in Stripe paid the invoice, and Stripe charged the $15 tip, then refunded it.
@@ -1323,6 +1337,75 @@ describe("money Stripe reports", () => {
     // Stripe's webhook for it changes nothing more.
     await event("invoice.paid", { id: made!.stripe_id });
     expect(db.tables.payments).toHaveLength(1);
+  });
+
+  describe("a deposit's events arriving together", () => {
+    const deposit = (status: string) => ({ id: "po_1", amount: 17933, currency: "usd", arrival_date: 1_760_400_000, status, automatic: false, failure_message: null });
+
+    // payout.created and payout.paid can come in the same second: both look, find nothing, and save it.
+    it("saves it once, and neither event fails", async () => {
+      const key = stripeKey("sk_live_A", "acct_A");
+      await connect(key);
+      side(key).payouts.push(deposit("paid"));
+      // Neither save starts until both have looked.
+      const from = (db.db as any).from;
+      let looks = 0;
+      let looked = () => {};
+      const bothLooked = new Promise<void>((resolve) => (looked = resolve));
+      (db.db as any).from = (table: string) => {
+        const q = from(table);
+        if (table !== "payouts") return q;
+        const { insert, then } = q;
+        let saving = false;
+        q.insert = (row: unknown) => ((saving = true), insert(row));
+        q.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => {
+          if (saving) return bothLooked.then(() => then(resolve, reject));
+          if (++looks === 2) looked();
+          return then(resolve, reject);
+        };
+        return q;
+      };
+      await expect(Promise.all([event("payout.created", { id: "po_1" }), event("payout.paid", { id: "po_1" })])).resolves.toEqual([null, null]);
+      expect(db.tables.payouts).toEqual([expect.objectContaining({ company_id: CO, processor_ref: "po_1", status: "paid", amount: 179.33 })]);
+    });
+
+    // Each event reads the deposit as it is then. One read while it was on its way can be saved last.
+    it("keeps it paid when an earlier event's read of it is saved last", async () => {
+      const key = stripeKey("sk_live_A", "acct_A");
+      await connect(key);
+      const payout = deposit("in_transit");
+      side(key).payouts.push(payout);
+      let holding = false;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
+        const answer = await fakeServices(input, init);
+        if (!holding && new URL(String(input)).pathname === "/v1/payouts/po_1") {
+          holding = true;
+          await held;
+        }
+        return answer;
+      });
+      const created = event("payout.created", { id: "po_1" });
+      await vi.waitFor(() => expect(holding).toBe(true));
+      payout.status = "paid";
+      await event("payout.paid", { id: "po_1" });
+      release();
+      await created;
+      expect(db.tables.payouts).toEqual([expect.objectContaining({ processor_ref: "po_1", status: "paid" })]);
+    });
+
+    // Stripe can show a deposit as paid and then say the bank sent it back.
+    it("still marks a paid one failed", async () => {
+      const key = stripeKey("sk_live_A", "acct_A");
+      await connect(key);
+      const payout = deposit("paid");
+      side(key).payouts.push(payout);
+      await event("payout.paid", { id: "po_1" });
+      Object.assign(payout, { status: "failed", failure_message: "The bank account has been closed." });
+      await event("payout.failed", { id: "po_1" });
+      expect(db.tables.payouts).toEqual([expect.objectContaining({ status: "failed", failure_message: "The bank account has been closed." })]);
+    });
   });
 
   it("takes what was owed from before back with the rest of its charge, and puts it in the charge's deposit", async () => {
@@ -2856,6 +2939,26 @@ describe("refunds from Crewtavo", () => {
     await expect(refundStripePayment(env, db.db, OTHER_CO, payment.id, 1000)).rejects.toMatchObject({ status: 404 });
   });
 
+  // Stripe failing or not answering leaves it unknown whether the refund was made, so the office is
+  // told to look before trying again. A try straight after asks Stripe for the same refund.
+  it.each([
+    ["failing", { status: 500 }],
+    ["turning requests away", { status: 429, error: { message: "Too many requests" } }],
+    ["not answering", { lose: true }],
+  ] as const)("says so when Stripe is %s, and the next try refunds once", async (_, trouble) => {
+    const { key, payment } = await paidByCard();
+    stripe.trouble.push({ when: (m, p) => p === "/v1/refunds", times: 3, ...trouble });
+    await expect(refundStripePayment(env, db.db, CO, payment.id, 1000)).rejects.toMatchObject({
+      status: 502, message: "Stripe isn't answering right now, so the refund may not have gone through. Look at this payment again in a few minutes, and try again if the refund isn't there.",
+    });
+    expect(await refundStripePayment(env, db.db, CO, payment.id, 1000)).toEqual({ refunded_cents: 1000, recorded: true });
+    expect(side(key).refunds).toHaveLength(1);
+    // Every ask for it, the four tries included (not the look at what the key can do, when it was connected).
+    const asks = sentTo("POST", /^\/v1\/refunds$/).filter((r) => r.body.get("payment_intent") === payment.processor_ref);
+    expect(asks.map((r) => r.idempotency)).toEqual(Array(4).fill(`crewtavo-refund-${payment.id}-0-1000`));
+    expect(refunds()).toHaveLength(1);
+  });
+
   it("needs a key that can make refunds, and stops offering them when Stripe turns it down", async () => {
     const { payment } = await paidByCard();
     stripe.trouble.push({ when: (m, p) => p === "/v1/refunds", times: 1, status: 403, error: { type: "permission_error", message: "The provided key does not have the required permissions for this endpoint" } });
@@ -2929,4 +3032,10 @@ describe("what the key can do", () => {
     await connect(stripeKey("sk_live_B", "acct_B"));
     expect(db.rpcs.filter((r) => r.fn === "autopay_account_left").map((r) => r.args)).toEqual([{ p_company: CO, p_livemode: true, p_account: "acct_A" }]);
   });
+});
+
+it("takes Lookalyke's lk_secret_ key only while LOOKALYKE_URL is set, and asks Lookalyke about it", async () => {
+  await expect(connect("lk_secret_0123456789")).rejects.toThrow("That isn't a Stripe key");
+  await connect("lk_secret_0123456789", { ...env, LOOKALYKE_URL: "http://127.0.0.1:4100" }).catch(() => null);
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toContain("http://127.0.0.1:4100/stripe/v1/account");
 });

@@ -1,8 +1,9 @@
+import { businessCountry } from "@crewtavo/core/countries";
 import { autopayDueText, autopaySettings, methodLabel } from "@crewtavo/core/autopay";
 import { lateFeeAmount, lateFeeCouldApply, lateFeeNotice, lateFeeOn, lateFeeSettings } from "@crewtavo/core/billing";
 import { shownCustomFields } from "@crewtavo/core/customFields";
 import type { TablesUpdate } from "@crewtavo/core/database";
-import { lineTotal, taxPercent, taxRateFromPercent } from "@crewtavo/core/money";
+import { lineTotal, taxName, taxPercent, taxRateFromPercent } from "@crewtavo/core/money";
 import { givenBackWords, goneInvoiceWords } from "@crewtavo/core/promos";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
@@ -11,6 +12,7 @@ import { AnimatedNumber, MONEY_CENTS } from "@/components/ui/AnimatedNumber";
 import { ClientPreview } from "@/components/ui/ClientPreview";
 import { Button } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Confirm";
+import { DecimalInput } from "@/components/ui/DecimalInput";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
@@ -26,7 +28,7 @@ import { EntityStatus, statusText } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { ApiError, errorMessage, isAuthError, isNetworkError, isRestarting } from "@/lib/errors";
-import { addDaysIso, formatDate, formatMoneyCents, formatTaxRate, todayIn } from "@/lib/format";
+import { addDaysIso, companyCountry, currencySymbol, formatDate, formatMoneyCents, formatTaxRate, todayIn } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
@@ -43,6 +45,7 @@ import { AddWorkDialog } from "./AddWorkDialog";
 import { recordPayment, type PaymentMethod } from "./recordPayment";
 import { owedAgainNote, recordRefund, refundToasts, type RefundResult } from "./recordRefund";
 import { ReferralCredits } from "./ReferralCredits";
+import { OpenedWhen } from "../quotes/OpenedWhen";
 import { SendDialog } from "../quotes/SendDialog";
 import { refundable, stripeCharge, stripeRefundable, stripeRefundToasts, type StripeRefundResult } from "./refunds";
 import { settle } from "./settle";
@@ -67,6 +70,8 @@ export function InvoicePage() {
 function InvoicePageScreen() {
   const { id = "" } = useParams();
   const session = useSession();
+  // What the business's documents call the tax ("VAT" in the UK), as they print it.
+  const tax = taxName(session.company.settings, businessCountry(session.company));
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<null | "send" | "payment" | "work" | "edit">(null);
@@ -79,14 +84,14 @@ function InvoicePageScreen() {
     queryFn: async () => {
       // Its autopay charges and referral credits come in alongside, by the same key: one select with
       // them embedded too is more than the typed client can read.
-      const [row, autopay, credits] = await Promise.all([
+      const [row, autopay, credits, opened] = await Promise.all([
         supabase()
           .from("invoices")
           .select("*, promo:promo_codes(code, kind, value, description), client:clients(id, display_name, email, phone, billing_address, sms_opt_out_at, tax_exempt, tax_exempt_note), job:jobs(id, number, title, po_number, kind, billing_mode, property:properties(line1, city, region, postal_code), quote:quotes!jobs_company_id_quote_id_fkey(approval, option_id, option:quote_options!quotes_option_fkey(name, warranty), package:roof_packages!quotes_roof_package_fkey(name, warranty))), lines:invoice_line_items(id, name, description, quantity, unit, unit_price, taxable, sort, service_id, discount_quote_id, time_entry_ids, material_ids, kind), payments(id, amount, tip_amount, method, received_at, processor, processor_ref, notes, fee_amount, payout:payouts(arrival_on, status)), stripe:stripe_invoices(stripe_id, origin, status, number, hosted_url, livemode, amount_due, created_at, detached_at, processing_at, collection, purpose)")
           .eq("id", id)
-          .order("sort", { referencedTable: "invoice_line_items" })
+          .order("sort", { referencedTable: "lines" })
           .order("received_at", { referencedTable: "payments" })
-          .order("created_at", { referencedTable: "stripe_invoices", ascending: false })
+          .order("created_at", { referencedTable: "stripe", ascending: false })
           .maybeSingle(),
         supabase()
           .from("autopay_charges")
@@ -94,8 +99,10 @@ function InvoicePageScreen() {
           .eq("invoice_id", id)
           .order("created_at", { ascending: false }),
         supabase().from("referral_credits").select("id, amount, note, referral_id, created_at").eq("invoice_id", id).order("created_at"),
+        // When the client opened it in the Client Hub, if they have: a nicety the page doesn't fail over.
+        supabase().from("hub_opens").select("first_at, last_at").eq("invoice_id", id).maybeSingle(),
       ]);
-      return { ...unwrapOne(row, "This invoice"), autopay: unwrap(autopay), credits: unwrap(credits) };
+      return { ...unwrapOne(row, "This invoice"), autopay: unwrap(autopay), credits: unwrap(credits), opened: opened.data ?? null };
     },
     // While it's being charged (or was just approved), look again every few seconds until Stripe
     // answers; and while it's on its way to the client instead (over a bank account's limit), until it has gone.
@@ -373,6 +380,7 @@ function InvoicePageScreen() {
           inv.kind === "deposit" && <span className="tag">Deposit</span>,
           inv.kind === "retainage" && <span className="tag">Retainage</span>,
           inv.kind === "visits" && <span className="tag">Completed visits</span>,
+          ["sent", "partially_paid", "overdue"].includes(inv.status) && inv.opened && <OpenedWhen opened={inv.opened} />,
           <SaveStatus status={save.status} />,
         ]}
         actions={
@@ -479,11 +487,11 @@ function InvoicePageScreen() {
                 />
                 <ReferralCredits invoice={inv} onChanged={refresh} />
                 <div className="line">
-                  <span>{taxExempt ? `Tax exempt${inv.client?.tax_exempt_note ? ` · ${inv.client.tax_exempt_note}` : ""}` : `Tax ${editable ? "" : `(${formatTaxRate(inv.tax_rate)})`}`}</span>
+                  <span>{taxExempt ? `Tax exempt${inv.client?.tax_exempt_note ? ` · ${inv.client.tax_exempt_note}` : ""}` : `${tax}${editable ? "" : ` (${formatTaxRate(inv.tax_rate)})`}`}</span>
                   {/* A tax-exempt client is never charged tax: the database keeps the rate at 0. */}
                   {editable && !taxExempt ? <MoneyInput percent label="Tax rate" value={taxPercent(inv.tax_rate)} max={99.99} onSave={(v) => saveField({ tax_rate: taxRateFromPercent(v) })} onEdit={save.edited} onUnchanged={unchanged} /> : <AnimatedNumber value={Number(inv.tax_amount)} format={MONEY_CENTS} />}
                 </div>
-                {editable && !taxExempt && <div className="line"><span>Tax amount</span><AnimatedNumber value={Number(inv.tax_amount)} format={MONEY_CENTS} /></div>}
+                {editable && !taxExempt && <div className="line"><span>{tax} amount</span><AnimatedNumber value={Number(inv.tax_amount)} format={MONEY_CENTS} /></div>}
                 <div className="line" data-total=""><span>Total</span><AnimatedNumber value={Number(inv.total)} format={MONEY_CENTS} /></div>
                 {Number(inv.retainage_amount) > 0 && <div className="line"><span>Retainage held ({Number(inv.retainage_pct)}%)</span><span>−<AnimatedNumber value={Number(inv.retainage_amount)} format={MONEY_CENTS} /></span></div>}
                 {paid !== 0 && <div className="line"><span>Paid</span><span>−<AnimatedNumber value={paid} format={MONEY_CENTS} /></span></div>}
@@ -557,7 +565,7 @@ function InvoicePageScreen() {
           {(charge?.status === "waiting" || onNewCard) && charge && (
             <div className="callout callout-info">
               <Icon name="card" size={16} />
-              <div className="grow">{charge.approved_at ? `Charging ${card} in the next few minutes.` : `Charged automatically to ${card} ${autopayDueText(charge.due_at, session.company.timezone)}.`}</div>
+              <div className="grow">{charge.approved_at ? `Charging ${card} in the next few minutes.` : `Charged automatically to ${card} ${autopayDueText(charge.due_at, session.company.timezone, undefined, companyCountry())}.`}</div>
             </div>
           )}
           {bankNote && <div className="callout callout-info"><Icon name="clock" size={16} /><div className="grow">{bankNote}</div></div>}
@@ -588,7 +596,7 @@ function InvoicePageScreen() {
               <Icon name="card" size={16} />
               <div className="grow">
                 {charge.status === "failed"
-                  ? `Autopay failed${charge.last_error ? `: ${clause(charge.last_error)}` : ""}. ${clientName} was sent the Pay link and a way to update their card. We'll try again ${autopayDueText(charge.due_at, session.company.timezone)}.`
+                  ? `Autopay failed${charge.last_error ? `: ${clause(charge.last_error)}` : ""}. ${clientName} was sent the Pay link and a way to update their card. We'll try again ${autopayDueText(charge.due_at, session.company.timezone, undefined, companyCountry())}.`
                   : `Autopay needs ${clientName}: ${needsClientReason(charge)}.`}
               </div>
               <Button size="sm" icon="send" onClick={() => setDialog("send")}>Send a reminder</Button>
@@ -778,7 +786,7 @@ function InvoicePaper({ invoice, lateFeeNote }: { invoice: DocumentInvoice & { c
           <DocumentSheet
             template={contractTemplate(template, contract)}
             company={letterhead.data ?? documentCompany(session.company)}
-            data={invoiceDocument({ ...invoice, pdf_fields: shownCustomFields(fields, invoice.custom_fields, "pdf") }, { timeZone: session.company.timezone, contract, lateFeeNote })}
+            data={invoiceDocument({ ...invoice, pdf_fields: shownCustomFields(fields, invoice.custom_fields, "pdf", companyCountry()) }, { timeZone: session.company.timezone, contract, lateFeeNote })}
           />
         </div>
       ) : (
@@ -887,10 +895,10 @@ function PaymentDialog({ invoice, bank, onClose, onSaved }: { invoice: { id: str
       >
         <div className="form-grid">
           <Field label="Amount" requiredMessage="Enter the amount you received." error={tooMuch ? `More than the ${formatMoneyCents(invoice.balance)} balance.` : null}>
-            <span className="input-group"><span className="addon">$</span><input className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-invalid={tooMuch || undefined} required /></span>
+            <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-invalid={tooMuch || undefined} required /></span>
           </Field>
           <Field label="Tip" optional>
-            <span className="input-group"><span className="addon">$</span><input className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={tip} onChange={(e) => setTip(e.target.value.replace(/[^0-9.]/g, ""))} /></span>
+            <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={tip} onChange={(e) => setTip(e.target.value.replace(/[^0-9.]/g, ""))} /></span>
           </Field>
           <Field label="Method">
             <Select className="select" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
@@ -957,7 +965,7 @@ function RefundDialog({ invoice, payment, left, onClose, onSaved }: { invoice: {
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <div className="form-grid">
           <Field label="Amount" requiredMessage="Enter the amount you gave back." error={tooMuch ? `More than ${limit}.` : null}>
-            <span className="input-group"><span className="addon">$</span><input className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-invalid={tooMuch || undefined} required /></span>
+            <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-invalid={tooMuch || undefined} required /></span>
           </Field>
           <Field label="Refunded on"><input className="input" type="date" value={date} max={todayIn(session.company.timezone)} onChange={(e) => setDate(e.target.value)} required /></Field>
         </div>
@@ -1017,7 +1025,7 @@ function StripeRefundDialog({ invoice, payment, left, onClose, onSaved }: { invo
     <Dialog open onClose={onClose} title="Refund payment" description={`The money goes back to their ${payment.method === "ach" ? "bank account" : "card"}. Stripe keeps its fee.`}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <Field label="Amount" hint={`Up to ${formatMoneyCents(left)}`} requiredMessage="Enter the amount to refund." error={tooMuch ? `More than the ${formatMoneyCents(left)} left to refund.` : null}>
-          <span className="input-group"><span className="addon">$</span><input className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-invalid={tooMuch || undefined} required /></span>
+          <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-invalid={tooMuch || undefined} required /></span>
         </Field>
         <div className="stack-sm">
           <label className="checkbox"><input type="checkbox" checked={writeOff} onChange={(e) => setWriteOff(e.target.checked)} /> Take it off the invoice too</label>

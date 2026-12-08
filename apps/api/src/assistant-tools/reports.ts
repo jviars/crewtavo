@@ -14,14 +14,14 @@ import { settingsAs } from "../lib/companySettings";
 
 const OFFICE = ["owner", "admin", "office"] as const;
 const rangeInput = {
-  range: z.enum(REPORT_PRESETS.map((p) => p.key) as [ReportPreset, ...ReportPreset[]]).default("month").describe("month, last_month, 30d, 90d, quarter, year, last_year, or custom with from and to."),
+  range: z.enum(REPORT_PRESETS.map((p) => p.key) as [ReportPreset, ...ReportPreset[]]).default("month").describe("month, last_month, 30d, 90d, quarter, last_quarter, year, last_year, or custom with from and to."),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 };
 
 function rangeOf(ctx: ToolContext, a: { range: ReportPreset; from?: string; to?: string }) {
   const custom = a.from || a.to ? "custom" : a.range;
-  return resolveRange(custom, localDate(new Date(), ctx.timezone), ctx.timezone, { from: a.from, to: a.to });
+  return resolveRange(custom, localDate(new Date(), ctx.timezone), ctx.timezone, { from: a.from, to: a.to }, ctx.country);
 }
 
 /** Up to 25,000 rows, a page at a time, as the Finance page reads them. */

@@ -1,12 +1,11 @@
 /**
- * The PDF of an estimate or invoice, made on the server (services/documentPdf.ts, pdf/DocumentPdf.tsx,
+ * The PDF of an estimate or invoice, made on the server (services/documentPdf.ts, pdf/document.typ,
  * routes/documentPdf.ts) and read back with pdf.js: its sheets, the words on each, where the
  * business's own letterhead lands, where its pictures may come from, who may have one made (print
  * tickets) and how big a document may be. Storage, the database, the sign-in and the rate limit are
  * stand-ins.
  */
-import { writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { DEFAULT_TEMPLATE, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
@@ -16,7 +15,6 @@ import type { DocumentCompany, DocumentData } from "../../web/src/features/docum
 import type { Env } from "../src/env";
 import { signToken } from "../src/lib/crypto";
 import { clientLink } from "../src/lib/links";
-import { assetDir } from "../src/lib/reviewCard";
 import { memoryDb, type MemoryDb } from "./fixtures/memoryDb";
 
 const stored = vi.hoisted(() => ({ files: new Map<string, Uint8Array>(), asked: [] as string[], broken: false, reported: [] as unknown[] }));
@@ -121,7 +119,7 @@ beforeEach(() => {
 });
 
 type Box = { left: number; right: number; bottom: number; top: number };
-type Sheet = { width: number; height: number; text: string; pictures: Box[]; words: Array<{ str: string; right: number }> };
+type Sheet = { width: number; height: number; text: string; pictures: Box[]; words: Array<{ str: string; right: number }>; fonts: string[] };
 
 /** Whether a sheet's words include `words`, spaces aside (pdf.js reads letter-spaced words a letter at a time). */
 const has = (sheet: Sheet, words: string) => sheet.text.replace(/\s/g, "").includes(words.replace(/\s/g, ""));
@@ -129,21 +127,23 @@ const has = (sheet: Sheet, words: string) => sheet.text.replace(/\s/g, "").inclu
 /** Multiplies two PDF matrices: `m` applied first, then `n`. */
 const times = (m: number[], n: number[]) => [m[0]! * n[0]! + m[1]! * n[2]!, m[0]! * n[1]! + m[1]! * n[3]!, m[2]! * n[0]! + m[3]! * n[2]!, m[2]! * n[1]! + m[3]! * n[3]!, m[4]! * n[0]! + m[5]! * n[2]! + n[4]!, m[4]! * n[1]! + m[5]! * n[3]! + n[5]!];
 
-/** A PDF read back: each sheet's size, its words, and the box each picture fills (in points, from the bottom left). */
+/** A PDF read back: each sheet's size, its words, the box each picture fills (in points, from the bottom left), and the fonts its words are in. */
 async function read(pdf: Uint8Array): Promise<Sheet[]> {
-  const doc = await getDocument({ data: new Uint8Array(pdf), verbosity: 0 }).promise;
+  const doc = await getDocument({ data: new Uint8Array(pdf), verbosity: 0, fontExtraProperties: true }).promise;
   const out: Sheet[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n);
     const content = await page.getTextContent();
     const ops = await page.getOperatorList();
     const boxes: Box[] = [];
+    const fonts = new Set<string>();
     let matrix = [1, 0, 0, 1, 0, 0];
     const saved: number[][] = [];
     ops.fnArray.forEach((fn, i) => {
       if (fn === OPS.save) saved.push(matrix);
       else if (fn === OPS.restore) matrix = saved.pop() ?? matrix;
       else if (fn === OPS.transform) matrix = times(ops.argsArray[i] as number[], matrix);
+      else if (fn === OPS.setFont) fonts.add((page.commonObjs.get((ops.argsArray[i] as [string])[0]) as { name: string }).name.replace(/^[A-Z]{6}\+/, ""));
       else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject) {
         const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [matrix[0]! * x! + matrix[2]! * y! + matrix[4]!, matrix[1]! * x! + matrix[3]! * y! + matrix[5]!]);
         boxes.push({ left: Math.min(...corners.map((c) => c[0]!)), right: Math.max(...corners.map((c) => c[0]!)), bottom: Math.min(...corners.map((c) => c[1]!)), top: Math.max(...corners.map((c) => c[1]!)) });
@@ -151,7 +151,7 @@ async function read(pdf: Uint8Array): Promise<Sheet[]> {
     });
     const [, , width, height] = page.view;
     const words = content.items.flatMap((item) => ("str" in item && item.str.trim() ? [{ str: item.str, right: item.transform[4] + item.width }] : []));
-    out.push({ width: width!, height: height!, text: content.items.map((item) => ("str" in item ? item.str : "")).join(" ").replace(/\s+/g, " "), pictures: boxes, words });
+    out.push({ width: width!, height: height!, text: content.items.map((item) => ("str" in item ? item.str : "")).join(" ").replace(/\s+/g, " "), pictures: boxes, words, fonts: [...fonts].sort() });
   }
   return out;
 }
@@ -171,6 +171,33 @@ describe("the PDF of an invoice", () => {
     const edge = 612 - (0.4 * 72 + 6 * 0.75);
     for (const amount of ["$4,200.00", "$4,730.00"]) expect(page!.words.filter((w) => w.str === amount).map((w) => w.right), amount).toEqual(expect.arrayContaining([expect.closeTo(edge, 0)]));
     expect(page!.words.filter((w) => w.str === "$4,730.00").every((w) => Math.abs(w.right - edge) < 1)).toBe(true);
+  });
+
+  it("is on an A4 sheet for a business outside the US and Canada, with everything inside the same margins", async () => {
+    const onA4 = async (template: Partial<TemplateSettings>, data: DocumentData = invoice) =>
+      read(await documentPdf(env, { companyId: COMPANY_ID, template: { ...DEFAULT_TEMPLATE, ...template }, company: { ...company, paper: "a4" }, data, currency: "GBP" }));
+    const [page, ...more] = await onA4({});
+    expect(more).toEqual([]);
+    // 210 × 297 mm is 595.28 × 841.89 pt.
+    expect([page!.width, page!.height]).toEqual([expect.closeTo(595.28, 1), expect.closeTo(841.89, 1)]);
+    for (const words of ["Arrington Paving", "BILL TO", "Asphalt driveway", "£4,200.00", "Balance due £4,730.00", "Page 1 of 1"]) expect(has(page!, words), words).toBe(true);
+    // The amounts end where the words do: 0.4 in and 6 px in from the A4 paper's right edge.
+    const edge = page!.width - (0.4 * 72 + 6 * 0.75);
+    expect(page!.words.filter((w) => w.str === "£4,730.00").every((w) => Math.abs(w.right - edge) < 1)).toBe(true);
+    // More fits on a taller sheet, and each sheet after the first still has the running header.
+    const letter = await sheets({}, long);
+    const a4 = await onA4({}, long);
+    expect(a4.length).toBeLessThanOrEqual(letter.length);
+    a4.forEach((sheet, i) => {
+      expect(has(sheet, `Page ${i + 1} of ${a4.length}`)).toBe(true);
+      expect(has(sheet, "Arrington Paving · Invoice No. 1042 continued")).toBe(i > 0);
+    });
+    const all = a4.map((p) => p.text).join(" ");
+    expect(long.lines.every((l) => all.includes(`${l.name} `) || all.endsWith(l.name))).toBe(true);
+    // The business's own letterhead cut full width reaches the A4 paper's edges.
+    const [own] = await onA4(ownLetterhead(true));
+    const top = own!.pictures.find((p) => Math.abs(p.top - own!.height) < 0.5);
+    expect(top && [top.left, top.right]).toEqual([expect.closeTo(0, 1), expect.closeTo(own!.width, 1)]);
   });
 
   it("goes on to more sheets, each after the first with the running header, and numbers them", async () => {
@@ -209,8 +236,38 @@ describe("the PDF of an invoice", () => {
 
   it("shows money in the business's currency, and its payments and what's left", async () => {
     const paid = { ...invoice, payments: [{ label: "Paid November 5, 2026", amount: 500 }, { label: "Refunded November 6, 2026", amount: -50 }], balanceDue: 4280 };
-    const [page] = await sheets({ footer: "Thank you for your business" }, paid, "CAD");
-    for (const words of ["Paid November 5, 2026 −CA$500.00", "Refunded November 6, 2026 +CA$50.00", "Balance due CA$4,280.00", "Thank you for your business"]) expect(has(page!, words), words).toBe(true);
+    const [page] = await sheets({ footer: "Thank you for your business" }, paid, "GBP");
+    for (const words of ["Paid November 5, 2026 −£500.00", "Refunded November 6, 2026 +£50.00", "Balance due £4,280.00", "Thank you for your business"]) expect(has(page!, words), words).toBe(true);
+    // Canadian dollars show as "$", as Canadians write them, not "CA$".
+    const [canada] = await sheets({}, paid, "CAD");
+    expect(has(canada!, "Balance due $4,280.00")).toBe(true);
+    expect(canada!.text).not.toContain("CA$");
+  });
+
+  it("prints a line sold for less with its regular price above its price", async () => {
+    const discounted = { ...invoice, kind: "estimate" as const, lines: [{ ...line("Front mowable area", 80), list_price: 95 }, line("Back mowable area", 50)] };
+    const [page] = await sheets({}, discounted);
+    expect(has(page!, "$95.00")).toBe(true);
+    expect(page!.words.filter((w) => w.str === "$80.00").length).toBe(2);
+    // Above the price, in the same column.
+    const was = page!.words.find((w) => w.str === "$95.00")!;
+    const now = page!.words.find((w) => w.str === "$80.00")!;
+    expect(was.right).toBeCloseTo(now.right, 0);
+  });
+
+  it("says the tax's name and rate, and the business's number for it with its details", async () => {
+    const taxed = { ...invoice, tax: 946, taxRate: 0.2, total: 5676, balanceDue: 5676 };
+    // A US business, as before but with the rate.
+    const [us] = await sheets({}, { ...taxed, taxRate: 0.08875 });
+    expect(has(us!, "Tax (8.875%) $946.00")).toBe(true);
+    expect(us!.text).not.toContain("number");
+    // A UK business: VAT, and its VAT number in each look.
+    const uk = { ...company, taxName: "VAT", taxNumber: "GB123456789" };
+    for (const header of ["classic", "banner", "centered"] as const) {
+      const [page] = await read(await documentPdf(env, { companyId: COMPANY_ID, template: { ...DEFAULT_TEMPLATE, header }, company: uk, data: taxed, currency: "GBP" }));
+      expect(has(page!, "VAT number GB123456789"), header).toBe(true);
+      expect(has(page!, "VAT (20%) £946.00"), header).toBe(true);
+    }
   });
 
   it("prints a contract section from the blocks the page read, bold words and numbered items included", async () => {
@@ -232,14 +289,14 @@ describe("the PDF of an invoice", () => {
 
   const NAMES = "Łukasz Nguyễn-Peña, Đặng Thị Hương, Søren Ørsted, Zoë Brontë, Ștefan Gărgăriță, Müller Straße";
 
-  it("has a font with every letter of a name with accents, Vietnamese's included, in each weight", () => {
-    // fontkit, as react-pdf reads fonts with (it has no types of its own).
-    const { openSync } = createRequire(import.meta.url)("fontkit") as { openSync(path: string): { hasGlyphForCodePoint(c: number): boolean } };
-    const fonts = (style: string) => ["figtree-latin", "figtree-latin-ext", "noto-sans-vietnamese"].map((file) => openSync(`${assetDir().fonts}${file}-${style}.woff`));
-    for (const style of ["400-normal", "400-italic", "700-normal", "700-italic"]) {
-      const missing = [...NAMES.replace(/[\s,-]/g, "")].filter((letter) => !fonts(style).some((font) => font.hasGlyphForCodePoint(letter.codePointAt(0)!)));
-      expect(missing, style).toEqual([]);
-    }
+  it("has a font with every letter of a name with accents, Vietnamese's included, in each weight", async () => {
+    const styles = ["", "<em>", "<strong>", "<strong><em>"];
+    const blocks = styles.map((open) => ({ kind: "p" as const, html: `${open}${NAMES}` }));
+    const [page] = await sheets({}, { ...invoice, contract: { sections: [{ id: "s1", title: "", html: "", place: "signatures", initials: false, blocks }] } });
+    expect(page!.text.replace(/[\s\p{Cc}]/gu, "").split(NAMES.replace(/\s/g, "")).length - 1).toBe(styles.length);
+    // Every letter in Figtree or Noto Sans, in each style: none from a font Typst fell back to.
+    expect(page!.fonts).toEqual(expect.arrayContaining(["Figtree-Regular", "Figtree-Italic", "Figtree-Bold", "Figtree-BoldItalic", "NotoSans-Regular", "NotoSans-Italic", "NotoSans-Bold", "NotoSans-BoldItalic"]));
+    expect(page!.fonts.filter((f) => !/^(Figtree|NotoSans)-/.test(f))).toEqual([]);
   });
 
   it("prints a name with accents as it's written, in the modern and the classic look", async () => {
@@ -261,6 +318,16 @@ describe("the PDF of a signed estimate", () => {
     expect(has(virginia!, "Nov 6, 2026")).toBe(false);
     const [london] = await sheets({ company_signs: false }, signed, "USD", "Europe/London");
     expect(has(london!, "Nov 6, 2026")).toBe(true);
+  });
+
+  it("writes its dates the way the business's country does, as the pages do, a US business's as it always did", async () => {
+    world.db = memoryDb({ companies: [{ id: COMPANY_ID, country: "US" }] });
+    const [us] = await sheets({ company_signs: false }, signed, "USD", "America/New_York");
+    for (const words of ["November 5, 2026", "Good until December 5, 2026", "Nov 5, 2026"]) expect(has(us!, words), words).toBe(true);
+    world.db = memoryDb({ companies: [{ id: COMPANY_ID, country: "GB" }] });
+    const [uk] = await sheets({ company_signs: false }, signed, "GBP", "Europe/London");
+    for (const words of ["5 November 2026", "Good until 5 December 2026", "6 Nov 2026"]) expect(has(uk!, words), words).toBe(true);
+    expect(has(uk!, "November 5")).toBe(false);
   });
 
   it("only takes a time zone there is", () => {
@@ -355,6 +422,19 @@ describe("POST /api/public/documents/<name>.pdf", () => {
   /** The page the tab shows instead of a PDF: its status, and whether it's the page that says so. */
   const sorry = async (res: Response) => [res.status, res.headers.get("content-type")?.startsWith("text/html") && (await res.text()).includes("Couldn't make the PDF")];
 
+  it("keeps what the page says the tax is called, the business's number for it, the rate and the paper", async () => {
+    const uk = JSON.stringify({ template: templateSettings({}), company: { ...company, taxName: "VAT", taxNumber: "GB123456789", paper: "a4" }, currency: "GBP", data: { ...invoice, tax: 946, taxRate: 0.2, total: 5676 } });
+    const res = await post(uk);
+    expect(res.status).toBe(200);
+    const [page] = await read(new Uint8Array(await res.arrayBuffer()));
+    expect(has(page!, "VAT number GB123456789") && has(page!, "VAT (20%)")).toBe(true);
+    expect([page!.width, page!.height]).toEqual([expect.closeTo(595.28, 1), expect.closeTo(841.89, 1)]);
+    // A paper it doesn't know isn't a document to print.
+    expect(await sorry(await post(JSON.stringify({ template: {}, company: { ...company, paper: "legal" }, currency: "USD", data: invoice })))).toEqual([400, true]);
+    // A page from before them sends none, and prints as it did.
+    expect((await post(sent({ ...invoice, tax: 946, total: 5676 }))).status).toBe(200);
+  });
+
   it("is only at a PDF's name", async () => {
     for (const file of ["Invoice%201042", "x.html", "%3Cscript%3E.pdf", `${"a".repeat(120)}.pdf`]) expect(await sorry(await post(sent(invoice), file)), file).toEqual([404, true]);
   });
@@ -445,13 +525,12 @@ describe("POST /api/public/documents/<name>.pdf", () => {
   });
 });
 
-describe("a PDF made on a thread of its own, as the built server makes it", () => {
+describe("a PDF made in a process of its own, as the built server makes it", () => {
   const out = fileURLToPath(new URL("../../../dist/test/pdf-worker/", import.meta.url));
-  const thread = () => pathToFileURL(`${out}pdf-worker.mjs`);
+  const script = () => pathToFileURL(`${out}pdf-worker.mjs`);
 
   beforeAll(async () => {
-    // Bundled as scripts/build-server.mjs bundles it, next to a package.json that says where the PDF's
-    // maker finds its built-in fonts (as scripts/dev-api.mjs writes one).
+    // Bundled as scripts/build-server.mjs bundles it, with the template next to it and Typst from node_modules.
     const { build } = await import("esbuild");
     await build({
       entryPoints: [fileURLToPath(new URL("../src/pdf/worker.ts", import.meta.url))],
@@ -461,10 +540,12 @@ describe("a PDF made on a thread of its own, as the built server makes it", () =
       format: "esm",
       target: "node22",
       logLevel: "warning",
+      external: ["@myriaddreamin/typst-ts-node-compiler"],
       banner: { js: "import { createRequire as __testCreateRequire } from 'node:module'; const require = __testCreateRequire(import.meta.url);" },
     });
-    writeFileSync(`${out}package.json`, `${JSON.stringify({ private: true, imports: { "#standard-fonts/*": "pdfkit/standard-fonts/*" } })}\n`);
-    setPdfWorker(thread());
+    mkdirSync(out, { recursive: true });
+    copyFileSync(fileURLToPath(new URL("../src/pdf/document.typ", import.meta.url)), `${out}document.typ`);
+    setPdfWorker(script());
   }, 120_000);
   afterAll(() => setPdfWorker(null));
 
@@ -472,7 +553,7 @@ describe("a PDF made on a thread of its own, as the built server makes it", () =
     // The same document made on this thread, to compare with.
     setPdfWorker(null);
     const here = await sheets(ownLetterhead(true), long);
-    setPdfWorker(thread());
+    setPdfWorker(script());
     stored.asked.length = 0;
 
     const pages = await sheets(ownLetterhead(true), long);

@@ -1,5 +1,6 @@
 /** Public config, the signed-in user, onboarding (company + trade preset), the license and team invites. */
 import { ADMINS, adminLevel, currencyOffered, emailKey, getPreset, isPlaceholderEmail, isSubLogin, isTimeZoneName, memberPermissions, OFFICE, PERMISSIONS, presetCustomFields, presetSummaries, presetWeatherRules, ROLE_LABELS, seesPayRates, ROLES, settingsFor, signInPhone, STAFF, subSettings, TERMS_VERSION, WITH_SUBS, type Permission, type Role, type TradePreset } from "@crewtavo/core";
+import { countryCode, countryFor } from "@crewtavo/core/countries";
 import { LOCALES } from "@crewtavo/core/i18n";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
@@ -19,7 +20,7 @@ import { saveLetterheadPicture } from "../services/letterhead";
 import { emailCodesOffered, textCodesOffered } from "../services/signInCodes";
 import { removeLogo, setLogo } from "../services/logo";
 import { removePhoto, setPhoto } from "../services/photos";
-import { adminAccess, allowAdminGrant, invitePerson, inviteStatus, sendInvite, welcomeLink, type TeamScope } from "../services/team";
+import { adminAccess, allowAdminGrant, invitePerson, inviteStatus, REACHES_MORE, reachesMore, sendInvite, welcomeLink, type TeamScope } from "../services/team";
 import { clientIp } from "../lib/visitor";
 import { railwayNeeded, setRailwaySetup } from "../services/railway";
 import { emailOwners, tellOwners } from "./apps";
@@ -100,7 +101,7 @@ account.get("/me", requireUser, async (c) => {
     db.from("profiles").select("user_id, email, full_name, phone, avatar_url, color, locale").eq("user_id", userId).maybeSingle(),
     db
       .from("memberships")
-      .select("company_id, role, role_id, subcontractor_id, company:companies(id, name, slug, trade_preset, timezone, currency, address, phone)")
+      .select("company_id, role, role_id, subcontractor_id, company:companies(id, name, slug, trade_preset, timezone, currency, country, address, phone)")
       .eq("user_id", userId)
       .eq("active", true),
     adminClient(c.env).from("memberships").select("company_id, role").eq("user_id", userId),
@@ -136,7 +137,7 @@ account.get("/me", requireUser, async (c) => {
   // ...and, on Railway, whether the owner still has to connect it (services/railway.ts).
   const [connected, agreements, railways] = companyIds.length
     ? await Promise.all([
-        adminClient(c.env).from("integrations").select("company_id, provider, external_account_id").in("provider", ["email", "anthropic", "chatgpt", "fal", "twilio"]).neq("status", "disconnected").in("company_id", companyIds),
+        adminClient(c.env).from("integrations").select("company_id, provider, external_account_id").in("provider", ["email", "anthropic", "chatgpt", "fal", "twilio", "quo"]).neq("status", "disconnected").in("company_id", companyIds),
         adminClient(c.env).from("terms_acceptances").select("company_id").eq("version", TERMS_VERSION).in("company_id", companyIds),
         adminClient(c.env).from("integrations").select("company_id, status").eq("provider", "railway").in("company_id", companyIds),
       ]).then(([apps, terms, railway]) => [must(apps), must(terms), must(railway)] as const)
@@ -145,8 +146,8 @@ account.get("/me", requireUser, async (c) => {
   // A key of the company's own for Crewtavo's AI: Claude's or OpenAI's (services/ai.ts).
   const withAiKey = new Set(connected.filter((r) => r.provider === "anthropic" || r.provider === "chatgpt").map((r) => r.company_id));
   const withFal = new Set(connected.filter((r) => r.provider === "fal").map((r) => r.company_id));
-  // (One connected with its Account SID: a key saved the old way never sent anything.)
-  const withTwilio = new Set(connected.filter((r) => r.provider === "twilio" && r.external_account_id).map((r) => r.company_id));
+  // (One connected with its Account SID: a key saved the old way never sent anything.) Or its Quo number.
+  const withTwilio = new Set(connected.filter((r) => (r.provider === "twilio" || r.provider === "quo") && r.external_account_id).map((r) => r.company_id));
   // ...and where this person connected their own ChatGPT plan (Apps → ChatGPT), which answers what
   // they ask the AI themselves: AI is on for them there whatever the company has.
   const plans = rows.length ? await connectedPlans(adminClient(c.env), c.var.userId) : [];
@@ -176,12 +177,12 @@ account.get("/me", requireUser, async (c) => {
           : null,
         // Whether email goes out for this company (its own mailbox): for a sub too, whose notices it sends.
         email_connected: withMailbox.has(m.company_id),
-        // Whether texts go out for this company from its own Twilio account (Apps → Twilio): for a sub too.
+        // Whether texts go out for this company from its own Twilio account or Quo number (Apps): for a sub too.
         sms_connected: withTwilio.has(m.company_id),
         ai_connected: staff && (withAiKey.has(m.company_id) || plans.some((p) => p.company_id === m.company_id && p.problem !== "sign_in")),
         // Their own ChatGPT plan is answering what they ask (nothing in its way): pages say so.
         chatgpt_plan: staff && plans.some((p) => p.company_id === m.company_id && !p.problem),
-        // Apps → fal.ai: Find paving on the measuring map.
+        // Apps → fal.ai: Find everything in view on the measuring map.
         fal_connected: staff && withFal.has(m.company_id),
         terms_accepted: agreed.has(m.company_id),
         // Only the owner is asked to connect Railway at sign-in.
@@ -282,6 +283,9 @@ account.post("/companies", requireUser, async (c) => {
       // Only the ones Settings → Company and sign-up offer (core CURRENCIES): Stripe is sent every
       // amount in cents, so a currency without them, like JPY, would be charged 100 times too much.
       currency: z.string().refine(currencyOffered, "Pick a currency from the list, like USD.").default("USD"),
+      // Where the business works (core countries.ts); a page from before it was asked sends none,
+      // and gets the guess from the time zone, as the sign-up page makes it.
+      country: z.string().refine((code) => countryCode(code) !== null, "Pick a country from the list.").optional(),
       terms_version: z.string().max(40).optional(),
     }),
   );
@@ -312,11 +316,13 @@ account.post("/companies", requireUser, async (c) => {
     p_timezone: body.timezone,
   });
   if (error) throw dbError(error);
-  // create_company makes every business in US dollars; if this fails, the owner can change it in Settings → Company.
+  // create_company makes every business in the US, in US dollars; if this fails, the owner can change
+  // them in Settings → Company.
   const currency = body.currency.toUpperCase();
-  if (currency !== "USD") {
-    const set = await db.from("companies").update({ currency }).eq("id", companyId as string);
-    if (set.error) console.error("Couldn't set the currency", set.error.message);
+  const country = countryCode(body.country) ?? countryFor(body.timezone);
+  if (currency !== "USD" || country !== "US") {
+    const set = await db.from("companies").update({ ...(currency !== "USD" && { currency }), ...(country !== "US" && { country }) }).eq("id", companyId as string);
+    if (set.error) console.error("Couldn't set the currency and country", set.error.message);
   }
   await applyPreset(db, adminClient(c.env), companyId as string, preset);
   // Where texting is connected (a business this new has no Twilio account of its own yet, so the
@@ -761,6 +767,7 @@ account.post("/team/:userId/invite-link", requireUser, requireCompany(ADMINS, "t
   if (member.role === "subcontractor") throw new HttpError(400, "A sub signs in with a link from their page under Subs.");
   // As with changing their role, only an owner acts for an owner.
   if (member.role === "owner" && role !== "owner") throw new HttpError(403, "Only an owner can do that for another owner.");
+  if (await reachesMore(c.var.db, companyId, member.role as Role, member.role_id, c.var.permissions)) throw new HttpError(403, REACHES_MORE);
   // A link into an account with admin-level access asks for the password, as giving that access does.
   const adminAccount = await adminAccess(c.var.db, companyId, member.role, member.role_id);
   if (adminAccount) await confirmAdminGrant(c, await passwordIn(c));

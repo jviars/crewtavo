@@ -55,8 +55,9 @@ Anyone on the internet gets an owner's sign-in, so the demo (`apps/api/src/lib/d
 
 - **Sends nothing.** Email and texts look sent in the app and go nowhere, even if the server has keys.
   Push messages aren't sent. AI, payments, postcards and every connection to an outside account
-  (Stripe, Twilio, Lob, Claude, ChatGPT, Google, Meta, QuickBooks, Zoho, calendars, email, Drive) are
-  refused with "That's turned off in the demo". Background tasks that reach outside (calendar sync,
+  (Stripe, Twilio, Quo, Lob, Claude, ChatGPT, OpenRouter, Ollama, Google, Meta, QuickBooks, Zoho,
+  calendars, email, Drive) are refused with "That's turned off in the demo". Tavo, the AI chat, isn't
+  offered, and team chat shows no link previews, which would read the page linked. Background tasks that reach outside (calendar sync,
   social posts, website checks, Google reviews, postcards) don't run.
 - **Makes no accounts but its own.** There are no invites, sub sign-ins, sign-in links or second
   businesses. The accounts are `@demo.crewtavo.com` with random passwords nobody keeps. Each one

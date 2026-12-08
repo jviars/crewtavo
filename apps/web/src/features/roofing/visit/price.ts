@@ -11,7 +11,8 @@
  */
 import { isSiteAdjustment, lineChanges, SITE_ADJUSTMENT_NAME, siteAdjustmentLines, sitePriceAdjustment, siteSubtotal, type LineChange, type SnapshotLine } from "@crewtavo/core/estimates";
 import { lineTotal, quoteTotals, toCents, type Amount } from "@crewtavo/core/money";
-import { formatNumber } from "@/lib/format";
+import { decimalPoint, typedAmount } from "@/lib/decimal";
+import { dateLocale, formatNumber } from "@/lib/format";
 import { counts, money } from "../estimate/rows";
 import type { EstimateLine, EstimateQuote } from "../estimate/types";
 
@@ -40,14 +41,14 @@ const adjustmentCents = (quote: PriceQuote) => sumCents(quote.lines.filter((l) =
 
 /**
  * What's already on the quote beside its lines, in cents (less than 0 is money off): a promo code's
- * discount, or, until a price is set on site, the discount the office gave on the quote (and any
- * price adjustment line). Once a price was set on site, that price is where the screen starts
- * instead (savedSitePrice), so this is only the promo code's, or with options the office's discount.
+ * discount, or the discount on the quote, and until a price is set on site any price adjustment line.
+ * The discount is money off whoever gave it (the office, or a lower price set on site last time): it
+ * stays, and the price follows the lines, so work added since is charged for. A price adjustment line
+ * is a price set on site, where the screen starts instead (savedSitePrice).
  */
 function keptCents(quote: PriceQuote): number {
   if (quote.promo_code_id) return -toCents(quote.discount_amount);
-  // With options a price set on site is a line, so the quote's discount is always the office's.
-  if (quote.priced_on_site_at) return chosen(quote) !== null ? -toCents(quote.discount_amount) : 0;
+  if (quote.priced_on_site_at) return -toCents(quote.discount_amount);
   return adjustmentCents(quote) - toCents(quote.discount_amount);
 }
 
@@ -60,18 +61,19 @@ export function estimatePrice(quote: PriceQuote): number {
 }
 
 /**
- * The price set on site last time (Review and sign saves it as an adjustment line or a discount;
- * with options, a line on the option chosen). The screen starts from it, so going on doesn't quietly
- * drop it. Null when no price was set on site (an office discount isn't one: the price follows the
- * lines, less it), or a promo code sets the discount. Choosing another option clears it (the
- * database takes the price off with the option it was set for).
+ * The price set on site last time, when Review and sign saved it as a price adjustment line (with
+ * options, a line on the option chosen). The screen starts from it, so going on doesn't quietly drop
+ * it. Null when there's no such line: a discount on the quote isn't a price set on site, whether the
+ * office gave it or a lower price left it (the database keeps the two the same way), so the price
+ * follows the lines less it and work added after a trip to the sign screen isn't given away. Null too
+ * when a promo code sets the discount. Choosing another option clears it (the database takes the
+ * price off with the option it was set for).
  */
 export function savedSitePrice(quote: PriceQuote): number | null {
   if (quote.promo_code_id || !quote.priced_on_site_at) return null;
   const extra = adjustmentCents(quote);
-  const discount = toCents(quote.discount_amount);
-  if (!extra && !discount) return null;
-  return Math.max(0, sumCents(estimateLines(quote.lines, chosen(quote))) + extra - discount) / 100;
+  if (!extra) return null;
+  return Math.max(0, sumCents(estimateLines(quote.lines, chosen(quote))) + extra - toCents(quote.discount_amount)) / 100;
 }
 
 /**
@@ -173,9 +175,9 @@ export const keptPriceKey = (quoteId: string, optionId: string | null) => `crewt
 /** An amount rounded down to a whole `step` ($19,524 → $19,500). */
 export const roundDown = (amount: number, step = ROUND_TO) => (Math.floor(toCents(amount) / (step * 100)) * step * 100) / 100;
 
-/** A price as typed ("19,500", "$19,500.50"), to the cent; null when it isn't one. */
+/** A price as typed ("19,500", "$19,500.50", "£45", "12,50"), to the cent; null when it isn't one. */
 export function parsePrice(text: string): number | null {
-  const clean = text.replace(/[\s$,]/g, "");
+  const clean = typedAmount(text);
   if (!/^\d*(\.\d{0,2})?$/.test(clean) || !/\d/.test(clean)) return null;
   const value = toCents(Number(clean)) / 100;
   return value > 0 && value <= MAX_SITE_PRICE ? value : null;
@@ -184,9 +186,9 @@ export function parsePrice(text: string): number | null {
 /** The most of one thing a line can be set to by hand (LineEditor). */
 export const MAX_QUANTITY = 100_000;
 
-/** How many of something, as typed ("3", "1,200", "2.5"), to a thousandth; null when it isn't one above zero. */
+/** How many of something, as typed ("3", "1,200", "2.5", "2,5"), to a thousandth; null when it isn't one above zero. */
 export function readQuantity(text: string): number | null {
-  const clean = text.replace(/[\s,]/g, "");
+  const clean = decimalPoint(text).replace(/\s/g, "");
   if (!/^\d*(\.\d{0,3})?$/.test(clean) || !/\d/.test(clean)) return null;
   const n = Math.round(Number(clean) * 1000) / 1000;
   return n > 0 && n <= MAX_QUANTITY ? n : null;
@@ -214,8 +216,13 @@ export function adjustmentNote(subtotal: number, price: number | null, { onOptio
 // ---------------------------------------------------------------------------------------------
 
 /** Where the price sits on the range, in words for the price panel and the bar along the bottom. */
-export function rangeNote(where: "below" | "inside" | "above", over: number, first: string, accepted: boolean): { text: string; short: string } {
+export function rangeNote(where: "below" | "inside" | "above", over: number, first: string, accepted: boolean, option: string | null = null): { text: string; short: string } {
   const who = first || "they";
+  // With options, the price is held against the range of the option they chose, not the whole span.
+  if (option) {
+    if (where === "above") return { text: `${money(over)} above the range for ${option}. Say why in your notes.`, short: `${money(over)} above the range` };
+    return where === "below" ? { text: `Under the range for ${option}`, short: "Under the range" } : { text: `Inside the range for ${option}`, short: "Inside the range" };
+  }
   if (where === "above") return { text: `${money(over)} above the range. Say why in your notes.`, short: `${money(over)} above the range` };
   const range = accepted ? `the range ${who} said yes to` : `the range ${who} ${first ? "was" : "were"} sent`;
   if (where === "below") return { text: `Under ${range}`, short: "Under the range" };
@@ -229,7 +236,7 @@ export const rangeWords = (low: number, high: number) => `${money(low)} to ${mon
 export function shortDay(iso: string, timeZone: string, now: Date = new Date()): string {
   const at = new Date(iso);
   const year = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", timeZone });
-  return at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: year(at) === year(now) ? undefined : "numeric", timeZone });
+  return at.toLocaleDateString(dateLocale(), { month: "short", day: "numeric", year: year(at) === year(now) ? undefined : "numeric", timeZone });
 }
 
 /**
@@ -299,7 +306,7 @@ export function signedCopies(messages: readonly CopyMessage[], approvedAt: strin
 /** "at 2:14 PM" today, else "on Oct 22 at 2:14 PM", in the business's time zone. */
 export function signedWhen(iso: string, timeZone: string, now: Date = new Date()): string {
   const at = new Date(iso);
-  const time = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
+  const time = at.toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit", timeZone });
   const day = (d: Date) => d.toLocaleDateString("en-CA", { timeZone });
   return day(at) === day(now) ? `at ${time}` : `on ${shortDay(iso, timeZone, now)} at ${time}`;
 }

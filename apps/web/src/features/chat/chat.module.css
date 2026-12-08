@@ -6,14 +6,17 @@
 
 .layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); height: calc(100dvh - var(--page-top)); background: var(--page); overflow: hidden; }
 .layout[data-members] { grid-template-columns: 220px minmax(0, 1fr) 200px; }
+/* A thread open (Threads.tsx): its panel takes the member list's place, a little wider. */
+.layout[data-thread] { grid-template-columns: 220px minmax(0, 1fr) minmax(320px, 380px); }
 /* Chat is off, or couldn't load: said in the middle of the screen. */
 .off { padding: 40px 24px; }
 
 /* ---------- Channel list ---------- */
 .side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--divider); }
-.sideHead { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 6px 8px 4px 14px; }
+.sideHead { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: 44px; padding: 8px 8px 4px 14px; }
 .sideTitle { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--ink); font-size: var(--fs-13); font-weight: 700; letter-spacing: normal; text-overflow: ellipsis; white-space: nowrap; }
-.settings { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--text-3); }
+/* The head's round buttons, links and buttons alike (Notify's bell matches): no border or fill of the browser's own. */
+.settings { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--text-3); font: inherit; cursor: pointer; }
 .settings:hover { background: var(--fill-2); color: var(--ink); }
 .sideList { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 16px; scrollbar-width: thin; }
 .category {
@@ -104,13 +107,27 @@ button.convTopic:hover { color: var(--ink); }
 .name:hover { text-decoration: underline; text-underline-offset: 2px; }
 .role { color: var(--quiet); font-size: var(--fs-11); font-weight: 600; white-space: nowrap; }
 .time { display: inline-flex; align-items: center; gap: 3px; color: var(--quiet); font-size: var(--fs-11); font-variant-numeric: tabular-nums; }
-.body { margin: 1px 0 0; color: var(--ink); font-size: var(--fs-14); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.body { display: grid; gap: 4px; min-width: 0; margin: 1px 0 0; color: var(--ink); font-size: var(--fs-14); line-height: 1.45; overflow-wrap: anywhere; }
 .body a { color: var(--info); text-decoration: underline; text-underline-offset: 2px; }
+/* A long message, folded (MessageItem's Folding): its last lines fade out above Show more. */
+.folded { overflow: hidden; overflow: clip; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); }
+.more { justify-self: start; width: max-content; margin: 2px 0 0; padding: 2px 0; border: 0; background: none; color: var(--info); font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
+.more:hover { text-decoration: underline; text-underline-offset: 2px; }
+.more:focus-visible { outline: none; border-radius: 4px; box-shadow: var(--ring); }
+/* Markdown in a message (MessageItem's MessageText): lines kept as typed, and nothing wider than the message. */
+.para, .heading { margin: 0; white-space: pre-wrap; }
+.heading { font-size: 1.07em; font-weight: 700; }
+.list { display: grid; gap: 1px; margin: 0; padding-left: 1.4em; white-space: pre-wrap; }
+.list li::marker { color: var(--text-3); }
+.quote { display: grid; gap: 4px; margin: 0; padding: 1px 0 1px 10px; border-left: 3px solid var(--border-strong); color: var(--text-2); }
+.code { padding: 1px 4px; border-radius: 4px; background: var(--fill-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
+.pre { margin: 0; padding: 8px 10px; border: 1px solid var(--divider); border-radius: 8px; background: var(--fill); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-13); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .edited { margin-left: 4px; color: var(--quiet); font-size: var(--fs-11); }
 .mention { padding: 0 3px; border: 0; border-radius: 4px; background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); font: inherit; font-weight: 600; cursor: pointer; }
 .mention[data-role] { cursor: default; }
-.reply { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0 0 2px; padding: 0; border: 0; background: none; color: var(--text-3); font: inherit; font-size: var(--fs-12); text-align: left; cursor: pointer; }
-.reply strong { color: var(--text-2); font-weight: 600; }
+.reply { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; margin: 0 0 2px; padding: 0; border: 0; background: none; color: var(--text-3); font: inherit; font-size: var(--fs-12); text-align: left; cursor: pointer; }
+.reply strong { flex: none; color: var(--text-2); font-weight: 600; white-space: nowrap; }
+.reply svg { flex: none; }
 .reply span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reply:hover { color: var(--ink); }
 
@@ -119,7 +136,10 @@ button.convTopic:hover { color: var(--ink); }
   position: absolute; top: -14px; right: 8px; z-index: 3; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--menu-border); border-radius: 8px;
   background: var(--menu); box-shadow: var(--menu-shadow); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast);
 }
-.msg:hover .tools, .msg:focus-within .tools, .msg[data-menu] .tools, .tools:has(:popover-open) { opacity: 1; pointer-events: auto; }
+.msg:focus-within .tools, .msg[data-menu] .tools, .tools:has(:popover-open) { opacity: 1; pointer-events: auto; }
+/* Only where there's a pointer to hover with: a phone keeps a tapped message "hovered", which would
+   leave its tools up after the tap that put them away, or beside another message's. */
+@media (hover: hover) { .msg:hover .tools { opacity: 1; pointer-events: auto; } }
 /* A menu opened from the toolbar stays usable after the pointer leaves the message. */
 .tools [popover] { pointer-events: auto; }
 .tools .icon { width: 28px; height: 28px; border-radius: 6px; color: var(--text-2); }
@@ -166,6 +186,8 @@ a.jobCard:hover { border-color: var(--border-strong); background: var(--fill); c
 
 .composer { position: relative; border: 1px solid var(--border); border-radius: 10px; background: var(--page); transition: border-color var(--dur-fast); }
 .composer:focus-within { border-color: var(--border-strong); }
+/* Photos dragged over the box: it shows it will take them. */
+.composer[data-dropping] { border-color: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 18%, transparent); }
 .composerRow { display: flex; align-items: flex-end; gap: 4px; padding: 6px; }
 .composerInput {
   flex: 1; min-width: 0; min-height: 34px; max-height: 200px; padding: 7px 6px; border: 0; outline: none; background: none; resize: none;
@@ -295,22 +317,30 @@ a.jobCard:hover { border-color: var(--border-strong); background: var(--fill); c
 @media (max-width: 1180px) {
   .layout { position: relative; }
   .layout[data-members] { grid-template-columns: 220px minmax(0, 1fr); }
+  .layout[data-thread] { grid-template-columns: 220px minmax(0, 1fr) 320px; }
   .layout[data-members] .members { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: 260px; border-left: 1px solid var(--menu-border); background: var(--menu); box-shadow: var(--menu-shadow); }
   .membersClose { display: inline-grid; }
 }
 
 /* ---------- Phones: the list and a conversation are separate screens (Mobile-Team.dc.html) ---------- */
 @media (max-width: 900px) {
-  .layout, .layout[data-members] { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - var(--page-top) - var(--mobile-nav-height) - env(safe-area-inset-bottom)); }
+  .layout, .layout[data-members], .layout[data-thread] { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - var(--page-top) - var(--mobile-nav-height) - env(safe-area-inset-bottom)); }
+  /* A thread is a screen of its own, over its conversation. */
+  .layout[data-thread] .conversation { display: none; }
   /* An open conversation has no top bar over it (base.css), so it takes that height too. */
   .layout[data-view="channel"] { height: calc(100dvh - var(--mobile-nav-height) - env(safe-area-inset-bottom)); }
   .layout[data-view="channel"] .side { display: none; }
   .layout[data-view="list"] .conversation { display: none; }
+  /* The keyboard is up (ChatPage's useKeyboardFit): just the part of the screen still showing, so the box sits on the keyboard. */
+  .layout[data-keyboard] { position: fixed; top: var(--keyboard-top, 0px); right: 0; left: 0; z-index: 25; box-sizing: border-box; height: var(--keyboard-height, 100dvh); padding-top: env(safe-area-inset-top); }
   .off { padding: 32px 16px; }
 
   /* The channel list: a large title, then each channel as a row with what it's for and when it last spoke. */
   .side { border-right: 0; }
-  .sideHead { min-height: 0; padding: 12px max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left)); }
+  /* The buttons on a row of their own above the large title (as a phone's own lists have them), so the title fits however many there are. */
+  .sideHead { flex-wrap: wrap; row-gap: 4px; min-height: 0; padding: 8px max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left)); }
+  .sideHead::before { content: ""; flex: 1 1 0; }
+  .sideHead > h1.sideTitle { order: 1; flex: 1 0 100%; }
   .sideTitle { font-size: var(--fs-30); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
   .settings { width: 40px; height: 40px; border-radius: var(--radius-pill); background: var(--fill-2); color: var(--ink); }
   .settings:hover { background: var(--fill-3); }

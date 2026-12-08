@@ -16,8 +16,8 @@ import { rollUpVisits } from "./services/analytics";
 import { runBackups } from "./services/backups";
 import { runAutopayJob } from "./services/autopay";
 import { checkHosting } from "./services/hosting";
-import { purgeTrash, tidyApplicantFiles, tidyExpiredUploads, tidyPlanFiles, tidySubFiles, tidyUnrecordedFiles } from "./services/planFiles";
-import { keepRailwayAlive } from "./services/railway";
+import { purgeTrash, tidyAiChatFiles, tidyApplicantFiles, tidyExpiredUploads, tidyPlanFiles, tidySubFiles, tidyUnrecordedFiles } from "./services/planFiles";
+import { keepRailwayAlive, twoRestThreads } from "./services/railway";
 import { checkJobProfits } from "./services/profitAlerts";
 import { checkStorage } from "./services/storageUsage";
 import { emitInactiveClients } from "./services/automatedCampaigns";
@@ -38,11 +38,12 @@ import { runAutopay } from "./services/bankLimit";
 import { sendScheduledPayments } from "./services/installments";
 import { tidyPlans } from "./integrations/chatgptPlan";
 import { removeExpiredDemos } from "./services/demo";
+import { sendDueChat } from "./services/chatLater";
 
 export const TASKS = [
   "automations", "campaigns", "notify", "outbox", "autopay", "calendars", "recurrence", "followups", "weather", "snow", "address",
   "railway", "hosting", "plans", "trash", "storage", "routes", "website", "reviews", "inactive", "review_sync",
-  "social", "backups", "profits", "installments", "postcards", "pins", "review_tidy", "demo", "chatgpt_plans",
+  "social", "backups", "profits", "installments", "postcards", "pins", "review_tidy", "demo", "chat_later", "chatgpt_plans",
 ] as const;
 export type TaskName = (typeof TASKS)[number];
 
@@ -51,7 +52,8 @@ export const CRON_TASKS: Record<string, TaskName[]> = {
   // Social posts whose time has come (services/social.ts), one claim at a time. Postcard campaigns
   // being mailed make their next cards, and Lob is asked once an hour whether any card it accepted
   // in the last week failed (services/postcards.ts).
-  "* * * * *": ["automations", "campaigns", "notify", "social", "postcards"],
+  // Team chat messages scheduled to be sent, and reminders about messages, whose minute has come (services/chatLater.ts).
+  "* * * * *": ["automations", "campaigns", "notify", "social", "postcards", "chat_later"],
   "*/2 * * * *": ["address"],
   // Review reminders go at 1:30pm in each company's time zone (services/reviews.ts). Autopay charges
   // what's due (services/autopay.ts) and sends the invoices over a bank account's limit to their
@@ -123,8 +125,13 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
       return snowWatch(env);
     case "address":
       return runAddressTask(env, adminClient(env));
-    case "railway":
-      return keepRailwayAlive(env, adminClient(env));
+    case "railway": {
+      const admin = adminClient(env);
+      const kept = await keepRailwayAlive(env, admin);
+      // Its own line: a Railway that won't answer this doesn't lose what keeping the sign-ins alive did.
+      const rest = await twoRestThreads(env, admin).catch((err) => `failed: ${err instanceof Error ? err.message : String(err)}`);
+      return { ...kept, rest };
+    }
     case "hosting":
       return checkHosting(env, adminClient(env));
     case "plans": {
@@ -135,6 +142,8 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
         applicants: await tidyApplicantFiles(admin),
         // Guide covers, and quote and visit photos, uploaded for a save that failed.
         photos: await tidyUnrecordedFiles(admin),
+        // Photos and files attached in the AI chat that no message names any more.
+        ai_chat: await tidyAiChatFiles(admin),
         // Social posts' pictures whose links ran out, and each Page's sign-in, read from Meta.
         social: await tidySocialImages(admin),
         // Showcase photos' public copies that are no longer shown (taken down, unpublished or deleted).
@@ -174,6 +183,8 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
       return tidyPlans(env, adminClient(env));
     case "demo":
       return removeExpiredDemos(env);
+    case "chat_later":
+      return sendDueChat(env);
   }
 }
 
@@ -638,7 +649,7 @@ const SNOW_SITE_FIELDS =
 async function snowWatch(env: Env) {
   const admin = adminClient(env);
   const now = new Date();
-  const { data: companies, error } = await admin.from("companies").select("id, timezone, weather_source:settings->weather_source, auto:settings->snow_auto_schedule").eq("settings->snow_app->>enabled", "true");
+  const { data: companies, error } = await admin.from("companies").select("id, timezone, country, weather_source:settings->weather_source, auto:settings->snow_auto_schedule").eq("settings->snow_app->>enabled", "true");
   if (error) throw new Error(error.message);
   const tally = { companies: 0, alerted: 0, today: 0, iced: 0, logged: 0, unknown: 0 };
   for (const company of companies) {
@@ -689,7 +700,7 @@ async function snowWatch(env: Env) {
       const subs = going.length ? await admin.from("memberships").select("user_id").eq("company_id", company.id).eq("role", "subcontractor").in("user_id", going) : null;
       const asking = (subs?.data ?? []).map((m) => m.user_id);
       const sent = await admin.from("notifications").insert(
-        snowNotices(sites, office, asking, day).map((n) => ({ company_id: company.id, user_id: n.user_id, kind: "snow", title: n.title, body: n.office ? n.body + onSchedule : n.body, link: n.office ? "/snow" : "/field" })),
+        snowNotices(sites, office, asking, day, company.country).map((n) => ({ company_id: company.id, user_id: n.user_id, kind: "snow", title: n.title, body: n.office ? n.body + onSchedule : n.body, link: n.office ? "/snow" : "/field" })),
       );
       if (sent.error) throw new Error(sent.error.message);
       // The question isn't worth untelling everyone for: the Snow page asks nobody twice.
@@ -804,6 +815,7 @@ async function snowWatch(env: Env) {
           mine.map(({ site, risk }) => ({ name: named(site), risk, priority: site.priority, people: (recipients.data ?? []).filter((r) => r.job_id === site.job_id && !r.office).map((r) => r.user_id) })),
           office,
           `${today}T18:00`,
+          company.country,
         );
         const sent = recipients.error ? recipients : await admin.from("notifications").insert(notices.map((n) => ({ company_id: company.id, user_id: n.user_id, kind: "snow", title: n.title, body: n.body, link: n.office ? "/snow" : "/field" })));
         if (sent.error) {

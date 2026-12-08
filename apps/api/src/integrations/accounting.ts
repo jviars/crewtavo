@@ -1,10 +1,11 @@
-import { lineTotal, toCents } from "@crewtavo/core";
+import { lineTotal, taxLineLabel, taxName, toCents } from "@crewtavo/core";
 import type { Db } from "../lib/supabase";
 /**
  * Accounting sync: push clients, invoices and payments to QuickBooks Online or Zoho Books.
  * Called from the outbox task with the admin client; every query filters by company_id. An invoice
  * the books have already is sent again when it changes (a late fee, a minimum charge, an edit:
- * private.enqueue_accounting), through each one's update API, so the books keep up with it.
+ * private.enqueue_accounting), through each one's update API, so the books keep up with it, and
+ * voided there when it's voided here (private.enqueue_accounting_void).
  *
  * A link (sync_links) belongs to the books it was made in: the QuickBooks company or Zoho Books
  * organization connected then. Only links to the books connected now are used, and a change queued
@@ -12,8 +13,11 @@ import type { Db } from "../lib/supabase";
  *
  * QuickBooks item mapping lives in integrations.settings:
  *   { "environment": "production" | "sandbox", "item_map": { "<service uuid>": "<QBO Item Id>" }, "default_item_id": "1" }
+ * default_item_id is the item lines go under when their service isn't mapped. Until one is saved
+ * it's QuickBooks' first item, "1"; when QuickBooks says that item (or the saved one) isn't there to
+ * use, one is found or added and saved (replaceDefaultItem).
  */
-import type { Env } from "../env";
+import { serviceUrl, type Env } from "../env";
 import { providerTimeout, zohoApiDomain, type Provider } from "./registry";
 import { accessToken, IntegrationError } from "./tokens";
 
@@ -122,7 +126,7 @@ async function qbo(ctx: Ctx, method: "GET" | "POST", path: string, body?: unknow
   if (!realm) throw new IntegrationError(NO_REALM);
   const { token, secret } = await accessToken(ctx.env, ctx.admin, ctx.companyId, "quickbooks");
   const env = qboEnvironment(ctx.env, ctx.integration.settings, secret.extra);
-  const url = `${QBO_BASE[env]}/v3/company/${realm}/${path}${path.includes("?") ? "&" : "?"}minorversion=${QBO_MINOR_VERSION}`;
+  const url = `${serviceUrl(ctx.env, "quickbooks", QBO_BASE[env])}/v3/company/${realm}/${path}${path.includes("?") ? "&" : "?"}minorversion=${QBO_MINOR_VERSION}`;
   const response = await fetch(url, {
     method,
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/json" },
@@ -132,9 +136,53 @@ async function qbo(ctx: Ctx, method: "GET" | "POST", path: string, body?: unknow
   const json = (await response.json().catch(() => ({}))) as Record<string, any>;
   if (!response.ok) {
     const detail = json.Fault?.Error?.[0];
-    throw new IntegrationError(`QuickBooks ${path}: ${response.status} ${detail?.Message ?? ""} ${detail?.Detail ?? ""}`.trim());
+    throw new QuickBooksFault(`QuickBooks ${path}: ${response.status} ${detail?.Message ?? ""} ${detail?.Detail ?? ""}`.trim(), detail?.code === undefined ? null : String(detail.code));
   }
   return json;
+}
+
+/** QuickBooks turned a request down, with the code of its first fault ("2500", "610", ...) when it gave one. */
+class QuickBooksFault extends IntegrationError {
+  override name = "QuickBooksFault";
+  constructor(message: string, readonly code: string | null) {
+    super(message);
+  }
+}
+
+const qboQuery = async (ctx: Ctx, entity: string, select: string): Promise<Array<Record<string, any>>> =>
+  (await qbo(ctx, "GET", `query?query=${encodeURIComponent(select)}`)).QueryResponse?.[entity] ?? [];
+
+/**
+ * QuickBooks refused an invoice for something on it that isn't there (2500, Invalid Reference Id)
+ * or was made inactive (610). If that's `current`, the item lines go under, another is found: an
+ * active service item, "Services" before any other, or a new one called Services (Crewtavo services
+ * when an inactive item still holds that name) under an income account (the one for services before
+ * the one for products) when the company has none. It's saved
+ * as settings.default_item_id for every invoice after. Null when `current` is there to use, so the
+ * refusal was about something else.
+ */
+async function replaceDefaultItem(ctx: Ctx, current: string): Promise<string | null> {
+  // A query answers with active records only.
+  if ((await qboQuery(ctx, "Item", `select Id from Item where Id = '${current.replace(/'/g, "\\'")}'`)).length) return null;
+  const services = await qboQuery(ctx, "Item", "select Id, Name from Item where Type = 'Service' and Active = true");
+  let item = services.find((i) => i.Name === "Services") ?? services[0];
+  if (!item) {
+    const accounts = await qboQuery(ctx, "Account", "select Id, Name, AccountSubType from Account where AccountType = 'Income' and Active = true");
+    const account = accounts.find((a) => a.AccountSubType === "ServiceFeeIncome") ?? accounts.find((a) => a.AccountSubType === "SalesOfProductIncome") ?? accounts[0];
+    if (!account) throw new IntegrationError("QuickBooks has no item to put invoice lines under, and no income account to add one to. Add a service item in QuickBooks, then press Try again.");
+    const add = async (Name: string) => (await qbo(ctx, "POST", "item", { Name, Type: "Service", IncomeAccountRef: { value: account.Id } })).Item;
+    // An inactive item keeps its name, and QuickBooks won't make another with it (6240, Duplicate Name Exists): ours then says whose it is.
+    item = await add("Services").catch((error) => {
+      if (error instanceof QuickBooksFault && error.code === "6240") return add("Crewtavo services");
+      throw error;
+    });
+  }
+  const id = String(item!.Id);
+  const settings = { ...ctx.integration.settings, default_item_id: id };
+  const { error } = await ctx.admin.from("integrations").update({ settings }).match({ company_id: ctx.companyId, provider: "quickbooks" });
+  if (error) throw new IntegrationError(error.message);
+  ctx.integration.settings = settings;
+  return id;
 }
 
 async function zoho(ctx: Ctx, method: "GET" | "POST" | "PUT", path: string, body?: unknown) {
@@ -142,7 +190,7 @@ async function zoho(ctx: Ctx, method: "GET" | "POST" | "PUT", path: string, body
   const org = ctx.integration.external_account_id;
   if (!org) throw new IntegrationError(NO_ORGANIZATION);
   // Checked here too: tokens saved before only Zoho's servers were accepted may name another.
-  const apiDomain = zohoApiDomain(secret.extra?.api_domain);
+  const apiDomain = zohoApiDomain(ctx.env, secret.extra?.api_domain);
   const response = await fetch(`${apiDomain}/books/v3/${path}${path.includes("?") ? "&" : "?"}organization_id=${org}`, {
     method,
     headers: { Authorization: `Zoho-oauthtoken ${token}`, "Content-Type": "application/json" },
@@ -193,19 +241,27 @@ async function pushClient(ctx: Ctx, clientId: string): Promise<string> {
   return contact.contact_id;
 }
 
-/** The books' copy of the invoice, sent now if it hasn't been; with `update`, one already sent is changed to match ours. */
-async function pushInvoice(ctx: Ctx, invoiceId: string, update = false): Promise<string> {
+/**
+ * The books' copy of the invoice, sent now if it hasn't been; with `update`, one already sent is
+ * changed to match ours. One voided here is voided there, and isn't sent if the books never got it
+ * (null then).
+ */
+async function pushInvoice(ctx: Ctx, invoiceId: string, update = false): Promise<string | null> {
   const existing = await linked(ctx, "invoice", invoiceId);
   if (existing && !update) return existing;
   const invoice = await one(
     ctx.admin
       .from("invoices")
-      .select("id, number, client_id, issued_on, due_on, subject, tax_rate, tax_amount, discount_amount, credit_amount, invoice_line_items(name, description, quantity, unit_price, taxable, service_id, sort)")
+      .select("id, number, status, client_id, issued_on, due_on, subject, tax_rate, tax_amount, discount_amount, credit_amount, invoice_line_items(name, description, quantity, unit_price, taxable, service_id, sort)")
       .eq("company_id", ctx.companyId)
       .eq("id", invoiceId)
       .maybeSingle(),
     "Invoice",
   );
+  if (invoice.status === "void") {
+    if (existing) await voidInBooks(ctx, existing);
+    return existing;
+  }
   const customerId = await pushClient(ctx, invoice.client_id);
   const lines = [...(invoice.invoice_line_items ?? [])].sort((a: any, b: any) => a.sort - b.sort);
   // Referral credits come off before tax with the discount, so the books see one discount for both.
@@ -217,8 +273,9 @@ async function pushInvoice(ctx: Ctx, invoiceId: string, update = false): Promise
 
   if (ctx.provider === "quickbooks") {
     const itemMap = (ctx.integration.settings.item_map ?? {}) as Record<string, string>;
+    const mapped = (line: any): string | undefined => (line.service_id && itemMap[line.service_id]) || undefined;
     const defaultItem = String(ctx.integration.settings.default_item_id ?? "1");
-    const body = {
+    const body = (fallback: string) => ({
       CustomerRef: { value: customerId },
       DocNumber: String(invoice.number),
       TxnDate: invoice.issued_on,
@@ -229,7 +286,7 @@ async function pushInvoice(ctx: Ctx, invoiceId: string, update = false): Promise
           Amount: lineTotal(line.quantity, line.unit_price), // rounded as the invoice's own totals are
           Description: line.description || line.name,
           SalesItemLineDetail: {
-            ItemRef: { value: (line.service_id && itemMap[line.service_id]) || defaultItem },
+            ItemRef: { value: mapped(line) ?? fallback },
             Qty: Number(line.quantity),
             UnitPrice: Number(line.unit_price),
             TaxCodeRef: { value: line.taxable ? "TAX" : "NON" },
@@ -241,12 +298,24 @@ async function pushInvoice(ctx: Ctx, invoiceId: string, update = false): Promise
       ApplyTaxAfterDiscount: true,
       // On an update, a tax gone to nothing is sent too, or QuickBooks keeps the one it had.
       ...(Number(invoice.tax_amount) > 0 || existing ? { TxnTaxDetail: { TotalTax: Number(invoice.tax_amount) } } : {}),
+    });
+    // Sent with the item lines go under; if QuickBooks says something on it isn't there to use and
+    // that's the item, once more with the one found instead.
+    const send = async (more: Record<string, unknown> = {}) => {
+      try {
+        return (await qbo(ctx, "POST", "invoice", { ...body(defaultItem), ...more })).Invoice;
+      } catch (error) {
+        const refused = error instanceof QuickBooksFault && (error.code === "2500" || error.code === "610") && lines.some((line: any) => !mapped(line));
+        const found = refused ? await replaceDefaultItem(ctx, defaultItem) : null;
+        if (!found) throw error;
+        return (await qbo(ctx, "POST", "invoice", { ...body(found), ...more })).Invoice;
+      }
     };
     if (existing) {
       // A sparse update replaces the lines; it needs the invoice's SyncToken, which any change in the
       // books moves on (a payment applied, an edit there), so it's read first. Sent again, it's the same change.
       const current = (await qbo(ctx, "GET", `invoice/${encodeURIComponent(existing)}`)).Invoice;
-      await qbo(ctx, "POST", "invoice", { ...body, Id: existing, SyncToken: current?.SyncToken, sparse: true });
+      await send({ Id: existing, SyncToken: current?.SyncToken, sparse: true });
       return existing;
     }
     // Sent already: QuickBooks has an invoice with our number for this customer, dated as ours and
@@ -258,12 +327,18 @@ async function pushInvoice(ctx: Ctx, invoiceId: string, update = false): Promise
         i.TxnDate === invoice.issued_on &&
         (i.Line ?? []).filter((l: any) => l.DetailType === "SalesItemLineDetail").reduce((sum: number, l: any) => sum + toCents(l.Amount), 0) === charged,
     );
-    const created = sent ?? (await qbo(ctx, "POST", "invoice", body)).Invoice;
+    const created = sent ?? (await send());
     await remember(ctx, "invoice", invoiceId, created.Id, created.SyncToken);
     return created.Id;
   }
 
   const reference = String(invoice.number);
+  // Zoho Books takes tax only as one of the taxes set up in its organization, by that tax's id, and
+  // works the amount out itself; there's nowhere to send ours. So it goes as the invoice's
+  // adjustment, which Zoho adds after everything else and shows under the name sent with it
+  // ("Tax (5.3%)"): the invoice comes to our total there, and a payment in full fits. Zoho's own
+  // tax reports don't count it.
+  const tax = Number(invoice.tax_amount ?? 0);
   const body = {
     customer_id: customerId,
     reference_number: reference,
@@ -275,21 +350,62 @@ async function pushInvoice(ctx: Ctx, invoiceId: string, update = false): Promise
       rate: Number(line.unit_price),
       quantity: Number(line.quantity),
     })),
-    // On an update, a discount gone to nothing is sent too, or Zoho keeps the one it had.
+    // On an update, a discount or tax gone to nothing is sent too, or Zoho keeps the one it had.
     ...(discount > 0 || existing ? { discount, discount_type: "entity_level", is_discount_before_tax: true } : {}),
+    ...(tax > 0 || existing ? { adjustment: tax, adjustment_description: await taxLabel(ctx, invoice.tax_rate) } : {}),
   };
+  // The lines sent (without Zoho's line ids) replace the ones it has. Sent again, it's the same change.
+  const change = async (id: string) => (await zoho(ctx, "PUT", `invoices/${encodeURIComponent(id)}`, body)).invoice;
+  // What it comes to there before the tax: the lines less the discount and credits.
+  const beforeTax = charged - toCents(discount);
+  let theirs: { invoice_id: string; status?: string; total?: number | string };
   if (existing) {
-    // The lines sent (without Zoho's line ids) replace the ones it has. Sent again, it's the same change.
-    await zoho(ctx, "PUT", `invoices/${encodeURIComponent(existing)}`, body);
-    return existing;
+    theirs = { ...(await change(existing)), invoice_id: existing };
+  } else {
+    // Sent already: Zoho has an invoice for this customer with our number as its reference, dated as
+    // ours and coming to what we send. Or to that without the tax, as one sent before the tax went
+    // with it did.
+    const sent = ((await zoho(ctx, "GET", `invoices?reference_number=${encodeURIComponent(reference)}&customer_id=${encodeURIComponent(customerId)}`)).invoices ?? [])
+      .find((i: any) => i.reference_number === reference && i.customer_id === customerId && i.date === invoice.issued_on && [beforeTax, beforeTax + toCents(tax)].includes(toCents(i.total)));
+    theirs = sent ?? (await zoho(ctx, "POST", "invoices", body)).invoice;
+    await remember(ctx, "invoice", invoiceId, theirs.invoice_id);
+    if (sent && toCents(sent.total) !== beforeTax + toCents(tax)) theirs = { ...(await change(theirs.invoice_id)), invoice_id: theirs.invoice_id };
   }
-  // Sent already: Zoho has an invoice for this customer with our number as its reference, dated as
-  // ours and coming to what we send (no tax goes to Zoho, so the lines less the discount and credits).
-  const sent = ((await zoho(ctx, "GET", `invoices?reference_number=${encodeURIComponent(reference)}&customer_id=${encodeURIComponent(customerId)}`)).invoices ?? [])
-    .find((i: any) => i.reference_number === reference && i.customer_id === customerId && i.date === invoice.issued_on && toCents(i.total) === charged - toCents(discount));
-  const created = sent ?? (await zoho(ctx, "POST", "invoices", body)).invoice;
-  await remember(ctx, "invoice", invoiceId, created.invoice_id);
-  return created.invoice_id;
+  // Zoho makes an invoice as a draft, which isn't owed in its books and takes no payment. Ours is
+  // sent already, so Zoho's is marked sent (that emails nobody). Asked again, it's sent already.
+  if (theirs.status === "draft") await zoho(ctx, "POST", `invoices/${encodeURIComponent(theirs.invoice_id)}/status/sent`);
+  // An organization can have adjustments turned off, and Zoho then leaves ours out: the invoice is
+  // there without its tax, and a payment in full won't fit. Said, with where to turn them on.
+  if (tax > 0 && theirs.total !== undefined && toCents(theirs.total) === beforeTax) {
+    throw new IntegrationError(`Zoho Books left the tax off invoice #${invoice.number}. Crewtavo sends it as an adjustment: turn on Adjustments in Zoho Books (Settings, Preferences, General), then press Try again.`);
+  }
+  return theirs.invoice_id;
+}
+
+/**
+ * Void the books' copy of an invoice voided here. An invoice with payments can't be voided here
+ * until they're refunded or removed, and neither of those is sent to the books, so the books may
+ * still have a payment on it: both take it off the invoice and keep it as the customer's unapplied
+ * credit, for the refund to be entered against by hand. Asked again, it's void already.
+ */
+async function voidInBooks(ctx: Ctx, externalId: string) {
+  const id = encodeURIComponent(externalId);
+  if (ctx.provider === "quickbooks") {
+    // QuickBooks wants the SyncToken the invoice has now. It keeps a voided invoice, at nothing and noted "Voided".
+    const current = (await qbo(ctx, "GET", `invoice/${id}`)).Invoice;
+    if (Number(current?.TotalAmt) === 0 && String(current?.PrivateNote ?? "").includes("Voided")) return;
+    await qbo(ctx, "POST", "invoice?operation=void", { Id: externalId, SyncToken: current?.SyncToken });
+    return;
+  }
+  const current = (await zoho(ctx, "GET", `invoices/${id}`)).invoice;
+  if (current?.status !== "void") await zoho(ctx, "POST", `invoices/${id}/status/void`);
+}
+
+/** The tax as the business's documents name it, with the invoice's rate: "VAT (20%)". */
+async function taxLabel(ctx: Ctx, rate: number | string | null): Promise<string> {
+  const { data: company, error } = await ctx.admin.from("companies").select("country, tax_name:settings->tax_name").eq("id", ctx.companyId).maybeSingle();
+  if (error) throw new IntegrationError(error.message);
+  return taxLineLabel(taxName(company, company?.country), rate);
 }
 
 async function pushPayment(ctx: Ctx, paymentId: string): Promise<string | null> {
@@ -334,6 +450,12 @@ async function pushPayment(ctx: Ctx, paymentId: string): Promise<string | null> 
   // Sent already: Zoho has a payment with our id as its reference.
   const sent = ((await zoho(ctx, "GET", `customerpayments?reference_number=${encodeURIComponent(paymentId)}`)).customerpayments ?? [])
     .find((p: any) => p.reference_number === paymentId);
+  if (!sent && invoiceExternal && payment.invoice_id) {
+    // Zoho refuses a payment for more than its invoice has left, and one against a draft. Invoices
+    // sent before their tax went with them are both, so one like that is brought up to date first.
+    const theirs = (await zoho(ctx, "GET", `invoices/${encodeURIComponent(invoiceExternal)}`)).invoice;
+    if (theirs && (theirs.status === "draft" || toCents(theirs.balance ?? 0) < toCents(payment.amount))) await pushInvoice(ctx, payment.invoice_id, true);
+  }
   const created = sent ?? (await zoho(ctx, "POST", "customerpayments", {
     customer_id: customerId,
     payment_mode: payment.method === "ach" ? "Bank Transfer" : payment.method === "card" ? "Credit Card" : payment.method,
@@ -393,8 +515,10 @@ export async function runAccountingJob(env: Env, admin: Db, row: { company_id: s
     provider: integration.provider as Accounting,
     integration: { external_account_id: integration.external_account_id, settings: (integration.settings ?? {}) as Record<string, unknown> },
   };
-  // Queued when it's sent, and again when it changes after: one the books have is updated.
-  if (row.topic === "accounting.invoice") await pushInvoice(ctx, row.payload.invoice_id, true);
+  // Queued when it's sent, and again when it changes after: one the books have is updated. Queued as
+  // accounting.void when it's voided (private.enqueue_accounting_void), so the version before this
+  // one, which would have updated it and called that done, leaves it for this one during an update.
+  if (row.topic === "accounting.invoice" || row.topic === "accounting.void") await pushInvoice(ctx, row.payload.invoice_id, true);
   else if (row.topic === "accounting.payment") await pushPayment(ctx, row.payload.payment_id);
   else throw new IntegrationError(`Unknown topic ${row.topic}`);
 
@@ -423,7 +547,7 @@ export async function describeAccount(env: Env, provider: Provider, token: strin
   if (provider === "quickbooks") {
     const realm = query.realmId;
     if (!realm) throw new IntegrationError("QuickBooks didn't return a company ID.");
-    const base = QBO_BASE[qboEnvironment(env, {}, extra)];
+    const base = serviceUrl(env, "quickbooks", QBO_BASE[qboEnvironment(env, {}, extra)]);
     const response = await fetch(`${base}/v3/company/${realm}/companyinfo/${realm}?minorversion=${QBO_MINOR_VERSION}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       signal: providerTimeout(),
@@ -432,7 +556,7 @@ export async function describeAccount(env: Env, provider: Provider, token: strin
     return { external_account_id: realm, account_label: json.CompanyInfo?.CompanyName ?? `QuickBooks ${realm}` };
   }
   if (provider === "zoho_books") {
-    const apiDomain = zohoApiDomain(extra?.api_domain);
+    const apiDomain = zohoApiDomain(env, extra?.api_domain);
     const response = await fetch(`${apiDomain}/books/v3/organizations`, { headers: { Authorization: `Zoho-oauthtoken ${token}` }, signal: providerTimeout() });
     const json = (await response.json().catch(() => ({}))) as Record<string, any>;
     const org = json.organizations?.find((o: any) => o.is_default_org) ?? json.organizations?.[0];

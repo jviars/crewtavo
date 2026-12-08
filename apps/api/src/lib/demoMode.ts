@@ -55,6 +55,11 @@ const BLOCKED: ReadonlyArray<readonly [readonly string[], RegExp]> = [
   [WRITES, /^\/api\/drive\/(enabled|import)$/],
   [WRITES, /^\/api\/analytics\/check$/],
   [WRITES, /^\/api\/assistants\//],
+  // Tavo, the AI chat: every question would be paid for, and its model lists come from OpenRouter
+  // and Ollama. Refused outright, reading too, so the app finds no Tavo and doesn't offer it.
+  [ANY, /^\/api\/assistant(\/|$)/],
+  // Team chat's link previews read whatever page a message links to.
+  [ANY, /^\/api\/chat\/preview$/],
   // Push messages go to whatever address a browser gives, so the demo sends none.
   [WRITES, /^\/api\/push\//],
   [ANY, /^\/mcp(\/|$)/],

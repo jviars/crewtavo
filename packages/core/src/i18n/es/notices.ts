@@ -69,13 +69,48 @@ export const NOTICES: readonly NoticeGroup[] = [
   // Team chat. The body is the message itself, in its writer's words: never translated.
   {
     kind: "chat",
-    from: ["private.chat_notify_mentions"],
+    from: ["private.chat_notify_mentions", "private.chat_files_line"],
     titles: [
+      // A direct message, to one person or a group.
+      ["{name} messaged you and 1 other", "{name} les escribió a ti y a 1 persona más"],
+      ["{name} messaged you and {count} others", "{name} les escribió a ti y a {count} personas más"],
+      ["{name} messaged you", "{name} te escribió"],
+      ["{name} replied to you in {where}", "{name} te respondió en {where}"],
       ["{name} mentioned you in {where}", "{name} te mencionó en {where}"],
+      ["{name} replied in a thread in {where}", "{name} respondió en un hilo de {where}"],
       ["{name} posted in {where}", "{name} publicó en {where}"],
     ],
-    bodies: [["Sent a photo", "Envió una foto"]],
+    bodies: [
+      ["Sent a photo", "Envió una foto"],
+      ["Sent a voice note", "Envió una nota de voz"],
+      ["Sent a file", "Envió un archivo"],
+    ],
     freeBody: true,
+  },
+  // Team chat: a reminder someone set about a message (its body is the message's own words), and a
+  // message they scheduled that couldn't be sent, with why.
+  {
+    kind: "chat_reminder",
+    from: ["public.chat_send_due_reminders"],
+    titles: [
+      ["Reminder: your message in {where}", "Recordatorio: tu mensaje en {where}"],
+      ["Reminder: a message in {where}", "Recordatorio: un mensaje en {where}"],
+      ["Reminder: {name}'s message in {where}", "Recordatorio: el mensaje de {name} en {where}"],
+    ],
+    bodies: [
+      ["A photo or a file", "Una foto o un archivo"],
+      ["A linked job", "Un trabajo vinculado"],
+    ],
+    freeBody: true,
+  },
+  {
+    kind: "chat_scheduled",
+    from: ["public.chat_send_due"],
+    titles: [["Your scheduled message to {where} wasn't sent", "Tu mensaje programado para {where} no se envió"]],
+    bodies: [
+      ["You can't post in {where} any more.", "Ya no puedes publicar en {where}."],
+      ["It couldn't be sent: {reason}", "No se pudo enviar: {reason}"],
+    ],
   },
 
   // A sub's job offers and pay

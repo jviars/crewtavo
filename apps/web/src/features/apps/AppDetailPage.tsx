@@ -31,8 +31,11 @@ import { StatusPill, type Tone } from "@/components/ui/StatusPill";
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { timeAgo } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { assistantKeys } from "../assistant/data";
+import { OllamaPanel } from "./OllamaPanel";
 import { useDriveSwitch } from "../drive/useDriveSwitch";
 import { useMarketingSwitch } from "../marketing/useMarketingSwitch";
 import { CalendarFeedCard } from "../settings/CalendarFeedCard";
@@ -52,6 +55,8 @@ import { LobPanel } from "./LobPanel";
 import { MarketingPanel } from "./MarketingPanel";
 import { MetaPanel } from "./MetaPanel";
 import { Fold, Step, Steps, kit } from "./PanelKit";
+import { hookState } from "./quo";
+import { QuoPanel } from "./QuoPanel";
 import { SCREENSHOTS, type Screenshot } from "./screenshots";
 import { StripePanel } from "./StripePanel";
 import { TeamChatPanel, useTeamChatSwitch } from "./TeamChatPanel";
@@ -97,6 +102,8 @@ function statusOf(app: AppRow, installed: boolean): { label: string; tone: Tone 
     if (app.meta.problem === "pick" || app.meta.problem === "permissions" || app.meta.needs_business_permissions) return { label: "Needs attention", tone: "warning" };
     if (!app.meta.live_confirmed_at) return { label: "Not Live yet", tone: "warning" };
   }
+  // Quo's texts go out either way, but replies and calls don't come in while its webhook is in trouble.
+  if (installed && app.quo && (hookState(app.quo) === "problem" || hookState(app.quo) === "moved")) return { label: "Needs attention", tone: "warning" };
   if (installed) return app.calendars ? { label: plural(app.calendars, "calendar"), tone: "good" } : { label: "Installed", tone: "good" };
   if (!app.available && !byLinkOnly(app) && !app.takes_app_keys) return { label: "Not available yet", tone: "muted" };
   return { label: "Not installed", tone: "muted" };
@@ -146,9 +153,11 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
   const refresh = () => {
     for (const key of ["apps", "calendars", "google-calendars"]) queryClient.invalidateQueries({ queryKey: [key] });
     // The company's own Anthropic or OpenAI key (or the person's ChatGPT plan) turns on Ask and the other AI buttons, a fal.ai key
-    // Find paving on the measuring map, its Twilio account texting (lib/session.tsx), and the
+    // Find paving on the measuring map, its Twilio account or Quo number texting (lib/session.tsx), and the
     // website's editor puts Website in the menu.
-    if (app.id === "anthropic" || app.id === "chatgpt" || app.id === "fal" || app.id === "twilio" || app.auth === "site") session.refresh();
+    if (app.id === "anthropic" || app.id === "chatgpt" || app.id === "fal" || app.id === "twilio" || app.id === "quo" || app.auth === "site") session.refresh();
+    // The chat's model menu lists the models of the keys there are now.
+    if (app.category === "AI") queryClient.invalidateQueries({ queryKey: assistantKeys.all(session.company.id) });
   };
   const connect = useMutation({
     mutationFn: () => api.post<{ authorization_url: string }>(`/apps/${app.id}/connect`),
@@ -180,11 +189,14 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
   const uninstall = useMutation({
     meta: { success: `${app.name} uninstalled`, inline: askPassword },
     mutationFn: async (options: { remove_reviews?: boolean; password?: string } = {}) => {
+      // What didn't happen at the other end, said once the uninstall is through (onSuccess).
+      let note: string | null = null;
       // Google's own calendars go with its sign-in; the ones added by address are removed here.
       if (hasAccount(app)) {
         const res = await api.post<{ revoked?: boolean }>(`/apps/${app.id}/disconnect`, options);
+        if (app.id === "meta" && res?.revoked === false) note = ("Meta didn't confirm that it removed Crewtavo's access, so your app may still be listed on Facebook. To remove it there, open Settings & privacy, then Settings, then Business Integrations, pick the app and click Remove.");
         // The other Google app signs in the same way, and Google would sign it out too.
-        if (res?.revoked === false) toast.info(`Your Google sign-in stays, since ${app.id === "google_business" ? "Google Calendar" : "Google Business Profile"} uses it too. Remove Crewtavo in your Google account's security settings to end both.`);
+        else if (res?.revoked === false) note = (`Your Google sign-in stays, since ${app.id === "google_business" ? "Google Calendar" : "Google Business Profile"} uses it too. Remove Crewtavo in your Google account's security settings to end both.`);
       }
       if (app.id === "chatgpt") {
         if (app.team_plans || plan.data?.team_plans) await api.put("/ai/team-plans", { on: false });
@@ -192,10 +204,13 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
       }
       if (app.auth === "site") await api.delete(`/apps/${app.id}/site`);
       await Promise.all(sources.filter((s) => s.kind !== "google").map((s) => api.delete(`/calendars/${s.id}`)));
+      return note;
     },
-    onSuccess: () => {
+    onSuccess: (note) => {
       setPhase(null);
       setAskPassword(false);
+      // After "uninstalled" (the page's own success toast comes first), so it sits on top of it, and long enough to read and act on.
+      if (note) toast.warning(note, { duration: 20_000 });
     },
     onSettled: () => {
       refresh();
@@ -448,8 +463,12 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
               <AbcSupplyPanel app={app} onChanged={refresh} />
             ) : app.id === "twilio" ? (
               <TwilioPanel app={app} onChanged={refresh} />
+            ) : app.id === "quo" ? (
+              <QuoPanel app={app} onChanged={refresh} />
             ) : app.id === "lob" ? (
               <LobPanel app={app} onChanged={refresh} />
+            ) : app.id === "ollama" ? (
+              <OllamaPanel app={app} onSaved={refresh} />
             ) : app.id === "chatgpt" ? (
               <>
                 <KeyCard app={app} onSaved={refresh} />
@@ -476,13 +495,15 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
             {app.auth === "link" && <LinkCalendarsPanel app={app.id} appName={app.name} steps={info.steps} />}
             {(app.id === "anthropic" || app.id === "chatgpt") && <AiServiceChoice ai={ai} onChanged={refresh} />}
             {app.id === "stripe" && app.stripe && <StripePanel app={app} onChanged={refresh} />}
-            {app.auth === "api_key" && app.id !== "abc_supply" && app.id !== "twilio" && app.id !== "lob" && <KeyCard app={app} onSaved={refresh} />}
+            {app.id === "ollama" && <OllamaPanel app={app} onSaved={refresh} />}
+            {app.auth === "api_key" && app.id !== "abc_supply" && app.id !== "twilio" && app.id !== "quo" && app.id !== "lob" && app.id !== "ollama" && <KeyCard app={app} onSaved={refresh} />}
             {app.id === "chatgpt" && app.status !== "disconnected" && <OpenAiModelCard app={app} onChanged={refresh} />}
             {app.id === "chatgpt" && <ChatGptPlanCard where="app" />}
             {app.id === "chatgpt" && <TeamPlansSwitch />}
             {app.id === "lob" && <LobPanel app={app} onChanged={refresh} />}
             {app.id === "abc_supply" && <AbcSupplyPanel app={app} onChanged={refresh} />}
             {app.id === "twilio" && <TwilioPanel app={app} onChanged={refresh} />}
+            {app.id === "quo" && <QuoPanel app={app} onChanged={refresh} />}
             {app.id === "website_analytics" && <AnalyticsPanel />}
             {app.id === "website_forms" && <WebsiteFormsPanel />}
             {app.id === "careers" && <WebsiteFormsPanel kind="careers" />}
@@ -628,7 +649,7 @@ function uninstallBody(app: AppRow, counts: { calendars: number; teamPlans?: boo
     return `Its calendars come off the schedule.${visits} Your own Google calendars aren't changed. ${again}`;
   }
   if (app.auth === "link") return `${counts.calendars === 1 ? "Its calendar comes" : `Its ${counts.calendars} calendars come`} off the schedule. The calendars themselves aren't changed. ${again}`;
-  if (app.id === "stripe") return `Crewtavo's webhook comes out of your Stripe account, and new invoices and payments stop showing up here. Nothing already recorded is deleted. ${again}`;
+  if (app.id === "stripe") return stripeUninstallWords();
   if (app.category === "Accounting") {
     const keys = app.app_keys ? ` Your ${app.id === "quickbooks" ? "Intuit" : "Zoho"} app's keys stay, so installing it again is one sign-in.` : "";
     return `Syncing stops right away. Nothing already synced is deleted.${keys} ${again}`;
@@ -640,17 +661,18 @@ function uninstallBody(app: AppRow, counts: { calendars: number; teamPlans?: boo
   }
   if (app.id === "abc_supply") return `Estimates stop getting prices from ABC, and your ABC app's keys are removed from Crewtavo. The materials in your price list and the prices already on estimates stay. ${again}`;
   if (app.id === "lob") return `Postcard campaigns stop, including any being mailed now, and your Lob key is removed from Crewtavo. Cards Lob already made are still mailed. ${again}`;
-  if (app.id === "fal") return `Find paving stops working, and your fal.ai key is removed from Crewtavo. Shapes it already found stay on your drawings. ${again}`;
+  if (app.id === "fal") return `Find everything in view stops working, and your fal.ai key is removed from Crewtavo. Shapes it already found stay on your drawings. ${again}`;
   if (app.category === "AI") {
     const parts = [];
-    if (hasAccount(app)) parts.push(`Your ${app.id === "chatgpt" ? "OpenAI" : "Anthropic"} key is removed, so Crewtavo's AI stops using it.`);
+    if (hasAccount(app)) parts.push(app.id === "ollama" ? "The Assistant stops offering Ollama's models, and its key, if you gave one, is removed from Crewtavo. Chats already had stay." : app.id === "openrouter" ? "Your OpenRouter key is removed, so the Assistant stops offering its models. Chats already had stay." : `Your ${app.id === "chatgpt" ? "OpenAI" : "Anthropic"} key is removed, so Crewtavo's AI stops using it.`);
     if (app.my_plan) parts.push("Your own ChatGPT plan is signed out.");
     if (counts.teamPlans) parts.push("Everyone else's ChatGPT plan is disconnected too.");
     // The connector is a different thing, and stays.
     if (AI_CHAT_APPS.has(app.id)) parts.push(`Assistants connected in Settings → AI assistants keep working.`);
     return `${parts.join(" ")} ${again}`;
   }
-  if (app.id === "twilio") return `Texts stop going out from your number, and your Twilio account's keys are removed from Crewtavo. Nothing already sent is deleted, and your Twilio account isn't changed. ${again}`;
+  if (app.id === "twilio") return twilioUninstallWords(Boolean(app.twilio?.quo));
+  if (app.id === "quo") return quoUninstallWords(Boolean(app.quo?.twilio));
   if (app.auth === "site") return `Website comes out of the menu. Your website, its editor and everything on it stay as they are. ${again}`;
   return `Crewtavo stops using it right away. Nothing already here is deleted. ${again}`;
 }
@@ -801,8 +823,9 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
   const note = (
     <p className={kit.note}>
       {app.id === "anthropic" ? "Crewtavo's writing help, answers from your guides and receipt reading use this key when you add one. " : null}
+      {app.id === "openrouter" ? <>The Assistant offers OpenRouter's models once this key is in. <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">Get a key from OpenRouter</a>, and give it a credit limit there if you'd like one. </> : null}
       {openai && !openaiSteps ? <>Crewtavo's writing help, answers from your guides and receipt reading use this key. <a href={OPENAI_BILLING} target="_blank" rel="noreferrer">Check your OpenAI credit</a>. </> : null}
-      {fal && !falSteps ? <>Find paving is on the measuring map, next to the takeoff items. <a href={FAL_BILLING} target="_blank" rel="noreferrer">Check your fal.ai credit</a>. </> : null}
+      {fal && !falSteps ? <>Find everything in view is in Measure, in the panel beside the map. <a href={FAL_BILLING} target="_blank" rel="noreferrer">Check your fal.ai credit</a>. </> : null}
       {stripe ? "Crewtavo adds the webhook it needs to your Stripe account. " : null}
       {app.status === "connected" && app.account_label && (!stripe || app.stripe?.own) ? `Saved: ${app.account_label}.` : "It's stored encrypted and never shown again."}
       {stripe && app.stripe?.own ? <> To switch keys, <a href={STRIPE_NEW_KEY} target="_blank" rel="noreferrer">get a new one from Stripe</a>.</> : null}
@@ -828,7 +851,7 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
       )}
       {falSteps && (
         <>
-          <p className={kit.note}>About two minutes. fal.ai bills you directly: Find paving costs about half a cent for each thing it looks for, so $5 of credit covers hundreds of lots.</p>
+          <p className={kit.note}>About two minutes. fal.ai bills you directly: Find everything in view costs about half a cent for each thing it looks for, so $5 of credit covers hundreds of lots and lawns.</p>
           <Steps>
             <Step>
               <span>Open fal.ai and sign in with Google or GitHub (or make an account).</span>
@@ -883,4 +906,26 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
       {stripeSteps && note}
     </Section>
   );
+}
+
+/**
+ * What uninstalling Stripe does, all of it said before: Crewtavo stops hearing from the account, so
+ * the open invoices it made there are voided and the saved cards let go (leaveAccount in the API's
+ * integrations/stripe.ts), which ends autopay for those clients.
+ */
+export function stripeUninstallWords(): string {
+  return "Crewtavo's webhook comes out of your Stripe account, and new invoices and payments stop showing up here. The open invoices Crewtavo made in Stripe are voided there, so clients can't pay them online; what they owe here doesn't change. Every card and bank account clients saved is removed, which ends autopay for them until they set it up again. Nothing already recorded is deleted. You can install it again any time.";
+}
+
+/** What uninstalling Twilio does: its texts stop, unless Quo is connected and sends them already; either way its keys leave Crewtavo. */
+export function twilioUninstallWords(quo: boolean): string {
+  return quo
+    ? t("Texts keep going out from your Quo number, and your Twilio account's keys are removed from Crewtavo. Nothing already sent is deleted, and your Twilio account isn't changed. You can install it again any time.")
+    : t("Texts stop going out from your number, and your Twilio account's keys are removed from Crewtavo. Nothing already sent is deleted, and your Twilio account isn't changed. You can install it again any time.");
+}
+
+/** What uninstalling Quo does: its texts stop (Twilio's take over when it's connected), and Crewtavo's key and webhook leave Quo. */
+export function quoUninstallWords(twilio: boolean): string {
+  const texts = twilio ? t("Texts stop going out from your Quo number, and go out through your Twilio account again.") : t("Texts stop going out from your Quo number.");
+  return `${texts} ${t("Your API key is removed from Crewtavo, and the webhook Crewtavo made in Quo is taken out. Nothing already on clients' timelines is deleted, and nothing else in Quo changes. You can install it again any time.")}`;
 }

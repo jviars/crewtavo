@@ -21,9 +21,31 @@ describe("the Claude and ChatGPT apps", () => {
     expect(info.connectsWith).not.toMatch(/connector/i);
     // What goes to the AI service and what doesn't, as the other AI app (fal.ai) says it.
     expect(info.access[0]).toMatch(/^Send (Anthropic|OpenAI) what an ask is about/);
-    expect(info.access).toContain("Nothing else: it can't look things up in Crewtavo or change anything");
+    // The Assistant chat does look things up and change things, with this key: said, with whose access.
+    expect(info.access.some((line) => line.startsWith("In the Assistant chat") && line.includes("the records that person's role can see") && line.includes("only as that person"))).toBe(true);
+    expect(info.access.join(" ")).not.toContain("it can't look things up in Crewtavo");
+    expect(info.about).toContain("the Assistant, Crewtavo's own AI chat");
     // Nothing left that says it reads clients or changes the price list: that was the connector.
     expect(JSON.stringify(info)).not.toMatch(/Search clients|once you allow it|full access/);
+  });
+
+  it("OpenRouter says where what the Assistant looks up goes, and that it's the Assistant's alone", () => {
+    const info = APP_INFO.openrouter!;
+    expect(info.access[0]).toMatch(/^Send OpenRouter, and through it the maker of the model picked/);
+    expect(info.about).toContain("It powers the Assistant chat only");
+    expect(info.open).toBe("/assistant");
+  });
+
+  it("Ollama says where what the Assistant looks up goes, both ways it runs, and what it can't do", () => {
+    const info = APP_INFO.ollama!;
+    expect(info.access[0]).toMatch(/^Send Ollama's cloud, or the server whose address you give/);
+    expect(info.access.join(" ")).toContain("one on a private network only when whoever runs Crewtavo allows it");
+    expect(info.about).toContain("It powers the Assistant chat only");
+    expect(info.about).toContain("don't count toward the monthly AI budgets");
+    expect(info.about).toContain("none of them read PDFs here");
+    expect(info.open).toBe("/assistant");
+    // Its own setup (cloud or an address), not the one-key card the other AI apps use.
+    expect(source("features/apps/AppDetailPage.tsx")).toContain("<OllamaPanel");
   });
 
   it("ChatGPT says both ways to pay, and whose asks a plan covers", () => {
@@ -116,6 +138,8 @@ describe("words that name the AI", () => {
     expect(card).toContain('<a className="btn btn-primary btn-sm" href={usage} target="_blank" rel="noreferrer">Manage usage');
     // The two steps say what they'll see and what to copy.
     expect(card).toContain("says the page can't be reached. That's expected");
-    expect(card).toContain("Copy that whole address from the address bar and paste it here.");
+    expect(card).toContain("Copy that whole address from the address bar.");
+    // The address is taken from what's copied: no box to find, no second button.
+    expect(card).toContain(">Paste and connect</Button>");
   });
 });

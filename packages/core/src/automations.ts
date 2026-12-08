@@ -3,6 +3,8 @@
  * condition checks. Shared by the rule builder (web) and the engine that runs rules (API).
  */
 
+import { noDoubleStop } from "./regional";
+
 export type SubjectKind = "client" | "request" | "quote" | "job" | "visit" | "invoice";
 
 export interface TriggerDef {
@@ -76,6 +78,8 @@ export const TRIGGERS: TriggerDef[] = [
   { verb: "request.created", label: "A request comes in", group: "Requests", subject: "request", delayable: true },
   { verb: "quote.sent", label: "A quote is sent", group: "Quotes", subject: "quote", delayable: true },
   { verb: "quote.approved", label: "A quote is approved", group: "Quotes", subject: "quote", delayable: true },
+  // The first time the client opens it in the Client Hub, not the office's preview (20261125100200_hub_opens.sql).
+  { verb: "quote.viewed", label: "A client opens a quote", group: "Quotes", subject: "quote", delayable: true },
   { verb: "quote.changes_requested", label: "A client asks for changes to a quote", group: "Quotes", subject: "quote", delayable: false },
   { verb: "quote.range_accepted", label: "A client says yes to a price range", group: "Quotes", subject: "quote", delayable: true },
   { verb: "quote.lost", label: "A quote is marked lost", group: "Quotes", subject: "quote", delayable: true },
@@ -510,11 +514,14 @@ export type TemplateVars = Record<string, string | number | null | undefined | R
 
 /** Replace {{path}} tokens; unknown or empty values become "". */
 export function renderTemplate(template: string, vars: TemplateVars): string {
-  return template.replace(/\{\{\s*([a-z_]+(?:\.[a-z_]+)?)\s*\}\}/gi, (_, path: string) => {
-    const [head, tail] = path.split(".");
-    const value = tail ? (vars[head] as Record<string, unknown> | undefined)?.[tail] : vars[head];
-    return value == null ? "" : String(value);
-  });
+  // A {{time}} that ends in "a.m." (Canada) before the template's own full stop has just the one.
+  return noDoubleStop(
+    template.replace(/\{\{\s*([a-z_]+(?:\.[a-z_]+)?)\s*\}\}/gi, (_, path: string) => {
+      const [head, tail] = path.split(".");
+      const value = tail ? (vars[head] as Record<string, unknown> | undefined)?.[tail] : vars[head];
+      return value == null ? "" : String(value);
+    }),
+  );
 }
 
 // ---------------------------------------------------------------------------------------------

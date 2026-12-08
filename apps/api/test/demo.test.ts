@@ -104,6 +104,13 @@ describe("what the demo refuses", () => {
     ["POST", "/api/ai/chatgpt/sign-in"],
     ["POST", "/api/ai/rewrite"],
     ["POST", "/api/kb/ask"],
+    ["PUT", "/api/apps/ollama/server"],
+    ["POST", "/api/apps/quo/numbers"],
+    ["GET", "/api/assistant/options"],
+    ["GET", "/api/assistant/models/all"],
+    ["POST", "/api/assistant/ask"],
+    ["POST", "/api/Assistant/answers/abc/retry"],
+    ["GET", "/api/chat/preview"],
     ["PUT", "/api/email"],
     ["POST", "/api/email/test"],
     ["POST", "/api/calendars"],
@@ -139,6 +146,8 @@ describe("what the demo refuses", () => {
     ["POST", "/api/measurements"],
     ["PATCH", "/api/team/abc/access"],
     ["GET", "/api/config"],
+    ["GET", "/api/chat/threads"],
+    ["POST", "/api/chat/direct"],
   ])("lets %s %s through", (method, path) => {
     expect(demoBlocks(method, path)).toBe(false);
   });
