@@ -111,6 +111,8 @@ describe("what the demo refuses", () => {
     ["POST", "/api/assistant/ask"],
     ["POST", "/api/Assistant/answers/abc/retry"],
     ["GET", "/api/chat/preview"],
+    ["GET", "/api/backups"],
+    ["POST", "/api/backups/abc/download"],
     ["PUT", "/api/email"],
     ["POST", "/api/email/test"],
     ["POST", "/api/calendars"],

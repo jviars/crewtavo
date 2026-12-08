@@ -75,6 +75,9 @@ const BLOCKED: ReadonlyArray<readonly [readonly string[], RegExp]> = [
   [WRITES, /^\/api\/subs\/[^/]+\/(access|sign-in-link|send-upload-link)$/],
   [ANY, /^\/api\/auth\/(email-link|text-code|email-code|recover)(\/|$)/],
   [ANY, /^\/api\/setup(\/|$)/],
+  // A backup is the whole database, every visitor's business in it. Its password check already
+  // stops a visitor (they never have one); this keeps it shut if that ever changes.
+  [ANY, /^\/api\/backups(\/|$)/],
 ];
 
 /** Is this request one the demo refuses? Exported for the tests. */
