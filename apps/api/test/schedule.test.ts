@@ -29,7 +29,7 @@ vi.mock("../src/lib/supabase", () => {
 });
 const { app } = await import("../src/app");
 
-const env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", SUPABASE_SECRET_KEY: "sb_secret_test" } as Env;
+const env = { FIREBASE_PROJECT_ID: "crewtavo-test" } as Env;
 const post = (path: string, body: unknown) =>
   app.request(`/api${path}`, {
     method: "POST",

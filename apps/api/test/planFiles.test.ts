@@ -10,7 +10,7 @@ import type { Env } from "../src/env";
 import { adminClient } from "../src/lib/supabase";
 import { purgeTrash, tidyApplicantFiles, tidyPlanFiles, tidySubFiles, tidyUnrecordedFiles } from "../src/services/planFiles";
 
-const env: Env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", SUPABASE_SECRET_KEY: "sb_secret_test" };
+const env: Env = { FIREBASE_PROJECT_ID: "crewtavo-test" };
 const NOW = Date.parse("2026-10-20T04:20:00Z");
 const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
 

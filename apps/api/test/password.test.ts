@@ -10,9 +10,9 @@ import type { AppEnv, Env } from "../src/env";
 import { confirmPassword, TOO_MANY_SIGN_INS, WRONG_PASSWORD } from "../src/lib/auth";
 
 const PAT = "11111111-1111-4111-8111-111111111111";
-const hosted: Env = { SUPABASE_URL: "https://abcd1234.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", SUPABASE_SECRET_KEY: "sb_secret_test", APP_URL: "https://ops.example.com" };
+const hosted: Env = { FIREBASE_PROJECT_ID: "crewtavo-test", APP_URL: "https://ops.example.com" };
 // An instance: SUPABASE_URL is this server's own gateway (lib/stack.ts), Auth is on the private network.
-const instance = { ...hosted, SUPABASE_URL: "http://127.0.0.1:8080", JWT_SECRET: "x".repeat(40), SUPABASE_AUTH_URL: "http://auth.railway.internal:9999" } as Env;
+const instance = { ...hosted, FIREBASE_PROJECT_ID: "crewtavo-test", JWT_SECRET: "x".repeat(40) } as Env;
 
 const NOW = Math.floor(Date.now() / 1000);
 const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");

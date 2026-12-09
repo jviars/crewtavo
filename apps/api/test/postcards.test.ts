@@ -21,7 +21,7 @@ vi.mock("../src/integrations/tokens", async (original) => ({
   loadSecret: async () => (current.key ? { api_key: current.key } : null),
 }));
 
-const env: Env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_SECRET_KEY: "sb_secret_test", APP_URL: "https://crew.example.com" };
+const env: Env = { FIREBASE_PROJECT_ID: "crewtavo-test", APP_URL: "https://crew.example.com" };
 const CO = "00000000-0000-4000-8000-0000000000c0";
 const CAMPAIGN = "00000000-0000-4000-8000-0000000000ca";
 

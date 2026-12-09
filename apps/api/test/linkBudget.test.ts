@@ -19,7 +19,7 @@ describe("a public link's daily budget", () => {
   it("counts nothing when it's off", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
-    const env = { SUPABASE_URL: "http://db.test", SUPABASE_SECRET_KEY: "secret", PUBLIC_LINK_GB_A_DAY: "0" } as Env;
+    const env = { FIREBASE_PROJECT_ID: "crewtavo-test", PUBLIC_LINK_GB_A_DAY: "0" } as Env;
     expect(await linkCanSend(env, "showcase:abc", 5_000_000)).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -30,7 +30,7 @@ describe("a public link's daily budget", () => {
       bodies.push(JSON.parse(String(init?.body)));
       return Response.json(true);
     });
-    const env = { SUPABASE_URL: "http://db.test", SUPABASE_SECRET_KEY: "secret", PUBLIC_LINK_GB_A_DAY: "5" } as Env;
+    const env = { FIREBASE_PROJECT_ID: "crewtavo-test", PUBLIC_LINK_GB_A_DAY: "5" } as Env;
     expect(await linkCanSend(env, "guide:tok", 2_500)).toBe(true);
     expect(bodies[0]).toMatchObject({ p_key: "link-bytes:guide:tok", p_amount: 3, p_max: 5_000_000, p_window_seconds: 86_400 });
   });
