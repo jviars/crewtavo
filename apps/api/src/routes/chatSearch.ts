@@ -51,9 +51,9 @@ chatSearch.get("/chat/search", requireUser, requireCompany(), async (c) => {
   });
   if (error) throw chatDbError(error);
   const hits = (data ?? []).slice(0, PAGE);
-  const rows = hits.length ? (must(await db.from("chat_messages").select(MESSAGE_COLUMNS).in("id", hits.map((h) => h.id))) as MessageRow[]) : [];
+  const rows = hits.length ? (must(await db.from("chat_messages").select(MESSAGE_COLUMNS).in("id", hits.map((h: any) => h.id))) as MessageRow[]) : [];
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const ordered = hits.map((h) => byId.get(h.id)).filter((r): r is MessageRow => Boolean(r));
+  const ordered = hits.map((h: any) => byId.get(h.id)).filter((r: any): r is MessageRow => Boolean(r));
   return c.json({ messages: await shapeMessages(db, companyId, ordered), has_more: (data ?? []).length > PAGE, next: query.offset + hits.length });
 });
 

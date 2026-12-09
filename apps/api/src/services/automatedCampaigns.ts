@@ -74,7 +74,7 @@ export async function emitInactiveClients(env: Env) {
       waiting++;
       continue;
     }
-    const { data: n, error: emitError } = await admin.rpc("emit_inactive_clients", { p_now: new Date().toISOString(), p_cap: REENGAGE_DAILY_CAP, p_company: company });
+    const { data: n, error: emitError } = await admin.rpc<number>("emit_inactive_clients", { p_now: new Date().toISOString(), p_cap: REENGAGE_DAILY_CAP, p_company: company });
     if (emitError) throw new Error(emitError.message);
     queued += n ?? 0;
   }

@@ -321,7 +321,7 @@ const BILLED: Record<Exclude<Bill["outcome"], "charge">, Counted> = { paid: "cha
 
 /** Say how a claimed charge went. False when this run no longer holds it (another took it over). */
 async function finish(admin: Db, row: Claimed, outcome: Finish, extra: { error?: string | null; decline?: string | null; amount?: number | null } = {}): Promise<boolean> {
-  const { data, error } = await admin.rpc("finish_autopay_charge", {
+  const { data, error } = await admin.rpc<boolean>("finish_autopay_charge", {
     p_id: row.id,
     p_outcome: outcome,
     p_token: row.claim_token ?? undefined,
@@ -356,7 +356,7 @@ async function chargeOne(env: Env, admin: Db, row: Claimed): Promise<Counted> {
   // Charge it: the Stripe invoice is made while ours is a draft, ours is marked sent (no email),
   // then Stripe charges the saved card.
   const markSent = async (amountCents: number) => {
-    const sent = await admin.rpc("autopay_mark_sent", { p_charge: row.id, p_token: row.claim_token!, p_amount_cents: amountCents });
+    const sent = await admin.rpc<boolean>("autopay_mark_sent", { p_charge: row.id, p_token: row.claim_token!, p_amount_cents: amountCents });
     if (sent.error) throw new Error(`autopay_mark_sent failed: ${sent.error.message}`);
     return sent.data === true;
   };

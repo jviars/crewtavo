@@ -75,7 +75,7 @@ export async function inviteStatus(env: Env, companyId: string, userId: string):
     throw new HttpError(500, "Couldn't look up their account. Try again in a moment.");
   }
   if (account.user.last_sign_in_at) return { status: "joined" };
-  const othersSub = isSubLogin(account.user.app_metadata) && !String(account.user.app_metadata[SUB_LOGIN_MARK]).startsWith(`${companyId.toLowerCase()}:`);
+  const othersSub = isSubLogin(account.user.app_metadata ?? {}) && !String((account.user.app_metadata ?? {})[SUB_LOGIN_MARK]).startsWith(`${companyId.toLowerCase()}:`);
   return elsewhere?.length || othersSub ? { status: "elsewhere" } : { status: "pending", email: account.user.email };
 }
 
@@ -135,7 +135,7 @@ export async function invitePerson(s: TeamScope, body: { email: string; full_nam
 
   // Existing account? Add them. Otherwise create the account and a one-time link to set a password.
   // By the email they sign in with: profile emails are only a copy, and `ilike` would treat "_" as a wildcard.
-  const { data: existing } = await admin.rpc("user_id_for_email", { p_email: email });
+  const { data: existing } = await admin.rpc<string>("user_id_for_email", { p_email: email });
   let userId = existing ?? undefined;
   let link: string | null = null;
   // A sign-in another business made for its sub is that business's: joining it to a team here would

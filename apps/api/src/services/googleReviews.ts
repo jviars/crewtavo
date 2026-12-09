@@ -335,7 +335,7 @@ async function recordProblem(env: Env, admin: Db, companyId: string, claim: stri
 async function recordPage(admin: Db, companyId: string, claim: string, locationId: string, reviews: GoogleReview[], counts: Counts, fetchedAt: string): Promise<string[]> {
   const items = reviews.filter((r) => r.reviewId && r.name && r.createTime).map(itemOf);
   if (!items.length) return [];
-  const { data, error } = await admin.rpc("record_reviews", { p_company: companyId, p_claim: claim, p_location_id: locationId, p_reviews: items, p_fetched_at: fetchedAt });
+  const { data, error } = await admin.rpc<string[]>("record_reviews", { p_company: companyId, p_claim: claim, p_location_id: locationId, p_reviews: items, p_fetched_at: fetchedAt });
   if (error) throw dbFailure(error);
   for (const status of data ?? []) if (status === "new" || status === "changed" || status === "same") counts[status]++;
   return data ?? [];
@@ -485,7 +485,7 @@ async function bringIn(env: Env, admin: Db, companyId: string, claim: string, sy
  * there's only one. `pages` limits a full pass's pages this run (tests).
  */
 export async function syncCompany(env: Env, admin: Db, companyId: string, options: { pages?: number } = {}): Promise<SyncOutcome> {
-  const { data: claimed, error: claimError } = await admin.rpc("claim_review_sync", { p_company: companyId, p_hold_seconds: 600 });
+  const { data: claimed, error: claimError } = await admin.rpc<string>("claim_review_sync", { p_company: companyId, p_hold_seconds: 600 });
   if (claimError) throw new Error(claimError.message);
   if (!claimed) return { result: "busy" };
   let claim = claimed;
@@ -515,7 +515,7 @@ export async function syncCompany(env: Env, admin: Db, companyId: string, option
       await release();
       const access = await checkAccess(env, admin, companyId, undefined, { background: true });
       if (access.problem) return access.problem === "pick" ? { result: "pick" } : { result: "problem", problem: access.problem };
-      const again = await admin.rpc("claim_review_sync", { p_company: companyId, p_hold_seconds: 600 });
+      const again = await admin.rpc<string>("claim_review_sync", { p_company: companyId, p_hold_seconds: 600 });
       if (!again.data) return { result: "busy" };
       claim = again.data;
       sync = await readSync(admin, companyId);
@@ -532,7 +532,7 @@ export async function syncCompany(env: Env, admin: Db, companyId: string, option
     await admin.from("integrations").update({ last_error: null, last_sync_at: now }).match({ company_id: companyId, provider: "google_business" });
     await admin.rpc("note_review_access", { p_company: companyId, p_claim: claim, p_kind: "ok" });
     // Marked told and the notifications made together (claim_review_notices).
-    const { data: told, error: tellError } = await admin.rpc("claim_review_notices", { p_company: companyId, p_claim: claim });
+    const { data: told, error: tellError } = await admin.rpc<number>("claim_review_notices", { p_company: companyId, p_claim: claim });
     if (tellError) throw new Error(tellError.message);
     counts.told = told ?? 0;
     await release();
@@ -553,7 +553,7 @@ export async function syncCompany(env: Env, admin: Db, companyId: string, option
 export async function syncDueReviews(env: Env) {
   const tally = { due: 0, synced: 0, waiting: 0, problems: 0, errors: 0 };
   const admin = adminClient(env);
-  const { data, error } = await admin.rpc("review_syncs_due", { p_limit: 25 });
+  const { data, error } = await admin.rpc<string[]>("review_syncs_due", { p_limit: 25 });
   if (error) throw new Error(error.message);
   const due = (data ?? []) as string[];
   tally.due = due.length;

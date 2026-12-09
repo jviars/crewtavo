@@ -34,7 +34,7 @@ schedule.post("/visits", requireUser, requireCompany(DISPATCH), async (c) => {
 });
 
 schedule.get("/dashboard", requireUser, requireCompany(), async (c) => {
-  const { data, error } = await c.var.db.rpc("dashboard", { p_company: c.var.companyId });
+  const { data, error } = await c.var.db.rpc<Record<string, unknown>>("dashboard", { p_company: c.var.companyId });
   if (error) throw dbError(error);
   // The function returns jsonb; spelling out its recursive Json type is too deep for Hono's typing.
   return c.json(data as Record<string, unknown>);
@@ -104,8 +104,8 @@ schedule.get("/places/suggest", requireUser, requireCompany(), async (c) => {
       parts: { line1: p.line1, city: p.city ?? "", region: p.region ?? "", postal_code: p.postal_code ?? "" },
     });
   };
-  for (const p of (byStreet.data ?? []) as Array<Row & { client: { id: string; display_name: string } | null }>) add(p, p.client);
-  for (const client of (byClient.data ?? []) as Array<{ id: string; display_name: string; properties: Row[] }>) for (const p of client.properties) add(p, client);
+  for (const p of (byStreet.data ?? []) as unknown as Array<Row & { client: { id: string; display_name: string } | null }>) add(p, p.client);
+  for (const client of (byClient.data ?? []) as unknown as Array<{ id: string; display_name: string; properties: Row[] }>) for (const p of client.properties) add(p, client);
   return c.json({ clients: [...clients.values()], places: places ?? [], places_unavailable: places === null });
 });
 

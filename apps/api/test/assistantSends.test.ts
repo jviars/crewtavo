@@ -2,9 +2,11 @@
  * An AI assistant's send_quote and send_invoice (assistant-tools/quotes.ts, invoices.ts): only to the
  * client and their contacts on file, in Crewtavo's usual words, and never the link itself, so text
  * it reads (a client's note, a website form) can't have it send anything anywhere else
- * (services/sales.ts assistantSendSchema and sendTo). The Data API is stubbed through fetch.
+ * (services/sales.ts assistantSendSchema and sendTo). The Data API is stubbed through fetch, with a
+ * small PostgREST-shaped client below standing in for the database (the app's own client talks
+ * Firestore, which no fetch stub can answer). The server's own admin client is mocked to the same
+ * stand-in, as the old test's Supabase client was the stand-in for both.
  */
-import { createClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { invoiceTools } from "../src/assistant-tools/invoices";
 import { quoteTools } from "../src/assistant-tools/quotes";
@@ -20,14 +22,95 @@ const INVOICE = "22222222-2222-4222-8222-222222222222";
 const CLIENT = "33333333-3333-4333-8333-333333333333";
 
 const env = {
-  SUPABASE_URL: "http://127.0.0.1:8080",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   APP_URL: "https://ops.example.com",
   ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7))),
 } as Env;
 
 const onFile = { display_name: "Pat Lee", email: "pat@example.com", phone: "540-555-0101" };
+
+/** The base address the stand-in Data API lives at (never actually fetched: fetch is stubbed). */
+const BASE = "http://127.0.0.1:1";
+
+/**
+ * A minimal PostgREST-shaped client over fetch: the builder calls the send paths use
+ * (select/eq/in/is/not/or/order/range/limit/insert/update/delete/upsert/maybeSingle/single/rpc),
+ * issuing the same requests supabase-js did, so the fetch stub below answers them the same way.
+ */
+const fmt = (v: unknown) => (typeof v === "boolean" ? String(v) : v === null ? "null" : String(v));
+class FakeQuery {
+  private params = new URLSearchParams();
+  private method = "GET";
+  private body: unknown = undefined;
+  private singleFlag = false;
+  private prefer: string | undefined = undefined;
+  private rangeHeader: string | undefined = undefined;
+  constructor(private table: string) {}
+  select(cols = "*", opts?: { count?: string }) {
+    this.params.set("select", cols);
+    if (opts?.count) this.prefer = `count=${opts.count}`;
+    return this;
+  }
+  eq(col: string, v: unknown) { this.params.set(col, `eq.${fmt(v)}`); return this; }
+  neq(col: string, v: unknown) { this.params.set(col, `neq.${fmt(v)}`); return this; }
+  gt(col: string, v: unknown) { this.params.set(col, `gt.${fmt(v)}`); return this; }
+  gte(col: string, v: unknown) { this.params.set(col, `gte.${fmt(v)}`); return this; }
+  lt(col: string, v: unknown) { this.params.set(col, `lt.${fmt(v)}`); return this; }
+  lte(col: string, v: unknown) { this.params.set(col, `lte.${fmt(v)}`); return this; }
+  like(col: string, v: unknown) { this.params.set(col, `like.${fmt(v)}`); return this; }
+  ilike(col: string, v: unknown) { this.params.set(col, `ilike.${fmt(v)}`); return this; }
+  is(col: string, v: unknown) { this.params.set(col, `is.${fmt(v)}`); return this; }
+  in(col: string, vals: unknown[]) { this.params.set(col, `in.(${vals.map(fmt).join(",")})`); return this; }
+  or(expr: string) { this.params.set("or", `(${expr})`); return this; }
+  not(col: string, op: string, v: unknown) { this.params.set(col, `not.${op}.${fmt(v)}`); return this; }
+  match(obj: Record<string, unknown>) { for (const [k, v] of Object.entries(obj)) this.eq(k, v); return this; }
+  order(col: string, opts?: { ascending?: boolean }) { this.params.set("order", `${col}.${opts?.ascending === false ? "desc" : "asc"}`); return this; }
+  range(from: number, to: number) { this.rangeHeader = `items=${from}-${to}`; return this; }
+  limit(n: number) { this.params.set("limit", String(n)); return this; }
+  insert(rows: unknown) { this.method = "POST"; this.body = rows; return this; }
+  upsert(rows: unknown, opts?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+    this.method = "POST";
+    this.body = rows;
+    this.prefer = [opts?.onConflict ? `resolution=merge-duplicates` : undefined, opts?.ignoreDuplicates ? "resolution=ignore-duplicates" : undefined].filter(Boolean).join(",");
+    return this;
+  }
+  update(patch: unknown) { this.method = "PATCH"; this.body = patch; return this; }
+  delete() { this.method = "DELETE"; return this; }
+  maybeSingle() { this.singleFlag = true; return this; }
+  single() { this.singleFlag = true; return this; }
+  then(onFulfilled?: (v: { data: unknown; error: { message: string } | null; count?: number }) => unknown, onRejected?: (e: unknown) => unknown) {
+    return this.execute().then(onFulfilled as never, onRejected as never);
+  }
+  private async execute() {
+    const url = `${BASE}/rest/v1/${this.table}?${this.params.toString()}`;
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (this.singleFlag) headers.Accept = "application/vnd.pgrst.object+json";
+    if (this.prefer) headers.Prefer = this.prefer;
+    if (this.rangeHeader) headers.Range = this.rangeHeader;
+    const res = await fetch(url, { method: this.method, headers, body: this.body !== undefined ? JSON.stringify(this.body) : undefined });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) return { data: null, error: { message: (data as { message?: string })?.message ?? `Request failed (${res.status})` } };
+    return { data, error: null };
+  }
+}
+const fakeDb = {
+  from: (table: string) => new FakeQuery(table),
+  rpc: async (name: string, args?: Record<string, unknown>) => {
+    const res = await fetch(`${BASE}/rest/v1/rpc/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args ?? {}) });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) return { data: null, error: { message: (data as { message?: string })?.message ?? `Request failed (${res.status})` } };
+    return { data, error: null };
+  },
+};
+
+// The server's admin client answers from the same stand-in while this test runs.
+const current = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock("../src/lib/supabase", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/supabase")>()),
+  adminClient: () => current.db,
+  userClient: () => current.db,
+  aiChatClient: () => current.db,
+}));
 const TABLES: Record<string, unknown[]> = {
   quotes: [
     {
@@ -65,8 +148,9 @@ function database(added: { client?: boolean; contact?: boolean; clients?: string
     if (url.searchParams.get("contact_from_assistant") === "eq.true") rows = rows.filter((row) => marked(path, row));
     return Response.json(single ? (rows[0] ?? null) : rows);
   });
+  current.db = fakeDb as never;
   const ctx = {
-    db: createClient(env.SUPABASE_URL, "sb_publishable_test"),
+    db: fakeDb,
     env,
     companyId: "company-1",
     timezone: "America/Chicago",

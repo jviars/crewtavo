@@ -277,7 +277,7 @@ chat.get("/chat/state", requireUser, requireCompany(), async (c) => {
     show_separately: setting?.show_separately ?? true,
   }));
   // The people in each direct conversation, to show their names and faces.
-  const people = await loadPeople(db, companyId, (overview.data ?? []).flatMap((ch) => ch.people ?? []));
+  const people = await loadPeople(db, companyId, (overview.data ?? []).flatMap((ch: any) => ch.people ?? []));
   return c.json({
     enabled: true,
     direct_messages: switches.direct,

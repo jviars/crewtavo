@@ -193,7 +193,7 @@ export async function signQuote(s: SigningScope, id: string, body: SignBody) {
     signature: body.signature,
     signed_at: now,
     method: "in_person" as const,
-    selected_line_ids: lines.filter((l) => l.optional && countsOn(l, quote.option_id)).map((l) => l.id),
+    selected_line_ids: lines.filter((l: any) => l.optional && countsOn(l, quote.option_id)).map((l: any) => l.id),
     company: companySignature ? { name: signer || company.name, user_id: s.userId, signature: companySignature, signed_at: now } : null,
     // The template as it was signed, so later changes to it (or another default) don't change the terms above the signatures.
     template,

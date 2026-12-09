@@ -15,7 +15,7 @@ import { platformOf } from "../lib/address";
 import { HttpError, readJson } from "../lib/http";
 import { allow } from "../lib/limit";
 import { replaceSpareKeys } from "../lib/recovery";
-import { startup, type MigrationProblem } from "../lib/startup";
+import { startup, type StartupProblem } from "../lib/startup";
 import { adminClient } from "../lib/supabase";
 import { clientIp } from "../lib/visitor";
 
@@ -26,19 +26,20 @@ export const setup = new Hono<AppEnv>();
 
 let cached: { at: number; key: string; database: DatabaseStatus } | null = null;
 
-const singleCompany = (env: Env) => env.CREWTAVO_SINGLE_COMPANY === "1";
+// One Firebase project holds one company, so an instance is always single-company.
+const singleCompany = (_env: Env) => true;
 
 setup.get("/setup", async (c) => {
   const env = c.env;
-  const connected = Boolean(env.SUPABASE_URL && (env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY) && (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY));
+  const connected = Boolean(env.FIREBASE_PROJECT_ID && env.FIREBASE_CLIENT_EMAIL && env.FIREBASE_PRIVATE_KEY);
   const run = startup();
-  let migration: { problem?: MigrationProblem; detail?: string } | null = null;
+  let migration: { problem?: StartupProblem; detail?: string } | null = null;
   let database: DatabaseStatus;
-  if (run?.state === "migrating") database = "starting";
+  if (run?.state === "checking") database = "starting";
   else if (run?.state === "failed") {
     database = "migration_failed";
-    // Only the update's file name ("<file>: <the database's error>"): this page is public, and the
-    // database's own words are in the server's log (scripts/migrate.mjs).
+    // Only the first part of the error: this page is public, and Firebase's own words are in the
+    // server's log.
     migration = { problem: run.problem, detail: run.detail?.split(": ")[0] };
   } else database = connected ? await databaseStatus(env) : "not_connected";
 
@@ -66,8 +67,8 @@ setup.post("/setup/owner", async (c) => {
   );
   const ip = clientIp(c);
   if (!(await allow(env, `setup-owner:${ip}`, 10, 3600))) throw new HttpError(429, "Too many tries. Wait a few minutes and try again.");
-  // The owner's profile is made by the migrations' triggers, so they must have run.
-  if (startup()?.state === "migrating" || (await databaseStatus(env)) !== "ok") throw new HttpError(503, "Crewtavo is still starting. Try again in a moment.");
+  // The owner's profile is made when the account is created (lib/fireauth.ts), so Firebase must answer first.
+  if (startup()?.state === "checking" || (await databaseStatus(env)) !== "ok") throw new HttpError(503, "Crewtavo is still starting. Try again in a moment.");
   if (await anyUser(env)) throw new HttpError(409, "This Crewtavo is already set up. Sign in instead.");
 
   const admin = adminClient(env);
@@ -79,7 +80,7 @@ setup.post("/setup/owner", async (c) => {
   // Two people setting up at the same moment: the first account wins (each sees both, so only the
   // later one steps back).
   const { data: list } = await admin.auth.admin.listUsers({ page: 1, perPage: 50 });
-  const first = [...(list?.users ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))[0];
+  const first = [...(list?.users ?? [])].sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? "") || a.id.localeCompare(b.id))[0];
   if (first && first.id !== data.user.id) {
     await admin.auth.admin.deleteUser(data.user.id);
     throw new HttpError(409, "Someone else just set up this Crewtavo. Sign in instead.");
@@ -98,9 +99,9 @@ async function anyUser(env: Env): Promise<boolean> {
   return data.users.length > 0;
 }
 
-/** Can the server reach Supabase with these keys, and has the schema been applied? Cached for a few seconds. */
+/** Can the server reach Firebase with these settings? Cached for a few seconds. */
 async function databaseStatus(env: Env): Promise<DatabaseStatus> {
-  const key = `${env.SUPABASE_URL}|${env.SUPABASE_PUBLISHABLE_KEY ?? env.SUPABASE_ANON_KEY}`;
+  const key = `${env.FIREBASE_PROJECT_ID}|${env.FIREBASE_CLIENT_EMAIL}`;
   if (cached && cached.key === key && Date.now() - cached.at < 10_000) return cached.database;
   const database = await checkDatabase(env);
   cached = { at: Date.now(), key, database };
@@ -109,17 +110,15 @@ async function databaseStatus(env: Env): Promise<DatabaseStatus> {
 
 async function checkDatabase(env: Env): Promise<DatabaseStatus> {
   try {
-    const settings = await fetch(`${env.SUPABASE_URL.replace(/\/$/, "")}/auth/v1/settings`, {
-      headers: { apikey: (env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY) as string },
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (settings.status === 401 || settings.status === 403) return "wrong_keys";
-    if (!settings.ok) return "unreachable";
-    const { error, status } = await adminClient(env).from("companies").select("id").limit(1);
-    if (!error) return "ok";
+    // Auth answers, and Firestore answers: the companies collection reads.
+    const { data, error } = await adminClient(env).auth.admin.listUsers({ page: 1, perPage: 1 });
+    if (error) return "wrong_keys";
+    void data;
+    const { error: readError, status } = await adminClient(env).from("companies").select("id").limit(1);
+    if (!readError) return "ok";
     if (status === 401 || status === 403) return "wrong_keys";
-    // PGRST205: no such table in the schema cache (42P01 from older PostgREST versions).
-    if (error.code === "PGRST205" || error.code === "42P01" || status === 404) return "empty";
+    // Firestore is schema-less: a fresh project reads fine (an empty collection), so any other
+    // read error means Firebase isn't reachable.
     return "unreachable";
   } catch {
     return "unreachable";

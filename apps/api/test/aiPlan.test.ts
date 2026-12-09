@@ -23,8 +23,7 @@ const { forgetOpenAiSignIn } = await import("../src/integrations/chatgptPlan");
 const { app } = await import("../src/app");
 
 const env = {
-  SUPABASE_URL: "https://example.supabase.co",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7))),
 } as Env;
 const CO = "00000000-0000-4000-8000-0000000000c1";
@@ -312,7 +311,7 @@ describe("a receipt", () => {
   const HERS = "00000000-0000-4000-8000-0000000000d2";
   const request = (path: string, body?: unknown) => {
     world.viewer = PAT;
-    return app.request(`/api${path}`, { method: "POST", headers: { Authorization: "Bearer token", "X-Company-Id": CO, "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }, { ...env, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test" } as Env);
+    return app.request(`/api${path}`, { method: "POST", headers: { Authorization: "Bearer token", "X-Company-Id": CO, "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }, { ...env } as Env);
   };
 
   beforeEach(() => {

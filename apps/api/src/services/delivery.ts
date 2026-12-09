@@ -130,7 +130,7 @@ export async function deliverNotifications(env: Env, options: { minAgeSeconds?: 
     // answer also says what has gone by each channel on an earlier try.
     const { data: held, error: startError } = await admin.rpc("start_notification_deliveries", { p_token: token, p_ids: group.map((i) => i.id) });
     if (startError) throw new Error(startError.message);
-    const state = new Map((held ?? []).map((h) => [h.id, (h.delivery ?? {}) as Outcomes]));
+    const state = new Map((held ?? []).map((h: any) => [h.id, (h.delivery ?? {}) as Outcomes]));
     const items = group.filter((i) => state.has(i.id));
     if (!items.length) continue;
 
@@ -156,7 +156,7 @@ export async function deliverNotifications(env: Env, options: { minAgeSeconds?: 
       }
       // A sub's own sign-in: email to the address on the office's record (its own is a stand-in), and
       // texts to the phone they put on their profile, else the record's. Everyone else: their account's.
-      const sub = (subContacts.data ?? []).find((c) => c.company_id === companyId && c.user_id === userId);
+      const sub = (subContacts.data ?? []).find((c: any) => c.company_id === companyId && c.user_id === userId);
       const emailTo = sub ? sub.email : person.email;
       const phoneTo = person.phone || sub?.phone || null;
       const chosen = prefsFor(companyId, userId);

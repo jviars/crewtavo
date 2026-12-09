@@ -66,11 +66,11 @@ chatThreads.get("/chat/threads", requireUser, requireCompany(), async (c) => {
   const { db, companyId } = c.var;
   await requireOn(c);
   const threads = must(await db.rpc("chat_threads", { p_company: companyId })).slice(0, 100);
-  const ids = threads.map((t) => t.root_id);
+  const ids = threads.map((t: any) => t.root_id);
   const roots = ids.length ? (must(await db.from("chat_messages").select(MESSAGE_COLUMNS).in("id", ids)) as MessageRow[]) : [];
   const shaped = new Map((await shapeMessages(db, companyId, roots)).map((m) => [m.id, m]));
   return c.json({
-    threads: threads.flatMap((t) => {
+    threads: threads.flatMap((t: any) => {
       const root = shaped.get(t.root_id);
       return root ? [{ root, channel_id: t.channel_id, replies: t.replies, last_reply_at: t.last_reply_at, unread: t.unread, mentions: t.mentions }] : [];
     }),

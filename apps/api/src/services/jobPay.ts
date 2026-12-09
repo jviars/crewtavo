@@ -77,8 +77,8 @@ export async function suggestPay(s: JobPayScope, body: Payee & { job_id: string;
   const cover = must(covers)[0];
   return {
     lines,
-    total: Math.round(lines.reduce((sum, l) => sum + Number(l.amount), 0) * 100) / 100,
-    check: lines.some((l) => l.check_it),
+    total: Math.round(lines.reduce((sum: any, l: any) => sum + Number(l.amount), 0) * 100) / 100,
+    check: lines.some((l: any) => l.check_it),
     visit_ids: cover?.visit_ids ?? [],
     sign_ins: cover?.sign_ins ?? null,
   };
@@ -88,7 +88,7 @@ export async function suggestPay(s: JobPayScope, body: Payee & { job_id: string;
 export async function startPay(s: JobPayScope, body: Payee & { job_id: string; visit_ids?: readonly string[] | null }) {
   mayHandlePay(s, body);
   const id = must(
-    await s.db.rpc("job_pay_start", {
+    await s.db.rpc<string>("job_pay_start", {
       p_job: body.job_id,
       ...(body.subcontractor_id ? { p_subcontractor: body.subcontractor_id } : {}),
       ...(body.user_id ? { p_user: body.user_id } : {}),
@@ -136,7 +136,7 @@ export async function markPayPaid(s: JobPayScope, body: { ids: readonly string[]
       ...(body.amount != null ? { p_amount: body.amount } : {}),
     }),
   );
-  return { paid, total: Math.round(paid.reduce((sum, p) => sum + Number(p.paid_amount ?? 0), 0) * 100) / 100 };
+  return { paid, total: Math.round(paid.reduce((sum: any, p: any) => sum + Number(p.paid_amount ?? 0), 0) * 100) / 100 };
 }
 
 /** Paid marks taken back: the work is done and owed again. */

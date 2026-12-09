@@ -437,7 +437,7 @@ export async function everyJobLines(db: Db, companyId: string, lines: ReadonlyAr
  * its own). Returns whether the lines went on.
  */
 export async function putQuotePackage(db: Db, quoteId: string, packageId: string, lines: readonly PackageLine[], replace: boolean): Promise<boolean> {
-  const { data, error } = await db.rpc("put_quote_package", {
+  const { data, error } = await db.rpc<boolean>("put_quote_package", {
     p_quote: quoteId,
     p_package: packageId,
     p_lines: asJson(lines.map((l) => ({ service_id: l.service_id, name: l.name, ...(l.description !== undefined && { description: l.description }), quantity: l.quantity, unit: l.unit, unit_price: l.unit_price, unit_cost: l.unit_cost, taxable: l.taxable, formula: l.formula, sort: l.sort }))),
@@ -470,7 +470,7 @@ function rangeOf(quote: RangeQuote, settings: RangeSettings) {
   if (!EDITABLE.includes(quote.status)) throw new HttpError(409, lockedMessage(quote.status));
   if (!quote.lines.length) throw new HttpError(400, "Add at least one line item before sending.");
   const opts = { taxRate: quote.tax_rate, discountAmount: quote.discount_amount, promo: quote.promo };
-  const bases = quote.options.map((o) => optionBaseTotal(quote.lines, o.id, opts)).filter((t): t is number => t !== null);
+  const bases = quote.options.map((o: any) => optionBaseTotal(quote.lines, o.id, opts)).filter((t: any): t is number => t !== null);
   if (quote.options.length && !bases.length) throw new HttpError(400, "Price the options before sending the range: none of them has any lines yet.");
   return { range: quote.options.length ? optionsRange(bases, settings) : priceRange(quote.total, settings), options: bases.length };
 }
@@ -513,7 +513,7 @@ export async function sendRange(s: SalesScope, quoteId: string, body: SendBody &
   // A fresh link to the range they have (Copy link beside it) changes nothing they see: not the
   // range, not when it went out, and not their yes to it.
   if (body.channel === "link" && out && (same || body.keep_range)) {
-    const result = await deliver(s, "quote", quote, body);
+    const result = await deliver(s, "quote", { ...quote, client: (quote as Record<string, any>).client ?? null }, body);
     return { ...result, range: { low: Number(quote.range_low), high: Number(quote.range_high) } };
   }
   // They said yes to this very range: sending it again would ask them all over and take their yes
@@ -522,7 +522,7 @@ export async function sendRange(s: SalesScope, quoteId: string, body: SendBody &
     throw new HttpError(409, `${quote.client?.display_name?.trim().split(/\s+/)[0] || "They"} already said yes to this range. Book the visit, or send the exact price.`);
   }
 
-  const result = await deliver(s, "quote", quote, body, rangeMessage(company, range.low, range.high, options));
+  const result = await deliver(s, "quote", { ...quote, client: (quote as Record<string, any>).client ?? null }, body, rangeMessage(company, range.low, range.high, options));
   // Sent, or the office took the link to share themselves: the range is now with the client. One
   // that didn't go out (a number that texted STOP, the provider down) changes nothing: the range
   // they were sent before, and their answer to it, stay as they are.
@@ -551,7 +551,7 @@ export async function markRangeAccepted(env: Env, db: Db, companyId: string, use
     db.from("profiles").select("full_name").eq("user_id", userId).maybeSingle(),
     keptSettings(db, companyId),
   ]);
-  const option = body.option_id ? quote.options.find((o) => o.id === body.option_id) : null;
+  const option = body.option_id ? quote.options.find((o: any) => o.id === body.option_id) : null;
   if (body.option_id && !option) throw new HttpError(409, "The options on this estimate changed. Look them over and try again.");
 
   let range = { low: Number(quote.range_low), high: Number(quote.range_high) };
@@ -616,11 +616,11 @@ export async function setSitePrice(db: Db, companyId: string, quoteId: string, b
   const onOption = shown !== null;
   // An option offered before the roof was measured comes to the shared lines alone: a price set on
   // it would be one big adjustment.
-  if (onOption && body.price !== null && !quote.lines.some((l) => l.option_id === shown && !l.optional && !isSiteAdjustment(l))) {
+  if (onOption && body.price !== null && !quote.lines.some((l: any) => l.option_id === shown && !l.optional && !isSiteAdjustment(l))) {
     throw new HttpError(409, "This option has no lines of its own yet, so there's nothing to set its price against.");
   }
   // The earlier price's lines: on every option, or on the option shown.
-  const old = quote.lines.filter((l) => isSiteAdjustment(l) && (l.option_id === null || l.option_id === shown));
+  const old = quote.lines.filter((l: any) => isSiteAdjustment(l) && (l.option_id === null || l.option_id === shown));
   const subtotal = siteSubtotal(quote.lines, shown);
   // With options the office's discount still comes off after the adjustment line, so the line is the
   // price and that discount less the lines: the option comes to the price agreed, to the cent.
@@ -629,15 +629,15 @@ export async function setSitePrice(db: Db, companyId: string, quoteId: string, b
   const note = body.note?.trim() || null;
 
   if (old.length) {
-    const { error } = await db.from("quote_line_items").delete().in("id", old.map((l) => l.id)).eq("quote_id", quoteId);
+    const { error } = await db.from("quote_line_items").delete().in("id", old.map((l: any) => l.id)).eq("quote_id", quoteId);
     if (error) throw dbError(error);
   }
   // Above the estimate, one taxed line; below it on an option, taxed and untaxed as a discount comes off.
-  const work = quote.lines.filter((l) => countsOn(l, shown) && !isSiteAdjustment(l));
+  const work = quote.lines.filter((l: any) => countsOn(l, shown) && !isSiteAdjustment(l));
   const parts = onOption ? siteAdjustmentLines(extra, work) : extra > 0 ? [{ unit_price: extra, taxable: true }] : [];
   const adjustments = parts.map(() => crypto.randomUUID());
   if (parts.length) {
-    const sort = quote.lines.reduce((max, l) => Math.max(max, l.sort), 0) + 1;
+    const sort = quote.lines.reduce((max: any, l: any) => Math.max(max, l.sort), 0) + 1;
     const { error } = await db.from("quote_line_items").insert(
       parts.map((part, i) => ({
         id: adjustments[i]!,

@@ -333,7 +333,9 @@ async function loadRequest(db: Db, companyId: string, requestId: string) {
   if (error) throw new HttpError(500, error.message);
   if (!data) throw new HttpError(404, "Request not found.");
   const files = (data.files ?? []) as Array<{ title: string | null }>;
-  return { ...data, photos: files.map((f) => f.title?.trim() ?? "").filter(Boolean).slice(0, 20) };
+  // The embedded form/property survive the spread only as `any` (the row type's index signature is
+  // lost by the spread), so name them explicitly.
+  return { ...data, form: (data as Record<string, unknown>).form as any, property: (data as Record<string, unknown>).property as any, photos: files.map((f) => f.title?.trim() ?? "").filter(Boolean).slice(0, 20) };
 }
 
 /**
@@ -387,7 +389,7 @@ export async function setQuoteAi(env: Env, companyId: string, userId: string, on
       throw error;
     }
   }
-  const { data, error } = await admin.rpc("set_quote_ai", { p_company: companyId, p_on: on, p_by: userId });
+  const { data, error } = await admin.rpc<{ on: boolean; checked_at: string }>("set_quote_ai", { p_company: companyId, p_on: on, p_by: userId });
   if (error) throw new HttpError(500, error.message);
   return data as { on: boolean; checked_at: string };
 }

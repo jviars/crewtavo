@@ -31,7 +31,6 @@
  * at most, and a file it left out would never be removed.
  */
 import { TRASH_DAYS } from "@crewtavo/core/drive";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Db } from "../lib/supabase";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -120,7 +119,7 @@ export async function tidyUnrecordedFiles(admin: Db): Promise<{ unrecorded: numb
   for (let round = 0; round < PURGE_ROUNDS; round++) {
     const { data, error } = await admin.rpc("unrecorded_files", { p_limit: PAGE });
     if (error) throw new Error(error.message);
-    const paths = [...new Set((data ?? []).flatMap((row) => (row.paths ?? []).filter((path) => sweepable(row.company_id, path))))];
+    const paths = [...new Set((data ?? []).flatMap((row: any) => (row.paths ?? []).filter((path: any) => sweepable(row.company_id, path))))];
     if (!paths.length) break;
     const gone = await removeStored(storage, paths);
     counts.unrecorded += gone.size;
@@ -147,7 +146,7 @@ export async function tidyAiChatFiles(admin: Db): Promise<{ unused: number; kept
   const counts = { unused: 0, kept: 0 };
   for (let round = 0; round < PURGE_ROUNDS; round++) {
     // The generated database types learn the new function only when they're regenerated.
-    const { data, error } = await (admin as unknown as SupabaseClient).rpc("unused_ai_chat_files", { p_limit: PAGE });
+    const { data, error } = await admin.rpc("unused_ai_chat_files", { p_limit: PAGE });
     if (error) throw new Error(error.message);
     const rows = (Array.isArray(data) ? data : []) as Array<{ company_id: string; paths: string[] | null }>;
     const paths = [...new Set(rows.flatMap((row) => (row.paths ?? []).filter((path) => aiChatFile(row.company_id, path))))];
@@ -181,7 +180,7 @@ export async function tidyExpiredUploads(admin: Db): Promise<{ removed: number; 
   const counts = { removed: 0, kept: 0 };
   for (let round = 0; round < PURGE_ROUNDS; round++) {
     // The generated database types learn the new function only when they're regenerated.
-    const { data, error } = await (admin as unknown as SupabaseClient).rpc("expired_upload_links", { p_limit: PAGE });
+    const { data, error } = await admin.rpc("expired_upload_links", { p_limit: PAGE });
     if (error) throw new Error(error.message);
     const rows = (Array.isArray(data) ? data : []) as Array<{ company_id: string; paths: string[] | null; links: number }>;
     const paths = [...new Set(rows.flatMap((row) => (row.paths ?? []).filter((path) => linkFile(row.company_id, path))))];
@@ -293,7 +292,7 @@ export async function purgeTrash(admin: Db, now = Date.now()): Promise<{ files: 
       else counts.other += row.deleted;
     }
     // Only this company's own files (the database says so too), and only those nothing uses.
-    const paths = [...new Set(data.flatMap((row) => (row.paths ?? []).filter((path) => inCompany(row.company_id, path))))];
+    const paths = [...new Set(data.flatMap((row: any) => (row.paths ?? []).filter((path: any) => inCompany(row.company_id, path))))];
     const gone = await removeStored(storage, paths);
     counts.kept += paths.length - gone.size;
   }

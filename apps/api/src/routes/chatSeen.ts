@@ -33,13 +33,13 @@ chatSeen.get("/chat/messages/:id/seen", requireUser, requireCompany(), async (c)
   const { db, companyId } = c.var;
   await requireOn(c);
   const rows = must(await db.rpc("chat_seen_list", { p_message: id }));
-  const people = await loadPeople(db, companyId, rows.map((r) => r.user_id));
-  const list = rows.flatMap((r) => {
+  const people = await loadPeople(db, companyId, rows.map((r: any) => r.user_id));
+  const list = rows.flatMap((r: any) => {
     const person = people.get(r.user_id);
     return person ? [{ person, seen_at: r.seen_at }] : [];
   });
   // The latest to see it first; those who haven't yet by name.
-  const seen = list.filter((x) => x.seen_at).sort((a, b) => b.seen_at!.localeCompare(a.seen_at!));
-  const notYet = list.filter((x) => !x.seen_at).sort((a, b) => a.person.name.localeCompare(b.person.name));
+  const seen = list.filter((x: any) => x.seen_at).sort((a: any, b: any) => b.seen_at!.localeCompare(a.seen_at!));
+  const notYet = list.filter((x: any) => !x.seen_at).sort((a: any, b: any) => a.person.name.localeCompare(b.person.name));
   return c.json({ seen, not_yet: notYet });
 });

@@ -410,10 +410,10 @@ export async function findTime(s: Scope, body: { date_from: string; days: number
     .not("starts_at", "is", null)
     .not("status", "eq", "cancelled");
   if (body.crew_id) query = query.eq("crew_id", body.crew_id);
-  const busy = must(await query).map((v) => ({ start: new Date(v.starts_at).getTime(), end: new Date(v.ends_at ?? v.starts_at).getTime() }));
+  const busy = must(await query).map((v) => ({ start: new Date(v.starts_at!).getTime(), end: new Date(v.ends_at ?? v.starts_at!).getTime() }));
   // A crew's people (its lead and members): their own calendars count against it, other people's don't.
   const crew = body.crew_id ? must(await s.db.from("crews").select("lead_user_id, crew_members(user_id)").eq("id", body.crew_id))[0] : undefined;
-  const people = body.crew_id ? new Set([crew?.lead_user_id, ...(crew?.crew_members ?? []).map((m) => m.user_id)]) : null;
+  const people = body.crew_id ? new Set([crew?.lead_user_id, ...(crew?.crew_members ?? []).map((m: any) => m.user_id)]) : null;
   // Busy time on other calendars counts too (a crew's own calendars, its people's, and the whole team's).
   for (const e of await calendarEvents(s, body.date_from, dateTo, body.crew_id)) {
     if (!e.busy || !e.source?.blocks_time) continue;

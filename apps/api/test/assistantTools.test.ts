@@ -23,7 +23,7 @@ const { app } = await import("../src/app");
 const { ADMIN_FROM_TEAM_PAGE } = await import("../src/services/team");
 const { OFFICE_FROM_TEAM_PAGE } = await import("../src/assistant-tools/team");
 
-const env: Env = { SUPABASE_URL: "http://127.0.0.1:8080", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", SUPABASE_SECRET_KEY: "sb_secret_test", APP_URL: "https://ops.example.com" };
+const env: Env = { FIREBASE_PROJECT_ID: "crewtavo-test", APP_URL: "https://ops.example.com" };
 const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const token = (client: string) => `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub: "user-1", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 600, client_id: client })}.c2ln`;
 const CONNECTIONS: Record<string, { level: string; areas: string[] }> = {

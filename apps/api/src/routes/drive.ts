@@ -134,7 +134,7 @@ async function placeOf(c: Ctx, target: z.infer<typeof importBody>["target"]): Pr
   const slot = chosen[0]!;
   const { db, companyId } = c.var;
   if (slot === "folder_id") {
-    const id = target.folder_id ?? must(await db.rpc("drive_root", { p_company: companyId }));
+    const id = target.folder_id ?? must(await db.rpc<string>("drive_root", { p_company: companyId }));
     const folder = await db.from("drive_folders").select("id").eq("company_id", companyId).eq("id", id).maybeSingle();
     if (folder.error) throw dbError(folder.error);
     if (!folder.data) throw new HttpError(404, "That folder isn't here anymore. It may have been moved to the Trash.");
@@ -504,7 +504,7 @@ drive.post("/drive/trash/:id/to-drive", requireUser, requireCompany(DRIVE_ROLES)
 
   // The copy is in Drive: the original leaves the Trash, and its stored file goes too unless
   // something else uses it (the database says). One Storage won't remove is left behind.
-  const original = await admin.rpc("trash_copied_to_drive", { p_company: companyId, p_id: trashed.id });
+  const original = await admin.rpc<string>("trash_copied_to_drive", { p_company: companyId, p_id: trashed.id });
   if (original.error) reportError(new Error(`Couldn't take a restored file out of the Trash: ${original.error.message}`), { route: "/api/drive/trash/:id/to-drive" });
   else if (original.data && inCompany(companyId, original.data)) await removeStored(files, [original.data]);
   return c.json({ file: row.data }, 201);
@@ -528,7 +528,7 @@ drive.post("/drive/trash/delete-forever", requireUser, requireCompany(OWNERS), a
   // As the person: the database checks they're an owner too. A row for each thing it deleted, with
   // its files (a folder's can be thousands, so never a row a file: PostgREST answers 1000 at most).
   const rows = must(await db.rpc("trash_delete_forever", { p_company: companyId, p_items: items }));
-  const paths = rows.flatMap((r) => (r.paths ?? []).filter((path) => inCompany(companyId, path)));
+  const paths = rows.flatMap((r: any) => (r.paths ?? []).filter((path: any) => inCompany(companyId, path)));
   await removeStored(adminClient(c.env).storage.from("files"), paths);
   return c.json({ removed: rows.length });
 });

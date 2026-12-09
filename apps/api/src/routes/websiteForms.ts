@@ -275,7 +275,7 @@ formInbox.post("/f/:key", async (c) => {
 
     // The website visit that brought them in, when the business counts its website's visits.
     const visit = await bookingVisit(c, company.id);
-    const { data, error } = await adminClient(c.env).rpc("website_form_request", {
+    const { data, error } = await adminClient(c.env).rpc<{ request_id: string; client_id?: string | null; property_id: string | null; new_property: boolean; promo_code: string | null; rejected_promo_code: string | null; promo_problem: string | null }>("website_form_request", {
       p_form: form.id,
       p_name: message.name ?? undefined,
       p_email: message.email ?? undefined,

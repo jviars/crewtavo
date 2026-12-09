@@ -81,7 +81,9 @@ const CHANGED = "Lines were added to this estimate meanwhile. Look it over, then
 async function openQuote(db: Db, companyId: string, quoteId: string) {
   const quote = must(await db.from("quotes").select(QUOTE_FIELDS).eq("id", quoteId).eq("company_id", companyId).maybeSingle(), QUOTE_NOT_FOUND);
   if (!EDITABLE.includes(quote.status)) throw new HttpError(409, lockedMessage(quote.status));
-  return { ...quote, options: [...quote.options].sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id)) };
+  // The embedded lines/promo survive the spread only as `any` (the row type's index signature is
+  // lost by the spread), so name them explicitly.
+  return { ...quote, lines: (quote as Record<string, unknown>).lines as any, promo: (quote as Record<string, unknown>).promo as any, options: [...quote.options].sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id)) };
 }
 
 /** What the database functions return: the quote's options, in order. */
@@ -193,7 +195,7 @@ export async function addOptions(
   const opts = { taxRate: quote.tax_rate, discountAmount: (body.replace && !quote.promo_code_id) || moved ? 0 : quote.discount_amount, promo: quote.promo };
   const key = (i: number) => `new:${i}`;
   const all: OptionLine[] = [
-    ...lines.map((l) => ({ ...l, option_id: onCurrent(l) ? CURRENT : l.option_id })),
+    ...lines.map((l: any) => ({ ...l, option_id: onCurrent(l) ? CURRENT : l.option_id })),
     ...siteAdjustmentLines(-siteDiscount, lines).map((l) => ({ option_id: CURRENT, quantity: 1, unit_price: l.unit_price, taxable: l.taxable, optional: false, selected: true })),
     ...built.flatMap((b, i) => (b?.lines ?? []).map((l) => ({ option_id: key(i), quantity: l.quantity, unit_price: l.unit_price, taxable: l.taxable, optional: false, selected: true }))),
   ];
@@ -208,7 +210,7 @@ export async function addOptions(
   const sortOf = new Map(optionTierOrder(made).map((id, i) => [id, first + i]));
   const current = convert ? { tier: words.get(CURRENT) ?? null, sort: sortOf.get(CURRENT)! } : null;
 
-  const after = lines.reduce((max, l) => Math.max(max, l.sort), -1) + 1;
+  const after = lines.reduce((max: any, l: any) => Math.max(max, l.sort), -1) + 1;
   // In order, so the first one made is the first one shown (when the estimate isn't option 1).
   const entries = packages.map(({ pkg }, i) => ({
     package_id: pkg.id,
@@ -228,7 +230,7 @@ export async function addOptions(
     p_quote: quoteId,
     p_options: asJson(entries),
     p_mode: body.replace ? "replace" : "add",
-    p_shared: lines.filter((l) => convert && !onCurrent(l)).map((l) => l.id),
+    p_shared: lines.filter((l: any) => convert && !onCurrent(l)).map((l: any) => l.id),
     ...(current ? { p_current: asJson(current) } : {}),
   });
   if (error) throw dbError(error);
@@ -258,7 +260,7 @@ async function putPackage(db: Db, quote: Awaited<ReturnType<typeof openQuote>>, 
 export async function fillOptions(db: Db, companyId: string, quoteId: string): Promise<OptionsResult> {
   const quote = await openQuote(db, companyId, quoteId);
   if (!quote.options.length) return fillPackage(db, companyId, quote);
-  const empty = quote.options.filter((o) => !quote.lines.some((l) => l.option_id === o.id));
+  const empty = quote.options.filter((o) => !quote.lines.some((l: any) => l.option_id === o.id));
   const skipped: SkippedLine[] = empty.filter((o) => !o.package_id).map((o) => ({ package: o.name, name: o.name, reason: "Its package was deleted, so add its lines by hand." }));
   const filling = empty.filter((o) => o.package_id);
 
@@ -269,7 +271,7 @@ export async function fillOptions(db: Db, companyId: string, quoteId: string): P
   const built = new Map(packages.map((p) => [p.pkg.id, pricedLines(p, vars, roofing)]));
   for (const p of packages) skipped.push(...skippedOf(p, built.get(p.pkg.id)!.skipped));
 
-  const after = quote.lines.reduce((max, l) => Math.max(max, l.sort), -1) + 1;
+  const after = quote.lines.reduce((max: any, l: any) => Math.max(max, l.sort), -1) + 1;
   const entries = filling.map((o) => ({ id: o.id, lines: optionLines(built.get(o.package_id!)!.lines, after) }));
   const { data, error } = await db.rpc("apply_quote_options", { p_quote: quoteId, p_options: asJson(entries), p_mode: "fill" });
   if (error) throw dbError(error);
@@ -358,7 +360,7 @@ export async function duplicateQuote(db: Db, companyId: string, quoteId: string)
     await db.from("quotes").select("id, recurrence_rule, active_months, starts_on, ends_on, work_kind").eq("id", quoteId).eq("company_id", companyId).maybeSingle(),
     QUOTE_NOT_FOUND,
   );
-  const { data, error } = await db.rpc("duplicate_quote", { p_quote: quoteId });
+  const { data, error } = await db.rpc<string>("duplicate_quote", { p_quote: quoteId });
   if (error) throw dbError(error);
   if (!data) throw new HttpError(404, QUOTE_NOT_FOUND);
   // What the database's copy leaves behind: how often it repeats, and which app's project it is

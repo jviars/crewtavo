@@ -97,7 +97,7 @@ export async function sendReferralAsk(env: Env, admin: Db, args: ReferralAskArgs
   }
   const now = Date.now();
   if (args.skipIfRecentDays) {
-    const { data: last, error } = await admin.rpc("last_referral_ask", { p_company: args.companyId, p_client: client.id });
+    const { data: last, error } = await admin.rpc<string>("last_referral_ask", { p_company: args.companyId, p_client: client.id });
     if (error) throw new Error(error.message);
     if (last && Date.parse(last) > now - args.skipIfRecentDays * 86_400_000) return skipped(recentlyAsked(args.skipIfRecentDays));
   }
@@ -119,7 +119,7 @@ export async function sendReferralAsk(env: Env, admin: Db, args: ReferralAskArgs
 
   // Recorded first, by the database, which also holds to the gap: two workers asking one client at
   // the same moment ask once.
-  const { data: id, error } = await admin.rpc("begin_referral_ask", {
+  const { data: id, error } = await admin.rpc<string>("begin_referral_ask", {
     p_company: args.companyId,
     p_client: client.id,
     p_automatic: automatic,

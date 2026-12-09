@@ -74,8 +74,8 @@ async function formSchedule(admin: Db, company: BookingCompany, form: BookingFor
   if (busy.error) throw dbError(busy.error);
   if (counts.error) throw dbError(counts.error);
   return {
-    busy: (busy.data ?? []).map((b) => ({ start: Date.parse(b.starts_at), end: Date.parse(b.ends_at) })),
-    booked: Object.fromEntries((counts.data ?? []).map((d) => [d.day, d.booked])) as Record<string, number>,
+    busy: (busy.data ?? []).map((b: any) => ({ start: Date.parse(b.starts_at), end: Date.parse(b.ends_at) })),
+    booked: Object.fromEntries((counts.data ?? []).map((d: any) => [d.day, d.booked])) as Record<string, number>,
   };
 }
 
@@ -322,7 +322,7 @@ export async function bookAskedTime(s: Scope, env: Env, requestId: string, force
     if (error) throw dbError(error);
     const from = Date.parse(request.asked_starts_at);
     const to = Date.parse(request.asked_ends_at);
-    if ((data ?? []).some((b) => Date.parse(b.starts_at) < to && Date.parse(b.ends_at) > from)) return { booked: false as const, taken: true as const };
+    if ((data ?? []).some((b: any) => Date.parse(b.starts_at) < to && Date.parse(b.ends_at) > from)) return { booked: false as const, taken: true as const };
   }
   const title = bookedVisitTitle(form ?? { kind: "assessment", name: request.title }, request.title);
   const made = await createVisits(s, {
@@ -351,8 +351,8 @@ export async function visitBusyTimes(admin: Db, companyId: string, visitId: stri
   const visit = found.data as unknown as { crew_id: string | null; request: { asked_starts_at: string | null } | null; assignees: unknown[] | null } | null;
   const wholeCompany = Boolean(visit && !visit.crew_id && !visit.assignees?.length && visit.request?.asked_starts_at);
   const { data, error } = wholeCompany
-    ? await admin.rpc("booking_busy_times", { p_company: companyId, p_crew: null as unknown as string, p_from: from, p_to: to, p_except_visit: visitId })
-    : await admin.rpc("visit_busy_times", { p_company: companyId, p_visit: visitId, p_from: from, p_to: to });
+    ? await admin.rpc<{ starts_at: string; ends_at: string }[]>("booking_busy_times", { p_company: companyId, p_crew: null as unknown as string, p_from: from, p_to: to, p_except_visit: visitId })
+    : await admin.rpc<{ starts_at: string; ends_at: string }[]>("visit_busy_times", { p_company: companyId, p_visit: visitId, p_from: from, p_to: to });
   if (error) throw dbError(error);
   return data ?? [];
 }

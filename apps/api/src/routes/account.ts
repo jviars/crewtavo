@@ -44,10 +44,10 @@ function googlePicker(env: Env): { clientId: string; apiKey: string; appId: stri
 account.get("/config", async (c) =>
   c.json(
     {
-      // In a Crewtavo instance this server is the gateway, so the browser uses its own address ("").
-      supabaseUrl: c.env.CREWTAVO_GATEWAY ? "" : c.env.SUPABASE_URL,
+      // This server is the gateway, so the browser uses its own address ("").
+      supabaseUrl: "",
       supabaseKey: publishableKey(c.env),
-      singleCompany: c.env.CREWTAVO_SINGLE_COMPANY === "1",
+      singleCompany: true,
       // Where the instance runs (railway, compose or server), for setup steps that depend on it.
       platform: platformOf(c.env),
       // The Crewtavo Terms version that setting up a business agrees to (packages/core/src/terms.ts).
@@ -120,7 +120,7 @@ account.get("/me", requireUser, async (c) => {
   const subRows = rows.filter((m) => m.role === "subcontractor" && m.subcontractor_id);
   const [basics, subRecords, subCompanies] = subRows.length
     ? await Promise.all([
-        Promise.all(subRows.map(async (m) => (await db.rpc("company_basics", { p_company: m.company_id })).data?.[0] ?? null)),
+        Promise.all(subRows.map(async (m) => (await db.rpc<Record<string, unknown>[]>("company_basics", { p_company: m.company_id })).data?.[0] as { id: string } | null ?? null)),
         adminClient(c.env).from("subcontractors").select("id, company_id, name, can_contact_clients, uses_clock, phone, email").in("id", subRows.map((m) => m.subcontractor_id!)).then((r) => must(r)),
         adminClient(c.env).from("companies").select("id, settings").in("id", subRows.map((m) => m.company_id)).then((r) => must(r)),
       ])
@@ -306,7 +306,7 @@ account.post("/companies", requireUser, async (c) => {
   }
   if (!isTimeZoneName(body.timezone)) throw new HttpError(400, "Unknown time zone. Pick one from the list, like America/New_York.");
   const { db } = c.var;
-  const { data: companyId, error } = await db.rpc("create_company", {
+  const { data: companyId, error } = await db.rpc<string>("create_company", {
     p_name: body.name,
     p_trade_preset: preset.id,
     p_timezone: body.timezone,
@@ -677,9 +677,10 @@ account.get("/team/invites", requireUser, requireCompany(ADMINS, "team"), async 
   const accounts = await Promise.all(members.map((m) => admin.auth.admin.getUserById(m.user_id)));
   return c.json(
     accounts.flatMap(({ data }) => {
-      const user = data.user;
+      const user = data?.user;
       if (!user || user.last_sign_in_at) return [];
       const sent = [user.invited_at, user.recovery_sent_at, user.created_at].filter((t): t is string => Boolean(t)).map((t) => new Date(t).getTime());
+      if (!sent.length) return [];
       return [{ user_id: user.id, sent_at: new Date(Math.max(...sent)).toISOString() }];
     }),
   );

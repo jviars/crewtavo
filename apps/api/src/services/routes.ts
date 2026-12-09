@@ -337,7 +337,7 @@ export async function fitQuietly(s: Scope, visitIds: string[], crewId: string | 
 async function mayRoute(s: Scope, crewId: string | null) {
   if (!DISPATCH.includes(s.role)) throw new HttpError(403, "Your role can't plan routes.");
   if (s.permissions.includes("schedule")) return;
-  const mine = crewId ? must(await s.db.rpc("my_crew_ids", { p_company: s.companyId })) : [];
+  const mine = crewId ? must(await s.db.rpc<string[]>("my_crew_ids", { p_company: s.companyId })) : [];
   if (!crewId || !(mine as string[]).includes(crewId)) throw new HttpError(403, "You can plan your own crew's route. Pick your crew.");
 }
 

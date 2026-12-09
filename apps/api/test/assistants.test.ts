@@ -20,9 +20,7 @@ import { reportError } from "../src/lib/monitoring";
 vi.mock("../src/lib/monitoring", async (importOriginal) => ({ ...(await importOriginal<typeof import("../src/lib/monitoring")>()), reportError: vi.fn() }));
 
 const env: Env = {
-  SUPABASE_URL: "http://127.0.0.1:8080",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   APP_URL: "https://ops.example.com",
 };
 
