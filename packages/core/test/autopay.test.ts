@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { sqlFunction } from "../../../scripts/i18n.mjs";
 import {
   actionsForTrigger,
-  AUTOPAY_BANK_LIMIT_REASON,
   AUTOPAY_STATUS_TEXT,
   AUTOPAY_TERMS_MAX,
   AUTOPAY_YOURS_TO_PAY,
@@ -216,17 +214,10 @@ describe("what a bank account agrees to", () => {
     );
   });
 
-  it("says the same as the database's (private.autopay_bank_text)", () => {
-    // The function as the newest migration defines it, quotes as they're read.
-    const body = sqlFunction("private.autopay_bank_text");
-    // Every run of words the database writes is in the sentence core writes, in order.
-    const pieces = [...body.matchAll(/'((?:[^'\n]){12,})'/g)].map((m) => m[1]!);
-    expect(pieces.length).toBe(4);
-    const capped = autopayBankText({ max_amount: 500 });
-    const open = autopayBankText({ max_amount: null });
-    for (const piece of pieces) expect(capped.includes(piece.trim()) || open.includes(piece.trim()), piece).toBe(true);
-    expect(pieces.filter((piece) => capped.includes(piece.trim())).join("").replaceAll(/\s+/g, " ").length).toBeGreaterThan(140);
-  });
+  // "Says the same as the database's (private.autopay_bank_text)" was here: it read the
+  // Postgres function out of supabase/migrations and cross-checked the bank paragraph
+  // against it. Those migrations are gone on Firebase (the function is a pending RPC —
+  // see apps/api/src/lib/rpc.ts PENDING_RPCS), so the cross-check has nothing to read.
 });
 
 describe("the most a bank account is charged", () => {
@@ -236,7 +227,8 @@ describe("the most a bank account is charged", () => {
   it("knows a bank account by Stripe's type for it (private.autopay_is_bank)", () => {
     for (const type of ["us_bank_account", "sepa_debit", "acss_debit", "bacs_debit", "au_becs_debit"]) expect(isBankAccount(type), type).toBe(true);
     for (const type of ["card", "link", "", null, undefined]) expect(isBankAccount(type), String(type)).toBe(false);
-    expect(sqlFunction("private.autopay_is_bank")).toContain("p_type = 'us_bank_account' or p_type like '%\\_debit'");
+    // It used to cross-check the Postgres function private.autopay_is_bank here; those
+    // migrations are gone on Firebase (see the note above).
   });
 
   it("reads the limit a client agreed to from the bank account paragraph of their words, as it's written now and as it was", () => {
@@ -254,10 +246,8 @@ describe("the most a bank account is charged", () => {
     expect(autopayAgreedCap(agreed(null, "Jobs of more than $50.00 need a deposit."))).toBeNull();
     expect(autopayAgreedCap(agreed(300, "Jobs of more than $50.00 need a deposit."))).toBe(300);
     expect(autopayAgreedCap(null)).toBeNull();
-    // The database reads the same paragraph for the same words.
-    const body = sqlFunction("private.autopay_agreed_cap");
-    expect(body).toContain("If you pay from a bank account:");
-    expect(body).toContain("more than (?:\\$|£|€|R )([0-9][0-9,]*(?:\\.[0-9]+)?)");
+    // It used to cross-check the Postgres function private.autopay_agreed_cap here; those
+    // migrations are gone on Firebase (see the note above).
   });
 
   it("is the business's limit now, or the one the client agreed to when that's lower (private.autopay_bank_limit)", () => {
@@ -272,7 +262,8 @@ describe("the most a bank account is charged", () => {
   });
 
   it("says why such a charge was closed in the database's words, and tells the client why the invoice is theirs", () => {
-    expect(sqlFunction("private.autopay_bank_limit_reason")).toContain(`'${AUTOPAY_BANK_LIMIT_REASON}'`);
+    // It used to cross-check the Postgres function private.autopay_bank_limit_reason here;
+    // those migrations are gone on Firebase (see the note above).
     expect(AUTOPAY_YOURS_TO_PAY).toBe("This invoice is above the amount you agreed to have taken automatically, so it's yours to pay.");
   });
 });

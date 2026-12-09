@@ -4,9 +4,9 @@
  *   dist/server/server.mjs              web app + API + scheduler (apps/api/src/server.ts)
  *   dist/server/pdf-worker.mjs          the thread an estimate's or invoice's PDF is made on (apps/api/src/pdf/worker.ts)
  *   dist/server/public/                 the built web app
- *   dist/server/scripts/migrate.mjs     applies database migrations (node scripts/migrate.mjs)
- *   dist/server/scripts/restore.mjs     puts a database backup into an instance (node scripts/restore.mjs)
- *   dist/server/supabase/migrations/    the migrations it applies
+ *   dist/server/scripts/restore-firestore.mjs   puts a Firestore backup into an instance (node scripts/restore-firestore.mjs)
+ *   dist/server/firestore.rules         Firestore security rules (deploy with `firebase deploy --only firestore:rules`)
+ *   dist/server/firestore.indexes.json  Firestore indexes (deploy with `firebase deploy --only firestore:indexes`)
  *   dist/server/assets/                 the review card's renderer (resvg.wasm), the photo work (photos.wasm), fonts and their licences
  *   dist/server/document.typ            an estimate's or invoice's PDF's template (apps/api/src/pdf/document.typ)
  *   dist/server/node_modules/           the PDF's maker, Typst, built for this machine (the image's, in its build stage)
@@ -31,9 +31,10 @@ mkdirSync(join(out, "scripts"), { recursive: true });
 
 if (process.env.CREWTAVO_SKIP_WEB_BUILD !== "1") run("npm run build -w @crewtavo/web");
 cpSync(join(root, "apps/web/dist"), join(out, "public"), { recursive: true });
-cpSync(join(root, "supabase/migrations"), join(out, "supabase/migrations"), { recursive: true });
-// Restoring a backup needs nothing but Node, pg_restore and psql, so it goes in as it is.
-cpSync(join(root, "scripts/restore.mjs"), join(out, "scripts/restore.mjs"));
+cpSync(join(root, "firestore.rules"), join(out, "firestore.rules"));
+cpSync(join(root, "firestore.indexes.json"), join(out, "firestore.indexes.json"));
+// Restoring a backup needs nothing but Node and the Firebase service account, so it goes in as it is.
+cpSync(join(root, "scripts/restore-firestore.mjs"), join(out, "scripts/restore-firestore.mjs"));
 // The review card (apps/api/src/lib/reviewCard.ts) reads these next to the bundle: no node_modules there.
 cpSync(join(root, "apps/api/assets/fonts"), join(out, "assets/fonts"), { recursive: true });
 cpSync(join(root, "apps/api/assets/licenses"), join(out, "assets/licenses"), { recursive: true });
@@ -82,7 +83,7 @@ const bundle = async (entry, outfile) => {
 await bundle(join(root, "apps/api/src/server.ts"), join(out, "server.mjs"));
 // The server starts it next to itself (services/documentPdf.ts), so a PDF never holds up its own thread.
 await bundle(join(root, "apps/api/src/pdf/worker.ts"), join(out, "pdf-worker.mjs"));
-await bundle(join(root, "scripts/migrate.mjs"), join(out, "scripts/migrate.mjs"));
+await bundle(join(root, "scripts/restore-firestore.mjs"), join(out, "scripts/restore-firestore.mjs"));
 await bundle(join(root, "apps/api/src/scripts/renderCard.ts"), join(out, "scripts/render-card.mjs"));
 const intro = `Open-source software in Crewtavo's server
 
