@@ -17,9 +17,7 @@ import { requireUser } from "../src/lib/auth";
 import { guardConsent, NO_ASSISTANTS_FOR_SUBS } from "../src/lib/assistants";
 
 const env: Env = {
-  SUPABASE_URL: "https://example.supabase.co",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7))),
   APP_URL: "https://ops.example.com",
   RESEND_API_KEY: "re_test",

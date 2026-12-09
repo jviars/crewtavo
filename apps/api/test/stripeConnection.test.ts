@@ -588,9 +588,7 @@ const INV2 = "00000000-0000-4000-8000-0000000000e2";
 const USER = "00000000-0000-4000-8000-0000000000aa";
 const BASE = "https://crew.example.com";
 const env: Env = {
-  SUPABASE_URL: "https://example.supabase.co",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7))),
   APP_URL: BASE,
 };
@@ -608,13 +606,13 @@ const invoiceRow = (id: string, number: number) => ({
 const others = { password: "correct horse battery", signIns: [] as Row[], signOuts: 0, emails: [] as Row[] };
 async function fakeServices(input: string | URL, init: RequestInit = {}): Promise<Response> {
   const url = String(input);
-  if (url.startsWith(`${env.SUPABASE_URL}/auth/v1/token`)) {
+  if (url.startsWith("http://127.0.0.1:1/auth/v1/token")) {
     const body = JSON.parse(String(init.body));
     others.signIns.push(body);
     if (body.password !== others.password) return Response.json({ code: "invalid_credentials", error_code: "invalid_credentials", msg: "Invalid login credentials" }, { status: 400 });
     return Response.json({ access_token: "throwaway", refresh_token: "throwaway", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: USER, aud: "authenticated", email: body.email } });
   }
-  if (url.startsWith(`${env.SUPABASE_URL}/auth/v1/logout`)) {
+  if (url.startsWith("http://127.0.0.1:1/auth/v1/logout")) {
     others.signOuts++;
     return new Response(null, { status: 204 });
   }

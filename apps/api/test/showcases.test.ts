@@ -14,7 +14,7 @@ const current = vi.hoisted(() => ({ db: null as unknown, files: {} as Record<str
 vi.mock("../src/lib/supabase", async (original) => ({ ...(await original<typeof import("../src/lib/supabase")>()), adminClient: () => current.db, userClient: () => current.db }));
 vi.mock("../src/lib/storedFile", () => ({ storedFile: async (_admin: unknown, path: string) => current.files[path] ?? null }));
 
-const env: Env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", SUPABASE_SECRET_KEY: "sb_secret_test", APP_URL: "https://crew.example.com" };
+const env: Env = { FIREBASE_PROJECT_ID: "crewtavo-test", APP_URL: "https://crew.example.com" };
 const CO = "00000000-0000-4000-8000-0000000000c0";
 const TOKEN = "0123456789abcdef0123456789abcdef";
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 0xff, 0xd9]);

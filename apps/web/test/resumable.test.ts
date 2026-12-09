@@ -121,6 +121,12 @@ beforeEach(async () => {
   state.inserted = [];
   state.refuse = null;
   state.xhrs = [];
+  // No Web Locks here: Node 24 has navigator.locks, and a lock one test's upload takes is
+  // never given back in this file (the stood-in tus never finishes), so a later test's
+  // claimFile would find it taken and never carry on with an unfinished upload. The repo
+  // targets Node 20, which has no navigator at all, so claimFile always says yes there.
+  // The "another tab" test below stubs navigator with locks of its own.
+  vi.stubGlobal("navigator", { onLine: true });
   vi.resetModules();
   lib = await import("../src/lib/resumable");
   plans = await import("../src/features/plans/plans");

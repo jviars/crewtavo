@@ -1,5 +1,11 @@
 # The Crewtavo Railway template
 
+> [!NOTE]
+> This page still describes the old five-service Supabase template. Crewtavo now runs on Firebase
+> (one app service + a Firebase project), and this template is being reworked — see the README's
+> "Deploy on Railway" section for the current steps. Until the rework lands, do not deploy from
+> this template.
+
 The **Deploy on Railway** button opens a Railway template that creates a complete Crewtavo
 instance in the business's own Railway account. This page is for whoever maintains that template:
 what it contains, how to rebuild it, and the button. For running an instance, see

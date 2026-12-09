@@ -253,9 +253,7 @@ describe("stripe api", () => {
 
 describe("stripe webhook routes", () => {
   const env: Env = {
-    SUPABASE_URL: "https://example.supabase.co",
-    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-    SUPABASE_SECRET_KEY: "sb_secret_test",
+    FIREBASE_PROJECT_ID: "crewtavo-test",
     ENCRYPTION_KEY: btoa("k".repeat(32)),
     STRIPE_WEBHOOK_SECRET: "whsec_test",
   };

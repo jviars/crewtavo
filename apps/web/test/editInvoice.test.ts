@@ -44,9 +44,9 @@ describe("the lines an edit takes", () => {
     expect(lockedReason({ name: "Loyalty discount", unit_price: -20 })).toBeNull();
     expect(lockedReason({ name: "Less deposit (invoice #41)", unit_price: 200 })).toBeNull();
     expect(lockedReason({ name: "Less deposit", unit_price: -200 })).toBeNull();
-    const migration = source("../../../supabase/migrations/20261113000440_edit_sent_invoices.sql");
-    expect(migration).toContain("select l.kind is not null or l.discount_quote_id is not null");
-    expect(migration).toContain(String.raw`or (l.unit_price < 0 and l.name ~ '^Less (deposit|progress billing) \(invoice #[0-9]+\)$')`);
+    // It used to cross-check the Postgres function private.invoice_line_locked here; those
+    // migrations are gone on Firebase (the function is a pending RPC — see
+    // apps/api/src/lib/rpc.ts PENDING_RPCS).
   });
 });
 

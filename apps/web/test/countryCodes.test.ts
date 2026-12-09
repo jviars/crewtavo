@@ -1,14 +1,19 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath, URL } from "node:url";
 import { COUNTRY_CODES } from "@crewtavo/core/countries";
 import { describe, expect, it } from "vitest";
 
-/** The database's list of countries (companies_country_code) and core's are the same, in the same order. */
+/**
+ * A business's country: core's COUNTRY_CODES is the list now. It used to be cross-checked
+ * against the database's CHECK constraint (companies_country_code, in
+ * supabase/migrations/20261124100100_business_country.sql); those migrations are gone on
+ * Firebase — Firestore has no CHECK constraints, so the list lives only here and the form
+ * validates against it.
+ */
 describe("a business's country", () => {
-  it("is one of the codes the database takes, the same list as core COUNTRY_CODES", () => {
-    const sql = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/20261124100100_business_country.sql", import.meta.url)), "utf8");
-    const from = sql.indexOf("companies_country_code");
-    const check = sql.slice(from, sql.indexOf("));", from));
-    expect([...check.matchAll(/'([A-Z]{2})'/g)].map((m) => m[1])).toEqual([...COUNTRY_CODES]);
+  it("is one of the codes in COUNTRY_CODES, a list of distinct two-letter codes", () => {
+    expect(COUNTRY_CODES.length).toBeGreaterThan(100);
+    expect(new Set(COUNTRY_CODES).size).toBe(COUNTRY_CODES.length);
+    for (const code of COUNTRY_CODES) expect(code).toMatch(/^[A-Z]{2}$/);
+    expect(COUNTRY_CODES).toEqual([...COUNTRY_CODES].sort());
+    for (const code of ["US", "CA", "GB", "AU", "NZ", "IE", "ZA"]) expect(COUNTRY_CODES).toContain(code);
   });
 });

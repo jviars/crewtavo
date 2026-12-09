@@ -1,29 +1,30 @@
 /**
- * Starting up when the database or its services aren't there yet (lib/startup.ts): server.ts tries
+ * Starting up when Firebase isn't there yet (lib/startup.ts): server.ts tries
  * again by itself, a little later each time, until the instance is ready, so background tasks come
- * back without anyone redeploying. A migration that failed stays failed. And stopping: the server
- * waits for the requests and tasks under way, up to a limit.
+ * back without anyone redeploying. A failure that needs someone (wrong credentials, bad config, no
+ * project set up) stays failed. And stopping: the server waits for the requests and tasks under way,
+ * up to a limit.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { retryDelay, retryStartup, setStartup, startup, whenIdle, worthRetrying, type MigrationProblem, type Startup } from "../src/lib/startup";
+import { retryDelay, retryStartup, setStartup, startup, whenIdle, worthRetrying, type Startup, type StartupProblem } from "../src/lib/startup";
 
 afterEach(() => setStartup(null));
 
 describe("which failed starts are tried again", () => {
   it("the ones that pass by themselves", () => {
-    for (const problem of ["services_not_ready", "unreachable", "busy"] satisfies MigrationProblem[]) expect(worthRetrying({ state: "failed", problem })).toBe(true);
+    for (const problem of ["unreachable"] satisfies StartupProblem[]) expect(worthRetrying({ state: "failed", problem })).toBe(true);
   });
 
-  it("not the ones that need someone: a wrong password, a bad address, a migration that failed", () => {
-    for (const problem of ["wrong_password", "bad_url", "migration_failed", "newer_database"] satisfies MigrationProblem[]) expect(worthRetrying({ state: "failed", problem })).toBe(false);
+  it("not the ones that need someone: wrong credentials, a bad config, no project set up", () => {
+    for (const problem of ["wrong_credentials", "bad_config", "not_configured"] satisfies StartupProblem[]) expect(worthRetrying({ state: "failed", problem })).toBe(false);
     expect(worthRetrying({ state: "failed" })).toBe(false);
   });
 
   it("nothing that isn't a failure", () => {
     expect(worthRetrying(null)).toBe(false);
-    expect(worthRetrying({ state: "migrating" })).toBe(false);
+    expect(worthRetrying({ state: "checking" })).toBe(false);
     expect(worthRetrying({ state: "ready" })).toBe(false);
-    expect(worthRetrying({ state: "ready", problem: "newer_database" })).toBe(false);
+    expect(worthRetrying({ state: "ready", problem: "unreachable" })).toBe(false);
   });
 });
 
@@ -43,8 +44,8 @@ describe("trying a failed start again", () => {
   }
 
   it("keeps on until the instance is ready", async () => {
-    setStartup({ state: "failed", problem: "services_not_ready" });
-    const start = tries([{ state: "failed", problem: "unreachable" }, { state: "failed", firstInstall: false, problem: "busy" }, { state: "ready" }]);
+    setStartup({ state: "failed", problem: "unreachable" });
+    const start = tries([{ state: "failed", problem: "unreachable" }, { state: "failed", firstInstall: false, problem: "unreachable" }, { state: "ready" }]);
     await start.run();
     expect(startup()).toEqual({ state: "ready" });
     expect(start.count()).toBe(3);
@@ -61,8 +62,8 @@ describe("trying a failed start again", () => {
     }
   });
 
-  it("doesn't loop on a migration that failed", async () => {
-    setStartup({ state: "failed", firstInstall: false, problem: "migration_failed", detail: "20990101000000_x.sql: column missing" });
+  it("doesn't loop on a failure that needs someone", async () => {
+    setStartup({ state: "failed", firstInstall: false, problem: "wrong_credentials", detail: "invalid private key" });
     const start = tries([]);
     await start.run();
     expect(start.count()).toBe(0);
@@ -71,10 +72,10 @@ describe("trying a failed start again", () => {
 
   it("stops when a try ends in a failure that needs someone", async () => {
     setStartup({ state: "failed", problem: "unreachable" });
-    const start = tries([{ state: "failed", problem: "unreachable" }, { state: "failed", firstInstall: false, problem: "migration_failed" }, { state: "ready" }]);
+    const start = tries([{ state: "failed", problem: "unreachable" }, { state: "failed", firstInstall: false, problem: "wrong_credentials" }, { state: "ready" }]);
     await start.run();
     expect(start.count()).toBe(2);
-    expect(startup()).toMatchObject({ state: "failed", problem: "migration_failed" });
+    expect(startup()).toMatchObject({ state: "failed", problem: "wrong_credentials" });
   });
 
   it("stops when the server is shutting down", async () => {

@@ -20,7 +20,7 @@ export interface SetupStatus {
   ready: boolean;
   platform: "railway" | "compose" | "server";
   database: "ok" | "starting" | "not_connected" | "wrong_keys" | "unreachable" | "empty" | "migration_failed";
-  migration: { problem?: "wrong_password" | "unreachable" | "bad_url" | "services_not_ready" | "busy" | "newer_database" | "migration_failed"; detail?: string } | null;
+  migration: { problem?: "wrong_credentials" | "unreachable" | "bad_config" | "not_configured"; detail?: string } | null;
   needsOwner: boolean;
 }
 
@@ -89,18 +89,15 @@ const Code = ({ children }: { children: ReactNode }) => <code className={styles.
 function cause(s: SetupStatus): { title: string; detail?: string } {
   if (s.database === "migration_failed") {
     switch (s.migration?.problem) {
-      case "services_not_ready": return { title: "A service didn't start in time" };
-      case "wrong_password": return { title: "Database password changed", detail: "Your data is safe. Crewtavo only needs its original password to reach it." };
-      case "unreachable": return { title: "Can't reach the database" };
-      case "bad_url": return { title: "The database address isn't valid" };
-      // The summary already says it keeps trying.
-      case "busy": return { title: "The database is busy" };
-      case "newer_database": return { title: "The database is newer than this Crewtavo" };
+      case "wrong_credentials": return { title: "Crewtavo can't sign in to Firebase", detail: "Your data is safe. Crewtavo only needs its Firebase service account to reach it." };
+      case "unreachable": return { title: "Can't reach Firebase" };
+      case "bad_config": return { title: "The Firebase settings aren't valid" };
+      case "not_configured": return { title: "Firebase isn't set up yet" };
       // The steps already say the data is safe.
-      default: return { title: "Updating the database failed" };
+      default: return { title: "Checking Firebase failed" };
     }
   }
-  if (s.database === "not_connected") return { title: "No database" };
+  if (s.database === "not_connected") return { title: "No Firebase project" };
   if (s.database === "empty") return { title: "The database isn't set up yet" };
   if (s.database === "wrong_keys") return { title: "The keys don't match" };
   return { title: "Can't reach sign-in and data" };
@@ -118,10 +115,10 @@ function steps(s: SetupStatus): { title: string; summary: string; steps: ReactNo
       ? <>Restart Crewtavo: in the Crewtavo folder, run <Code>docker compose --env-file .env.instance restart crewtavo</Code>.</>
       : <>Restart Crewtavo the way you started it.</>;
   const services = railway
-    ? <>Open your Railway project and check that every service (Postgres, auth, rest, storage) says <strong>Active</strong>. If one has crashed, open it and choose <strong>Redeploy</strong>.</>
+    ? <>Open your Railway project and check that the <strong>crewtavo</strong> service says <strong>Active</strong> and that its Firebase settings are set. If it has crashed, open it and choose <strong>Redeploy</strong>.</>
     : compose
-      ? <>In the Crewtavo folder, run <Code>docker compose --env-file .env.instance ps</Code> and check every service is running. <Code>npm run instance</Code> starts any that stopped.</>
-      : <>Check that the database and its helper services (auth, rest and storage) are running.</>;
+      ? <>In the Crewtavo folder, check the Firebase settings in <Code>.env.instance</Code> (see README, "Firebase setup"), then run <Code>npm run instance</Code>.</>
+      : <>Check that the Firebase settings (FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY) are set where Crewtavo runs.</>;
   const fail = (summary: string, list: ReactNode[]) => ({ title: "Finish setting up Crewtavo", summary, steps: list });
 
   if (s.database === "starting")
@@ -129,43 +126,37 @@ function steps(s: SetupStatus): { title: string; summary: string; steps: ReactNo
 
   if (s.database === "migration_failed")
     switch (s.migration?.problem) {
-      case "services_not_ready":
-        return fail("The database or one of its helper services didn't start in time.", [services, restart]);
-      case "wrong_password":
-        return fail("Crewtavo couldn't sign in to its database. This happens when the database password was changed after the first start.", railway
-          ? [<>In Railway, open the <strong>Postgres</strong> service's <strong>Variables</strong> and put back the original <Code>POSTGRES_PASSWORD</Code>. The other services read it from there.</>, restart]
+      case "wrong_credentials":
+        return fail("Crewtavo couldn't sign in to Firebase with its service account. This happens when the key was changed or revoked after the first start.", railway
+          ? [<>In Railway, open the <strong>crewtavo</strong> service's <strong>Variables</strong> and put back the service account's <Code>FIREBASE_CLIENT_EMAIL</Code> and <Code>FIREBASE_PRIVATE_KEY</Code> (Firebase console → Project settings → Service accounts).</>, restart]
           : compose
-            // A restart keeps the password the services were started with: only starting them again reads .env.instance.
-            ? [<>Put the original <Code>POSTGRES_PASSWORD</Code> back in the <Code>.env.instance</Code> file next to <Code>docker-compose.yml</Code>, then run <Code>npm run instance</Code> in the Crewtavo folder. It starts every service again with it.</>]
-            : [<>Give Crewtavo and its services the original <Code>POSTGRES_PASSWORD</Code> again.</>, restart]);
+            ? [<>Put the service account's <Code>FIREBASE_CLIENT_EMAIL</Code> and <Code>FIREBASE_PRIVATE_KEY</Code> back in the <Code>.env.instance</Code> file next to <Code>docker-compose.yml</Code>, then run <Code>npm run instance</Code> in the Crewtavo folder.</>]
+            : [<>Give Crewtavo the Firebase service account again (FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY).</>, restart]);
       case "unreachable":
-        return fail("Crewtavo can't reach its database.", [services, restart]);
-      case "bad_url":
-        return fail("The database address Crewtavo was given isn't valid.", [
-          railway ? <>On the <strong>crewtavo</strong> service, check <Code>SUPABASE_DB_URL</Code> under <strong>Variables</strong>. The template sets it; if it was edited, put the template's value back.</> : <>Check <Code>SUPABASE_DB_URL</Code> in <Code>docker-compose.yml</Code>.</>,
+        return fail("Crewtavo can't reach Firebase.", [services, restart]);
+      case "bad_config":
+        return fail("The Firebase settings Crewtavo was given aren't valid.", [
+          railway ? <>On the <strong>crewtavo</strong> service, check <Code>FIREBASE_PROJECT_ID</Code>, <Code>FIREBASE_CLIENT_EMAIL</Code> and <Code>FIREBASE_PRIVATE_KEY</Code> under <strong>Variables</strong>.</> : <>Check <Code>FIREBASE_PROJECT_ID</Code>, <Code>FIREBASE_CLIENT_EMAIL</Code> and <Code>FIREBASE_PRIVATE_KEY</Code> in <Code>.env.instance</Code>.</>,
           restart,
         ]);
-      case "busy":
-        return fail("The database was too busy to update: something else was using the tables the update changes. Crewtavo keeps trying by itself.", []);
-      case "newer_database":
-        return fail("This is an older version of Crewtavo than the one that last updated its database.", [
-          railway
-            ? <>In your Railway project, open the <strong>crewtavo</strong> service's <strong>Settings</strong>, and under <strong>Source</strong> set the image to <Code>ghcr.io/jviars/crewtavo:latest</Code>, the newest version. Railway then redeploys it.</>
-            : <>Get the newest Crewtavo (<Code>git pull</Code> in the Crewtavo folder) and run <Code>npm run instance</Code> again.</>,
+      case "not_configured":
+        return fail("Crewtavo has no Firebase project to use yet.", [
+          <>Create a Firebase project, enable Firestore + Authentication + Storage, make a service account and set <Code>FIREBASE_PROJECT_ID</Code>, <Code>FIREBASE_CLIENT_EMAIL</Code> and <Code>FIREBASE_PRIVATE_KEY</Code> (see README, "Firebase setup").</>,
+          restart,
         ]);
       default:
-        return fail("Setting up the database failed. This is a problem in Crewtavo itself, not in anything you did.", [
-          <>Send this to whoever supports your Crewtavo, with Crewtavo's log, which has the database's full error: <Code>{s.migration?.detail ?? "unknown error"}</Code></>,
+        return fail("Setting up Firebase failed. This is a problem in Crewtavo itself, not in anything you did.", [
+          <>Send this to whoever supports your Crewtavo, with Crewtavo's log, which has Firebase's full error: <Code>{s.migration?.detail ?? "unknown error"}</Code></>,
           <>Once it's fixed, redeploy. Your data is safe: each step either finishes completely or not at all.</>,
         ]);
     }
 
   if (s.database === "not_connected")
-    return fail("Crewtavo is running on its own, without its database and the services that come with it.", [
-      <>Deploy Crewtavo with its Railway template, which includes everything, or run <Code>docker compose up</Code> in the Crewtavo folder.</>,
+    return fail("Crewtavo is running on its own, without its Firebase project.", [
+      <>Set the Firebase settings (FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY) where Crewtavo runs — in Railway under the <strong>crewtavo</strong> service's <strong>Variables</strong>, or in <Code>.env.instance</Code> for <Code>docker compose up</Code> in the Crewtavo folder.</>,
     ]);
   if (s.database === "empty") return fail("The database hasn't been set up yet.", [restart]);
-  if (s.database === "wrong_keys") return fail("Crewtavo's keys don't match its services. This happens when JWT_SECRET differs between services.", [<>Make sure every service uses the same <Code>JWT_SECRET</Code>, then redeploy them.</>]);
+  if (s.database === "wrong_keys") return fail("Crewtavo's keys don't match its Firebase project. This happens when the service account was changed.", [<>Make sure <Code>FIREBASE_CLIENT_EMAIL</Code> and <Code>FIREBASE_PRIVATE_KEY</Code> belong to the same service account, then redeploy.</>]);
   return fail("Crewtavo can't reach its sign-in and data services.", [services, restart]);
 }
 

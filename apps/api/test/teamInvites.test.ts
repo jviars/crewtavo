@@ -78,7 +78,7 @@ vi.mock("../src/lib/notify", async (original) => ({
 const { app } = await import("../src/app");
 const { REACHES_MORE } = await import("../src/services/team");
 
-const env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", SUPABASE_SECRET_KEY: "sb_secret_test", APP_URL: "https://ops.example.com" } as Env;
+const env = { FIREBASE_PROJECT_ID: "crewtavo-test", APP_URL: "https://ops.example.com" } as Env;
 const COMPANY = "00000000-0000-4000-8000-000000000001";
 const SAM = "00000000-0000-4000-8000-0000000000c1";
 const headers = { Authorization: "Bearer token", "X-Company-Id": COMPANY, "Content-Type": "application/json" };
