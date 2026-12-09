@@ -85,7 +85,7 @@ export const recordTools = {
       // assistant that can't change things (lib/assistants.ts).
       const { data, error } = await ctx.db.rpc("search_sops", { p_company: ctx.companyId, p_query: a.query, p_limit: 5 }, { get: true });
       if (error) throw new Error(friendly(error.message));
-      return (data ?? []).map((s: { id: string; title: string; category: string; snippet: string }) => ({ id: s.id, title: s.title, category: s.category, excerpt: s.snippet }));
+      return (data ?? []).map((s: Record<string, any>) => ({ id: s.id, title: s.title, category: s.category, excerpt: s.snippet }));
     },
   }),
   equipment_maintenance: tool({

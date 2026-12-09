@@ -74,10 +74,7 @@ vi.mock("postgres", () => ({
 }));
 
 const env = {
-  SUPABASE_URL: "https://example.supabase.co",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
-  SUPABASE_SERVICE_ROLE_KEY: "service-key",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7))),
   APP_URL: "https://app.greenlawn.com",
   RAILWAY_PROJECT_ID: "proj-1",
@@ -86,8 +83,6 @@ const env = {
   RAILWAY_PUBLIC_DOMAIN: "crewtavo-production.up.railway.app",
   CREWTAVO_SINGLE_COMPANY: "1",
   JWT_SECRET: "a-test-secret-that-is-long-enough-for-hs256",
-  SUPABASE_STORAGE_URL: "http://storage.railway.internal:5000",
-  SUPABASE_DB_URL: "postgres://postgres:pw@db.railway.internal:5432/postgres",
 } as Env;
 
 const STORAGE = "storage.railway.internal:5000";
@@ -971,7 +966,7 @@ describe("one move at a time", () => {
 
   it("needs the instance's own storage and database", async () => {
     await serve();
-    const { SUPABASE_DB_URL: _, ...withoutDb } = env as Env & { SUPABASE_DB_URL?: string };
+    const { ...withoutDb } = env as Env & { SUPABASE_DB_URL?: string };
     await expect(startStorageMove(withoutDb as Env, adminClient(env), "co-1", "to_bucket")).rejects.toThrow("Moving files needs the database's address (SUPABASE_DB_URL)");
   });
 });

@@ -1,8 +1,8 @@
 /**
  * Encryption for third-party tokens (AES-256-GCM) and signed links (HMAC-SHA256), using Web
- * Crypto. Both keys derive from ENCRYPTION_KEY with HKDF, or from the Supabase secret key when
- * ENCRYPTION_KEY isn't set (in an instance, the service key minted from JWT_SECRET), so a new
- * instance needs no extra secret.
+ * Crypto. Both keys derive from ENCRYPTION_KEY with HKDF. ENCRYPTION_KEY is required: there is
+ * no Supabase secret key to fall back to any more, and a key derived from the Firebase service
+ * account would change whenever the service account is rotated.
  */
 import type { Env } from "../env";
 import { HttpError } from "./http";
@@ -22,9 +22,9 @@ const keyCache = new Map<string, Promise<CryptoKey>>();
 
 /**
  * The secret both keys derive from. ENCRYPTION_KEY may be base64 (32+ bytes) or any phrase of 32+
- * characters. Without it, the Supabase secret key is used under a different salt; it never leaves
- * the server and already unlocks all the data, so it adds no new exposure. Rotating it then has the
- * same effect as changing ENCRYPTION_KEY: apps must be reconnected and old client links stop working.
+ * characters. It is required: without it the server cannot encrypt third-party tokens or sign
+ * client links. Rotating it has the same effect as before: apps must be reconnected and old
+ * client links stop working.
  */
 function keyMaterial(env: Env): { raw: Uint8Array; salt: string } {
   const explicit = env.ENCRYPTION_KEY?.trim();
@@ -36,11 +36,9 @@ function keyMaterial(env: Env): { raw: Uint8Array; salt: string } {
       // Not base64: use the phrase itself.
     }
     if (explicit.length >= 32) return { raw: encoder.encode(explicit), salt: "" };
-    throw new HttpError(500, "ENCRYPTION_KEY is too short. Use at least 32 characters, or remove it to use the built-in key.");
+    throw new HttpError(500, "ENCRYPTION_KEY is too short. Use at least 32 characters.");
   }
-  const supabaseSecret = (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY)?.trim();
-  if (supabaseSecret) return { raw: encoder.encode(supabaseSecret), salt: "crewtavo/supabase-secret" };
-  throw new HttpError(500, "Crewtavo isn't fully set up yet (missing the database secret key). Ask whoever installed it to finish setup.");
+  throw new HttpError(500, "Crewtavo isn't fully set up yet (missing ENCRYPTION_KEY). Set it to 32+ random characters. Ask whoever installed it to finish setup.");
 }
 
 function deriveKey(env: Env, purpose: "encrypt" | "sign" | "instance"): Promise<CryptoKey> {

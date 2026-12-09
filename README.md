@@ -19,6 +19,7 @@
 <p align="center">
   <a href="https://crewtavo.com">Website</a> ·
   <a href="https://crewtavo.com/docs/">Docs</a> ·
+  <a href="#firebase-setup">Firebase setup</a> ·
   <a href="#deploy-on-railway">Deploy on Railway</a> ·
   <a href="#self-host">Self-host</a> ·
   <a href="#whats-inside">What's inside</a> ·
@@ -43,28 +44,62 @@ The website, [crewtavo.com](https://crewtavo.com), has a 24-second tour, compari
 [Jobber](https://crewtavo.com/jobber-alternative/) and other apps, and the [docs](https://crewtavo.com/docs/)
 for business owners.
 
+## Firebase setup
+
+Crewtavo keeps its data in Firebase: Firestore is the database, Firebase Auth signs people in,
+and Cloud Storage holds photos and files. Every deploy — Railway, Docker, or your own server —
+needs a Firebase project first. It takes a few minutes, and it's free to start.
+
+1. In the [Firebase console](https://console.firebase.google.com), create a project (or pick one
+   you already have).
+2. **Firestore:** Build → Firestore Database → Create database → production mode → pick a region
+   near you. Then deploy the rules and indexes in this repo: `firebase deploy --only firestore`
+   (or paste `firestore.rules` and `firestore.indexes.json` into the console). The app reads and
+   writes only through its own server, so the rules deny direct client access.
+3. **Authentication:** Build → Authentication → Get started → enable **Email/Password**. (Google
+   sign-in in the browser is not wired up on Firebase yet — see "Status" below.)
+4. **Storage:** Build → Storage → Get started → pick the same region. Deploy `storage.rules`
+   (`firebase deploy --only storage`).
+5. **Service account:** Project settings → Service accounts → Generate new private key. This is
+   how the server talks to Firebase. Keep the JSON file somewhere safe and never commit it.
+6. Set the environment variables from that JSON file wherever Crewtavo runs (see below):
+   `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (keep the `\n` line
+   breaks), plus `ENCRYPTION_KEY` (32+ random characters) and, for password sign-in through the
+   app's own screens, `FIREBASE_API_KEY` (Project settings → General → Web API Key).
+
+For local development you can use the [Firebase Emulator Suite](https://firebase.google.com/docs/emulator-suite)
+instead of a real project: `firebase emulators:start`, with `FIRESTORE_EMULATOR_HOST`,
+`FIREBASE_AUTH_EMULATOR_HOST` and `FIREBASE_STORAGE_EMULATOR_HOST` set (see `.dev.vars.example`).
+
 ## Deploy on Railway
 
 The quickest way to run Crewtavo, and the one that suits a business without a developer.
 
-1. Press **Deploy on Railway** above. Sign in to Railway, or create an account. Railway's free
-   trial is enough to try Crewtavo.
-2. Press **Deploy**. Railway creates your instance: the Crewtavo app, a Postgres database, and the
-   services behind sign-in, data and file storage. Every password and key is generated for you, so
-   there's nothing to fill in.
-3. After a few minutes, open the address shown on the **crewtavo** service, create the owner account
-   and set up your business. Then invite your team from **Settings → People**.
+> [!NOTE]
+> The one-click Railway template still creates the old five-service Supabase stack and is being
+> reworked for Firebase. Until that's done, deploy the app service by hand: create a Railway
+> service from this repo, set the Firebase variables above (plus `ENCRYPTION_KEY`) under
+> **Variables**, and deploy. The app is a single service now — there is no database to run on
+> Railway.
+
+1. Create the Firebase project above first.
+2. In Railway, create a service from this repo (or from your fork).
+3. Set `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`,
+   `FIREBASE_API_KEY` and `ENCRYPTION_KEY` under the service's **Variables**.
+4. After a few minutes, open the address shown on the service, create the owner account and set
+   up your business. Then invite your team from **Settings → People**.
 
 If something isn't ready yet, that address shows a **Finish setting up** page saying what to do,
 instead of an error.
 
 > [!NOTE]
 > **Cost.** The business pays Railway directly. A new instance at rest uses about 0.36 GB of
-> memory across its five services, roughly $3.60 a month of Railway usage. That fits Railway's
+> memory for the single app service, roughly $3.60 a month of Railway usage. That fits Railway's
 > free trial (30 days, $5 of credit) for trying Crewtavo out, and Railway's Hobby plan ($5 a month,
 > including $5 of usage) to keep it running. A business using it every day comes to about $5 a
 > month of usage. Busy instances use more; check
-> [Railway's pricing](https://railway.com/pricing) for current numbers.
+> [Railway's pricing](https://railway.com/pricing) for current numbers. Firebase itself is
+> separate: Firestore, Auth and Storage have their own free tier, then pay-as-you-go.
 
 **Your own domain:** setting up takes a few short steps: your owner account, a key file that gets
 you back in if you lose your password, then your business's name, trade and terms. Then Crewtavo
@@ -93,20 +128,21 @@ Your data** now and then and keep it somewhere else. Photos and files aren't in 
 [Restoring one](docs/deploy.md#restoring-a-backup) into a new instance is a few steps.
 
 > [!IMPORTANT]
-> Save `JWT_SECRET` (and `ENCRYPTION_KEY`, if you set one) and `POSTGRES_PASSWORD` somewhere
-> outside Railway, such as a password manager. Without `JWT_SECRET`, a restored Crewtavo can't read
-> its connected apps, the owner's key file stops working, and links already sent to clients stop
-> opening; without `POSTGRES_PASSWORD`, the services can't sign in to a database volume you kept.
-> In Railway they're under **Variables**: `JWT_SECRET` and `ENCRYPTION_KEY` on the **crewtavo**
-> service, `POSTGRES_PASSWORD` on **db**.
+> Save `FIREBASE_PRIVATE_KEY` (and `ENCRYPTION_KEY`) somewhere outside Railway, such as a password
+> manager. Without the service-account key, a restored Crewtavo can't reach Firebase at all; without
+> `ENCRYPTION_KEY`, a restored Crewtavo can't read its connected apps, the owner's key file stops
+> working, and links already sent to clients stop opening. In Railway they're under
+> **Variables** on the **crewtavo** service.
 
 ## Self-host
 
-Crewtavo runs anywhere Docker does: your laptop, an office server or a VPS. It's the same five
-services the Railway template creates, described in [`docker-compose.yml`](docker-compose.yml).
+Crewtavo runs anywhere Docker does: your laptop, an office server or a VPS. It's one service
+([`docker-compose.yml`](docker-compose.yml)); the database, sign-in and files live in your
+Firebase project, not in Docker.
 
 You need [Docker](https://docs.docker.com/get-docker/) and [Node.js](https://nodejs.org) 20 or newer
-(only to generate the secrets and start Docker; nothing to install).
+(only to generate the secrets and start Docker; nothing to install). Create the Firebase project
+first (see "Firebase setup" above).
 
 ```bash
 git clone https://github.com/jviars/crewtavo.git
@@ -114,21 +150,23 @@ cd crewtavo
 npm run instance
 ```
 
-The first run writes `.env.instance` with fresh secrets, builds Crewtavo, starts everything and
-prints the address: **http://localhost:8080**. Open it and create the owner account.
+The first run writes `.env.instance` with a fresh `ENCRYPTION_KEY` and placeholders for the
+Firebase service account. Fill those in from your Firebase project, then run `npm run instance`
+again: it builds Crewtavo, starts it and prints the address: **http://localhost:8080**. Open it
+and create the owner account.
 
 > [!IMPORTANT]
-> Keep `.env.instance`, and save a copy somewhere off this computer. It holds `JWT_SECRET` and
-> `POSTGRES_PASSWORD` (and `ENCRYPTION_KEY`, if you set one). Without `JWT_SECRET`, a restored
-> Crewtavo can't read its connected apps, the owner's key file stops working, and links already
-> sent to clients stop opening; without `POSTGRES_PASSWORD`, the services can't sign in to the
-> database volume.
+> Keep `.env.instance`, and save a copy somewhere off this computer. It holds the Firebase
+> service account (`FIREBASE_PRIVATE_KEY`) and `ENCRYPTION_KEY`. Without the service-account key,
+> Crewtavo can't reach Firebase at all; without `ENCRYPTION_KEY`, a restored Crewtavo can't read
+> its connected apps, the owner's key file stops working, and links already sent to clients stop
+> opening.
 
 ```bash
 npm run instance -- logs                           # follow what's happening
-npm run instance -- stop                           # stop it; the data stays in Docker volumes
+npm run instance -- stop                           # stop it; the data stays in Firebase
 npm run instance                                   # start again, or update after a git pull
-docker compose --env-file .env.instance down -v    # delete the instance and all its data
+docker compose --env-file .env.instance down       # delete the instance (the data stays in Firebase)
 ```
 
 <details>
@@ -151,31 +189,23 @@ docker compose --env-file .env.instance down -v    # delete the instance and all
 
 Only the `crewtavo` container is published, and only on the server itself (port `CREWTAVO_PORT`,
 default 8080, on `CREWTAVO_BIND`, default `127.0.0.1`), so visitors come in through the web server.
-It forwards sign-in, data and files to the other containers over Docker's private network.
+It answers sign-in, data and files itself, from your Firebase project.
 
 **Backups:** Crewtavo backs up its database every night; download one from **Settings → Your data**
 now and then and keep it on another computer
-([restoring one](docs/deploy.md#restoring-a-backup) is `npm run instance -- restore <file>`). The
-data itself lives in two Docker volumes, `crewtavo-instance_db-data` (the database) and
-`crewtavo-instance_storage-data` (photos and documents). Back up both for the photos too, along
-with `.env.instance`.
+([restoring one](docs/deploy.md#restoring-a-backup) is `npm run instance -- restore backups/<id>`).
+The data itself lives in Firebase (Firestore + Cloud Storage), not on this server, so there are no
+volumes to back up — but keep `.env.instance` safe, since it holds the Firebase service account.
 
 </details>
 
 <details>
 <summary><strong>On Railway, without the template</strong></summary>
 
-[`.railway/railway.ts`](.railway/railway.ts) describes the same instance as Railway Infrastructure
-as Code. In an empty Railway project:
-
-```bash
-cd .railway && npm install
-railway link
-railway config apply
-```
-
-Then set the two secrets it marks `preserve()` in the dashboard and generate a domain for the
-`crewtavo` service. [`deploy/README.md`](deploy/README.md) covers the template itself.
+> [!NOTE]
+> [`.railway/railway.ts`](.railway/railway.ts) still describes the old five-service Supabase
+> stack and is being reworked for Firebase. Until that's done, create the service from this repo
+> by hand (see "Deploy on Railway" above) instead of applying the template.
 
 </details>
 
@@ -497,7 +527,8 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
 ## How it fits together
 
 ```
-One instance per business: a Railway project, or docker compose on your own machine
+One instance per business: a Railway service, or docker compose on your own machine, plus a
+Firebase project the business owns
 
 Browser: React app (desktop and phone layouts, works offline in the field)
   └──► crewtavo  (the only public service: apps/api/src/server.ts)
@@ -507,21 +538,22 @@ Browser: React app (desktop and phone layouts, works offline in the field)
          │     ├── Stripe, the company's mailbox or Resend, Twilio, Google Maps, Open-Meteo, Claude
          │     └── /mcp ◄── Claude and ChatGPT (OAuth through the instance's own sign-in)
          ├── background tasks: automations, reminders, recurring visits, weather holds
-         ├── database migrations, applied on every start
-         └── forwards to the instance's own services over the private network:
-               /auth/v1     → auth      (Supabase Auth: sign-in, invitations, password resets)
-               /rest/v1     → rest      (PostgREST, with row-level security)
-               /storage/v1  → storage   (photos, receipts and documents)
-                                all backed by db (Postgres)
+         └── the same /auth/v1, /rest/v1 and /storage/v1 addresses the browser used to reach
+               Supabase, answered from Firebase (lib/gateway.ts):
+               /auth/v1     → Firebase Auth: sign-in, invitations, password resets
+               /rest/v1     → Firestore, one collection per table, with company scoping
+               /storage/v1  → Cloud Storage (photos, receipts and documents)
 ```
 
-The `crewtavo` service derives every service key from one shared secret and sets up the database
-itself, so a new instance needs nothing copied by hand.
+The `crewtavo` service reads its Firebase service account from `FIREBASE_PROJECT_ID`,
+`FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY`, so a new instance needs those three set and
+nothing else copied by hand.
 
 ## Configuration
 
-Everything an instance needs is generated. These optional settings turn on extra features.
-[`.env.example`](.env.example) lists them all.
+Three settings are required — the Firebase service account (see "Firebase setup" above) — and
+`ENCRYPTION_KEY` (32+ characters) is required too. Everything else is optional and turns on extra
+features. [`.env.example`](.env.example) lists them all.
 
 <details>
 <summary><strong>Optional settings</strong></summary>
@@ -551,13 +583,13 @@ send, how error reports are scrubbed).
 
 ## Develop
 
-You need Node 20+ and Docker. The quick loop runs the API and the web app on your machine against
-a local Supabase:
+You need Node 20+ and Docker, plus a Firebase project (or the Emulator Suite) for the data. The
+quick loop runs the API and the web app on your machine against Firebase:
 
 ```bash
 npm install
-npx supabase start               # local Supabase; applies supabase/migrations
-cp .dev.vars.example .dev.vars   # paste the URL and keys that `supabase start` printed
+cp .dev.vars.example .dev.vars   # paste your Firebase project's service-account values,
+                                 # or set the emulator hosts for the Emulator Suite
 npm run dev:api                  # API on :8787, restarting on changes, with the background tasks
 npm run dev                      # web app on :5173, proxying /api to :8787
 npm run seed:demo                # optional: a demo paving company with a week of work
@@ -566,15 +598,14 @@ npm run seed:demo                # optional: a demo paving company with a week o
 Open http://localhost:5173 and sign in as `demo@crewtavo.test` (password `crewtavo-demo`), or create
 your own account. Email goes to Mailpit at http://localhost:56324; set
 `MAILPIT_URL=http://localhost:56324` in `.dev.vars` and the app's own emails and texts land there
-too. Supabase Studio is at http://localhost:56323.
+too.
 
 ```bash
 npm run typecheck      # every package
 npm test               # core, API and web unit tests
-npm run test:db        # migrations and row-level security tests in Docker Postgres
 npm run test:e2e       # a job from new client to paid invoice, as four different roles
 npm run test:browser   # the core flows clicked through in Chromium, with accessibility checks
-npm run db:types       # regenerate database types after changing migrations
+npm run db:types       # regenerate the Firestore schema (lib/fireSchema.ts) after changing database.types.ts
 npm run screenshots    # retake the images in this README
 ```
 
@@ -587,20 +618,21 @@ instance with docker compose to check that it comes up ready for its owner.
 | Path | What's there |
 | --- | --- |
 | [`apps/web`](apps/web) | The React + TypeScript + Vite web app |
-| [`apps/api`](apps/api) | The Hono API. `src/server.ts` serves it with the web app, runs background tasks and migrations, and fronts the instance's services (`src/lib/stack.ts`) |
+| [`apps/api`](apps/api) | The Hono API. `src/server.ts` serves it with the web app, runs background tasks and checks Firebase answers on start; `src/lib/firedb.ts` is the Firestore-backed data layer, `src/lib/gateway.ts` the Supabase-compatible endpoints |
 | [`packages/core`](packages/core) | Shared logic: map geometry, quote formulas, recurrence, time zones, roles, trade presets, database types |
-| [`supabase`](supabase) | Migrations (schema, row-level security, database functions) and database tests |
-| [`deploy`](deploy) | The instance's Postgres image and the [Railway template guide](deploy/README.md) |
+| [`firestore.rules`](firestore.rules), [`firestore.indexes.json`](firestore.indexes.json), [`firebase.json`](firebase.json) | Firestore security rules and indexes, and the Emulator Suite setup |
+| [`deploy`](deploy) | The [Railway template guide](deploy/README.md) |
 | [`e2e`](e2e) | Playwright browser tests |
-| [`scripts`](scripts) | Server build, migrations, `npm run instance`, the dev API, seeding, screenshots |
+| [`scripts`](scripts) | Server build, `npm run instance`, the dev API, seeding, screenshots |
 | [`docs`](docs) | The [deployment guide](docs/deploy.md), the [implementation plan](docs/implementation-plan.md), brand files and these screenshots |
 
 ## Status
 
-Crewtavo works end to end: a whole instance starts on its own with docker compose, applies every
-migration, and goes from owner setup to a working business. The Railway template is new, so
-[report anything](https://github.com/jviars/crewtavo/issues) that goes wrong on a first deploy.
-QuickBooks and Zoho sync are written but not yet tested against live accounts.
+Crewtavo works end to end on Firebase: the typecheck and the unit tests pass, and a whole instance
+starts on its own with docker compose and goes from owner setup to a working business. Still
+follow-up: the Railway one-click template, Google sign-in in the browser, the MCP OAuth-consent
+page, the full web migration to the Firebase JS SDKs, and the demo seeder. QuickBooks and Zoho
+sync are written but not yet tested against live accounts.
 
 ## License
 

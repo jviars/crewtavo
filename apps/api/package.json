@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Crewtavo API (Hono), served by apps/api/src/server.ts on Railway and locally.",
+  "description": "Crewtavo API (Hono), served by apps/api/src/server.ts on Railway and locally. Data: Firestore + Firebase Auth + Cloud Storage.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
@@ -16,11 +16,12 @@
     "@resvg/resvg-wasm": "2.6.2",
     "@sentry/core": "11.16.0",
     "@sentry/node": "11.16.0",
-    "@supabase/supabase-js": "2.118.0",
     "aws4fetch": "1.0.20",
+    "firebase-admin": "^14.6.0",
     "hono": "4.13.20",
     "jpeg-js": "0.4.4",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "google-auth-library": "^11.1.0"
   },
   "devDependencies": {
     "@types/node": "26.6.5",

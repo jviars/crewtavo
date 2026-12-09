@@ -91,7 +91,7 @@ export const marketingTools = {
         ? await rows(ctx.db.from("campaigns").update(fields).eq("id", a.campaign_id).eq("company_id", ctx.companyId).eq("status", "draft").neq("kind", "automated").select("id, audience"))
         : [await one(ctx.db.from("campaigns").insert({ name: "Untitled campaign", ...fields, company_id: ctx.companyId }).select("id, audience").single(), "The campaign")];
       if (!saved) throw new Error("Only a draft campaign can be changed (stop a scheduled one with cancel_campaign first). Automated campaigns are changed in Crewtavo.");
-      const reach = await rows(ctx.db.rpc("campaign_audience", { p_company_id: ctx.companyId, p_audience: saved.audience }));
+      const reach = await rows(ctx.db.rpc<Record<string, unknown>[]>("campaign_audience", { p_company_id: ctx.companyId, p_audience: saved.audience }));
       return { campaign_id: saved.id, status: "draft", audience_count: reach.length };
     },
   }),
@@ -200,7 +200,7 @@ export const marketingTools = {
     input: z.object({ job_id: z.uuid().optional(), ...companyArg }),
     run: async (ctx, a) => {
       marketer(ctx);
-      return rows(ctx.db.rpc("social_photos", { p_company: ctx.companyId, p_limit: 48, ...(a.job_id && { p_job: a.job_id }) }));
+      return rows(ctx.db.rpc<Record<string, unknown>[]>("social_photos", { p_company: ctx.companyId, p_limit: 48, ...(a.job_id && { p_job: a.job_id }) }));
     },
   }),
   list_social_posts: tool({
@@ -271,7 +271,7 @@ export const marketingTools = {
     run: async (ctx) => {
       const [codes, usage] = await Promise.all([
         rows(ctx.db.from("promo_codes").select("*").eq("company_id", ctx.companyId).order("created_at", { ascending: false })),
-        rows(ctx.db.rpc("promo_code_usage", { p_company: ctx.companyId })),
+        rows(ctx.db.rpc<Record<string, unknown>[]>("promo_code_usage", { p_company: ctx.companyId })),
       ]);
       const used = new Map(usage.map((u) => [u.promo_code_id, u]));
       return codes.map((c) => ({ ...c, uses: used.get(c.id)?.uses ?? 0, discounted: used.get(c.id)?.discounted ?? 0 }));

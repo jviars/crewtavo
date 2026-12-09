@@ -247,7 +247,7 @@ autopay.post("/invoices/charge", requireUser, requireCompany(OFFICE, "invoices")
   const { data, error } = await c.var.db.rpc("request_manual_charges", { p_company: companyId, p_invoices: body.invoices.map((i) => i.id), p_amounts: body.invoices.map((i) => i.amount) });
   if (error) throw dbError(error);
   const results = data ?? [];
-  if (results.some((r) => r.outcome === "queued")) runInBackground(c, runAutopay(c.env, adminClient(c.env), { companyId }));
+  if (results.some((r: any) => r.outcome === "queued")) runInBackground(c, runAutopay(c.env, adminClient(c.env), { companyId }));
   return c.json({ results });
 });
 

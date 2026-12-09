@@ -43,7 +43,7 @@ const { app } = await import("../src/app");
 const { isLogoPath, logoImage } = await import("../src/services/logo");
 const { renderEmail } = await import("../src/lib/email");
 
-const env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", SUPABASE_SECRET_KEY: "sb_secret_test" } as Env;
+const env = { FIREBASE_PROJECT_ID: "crewtavo-test" } as Env;
 const COMPANY = "00000000-0000-4000-8000-000000000001";
 const OLD = "11111111-1111-4111-8111-111111111111";
 const headers = { Authorization: "Bearer token", "X-Company-Id": COMPANY, "Content-Type": "application/json" };

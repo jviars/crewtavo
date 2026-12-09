@@ -241,7 +241,6 @@ const BRANDING =
   "name, phone, email, website, timezone, currency, country, address, trade_preset, settings->branding, settings->hub_tips, settings->roofing_app, settings->paving_app, settings->autopay, settings->privacy_url, settings->tax_name, settings->tax_number";
 
 /** The company as its clients see it, with where its logo loads from (null without one). */
-const withLogo = <T extends { branding?: unknown }>(companyId: string, company: T) => ({ ...company, logo: logoImage("", companyId, { branding: company.branding })?.src ?? null });
 
 /** The business's address as it prints on a letterhead (services/contracts.ts). */
 export { addressLines };
@@ -255,7 +254,8 @@ async function hubCompany(admin: ReturnType<typeof adminClient>, companyId: stri
   const { address, roofing_app, paving_app, autopay, trade_preset: trade, privacy_url, ...row } = must(found);
   const roofing = kept.roofing ?? null;
   // privacy_url: the business's privacy policy link for the page's footer, when it set one (core privacyPolicy.ts).
-  return { company: withLogo(companyId, { ...row, address: addressLines(address), privacy_url: privacyUrl({ privacy_url }) }), roofing, roofer: roofingOn({ roofing_app }), apps: { roofing_app, paving_app }, cardRequired: autopaySettings({ autopay }).card_required, trade };
+  const company = { ...row, address: addressLines(address), privacy_url: privacyUrl({ privacy_url }) };
+  return { company: { ...company, logo: logoImage("", companyId, { branding: (company as Record<string, unknown>).branding })?.src ?? null }, roofing, roofer: roofingOn({ roofing_app }), apps: { roofing_app, paving_app }, cardRequired: autopaySettings({ autopay }).card_required, trade };
 }
 
 /**
@@ -693,7 +693,7 @@ publicRoutes.get("/hub/:token", async (c) => {
   (invoice.lines as Array<{ sort: number }>).sort((a, b) => a.sort - b.sort);
   // The Hub lists what was paid and refunded against the total. A payment that was only a tip (or
   // the refund of one) doesn't change what's owed, so it isn't among them.
-  invoice.payments = invoice.payments.filter((p) => Number(p.amount) !== 0);
+  invoice.payments = invoice.payments.filter((p: any) => Number(p.amount) !== 0);
   const [online, template, drawings, fields, checklists, feeSetting] = await Promise.all([
     hubPayment(c.env, admin, l.c, invoice.id),
     hubTemplate(admin, l.c, null, trade),
@@ -731,10 +731,10 @@ publicRoutes.get("/hub/:token", async (c) => {
   const facts = invoiceInput(invoice, client, job?.property ?? null, company, template, fill);
   const contract = await invoiceContract(admin, l.c, template, facts);
   // A line with the job's promo code on it: the invoice takes no other code (apply_promo_code says so too).
-  const lines = lineRows.map(({ discount_quote_id: _key, ...line }) => line);
+  const lines = lineRows.map(({ discount_quote_id: _key, ...line }: Record<string, any>) => line);
   return c.json({
     kind: "invoice", company, template, contract, invoice: { ...billed, lines, client: client ? { display_name: client.display_name, tax_exempt: client.tax_exempt, tax_exempt_note: client.tax_exempt_note } : null, ...fields, checklists }, preview: Boolean(l.pv), tips,
-    promo_line: lineRows.some((line) => line.discount_quote_id),
+    promo_line: lineRows.some((line: any) => line.discount_quote_id),
     drawings,
     // Not while the saved card is being charged for it: paying by hand then could charge twice. Nor
     // once it's written off: the office chose not to collect what's left.
@@ -877,7 +877,7 @@ publicRoutes.post("/hub/:token/approve", async (c) => {
  */
 async function collectDeposit(c: Parameters<typeof appUrl>[0], admin: ReturnType<typeof adminClient>, l: ClientLink): Promise<{ url: string | null; link: string } | null> {
   const online = Boolean(await stripeAccess(c.env, admin, l.c));
-  const { data: invoiceId, error } = await admin.rpc("hub_deposit_invoice", { p_company: l.c, p_quote: l.id, p_online: online });
+  const { data: invoiceId, error } = await admin.rpc<string>("hub_deposit_invoice", { p_company: l.c, p_quote: l.id, p_online: online });
   if (error) {
     // Approved all the same: the office bills the deposit as it did before.
     console.error("Couldn't make the deposit invoice", error);
@@ -1008,7 +1008,7 @@ publicRoutes.post("/hub/:token/promo", async (c) => {
     }
     choice = { ...(body.option_id ? { p_option: body.option_id } : {}), ...(body.selected_line_ids ? { p_selected: body.selected_line_ids } : {}) };
   }
-  const { data, error } = await admin.rpc("apply_promo_code", { p_kind: kind, p_id: l.id, p_code: body.code, ...choice });
+  const { data, error } = await admin.rpc<Record<string, unknown>>("apply_promo_code", { p_kind: kind, p_id: l.id, p_code: body.code, ...choice });
   if (error) throw dbError(error);
   return c.json(data as Record<string, unknown>);
 });
@@ -1311,7 +1311,7 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
   } else {
     // The client Crewtavo already has (by email, else phone) or a new lead, and their property.
     found = must(
-      await admin.rpc("booking_form_client", { p_company: company.id, p_name: body.name, p_email: body.email, p_phone: body.phone, p_address: asJson(body.address) }),
+      await admin.rpc<{ client_id: string; property_id: string; matched: boolean; new_property: boolean }>("booking_form_client", { p_company: company.id, p_name: body.name, p_email: body.email, p_phone: body.phone, p_address: asJson(body.address) }),
     ) as { client_id: string; property_id: string; matched: boolean; new_property: boolean };
     // A client already here keeps their details; what was typed goes on the request for the office.
     const typed = found.matched ? { name: body.name, email: body.email, phone: body.phone } : {};
@@ -1578,7 +1578,7 @@ async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typ
     : [{ data: [] }, { data: [] }];
   const offerOf = (q: NonNullable<typeof quotes.data>[number]) => {
     const options = (optionRows.data ?? []).filter((o) => o.quote_id === q.id);
-    return options.length ? optionsFrom({ ...q, options, lines: (lineRows.data ?? []).filter((line) => line.quote_id === q.id) }) : null;
+    return options.length ? optionsFrom({ ...q, tax_rate: q.tax_rate ?? 0, discount_amount: q.discount_amount ?? 0, promo: (q as Record<string, any>).promo ?? null, options, lines: (lineRows.data ?? []).filter((line) => line.quote_id === q.id) }) : null;
   };
   const jobIds = (jobs.data ?? []).map((j) => j.id);
   const visitFields = "id, title, scheduled_on, starts_at, ends_at, status, completed_at, crew_id, property:properties(line1), assignees:visit_assignees(user_id)";
@@ -1730,7 +1730,7 @@ publicRoutes.post("/hub/:token/message", async (c) => {
   let related: { related_type: string; related_id: string } | Record<string, never> = l.t === "client" ? {} : { related_type: l.t, related_id: l.id };
   if (body.visit_id) {
     const visit = must(await admin.from("visits").select("id, title, scheduled_on, job:jobs(client_id), request:requests(client_id, asked_starts_at)").eq("company_id", l.c).eq("id", body.visit_id).maybeSingle(), "Visit not found.");
-    if (!clientsVisit(visit, clientId)) throw new HttpError(404, "Visit not found.");
+    if (!clientsVisit(visit as unknown as Parameters<typeof clientsVisit>[0], clientId)) throw new HttpError(404, "Visit not found.");
     subject = `Asked to change the visit on ${visit.scheduled_on ?? "an unscheduled day"}: ${visit.title}`;
     related = { related_type: "visit", related_id: visit.id };
   }
@@ -1795,7 +1795,7 @@ publicRoutes.get("/hub/:token/photos/:file", async (c) => {
   const photo = must(await admin.from("attachments").select("path, owner_type, owner_id, shareable").eq("company_id", l.c).eq("id", id).maybeSingle(), "Photo not found.");
   if (photo.owner_type !== "visit" || !photo.shareable) throw new HttpError(404, "Photo not found.");
   const visit = must(await admin.from("visits").select("status, job:jobs(client_id), request:requests(client_id, asked_starts_at)").eq("company_id", l.c).eq("id", photo.owner_id).maybeSingle(), "Photo not found.");
-  if (visit.status !== "completed" || !clientsVisit(visit, l.id)) throw new HttpError(404, "Photo not found.");
+  if (visit.status !== "completed" || !clientsVisit(visit as unknown as Parameters<typeof clientsVisit>[0], l.id)) throw new HttpError(404, "Photo not found.");
   const stored = await storedFile(admin, photo.path, PHOTO_MAX_BYTES);
   const type = stored && (isJpeg(stored) ? "image/jpeg" : isPng(stored) ? "image/png" : null);
   if (!stored || !type) throw new HttpError(404, "Photo not found.");
@@ -1830,7 +1830,7 @@ publicRoutes.get("/hub/:token/visits/:id/faces/:file", async (c) => {
   ]);
   if ((company.data as { hub_crew_photos?: unknown } | null)?.hub_crew_photos !== true) throw new HttpError(404, "Photo not found.");
   const v = must(visit, "Photo not found.");
-  if (v.status === "cancelled" || !clientsVisit(v, l.id)) throw new HttpError(404, "Photo not found.");
+  if (v.status === "cancelled" || !clientsVisit(v as unknown as Parameters<typeof clientsVisit>[0], l.id)) throw new HttpError(404, "Photo not found.");
   if (!(await peopleOnVisits(admin, l.c, [visitId])).get(visitId)?.includes(userId)) throw new HttpError(404, "Photo not found.");
   const [member, profile] = await Promise.all([
     admin.from("memberships").select("subcontractor_id").eq("company_id", l.c).eq("user_id", userId).maybeSingle(),
@@ -1961,7 +1961,7 @@ publicRoutes.get("/hub/:token/visits/:file", async (c) => {
     await admin.from("visits").select("id, title, scheduled_on, starts_at, ends_at, status, job:jobs(client_id), request:requests(client_id, asked_starts_at), property:properties(line1, city), company:companies(name)").eq("company_id", l.c).eq("id", id).maybeSingle(),
     "Visit not found.",
   );
-  if (!clientsVisit(visit, l.id) || !visit.scheduled_on) throw new HttpError(404, "Visit not found.");
+  if (!clientsVisit(visit as unknown as Parameters<typeof clientsVisit>[0], l.id) || !visit.scheduled_on) throw new HttpError(404, "Visit not found.");
   const place = visit.property as unknown as { line1: string; city: string | null } | null;
   const companyName = (visit.company as unknown as { name: string }).name;
   const ics = buildCalendar(companyName, [
@@ -1989,7 +1989,7 @@ async function changeableVisit(admin: ReturnType<typeof adminClient>, l: ClientL
   ]);
   if (found.error) throw dbError(found.error);
   const visit = found.data;
-  if (!visit || !clientsVisit(visit, l.id)) throw new HttpError(404, "Visit not found.");
+  if (!visit || !clientsVisit(visit as unknown as Parameters<typeof clientsVisit>[0], l.id)) throw new HttpError(404, "Visit not found.");
   const co = must(company);
   const tz = co.timezone || "UTC";
   if (!changeableOnline(visit, localDate(new Date(), tz))) throw new HttpError(409, `This visit can't be changed online now. ${co.phone ? `Call us at ${co.phone}.` : "Message us instead."}`);

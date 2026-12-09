@@ -363,6 +363,19 @@ export async function reserveStorage(source: SnapshotSource, upload: StorageUplo
 // ---------------------------------------------------------------------------------------------
 
 /**
+ * Who is uploading, resolved by the gateway with the Admin SDK instead of a JWT: a signed-in
+ * person's uid, or a signed upload link the server made (its token is a row in Firestore, not a
+ * JWT). The gateway resolves it once per request and passes it in, so the limits below don't
+ * have to verify tokens themselves. When `user` is undefined the token is checked the old way
+ * (HS256 with the instance secret); on Firebase the secret is always null, so an unresolved
+ * request counts as anonymous.
+ */
+export interface ResolvedActor {
+  user?: string | null;
+  serverLink?: string | null;
+}
+
+/**
  * A token's claims, when it's genuine as Storage checks one (internal/auth/jwt.ts, with jose):
  * HS256, signed with the instance's JWT_SECRET, a JSON object, and not run out (exp) or early (nbf)
  * if it says. Null for anything else, or when there's no secret to check with.
@@ -396,7 +409,8 @@ export function verifiedClaims(token: string | null | undefined, secret: string 
  * optional "Bearer " before it, else the whole header), when it's genuine and a signed-in person's
  * (role "authenticated", with a sub), not a key or an anonymous visitor's.
  */
-export function signedInUser(request: Request, secret: string | null | undefined): string | null {
+export function signedInUser(request: Request, secret: string | null | undefined, resolved?: ResolvedActor): string | null {
+  if (resolved?.user !== undefined) return resolved.user;
   const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   const claims = verifiedClaims(token, secret);
   return claims?.role === "authenticated" && typeof claims.sub === "string" && claims.sub ? claims.sub : null;
@@ -407,7 +421,8 @@ export function signedInUser(request: Request, secret: string | null | undefined
  * puts the person who asked for the link there), when the token is genuine and for uploading.
  * Null for a link the server made (no owner), or a token that isn't one.
  */
-export function linkOwner(token: string | null | undefined, secret: string | null | undefined): string | null {
+export function linkOwner(token: string | null | undefined, secret: string | null | undefined, resolved?: ResolvedActor): string | null {
+  if (resolved?.user !== undefined) return resolved.user;
   const claims = verifiedClaims(token, secret);
   if (!claims || !forUploading(claims)) return null;
   return typeof claims.owner === "string" && claims.owner ? claims.owner : null;
@@ -421,7 +436,8 @@ const forUploading = (claims: Record<string, unknown>) => claims.scope === "uplo
  * a file in the files bucket (url "files/<name>", which Storage holds the upload to). Null for any
  * other token, a person's link among them.
  */
-export function serverLinkPath(token: string | null | undefined, secret: string | null | undefined): string | null {
+export function serverLinkPath(token: string | null | undefined, secret: string | null | undefined, resolved?: ResolvedActor): string | null {
+  if (resolved?.serverLink !== undefined) return resolved.serverLink;
   const claims = verifiedClaims(token, secret);
   if (!claims || !forUploading(claims) || (claims.owner !== undefined && claims.owner !== null && claims.owner !== "")) return null;
   const url = claims.url;
@@ -429,8 +445,8 @@ export function serverLinkPath(token: string | null | undefined, secret: string 
 }
 
 /** The server-made link a token is, when it's one, for StorageUpload's serverLink. */
-const serverLinkOf = (token: string | null, secret: string | null | undefined) => {
-  const path = serverLinkPath(token, secret);
+const serverLinkOf = (token: string | null, secret: string | null | undefined, resolved?: ResolvedActor) => {
+  const path = serverLinkPath(token, secret, resolved);
   return path === null ? {} : { serverLink: path };
 };
 
@@ -536,7 +552,7 @@ const DIRECT_UPLOAD = /^\/storage\/v1\/object\/([^/]+)\/(.+)$/;
  * pieces, making an upload link, and anything outside the files bucket or a company's folder
  * (Storage refuses those itself). `secret` checks the tokens (JWT_SECRET).
  */
-export function uploadOf(request: Request, secret: string | null | undefined): StorageUpload | null {
+export function uploadOf(request: Request, secret: string | null | undefined, resolved?: ResolvedActor): StorageUpload | null {
   const url = new URL(request.url);
   const path = routedPath(url.pathname);
   if (path === null) return null;
@@ -549,20 +565,20 @@ export function uploadOf(request: Request, secret: string | null | undefined): S
     // On a signed link's route Storage goes by the link and ignores Authorization.
     const signedLink = RESUMABLE_SIGNED.test(path);
     const token = request.headers.get("x-signature");
-    const user = signedLink ? linkOwner(token, secret) : signedInUser(request, secret);
-    return place && { ...place, user, bytes: sizeOf(request.headers.get("upload-length")), resumable: true, contentType: meta.contentType ?? null, name: meta.objectName, ...(signedLink ? serverLinkOf(token, secret) : {}) };
+    const user = signedLink ? linkOwner(token, secret, resolved) : signedInUser(request, secret, resolved);
+    return place && { ...place, user, bytes: sizeOf(request.headers.get("upload-length")), resumable: true, contentType: meta.contentType ?? null, name: meta.objectName, ...(signedLink ? serverLinkOf(token, secret, resolved) : {}) };
   }
   const signed = path.match(SIGNED_UPLOAD);
   if (signed) {
     if (method !== "PUT" || decoded(signed[1]!) !== FILES) return null;
     const place = placeOf(signed[2]!, true);
     const token = url.searchParams.get("token");
-    return place && { ...place, user: linkOwner(token, secret), bytes: sizeOf(request.headers.get("content-length")), ...kindOf(request, signed[2]!), ...serverLinkOf(token, secret) };
+    return place && { ...place, user: linkOwner(token, secret, resolved), bytes: sizeOf(request.headers.get("content-length")), ...kindOf(request, signed[2]!), ...serverLinkOf(token, secret, resolved) };
   }
   const direct = path.match(DIRECT_UPLOAD);
   if (direct && (method === "POST" || method === "PUT") && decoded(direct[1]!) === FILES) {
     const place = placeOf(direct[2]!, true);
-    return place && { ...place, user: signedInUser(request, secret), bytes: sizeOf(request.headers.get("content-length")), ...kindOf(request, direct[2]!) };
+    return place && { ...place, user: signedInUser(request, secret, resolved), bytes: sizeOf(request.headers.get("content-length")), ...kindOf(request, direct[2]!) };
   }
   return null;
 }
@@ -663,6 +679,7 @@ export async function guardStorage(
   request: Request,
   send: (request: Request) => Promise<Response>,
   links?: ServerLinkGuard,
+  resolved?: ResolvedActor,
 ): Promise<Response> {
   const piece = arrivingAt(request);
   if (piece) {
@@ -675,7 +692,7 @@ export async function guardStorage(
     }
     return res;
   }
-  const upload = uploadOf(request, secret);
+  const upload = uploadOf(request, secret, resolved);
   if (upload?.serverLink !== undefined && links) return guardServerLink(links.uploads, links.visitor, { ...upload, serverLink: upload.serverLink }, request, send);
   if (!upload?.user) return send(request);
   const rule = storageFolderRule(upload.folder);

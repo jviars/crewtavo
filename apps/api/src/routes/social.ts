@@ -375,7 +375,7 @@ social.put("/social/settings", requireUser, requireCompany(OFFICE, "marketing"),
   if (body.auto.enabled) await requireMarketing(c);
   // Every automatic post is a review's card, which Meta and Google fetch from this server.
   if (body.auto.enabled && !imagesPublic(c.env)) throw new HttpError(409, PRIVATE_ADDRESS_POSTS);
-  const { data, error } = await adminClient(c.env).rpc("social_set_auto", { p_company: c.var.companyId, p_enabled: body.auto.enabled, p_networks: body.auto.networks });
+  const { data, error } = await adminClient(c.env).rpc<{ enabled: boolean; networks: string[]; cancelled: number }>("social_set_auto", { p_company: c.var.companyId, p_enabled: body.auto.enabled, p_networks: body.auto.networks });
   if (error) {
     if (error.code === "22023") throw new HttpError(400, error.message);
     throw dbError(error);

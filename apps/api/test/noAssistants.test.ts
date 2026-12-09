@@ -11,9 +11,7 @@ import { readClientLink } from "../src/lib/links";
 import { NO_LINKS_FOR_ASSISTANTS } from "../src/lib/noAssistants";
 
 const env: Env = {
-  SUPABASE_URL: "http://127.0.0.1:8080",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   APP_URL: "https://ops.example.com",
   ENCRYPTION_KEY: btoa("k".repeat(32)),
 };

@@ -19,8 +19,7 @@ const { aiAvailable, checkCompanyAi, companyAi, complete, readDocument } = await
 const { adminClient } = await import("../src/lib/supabase");
 
 const env = {
-  SUPABASE_URL: "https://example.supabase.co",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7))),
   ANTHROPIC_API_KEY: "sk-ant-server",
 } as Env;

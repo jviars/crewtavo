@@ -36,7 +36,7 @@ vi.mock("../src/lib/links", async (original) => ({
 }));
 
 const CO = "00000000-0000-4000-8000-0000000000a1";
-const env = { SUPABASE_URL: "http://db.test", SUPABASE_SECRET_KEY: "test" } as Env;
+const env = { FIREBASE_PROJECT_ID: "crewtavo-test" } as Env;
 const company = { name: "Ridge Paving", currency: "USD", timezone: "America/New_York", email: null, phone: null, address: {}, settings: {} };
 const client = { display_name: "Pat Lee", email: "pat@example.com", phone: null };
 const invoice = (id: string, number: number, due_on: string) => ({ id, number, status: "sent", total: 400, balance_due: 400, due_on, client_id: "client-1", client });

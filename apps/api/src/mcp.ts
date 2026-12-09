@@ -40,8 +40,8 @@ const SERVER_INFO = { name: "crewtavo", title: "Crewtavo", version: "0.1.0" };
 // OAuth discovery
 // ---------------------------------------------------------------------------------------------
 
-/** Where sign-in is. In an instance SUPABASE_URL is this server's own loopback address; sign-in is public at /auth/v1. */
-const authIssuer = (c: Context<AppEnv>) => `${c.env.CREWTAVO_GATEWAY ? appUrl(c) : c.env.SUPABASE_URL.replace(/\/$/, "")}/auth/v1`;
+/** Where sign-in is: this server's own compat auth endpoints, public at /auth/v1. */
+const authIssuer = (c: Context<AppEnv>) => `${appUrl(c)}/auth/v1`;
 
 // The resource is the address the client used (a connector added before a switch in Settings → Web
 // address keeps its old one); sign-in stays at APP_URL, the issuer Auth knows.
@@ -61,11 +61,11 @@ mcp.get("/.well-known/oauth-protected-resource/mcp", resourceMetadata);
 // Supabase serves it at the RFC 8414 path (hosted) or appended to the issuer (an instance's gateway,
 // which fixes an instance's, and the local CLI). See lib/authMetadata.ts.
 const authServerMetadata = async (c: Context<AppEnv>) => {
-  const base = c.env.SUPABASE_URL.replace(/\/$/, "");
+  const base = appUrl(c);
   // In an instance, base is this server, which answers the RFC 8414 address with this very handler.
   const urls = [...(c.env.CREWTAVO_GATEWAY ? [] : [`${base}/.well-known/oauth-authorization-server/auth/v1`]), `${base}/auth/v1/.well-known/oauth-authorization-server`];
   const metadata = await authMetadata(urls, `${base}/auth/v1`, authIssuer(c));
-  if (!metadata) return c.json({ error: "Authorization server metadata unavailable. Is the Supabase OAuth server enabled?" }, 502);
+  if (!metadata) return c.json({ error: "Authorization server metadata unavailable. The Firebase compat gateway doesn't offer OAuth discovery yet." }, 502);
   return c.json(metadata, 200, { "Cache-Control": "public, max-age=300" });
 };
 mcp.get("/.well-known/oauth-authorization-server", authServerMetadata);
@@ -104,11 +104,11 @@ mcp.get("/mcp", (c) => c.text("This MCP server doesn't offer an event stream; se
 mcp.post("/mcp", async (c) => {
   const token = bearerToken(c.req.header("authorization"));
   if (!token) return unauthorized(c);
-  const db = userClient(c.env, token);
+  const db = await userClient(c.env, token);
   const { data: auth, error: authError } = await db.auth.getClaims(token);
   const userId = auth?.claims?.sub;
   if (authError || !userId || auth?.claims?.role !== "authenticated") return unauthorized(c);
-  const oauthClient = typeof (auth.claims as Record<string, unknown>).client_id === "string" ? String((auth.claims as Record<string, unknown>).client_id) : null;
+  const oauthClient = typeof (auth.claims as unknown as Record<string, unknown>).client_id === "string" ? String((auth.claims as unknown as Record<string, unknown>).client_id) : null;
   if (!(await allow(c.env, `mcp:${userId}`, 120, 60))) return c.json(failure(null, -32000, "Too many requests. Wait a minute and try again."), 429, { "Retry-After": "60" });
 
   let message: { jsonrpc?: string; id?: RpcId; method?: string; params?: Record<string, any> };

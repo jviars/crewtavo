@@ -1,0 +1,15 @@
+rules_version = '2';
+
+// Cloud Storage rules for Crewtavo on Firebase.
+//
+// Files reach Cloud Storage only through the server: the API uploads, signs and serves them
+// (lib/firestorage.ts, lib/gateway.ts) with the Firebase Admin SDK, which bypasses rules, and
+// the browser uploads through signed or resumable-upload URLs the server hands out. Direct
+// client access is denied, so a leaked client key cannot list, read or overwrite files.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

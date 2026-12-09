@@ -40,7 +40,7 @@ vi.mock("../src/lib/supabase", () => {
 });
 const { app } = await import("../src/app");
 
-const env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", SUPABASE_SECRET_KEY: "sb_secret_test" } as Env;
+const env = { FIREBASE_PROJECT_ID: "crewtavo-test" } as Env;
 const COMPANY = "00000000-0000-4000-8000-000000000001";
 const JOB = "00000000-0000-4000-8000-0000000000a1";
 const rates = (body: unknown) =>

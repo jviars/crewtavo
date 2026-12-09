@@ -59,22 +59,22 @@ function health(state: Startup | null) {
   });
 }
 
-it("answers 200 once it's ready, and when nothing ran migrations", async () => {
+it("answers 200 once it's ready, and when nothing has checked Firebase yet", async () => {
   expect(await health(null)).toEqual({ status: 200, body: { ok: true, version: "0.4.11" } });
   expect(await health({ state: "ready" })).toEqual({ status: 200, body: { ok: true, version: "0.4.11" } });
 });
 
-it("answers 503 while migrations run, and after an update's failed, so the previous version keeps serving", async () => {
-  expect(await health({ state: "migrating" })).toEqual({ status: 503, body: { ok: false, version: "0.4.11", starting: true } });
-  expect(await health({ state: "failed", firstInstall: false, problem: "migration_failed" })).toEqual({ status: 503, body: { ok: false, version: "0.4.11", problem: "migration_failed" } });
-  expect(await health({ state: "failed", firstInstall: false, problem: "busy" })).toMatchObject({ status: 503 });
+it("answers 503 while Firebase is being checked, and after a failed check, so the previous version keeps serving", async () => {
+  expect(await health({ state: "checking" })).toEqual({ status: 503, body: { ok: false, version: "0.4.11", starting: true } });
+  expect(await health({ state: "failed", firstInstall: false, problem: "unreachable" })).toEqual({ status: 503, body: { ok: false, version: "0.4.11", problem: "unreachable" } });
+  expect(await health({ state: "failed", firstInstall: false, problem: "wrong_credentials" })).toMatchObject({ status: 503 });
 });
 
-it("answers 200 when a brand-new instance couldn't finish, so its setup page can say why", async () => {
-  expect(await health({ state: "failed", firstInstall: true, problem: "wrong_password" })).toEqual({ status: 200, body: { ok: true, version: "0.4.11" } });
-  expect(await health({ state: "failed", problem: "services_not_ready" })).toMatchObject({ status: 200 });
+it("answers 503 on a brand-new instance that couldn't reach Firebase either, so its setup page can say why", async () => {
+  expect(await health({ state: "failed", firstInstall: true, problem: "wrong_credentials" })).toEqual({ status: 503, body: { ok: false, version: "0.4.11", problem: "wrong_credentials" } });
+  expect(await health({ state: "failed", problem: "not_configured" })).toMatchObject({ status: 503 });
 });
 
-it("keeps answering 200 on a database a newer version has updated, and says so", async () => {
-  expect(await health({ state: "ready", problem: "newer_database", detail: "2 newer migrations, up to 29990101000200" })).toEqual({ status: 200, body: { ok: true, version: "0.4.11", problem: "newer_database" } });
+it("answers 200 once Firebase has answered, whatever the last check said", async () => {
+  expect(await health({ state: "ready" })).toEqual({ status: 200, body: { ok: true, version: "0.4.11" } });
 });

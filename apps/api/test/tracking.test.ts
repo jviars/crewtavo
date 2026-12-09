@@ -11,9 +11,7 @@ import { app } from "../src/app";
 import type { Env } from "../src/env";
 
 const env: Env = {
-  SUPABASE_URL: "https://example.supabase.co",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   APP_URL: "https://ops.example.com",
 };
 const TOKEN = "5f0c2b1e-0000-4000-8000-0000000000aa";

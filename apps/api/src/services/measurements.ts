@@ -203,7 +203,7 @@ export async function applyMeasurement(db: Db, companyId: string, quoteId: strin
   if (lineIds) query = query.in("id", [...lineIds]);
   const lines = must(await query);
   const results: AppliedLine[] = [];
-  for (const line of lines as Array<{ id: string; name: string; formula: string | null; formula_target: string; unit_price: number; list_price: number | null; service: { formula_target: string; default_depth_in: number | null } | null }>) {
+  for (const line of lines as unknown as Array<{ id: string; name: string; formula: string | null; formula_target: string; unit_price: number; list_price: number | null; service: { formula_target: string; default_depth_in: number | null } | null }>) {
     if (!line.formula) continue;
     const deep = usesDepth(line.formula);
     const depth = deep ? lineDepth(line, { depthIn, ...more }, drawn) : vars.depth_in;

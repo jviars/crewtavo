@@ -12,7 +12,7 @@ import type { Env } from "../src/env";
 import { gateway } from "../src/lib/gateway";
 import { visitorIp } from "../src/lib/visitor";
 
-const env: Env = { SUPABASE_URL: "http://127.0.0.1:8080", SUPABASE_SECRET_KEY: "sb_secret_test" };
+const env: Env = { FIREBASE_PROJECT_ID: "crewtavo-test" };
 const railway: Env = { ...env, RAILWAY_PROJECT_ID: "proj-1", RAILWAY_PUBLIC_DOMAIN: "crewtavo-production.up.railway.app" };
 
 /** Headers a visitor made up, before any proxy adds its own. */

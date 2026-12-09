@@ -92,9 +92,14 @@ export async function costJobs(admin: Db, companyId: string, ids: readonly strin
 async function checkCompany(admin: Db, company: { company_id: string; line: number; sweep: boolean }) {
   // Every job to look at, a page at a time: a company's first look after setting its margin can be
   // more than the 1,000 rows one request brings, and the ones left out would never be listed.
-  const jobs = await everyPage<{ job_id: string; changed_at: string | null }>((f, t) =>
-    admin.rpc("profit_alert_jobs", { p_company: company.company_id, p_sweep: company.sweep }).order("job_id").range(f, t),
-  );
+  const jobs = await everyPage<{ job_id: string; changed_at: string | null }>(async (f, t) => {
+    // The function returns every row; ordering and paging happen here (PostgREST's
+    // .order().range() chain doesn't exist on the Firestore rpc()).
+    const result = await admin.rpc<{ job_id: string; changed_at: string | null }[]>("profit_alert_jobs", { p_company: company.company_id, p_sweep: company.sweep });
+    if (result.error) return result;
+    const sorted = [...(result.data ?? [])].sort((a, b) => (a.job_id < b.job_id ? -1 : a.job_id > b.job_id ? 1 : 0));
+    return { data: sorted.slice(f, t + 1), error: null };
+  });
   const seen = new Map<string, string | null>();
   for (const r of jobs) if (!seen.has(r.job_id) || r.changed_at) seen.set(r.job_id, r.changed_at);
   const ids = [...seen.keys()];
@@ -122,13 +127,13 @@ async function checkCompany(admin: Db, company: { company_id: string; line: numb
     // Jobs that are gone: their notes are cleared with the rest.
     const found = new Set(checks.map((c) => c.job_id));
     for (const id of lot) if (!found.has(id)) checks.push({ job_id: id, changed_at: seen.get(id) ?? null, below: false, tell: false, margin: null, title: null });
-    const { data: count, error: recordError } = await admin.rpc("record_profit_checks", { p_company: company.company_id, p_line: company.line, p_checks: checks as never });
+    const { data: count, error: recordError } = await admin.rpc<number>("record_profit_checks", { p_company: company.company_id, p_line: company.line, p_checks: checks as never });
     if (recordError) throw new Error(recordError.message);
     told += count ?? 0;
   }
   let listed = 0;
   if (company.sweep) {
-    const { data: below, error: sweepError } = await admin.rpc("finish_profit_sweep", { p_company: company.company_id, p_line: company.line });
+    const { data: below, error: sweepError } = await admin.rpc<number>("finish_profit_sweep", { p_company: company.company_id, p_line: company.line });
     if (sweepError) throw new Error(sweepError.message);
     listed = below ?? 0;
   }
@@ -142,7 +147,7 @@ export async function checkJobProfits(admin: Db) {
   const totals = { companies: 0, checked: 0, told: 0, listed: 0, failed: 0 };
   for (const company of data ?? []) {
     try {
-      const r = await checkCompany(admin, company);
+      const r = await checkCompany(admin, company as unknown as { company_id: string; line: number; sweep: boolean });
       totals.companies++;
       totals.checked += r.checked;
       totals.told += r.told;

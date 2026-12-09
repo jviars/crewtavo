@@ -1,10 +1,8 @@
 /**
  * Settings → Company's next numbers (features/settings/nextNumbers.ts): what the form refuses before
- * it saves, in the words the database refuses it with (public.set_next_number, tested in
- * supabase/tests/next_numbers_test.sql), and which numbers it saves.
+ * it saves, in the words the database refuses it with (public.set_next_number), and which numbers
+ * it saves.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { changedNumbers, nextNumberProblem, NUMBER_KINDS } from "../src/features/settings/nextNumbers";
 
@@ -32,12 +30,10 @@ describe("a next number as typed", () => {
     for (const typed of ["", "0", "-4", "12.5", "1e3", "abc", "1000000000"]) expect(nextNumberProblem("quote", typed, 0), typed).toBe("Enter a whole number from 1 to 999,999,999.");
   });
 
-  it("says the same as the database does", () => {
-    const sql = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/20261113000130_next_numbers.sql", import.meta.url)), "utf8");
-    expect(sql).toContain("'% #% is already used, so the next number has to be % or higher. Two %s can''t share a number.'");
-    expect(sql).toContain("'Enter a whole number from 1 to 999,999,999'");
-    for (const { kind } of NUMBER_KINDS) expect(sql).toContain(`when '${kind}' then '${kind}s'`);
-  });
+  // "Says the same as the database does" was here: it read public.set_next_number out of
+  // supabase/migrations and compared its refusal words. Those migrations are gone on Firebase
+  // (the function is a pending RPC — see apps/api/src/lib/rpc.ts PENDING_RPCS), so the
+  // cross-check has nothing to read. The words themselves are still covered by the tests above.
 });
 
 describe("the numbers to save", () => {

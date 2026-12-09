@@ -7,9 +7,7 @@ import { MIN_RECOVERY_CODE, newSpareKeys, normalizeSpareKey, RECOVERY_WINDOW_MS,
 import { REACHES_MORE } from "../src/services/team";
 
 const base: Env = {
-  SUPABASE_URL: "https://abcd1234.supabase.co",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   APP_URL: "https://ops.example.com",
 };
 

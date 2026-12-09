@@ -6,7 +6,7 @@
  * (automations, campaigns, reminders, recurring visits...) on their production schedule.
  *
  * The web app (`npm run dev`, :5173) proxies /api to it. The database, sign-in and files come from
- * the local Supabase that `npx supabase start` runs, which also applies the migrations.
+ * the Firebase project (or Emulator Suite) the FIREBASE_* settings in .dev.vars point at.
  */
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -17,7 +17,7 @@ import { context } from "esbuild";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const varsFile = join(root, ".dev.vars");
 if (!existsSync(varsFile)) {
-  console.error("Missing .dev.vars: copy .dev.vars.example and fill in the values `npx supabase start` printed.");
+  console.error("Missing .dev.vars: copy .dev.vars.example and fill in your Firebase project's service-account values (see README, \"Firebase setup\").");
   process.exit(1);
 }
 const vars = Object.fromEntries(

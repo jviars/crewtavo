@@ -186,7 +186,7 @@ export async function checkWebsite(address: string, scriptUrl: string): Promise<
  * booking: a problem here is logged and the request goes in without it.
  */
 export async function bookingVisit(c: Context<AppEnv>, companyId: string): Promise<Json | null> {
-  const { data, error } = await adminClient(c.env).rpc("web_visit_for", { p_company: companyId, p_ip: clientIp(c), p_agent: c.req.header("user-agent") ?? "" });
+  const { data, error } = await adminClient(c.env).rpc<Json>("web_visit_for", { p_company: companyId, p_ip: clientIp(c), p_agent: c.req.header("user-agent") ?? "" });
   if (error) {
     console.error("Couldn't look up the website visit for a booking", error);
     reportError(new Error(`Website visit lookup failed: ${error.message}`), { analytics: true });
@@ -197,7 +197,7 @@ export async function bookingVisit(c: Context<AppEnv>, companyId: string): Promi
 
 /** Every hour: count finished days and delete their page views (the retention rule), and old salts. */
 export async function rollUpVisits(admin: Db): Promise<Record<string, unknown>> {
-  const { data, error } = await admin.rpc("web_rollup");
+  const { data, error } = await admin.rpc<Record<string, unknown>>("web_rollup");
   if (error) throw new Error(error.message);
   return (data ?? {}) as Record<string, unknown>;
 }

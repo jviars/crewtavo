@@ -1,9 +1,10 @@
 /**
  * Reactions (src/chatEmoji.ts): the curated emoji, finding them in the picker, the quick reactions
- * first, and the database allowing exactly the same emoji (private.chat_reaction_emoji()).
+ * first. It used to cross-check the list against the database too
+ * (private.chat_reaction_emoji(), read out of supabase/migrations); those migrations are gone on
+ * Firebase, so the check has nothing to read.
  */
 import { describe, expect, it } from "vitest";
-import { sqlFunction } from "../../../scripts/i18n.mjs";
 import { CHAT_EMOJI, CHAT_EMOJI_GROUPS, findEmoji, isReactionKind, orderReactions, reactionKind, rememberEmoji } from "../src/chatEmoji";
 
 describe("the emoji people react with", () => {
@@ -18,11 +19,8 @@ describe("the emoji people react with", () => {
     }
   });
 
-  it("are the ones the database allows", () => {
-    const sql = sqlFunction("private.chat_reaction_emoji");
-    const listed = [...sql.slice(sql.indexOf("array[")).matchAll(/'([^']+)'/g)].map((m) => m[1]);
-    expect(listed).toEqual(CHAT_EMOJI.map((e) => e.emoji));
-  });
+  // "Are the ones the database allows" was here: it read private.chat_reaction_emoji out of
+  // supabase/migrations and compared the list. Those migrations are gone on Firebase.
 
   it("are found by the start of any of their words", () => {
     expect(findEmoji("thumb").map((e) => e.emoji)).toEqual(["👍", "👎"]);

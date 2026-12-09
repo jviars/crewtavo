@@ -195,7 +195,7 @@ marketing.put("/campaigns/automated/:key", requireUser, requireCompany(ADMINS, "
     // At the days it'll have: the form's, unless the rule keeps a shape of its own.
     const own = rule && (body.days === undefined || !readAutomatedRule(rule as unknown as AutomatedRuleRow, key));
     const days = own ? inactiveDays(rule.conditions) : (body.days ?? campaign.days.default);
-    const { data: waiting, error: countError } = await db.rpc("inactive_client_count", { p_company: companyId, p_days: days });
+    const { data: waiting, error: countError } = await db.rpc<number>("inactive_client_count", { p_company: companyId, p_days: days });
     if (countError) throw dbError(countError);
     if (waiting) throw new HttpError(409, `${waiting.toLocaleString("en-US")} past ${waiting === 1 ? "client qualifies" : "clients qualify"} already. Turn it on again to choose whether to email them too or only clients who reach it from now on.`);
   }

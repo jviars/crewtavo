@@ -129,7 +129,7 @@ export async function subCodeEmailShared(s: SubAccessScope, subId: string): Prom
   if (!key || isPlaceholderEmail(key)) return { shared: false };
   const { data, error } = await adminClient(s.env).rpc("sub_sign_ins_for_email", { p_email: key });
   if (error) throw dbError(error);
-  return { shared: (data ?? []).some((r) => r.company_id === s.companyId && r.subcontractor_id !== sub.id) };
+  return { shared: (data ?? []).some((r: any) => r.company_id === s.companyId && r.subcontractor_id !== sub.id) };
 }
 
 /** Where every sub's sign-in stands, for the Subs list. Subs that never had one aren't listed. */
@@ -146,7 +146,7 @@ export async function subAccessList(s: SubAccessScope): Promise<Array<SubAccess 
 }
 
 async function userIdForEmail(admin: Db, email: string): Promise<string | null> {
-  const { data, error } = await admin.rpc("user_id_for_email", { p_email: email });
+  const { data, error } = await admin.rpc<string>("user_id_for_email", { p_email: email });
   if (error) throw dbError(error);
   return (data as string | null) ?? null;
 }

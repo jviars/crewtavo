@@ -1,4 +1,4 @@
-import type { PostgrestError } from "@supabase/supabase-js";
+import type { FireError } from "./firedb";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -15,7 +15,7 @@ export class HttpError extends HTTPException {
 }
 
 /** Map Postgres/PostgREST errors to a status and a message people can act on. */
-export function dbError(error: PostgrestError | { message: string; code?: string }): HttpError {
+export function dbError(error: FireError | { message: string; code?: string }): HttpError {
   const code = error.code ?? "";
   if (code === "42501" || code === "PGRST301") return new HttpError(403, "You don't have permission to do that.");
   if (code === "23505") return new HttpError(409, "That already exists.");
@@ -34,7 +34,7 @@ export function dbError(error: PostgrestError | { message: string; code?: string
 export const asJson = (value: unknown) => value as Exclude<Json, null>;
 
 /** Unwrap a supabase-js result or throw an HttpError. */
-export function must<R extends { data: unknown; error: PostgrestError | null }>(result: R, notFound = "Not found."): NonNullable<R["data"]> {
+export function must<R extends { data: unknown; error: FireError | null }>(result: R, notFound = "Not found."): NonNullable<R["data"]> {
   if (result.error) throw dbError(result.error);
   if (result.data === null || result.data === undefined) throw new HttpError(404, notFound);
   return result.data as NonNullable<R["data"]>;

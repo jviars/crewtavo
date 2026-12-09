@@ -4,7 +4,7 @@
  * t()/msg()/<T> text in the code has its Spanish line, and every Spanish line is still used.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { catalogProblems, sqlFunction } from "../../../scripts/i18n.mjs";
+import { catalogProblems } from "../../../scripts/i18n.mjs";
 import { addCatalog, english, getLocale, intlLocaleOf, LOCALES, msg, setLanguageChoice, setLocale, t, translator } from "../src/i18n";
 import { installSpanish } from "../src/i18n/es";
 import { NOTICES } from "../src/i18n/es/notices";
@@ -182,37 +182,11 @@ describe("text written in English, read by its shape", () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// The database's own words: what its functions write today, read out of supabase/migrations
+// The database's own words: the sentences it writes, and their Spanish translations. The test
+// that cross-checked them against the functions' SQL in supabase/migrations is gone with those
+// migrations (see the note in the Spanish describe below); the patterns are still covered by
+// translating every sentence whole.
 // ---------------------------------------------------------------------------------------------
-
-/** A function's text as it's defined last (the newest migration that creates or replaces it), quotes as they're read. */
-const sqlOf = sqlFunction;
-
-/** Sentences the database puts together from parts: the parts to find in its text. */
-const ASSEMBLED: Record<string, string[]> = {
-  "{plan} is overdue on {machine}": ["%s is %s on %s", "'overdue'"],
-  "{plan} is coming due on {machine}": ["%s is %s on %s", "'coming due'"],
-  "Due {date} or at {reading} {wordMeter} (now {now})": ["'Due '", "' or '", "at %s %s", " (now %s)"],
-  "Due {date} or at {reading} {wordMeter}": ["'Due '", "' or '", "at %s %s"],
-  "Due at {reading} {wordMeter} (now {now})": ["'Due '", "at %s %s", " (now %s)"],
-  "Due at {reading} {wordMeter}": ["'Due '", "at %s %s"],
-  "{client} asked to cancel {title}": ["%s asked to %s %s", "'cancel'"],
-  "{client} asked to move {title}": ["%s asked to %s %s", "'move'"],
-};
-
-/**
- * Whether the database still writes a sentence: as one format() text (each {capture}, and a number
- * written out, a %s), else every run of its words between captures and punctuation.
- */
-function writtenBy(english: string, sql: string): string[] {
-  if (ASSEMBLED[english]) return ASSEMBLED[english]!.filter((part) => !sql.includes(part));
-  if (sql.includes(english.replace(/\{\w+\}|\b\d+\b/g, "%s"))) return [];
-  return english
-    .split(/\{\w+\}/)
-    .flatMap((piece) => piece.split(/(?<=[.:,)])\s+/))
-    .map((piece) => piece.trim().replace(/^\(|\)$/g, ""))
-    .filter((piece) => (piece.match(/[A-Za-z]/g) ?? []).length >= 2 && !sql.includes(piece));
-}
 
 /** A value for a capture, as the database would write it: a tricky title, and dates in each of its formats. */
 function sample(name: string): string {
@@ -239,19 +213,12 @@ describe("notifications to the team, in Spanish", () => {
     return { title: t2, body: b2 };
   };
 
-  it("knows every sentence as the database writes it today: a change of wording in a migration fails here", () => {
-    const stale: string[] = [];
-    for (const group of NOTICES) {
-      const sql = group.from.map(sqlOf).join("\n");
-      // The kind it's written under, too.
-      if (!sql.includes(`'${group.kind}'`)) stale.push(`${group.from.join(", ")} no longer write kind '${group.kind}'`);
-      for (const [english] of [...group.titles, ...group.bodies]) {
-        const missing = writtenBy(english, sql);
-        if (missing.length) stale.push(`[${group.kind}] "${english}" isn't what ${group.from.join(", ")} write any more (not found: ${missing.join(" | ")})`);
-      }
-    }
-    expect(stale).toEqual([]);
-  });
+  // "Knows every sentence as the database writes it today" was here: it read each notice
+  // function's SQL out of supabase/migrations and checked the Spanish patterns still matched
+  // what the database writes. Those migrations are gone on Firebase — the sentences are now
+  // written by the TypeScript RPC implementations (see apps/api/src/lib/rpc.ts) — so the
+  // cross-check has nothing to read. The patterns themselves are still covered by the tests
+  // below, which translate every sentence whole.
 
   it("puts every sentence the database writes into Spanish whole, with its dates, and a tricky title left as it is", () => {
     for (const group of NOTICES) {

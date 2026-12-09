@@ -537,7 +537,7 @@ export async function runAccountingJob(env: Env, admin: Db, row: { company_id: s
  * the books took but whose link wasn't saved. Says how many were queued.
  */
 export async function retryAccounting(admin: Db, companyId: string, provider: Accounting, account: string): Promise<number> {
-  const { data, error } = await admin.rpc("requeue_accounting", { p_company: companyId, p_provider: provider, p_account: account });
+  const { data, error } = await admin.rpc<number>("requeue_accounting", { p_company: companyId, p_provider: provider, p_account: account });
   if (error) throw new IntegrationError(error.message);
   return data ?? 0;
 }

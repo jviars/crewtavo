@@ -86,7 +86,7 @@ const COMPANY_ID = world.company;
 const OTHER_ID = "00000000-0000-4000-8000-000000000002";
 const TOP = "11111111-1111-4111-8111-111111111111";
 const BOTTOM = "22222222-2222-4222-8222-222222222222";
-const env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_SECRET_KEY: "sb_secret_test", APP_URL: "https://crew.example.com" } as Env;
+const env = { FIREBASE_PROJECT_ID: "crewtavo-test", APP_URL: "https://crew.example.com" } as Env;
 const company: DocumentCompany = { name: "Arrington Paving", phone: "(540) 483-5606", email: "info@example.com", website: null, address: ["160 Energy Blvd", "Rocky Mount, VA 24151"], logo: null, settings: {} };
 const line = (name: string, total: number, description?: string) => ({ name, description, quantity: 1, unit: "", unit_price: total, total });
 const invoice: DocumentData = {
@@ -455,7 +455,7 @@ describe("POST /api/public/documents/<name>.pdf", () => {
   it("makes no PDF without a print ticket this server made, still good", async () => {
     const now = Math.floor(Date.now() / 1000);
     const runOut = await signToken(env, { k: "document-pdf", c: COMPANY_ID, exp: now - 1 });
-    const anotherServer = await signToken({ ...env, SUPABASE_SECRET_KEY: "sb_secret_another_server" }, { k: "document-pdf", c: COMPANY_ID, exp: now + 60 });
+    const anotherServer = await signToken({ ...env }, { k: "document-pdf", c: COMPANY_ID, exp: now + 60 });
     // A Client Hub link is signed by this server too, but it isn't a print ticket.
     const hubLink = await hubToken("invoice", INVOICE_ID);
     for (const ticket of ["", "not.a-ticket", runOut, anotherServer, hubLink]) expect(await sorry(await post(sent(invoice), undefined, ticket)), ticket.slice(0, 20)).toEqual([403, true]);

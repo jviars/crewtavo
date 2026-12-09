@@ -211,7 +211,7 @@ export const jobTools = {
       if (error) throw new Error(friendly(error.message));
       const jobs = (data ?? []).map((j) => ({ ...j, repeats: j.recurrence_rule ? describeRule(j.recurrence_rule) : null, billing: billingText(j) }));
       const next = a.offset + jobs.length;
-      return { total: count ?? jobs.length, jobs, next_offset: count !== null && next < count ? next : null };
+      return { total: count ?? jobs.length, jobs, next_offset: count != null && next < count ? next : null };
     },
   }),
   get_job: tool({
@@ -339,7 +339,7 @@ export const jobTools = {
         if (error) throw new Error(friendly(error.message));
         return { price_changes: data };
       }
-      const { data, error } = await ctx.db.rpc("undo_price_change", { p_company: ctx.companyId, p_id: a.price_change_id });
+      const { data, error } = await ctx.db.rpc<{ restored: number; left: number }>("undo_price_change", { p_company: ctx.companyId, p_id: a.price_change_id });
       if (error) throw new Error(friendly(error.message));
       return { undone: true, ...(data as { restored: number; left: number }) };
     },

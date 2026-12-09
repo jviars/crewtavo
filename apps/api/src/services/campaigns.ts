@@ -99,7 +99,7 @@ export async function processCampaigns(env: Env, options: { campaignId?: string;
     if (claimError) throw new Error(claimError.message);
     const claimed = recipients ?? [];
     const token = claimed[0]?.claim_token ?? "";
-    const rest = (index: number) => claimed.slice(index).map((r) => r.id);
+    const rest = (index: number) => claimed.slice(index).map((r: any) => r.id);
 
     let next = 0; // the first recipient this run hasn't started on
     try {
@@ -255,15 +255,15 @@ export async function startCampaign(env: Env, db: Db, companyId: string, id: str
 
   const admin = adminClient(env);
   const matched = must(await db.rpc("campaign_audience", { p_company_id: companyId, p_audience: campaign.audience }));
-  const added = assistant ? (await addedByAssistant(admin, companyId, matched.map((a) => a.client_id))).clients : new Set<string>();
-  const audience = matched.filter((a) => !added.has(a.client_id));
+  const added = assistant ? (await addedByAssistant(admin, companyId, matched.map((a: any) => a.client_id))).clients : new Set<string>();
+  const audience = matched.filter((a: any) => !added.has(a.client_id));
   if (!audience.length) {
     throw new HttpError(400, matched.length ? "Everyone in this audience has an email an AI assistant put on file, so an assistant doesn't send to them. Send it from Crewtavo instead." : "No one matches this audience. Clients need an email address and must not have unsubscribed.");
   }
   if (audience.length > 5000) throw new HttpError(400, "Campaigns are limited to 5,000 recipients. Narrow the audience.");
 
   const { error } = await admin.from("campaign_recipients").upsert(
-    audience.map((a) => ({ company_id: companyId, campaign_id: campaign.id, client_id: a.client_id, email: a.email, name: a.display_name })),
+    audience.map((a: any) => ({ company_id: companyId, campaign_id: campaign.id, client_id: a.client_id, email: a.email, name: a.display_name })),
     { onConflict: "campaign_id,email,send_key", ignoreDuplicates: true },
   );
   if (error) throw dbError(error);

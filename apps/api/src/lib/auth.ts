@@ -1,5 +1,4 @@
 import { isRole, memberPermissions, STAFF, type Permission, type Role } from "@crewtavo/core";
-import { AuthClient } from "@supabase/supabase-js";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { AppEnv, Env } from "../env";
@@ -7,8 +6,7 @@ import { ASSISTANT_NO_API, assistantsOff, companySwitch, isRead } from "./assist
 import { dbError, HttpError, signInHome, uuid } from "./http";
 import { allow } from "./limit";
 import { sealAuthToken } from "./signInGuard";
-import { stackServices } from "./stack";
-import { adminClient, publishableKey, userClient } from "./supabase";
+import { adminClient, userClient } from "./supabase";
 
 export function bearerToken(header: string | undefined): string | null {
   const match = header?.match(/^Bearer\s+(.+)$/i);
@@ -16,15 +14,15 @@ export function bearerToken(header: string | undefined): string | null {
 }
 
 /**
- * Verifies the Supabase access token (signature, expiry) and attaches a client that acts as the
- * user. Works for browser sessions and for MCP access tokens from Supabase's OAuth server; an AI
+ * Verifies the Firebase ID token (signature, expiry) and attaches a client that acts as the
+ * user. Works for browser sessions and for MCP access tokens from the app's OAuth server; an AI
  * assistant's token only reads here: it changes things with its MCP tools (lib/assistants.ts). And
  * it reads nothing while the person's business has assistants turned off (companySwitch).
  */
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const token = bearerToken(c.req.header("authorization"));
   if (!token) throw new HttpError(401, "Sign in to continue.");
-  const db = userClient(c.env, token);
+  const db = await userClient(c.env, token);
   const { data, error } = await db.auth.getClaims(token);
   const sub = data?.claims?.sub;
   if (error || !sub) throw new HttpError(401, "Your session has expired. Sign in again.");
@@ -106,25 +104,13 @@ export const NO_PASSWORD =
 /** Auth itself counted too many sign-ins for this account (not the tries counted here). */
 export const TOO_MANY_SIGN_INS = "Too many sign-in attempts for this account. Try again in 15 minutes.";
 
-/**
- * Where Auth itself answers: in an instance, its own service on the private network, not this
- * server's gateway, whose sign-in pause (lib/signInGuard.ts) a stranger who knows the email could set
- * off; otherwise the Supabase project's.
- */
-function authService(env: AppEnv["Bindings"]): string {
-  return stackServices(env as unknown as Record<string, string | undefined>)?.auth.replace(/\/$/, "") ?? `${env.SUPABASE_URL.replace(/\/$/, "")}/auth/v1`;
-}
-
 /** Tries one person gets an hour, across all their sign-ins and every kind of check. */
 const TRIES_PER_PERSON = 50;
 
 /**
- * The signed-in person's current password, asked for before something a leftover session or an
- * unlocked phone shouldn't do quietly (new spare keys, changing the Stripe key or the password).
- * Checked with a throwaway sign-in that's ended right away; `limit` names the tries counted, `max`
- * an hour for each sign-in, so a stolen session can't use up the owner's own. On top of that, 50
- * an hour for the person, one count for every kind of check, so neither many sessions nor many
- * kinds of check can guess without end. Their profile comes back, for the record.
+ * Where Auth itself answers: Firebase's Identity Toolkit REST API (password checks are a
+ * stateless REST call, not a session). The throwaway sign-in in confirmPassword is just
+ * that call; there is no session to end.
  */
 export async function confirmPassword(c: Context<AppEnv>, password: string, limit: string, max = 5): Promise<{ email: string; full_name: string | null }> {
   const { userId, sessionId } = c.var;
@@ -133,16 +119,15 @@ export async function confirmPassword(c: Context<AppEnv>, password: string, limi
   }
   const { data: profile } = await adminClient(c.env).from("profiles").select("email, full_name").eq("user_id", userId).maybeSingle();
   if (!profile?.email) throw new HttpError(400, "Your account has no email address.");
-  const key = publishableKey(c.env);
-  const check = new AuthClient({ url: authService(c.env), headers: { Authorization: `Bearer ${key}`, apikey: key }, persistSession: false, autoRefreshToken: false, detectSessionInUrl: false });
-  const { error: wrong } = await check.signInWithPassword({ email: profile.email, password });
+  if (!c.env.FIREBASE_API_KEY) throw new HttpError(503, "Couldn't check your password. Try again in a moment.");
+  const check = adminClient(c.env);
+  const { error: wrong } = await check.auth.signInWithPassword({ email: profile.email, password });
   if (wrong?.status === 429) throw new HttpError(429, TOO_MANY_SIGN_INS);
   if (wrong && (!wrong.status || wrong.status >= 500)) throw new HttpError(503, "Couldn't check your password. Try again in a moment.");
   if (wrong) {
     const providers = c.var.appMetadata.providers;
     throw new HttpError(400, Array.isArray(providers) && providers.length && !providers.includes("email") ? NO_PASSWORD : WRONG_PASSWORD);
   }
-  await check.signOut({ scope: "local" }).catch(() => undefined);
   return { email: profile.email, full_name: profile.full_name };
 }
 

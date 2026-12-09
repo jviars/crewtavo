@@ -197,7 +197,7 @@ async function drainOutbox(env: Env) {
     const stripe = row.topic.startsWith("stripe.");
     const autopay = row.topic.startsWith("autopay.");
     try {
-      const job = { ...row, payload: row.payload as Record<string, string> };
+      const job = { ...row, payload: row.payload as Record<string, string> } as { id: number; company_id: string; topic: string; payload: Record<string, string> };
       if (stripe) await syncStripeInvoice(env, admin, row.company_id, job.payload.invoice_id!);
       else if (autopay) await runAutopayJob(env, admin, { company_id: row.company_id, topic: row.topic, payload: job.payload });
       else await (calendar ? runCalendarJob(env, admin, job) : runAccountingJob(env, admin, job));
@@ -340,7 +340,7 @@ export async function materializeJob(admin: Db, job: RecurringJobRow, prune = fa
     if (drop.length) {
       // In one go, by the database: the people who were on them (their crew's members, mostly) hear
       // once that the job's visits changed, not once for every visit (remove_recurring_visits).
-      const { data: gone, error: dropError } = await admin.rpc("remove_recurring_visits", { p_job: job.id, p_visits: drop });
+      const { data: gone, error: dropError } = await admin.rpc<number>("remove_recurring_visits", { p_job: job.id, p_visits: drop });
       if (dropError) throw new Error(dropError.message);
       removed = gone ?? 0;
     }
@@ -350,7 +350,7 @@ export async function materializeJob(admin: Db, job: RecurringJobRow, prune = fa
     // Only visits still waiting: done or started ones stay as they were, and one moved to another
     // day keeps that day (its time comes from the job, worked out as times() does). One update,
     // and one line to each person on them when a time or the crew changed.
-    const { data, error } = await admin.rpc("refresh_upcoming_visits", { p_job: job.id });
+    const { data, error } = await admin.rpc<number>("refresh_upcoming_visits", { p_job: job.id });
     if (error) throw new Error(error.message);
     updated = data ?? 0;
   }
@@ -412,7 +412,7 @@ async function materializeRecurringVisits(env: Env) {
       .order("id")
       .range(from, from + 999);
     if (error) throw new Error(error.message);
-    jobs.push(...(data as RecurringJobRow[]));
+    jobs.push(...(data as unknown as RecurringJobRow[]));
     if (data.length < 1000) break;
   }
 
@@ -491,13 +491,13 @@ async function hourlyUpkeep(env: Env) {
   // so does the sub (by email or text, with their link), each once, from 8 in the morning.
   // The sub is only promised a link when there's a way to send it (the company's own mailbox counts too).
   const links = Boolean(env.APP_URL);
-  const subAlerts = await step(
+  const subAlerts = await step<Record<string, any>[]>(
     "emit_sub_document_alerts",
     admin.rpc("emit_sub_document_alerts", { p_can_text: links && smsConfigured(env), p_can_email: links && emailConfigured(env) }),
   );
   let reminded = null;
   try {
-    reminded = await remindSubs(env, admin, subAlerts ?? []);
+    reminded = await remindSubs(env, admin, (subAlerts ?? []) as unknown as Parameters<typeof remindSubs>[2]);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     problems.push(`remind_subs: ${message}`);
@@ -583,9 +583,9 @@ async function weatherHolds(env: Env) {
   let flagged = 0;
   let unknown = 0;
   for (const v of visits) {
-    const services = (v.job?.lines ?? []).flatMap((l) => [l.name, l.service?.name ?? ""]);
+    const services = (v.job?.lines ?? []).flatMap((l: any) => [l.name, l.service?.name ?? ""]);
     // The job's price list items by id, as they're called now: a rule follows its item when it's renamed.
-    const ids = new Map((v.job?.lines ?? []).flatMap((l) => (l.service_id ? [[l.service_id, l.service?.name ?? l.name] as const] : [])));
+    const ids = new Map<string, string>((v.job?.lines ?? []).flatMap((l: any) => (l.service_id ? [[l.service_id, l.service?.name ?? l.name] as const] : [])));
     // A line priced with the paving calculator has no item: its kinds of work stand in (rules for "Hot-mix asphalt (paving calculator)").
     const rules = v.job ? jobWeatherRules(v.job.weather_rules, v.company?.weather_rules, services, ids, pavingWorkOn(v.job.lines ?? [])) : [];
     const p = v.property as { lat: number | null; lng: number | null } | null;
@@ -674,7 +674,7 @@ async function snowWatch(env: Env) {
     const tell = async (mine: Called[], date: string, day: SnowDay) => {
       let made = 0;
       if (company.auto === true) {
-        const scheduled = await admin.rpc("snow_schedule_auto", {
+        const scheduled = await admin.rpc<number>("snow_schedule_auto", {
           p_company: company.id, p_date: date, p_plan: mine.map(({ site, snow, pushes, kind }) => ({ job_id: site.job_id, inches: snow, pushes: Math.max(1, pushes), kind })),
         });
         if (scheduled.error) reportError(new Error(scheduled.error.message), { task: "snow", company: company.id });
@@ -683,8 +683,8 @@ async function snowWatch(env: Env) {
       const onSchedule = made ? `\n${made === 1 ? "Its visit is" : `${made} visits are`} on ${day === "today" ? "today's" : "tomorrow's"} schedule already.` : "";
       const recipients = await admin.rpc("snow_recipients", { p_jobs: mine.map((x) => x.site.job_id) });
       if (recipients.error) throw new Error(recipients.error.message);
-      const people = (jobId: string) => recipients.data.filter((r) => r.job_id === jobId && !r.office).map((r) => r.user_id);
-      const office = [...new Set(recipients.data.filter((r) => r.office).map((r) => r.user_id))];
+      const people = (jobId: string) => recipients.data.filter((r: any) => r.job_id === jobId && !r.office).map((r: any) => r.user_id);
+      const office = [...new Set(recipients.data.filter((r: any) => r.office).map((r: any) => r.user_id))];
       const sites: SnowSite[] = mine.map(({ site, snow, pushes, kind }) => ({
         name: named(site), trigger_in: Number(site.trigger_in), snow_in: snow, plan: { kind, pushes: Math.max(1, pushes) }, clear_by: site.clear_by, priority: site.priority, people: people(site.job_id),
       }));
@@ -802,9 +802,9 @@ async function snowWatch(env: Env) {
       const mine = icy.filter((x) => marked.includes(x.site.job_id));
       if (mine.length) {
         const recipients = await admin.rpc("snow_recipients", { p_jobs: marked });
-        const office = [...new Set((recipients.data ?? []).filter((r) => r.office).map((r) => r.user_id))];
+        const office = [...new Set((recipients.data ?? []).filter((r: any) => r.office).map((r: any) => r.user_id))];
         const notices = iceNotices(
-          mine.map(({ site, risk }) => ({ name: named(site), risk, priority: site.priority, people: (recipients.data ?? []).filter((r) => r.job_id === site.job_id && !r.office).map((r) => r.user_id) })),
+          mine.map(({ site, risk }) => ({ name: named(site), risk, priority: site.priority, people: (recipients.data ?? []).filter((r: any) => r.job_id === site.job_id && !r.office).map((r: any) => r.user_id) })),
           office,
           `${today}T18:00`,
           company.country,

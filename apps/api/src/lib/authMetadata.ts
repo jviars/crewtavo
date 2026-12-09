@@ -2,15 +2,13 @@
  * The sign-in server's discovery document (RFC 8414 authorization server metadata, or OpenID
  * Connect discovery), the way AI assistants' connectors need it to sign in to Crewtavo.
  *
- * An instance's Supabase Auth has no issuer set (GOTRUE_JWT_ISSUER), so its own document has an
- * empty issuer and endpoints that are bare paths (/oauth/authorize), which no client can use, and
- * ChatGPT refuses an issuer that isn't the address it was told. It also lists the openid scope, but
- * Auth only signs ID tokens with an RS256 or ES256 key and an instance signs with its HS256
- * JWT_SECRET: a client that asks for openid (ChatGPT asks for every OpenID scope listed) gets
- * "Error generating ID token" at the very last step. So Crewtavo serves the document fixed: the
- * issuer the connector was given, full endpoint addresses, and openid only when Auth can sign ID
- * tokens. That holds for every instance, old ones included, without changing Auth's settings. A
- * Supabase project's own document is already right, and comes back as it was.
+ * On Firebase there is no OAuth server yet, so the gateway answers discovery with 503 and
+ * `authMetadata` here finds nothing to fix (see mcp.ts). These helpers stay for when one exists:
+ * they take a server's own document and fix it — filling in an empty issuer, turning bare-path
+ * endpoints into full addresses, and dropping the openid scope when the server can't sign ID
+ * tokens (Firebase Auth signs ID tokens with RS256, so openid stays when the server is Firebase's
+ * own; a self-hosted Auth that only has an HS256 secret, which is never published, has an empty
+ * JWKS and would otherwise take a person all the way through consent and then fail).
  */
 
 type Metadata = Record<string, unknown>;

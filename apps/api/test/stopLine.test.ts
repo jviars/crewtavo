@@ -23,9 +23,7 @@ const { adminClient } = await import("../src/lib/supabase");
 const sendSms = vi.mocked(notify.sendSms);
 
 const env: Env = {
-  SUPABASE_URL: "https://example.supabase.co",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7))),
   APP_URL: "https://ops.example.com",
   TWILIO_ACCOUNT_SID: "AC123",

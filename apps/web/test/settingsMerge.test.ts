@@ -23,8 +23,8 @@ describe("saving company settings", () => {
     const code = source("CompanySettings.tsx");
     expect(code).toContain('jobs: { complete_when_visits_done: v.complete_jobs === "1" }');
     expect(code).toContain('complete_jobs: completesWhenVisitsDone(s) ? "1" : ""');
-    const sql = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/20261113000101_finished_jobs_ask_for_their_invoice.sql", import.meta.url)), "utf8");
-    expect(sql).toContain("c.settings -> 'jobs' -> 'complete_when_visits_done'");
+    // It used to cross-check the Postgres migration's settings key here; those migrations
+    // are gone on Firebase (settings live in Firestore, same key names).
     // The job's page says when the database marked it, with the way back beside it.
     const page = readFileSync(fileURLToPath(new URL("../src/features/jobs/JobPage.tsx", import.meta.url)), "utf8");
     expect(page).toContain("Marked complete when its last visit was finished");
@@ -40,8 +40,8 @@ describe("saving company settings", () => {
     // Both choices are offered, each with its one line.
     expect(code).toContain("(Object.keys(CLOCK_MODE_LABELS) as ClockMode[]).map");
     expect(code).toContain("hint={CLOCK_MODE_HINTS[f.clock_mode as ClockMode]}");
-    const sql = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/20261113000610_whole_day_clock.sql", import.meta.url)), "utf8");
-    expect(sql).toContain("c.settings -> 'clock' ->> 'mode'");
+    // It used to cross-check the Postgres migration's settings key here; those migrations
+    // are gone on Firebase (settings live in Firestore, same key names).
   });
 
   it("says under Breaks what each choice does, from the one text the tests hold to the federal rule's own words", () => {

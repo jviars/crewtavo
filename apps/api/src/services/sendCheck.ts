@@ -47,18 +47,18 @@ async function check(db: Db, companyId: string, quoteId: string) {
     "That estimate wasn't found.",
   );
   const wanted = quote.options.length
-    ? quote.options.flatMap((o) => (o.package_id ? [{ option: o as { id: string; name: string; highlights?: string[] | null }, packageId: o.package_id }] : []))
+    ? quote.options.flatMap((o: any) => (o.package_id ? [{ option: o as { id: string; name: string; highlights?: string[] | null }, packageId: o.package_id }] : []))
     : quote.roof_package_id
       ? [{ option: null, packageId: quote.roof_package_id }]
       : [];
   const nothing = { quote, items: [] as LeftOutItem[], lowSlope: [] as LowSlopeSection[] };
   if (!wanted.length) return nothing;
-  const { roofing, measurement } = await packageWork(db, companyId, quote, wanted.map((w) => w.packageId));
+  const { roofing, measurement } = await packageWork(db, companyId, quote, wanted.map((w: any) => w.packageId));
   // Before the roof's measured there's nothing priced to miss; outside roofing there's no roof to check.
   if (!roofing || !measurement) return nothing;
   let packages: PricedPackage[];
   try {
-    packages = await loadPackages(db, companyId, wanted.map((w) => w.packageId), true);
+    packages = await loadPackages(db, companyId, wanted.map((w: any) => w.packageId), true);
   } catch (error) {
     // A package deleted or missing its roof: the estimate step says so; it doesn't stop it going out.
     if (error instanceof HttpError) return nothing;
@@ -74,7 +74,7 @@ async function check(db: Db, companyId: string, quoteId: string) {
     for (const skipped of packageLines(p.main, p.included, vars, true).skipped) {
       const optionId = option?.id ?? null;
       // On the estimate anyway (added by hand, or on every option): nothing's missing.
-      if (quote.lines.some((l) => l.service_id === skipped.service_id && (l.option_id === null || l.option_id === optionId))) continue;
+      if (quote.lines.some((l: any) => l.service_id === skipped.service_id && (l.option_id === null || l.option_id === optionId))) continue;
       let reads: Set<string>;
       try {
         reads = formulaVariables(services.find((s) => s?.id === skipped.service_id)?.formula ?? "");
@@ -86,7 +86,7 @@ async function check(db: Db, companyId: string, quoteId: string) {
       // The homeowner compares the options by their cards, and a card's words are part of what they
       // sign: one that names this line promises it. So it starts out shown as "Not included" (the
       // office can still keep it to itself), and the send dialog says what the card says.
-      const promised = (option?.highlights ?? []).find((h) => h.toLowerCase().includes(skipped.name.trim().toLowerCase())) ?? null;
+      const promised = (option?.highlights ?? []).find((h: any) => h.toLowerCase().includes(skipped.name.trim().toLowerCase())) ?? null;
       const before = kept.find((k) => same(k, { service_id: skipped.service_id, option_id: optionId }));
       const shown = before ? before.shown === true : Boolean(promised);
       items.push({ service_id: skipped.service_id, option_id: optionId, option: option?.name ?? null, name: skipped.name, reason, shown, promised });
@@ -146,18 +146,18 @@ export async function updateFromRoof(db: Db, companyId: string, quoteId: string)
   );
   if (!EDITABLE.includes(quote.status)) throw new HttpError(409, lockedMessage(quote.status));
   const wanted = quote.options.length
-    ? quote.options.flatMap((o) => (o.package_id ? [{ option: o as { id: string; name: string }, packageId: o.package_id }] : []))
+    ? quote.options.flatMap((o: any) => (o.package_id ? [{ option: o as { id: string; name: string }, packageId: o.package_id }] : []))
     : quote.roof_package_id
       ? [{ option: null, packageId: quote.roof_package_id }]
       : [];
-  const { roofing, measurement } = await packageWork(db, companyId, quote, wanted.map((w) => w.packageId));
+  const { roofing, measurement } = await packageWork(db, companyId, quote, wanted.map((w: any) => w.packageId));
   if (!measurement) throw new HttpError(409, measureFirst(true));
   const applied = await applyMeasurement(db, companyId, quoteId, measurement.id);
   if (!roofing || !wanted.length) return { ...applied, added: [] as string[] };
 
   let packages: PricedPackage[];
   try {
-    packages = await loadPackages(db, companyId, wanted.map((w) => w.packageId), true);
+    packages = await loadPackages(db, companyId, wanted.map((w: any) => w.packageId), true);
   } catch (error) {
     // A package deleted since: its lines are the office's to add by hand.
     if (error instanceof HttpError) return { ...applied, added: [] as string[] };
@@ -166,7 +166,7 @@ export async function updateFromRoof(db: Db, companyId: string, quoteId: string)
   const vars = measurementVariables(measurement);
   const on = (serviceId: string, optionId: string | null, lines: ReadonlyArray<{ service_id: string | null; option_id: string | null }>) =>
     lines.some((l) => l.service_id === serviceId && (l.option_id === null || l.option_id === optionId));
-  let sort = quote.lines.reduce((max, l) => Math.max(max, l.sort), -1) + 1;
+  let sort = quote.lines.reduce((max: any, l: any) => Math.max(max, l.sort), -1) + 1;
   const rows: Array<{ company_id: string; quote_id: string; option_id: string | null; service_id: string; name: string; description: null; quantity: number; unit: string; unit_price: number; unit_cost: number | null; taxable: boolean; formula: string | null; sort: number }> = [];
   const added: string[] = [];
   for (const { option, packageId } of wanted) {

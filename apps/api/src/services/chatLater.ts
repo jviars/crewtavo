@@ -41,5 +41,5 @@ export async function sendDueChat(env: Env) {
   const reminders = await admin.rpc("chat_send_due_reminders", { p_limit: 100 });
   if (reminders.error) throw new Error(reminders.error.message);
   for (const row of reminders.data ?? []) toUser(row.company_id, row.user_id, { type: "reminders" });
-  return { sent, dropped, reminded: (reminders.data ?? []).filter((r) => r.told).length };
+  return { sent, dropped, reminded: (reminders.data ?? []).filter((r: any) => r.told).length };
 }

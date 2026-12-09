@@ -103,7 +103,7 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const meta = await metaAppState(adminClient(c.env), c.var.companyId, integrations.find((r) => r.provider === "meta"), builtinOn.marketing);
   // The deployment's own Stripe account, for companies that haven't added theirs.
   const serverStripe = !ownKey && Boolean(c.env.STRIPE_SECRET_KEY);
-  if (serverStripe) byProvider.set("stripe", { provider: "stripe", status: "connected", account_label: "Set up for this server", connected_at: null, last_sync_at: null, last_error: null });
+  if (serverStripe) byProvider.set("stripe", { provider: "stripe", status: "connected", account_label: "Set up for this server", connected_at: null, last_sync_at: null, last_error: null } as (typeof integrations)[number]);
   const stripe = ownKey || serverStripe
     ? {
         own: ownKey,
@@ -122,7 +122,7 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const twilioRow = integrations.find((r) => r.provider === "twilio" && r.status !== "disconnected" && r.external_account_id);
   const serverTexts = !twilioRow && Boolean(serverTwilio(c.env));
   if (!twilioRow) byProvider.delete("twilio");
-  if (serverTexts) byProvider.set("twilio", { provider: "twilio", status: "connected", account_label: "Set up for this server", connected_at: null, last_sync_at: null, last_error: null });
+  if (serverTexts) byProvider.set("twilio", { provider: "twilio", status: "connected", account_label: "Set up for this server", connected_at: null, last_sync_at: null, last_error: null } as (typeof integrations)[number]);
   const twilio = twilioState(appUrl(c), twilioRow ? (twilioRow.settings as unknown as TwilioSettings) : null, serverTexts);
   // Quo: the number picked, its webhook, the switches and the last import (routes/quo.ts). Twilio
   // says when Quo has taken its texts over.

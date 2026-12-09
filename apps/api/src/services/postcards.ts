@@ -205,11 +205,15 @@ const AUDIENCE_PAGE = 1000;
 /** Everyone a draft's card would go to now, read a page at a time (a campaign can pass 1,000). */
 export async function audienceNow(db: Db, companyId: string, audience: unknown): Promise<AudienceRow[]> {
   const rows: AudienceRow[] = [];
+  // The function returns every row; the left-out filter and paging happen here (PostgREST's
+  // .is().range() chain doesn't exist on the Firestore rpc()).
+  const { data, error } = await db.rpc<Record<string, any>[]>("postcard_audience", { p_company: companyId, p_audience: audience as never });
+  if (error) throw dbError(error);
+  const kept = (data ?? []).filter((r) => r.left_out == null);
   for (let from = 0; from <= MAX_POSTCARDS; from += AUDIENCE_PAGE) {
-    const { data, error } = await db.rpc("postcard_audience", { p_company: companyId, p_audience: audience as never }).is("left_out", null).range(from, from + AUDIENCE_PAGE - 1);
-    if (error) throw dbError(error);
-    rows.push(...((data ?? []) as AudienceRow[]));
-    if ((data?.length ?? 0) < AUDIENCE_PAGE) break;
+    const page = kept.slice(from, from + AUDIENCE_PAGE);
+    rows.push(...(page as AudienceRow[]));
+    if (page.length < AUDIENCE_PAGE) break;
   }
   return rows;
 }
@@ -343,7 +347,7 @@ export async function startPostcards(env: Env, db: Db, companyId: string, id: st
     throw new HttpError(400, `The message is too long for the back of a ${POSTCARD_SIZE_INFO[size].label} card ${forClients(unfit)}: with their name filled in, the end would be cut off. Shorten it or pick a bigger card.`);
   }
   const front = await makeFront(admin, db, companyId, campaign);
-  const { data: count, error } = await admin.rpc("start_postcard_campaign", { p_campaign: id, p_mode: lob.mode, p_image_token: front.token, p_image_path: front.path, p_max: MAX_POSTCARDS });
+  const { data: count, error } = await admin.rpc<number>("start_postcard_campaign", { p_campaign: id, p_mode: lob.mode, p_image_token: front.token, p_image_path: front.path, p_max: MAX_POSTCARDS });
   if (error) {
     await admin.storage.from("files").remove([front.path]);
     if (error.code === "55000") throw new HttpError(409, "This campaign has already been sent.");

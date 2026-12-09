@@ -9,7 +9,7 @@ import type { Env } from "../src/env";
 import { publicUploadsFrom, spendUploadBytes, UPLOAD_BYTES_A_DAY, uploadLinks, uploadsLeftToday, VISITOR_BYTES_A_DAY } from "../src/lib/publicUploads";
 import { adminClient } from "../src/lib/supabase";
 
-const env = { SUPABASE_URL: "http://db.test", SUPABASE_SECRET_KEY: "secret" } as Env;
+const env = { FIREBASE_PROJECT_ID: "crewtavo-test" } as Env;
 const CO = "0b0a0000-0000-4000-8000-000000000001";
 
 interface Call {

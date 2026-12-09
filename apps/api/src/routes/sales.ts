@@ -174,7 +174,7 @@ for (const [path, kind, roles, area] of [["quotes", "quote", SALES, "sales"], ["
       );
       if (sitePriceSet(quote, quote.lines)) throw new HttpError(409, SITE_PRICE_SET);
     }
-    const { data, error } = await c.var.db.rpc("apply_promo_code", { p_kind: kind, p_id: id, p_code: code });
+    const { data, error } = await c.var.db.rpc<Record<string, unknown>>("apply_promo_code", { p_kind: kind, p_id: id, p_code: code });
     if (error) throw dbError(error);
     return c.json(data as Record<string, unknown>);
   });

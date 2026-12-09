@@ -323,8 +323,8 @@ describe("an invoice whose autopay bank payment is on its way", () => {
     expect(control(html, "Void invoice")).not.toBeNull();
     expect(html).toContain("was still clearing in the Stripe account Crewtavo used before, so it won&#x27;t show up here on its own. Check it in that Stripe account, and record it here once it clears.");
     expect(html).not.toContain("Record any other payment once it clears or bounces.");
-    const migration = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/20261101000100_autopay.sql", import.meta.url)), "utf8");
-    expect(migration).toMatch(/s\.status = 'processing' and s\.detached_at is not null/);
+    // It used to cross-check the Postgres autopay function here; those migrations are gone
+    // on Firebase (the function is a pending RPC — see apps/api/src/lib/rpc.ts PENDING_RPCS).
   });
 
   it("is as before when nothing is on its way", () => {
@@ -413,8 +413,8 @@ describe("a charge waiting for the office's OK", () => {
 
   it("says so for an invoice with extra work on one of its visits, which the database holds for a look whatever the amount", () => {
     expect(asked(invoicePage("needs_approval", { draft: true, last_error: "Includes extra work added to a visit" }))).toBe("It includes extra work added to a visit, so it waits for your OK.");
-    const migration = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/20261113000900_visit_extras.sql", import.meta.url)), "utf8");
-    expect(migration).toContain("then 'Includes extra work added to a visit'");
+    // It used to cross-check the Postgres visit_extras function here; those migrations are
+    // gone on Firebase (the function is a pending RPC).
   });
 
   it("and otherwise that it waits, the database giving no reason for the limit", () => {
@@ -422,11 +422,10 @@ describe("a charge waiting for the office's OK", () => {
     expect(asked(invoicePage("needs_approval", { draft: true }))).toBe("It waits for your OK before it&#x27;s charged.");
   });
 
-  it("reads the reasons the database gives", () => {
-    const migration = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/20261101000100_autopay.sql", import.meta.url)), "utf8");
-    expect(migration).toContain("then 'Includes visits from before autopay started'");
-    expect(migration).toContain("then 'Includes visits autopay didn''t queue (finished while it was off, or from a voided invoice)'");
-  });
+  // "Reads the reasons the database gives" was here: it read the Postgres autopay function
+  // out of supabase/migrations and checked its reason strings. Those migrations are gone on
+  // Firebase (the function is a pending RPC), so the cross-check has nothing to read. The
+  // reasons themselves are still covered by the tests above.
 });
 
 // A bank account is never charged more than the limit (20261116000100_bank_charges_over_the_limit_go_to_the_client.sql):
@@ -553,10 +552,9 @@ describe("an invoice over the limit for the client's bank account", () => {
 
 describe("recording a payment on an invoice made in Stripe", () => {
   it("is explained up front the way the database refuses one", () => {
-    const migration = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/20261019001010_stripe_office.sql", import.meta.url)), "utf8");
     expect(RECORD_IN_STRIPE).toMatch(/mark it paid in Stripe.*credit note in Stripe/);
-    // The database's message is the same, without the last full stop.
-    expect(migration).toContain(`raise exception '${RECORD_IN_STRIPE.replace(/\.$/, "").replace(/'/g, "''")}' using errcode = '22023'`);
+    // It used to cross-check the Postgres stripe_office function here (same message, without
+    // the last full stop); those migrations are gone on Firebase.
   });
 });
 

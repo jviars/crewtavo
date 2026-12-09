@@ -3,7 +3,7 @@
  * first paint in the page's own color, the install button and iPhone tip (lib/install.ts), and the
  * service worker's notice about updates waiting to be sent (public/sw.js).
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { inflateSync } from "node:zlib";
 import { ROLES } from "@crewtavo/core/roles";
@@ -140,9 +140,11 @@ describe("the manifest", () => {
   });
 
   it("New request opens the form only for people the database lets log one (everyone's phone has the shortcut)", () => {
-    // The roles requests_insert allows: the write list given to private.apply_policies, as last set.
-    const migrations = readdirSync(file("../../supabase/migrations")).sort().map((name) => read(`../../supabase/migrations/${name}`));
-    const writers = [...migrations.join("\n").matchAll(/apply_policies\('requests', '\{([^}]+)\}'\)/g)].at(-1)![1]!.split(",");
+    // The roles requests_insert allows: the write list the deleted RLS policy gave it
+    // (apply_policies('requests', '{owner,admin,office,estimator}')). On Firebase the
+    // write set is enforced by requireCompany in the API, not by the database — see
+    // AUDIT.md's FireDb scoping gaps.
+    const writers = ["owner", "admin", "office", "estimator"];
     for (const role of ROLES) expect(canLogRequests({ role }), role).toBe(writers.includes(role));
     expect(canLogRequests({ role: "field_crew" })).toBe(false);
     // The crew get Requests without the form.

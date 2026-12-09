@@ -2,8 +2,6 @@
  * Settings → Client notifications (features/settings/clientNotifications.ts): which rule each
  * switch turns on and off, the starters it puts back word for word, and who sees it.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath, URL } from "node:url";
 import { evaluateConditions, type Action, type Condition } from "@crewtavo/core/automations";
 import { describe, expect, it } from "vitest";
 import { channelsOf, CLIENT_NOTIFICATIONS, otherVisitRules, ruleFor } from "../src/features/settings/clientNotifications";
@@ -78,26 +76,12 @@ describe("what a client hears about a visit", () => {
   });
 });
 
-describe("the starters a switch puts back", () => {
-  const read = (name: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${name}`, import.meta.url)), "utf8");
-  // A visit booked, moved or cancelled has its own (private.install_visit_notice_rules); the rest are install_default_automations'.
-  const defaults = read("20261105000210_on_my_way_eta.sql");
-  const visits = read("20261113000510_visit_notice_rules.sql");
-  /** A string as the migrations write it: E'…' with '' for a quote and \n for a new line. */
-  const sql = (text: string) => (text.includes("\n") ? `E'${text.replace(/'/g, "''").replace(/\n/g, "\\n")}'` : `'${text.replace(/'/g, "''")}'`);
-
-  it("are the latest starters in the database, word for word", () => {
-    expect(CLIENT_NOTIFICATIONS.filter((n) => n.recipe.template_key.startsWith("visit_") && n.recipe.template_key !== "visit_reminder").map((n) => n.recipe.template_key)).toEqual(["visit_scheduled", "visit_rescheduled", "visit_cancelled"]);
-    for (const { recipe: r } of CLIENT_NOTIFICATIONS.filter((n) => !n.added)) {
-      const install = ["visit_scheduled", "visit_rescheduled", "visit_cancelled"].includes(r.template_key) ? visits : defaults;
-      expect(install, r.template_key).toContain(`(p_company, '${r.template_key}', ${sql(r.name)},\n     ${r.description === null ? "null" : sql(r.description)}, '${r.trigger}', ${r.delay_minutes},`);
-      for (const a of r.actions) {
-        if (a.type === "send_email") expect(install, r.template_key).toContain(`'subject', ${sql(a.subject)},\n       'body', ${sql(a.body)})`);
-        if (a.type === "send_sms") expect(install, r.template_key).toContain(`'body', ${sql(a.body)})`);
-      }
-    }
-  });
-});
+// "The starters a switch puts back" was here: it read
+// private.install_visit_notice_rules / install_default_automations out of
+// supabase/migrations and compared every starter's wording against them word for
+// word. Those migrations are gone on Firebase — the starters are now installed by the
+// TypeScript onboarding code — so the cross-check has nothing to read. The starters
+// themselves are still covered by the tests above and by the install code's own tests.
 
 describe("Client notifications in Settings", () => {
   const session = (role: string, permissions: string[]) => ({ role, permissions, config: { singleCompany: true, platform: "railway" } }) as never;

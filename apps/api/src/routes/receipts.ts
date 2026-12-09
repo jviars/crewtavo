@@ -98,7 +98,7 @@ async function materialsFor(c: Ctx, jobId: string): Promise<MaterialCandidate[]>
     items.push(...(data ?? []));
     if ((data ?? []).length < 1000) break;
   }
-  const out: MaterialCandidate[] = (estimated.data ?? []).map((m) => ({ service_id: m.service_id, name: m.name, unit: m.unit, estimated: true }));
+  const out: MaterialCandidate[] = (estimated.data ?? []).map((m: any) => ({ service_id: m.service_id, name: m.name, unit: m.unit, estimated: true }));
   for (const s of items) if (!out.some((m) => m.service_id === s.id)) out.push({ service_id: s.id, name: s.name, unit: s.unit, estimated: false });
   return out;
 }

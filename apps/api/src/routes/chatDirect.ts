@@ -24,7 +24,7 @@ chatDirect.get("/chat/direct/people", requireUser, requireCompany(), async (c) =
   await requireOn(c);
   const rows = must(await db.rpc("chat_direct_people", { p_company: companyId }));
   return c.json({
-    people: rows.map((p) => ({
+    people: rows.map((p: any) => ({
       id: p.user_id,
       name: p.full_name,
       avatar_color: p.avatar_color,

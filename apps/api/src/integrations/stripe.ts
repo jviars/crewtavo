@@ -1855,7 +1855,7 @@ async function saveSetup(ctx: Ctx, clientId: string, si: StripeSetupIntent, via:
     const { data: agreed } = await ctx.admin.from("client_payment_methods").select("stripe_payment_method_id").eq("company_id", ctx.companyId).eq("id", agreement.payment_method_id).maybeSingle();
     makeDefault = agreed?.stripe_payment_method_id === pm.id;
   }
-  const { data: id, error } = await ctx.admin.rpc("autopay_save_payment_method", {
+  const { data: id, error } = await ctx.admin.rpc<string>("autopay_save_payment_method", {
     p_company: ctx.companyId, p_client: clientId,
     p_method: asJson({ ...fields, status: si.status === "succeeded" ? "active" : "pending", source: "hub", saved_via: via, make_default: makeDefault }),
   });

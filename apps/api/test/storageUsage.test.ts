@@ -14,9 +14,7 @@ import { forgetHosting, hostingOverview } from "../src/services/hosting";
 import { checkStorage, forgetStorageFacts, keepStorageDefault, storageWarning } from "../src/services/storageUsage";
 
 const env: Env = {
-  SUPABASE_URL: "https://example.supabase.co",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7))),
   APP_URL: "https://app.greenlawn.com",
   RAILWAY_PUBLIC_DOMAIN: "crewtavo-production.up.railway.app",

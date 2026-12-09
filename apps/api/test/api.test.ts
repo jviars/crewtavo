@@ -19,9 +19,7 @@ import { verifyStripeSignature } from "../src/services/stripe";
 import { CRON_TASKS, runTask, TASKS } from "../src/tasks";
 
 const env: Env = {
-  SUPABASE_URL: "https://example.supabase.co",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
-  SUPABASE_SECRET_KEY: "sb_secret_test",
+  FIREBASE_PROJECT_ID: "crewtavo-test",
   ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7))),
   CRON_SECRET: "cron-secret-value",
   APP_URL: "https://ops.example.com",
@@ -123,7 +121,7 @@ describe("routes", () => {
     const res = await request("/api/config");
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toMatchObject({ supabaseUrl: env.SUPABASE_URL, supabaseKey: "sb_publishable_test", mapsBrowserKey: "maps-browser-key" });
+    expect(body).toMatchObject({ supabaseUrl: "", supabaseKey: "firebase", mapsBrowserKey: "maps-browser-key" });
     expect(JSON.stringify(body)).not.toContain("sb_secret_test");
     expect(body.sentry).toBeNull();
     expect(body.termsVersion).toBe(TERMS_VERSION);
@@ -367,7 +365,7 @@ describe("MCP discovery", () => {
   });
 
   it("points assistants at the instance's public sign-in, not its loopback address", async () => {
-    const res = await app.request("/.well-known/oauth-protected-resource/mcp", undefined, { ...env, SUPABASE_URL: "http://127.0.0.1:8080", CREWTAVO_GATEWAY: "1" });
+    const res = await app.request("/.well-known/oauth-protected-resource/mcp", undefined, { ...env, FIREBASE_PROJECT_ID: "crewtavo-test", CREWTAVO_GATEWAY: "1" });
     expect(await res.json()).toMatchObject({ authorization_servers: ["https://ops.example.com/auth/v1"] });
   });
 

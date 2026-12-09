@@ -22,7 +22,7 @@ vi.mock("../src/lib/links", async (original) => ({
   clientLink: async (_env: Env, baseUrl: string, link: { id: string }) => `${baseUrl}/u/${link.id}`,
 }));
 
-const env: Env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_SECRET_KEY: "sb_secret_test", APP_URL: "https://ops.example.com" };
+const env: Env = { FIREBASE_PROJECT_ID: "crewtavo-test", APP_URL: "https://ops.example.com" };
 const MINUTE = 60_000;
 const CLAIM_MS = 5 * MINUTE; // how long a claim lasts, as in the migration
 

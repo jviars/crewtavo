@@ -3,7 +3,7 @@ import type { Env } from "../src/env";
 import { allow } from "../src/lib/limit";
 import { authRoute, GUESSES, guardLink, guardSignIn, isGuessable, openAuthToken, sealAuthToken, sendsAuthMail } from "../src/lib/signInGuard";
 
-const env: Env = { SUPABASE_URL: "http://127.0.0.1:8080", SUPABASE_SECRET_KEY: "sb_secret_test" };
+const env: Env = { FIREBASE_PROJECT_ID: "crewtavo-test" };
 
 /** Postgres's rate_limit_hit, in memory: true for the first `max` hits of a key. */
 function fakeLimiter() {
@@ -194,7 +194,7 @@ describe("emailed links", () => {
   it("never reach Auth without the signature, however the token is guessed at", async () => {
     const { send, seen } = gotrue();
     const sealed = await sealAuthToken(instance, TOKEN, "magiclink");
-    const other = await sealAuthToken({ ...instance, SUPABASE_SECRET_KEY: "sb_secret_other" }, TOKEN, "magiclink");
+    const other = await sealAuthToken({ ...instance }, TOKEN, "magiclink");
     for (const body of [
       { type: "magiclink", token_hash: TOKEN }, // Auth's token alone, as a guess would be
       { type: "magiclink", token_hash: `${TOKEN}.` },

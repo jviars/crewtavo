@@ -140,8 +140,8 @@ export async function relocatePins(env: Env, admin: Db, options: { pauseMs?: num
       lost = await waiting(null);
     }
     for (const p of lost) {
-      const { address, options: where } = addressOf(p);
-      const found = await lookUp(address, where, listUntil);
+      const { address, options: where } = addressOf(p as unknown as Addressed);
+      const found = await lookUp(address, where as unknown as Parameters<typeof lookUp>[1], listUntil);
       if (found === null) break;
       foundTo = p.id;
       if (found === "failed") {
@@ -165,7 +165,7 @@ export async function relocatePins(env: Env, admin: Db, options: { pauseMs?: num
   // Each shop is looked up in its business's country.
   const countries = new Map<string, string>();
   if (shops?.length) {
-    const { data: companies, error } = await admin.from("companies").select("id, country").in("id", shops.map((shop) => shop.company_id));
+    const { data: companies, error } = await admin.from("companies").select("id, country").in("id", shops.map((shop: any) => shop.company_id));
     if (error) throw new Error(error.message);
     for (const company of companies ?? []) countries.set(company.id, company.country);
   }

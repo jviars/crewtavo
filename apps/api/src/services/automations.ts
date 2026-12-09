@@ -297,12 +297,12 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
       // included (not picked isn't turned down yet). Once they've signed, what they're getting: the
       // shared lines and the option they chose, without the add-ons they left off, as the job has them.
       const answered = data.status === "approved" || data.status === "converted";
-      const lines = data.lines.filter((l) => (answered ? countsOn(l, data.option_id) : l.option_id === null || l.option_id === data.option_id));
-      facts = { status: data.status, amount: Number(data.total), line_items: lines.map((l) => l.name) };
+      const lines = data.lines.filter((l: any) => (answered ? countsOn(l, data.option_id) : l.option_id === null || l.option_id === data.option_id));
+      facts = { status: data.status, amount: Number(data.total), line_items: lines.map((l: any) => l.name) };
       // Sent as a price range, the client hasn't seen the exact price (lost or archived since included),
       // so an email about it doesn't show it either. With options and no answer yet, the quote's total is
       // only the option shown, so it says how many there are and the lowest, as the quote's email did.
-      const offer = optionsFrom(data);
+      const offer = optionsFrom({ ...data, tax_rate: data.tax_rate ?? 0, discount_amount: data.discount_amount ?? 0, promo: (data as Record<string, any>).promo ?? null, lines: (data as Record<string, any>).lines ?? [], options: (data as Record<string, any>).options ?? [] });
       const total = hidesExactPrice(data)
         ? moneyRange(data.range_low, data.range_high, co.currency || "USD")
         : offer
@@ -951,7 +951,7 @@ async function finish(admin: Db, run: RunRow, status: "done" | "skipped" | "fail
 
 /** Five more minutes on this worker's claim, keeping the actions done so far; false once it's another's. */
 async function renew(admin: Db, run: RunRow, results: ActionResult[]) {
-  const { data, error } = await admin.rpc("renew_automation_run", { p_id: run.id, p_token: run.claim_token!, p_result: results as unknown as never });
+  const { data, error } = await admin.rpc<boolean>("renew_automation_run", { p_id: run.id, p_token: run.claim_token!, p_result: results as unknown as never });
   if (error) throw new ClaimUnchecked(error.message);
   return data === true;
 }
@@ -1120,7 +1120,7 @@ export async function processAutomations(env: Env, options: { companyId?: string
         continue;
       }
       const notes: RunNotes = { busy: false };
-      tally[await executeRun(env, admin, run, baseUrl, notes)]++;
+      tally[await executeRun(env, admin, run as unknown as RunRow, baseUrl, notes)]++;
       // The email service is turning emails away: the rest of the batch goes back for the next pass
       // (finally, below) instead of meeting the same answer.
       if (notes.busy) break;
@@ -1128,7 +1128,7 @@ export async function processAutomations(env: Env, options: { companyId?: string
   } finally {
     // A batch that stops early (the database didn't answer) leaves the runs it didn't get to for the
     // next one right away, instead of until the claim runs out.
-    await release(admin, claimed.slice(next));
+    await release(admin, claimed.slice(next) as unknown as RunRow[]);
   }
   return tally;
 }

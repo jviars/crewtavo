@@ -38,7 +38,7 @@ export const invoiceTools = {
       const { data, error, count } = await q.order("created_at", { ascending: false }).range(a.offset, a.offset + a.limit - 1);
       if (error) throw new Error(friendly(error.message));
       const next = a.offset + (data?.length ?? 0);
-      return { total: count ?? data?.length ?? 0, invoices: data ?? [], next_offset: count !== null && next < count ? next : null };
+      return { total: count ?? data?.length ?? 0, invoices: data ?? [], next_offset: count != null && next < count ? next : null };
     },
   }),
   get_invoice: tool({
@@ -62,7 +62,7 @@ export const invoiceTools = {
     input: z.object({ job_id: z.uuid(), kind: z.enum(["standard", "visits", "deposit", "progress", "retainage"]).default("standard"), amount: z.number().positive().max(1e8).optional(), ...customFieldsArg, ...companyArg }),
     area: "invoices",
     run: async (ctx, a) => {
-      const { data, error } = await ctx.db.rpc("create_invoice_for_job", { p_job: a.job_id, p_kind: a.kind, ...(a.amount ? { p_amount: a.amount } : {}) });
+      const { data, error } = await ctx.db.rpc<string>("create_invoice_for_job", { p_job: a.job_id, p_kind: a.kind, ...(a.amount ? { p_amount: a.amount } : {}) });
       if (error) throw new Error(friendly(error.message));
       const fields = await customFieldsPatch(ctx, "invoice", { id: data as string }, a.custom_fields);
       if (fields.custom_fields) await changed(ctx.db.from("invoices").update(fields).eq("id", data as string).eq("company_id", ctx.companyId).select("id"), "The invoice");
@@ -112,7 +112,7 @@ export const invoiceTools = {
       if (unpriced.length) throw new Error(`${unpriced.map((m) => `${m.name} (${m.key})`).join(", ")} has no price list item: give its price in material_prices.`);
       const lines = workLines({ hours, rate: rate ?? null, materials, prices: a.material_prices, timeZone: ctx.timezone, country: ctx.country });
       if (!lines.length) throw new Error("Nothing logged on this job is waiting to be billed.");
-      const sort = Math.max(0, ...invoice.lines.map((l) => l.sort));
+      const sort = Math.max(0, ...invoice.lines.map((l: any) => l.sort));
       await rows(ctx.db.from("invoice_line_items").insert(lines.map((l, i) => ({ ...l, company_id: ctx.companyId, invoice_id: invoice.id, sort: sort + i + 1 }))).select("id"));
       const left = work.materials.filter((m) => !materials.includes(m) && !priced(m));
       return {

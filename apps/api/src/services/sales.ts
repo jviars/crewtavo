@@ -185,7 +185,7 @@ export async function keepDepositInCap(db: Db, companyId: string, quoteId: strin
   );
   // A percent is of the price they choose, so it's never more than it (the database works it out).
   if (quote.deposit_percent != null) return null;
-  const cap = depositCap(quote);
+  const cap = depositCap({ ...quote, tax_rate: quote.tax_rate ?? 0, discount_amount: quote.discount_amount ?? 0, promo: quote.promo ?? null, lines: quote.lines ?? [], options: quote.options ?? [] });
   if (cap === null || toCents(quote.deposit_amount) <= Math.max(toCents(cap), 0)) return null;
   const lowered = Math.max(toCents(cap), 0) / 100;
   // Only while it's still the deposit read, so one typed meanwhile on another screen stays.
@@ -442,12 +442,12 @@ export async function sendQuote(s: SalesScope, id: string, body: SendBody) {
   const { data: problem } = await s.db.rpc("quote_send_problem", { p_quote: id });
   if (typeof problem === "string" && problem) throw new HttpError(400, problem);
   let defaults: DeliverDefaults = {};
-  const prices = optionPrices(quote);
+  const prices = optionPrices({ ...quote, tax_rate: quote.tax_rate ?? 0, discount_amount: quote.discount_amount ?? 0, promo: quote.promo ?? null, lines: quote.lines ?? [], options: quote.options ?? [] });
   if (inRangeMode(quote) || prices.length >= 2) {
     const company = must(await s.db.from("companies").select("name, currency").eq("id", s.companyId).maybeSingle());
     defaults = inRangeMode(quote) ? rangeMessage(company, Number(quote.range_low), Number(quote.range_high), prices.length) : (optionsMessage(company.currency, prices) ?? {});
   }
-  const result = await deliver(s, "quote", quote, body, defaults);
+  const result = await deliver(s, "quote", { ...quote, client: (quote as Record<string, any>).client ?? null }, body, defaults);
   // Sent, or the office took the link to share themselves: the quote is now with the client.
   if (result.sent || body.channel === "link") {
     await s.db.from("quotes").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", id).in("status", ["draft", "changes_requested"]);
@@ -484,7 +484,7 @@ export async function convertQuote(s: Pick<SalesScope, "db" | "companyId" | "env
     const { error } = await s.db.from("quotes").update({ approval: asJson(approval) }).eq("id", quoteId).eq("company_id", s.companyId).in("status", UNSIGNED);
     if (error) throw dbError(error);
   }
-  const { data, error } = await s.db.rpc("convert_quote_to_job", { p_quote: quoteId });
+  const { data, error } = await s.db.rpc<string>("convert_quote_to_job", { p_quote: quoteId });
   if (error) {
     // Not a job after all: it's still unsigned, so it goes back to the approval it had.
     if (kept) await s.db.from("quotes").update({ approval: before }).eq("id", quoteId).eq("company_id", s.companyId).in("status", UNSIGNED);
@@ -517,7 +517,7 @@ export async function sendInvoice(s: SalesScope, id: string, body: SendBody, def
   );
   if (invoice.status === "void") throw new HttpError(400, "This invoice is void.");
   if (!invoice.lines.length) throw new HttpError(400, "Add at least one line item before sending.");
-  const result = await deliver(s, "invoice", invoice, body, defaults);
+  const result = await deliver(s, "invoice", { ...invoice, client: (invoice as Record<string, any>).client ?? null }, body, defaults);
   if (invoice.status === "draft" && (result.sent || body.channel === "link")) {
     await s.db.from("invoices").update({ status: "sent" }).eq("id", id);
     // Put it in Stripe now rather than at the next outbox run, so the client's Pay button is ready.
@@ -558,7 +558,7 @@ export async function invoiceJobs(s: SalesScope, jobIds: readonly string[], send
     const kind = job.kind === "recurring" && job.pricing === "fixed" ? "standard" : job.billing_mode === "per_visit" || job.kind === "recurring" ? "visits" : "standard";
     const months = (due ?? []).filter((d) => d.job_id === job.id).map((d) => d.month as string);
     for (const month of months.length ? months : [undefined]) {
-      const created = await s.db.rpc("create_invoice_for_job", { p_job: job.id, p_kind: kind, ...(month && { p_month: month }) });
+      const created = await s.db.rpc<string>("create_invoice_for_job", { p_job: job.id, p_kind: kind, ...(month && { p_month: month }) });
       if (created.error) {
         results.push({ job_id: job.id, number: job.number, ...(month && { month }), ok: false, error: dbError(created.error).message });
         continue;
@@ -578,7 +578,7 @@ export async function invoiceJobs(s: SalesScope, jobIds: readonly string[], send
       if (send) {
         const invoice = must(await s.db.from("invoices").select("id, number, status, total, balance_due, client_id, client:clients(display_name, email, phone)").eq("id", invoiceId).maybeSingle());
         try {
-          const result = await deliver(s, "invoice", invoice, { channel: "email" });
+          const result = await deliver(s, "invoice", { ...invoice, client: (invoice as Record<string, any>).client ?? null }, { channel: "email" });
           sent = result.sent;
           if (sent) await s.db.from("invoices").update({ status: "sent" }).eq("id", invoiceId);
           else error = result.reason ?? "Not sent";
@@ -665,7 +665,7 @@ export async function remindInvoices(s: SalesScope, invoiceIds: readonly string[
       ? `${invoice.due_on < today ? "was" : "is"} due ${new Date(`${invoice.due_on}T12:00:00Z`).toLocaleDateString(dateTag(company.country), { month: "long", day: "numeric", timeZone: "UTC" })}`
       : null;
     try {
-      const result = await deliver(s, "invoice", invoice, {
+      const result = await deliver(s, "invoice", { ...invoice, client: (invoice as Record<string, any>).client ?? null }, {
         channel: "email",
         subject: `Reminder: invoice #${invoice.number} from ${company.name}`,
         message: `A friendly reminder that ${amount} is still owed on invoice #${invoice.number}${due ? `, which ${due}` : ""}. ${linkLine}`,

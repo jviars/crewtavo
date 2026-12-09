@@ -237,7 +237,7 @@ export async function sendReviewRequest(env: Env, admin: Db, args: ReviewArgs): 
   // Asked lately: skipped first, so the run isn't held for quiet hours only to be skipped at 9am.
   // begin_review_request holds to it again, for two workers asking at the same moment.
   if (args.skipIfRecentDays) {
-    const { data: last, error } = await admin.rpc("last_review_ask", { p_company: args.companyId, p_client: client.id });
+    const { data: last, error } = await admin.rpc<string>("last_review_ask", { p_company: args.companyId, p_client: client.id });
     if (error) throw new Error(error.message);
     if (last && Date.parse(last) > now.getTime() - args.skipIfRecentDays * 86_400_000) return skipped(recentlyAsked(args.skipIfRecentDays));
   }
@@ -269,7 +269,7 @@ export async function sendReviewRequest(env: Env, admin: Db, args: ReviewArgs): 
 
   // Recorded first, by the database, which also holds to the gap: two workers asking one client
   // at the same moment ask once.
-  const { data: id, error } = await admin.rpc("begin_review_request", {
+  const { data: id, error } = await admin.rpc<string>("begin_review_request", {
     p_company: args.companyId,
     p_client: client.id,
     p_job: args.jobId ?? undefined,
@@ -340,8 +340,8 @@ export async function sendDueReminders(env: Env) {
   if (!claimed.length) return tally;
 
   const [companies, clients] = await Promise.all([
-    admin.from("companies").select("id, name, phone, email, address, country, timezone, settings").in("id", [...new Set(claimed.map((r) => r.company_id))]),
-    admin.from("clients").select("id, display_name, email, phone, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at").in("id", [...new Set(claimed.map((r) => r.client_id))]),
+    admin.from("companies").select("id, name, phone, email, address, country, timezone, settings").in("id", [...new Set(claimed.map((r: any) => r.company_id))]),
+    admin.from("clients").select("id, display_name, email, phone, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at").in("id", [...new Set(claimed.map((r: any) => r.client_id))]),
   ]);
   if (companies.error) throw new Error(companies.error.message);
   if (clients.error) throw new Error(clients.error.message);
@@ -371,7 +371,7 @@ export async function sendDueReminders(env: Env) {
     const noAddress = ready.get(company.id)! && sentChannels(row.channel).includes("email") ? senderAddressProblem(company) : null;
     if (noAddress) await tellAddressNeeded(admin, company.id);
     const plan = reminderPlan({
-      request: row, client, marketingOn: marketingOn(settings), hasReviewUrl: Boolean(settings.review_url), emailReady: ready.get(company.id)! && !noAddress,
+      request: row as unknown as Parameters<typeof reminderPlan>[0]["request"], client, marketingOn: marketingOn(settings), hasReviewUrl: Boolean(settings.review_url), emailReady: ready.get(company.id)! && !noAddress,
       smsReady: texting.get(company.id)!, settings, now: new Date(), timeZone,
     });
     if (plan.kind === "stop") {

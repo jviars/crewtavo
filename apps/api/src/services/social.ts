@@ -527,14 +527,14 @@ async function end(ctx: Ctx, network: Network, ending: Ending): Promise<string |
 
 async function begin(ctx: Ctx, network: Network): Promise<boolean> {
   const at = new Date().toISOString();
-  const { data, error } = await ctx.admin.rpc("begin_social_network", { p_post: ctx.post.id, p_claim: ctx.claim, p_network: network });
+  const { data, error } = await ctx.admin.rpc<boolean>("begin_social_network", { p_post: ctx.post.id, p_claim: ctx.claim, p_network: network });
   if (error) throw new Error(error.message);
   if (data === true) ctx.sentAt = at;
   return data === true;
 }
 
 async function saveSteps(ctx: Ctx, network: Network, steps: Record<string, unknown>): Promise<boolean> {
-  const { data, error } = await ctx.admin.rpc("save_social_steps", { p_post: ctx.post.id, p_claim: ctx.claim, p_network: network, p_steps: steps as never });
+  const { data, error } = await ctx.admin.rpc<boolean>("save_social_steps", { p_post: ctx.post.id, p_claim: ctx.claim, p_network: network, p_steps: steps as never });
   if (error) throw new Error(error.message);
   return data === true;
 }

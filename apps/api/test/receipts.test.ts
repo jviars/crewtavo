@@ -9,7 +9,7 @@ import type { Env } from "../src/env";
 import { HttpError } from "../src/lib/http";
 import { parseReading, readableType, readReceipt, RECEIPT_SCHEMA, RECEIPT_SYSTEM, receiptSystem } from "../src/services/receipts";
 
-const env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_SECRET_KEY: "sb_secret_test", ANTHROPIC_API_KEY: "sk-ant-test" } as Env;
+const env = { FIREBASE_PROJECT_ID: "crewtavo-test", ANTHROPIC_API_KEY: "sk-ant-test" } as Env;
 // Read for the company, which has no key of its own: the server's Claude key answers (ai.test.ts covers who gets which service).
 const COMPANY = { companyId: "00000000-0000-4000-8000-0000000000c1", userId: null };
 // What a JPEG and a PDF start with.
@@ -21,7 +21,7 @@ function claude(text: string) {
   const asked: Array<Record<string, any>> = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     // The database has no keys or settings for the company.
-    if (String(input instanceof Request ? input.url : input).startsWith(env.SUPABASE_URL)) return Response.json([]);
+    if (String(input instanceof Request ? input.url : input).startsWith("http://127.0.0.1:1")) return Response.json([]);
     asked.push(JSON.parse(String(init?.body ?? "{}")));
     return Response.json({
       id: "msg_test", type: "message", role: "assistant", model: "claude-opus-5-5",

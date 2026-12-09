@@ -6,7 +6,7 @@ import type { Env } from "../src/env";
 import { reportError, sentryOptions } from "../src/lib/monitoring";
 import { logUnhandledRejection, startMonitoring } from "../src/lib/monitoring-node";
 
-const env = { SUPABASE_URL: "https://example.supabase.co", ENCRYPTION_KEY: "x" } as Env;
+const env = { FIREBASE_PROJECT_ID: "crewtavo-test", ENCRYPTION_KEY: "x" } as Env;
 
 // A route that crashes, registered before the app handles its first request.
 app.post("/api/test/crash", async (c) => {

@@ -167,13 +167,13 @@ async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Tur
 }
 type Prepared = Awaited<ReturnType<typeof prepare>>;
 
-function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: MessageRow[], answer: MessageRow, emit: Turn["emit"], stopped?: AbortSignal): Turn {
+async function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: MessageRow[], answer: MessageRow, emit: Turn["emit"], stopped?: AbortSignal): Promise<Turn> {
   return {
     env: c.env,
     admin: p.admin,
     ctx: {
       // Marked as the AI's, so the database holds it to the same guards as an assistant from outside.
-      db: aiChatClient(c.env, c.var.token),
+      db: await aiChatClient(c.env, c.var.token),
       env: c.env,
       userId: c.var.userId,
       companyId: c.var.companyId,
@@ -269,7 +269,7 @@ async function tidy(c: Context<AppEnv>, p: Prepared, rows: MessageRow[]) {
       if (error) throw dbError(error);
       row.state = "failed";
     } else if (row.state === "waiting" && row.current) {
-      const turn = turnFor(c, p, modelOf([], row.model, p.model), [], row, () => undefined);
+      const turn = await turnFor(c, p, modelOf([], row.model, p.model), [], row, () => undefined);
       await decide(turn, new Set(), false);
     }
   }
@@ -340,7 +340,7 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
     const id = chatId;
     return stream(c, id, async (emit) => {
       emit({ type: "start", chat: { id, title }, question: messageView(q), answer: messageView(a) });
-      await carryOn(turnFor(c, p, p.model, [...rows, q], a, emit, stopped));
+      await carryOn(await turnFor(c, p, p.model, [...rows, q], a, emit, stopped));
     });
   } catch (error) {
     answering.delete(chatId);
@@ -380,7 +380,7 @@ assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), as
     const a = answer.data as unknown as MessageRow;
     return stream(c, chat.id, async (emit) => {
       emit({ type: "start", chat: { id: chat.id, title: chat.title }, question: null, answer: messageView(a) });
-      await carryOn(turnFor(c, p, p.model, upTo(rows, question.id), a, emit, stopped));
+      await carryOn(await turnFor(c, p, p.model, upTo(rows, question.id), a, emit, stopped));
     });
   } catch (error) {
     answering.delete(chat.id);
@@ -407,7 +407,7 @@ assistant.post("/assistant/answers/:id/decide", requireUser, requireCompany(), a
     return stream(c, chat.id, async (emit) => {
       // As it is now: carrying on, so the card steps aside while its changes are made.
       emit({ type: "start", chat: { id: chat.id, title: chat.title }, question: null, answer: messageView({ ...answer, state: "working" }) });
-      await decide(turnFor(c, p, model, upTo(rows, question.id), answer, emit, stopped), new Set(body.approve));
+      await decide(await turnFor(c, p, model, upTo(rows, question.id), answer, emit, stopped), new Set(body.approve));
     });
   } catch (error) {
     answering.delete(chat.id);

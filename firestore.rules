@@ -1,0 +1,22 @@
+rules_version = '2';
+
+// Firestore security rules for Crewtavo on Firebase.
+//
+// The app never reads or writes Firestore from the browser: every request goes through the
+// server (apps/api), which uses the Firebase Admin SDK and enforces membership, roles and
+// company scoping in code (lib/supabase.ts, lib/auth.ts) — the same checks Postgres RLS used
+// to enforce. These rules are the second line of defence: they deny every direct client read
+// and write, so a leaked or stolen client key cannot reach the data. The server's own service
+// account bypasses rules entirely.
+//
+// Follow-up (see AUDIT.md): if the web app is ever migrated to the Firebase JS SDKs and reads
+// Firestore directly, these rules must gain the per-table role mapping from audit-db-infra.md
+// §6b (member read, role-gated write, pay-privacy, subcontractor isolation, assistant limits)
+// instead of this deny-all.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
