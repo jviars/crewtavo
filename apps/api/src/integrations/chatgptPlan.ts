@@ -12,7 +12,6 @@
  * never leave the server: not in an answer to the web app, a log line or an address. Everything
  * here uses the server's own database client.
  */
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Env } from "../env";
 import { decryptJson, encryptJson, fromBase64Url, randomId, toBase64Url } from "../lib/crypto";
 import { HttpError } from "../lib/http";
@@ -84,7 +83,7 @@ interface Attempt {
  * The new tables and functions as the server's client reaches them. The generated database types
  * learn them only when they're regenerated, so their rows are written out above instead.
  */
-const loose = (db: Db) => db as unknown as SupabaseClient;
+const loose = (db: Db) => db;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const who = (p: Person) => ({ user_id: p.userId, company_id: p.companyId });
@@ -357,8 +356,9 @@ export async function notePlanUnsupported(admin: Db, person: Person, row: PlanRo
 
 async function hostId(admin: Db): Promise<string> {
   const { data, error } = await loose(admin).rpc("chatgpt_host_id");
-  if (error || typeof data !== "string" || !data.startsWith("urn:uuid:")) throw new Error(`This Crewtavo's id for OpenAI couldn't be read${error ? `: ${error.message}` : ""}`);
-  return data;
+  const host = data as unknown;
+  if (error || typeof host !== "string" || !host.startsWith("urn:uuid:")) throw new Error(`This Crewtavo's id for OpenAI couldn't be read${error ? `: ${error.message}` : ""}`);
+  return host;
 }
 
 /**

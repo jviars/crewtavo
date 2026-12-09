@@ -1,6 +1,7 @@
 # Crewtavo: web app, API and background tasks in one container. In a Crewtavo instance (Railway
-# template or docker-compose.yml) it's also the gateway to the instance's Supabase services and
-# applies database migrations as it starts. See deploy/README.md.
+# template or docker-compose.yml) it talks to the instance's Firebase project (Firestore, Firebase
+# Auth, Cloud Storage) and serves the same /auth/v1, /rest/v1 and /storage/v1 addresses the browser
+# used to reach Supabase, answered from Firebase. See deploy/README.md.
 #   docker compose up        the whole instance, locally
 #   docker build -t crewtavo .
 
@@ -25,13 +26,10 @@ WORKDIR /app
 # The release this image is (set by .github/workflows/release.yml); /api/health reports it.
 ARG CREWTAVO_VERSION=dev
 ENV NODE_ENV=production PORT=8080 CREWTAVO_VERSION=$CREWTAVO_VERSION
-# pg_dump and pg_restore, for the nightly database backup and scripts/restore.mjs. The same major
-# version as the db service (deploy/postgres): pg_dump refuses a server newer than itself.
-RUN apk add --no-cache postgresql17-client
 COPY --from=build --chown=node:node /src/dist/server ./
 COPY --from=build --chown=node:node /src/LICENSE /src/NOTICE /src/TERMS ./
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s CMD wget -qO- "http://127.0.0.1:${PORT}/api/health" >/dev/null || exit 1
-# Applies pending migrations itself (when SUPABASE_DB_URL is set), then starts background tasks.
+# Checks Firebase answers, then starts background tasks.
 CMD ["node", "server.mjs"]

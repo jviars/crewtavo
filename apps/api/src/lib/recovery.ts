@@ -59,7 +59,7 @@ export async function describeRecovery(env: Env): Promise<string | null> {
 /** The account signing in with this email (its sign-in email, not the profile's copy), or null. */
 export async function accountForEmail(env: Env, email: string): Promise<{ user_id: string; full_name: string | null } | null> {
   const admin = adminClient(env);
-  const { data: userId } = await admin.rpc("user_id_for_email", { p_email: email.trim().toLowerCase() });
+  const { data: userId } = await admin.rpc<string>("user_id_for_email", { p_email: email.trim().toLowerCase() });
   if (!userId) return null;
   const { data: profile } = await admin.from("profiles").select("full_name").eq("user_id", userId).maybeSingle();
   return { user_id: userId, full_name: profile?.full_name ?? null };

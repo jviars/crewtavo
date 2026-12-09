@@ -146,7 +146,7 @@ export const clientTools = {
       if (error) throw new Error(friendly(error.message));
       const clients = (data ?? []).map(({ custom_fields, ...c }) => ({ ...c, source_id: ((custom_fields ?? {}) as { source_id?: string }).source_id ?? null, custom_fields: fieldValues(custom_fields) }));
       const next = a.offset + clients.length;
-      return { total: count ?? clients.length, clients, next_offset: count !== null && next < count ? next : null };
+      return { total: count ?? clients.length, clients, next_offset: count != null && next < count ? next : null };
     },
   }),
   create_client: tool({
@@ -361,7 +361,7 @@ export const clientTools = {
     description:
       "Clients who may be on file twice: pairs who share an email, a phone, or a property street with the same postal code, newest first, each with why they matched. Pairs the office marked as not duplicates are left out. Owners, admins and the office with invoices only.",
     input: z.object({ limit: z.number().int().min(1).max(200).default(50), ...companyArg }),
-    run: async (ctx, a) => ({ pairs: (await rows(ctx.db.rpc("client_duplicates", { p_company: ctx.companyId, p_limit: a.limit }))).map((p) => ({ clients: p.clients, reasons: p.reasons })) }),
+    run: async (ctx, a) => ({ pairs: (await rows(ctx.db.rpc<Record<string, unknown>[]>("client_duplicates", { p_company: ctx.companyId, p_limit: a.limit }))).map((p) => ({ clients: p.clients, reasons: p.reasons })) }),
   }),
   merge_clients: tool({
     description:

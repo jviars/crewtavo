@@ -19,7 +19,7 @@ export const checklistTools = {
     input: z.object({ ...companyArg }),
     run: async (ctx) => {
       const lists = await rows(ctx.db.from("checklist_templates").select("id, name, items, active, show_to_client, every_job, paving_work:work, services:checklist_template_services(service_id)").eq("company_id", ctx.companyId).order("name"));
-      return lists.map(({ services, ...list }) => ({ ...list, service_ids: services.map((s) => s.service_id) }));
+      return lists.map(({ services, ...list }) => ({ ...list, service_ids: services.map((s: any) => s.service_id) }));
     },
   }),
   save_checklist: tool({

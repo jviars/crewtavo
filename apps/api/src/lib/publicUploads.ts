@@ -19,7 +19,6 @@
  *  - A file nobody recorded goes once its link has run out (services/planFiles.ts
  *    tidyExpiredUploads, in the hourly upkeep), not a day later.
  */
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Env } from "../env";
 import { tellAdmins } from "./linkBudget";
 import { allow } from "./limit";
@@ -62,7 +61,7 @@ export interface PublicUploads {
 }
 
 /** The new table, as the server's client reaches it: the generated database types learn it only when they're regenerated. */
-const loose = (db: Db) => db as unknown as SupabaseClient;
+const loose = (db: Db) => db;
 
 /** public.upload_links and the day's counts, through a service-role client made when first needed. */
 export function publicUploadsFrom(env: Env, admin: () => Db = () => adminClient(env)): PublicUploads {
@@ -82,7 +81,7 @@ export function publicUploadsFrom(env: Env, admin: () => Db = () => adminClient(
 /** Counts `bytes` under `key` for the day, against `budget`: false once it's spent, null when it couldn't be counted. 0 only asks. */
 async function spendOn(env: Env, key: string, bytes: number, budget: number): Promise<boolean | null> {
   try {
-    const { data, error } = await adminClient(env).rpc("rate_limit_spend", {
+    const { data, error } = await adminClient(env).rpc<boolean>("rate_limit_spend", {
       p_key: key.slice(0, 200),
       p_amount: Math.ceil(Math.max(0, bytes) / KB),
       p_max: Math.floor(budget / KB),

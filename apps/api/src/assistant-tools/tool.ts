@@ -81,7 +81,7 @@ export function friendly(message: string) {
 
 type Result<T> = PromiseLike<{ data: T | null; error: { message: string } | null }>;
 
-export async function rows<T = Record<string, unknown>>(query: Result<T[]>) {
+export async function rows<T = Record<string, any>>(query: Result<T[]>) {
   const { data, error } = await query;
   if (error) throw new Error(friendly(error.message));
   return data ?? [];

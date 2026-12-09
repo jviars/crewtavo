@@ -1,12 +1,16 @@
-# Local development settings for `npm run dev:api` (copy to .dev.vars). The values for the local
-# Supabase come from `npx supabase start` (or `npx supabase status`).
+# Local development settings for `npm run dev:api` (copy to .dev.vars). Point them at a Firebase
+# project made for development, or at the Firebase Emulator Suite (see README, "Firebase setup"):
+#   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+#   FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+#   FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199
 #
 # To run a whole Crewtavo instance instead (what each business gets on Railway), use
 # `npm run instance`; it doesn't need this file.
 
-SUPABASE_URL=http://127.0.0.1:56321
-SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-SUPABASE_SECRET_KEY=sb_secret_...
+FIREBASE_PROJECT_ID=crewtavo-dev
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@crewtavo-dev.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+# FIREBASE_API_KEY=
 APP_URL=http://localhost:5173
 
 # Deliver email and texts to the local Mailpit inbox (open http://localhost:56324).
@@ -15,11 +19,10 @@ MAILPIT_URL=http://localhost:56324
 # LOOKALYKE_URL=http://127.0.0.1:4100
 
 # Lets scripts and tests run a background task by hand: POST /api/cron/<task>.
-CRON_SECRET=
+# CRON_SECRET=change-this-secret
 
-# Optional: 32+ random bytes in base64 (openssl rand -base64 32) or any 32+ characters. Without it,
-# a key is derived from SUPABASE_SECRET_KEY.
-# ENCRYPTION_KEY=
+# Required: 32+ random bytes in base64 (openssl rand -base64 32) or any 32+ characters.
+ENCRYPTION_KEY=
 
 # Optional features (see docs/deploy.md)
 # ANTHROPIC_API_KEY=

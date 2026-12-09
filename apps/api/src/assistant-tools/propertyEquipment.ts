@@ -37,8 +37,8 @@ export const propertyEquipmentTools = {
       return (await rows(q.order("name"))).map(({ serviced, ...item }) => ({
         ...item,
         serviced: serviced
-          .flatMap((s) => (s.visit ? [{ visit_id: s.visit.id, title: s.visit.title, date: s.visit.completed_at ? localDate(new Date(s.visit.completed_at), ctx.timezone) : s.visit.scheduled_on, crew: s.visit.crew?.name ?? null }] : []))
-          .sort((x, y) => (y.date ?? "").localeCompare(x.date ?? "")),
+          .flatMap((s: any) => (s.visit ? [{ visit_id: s.visit.id, title: s.visit.title, date: s.visit.completed_at ? localDate(new Date(s.visit.completed_at), ctx.timezone) : s.visit.scheduled_on, crew: s.visit.crew?.name ?? null }] : []))
+          .sort((x: any, y: any) => (y.date ?? "").localeCompare(x.date ?? "")),
       }));
     },
   }),

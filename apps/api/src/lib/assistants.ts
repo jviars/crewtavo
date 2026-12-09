@@ -1,7 +1,9 @@
 /**
- * AI assistants (Claude, ChatGPT and other MCP clients) connect through Supabase Auth's OAuth
- * server, and the access token an assistant gets is the person's own Supabase JWT with one more
- * claim: client_id, the OAuth client the person approved. An ordinary sign-in has none.
+ * AI assistants (Claude, ChatGPT and other MCP clients) connect through an OAuth server, and the
+ * access token an assistant gets is the person's own Firebase ID token with one more claim:
+ * client_id, the OAuth client the person approved. An ordinary sign-in has none. (On Firebase
+ * there is no OAuth server yet — the gateway answers discovery with 503 — so this is follow-up
+ * work; see AUDIT.md. The MCP tools and the gateway guards below are written for it anyway.)
  *
  * Each connection only reads until the person who made it chooses what it can change, or gives it
  * full access (public.assistant_connections, in Settings → AI assistants, which every role has; the
@@ -97,7 +99,7 @@ export async function companySwitch(db: Db): Promise<CompanySwitch> {
   const on: CompanySwitch = { state: "on", company: null, companyId: null };
   try {
     // A GET, as everything an assistant that only reads may send.
-    const { data, error } = await db.rpc("assistant_switch", {}, { get: true });
+    const { data, error } = await db.rpc<Record<string, unknown>>("assistant_switch", {}, { get: true });
     const answer = !error && data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
     if (answer?.state !== "off" && answer?.state !== "read_only" && answer?.state !== "changes") return on;
     return {
@@ -130,7 +132,7 @@ export interface TeamConnection {
 export async function teamConnections(admin: Db, companyId: string): Promise<TeamConnection[]> {
   const { data, error } = await admin.rpc("company_assistant_connections", { p_company: companyId });
   if (error) throw dbError(error);
-  return (data ?? []).map((r) => ({
+  return (data ?? []).map((r: any) => ({
     user_id: r.user_id,
     full_name: r.full_name?.trim() || "Someone",
     client_id: r.client_id,
@@ -174,7 +176,7 @@ export async function guardAssistant(env: Env, request: Request, prefix: string,
   }
   // The question itself: in an instance the server asks through this gateway.
   if (prefix === "/rest/v1" && path === "/rpc/assistant_switch") return send(request);
-  const db = userClient(env, token);
+  const db = await userClient(env, token);
   const held = await companySwitch(db);
   if (held.state === "off") return Response.json({ code: "assistants_off", message: assistantsOff(held.company, held.role) }, { status: 403 });
   if (isRead(request.method)) return send(request);
@@ -188,10 +190,10 @@ export async function guardAssistant(env: Env, request: Request, prefix: string,
 
 /**
  * The gateway's part in connecting an assistant (server.ts): Allow on the consent screen
- * (/oauth/consent, Supabase Auth's OAuth server) is refused for someone whose only sign-ins are a
- * sub's. Asked with their own token, so row-level security answers. The MCP tools refuse a sub's
- * sign-in too (mcp.ts), and the database gives an assistant nothing through one (private.my_subs),
- * which holds on a Supabase project without the gateway.
+ * (/oauth/consent, the OAuth server — a follow-up on Firebase) is refused for someone whose only sign-ins are a
+ * sub's. Asked with their own token, so Firestore scoping answers. The MCP tools refuse a sub's
+ * sign-in too (mcp.ts), and the database gives an assistant nothing through one (the sub's
+ * company claim), which holds on a Firebase project without the gateway.
  */
 export async function guardConsent(env: Env, request: Request, prefix: string, send: (request: Request) => Promise<Response>): Promise<Response> {
   // The path as Auth's router reads it (authRoute), so another spelling of it is still the consent.
@@ -209,7 +211,7 @@ export async function guardConsent(env: Env, request: Request, prefix: string, s
   }
   const token = bearerToken(request.headers.get("authorization") ?? undefined);
   if (action !== "approve" || !token) return send(replay);
-  const { data } = await userClient(env, token).from("memberships").select("role").eq("active", true);
+  const { data } = await (await userClient(env, token)).from("memberships").select("role").eq("active", true);
   if (data?.length && !data.some((m) => isStaff(m.role))) {
     return Response.json({ code: 403, error_code: "assistant_not_allowed", msg: NO_ASSISTANTS_FOR_SUBS }, { status: 403 });
   }

@@ -53,7 +53,7 @@ async function serviceReport(ctx: ToolContext, range: ReportRange) {
     all((f, t) => ctx.db.from("services").select("id, name, category, unit_cost, labor_cost").eq("company_id", ctx.companyId).order("id").range(f, t)),
   ]);
   if (!roleAllows(ctx, OFFICE, "job_costs")) {
-    const figures = serviceFigures(sold, items);
+    const figures = serviceFigures(sold as unknown as Parameters<typeof serviceFigures>[0], items);
     return { revenue: figures.revenue, services: figures.services.map(({ service_id, name, category, count, quantity, revenue }) => ({ service_id, name, category, count, quantity, revenue })) };
   }
   // 200 jobs a request keeps the address short enough.
@@ -66,12 +66,12 @@ async function serviceReport(ctx: ToolContext, range: ReportRange) {
     // As Finance → Services reads them: an expense already in the line items' costs isn't counted again.
     byJobs((jobs) => all((f, t) => ctx.db.from("expenses").select("job_id, amount, in_line_costs").in("job_id", jobs).order("id").range(f, t))),
     byJobs((jobs) => timeRates(adminClient(ctx.env), ctx.companyId, { job_ids: jobs }).then((r) => [r])).then((r): Record<string, number> => Object.assign({}, ...r)),
-    byJobs((jobs) => rows(ctx.db.rpc("job_pay_costs", { p_jobs: jobs }))),
+    byJobs((jobs) => rows(ctx.db.rpc<{ job_id: string; amount: string | number | null }[]>("job_pay_costs", { p_jobs: jobs }))),
     // The jobs' own lines and what was logged on them: logged materials over or under the estimate count as they do in Finance.
     byJobs((jobs) => all((f, t) => ctx.db.from("job_line_items").select("job_id, quantity, unit_cost, unit_labor_cost, service_id, unit, parts").in("job_id", jobs).order("id").range(f, t))),
     byJobs((jobs) => all((f, t) => ctx.db.from("job_materials").select("job_id, service_id, name, unit, quantity").in("job_id", jobs).order("id").range(f, t))),
   ]);
-  const { lines: _, ...figures } = serviceFigures(sold, items, { jobLines, time, expenses, rateOf: (e) => rates[e.id] ?? 0, crewPay, costLines, materials });
+  const { lines: _, ...figures } = serviceFigures(sold as unknown as Parameters<typeof serviceFigures>[0], items, { jobLines, time, expenses, rateOf: (e: any) => rates[e.id] ?? 0, crewPay, costLines, materials } as unknown as Parameters<typeof serviceFigures>[2]);
   return { ...figures, costs: "Each item's price list cost (without the labor in it once the job has labor of its own), plus a share of the job's labor (time at its rates, sub and crew pay) and expenses, split by the line's share of everything the job has been invoiced." };
 }
 
@@ -80,7 +80,7 @@ export const reportTools = {
     description: "Today at a glance, as the home screen shows it: requests, quotes and jobs waiting, today's visits, what's owed (and by whom), this month's collected, invoiced and quotes won, and what needs attention. Money only if your role sees it.",
     input: z.object({ ...companyArg }),
     run: async (ctx) => {
-      const { data, error } = await ctx.db.rpc("dashboard", { p_company: ctx.companyId }, { get: true });
+      const { data, error } = await ctx.db.rpc<Record<string, unknown>>("dashboard", { p_company: ctx.companyId }, { get: true });
       if (error) throw new Error(friendly(error.message));
       return data;
     },
@@ -153,7 +153,7 @@ export const reportTools = {
             timeRates(adminClient(ctx.env), ctx.companyId, { job_ids: ids }),
             keptSettings(ctx.db, ctx.companyId),
             // Sub and crew pay (job pay agreed, done or paid), for the office with job costs.
-            rows(ctx.db.rpc("job_pay_costs", { p_jobs: ids })),
+            rows(ctx.db.rpc<{ job_id: string; amount: string | number | null }[]>("job_pay_costs", { p_jobs: ids })),
             // Materials logged on the jobs, to count in place of the lines' estimate for them.
             all((f, t) => ctx.db.from("job_materials").select("job_id, service_id, name, unit, quantity").in("job_id", ids).order("id").range(f, t)),
           ])

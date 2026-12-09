@@ -3,19 +3,27 @@ import type { Db } from "./lib/supabase";
 import type { Permission, Role } from "@crewtavo/core";
 
 /**
- * Configuration, from the server's environment (server.ts). In a Crewtavo instance, lib/stack.ts
- * fills in the Supabase settings from JWT_SECRET; in local development they come from .dev.vars.
- * Either Supabase key style works (publishable/secret or the legacy anon/service_role).
+ * Configuration, from the server's environment (server.ts). Firebase settings come from
+ * environment variables only — never from the repo or client code (see .env.example).
+ * The public web API key (FIREBASE_API_KEY) is not a secret: it only identifies the
+ * Firebase project to Google's Identity Toolkit, and Firestore/Storage rules still
+ * enforce access. The private key (FIREBASE_PRIVATE_KEY) is a secret: server only.
  */
 export interface Env {
-  SUPABASE_URL: string;
-  SUPABASE_PUBLISHABLE_KEY?: string;
-  SUPABASE_ANON_KEY?: string; // legacy name
-  SUPABASE_SECRET_KEY?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string; // legacy name
+  /** Firebase project id (e.g. crewtavo-prod). Required at runtime; lib/firebase.ts refuses to start without it. */
+  FIREBASE_PROJECT_ID?: string;
+  /** Service-account email for the Admin SDK (e.g. firebase-adminsdk-xxxxx@<project>.iam.gserviceaccount.com). */
+  FIREBASE_CLIENT_EMAIL?: string;
+  /** Service-account private key, with \n as literal backslash-n (or real newlines). */
+  FIREBASE_PRIVATE_KEY?: string;
+  /** Cloud Storage bucket (defaults to <project>.appspot.com). */
+  FIREBASE_STORAGE_BUCKET?: string;
+  /** Public web API key for Identity Toolkit REST (password checks, link redemption). */
+  FIREBASE_API_KEY?: string;
   /**
    * Encrypts third-party tokens and signs client links: 32+ random bytes in base64, or any phrase of
-   * 32+ characters. Optional: without it, a key is derived from the Supabase secret key.
+   * 32+ characters. Required: without it, the server will not start (there is no Supabase secret
+   * key to derive one from any more).
    */
   ENCRYPTION_KEY?: string;
   /** Public URL of this deployment, e.g. https://ops.example.com. Defaults to the request origin. */
@@ -32,8 +40,10 @@ export interface Env {
   CREWTAVO_PLATFORM?: string;
   PORT?: string;
   /**
-   * Set by server.ts in stack mode (lib/stack.ts): this server is the gateway to the instance's own
-   * Supabase services, and the instance belongs to one company (the first person becomes the owner).
+   * Set by server.ts in Firebase mode: this server is the gateway to the instance's own
+   * Firebase project, and the instance belongs to one company (the first person becomes
+   * the owner). The Firebase compat endpoints (/rest/v1, /auth/v1, /storage/v1) are served
+   * by lib/gateway.ts.
    */
   CREWTAVO_GATEWAY?: string;
   CREWTAVO_SINGLE_COMPANY?: string;
@@ -127,7 +137,7 @@ export interface Vars {
   token: string;
   /** The sign-in this token belongs to (its session_id claim; empty for a token without one). */
   sessionId: string;
-  /** Supabase client acting as the signed-in user: RLS applies to everything it does. */
+  /** FireDb client acting as the signed-in user: company scoping applies to everything it does. */
   db: Db;
   /** The session's app_metadata, which only the server sets (a sub's sign-in carries its mark: isSubLogin). */
   appMetadata: Record<string, unknown>;

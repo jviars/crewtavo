@@ -105,7 +105,9 @@ async function optionsOf(ctx: ToolContext, quoteId: string) {
       .maybeSingle(),
     "That quote",
   );
-  return { ...quote, options: ([...quote.options] as OptionRow[]).sort((a, b) => a.sort - b.sort) };
+  // The embedded lines survive the spread only as `any` (the row type's index signature is
+  // lost by the spread), so name them explicitly.
+  return { ...quote, lines: (quote as Record<string, unknown>).lines as never, options: ([...quote.options] as OptionRow[]).sort((a, b) => a.sort - b.sort) };
 }
 
 export const quoteTools = {
@@ -128,7 +130,7 @@ export const quoteTools = {
       const { data, error, count } = await q.order("created_at", { ascending: false }).range(a.offset, a.offset + a.limit - 1);
       if (error) throw new Error(friendly(error.message));
       const next = a.offset + (data?.length ?? 0);
-      return { total: count ?? data?.length ?? 0, quotes: data ?? [], next_offset: count !== null && next < count ? next : null };
+      return { total: count ?? data?.length ?? 0, quotes: data ?? [], next_offset: count != null && next < count ? next : null };
     },
   }),
   get_quote: tool({
@@ -214,7 +216,7 @@ export const quoteTools = {
       }
       if (a.lines.length) await replaceLines(ctx, quote.id, a.lines);
       const totals = await one(ctx.db.from("quotes").select("subtotal, tax_amount, total").eq("id", quote.id).maybeSingle(), "The quote");
-      return { quote_id: quote.id, number: quote.number, ...totals };
+      return { quote_id: quote.id, number: quote.number, subtotal: totals.subtotal, tax_amount: totals.tax_amount, total: totals.total };
     },
   }),
   update_quote: tool({
