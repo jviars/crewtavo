@@ -1,6 +1,6 @@
 /**
  * Metrics (Page-Metrics.dc.html): how the business is running beyond the money (quotes and lead sources, visits and
- * requests, the team's hours, and clients won and lapsed) over one date range. Money lives on
+ * requests, the team's hours, technicians' scorecards, and clients won and lapsed) over one date range. Money lives on
  * Finance. Owners and office staff with "Finance and metrics".
  */
 import { breakPay, isUnpaidBreak } from "@crewtavo/core/breaks";
@@ -20,12 +20,14 @@ import { leadSource } from "../marketing/website";
 import { Stat, StatStrip } from "@/components/ui/StatStrip";
 import { HBars, ReportCard, ReportTable, reportStyles as styles, TrendChart } from "../finance/Charts";
 import { bucketize, bucketsFor, hoursBetween, type Range } from "../finance/range";
+import { Scorecards } from "./Scorecards";
 import { hrs, memberName, pct, plural, RangeHeader, sum, TabBody, TabPanel, timeRates, useRangeParams, useTeam } from "../finance/shared";
 
 const TABS = [
   { key: "sales", label: "Sales" },
   { key: "work", label: "Work" },
   { key: "team", label: "Team" },
+  { key: "scorecards", label: "Scorecards" },
   { key: "clients", label: "Clients" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
@@ -43,6 +45,7 @@ export function MetricsPage() {
         {tab === "sales" && <Sales range={range} />}
         {tab === "work" && <Work range={range} />}
         {tab === "team" && <Team range={range} />}
+        {tab === "scorecards" && <Scorecards range={range} state={state} />}
         {tab === "clients" && <Clients range={range} />}
       </TabPanel>
     </>

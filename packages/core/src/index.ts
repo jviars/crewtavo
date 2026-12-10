@@ -11,6 +11,7 @@ export * from "./chat";
 export * from "./clock";
 export * from "./clientImport";
 export * from "./commissions";
+export * from "./scorecards";
 export * from "./companySettings";
 export * from "./contracts";
 export * from "./customFields";
