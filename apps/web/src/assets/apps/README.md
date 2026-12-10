@@ -56,3 +56,13 @@ for Zoho Mail and outlook.svg for Microsoft 365 / Outlook:
 - resend.svg: Resend's R, Simple Icons 16.35.0 (CC0), in black.
 
 "Another email provider" has no file: it keeps the mail icon.
+
+Settings → API and webhooks shows the tools a business most often points its keys and webhooks at
+(ApiSettings.tsx), on white tiles the same way:
+
+- zapier.svg: Zapier's app icon, the orange asterisk on its square, Simple Icons 15.22.0 (CC0;
+  icons/zapier.svg, downloaded 2026-12-10), in Zapier orange (#FF4F00).
+- make.svg: Make's mark, Simple Icons 15.22.0 (CC0; icons/make.svg, downloaded 2026-12-10), in
+  Make purple (#6D00CC).
+- n8n.svg: n8n's mark from svgl.app (MIT; library/n8n.svg, downloaded 2026-12-10), unchanged, in
+  n8n pink.

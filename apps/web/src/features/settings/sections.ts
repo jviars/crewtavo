@@ -9,7 +9,7 @@ import type { IconName } from "@/components/ui/Icon";
 import { msg } from "@/lib/i18n";
 import { can, hasRole, isSub, type Session } from "@/lib/session";
 
-export type SettingsTab = "profile" | "company" | "payments" | "schedule" | "address" | "hosting" | "storage" | "team" | "roles" | "crews" | "sales-areas" | "prices" | "memberships" | "templates" | "contracts" | "checklists" | "custom-fields" | "client-notifications" | "email" | "calendars" | "assistants" | "maps" | "data" | "license" | "weather";
+export type SettingsTab = "profile" | "company" | "payments" | "schedule" | "address" | "hosting" | "storage" | "team" | "roles" | "crews" | "sales-areas" | "prices" | "memberships" | "templates" | "contracts" | "checklists" | "custom-fields" | "client-notifications" | "email" | "calendars" | "assistants" | "api" | "maps" | "data" | "license" | "weather";
 export type SettingsItem = { label: string; icon: IconName; keywords: string } & ({ tab: SettingsTab } | { to: string });
 
 export function settingsGroups(session: Session): Array<{ title: string; items: SettingsItem[] }> {
@@ -81,6 +81,8 @@ export function settingsGroups(session: Session): Array<{ title: string; items: 
       items: [
         connectsApps && { tab: "calendars", label: "Calendars", icon: "calendar", keywords: "google calendar outlook apple ics calendar file import sync" },
         { tab: "assistants", label: msg("AI assistants"), icon: "sparkle", keywords: "claude chatgpt mcp connector ai assistant access permissions read only full access" },
+        // Keys and webhooks are the business's connections out, as apps are: whoever connects apps.
+        connectsApps && { tab: "api", label: msg("API and webhooks"), icon: "code", keywords: "api keys key token bearer webhooks webhook zapier zap make integromat n8n pipedream integrations developers rest http json events signing secret" },
         isOffice && can(session, "automations") && { to: "/automations", label: "Automations", icon: "bolt", keywords: "rules reminders follow ups workflows" },
       ],
     },

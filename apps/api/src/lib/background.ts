@@ -4,6 +4,7 @@ import type { AppEnv } from "../env";
 import { processAutomations } from "../services/automations";
 import { processCampaigns } from "../services/campaigns";
 import { processPostcards } from "../services/postcards";
+import { deliverWebhooks } from "../services/webhooks";
 import { appUrl } from "./http";
 import { reportError } from "./monitoring";
 
@@ -31,4 +32,14 @@ export function kickCampaign(c: Context<AppEnv>, campaignId: string) {
 /** A postcard campaign just sent makes its first cards now, not at the next minute. */
 export function kickPostcards(c: Context<AppEnv>, campaignId: string) {
   runInBackground(c, processPostcards(c.env, { campaignId }));
+}
+
+const lastWebhookKick = new Map<string, number>();
+
+/** Send a company's due webhooks now (the API just added something), not at the next minute. Throttled per company. */
+export function kickWebhooks(c: Context<AppEnv>, companyId: string) {
+  const now = Date.now();
+  if (now - (lastWebhookKick.get(companyId) ?? 0) < 1000) return;
+  lastWebhookKick.set(companyId, now);
+  runInBackground(c, deliverWebhooks(c.env, { companyId, limit: 20 }));
 }

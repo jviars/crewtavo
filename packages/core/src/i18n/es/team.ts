@@ -761,6 +761,7 @@ export default {
   "What crews fill in on a visit: inspections, safety steps and sign-offs, each step able to open the guide for how it's done.": "Lo que las cuadrillas llenan en una visita: inspecciones, pasos de seguridad y firmas de conformidad, y cada paso puede abrir la guía de cómo se hace.",
   "Other calendars on your schedule, and your visits in your own calendar.": "Otros calendarios en tu agenda, y tus visitas en tu propio calendario.",
   "Add Crewtavo to Claude or ChatGPT, and choose what each assistant may change.": "Agrega Crewtavo a Claude o ChatGPT, y elige lo que cada asistente puede cambiar.",
+  "Connect Zapier, Make, n8n or your own tools: keys that read and add records, and webhooks that tell them when something happens.": "Conecta Zapier, Make, n8n o tus propias herramientas: claves que leen y agregan registros, y webhooks que les avisan cuando pasa algo.",
   "The Crewtavo Terms, the license, and who agreed to them.": "Los Términos de Crewtavo, la licencia y quién los aceptó.",
   "Opens its own screen": "Abre su propia pantalla",
   "Search settings": "Buscar en la configuración",

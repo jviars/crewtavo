@@ -15,6 +15,8 @@ import { mcp } from "./mcp";
 import { account } from "./routes/account";
 import { analytics, pageViews } from "./routes/analytics";
 import { address, addressWellKnown } from "./routes/address";
+import { apiSettings } from "./routes/apiSettings";
+import { apiV1 } from "./routes/apiV1";
 import { apps } from "./routes/apps";
 import { chatgpt } from "./routes/chatgpt";
 import { automations } from "./routes/automations";
@@ -114,6 +116,9 @@ app.use(
 );
 app.use("/.well-known/*", cors({ origin: "*" }));
 
+// Crewtavo's API for a business's own tools, with its own keys and errors (routes/apiV1.ts): first,
+// so nothing else under /api answers for it.
+app.route("/api", apiV1);
 app.route("/api", account);
 app.route("/api", setup);
 app.route("/api", recovery);
@@ -121,6 +126,7 @@ app.route("/api", signInCodes);
 app.route("/api", schedule);
 app.route("/api", sales);
 app.route("/api", apps);
+app.route("/api", apiSettings);
 app.route("/api", chatgpt);
 app.route("/api", automations);
 app.route("/api", autopay);

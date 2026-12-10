@@ -46,6 +46,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"api_keys": {
+                  Row: {
+                    "areas": (string)[],"company_id": string,"created_at": string,"created_by": string | null,"id": string,"key_hash": string,"last_used_at": string | null,"level": string,"name": string,"prefix": string,"revoked_at": string | null,"revoked_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "areas"?: (string)[],"company_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"key_hash": string,"last_used_at"?: string | null,"level"?: string,"name": string,"prefix": string,"revoked_at"?: string | null,"revoked_by"?: string | null
+                  }
+                  Update: {
+                    "areas"?: (string)[],"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"key_hash"?: string,"last_used_at"?: string | null,"level"?: string,"name"?: string,"prefix"?: string,"revoked_at"?: string | null,"revoked_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "api_keys_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"app_secrets": {
                   Row: {
                     "ciphertext": string,"created_at": string,"name": string
@@ -4788,6 +4808,78 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"webhook_deliveries": {
+                  Row: {
+                    "attempts": number,"company_id": string,"created_at": string,"delivered_at": string | null,"duration_ms": number | null,"endpoint_id": string,"error": string | null,"event_id": string,"id": string,"last_attempt_at": string | null,"locked_until": string | null,"manual": boolean,"response_body": string | null,"response_status": number | null,"run_after": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"company_id": string,"created_at"?: string,"delivered_at"?: string | null,"duration_ms"?: number | null,"endpoint_id": string,"error"?: string | null,"event_id": string,"id"?: string,"last_attempt_at"?: string | null,"locked_until"?: string | null,"manual"?: boolean,"response_body"?: string | null,"response_status"?: number | null,"run_after"?: string,"status"?: string
+                  }
+                  Update: {
+                    "attempts"?: number,"company_id"?: string,"created_at"?: string,"delivered_at"?: string | null,"duration_ms"?: number | null,"endpoint_id"?: string,"error"?: string | null,"event_id"?: string,"id"?: string,"last_attempt_at"?: string | null,"locked_until"?: string | null,"manual"?: boolean,"response_body"?: string | null,"response_status"?: number | null,"run_after"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "webhook_deliveries_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "webhook_deliveries_endpoint_id_fkey"
+      columns: ["endpoint_id"]
+isOneToOne: false
+      referencedRelation: "webhook_endpoints"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "webhook_deliveries_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "webhook_events"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"webhook_endpoints": {
+                  Row: {
+                    "company_id": string,"consecutive_failures": number,"created_at": string,"created_by": string | null,"description": string | null,"disabled_at": string | null,"disabled_reason": string | null,"enabled": boolean,"events": (string)[],"failing_since": string | null,"id": string,"last_success_at": string | null,"secret": string,"updated_at": string,"url": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"consecutive_failures"?: number,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"disabled_at"?: string | null,"disabled_reason"?: string | null,"enabled"?: boolean,"events": (string)[],"failing_since"?: string | null,"id"?: string,"last_success_at"?: string | null,"secret": string,"updated_at"?: string,"url": string
+                  }
+                  Update: {
+                    "company_id"?: string,"consecutive_failures"?: number,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"disabled_at"?: string | null,"disabled_reason"?: string | null,"enabled"?: boolean,"events"?: (string)[],"failing_since"?: string | null,"id"?: string,"last_success_at"?: string | null,"secret"?: string,"updated_at"?: string,"url"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "webhook_endpoints_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"webhook_events": {
+                  Row: {
+                    "company_id": string,"created_at": string,"data": Json | null,"id": string,"object_id": string | null,"object_type": string,"type": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"data"?: Json | null,"id"?: string,"object_id"?: string | null,"object_type": string,"type": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"data"?: Json | null,"id"?: string,"object_id"?: string | null,"object_type"?: string,"type"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "webhook_events_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"website_form_turnstile": {
                   Row: {
                     "ciphertext": string,"company_id": string,"site_key": string,"updated_at": string
@@ -4946,6 +5038,27 @@ isOneToOne: false
                            },
 "answer_sub_offer":
 { Args: { "p_accept": boolean,"p_company"?: string,"p_pay": string,"p_reason"?: string,"p_round"?: number }; Returns: boolean
+                           },
+"api_create_client":
+{ Args: { "p_body": Json,"p_company": string }; Returns: Json
+                           },
+"api_create_invoice":
+{ Args: { "p_body": Json,"p_company": string }; Returns: Json
+                           },
+"api_create_job":
+{ Args: { "p_body": Json,"p_company": string }; Returns: Json
+                           },
+"api_create_payment":
+{ Args: { "p_body": Json,"p_company": string }; Returns: Json
+                           },
+"api_create_quote":
+{ Args: { "p_body": Json,"p_company": string }; Returns: Json
+                           },
+"api_create_request":
+{ Args: { "p_body": Json,"p_company": string }; Returns: Json
+                           },
+"api_create_visit":
+{ Args: { "p_body": Json,"p_company": string }; Returns: Json
                            },
 "apply_price_change":
 { Args: { "p_change": Json,"p_company": string,"p_id": string,"p_lines": Json }; Returns: Json
@@ -5487,6 +5600,31 @@ isOneToOne: false
               "claim": string,"company_id": string,"id": string
             }[]
                            },
+"claim_webhook_deliveries":
+{ Args: { "p_company"?: string,"p_limit"?: number }; Returns: {
+              "attempts": number,
+"company_id": string,
+"created_at": string,
+"delivered_at": string | null,
+"duration_ms": number | null,
+"endpoint_id": string,
+"error": string | null,
+"event_id": string,
+"id": string,
+"last_attempt_at": string | null,
+"locked_until": string | null,
+"manual": boolean,
+"response_body": string | null,
+"response_status": number | null,
+"run_after": string,
+"status": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "webhook_deliveries"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "client_duplicates":
 { Args: { "p_company": string,"p_limit"?: number }; Returns: {
               "client_id": string,"clients": Json,"other_id": string,"reasons": Json
@@ -6507,6 +6645,9 @@ isOneToOne: false
 "tidy_sign_in_codes":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"tidy_webhook_log":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "time_entry_places":
 { Args: { "p_company": string,"p_entries": (string)[] }; Returns: {
               "id": string,"in_place": Json,"out_place": Json,"site": Json
@@ -6623,6 +6764,9 @@ isOneToOne: false
                            },
 "web_visit_for":
 { Args: { "p_agent": string,"p_company": string,"p_ip": string }; Returns: Json
+                           },
+"webhook_delivery_result":
+{ Args: { "p_body": string,"p_delivery": string,"p_error": string,"p_ms": number,"p_ok": boolean,"p_status": number }; Returns: Json
                            },
 "website_form_blocked":
 { Args: { "p_form": string }; Returns: undefined

@@ -1,0 +1,18 @@
+/* Settings → API and webhooks (ApiSettings.tsx): what PanelKit doesn't already draw. */
+
+/* An address: mono, cut short on its row, whole where it's the dialog's subject. */
+.url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-12); font-weight: 500; overflow-wrap: anywhere; }
+
+/* What it can add: two across where there's room. */
+.areas { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px 16px; }
+
+/* An event's name as the API and the payload spell it, after its words. */
+.event { margin-left: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-11, 11px); color: var(--quiet); }
+
+.endpoint { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+
+/* What an endpoint answered, shut until asked for. */
+.answer { margin-top: 4px; font-size: var(--fs-12); }
+.answer > summary { width: fit-content; color: var(--text-3); cursor: pointer; }
+.answer > summary:hover { color: var(--ink); }
+.answer > pre { margin: 6px 0 0; padding: 8px 10px; max-height: 160px; overflow: auto; border-radius: var(--radius-control); background: var(--fill-2); color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-12); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }

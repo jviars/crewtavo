@@ -294,6 +294,8 @@ const NOT_SIGNED_IN_ROUTES = [
   "GET /f/:key/check.js", "OPTIONS /f/:key/check", "POST /f/:key/check",
   // The scheduler, with CRON_SECRET.
   "GET /api/cron/:task", "POST /api/cron/:task",
+  // The API for a business's own tools, with its own API keys (lib/apiKeys.ts requireApiKey), never a sign-in.
+  "ALL /api/v1/*", "GET /api/v1/me", "GET /api/v1/:resource", "GET /api/v1/:resource/:id", "POST /api/v1/:resource",
 ];
 
 /** requireCompany's answer to someone whose level a route doesn't take: a sub, for every route not opted in. */

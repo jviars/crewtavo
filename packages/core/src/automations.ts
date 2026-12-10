@@ -275,7 +275,7 @@ export const CONDITION_FIELDS: ConditionFieldDef[] = [
     choices: [
       // Website forms' messages (Apps → Website Forms) are web_form requests too.
       { value: "web_form", label: "Booking or website form" }, { value: "hub", label: "Client Hub" }, { value: "referral", label: "Referral" },
-      { value: "phone", label: "Phone" }, { value: "email", label: "Email" }, { value: "manual", label: "Entered by staff" }, { value: "assistant", label: "AI assistant" },
+      { value: "phone", label: "Phone" }, { value: "email", label: "Email" }, { value: "manual", label: "Entered by staff" }, { value: "assistant", label: "AI assistant" }, { value: "api", label: "API (Zapier, Make, n8n)" },
     ],
   },
   {

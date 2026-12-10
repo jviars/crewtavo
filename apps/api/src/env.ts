@@ -1,4 +1,5 @@
 import type { IncomingMessage } from "node:http";
+import type { ApiKeyContext } from "./lib/apiKeys";
 import type { Db } from "./lib/supabase";
 import type { Permission, Role } from "@crewtavo/core";
 
@@ -60,6 +61,14 @@ export interface Env {
    * Unset, Apps → Ollama only reaches Ollama's cloud and servers on the internet.
    */
   CREWTAVO_OLLAMA_PRIVATE_HOSTS?: string;
+  /**
+   * Webhook endpoints on a private network a business may add (services/webhooks.ts): exact names or
+   * addresses, separated by commas, e.g. "n8n,192.168.1.30" for n8n beside Crewtavo. In a production
+   * build, unset, webhooks only go to https addresses on the internet.
+   */
+  CREWTAVO_WEBHOOK_PRIVATE_HOSTS?: string;
+  /** "production" in the Docker image: stand-ins are ignored, and webhooks reach only the internet. */
+  NODE_ENV?: string;
 
   /**
    * Where Graph API calls go instead of https://graph.facebook.com: a local stub, for checking the
@@ -146,6 +155,8 @@ export interface Vars {
   permissions: Permission[];
   /** For a sub's sign-in (role "subcontractor"): which sub it is. Null for the team. */
   subcontractorId: string | null;
+  /** On /api/v1: the business's API key the request came with (lib/apiKeys.ts requireApiKey). */
+  apiKey: ApiKeyContext;
 }
 
 /** A request to the app gets the settings and, from server.ts, the connection it came in on. */

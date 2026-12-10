@@ -297,6 +297,11 @@ insert into public.chat_messages (company_id, channel_id, author_id, body, threa
   '{"for": "d1070000-0000-0000-0000-000000000001", "answer": null, "state": "done", "steps": [], "changes": [], "note": null}') returning id as tavo_reply \gset
 insert into public.chat_tavo_words (message_id, asker, body) values (:'tavo_reply', 'd1070000-0000-0000-0000-000000000001', 'Two crews are on tomorrow; the Smith job''s margin is 31%.');
 insert into public.assistant_chats (company_id, user_id, title, chat_message) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'Team chat: #general', :'tavo_reply');
+-- API keys and webhooks (20261211120000_api_keys_and_webhooks.sql): the server's alone, a key's hash and an endpoint's sealed secret.
+insert into public.api_keys (company_id, name, prefix, key_hash, created_by) values (:'co', 'Zapier', 'ctk_1a2b3c', repeat('b', 64), 'd1070000-0000-0000-0000-000000000001');
+insert into public.webhook_endpoints (company_id, url, events, secret) values (:'co', 'https://hooks.example.test/crewtavo', array['client.created'], 'v1.sealed') returning id as hook \gset
+insert into public.webhook_events (company_id, type, object_type, data) values (:'co', 'webhook.test', 'test', '{}') returning id as hook_event \gset
+insert into public.webhook_deliveries (company_id, endpoint_id, event_id) values (:'co', :'hook', :'hook_event');
 insert into public.document_templates (company_id, name) values (:'co', 'Plain');
 insert into public.equipment_financials (company_id, equipment_id, purchase_price) values (:'co', :'e1', 4200);
 insert into public.intake_forms (company_id, slug, name) values (:'co', 'roof-quote', 'Roof quote');

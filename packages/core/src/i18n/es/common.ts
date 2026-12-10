@@ -62,6 +62,7 @@ export default {
   "Scheduling": "Agenda",
   "Automate and connect": "Automatizar y conectar",
   "AI assistants": "Asistentes de IA",
+  "API and webhooks": "API y webhooks",
   "About": "Acerca de",
   "Terms and license": "Términos y licencia",
   "Chat": "Chat",

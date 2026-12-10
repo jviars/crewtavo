@@ -18,6 +18,7 @@ import { SearchField } from "@/components/ui/Toolbar";
 import { api } from "@/lib/api";
 import { msg, t } from "@/lib/i18n";
 import { hasRole, isSub, useSession, type Session } from "@/lib/session";
+import { ApiSettings } from "./ApiSettings";
 import { AssistantSettings } from "./AssistantSettings";
 import { CalendarSettings } from "./CalendarSettings";
 import { ChecklistSettings } from "./ChecklistSettings";
@@ -67,6 +68,7 @@ const LEDES: Partial<Record<SettingsTab, string>> = {
   checklists: msg("What crews fill in on a visit: inspections, safety steps and sign-offs, each step able to open the guide for how it's done."),
   calendars: msg("Other calendars on your schedule, and your visits in your own calendar."),
   assistants: msg("Add Crewtavo to Claude or ChatGPT, and choose what each assistant may change."),
+  api: msg("Connect Zapier, Make, n8n or your own tools: keys that read and add records, and webhooks that tell them when something happens."),
   license: msg("The Crewtavo Terms, the license, and who agreed to them."),
 };
 
@@ -98,6 +100,7 @@ function SettingsBody({ tab }: { tab: SettingsTab }) {
     case "email": return <EmailSettings />;
     case "calendars": return <CalendarSettings />;
     case "assistants": return <AssistantSettings />;
+    case "api": return <ApiSettings />;
     case "maps": return <MapsSettings />;
     case "data": return <DataSettings />;
     case "license": return <LicenseSettings />;
