@@ -150,6 +150,9 @@ export default {
   "Not scheduled": "Sin programar",
   "You: {time}": "Tú: {time}",
   "The client is charged automatically after the visit": "Al cliente se le cobra automáticamente después de la visita",
+  // A client on one of the business's plans (memberships).
+  "Member": "Socio",
+  "The client is on a plan with you": "El cliente tiene un plan con ustedes",
   "Completed {when}.": "Terminada {when}.",
   "Call": "Llamar",
   "message::Text": "Mensaje",

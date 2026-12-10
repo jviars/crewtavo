@@ -1617,7 +1617,7 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
                 <div className="hub-line-text">
                   <strong>{l.name}</strong>
                   {l.description && <span className="hub-line-desc pre-wrap">{l.description}</span>}
-                  <span className="hub-line-qty">{Number(l.quantity).toLocaleString()} {l.unit} × {formatMoneyCents(l.unit_price)}</span>
+                  <span className="hub-line-qty">{Number(l.quantity).toLocaleString()} {l.unit} × {regularPrice(l) !== null && <><s aria-label={`Regular price ${formatMoneyCents(regularPrice(l)!)}`}>{formatMoneyCents(regularPrice(l)!)}</s> </>}{formatMoneyCents(l.unit_price)}</span>
                 </div>
                 <span className="hub-line-total">{formatMoneyCents(lineTotal(l.quantity, l.unit_price))}</span>
               </div>

@@ -25,6 +25,7 @@ import { can, hasRole, useSession } from "@/lib/session";
 import { ClientShowcaseChip, ClientShowcaseNote } from "../marketing/ClientShowcases";
 import { toast } from "@/lib/toast";
 import { undoable } from "@/lib/undo";
+import { MemberChip, MembershipCard } from "../memberships/MembershipCard";
 import { PlansCard } from "../plans/PlansCard";
 import { NewQuoteDialog } from "../quotes/NewQuoteDialog";
 import { listPrice, withOptionLines } from "../quotes/options";
@@ -422,6 +423,7 @@ export function ClientPage() {
         status={<EntityStatus kind="client" status={c.status} />}
         meta={[
           c.company_name && c.company_name !== c.display_name && <span>{c.company_name}</span>,
+          canSell && <MemberChip clientId={c.id} />,
           ...c.tags.map((t) => <span key={t} className="tag">{t}</span>),
           c.reviewed_at && <ReviewedChip clientId={c.id} />,
           <ClientShowcaseChip clientId={c.id} />,
@@ -469,6 +471,7 @@ export function ClientPage() {
         side={
           <>
             {details}
+            {canSell && <MembershipCard client={c} canManage={seesMoney} />}
             {seesMoney && autopayOn && <AutopayCard client={c} />}
             <ContactsCard clientId={c.id} canEdit={canSell} canSetTexts={isOffice} />
           </>

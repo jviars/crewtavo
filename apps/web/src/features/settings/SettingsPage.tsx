@@ -37,6 +37,7 @@ import { ProfileSettings } from "./ProfileSettings";
 import { RolesSettings } from "./RolesSettings";
 import { SalesAreaSettings } from "./SalesAreaSettings";
 import { ScheduleSettings } from "./ScheduleSettings";
+import { PlanSettings } from "../memberships/PlanSettings";
 import { settingsGroups, type SettingsItem, type SettingsTab } from "./sections";
 import { SettingsActionsSlot, usePhoneLayout } from "./SettingsKit";
 import { StorageSettings } from "./StorageSettings";
@@ -50,6 +51,7 @@ const LEDES: Partial<Record<SettingsTab, string>> = {
   profile: msg("Your name, photo and password, and how Crewtavo looks and reaches you."),
   company: msg("Your business details, shown on quotes, invoices and the Client Hub."),
   schedule: msg("How the schedule snaps, and how each crew's stops are put in order."),
+  memberships: msg("Plans clients join for a month or a year at a time: what each includes, what it costs, whether it renews, and what members pay for other work."),
   templates: msg("How your estimates, proposals and invoices look. Change anything below and the page follows."),
   contracts: msg("Your contract's wording, a section at a time: payment, changes to the work, your warranty, the right to cancel. Each one prints above the signatures or on the terms pages after the estimate."),
   email: msg("Quotes, invoices, reminders, team invites and notifications go out from your business address, so clients see your name and replies land in your inbox."),
@@ -86,6 +88,7 @@ function SettingsBody({ tab }: { tab: SettingsTab }) {
     case "crews": return <CrewSettings />;
     case "sales-areas": return <SalesAreaSettings />;
     case "prices": return <PriceList />;
+    case "memberships": return <PlanSettings />;
     case "templates": return <TemplateSettings />;
     case "contracts": return <ContractSettings />;
     case "custom-fields": return <CustomFieldSettings />;

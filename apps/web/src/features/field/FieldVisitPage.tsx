@@ -141,6 +141,15 @@ export function FieldVisitPage() {
     meta: { silent: true },
     queryFn: async () => unwrap(await supabase().rpc("visit_autopay", { p_visit: id })) === true,
   });
+  // The client's plans by name, when they're a member (docs/memberships.md): plain names from
+  // visit_membership(), never a price. Kept on the phone with the visit. Not for subs.
+  const membership = useQuery({
+    queryKey: ["field-visit", id, "membership"],
+    enabled: !sub && Boolean(v),
+    meta: { silent: true },
+    queryFn: async () => ((unwrap(await supabase().rpc("visit_membership", { p_visit: id })) as string[] | null) ?? []),
+  });
+  const plans = membership.data ?? [];
   const myTime = useQuery({
     queryKey: ["field-visit", id, "time"],
     enabled: clocks,
@@ -270,6 +279,7 @@ export function FieldVisitPage() {
             stopText && <span key="stop" className="visit-meta-stop">{stopText}</span>,
             v.series_total && v.series_total > 1 && <span key="series" className="chip">{t("Day {day} of {days}", { day: v.series_day, days: v.series_total })}</span>,
             clocks && minutes > 0 && <span key="you" className="tabular">{t("You: {time}", { time: formatDuration(minutes) })}</span>,
+            plans.length > 0 && <span key="member" className="chip chip-green" title={t("The client is on a plan with you")}><Icon name="star" size={12} />{t("Member")} · {plans.join(", ")}</span>,
             /* i18n-ignore: test/invoices.test.ts reads this chip as written, so it stays in English */
             <Fragment key="autopay">{!sub && autopay.data && <span className="chip" title={t("The client is charged automatically after the visit")}><Icon name="card" size={12} />Autopay</span>}</Fragment>,
           ]}

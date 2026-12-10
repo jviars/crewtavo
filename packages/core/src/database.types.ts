@@ -1066,6 +1066,56 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"client_memberships": {
+                  Row: {
+                    "billing": string,"client_cancelled_at": string | null,"client_id": string,"company_id": string,"created_at": string,"created_by": string | null,"end_reason": string | null,"ended_by": string | null,"ended_on": string | null,"id": string,"job_id": string | null,"plan_id": string,"price": number,"property_id": string | null,"quote_id": string | null,"reminded_for": string | null,"renews": boolean,"starts_on": string,"status": string,"term_ends_on": string,"term_starts_on": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "billing": string,"client_cancelled_at"?: string | null,"client_id": string,"company_id": string,"created_at"?: string,"created_by"?: string | null,"end_reason"?: string | null,"ended_by"?: string | null,"ended_on"?: string | null,"id"?: string,"job_id"?: string | null,"plan_id": string,"price": number,"property_id"?: string | null,"quote_id"?: string | null,"reminded_for"?: string | null,"renews": boolean,"starts_on": string,"status"?: string,"term_ends_on": string,"term_starts_on": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "billing"?: string,"client_cancelled_at"?: string | null,"client_id"?: string,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"end_reason"?: string | null,"ended_by"?: string | null,"ended_on"?: string | null,"id"?: string,"job_id"?: string | null,"plan_id"?: string,"price"?: number,"property_id"?: string | null,"quote_id"?: string | null,"reminded_for"?: string | null,"renews"?: boolean,"starts_on"?: string,"status"?: string,"term_ends_on"?: string,"term_starts_on"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "client_memberships_company_id_client_id_fkey"
+      columns: ["company_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "client_memberships_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_memberships_company_id_job_id_fkey"
+      columns: ["company_id","job_id"]
+isOneToOne: false
+      referencedRelation: "jobs"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "client_memberships_company_id_plan_id_fkey"
+      columns: ["company_id","plan_id"]
+isOneToOne: false
+      referencedRelation: "membership_plans"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "client_memberships_company_id_property_id_fkey"
+      columns: ["company_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "client_memberships_company_id_quote_id_fkey"
+      columns: ["company_id","quote_id"]
+isOneToOne: false
+      referencedRelation: "quotes"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
                 },"client_payment_methods": {
                   Row: {
                     "bank_name": string | null,"brand": string | null,"client_id": string,"company_id": string,"created_at": string,"exp_month": number | null,"exp_year": number | null,"expiry_alerted_for": string | null,"id": string,"is_default": boolean,"last4": string | null,"livemode": boolean,"removed_at": string | null,"removed_reason": string | null,"saved_via": string,"source": string,"status": string,"stripe_account": string | null,"stripe_customer_id": string,"stripe_payment_method_id": string,"type": string,"updated_at": string,"wallet": string | null
@@ -1676,14 +1726,14 @@ isOneToOne: false
                   ]
                 },"invoice_line_items": {
                   Row: {
-                    "company_id": string,"description": string | null,"discount_quote_id": string | null,"id": string,"invoice_id": string,"kind": string | null,"material_ids": (string)[] | null,"name": string,"quantity": number,"service_id": string | null,"sort": number,"taxable": boolean,"time_entry_ids": (string)[] | null,"unit": string,"unit_price": number
+                    "company_id": string,"description": string | null,"discount_quote_id": string | null,"id": string,"invoice_id": string,"kind": string | null,"list_price": number | null,"material_ids": (string)[] | null,"member_priced": boolean,"name": string,"quantity": number,"service_id": string | null,"sort": number,"taxable": boolean,"time_entry_ids": (string)[] | null,"unit": string,"unit_price": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"description"?: string | null,"discount_quote_id"?: string | null,"id"?: string,"invoice_id": string,"kind"?: string | null,"material_ids"?: (string)[] | null,"name": string,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"time_entry_ids"?: (string)[] | null,"unit"?: string,"unit_price"?: number
+                    "company_id": string,"description"?: string | null,"discount_quote_id"?: string | null,"id"?: string,"invoice_id": string,"kind"?: string | null,"list_price"?: number | null,"material_ids"?: (string)[] | null,"member_priced"?: boolean,"name": string,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"time_entry_ids"?: (string)[] | null,"unit"?: string,"unit_price"?: number
                   }
                   Update: {
-                    "company_id"?: string,"description"?: string | null,"discount_quote_id"?: string | null,"id"?: string,"invoice_id"?: string,"kind"?: string | null,"material_ids"?: (string)[] | null,"name"?: string,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"time_entry_ids"?: (string)[] | null,"unit"?: string,"unit_price"?: number
+                    "company_id"?: string,"description"?: string | null,"discount_quote_id"?: string | null,"id"?: string,"invoice_id"?: string,"kind"?: string | null,"list_price"?: number | null,"material_ids"?: (string)[] | null,"member_priced"?: boolean,"name"?: string,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"time_entry_ids"?: (string)[] | null,"unit"?: string,"unit_price"?: number
                   }
                   Relationships: [
                     {
@@ -1870,14 +1920,14 @@ isOneToOne: false
                   ]
                 },"job_line_items": {
                   Row: {
-                    "added_in_field_at": string | null,"added_in_field_by": string | null,"company_id": string,"description": string | null,"discount_billing": string | null,"discount_key": string | null,"id": string,"job_id": string,"name": string,"parts": Json | null,"quantity": number,"service_id": string | null,"sort": number,"source_quote_id": string | null,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
+                    "added_in_field_at": string | null,"added_in_field_by": string | null,"company_id": string,"description": string | null,"discount_billing": string | null,"discount_key": string | null,"id": string,"job_id": string,"list_price": number | null,"member_priced": boolean,"name": string,"parts": Json | null,"quantity": number,"service_id": string | null,"sort": number,"source_quote_id": string | null,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_in_field_at"?: string | null,"added_in_field_by"?: string | null,"company_id": string,"description"?: string | null,"discount_billing"?: string | null,"discount_key"?: string | null,"id"?: string,"job_id": string,"name": string,"parts"?: Json | null,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"source_quote_id"?: string | null,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "added_in_field_at"?: string | null,"added_in_field_by"?: string | null,"company_id": string,"description"?: string | null,"discount_billing"?: string | null,"discount_key"?: string | null,"id"?: string,"job_id": string,"list_price"?: number | null,"member_priced"?: boolean,"name": string,"parts"?: Json | null,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"source_quote_id"?: string | null,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Update: {
-                    "added_in_field_at"?: string | null,"added_in_field_by"?: string | null,"company_id"?: string,"description"?: string | null,"discount_billing"?: string | null,"discount_key"?: string | null,"id"?: string,"job_id"?: string,"name"?: string,"parts"?: Json | null,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"source_quote_id"?: string | null,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "added_in_field_at"?: string | null,"added_in_field_by"?: string | null,"company_id"?: string,"description"?: string | null,"discount_billing"?: string | null,"discount_key"?: string | null,"id"?: string,"job_id"?: string,"list_price"?: number | null,"member_priced"?: boolean,"name"?: string,"parts"?: Json | null,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"source_quote_id"?: string | null,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Relationships: [
                     {
@@ -2146,6 +2196,52 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "invoices"
       referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"membership_plan_services": {
+                  Row: {
+                    "company_id": string,"included": number,"member_price": number | null,"plan_id": string,"service_id": string,"sort": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"included"?: number,"member_price"?: number | null,"plan_id": string,"service_id": string,"sort"?: number
+                  }
+                  Update: {
+                    "company_id"?: string,"included"?: number,"member_price"?: number | null,"plan_id"?: string,"service_id"?: string,"sort"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "membership_plan_services_company_id_plan_id_fkey"
+      columns: ["company_id","plan_id"]
+isOneToOne: false
+      referencedRelation: "membership_plans"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "membership_plan_services_company_id_service_id_fkey"
+      columns: ["company_id","service_id"]
+isOneToOne: false
+      referencedRelation: "services"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"membership_plans": {
+                  Row: {
+                    "archived_at": string | null,"billing": string,"client_can_cancel": boolean,"company_id": string,"created_at": string,"description": string | null,"discount_percent": number | null,"id": string,"name": string,"price": number,"remind_days": number,"renewal": string,"sort": number,"taxable": boolean,"term_months": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived_at"?: string | null,"billing"?: string,"client_can_cancel"?: boolean,"company_id": string,"created_at"?: string,"description"?: string | null,"discount_percent"?: number | null,"id"?: string,"name": string,"price": number,"remind_days"?: number,"renewal"?: string,"sort"?: number,"taxable"?: boolean,"term_months"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "archived_at"?: string | null,"billing"?: string,"client_can_cancel"?: boolean,"company_id"?: string,"created_at"?: string,"description"?: string | null,"discount_percent"?: number | null,"id"?: string,"name"?: string,"price"?: number,"remind_days"?: number,"renewal"?: string,"sort"?: number,"taxable"?: boolean,"term_months"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "membership_plans_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
     }
                   ]
                 },"memberships": {
@@ -2862,14 +2958,14 @@ isOneToOne: false
                   ]
                 },"quote_line_items": {
                   Row: {
-                    "company_id": string,"description": string | null,"formula": string | null,"formula_target": string,"id": string,"list_price": number | null,"material_cost": number | null,"materials": Json | null,"name": string,"option_group": string | null,"option_id": string | null,"optional": boolean,"parts": Json | null,"quantity": number,"quote_id": string,"selected": boolean,"service_id": string | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
+                    "company_id": string,"description": string | null,"formula": string | null,"formula_target": string,"id": string,"list_price": number | null,"material_cost": number | null,"materials": Json | null,"member_priced": boolean,"name": string,"option_group": string | null,"option_id": string | null,"optional": boolean,"parts": Json | null,"quantity": number,"quote_id": string,"selected": boolean,"service_id": string | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"name": string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id": string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "company_id": string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"member_priced"?: boolean,"name": string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id": string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Update: {
-                    "company_id"?: string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"name"?: string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id"?: string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "company_id"?: string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"member_priced"?: boolean,"name"?: string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id"?: string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Relationships: [
                     {
@@ -4783,7 +4879,33 @@ isOneToOne: false
                 }
           }
           Views: {
-            "due_invoices": {
+            "client_membership_usage": {
+                  Row: {
+                    "client_id": string | null,"company_id": string | null,"included": number | null,"membership_id": string | null,"next_visit": string | null,"scheduled": number | null,"used": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "client_id"?: string | null,"company_id"?: string | null,"included"?: never,"membership_id"?: string | null,"next_visit"?: never,"scheduled"?: never,"used"?: never
+                         }
+                        Update: {
+                           "client_id"?: string | null,"company_id"?: string | null,"included"?: never,"membership_id"?: string | null,"next_visit"?: never,"scheduled"?: never,"used"?: never
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "client_memberships_company_id_client_id_fkey"
+      columns: ["company_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "client_memberships_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"due_invoices": {
                   Row: {
                     "company_id": string | null,"created_at": string | null,"id": string | null,"job_id": string | null,"month": string | null,"period_end": string | null,"period_start": string | null
                   }
@@ -5550,6 +5672,9 @@ isOneToOne: false
 "end_assistant_connection":
 { Args: { "p_client": string,"p_company": string,"p_user": string }; Returns: boolean
                            },
+"end_membership":
+{ Args: { "p_membership": string }; Returns: string
+                           },
 "end_review_sync":
 { Args: { "p_company": string,"p_remove": boolean }; Returns: Json
                            },
@@ -5558,6 +5683,9 @@ isOneToOne: false
                            },
 "end_social_network":
 { Args: { "p_claim": string,"p_error"?: string,"p_external_id"?: string,"p_kind"?: string,"p_network": string,"p_permalink"?: string,"p_post": string,"p_retry_at"?: string,"p_status": string,"p_steps"?: Json }; Returns: string
+                           },
+"enroll_membership":
+{ Args: { "p_active_months"?: (number)[],"p_client": string,"p_crew"?: string,"p_plan": string,"p_property": string,"p_quote"?: string,"p_rule"?: string,"p_starts_on": string,"p_visit_duration_min"?: number,"p_visit_start_time"?: string }; Returns: string
                            },
 "ensure_automated_campaign":
 { Args: { "p_company": string,"p_key": string }; Returns: string
@@ -5609,6 +5737,9 @@ isOneToOne: false
                            },
 "guide_share_view":
 { Args: { "p_email"?: string,"p_opened"?: boolean,"p_person"?: string,"p_token": string }; Returns: Json
+                           },
+"hub_cancel_membership":
+{ Args: { "p_client": string,"p_company": string,"p_membership": string }; Returns: string
                            },
 "hub_deposit_invoice":
 { Args: { "p_company": string,"p_online"?: boolean,"p_quote": string }; Returns: string
@@ -5958,6 +6089,9 @@ isOneToOne: false
               "category": string,"id": string,"name": string,"unit": string
             }[]
                            },
+"membership_upkeep":
+{ Args: { "p_now"?: string }; Returns: Json
+                           },
 "merge_clients":
 { Args: { "p_company": string,"p_keep": string,"p_merge": string }; Returns: Json
                            },
@@ -6235,6 +6369,9 @@ isOneToOne: false
 "set_job_discount_billing":
 { Args: { "p_every_visit": boolean,"p_job": string,"p_key": string }; Returns: number
                            },
+"set_membership_renews":
+{ Args: { "p_membership": string,"p_renews": boolean }; Returns: undefined
+                           },
 "set_next_number":
 { Args: { "p_company": string,"p_kind": string,"p_next": number }; Returns: number
                            },
@@ -6490,6 +6627,9 @@ isOneToOne: false
 { Args: { "p_visit": string }; Returns: {
               "added_in_field": boolean,"description": string,"id": string,"invoiced": boolean,"name": string,"quantity": number,"unit": string
             }[]
+                           },
+"visit_membership":
+{ Args: { "p_visit": string }; Returns: (string)[]
                            },
 "visit_notice_is_repeat":
 { Args: { "p_run": number }; Returns: boolean

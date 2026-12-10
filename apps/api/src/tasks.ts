@@ -478,6 +478,10 @@ async function hourlyUpkeep(env: Env) {
   // A quote's scheduled payments whose date has come where the company is (or whose work has
   // started): each is made once, as a draft (the database keeps it to once).
   const installments = await step("make_due_installments", admin.rpc("make_due_installments"));
+  // Memberships (docs/memberships.md): the reminder before a term ends, once a term from 8 in the
+  // morning where the company is, then each term that has ended renewed or lapsed. Before the month's
+  // invoices, so a term renewed today is billed as one.
+  const memberships = await step("membership_upkeep", admin.rpc("membership_upkeep"));
   // On a monthly job's invoice day, from 8 in the morning where the company is: one reminder a job a
   // month (the database keeps it to one, so a second run makes none) and one note to the office, or
   // a monthly plan on autopay queued to be charged by the autopay task.
@@ -551,7 +555,7 @@ async function hourlyUpkeep(env: Env) {
   }
   return {
     overdue: overdue ?? 0, owed_again: owedAgain ?? 0, late_fees: lateFees ?? 0, deposits: deposits ?? 0, installments: installments ?? 0, invoice_reminders: invoiceReminders ?? 0, reminders: reminders ?? 0, equipment: equipment ?? 0, paperwork: paperwork ?? 0, guide_reviews: guideReviews ?? 0, offers: offers ?? 0, subs: { alerts: subAlerts?.length ?? 0, reminded },
-    cards: cards ?? 0, autopay_processing: autopayProcessing, bank_payments: bankPayments, clocks, codes: codes ?? 0, uploads, problems,
+    memberships: memberships ?? { reminded: 0, renewed: 0, lapsed: 0 }, cards: cards ?? 0, autopay_processing: autopayProcessing, bank_payments: bankPayments, clocks, codes: codes ?? 0, uploads, problems,
   };
 }
 

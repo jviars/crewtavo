@@ -21,7 +21,7 @@ import { translateNotice } from "@crewtavo/core/i18n/patterns";
 const inMyLanguage = <N extends { kind: string; title: string; body: string | null }>(n: N): N => translateNotice(getLocale(), n);
 
 // By notification kind, and by the first word of an activity's verb ("autopay.failed", "payment_method.expiring") or its subject.
-const ICONS: Record<string, IconName> = { quote: "quote", invoice: "invoice", request: "requests", job: "job", visit: "calendar", client: "clients", equipment: "truck", subs: "users", jobs: "job", applicant: "user", autopay: "card", payment_method: "card" };
+const ICONS: Record<string, IconName> = { quote: "quote", invoice: "invoice", request: "requests", job: "job", visit: "calendar", client: "clients", equipment: "truck", subs: "users", jobs: "job", applicant: "user", autopay: "card", payment_method: "card", membership: "star" };
 
 /**
  * A notice's color, read from what it says (in English, as it was written): green for good news, red

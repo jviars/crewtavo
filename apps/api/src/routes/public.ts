@@ -68,6 +68,7 @@ import { LETTERHEAD_MAX_BYTES } from "../services/letterhead";
 import { isDrawnPng, isPng, LOGO_MAX_BYTES, logoImage, logoOf } from "../services/logo";
 import { PACKAGE_PICTURE_MAX_BYTES } from "../services/packagePictures";
 import { bookFormTime, bookingCalendar, bookingView, bookedVisitTitle, callOffBookedNotice, confirmBooking, firstOpenWeek, formOpenings, visitBusyTimes, type BookingForm } from "../services/onlineBooking";
+import { hubMemberships, membershipError } from "../services/memberships";
 import { isJpeg } from "../services/photos";
 import { isRoofWork, quoteMeasurement, roofingOn, sitePriceSet, workKind } from "../services/roofPackages";
 import { optionsFrom } from "../services/sales";
@@ -77,7 +78,7 @@ import { firstName } from "../lib/email";
 import { smsReady } from "../lib/notify";
 import { noteTextConsent } from "../services/textsOff";
 import { fromBase64Url, signToken, verifyToken } from "../lib/crypto";
-import { appUrl, asJson, dbError, HttpError, isoDate, must, readJson, uuid } from "../lib/http";
+import { appUrl, asJson, dbError, HttpError, isoDate, must, param, readJson, uuid } from "../lib/http";
 import { allow } from "../lib/limit";
 import { LINK_PAUSED, linkCanSend } from "../lib/linkBudget";
 import { uploadLinks, uploadsLeftToday } from "../lib/publicUploads";
@@ -692,7 +693,7 @@ publicRoutes.get("/hub/:token", async (c) => {
     await admin
       .from("invoices")
       .select(
-        "id, number, kind, status, subject, notes, issued_on, due_on, late_fee_at, no_late_fee, subtotal, discount_amount, credit_amount, tax_rate, tax_amount, total, retainage_amount, amount_paid, balance_due, client_id, job_id, billing_month, promo:promo_codes(code, kind, value, description), credits:referral_credits(amount, note, created_at), client:clients(display_name, billing_address, tax_exempt, tax_exempt_note), job:jobs(property:properties(line1, city, region, postal_code), quote:quotes!jobs_company_id_quote_id_fkey(approval, option_id, roof_package_id, option:quote_options!quotes_option_fkey(name, warranty))), lines:invoice_line_items(name, description, quantity, unit, unit_price, sort, discount_quote_id), payments(amount, tip_amount, received_at), custom_fields",
+        "id, number, kind, status, subject, notes, issued_on, due_on, late_fee_at, no_late_fee, subtotal, discount_amount, credit_amount, tax_rate, tax_amount, total, retainage_amount, amount_paid, balance_due, client_id, job_id, billing_month, promo:promo_codes(code, kind, value, description), credits:referral_credits(amount, note, created_at), client:clients(display_name, billing_address, tax_exempt, tax_exempt_note), job:jobs(property:properties(line1, city, region, postal_code), quote:quotes!jobs_company_id_quote_id_fkey(approval, option_id, roof_package_id, option:quote_options!quotes_option_fkey(name, warranty))), lines:invoice_line_items(name, description, quantity, unit, unit_price, list_price, sort, discount_quote_id), payments(amount, tip_amount, received_at), custom_fields",
       )
       .eq("company_id", l.c)
       .eq("id", l.id)
@@ -1154,6 +1155,24 @@ publicRoutes.post("/hub/:token/autopay/off", async (c) => {
   await readJson(c, z.object({}).default({}));
   await turnOffAutopay(admin, { companyId: l.c, clientId, via: "client", userId: null });
   return c.json({ ok: true });
+});
+
+/**
+ * The client's "Cancel plan" on their Hub home, when the plan lets them: it won't renew, and runs to
+ * the end of the term already started (hub_cancel_membership; the office is told). Not from a
+ * preview, nor from an office copy made without the money, which doesn't show what the plan costs.
+ */
+publicRoutes.post("/hub/:token/memberships/:id/cancel", async (c) => {
+  const l = await link(c, ["client"]);
+  if (l.pv) throw new HttpError(400, "A plan can't be cancelled from a preview.");
+  if (l.nm === 1) throw new HttpError(403, "Cancel your plan from your own link, or ask us to.");
+  if (!(await allow(c.env, `membership:ip:${clientIp(c)}`, 10, 10 * 60))) throw new HttpError(429, TOO_MANY);
+  await readJson(c, z.object({}).default({}));
+  const admin = adminClient(c.env);
+  const clientId = await linkClient(admin, l);
+  const { data, error } = await admin.rpc("hub_cancel_membership", { p_company: l.c, p_client: clientId, p_membership: param(c, "id") });
+  if (error) throw membershipError(error);
+  return c.json({ ok: true, ends_on: data });
 });
 
 /**
@@ -1694,6 +1713,8 @@ async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typ
     // false: the money is left out (nm), so the page doesn't say nothing is owed.
     money,
     autopay,
+    // Their plans: what's included, used and left this term, and when it renews or ends.
+    memberships: await hubMemberships(admin, companyId, clientId, money),
     client: { name: client.display_name, first_name: firstName(client.display_name), properties: client.properties },
     // A quote out as a price range shows the range, never its exact total. One that offers options
     // shows how many and the lowest price (`options`) until the client chooses, never as a total.

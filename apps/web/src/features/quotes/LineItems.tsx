@@ -46,8 +46,10 @@ export interface Line {
   quantity: number;
   unit: string;
   unit_price: number;
-  /** A quote line sold for less: its regular price, shown struck through (core regularPrice). */
+  /** A line sold for less: its regular price, shown struck through (core regularPrice). */
   list_price?: number | null;
+  /** Priced for a member: the plan's price or discount (docs/memberships.md), said on the line. */
+  member_priced?: boolean;
   unit_cost?: number | null;
   taxable: boolean;
   sort: number;
@@ -276,7 +278,9 @@ export function LineItems({
     mutationFn: async (line: Line) => {
       const row: Record<string, unknown> = Object.fromEntries(COPY_FIELDS.map((k) => [k, line[k] ?? null]));
       if (table !== "invoice_line_items") row.unit_cost = line.unit_cost ?? null;
-      if (table === "quote_line_items") Object.assign(row, { optional: line.optional ?? false, selected: line.selected ?? true, formula: line.formula ?? null, list_price: line.list_price ?? null });
+      // A member's price is copied as it is: the copy has the regular price with it, so it isn't taken off again.
+      Object.assign(row, { list_price: line.list_price ?? null, member_priced: line.member_priced ?? false });
+      if (table === "quote_line_items") Object.assign(row, { optional: line.optional ?? false, selected: line.selected ?? true, formula: line.formula ?? null });
       // The copy is where the line is: on every option, or on the one looked at.
       if (offers) row.option_id = line.option_id ?? null;
       setOpenId(await insert([row]));
@@ -516,8 +520,9 @@ function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { li
     <>
       <span className="name-cell" role={cell}>
         <strong>{line.name}</strong>
-        {(addOn || shared || !line.taxable) && (
+        {(addOn || shared || !line.taxable || line.member_priced) && (
           <span className="line-tags">
+            {line.member_priced && <span className="tag">Member price</span>}
             {addOn && <span className="tag">{addOn}</span>}
             {shared && <span className="tag">On every option</span>}
             {!line.taxable && <span className="tag">No tax</span>}
@@ -648,7 +653,7 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
         <input className="input" aria-label="Unit" value={draft.unit} maxLength={20} onChange={(e) => { setDraft({ ...draft, unit: e.target.value }); edited(); }} onBlur={commitText("unit")} onKeyDown={blurOnEnter} />
       </div>
       <div className="num" role="cell"><span className="cell-label" aria-hidden="true">Price</span>
-        <NumberField label="Unit price" step="0.01" prefix={currencySymbol()} value={Number(draft.unit_price)} disabled={promo} describedBy={promo ? promoHint : undefined} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_price: v, ...(draft.list_price != null && v >= Number(draft.list_price) ? { list_price: null } : {}) })} />
+        <NumberField label="Unit price" step="0.01" prefix={currencySymbol()} value={Number(draft.unit_price)} disabled={promo} describedBy={promo ? promoHint : undefined} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_price: v, ...(draft.list_price != null && v >= Number(draft.list_price) ? { list_price: null, member_priced: false } : {}) })} />
       </div>
       <div className="total" role="cell"><span className="cell-label">Total</span>{excluded ? <span className="line-out">Not included</span> : formatMoneyCents(amount)}</div>
       <div role="cell" className="line-edit-actions">{actions}</div>

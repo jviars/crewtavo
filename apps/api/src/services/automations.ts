@@ -28,6 +28,7 @@ import {
   etaWords,
   evaluateConditions,
   isAutopayTrigger,
+  isMembershipTrigger,
   isVisitNotice,
   localDate,
   memberPermissions,
@@ -491,6 +492,12 @@ export async function withEvent(admin: Db, ctx: RunContext, trigger: string, act
   }
   if (isAutopayTrigger(trigger)) {
     return { ...ctx, vars: { ...ctx.vars, autopay: { ...autopayVars(ctx.vars), card: text(event.card), reason: text(event.reason), expires: text(event.expires) } } };
+  }
+  if (isMembershipTrigger(trigger)) {
+    // The day it renews, ends or runs to, as the database wrote it (a date, so read as one in UTC).
+    const day = text(event.renews_on ?? event.ends_on ?? event.term_ends_on ?? event.ended_on);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T00:00:00Z`).toLocaleDateString(dateTag(ctx.company.country), { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }) : "";
+    return { ...ctx, vars: { ...ctx.vars, plan: { name: text(event.plan), date } } };
   }
   if (trigger === "visit.reschedule_requested" || trigger === "visit.cancel_requested") {
     const { data: ask } = await admin.from("visit_change_requests").select("starts_at, scheduled_on, message, reason").eq("company_id", ctx.company.id).eq("id", text(event.request_id)).maybeSingle();

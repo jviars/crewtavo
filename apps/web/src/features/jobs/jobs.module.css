@@ -112,6 +112,7 @@
 /* ----- A job's dialogs: new job, details, invoice, pause, extra work ----- */
 /* How a job repeats (RecurrenceEditor): its fields in the dialog's own flow, no box of their own. */
 .recur { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.endsWith { display: flex; align-items: center; min-height: var(--control); font-size: var(--fs-14); color: var(--text-2); }
 .every { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px; }
 .toggles { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 400; }
 /* The rule said back with the next days: one quiet line to check against. */

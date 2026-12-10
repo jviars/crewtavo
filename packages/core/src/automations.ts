@@ -10,7 +10,7 @@ export type SubjectKind = "client" | "request" | "quote" | "job" | "visit" | "in
 export interface TriggerDef {
   verb: string;
   label: string;
-  group: "Clients" | "Requests" | "Quotes" | "Jobs" | "Visits" | "Invoices" | "Subcontractors" | "Autopay";
+  group: "Clients" | "Requests" | "Quotes" | "Jobs" | "Visits" | "Invoices" | "Subcontractors" | "Autopay" | "Memberships";
   subject: SubjectKind;
   /** Delays only make sense for some triggers (follow-ups). */
   delayable: boolean;
@@ -58,6 +58,16 @@ const AUTOPAY: Pick<TriggerDef, "group" | "area" | "notifyRoles" | "actions"> = 
   actions: ["notify", "send_email", "send_sms", "add_tag", "remove_tag", "create_task", "request_review", "update_status", "invite_autopay"],
 };
 const AUTOPAY_CARD = { token: "autopay.card", label: "Card", officeOnly: true };
+
+/**
+ * Memberships (supabase/migrations/20261211100000_memberships.sql, docs/memberships.md), on the
+ * client: they join a plan, a term is about to renew or to end without renewing (the plan's days
+ * before), it renewed or ended, or they cancelled from the Client Hub. {{plan.name}} and
+ * {{plan.date}} (the day it renews, ends or runs to) come from the event; never its price.
+ */
+const MEMBERSHIP: Pick<TriggerDef, "group" | "subject"> = { group: "Memberships", subject: "client" };
+const PLAN_NAME = { token: "plan.name", label: "Plan" };
+const planDate = (label: string) => [PLAN_NAME, { token: "plan.date", label }];
 
 export const TRIGGERS: TriggerDef[] = [
   { verb: "client.created", label: "A client is added", group: "Clients", subject: "client", delayable: true },
@@ -142,7 +152,16 @@ export const TRIGGERS: TriggerDef[] = [
     ...AUTOPAY, verb: "payment_method.expiring", label: "A saved card expires next month", subject: "client", delayable: true,
     variables: [AUTOPAY_CARD, { token: "autopay.expires", label: "Expires" }, { token: "autopay.link", label: "Update card link", officeOnly: true }],
   },
+  { ...MEMBERSHIP, verb: "membership.started", label: "A client joins a plan", delayable: true, variables: [PLAN_NAME] },
+  { ...MEMBERSHIP, verb: "membership.renewing", label: "A plan renews soon", delayable: false, variables: planDate("Renews on") },
+  { ...MEMBERSHIP, verb: "membership.ending", label: "A plan that won't renew ends soon", delayable: false, variables: planDate("Ends on") },
+  { ...MEMBERSHIP, verb: "membership.renewed", label: "A plan renews", delayable: true, variables: planDate("Runs to") },
+  { ...MEMBERSHIP, verb: "membership.cancelled", label: "A client cancels their plan online", delayable: false, variables: planDate("Ends on") },
+  { ...MEMBERSHIP, verb: "membership.ended", label: "A plan ends", delayable: true, variables: planDate("Ended on") },
 ];
+
+/** A membership's event (MEMBERSHIP above). */
+export const isMembershipTrigger = (verb: string | null | undefined) => Boolean(verb?.startsWith("membership."));
 
 /** A visit being booked, moved or cancelled: what a client is told about their own visit changing. */
 export const VISIT_NOTICE_TRIGGERS = ["visit.scheduled", "visit.rescheduled", "visit.cancelled"] as const;

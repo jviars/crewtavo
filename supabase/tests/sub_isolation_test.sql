@@ -687,6 +687,11 @@ select t1070.check(array(
   'duplicate_quote(uuid, text, uuid, uuid, text, jsonb)',
   -- Editing a sent invoice's lines: owners, admins and the office with invoices only (it checks), never a sub.
   'edit_invoice(uuid, jsonb, boolean, timestamp with time zone)',
+  -- Memberships (20261211100000_memberships.sql): putting a client on a plan, ending it, and whether it
+  -- renews are the office's with the invoices area (private.membership_office, after is_member, which a
+  -- sub isn't). Never a sub's. (set_membership_renews and visit_membership are in their places below.)
+  'end_membership(uuid)',
+  'enroll_membership(uuid, uuid, uuid, date, text, smallint[], time without time zone, integer, uuid, uuid)',
   'equipment_conflicts(uuid, uuid[], date, timestamp with time zone, timestamp with time zone, uuid)', 'global_search(uuid, text, integer)',
   'guide_feedback(uuid, boolean, text)', 'guide_quiz(uuid)',
   -- Bringing work over from Jobber: an owner's or admin's, never a sub's.
@@ -740,7 +745,7 @@ select t1070.check(array(
   -- Runs as the caller: no rule lets a sub link a checklist to an item.
   'set_checklist_services(uuid, uuid[])',
   -- Whether a client's contacts get the client's messages: owners and admins only, never a sub.
-  'set_contact_messages(uuid, boolean)', 'set_job_discount_billing(uuid, uuid, boolean)', 'set_next_number(uuid, text, bigint)',
+  'set_contact_messages(uuid, boolean)', 'set_job_discount_billing(uuid, uuid, boolean)', 'set_membership_renews(uuid, boolean)', 'set_next_number(uuid, text, bigint)',
   'set_photo_shareable(uuid, boolean)', 'set_promo_code_jobs(uuid, boolean)',
   -- Reviews on quotes: owners, admins and the office with the marketing area only (it checks), never a sub.
   'set_quote_reviews(uuid, boolean, boolean, uuid[])',
@@ -767,6 +772,9 @@ select t1070.check(array(
   'trash_delete_forever(uuid, jsonb)', 'undo_price_change(uuid, uuid)', 'visit_autopay(uuid)', 'visit_contact(uuid)',
   -- A visit's extra work without prices: a sub's, for the jobs of their own visits (as job_scope).
   'visit_extra_scope(uuid)',
+  -- The plans a visit's client is on, for the Member chip: runs as the caller over visits they can
+  -- read, and names plans only for someone on the team (private.client_plan_names), so a sub gets none.
+  'visit_membership(uuid)',
   -- What visits bill: the roles that read a job's lines only (it checks), no rows for a sub.
   'visit_prices(uuid[])',
   -- The conversations that wait in Messages, and the dot that counts them: both run as the caller over the clients and
