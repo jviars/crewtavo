@@ -963,4 +963,21 @@ export default {
   "It won't be sent.": "No se enviará.",
   "Edit the scheduled message": "Editar el mensaje programado",
   "Subcontractors on this job will see it too: they read its instructions for the crew and its files.": "Los subcontratistas de este trabajo también lo verán: leen sus instrucciones para la cuadrilla y sus archivos.",
+
+  // Team chat: Tavo, the AI assistant, answering someone who mentioned it
+  "AI assistant": "Asistente de IA",
+  "AI assistant, answering {name}": "Asistente de IA, respondiendo a {name}",
+  "Tavo stopped before it finished.": "Tavo se detuvo antes de terminar.",
+  "Writing": "Escribiendo",
+  "Tavo couldn't answer.": "Tavo no pudo responder.",
+  "Waiting for {name} to OK:": "Esperando que {name} apruebe:",
+  "Skipped: {change}": "Se omitió: {change}",
+  "Didn't work: {change}": "No funcionó: {change}",
+  "Needs your OK": "Necesita tu aprobación",
+  "{count} changes": { one: "{count} cambio", other: "{count} cambios" },
+  "Make this change: {change}": "Hacer este cambio: {change}",
+  "Only you see this. The chat sees what Tavo asked for and what you chose.": "Solo tú ves esto. En el chat se ve lo que Tavo pidió y lo que elegiste.",
+  "Skip": "Omitir",
+  "Approve {count} of {total}": "Aprobar {count} de {total}",
+  "Approve": "Aprobar",
 } satisfies Catalog;

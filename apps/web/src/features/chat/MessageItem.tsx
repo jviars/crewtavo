@@ -9,7 +9,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { CHAT_MAX_CHARS, chatBlocks, chatPlainText, fromEditable, toEditable, type ChatBlock, type ChatInline, type Mentionable } from "@crewtavo/core/chat";
+import { CHAT_MAX_CHARS, chatBlocks, chatPlainText, fromEditable, TAVO_NAME, toEditable, type ChatBlock, type ChatInline, type Mentionable, type NamedPart } from "@crewtavo/core/chat";
 import { chatFileKind, chatMessageLink } from "@crewtavo/core/chatContent";
 import { orderReactions } from "@crewtavo/core/chatEmoji";
 import { BrandMark } from "@/components/shell/BrandMark";
@@ -21,15 +21,17 @@ import { Menu } from "@/components/ui/Menu";
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { addressLine } from "@/lib/format";
+import { isAppPath } from "@/lib/html";
 import { hasRole, useSession } from "@/lib/session";
 import { replaceMessage, setReactions, type ChatMessage, type ChatReactionGroup, type JobCard } from "./data";
 import { ThreadSummary } from "./ThreadSummary";
+import { TavoStatus } from "./TavoReply";
 import { FileCards } from "./ChatFiles";
 import { EmojiPicker } from "./EmojiPicker";
 import { LinkCards } from "./LinkCards";
 import { ReactionPills, toggledReactions } from "./Reactions";
 import { useSavedMessage } from "./SavedPanel";
-import { badgeStyle, roleColor, shortTime, timeLabel } from "./ui";
+import { badgeStyle, roleColor, senderName, shortTime, timeLabel } from "./ui";
 import { VoiceNote } from "./VoiceNote";
 import { AddToJob } from "./AddToJob";
 import { useRemindMe } from "./Reminders";
@@ -73,6 +75,8 @@ function Inline({ nodes, ctx }: { nodes: ChatInline[]; ctx: TextContext }) {
             return <Fragment key={i}>{n.text}</Fragment>;
           case "everyone":
             return <span key={i} className={s.mention} data-role="">{t("@everyone")}</span>;
+          case "tavo":
+            return <span key={i} className={s.mention} data-role="">@{TAVO_NAME}</span>;
           case "role": {
             const role = ctx.role(n.key);
             return <span key={i} className={s.mention} data-role="" style={role ? badgeStyle(role.color) : undefined}>@{role?.label ?? t("role")}</span>;
@@ -87,8 +91,12 @@ function Inline({ nodes, ctx }: { nodes: ChatInline[]; ctx: TextContext }) {
             return <s key={i}><Inline nodes={n.children} ctx={ctx} /></s>;
           case "code":
             return <code key={i} className={s.code}>{n.text}</code>;
-          case "link":
+          case "link": {
+            // A link to a screen here (Tavo links the records it names) opens it in this tab, as a link in the app does.
+            const here = n.href.startsWith(`${window.location.origin}/`) ? n.href.slice(window.location.origin.length) : null;
+            if (here && isAppPath(here)) return <Link key={i} to={here}><Inline nodes={n.children} ctx={ctx} /></Link>;
             return <a key={i} href={n.href} target="_blank" rel="noreferrer noopener"><Inline nodes={n.children} ctx={ctx} /></a>;
+          }
         }
       })}
     </>
@@ -222,6 +230,9 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
   const [toJob, setToJob] = useState(false);
   const remind = useRemindMe(message);
   const mine = message.author_id === ctx.me;
+  const tavo = message.tavo ?? null;
+  // Tavo's reply to you: you may take it down, as you may your own messages.
+  const yoursToRemove = mine || tavo?.for === ctx.me;
   const mentioned = message.mention_all || message.mention_users.includes(ctx.me) || message.mention_roles.includes(ctx.myRoleKey);
   const company = session.company.id;
   const author = message.author;
@@ -258,7 +269,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
     onSuccess: (res) => replaceMessage(queryClient, company, res.message),
   });
 
-  const nameFor = (p: { kind: "user"; id: string } | { kind: "role"; key: string } | { kind: "everyone" }) =>
+  const nameFor = (p: NamedPart) =>
     p.kind === "user" ? ctx.personName(p.id) : p.kind === "role" ? ctx.role(p.key)?.label ?? t("role") : t("everyone");
   const startEdit = () => setEditing(toEditable(message.body, nameFor));
   const saveEdit = () => {
@@ -277,7 +288,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
     }
   };
   const askDelete = async () => {
-    if (await confirm({ title: t("Delete this message?"), body: mine ? t("It's removed for everyone.") : t("It's removed for everyone, and its author isn't told."), confirmLabel: t("Delete"), danger: true })) remove.mutate();
+    if (await confirm({ title: t("Delete this message?"), body: yoursToRemove ? t("It's removed for everyone.") : t("It's removed for everyone, and its author isn't told."), confirmLabel: t("Delete"), danger: true })) remove.mutate();
   };
   // A tap on a phone shows the tools; a tap on a link, button or photo does what it says instead.
   const tap = (e: MouseEvent<HTMLElement>) => {
@@ -350,9 +361,9 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
             {author ? (
               <button type="button" className={s.name} style={{ color: nameColor }} onClick={() => ctx.onPerson(author.id)}>{author.name}</button>
             ) : (
-              <span className={s.name} style={{ cursor: "default" }}>Crewtavo</span>
+              <span className={s.name} style={{ cursor: "default" }}>{senderName(message)}</span>
             )}
-            <span className={s.role}>{author ? author.role_label : t("App")}</span>
+            <span className={s.role}>{author ? author.role_label : tavo ? t("AI assistant, answering {name}", { name: ctx.personName(tavo.for) }) : t("App")}</span>
             <time className={s.time} dateTime={message.created_at} title={new Date(message.created_at).toLocaleString(browserOrSpanish())}>{timeLabel(message.created_at)}</time>
             {message.pinned_at && <span className={s.time} title={t("Pinned")}><Icon name="pushpin" size={11} />{t("Pinned")}</span>}
             {saved.saved && <span className={s.time} title={t("Saved for later")}><Icon name="bookmark" size={11} filled />{t("Saved")}</span>}
@@ -380,6 +391,8 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
             </Folding>
           )
         )}
+
+        {tavo && <TavoStatus message={message} tavo={tavo} asker={ctx.personName(tavo.for)} />}
 
         {photos.length > 0 && (
           <div className={s.photos}>
@@ -430,7 +443,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
           )}
           <Menu
             label={t("More")}
-            title={author?.name ?? "Crewtavo"}
+            title={senderName(message)}
             align="end"
             triggerClassName={`icon-btn ${s.icon}`}
             trigger={<Icon name="more" size={16} />}
@@ -445,7 +458,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
               { label: t("Copy link"), icon: "link", kbd: "L", onSelect: () => copyText(chatMessageLink(window.location.origin, message.channel_id, message.id), t("Link copied")) },
               { label: saved.saved ? t("Remove from saved") : t("Save for later"), icon: "bookmark", kbd: "S", onSelect: saved.toggle },
               { separator: true },
-              { label: t("Delete"), icon: "trash", danger: true, onSelect: askDelete, hidden: !(mine || ctx.canManage) },
+              { label: t("Delete"), icon: "trash", danger: true, onSelect: askDelete, hidden: !(yoursToRemove || ctx.canManage) },
             ]}
           />
         </div>

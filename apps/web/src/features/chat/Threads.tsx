@@ -22,7 +22,7 @@ import { chatKeys, markThreadRead, setFollowing, setViewingThread, useJobCards, 
 import { chatPlainText } from "@crewtavo/core/chat";
 import { MessageItem, type MessageContext } from "./MessageItem";
 import { useSignedLinks } from "./signedLinks";
-import { channelLabel, isNewDay, listTime, startsGroup, dayLabel } from "./ui";
+import { channelLabel, isNewDay, listTime, senderName, startsGroup, dayLabel } from "./ui";
 import { WaitingMessages } from "./Outbox";
 import s from "./chat.module.css";
 import th from "./threads.module.css";
@@ -282,7 +282,7 @@ export function ThreadsView({ state }: { state: ChatState | undefined }) {
                 <time className={th.itemTime} dateTime={item.last_reply_at}>{listTime(item.last_reply_at)}</time>
               </span>
               <span className={th.itemBody}>
-                <strong>{root.author?.name ?? "Crewtavo"}</strong>{" "}
+                <strong>{senderName(root)}</strong>{" "}
                 {root.deleted_at ? <em>{t("This message was deleted.")}</em> : chatPlainText(root.body, nameFor) || t("Photo")}
               </span>
               <span className={th.itemFoot}>{t.plural(item.replies, { one: "{count} reply", other: "{count} replies" })}</span>

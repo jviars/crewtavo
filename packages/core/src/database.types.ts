@@ -82,17 +82,23 @@ isOneToOne: false
                   ]
                 },"assistant_chats": {
                   Row: {
-                    "company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string
+                    "chat_message": string | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string
+                    "chat_message"?: string | null,"company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string
+                    "chat_message"?: string | null,"company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "assistant_chats_chat_message_fkey"
+      columns: ["company_id","chat_message"]
+isOneToOne: false
+      referencedRelation: "chat_messages"
+      referencedColumns: ["company_id","id"]
+    },{
       foreignKeyName: "assistant_chats_company_id_fkey"
       columns: ["company_id"]
 isOneToOne: false
@@ -546,14 +552,14 @@ isOneToOne: false
                   ]
                 },"chat_messages": {
                   Row: {
-                    "also_in_channel": boolean,"attachments": NonNullable<Json>,"author_id": string | null,"body": string,"channel_id": string,"company_id": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"id": string,"job_id": string | null,"mention_all": boolean,"mention_roles": (string)[],"mention_users": (string)[],"pinned_at": string | null,"pinned_by": string | null,"reply_to": string | null,"search": unknown,"search_text": string | null,"thread_root": string | null
+                    "also_in_channel": boolean,"attachments": NonNullable<Json>,"author_id": string | null,"body": string,"channel_id": string,"company_id": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"id": string,"job_id": string | null,"mention_all": boolean,"mention_roles": (string)[],"mention_users": (string)[],"pinned_at": string | null,"pinned_by": string | null,"reply_to": string | null,"search": unknown,"search_text": string | null,"tavo": Json | null,"thread_root": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "also_in_channel"?: boolean,"attachments"?: NonNullable<Json>,"author_id"?: string | null,"body"?: string,"channel_id": string,"company_id": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"job_id"?: string | null,"mention_all"?: boolean,"mention_roles"?: (string)[],"mention_users"?: (string)[],"pinned_at"?: string | null,"pinned_by"?: string | null,"reply_to"?: string | null,"search"?: never,"search_text"?: never,"thread_root"?: string | null
+                    "also_in_channel"?: boolean,"attachments"?: NonNullable<Json>,"author_id"?: string | null,"body"?: string,"channel_id": string,"company_id": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"job_id"?: string | null,"mention_all"?: boolean,"mention_roles"?: (string)[],"mention_users"?: (string)[],"pinned_at"?: string | null,"pinned_by"?: string | null,"reply_to"?: string | null,"search"?: never,"search_text"?: never,"tavo"?: Json | null,"thread_root"?: string | null
                   }
                   Update: {
-                    "also_in_channel"?: boolean,"attachments"?: NonNullable<Json>,"author_id"?: string | null,"body"?: string,"channel_id"?: string,"company_id"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"job_id"?: string | null,"mention_all"?: boolean,"mention_roles"?: (string)[],"mention_users"?: (string)[],"pinned_at"?: string | null,"pinned_by"?: string | null,"reply_to"?: string | null,"search"?: never,"search_text"?: never,"thread_root"?: string | null
+                    "also_in_channel"?: boolean,"attachments"?: NonNullable<Json>,"author_id"?: string | null,"body"?: string,"channel_id"?: string,"company_id"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"job_id"?: string | null,"mention_all"?: boolean,"mention_roles"?: (string)[],"mention_users"?: (string)[],"pinned_at"?: string | null,"pinned_by"?: string | null,"reply_to"?: string | null,"search"?: never,"search_text"?: never,"tavo"?: Json | null,"thread_root"?: string | null
                   }
                   Relationships: [
                     {

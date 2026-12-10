@@ -6,7 +6,7 @@
  */
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
-import type { ChatColor } from "@crewtavo/core/chat";
+import type { ChatColor, ChatTavo } from "@crewtavo/core/chat";
 import { activeCompany, api, refreshSignIn, supabase } from "@/lib/api";
 import { useSession, type Session } from "@/lib/session";
 import { withDirectNames } from "./direct";
@@ -116,6 +116,8 @@ export interface ChatMessage {
   also_in_channel?: boolean;
   /** A message with replies in a thread: how many, the last one's time, and who replied. */
   thread?: { replies: number; last_reply_at: string; people: ChatPerson[] } | null;
+  /** A reply of Tavo's (TavoReply.tsx): whose, and how far it has got. */
+  tavo?: ChatTavo | null;
 }
 
 export interface ChatMember extends ChatPerson {

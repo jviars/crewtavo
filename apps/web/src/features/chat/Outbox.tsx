@@ -4,7 +4,7 @@
  * there are. Tapping one offers Send now and Delete. One the server turned down when it was tried
  * again says why. One just sent from the box shows only once its answer is slow in coming.
  */
-import { chatPlainText, type MessagePart } from "@crewtavo/core/chat";
+import { chatPlainText, type NamedPart } from "@crewtavo/core/chat";
 import { chatDocumentType, chatFileKind } from "@crewtavo/core/chatContent";
 import { clockText, isAudio } from "@crewtavo/core/chatField";
 import { useEffect, useMemo, useState } from "react";
@@ -18,7 +18,7 @@ import f from "./field.module.css";
 /** How long a send from the box goes unshown: most are answered well within it. */
 const SLOW_MS = 2_000;
 
-type Namer = (part: Exclude<MessagePart, { kind: "text" }>) => string;
+type Namer = (part: NamedPart) => string;
 
 export function WaitingMessages({ me, companyId, channelId, threadRoot = null, name }: { me: string; companyId: string; channelId: string; threadRoot?: string | null; name: Namer }) {
   const all = useWaiting(me, companyId, channelId, threadRoot);

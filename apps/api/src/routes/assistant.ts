@@ -24,7 +24,7 @@ import { appsOn, browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFold
 
 export const assistant = new Hono<AppEnv>();
 
-const OFF = "AI assistants are turned off for this company. An owner or admin can turn them on under Settings → AI assistants.";
+export const OFF = "AI assistants are turned off for this company. An owner or admin can turn them on under Settings → AI assistants.";
 const ROLE_OFF = "Crewtavo's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.";
 const BUSY_HERE = "It's still answering in this chat. Wait for it to finish, or start a new chat.";
 const NOT_FOUND = "That chat isn't there anymore.";
@@ -32,12 +32,12 @@ const NO_CHAT_AI = "There's no AI to answer yet. An owner or admin can add Claud
 const ROUTER_DOWN = "Couldn't get OpenRouter's models just now. Try again in a moment.";
 const OLLAMA_DOWN = "Couldn't reach Ollama for its models just now. Try again in a moment.";
 const NONE_ALLOWED = "None of the models chosen for your team is available right now. An owner or admin can choose others under Settings → AI assistants.";
-const NOTHING_WAITING = "Nothing here is waiting for your OK anymore.";
+export const NOTHING_WAITING = "Nothing here is waiting for your OK anymore.";
 
 /** Chats being answered on this server: one answer at a time in each, and the way to stop it. */
 const answering = new Map<string, AbortController>();
 
-const accessInput = z.object({ level: z.enum(CHAT_LEVELS), areas: z.array(z.string()).max(30).default([]) });
+export const accessInput = z.object({ level: z.enum(CHAT_LEVELS), areas: z.array(z.string()).max(30).default([]) });
 const settingsInput = { model: z.string().min(1).max(160), thinking: z.enum(CHAT_THINKING).default("standard"), access: accessInput };
 
 interface Company {
@@ -53,7 +53,7 @@ interface Company {
   limitFor: (role: Role) => AiLimit;
 }
 
-async function companyOf(admin: Db, companyId: string): Promise<Company> {
+export async function companyOf(admin: Db, companyId: string): Promise<Company> {
   const { data, error } = await admin.from("companies").select("name, timezone, country, currency, trade_preset, settings").eq("id", companyId).maybeSingle();
   if (error) throw dbError(error);
   if (!data) throw new HttpError(404, "That company isn't there anymore.");
@@ -84,6 +84,8 @@ assistant.get("/assistant/options", requireUser, requireCompany(), async (c) => 
   const theirs = chatAreasFor(c.var.role, c.var.permissions, limit);
   return c.json({
     on: company.enabled && limit !== "off",
+    // An AI the business has, whether or not this person may use it: Team chat offers @Tavo, which says why it can't answer.
+    set_up: Boolean(services.claude || services.chatgpt || services.openrouter || services.ollama || services.plan),
     off_reason: !company.enabled ? OFF : limit === "off" ? ROLE_OFF : models.length ? null : services.only ? NONE_ALLOWED : services.openrouter ? ROUTER_DOWN : services.ollama ? OLLAMA_DOWN : NO_CHAT_AI,
     read_only: company.readOnly,
     limit,
@@ -137,8 +139,11 @@ async function businessOf(c: Context<AppEnv>, admin: Db, company: Company): Prom
 /** The person asking, for their own ChatGPT plan. */
 const askerOf = (c: Context<AppEnv>) => ({ userId: c.var.userId, role: c.var.role, permissions: c.var.permissions });
 
-/** Everything an answer needs, checked before it starts streaming (so a problem is an ordinary error). */
-async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Turn["thinking"]; access: { level: ChatAccess["level"]; areas: string[] } }, settling = false) {
+/**
+ * Everything an answer needs, checked before it starts streaming (so a problem is an ordinary error).
+ * With no model asked for (Tavo asked in Team chat by someone who's never picked one), the company's.
+ */
+export async function prepare(c: Context<AppEnv>, asked: { model: string | null; thinking: Turn["thinking"]; access: { level: ChatAccess["level"]; areas: string[] } }, settling = false) {
   const admin = adminClient(c.env);
   const company = await companyOf(admin, c.var.companyId);
   if (!company.enabled) throw new HttpError(403, OFF);
@@ -146,7 +151,9 @@ async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Tur
   if (limit === "off") throw new HttpError(403, ROLE_OFF);
   const services = await chatServices(c.env, admin, c.var.companyId, false, askerOf(c));
   if (!services.claude && !services.chatgpt && !services.openrouter && !services.ollama && !services.plan) throw new HttpError(501, NO_CHAT_AI);
-  const model = chatModelFor(c.env, services, asked.model);
+  const wanted = asked.model ?? chatModels(c.env, services).model;
+  if (!wanted) throw new HttpError(501, services.only ? NONE_ALLOWED : NO_CHAT_AI);
+  const model = chatModelFor(c.env, services, wanted);
   if (!model) throw new HttpError(400, "That model isn't available here anymore. Pick another.");
   const access = chatAccessFor(asked.access as ChatAccess, c.var.role, c.var.permissions, company.readOnly, limit);
   // Out of budget (or asks for now), a new answer is turned away. An OK or a Skip for changes already waiting isn't:
@@ -165,9 +172,9 @@ async function prepare(c: Context<AppEnv>, asked: { model: string; thinking: Tur
   const readOnly = company.readOnly || limit === "read";
   return { admin, company, readOnly, services, model, access, thinking: asked.thinking, name: profile.data?.full_name ?? null, origin: await ownOrigin(c), spent, business: await businessOf(c, admin, company) };
 }
-type Prepared = Awaited<ReturnType<typeof prepare>>;
+export type Prepared = Awaited<ReturnType<typeof prepare>>;
 
-function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: MessageRow[], answer: MessageRow, emit: Turn["emit"], stopped?: AbortSignal): Turn {
+export function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: MessageRow[], answer: MessageRow, emit: Turn["emit"], stopped?: AbortSignal): Turn {
   return {
     env: c.env,
     admin: p.admin,
@@ -210,7 +217,7 @@ async function loadChat(c: Context<AppEnv>, admin: Db, chatId: string) {
 }
 
 /** The question an answer is for, and everything before it: what the answer goes on from. */
-function upTo(rows: MessageRow[], questionId: string): MessageRow[] {
+export function upTo(rows: MessageRow[], questionId: string): MessageRow[] {
   const at = rows.findIndex((r) => r.id === questionId);
   return rows.slice(0, at + 1).filter((r) => r.role === "user" || r.reply_to !== questionId);
 }
@@ -218,7 +225,7 @@ function upTo(rows: MessageRow[], questionId: string): MessageRow[] {
 const lastQuestion = (rows: MessageRow[]) => rows.filter((r) => r.role === "user").at(-1) ?? null;
 
 /** The model an answer was written with, as offered now (or as it was, if no longer offered). */
-function modelOf(offered: ChatModel[], id: string | null, fallback: ChatModel): ChatModel {
+export function modelOf(offered: ChatModel[], id: string | null, fallback: ChatModel): ChatModel {
   if (!id) return fallback;
   // A stored answer names the real model; the menu may offer it under the company's name for it.
   const known = offered.find((m) => m.id === id || m.target?.id === id);
@@ -250,12 +257,18 @@ function stream(c: Context<AppEnv>, chatId: string, work: (emit: Turn["emit"]) =
 }
 
 /** Takes the chat for one answer; the signal says when the person stopped it. */
-function hold(chatId: string): AbortSignal {
+export function hold(chatId: string): AbortSignal {
   if (answering.has(chatId)) throw new HttpError(409, BUSY_HERE);
   const stop = new AbortController();
   answering.set(chatId, stop);
   return stop.signal;
 }
+
+/** Lets the chat be asked again once its answer is done. */
+export const letGo = (chatId: string) => void answering.delete(chatId);
+
+/** Stops the answer being written in a chat, if this server is writing one (its words so far are kept). */
+export const stopAnswer = (chatId: string) => answering.get(chatId)?.abort();
 
 /**
  * Before a new question: an answer still waiting for an OK is closed (nothing it asked about is made)
@@ -424,7 +437,7 @@ assistant.post("/assistant/chats/:id/stop", requireUser, requireCompany(), async
   const { data: chat, error } = await adminClient(c.env).from("assistant_chats").select("user_id, company_id").eq("id", chatId).maybeSingle();
   if (error) throw dbError(error);
   if (!chat || chat.user_id !== c.var.userId || chat.company_id !== c.var.companyId) throw new HttpError(404, NOT_FOUND);
-  answering.get(chatId)?.abort();
+  stopAnswer(chatId);
   return c.json({ ok: true });
 });
 

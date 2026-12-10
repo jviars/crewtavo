@@ -8,7 +8,8 @@
  * them at once (lib/chatHub.ts).
  */
 import type { TablesUpdate } from "@crewtavo/core";
-import { ADMINS, channelSlug, CHAT_COLORS, CHAT_MAX_CHARS, chatRoleKey, isChatColor, isRole, ROLE_LABELS, STAFF, type ChatColor, type Role } from "@crewtavo/core";
+import { ADMINS, channelSlug, CHAT_COLORS, CHAT_MAX_CHARS, chatRoleKey, isChatColor, isRole, mentionsTavo, ROLE_LABELS, STAFF, TAVO_NAME, type ChatColor, type ChatTavo, type Role } from "@crewtavo/core";
+import { CHAT_LEVELS, CHAT_THINKING } from "@crewtavo/core/assistantChat";
 import { isReactionKind, orderReactions, reactionKind } from "@crewtavo/core/chatEmoji";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -24,6 +25,16 @@ import { allow } from "../lib/limit";
 import { adminClient, type Db } from "../lib/supabase";
 import { loadTranscripts, withTranscripts } from "../lib/chatWords";
 import { afterMessage } from "../services/chatVoice";
+
+/** What a message asking Tavo carries: what the person last picked in Tavo's own chat (routes/assistant.ts), or
+ *  the company's model, standard thinking and Ask first. Here, not in routes/chatTavo.ts: Tavo's engine is loaded
+ *  only when it's asked (see the message route), as it loads every tool and so, through them, this route. */
+export const tavoSettings = z.object({
+  model: z.string().min(1).max(160).nullable().default(null),
+  thinking: z.enum(CHAT_THINKING).default("standard"),
+  access: z.object({ level: z.enum(CHAT_LEVELS), areas: z.array(z.string()).max(30).default([]) }).default({ level: "ask", areas: [] }),
+});
+export type TavoSettings = z.infer<typeof tavoSettings>;
 
 export const chat = new Hono<AppEnv>();
 
@@ -86,6 +97,8 @@ export interface MessageRow {
   edited_at: string | null;
   deleted_at: string | null;
   created_at: string;
+  /** A reply of Tavo's (routes/chatTavo.ts): whose, and how far it has got. */
+  tavo: ChatTavo | null;
 }
 
 export interface ChatReactionOut {
@@ -102,7 +115,7 @@ export interface ChatMessageOut extends Omit<MessageRow, "attachments"> {
   thread: { replies: number; last_reply_at: string; people: ChatPerson[] } | null;
 }
 
-export const MESSAGE_COLUMNS = "id, channel_id, author_id, body, attachments, job_id, reply_to, thread_root, also_in_channel, mention_users, mention_roles, mention_all, pinned_at, pinned_by, edited_at, deleted_at, created_at";
+export const MESSAGE_COLUMNS = "id, channel_id, author_id, body, attachments, job_id, reply_to, thread_root, also_in_channel, mention_users, mention_roles, mention_all, pinned_at, pinned_by, edited_at, deleted_at, created_at, tavo";
 
 const roleLabel = (key: string, custom: Map<string, string>) => (isRole(key) ? ROLE_LABELS[key] : custom.get(key) ?? "Team");
 
@@ -169,7 +182,7 @@ export async function shapeMessages(db: Db, companyId: string, rows: MessageRow[
   const replyIds = [...new Set(rows.map((r) => r.reply_to).filter((id): id is string => Boolean(id)))];
   const [reactions, replies, threads, words] = await Promise.all([
     reactionsOf(db, rows.map((r) => r.id)),
-    replyIds.length ? db.from("chat_messages").select("id, author_id, body, deleted_at").in("id", replyIds) : Promise.resolve({ data: [], error: null }),
+    replyIds.length ? db.from("chat_messages").select("id, author_id, body, deleted_at, tavo").in("id", replyIds) : Promise.resolve({ data: [], error: null }),
     threadSummaries(db, rows.filter((r) => !r.thread_root).map((r) => r.id)),
     loadTranscripts(db, rows.filter((r) => Array.isArray(r.attachments) && r.attachments.length).map((r) => r.id)),
   ]);
@@ -184,7 +197,7 @@ export async function shapeMessages(db: Db, companyId: string, rows: MessageRow[
       attachments: withTranscripts(Array.isArray(row.attachments) ? (row.attachments as Attachment[]) : [], words.get(row.id)),
       author: row.author_id ? people.get(row.author_id) ?? null : null,
       reply: reply
-        ? { id: reply.id, author: (reply.author_id && people.get(reply.author_id)?.name) || "Crewtavo", body: reply.deleted_at ? "" : reply.body.slice(0, 300), deleted: Boolean(reply.deleted_at) }
+        ? { id: reply.id, author: (reply.author_id && people.get(reply.author_id)?.name) || (reply.tavo ? TAVO_NAME : "Crewtavo"), body: reply.deleted_at ? "" : reply.body.slice(0, 300), deleted: Boolean(reply.deleted_at) }
         : null,
       reactions: groupReactions((reactions.data ?? []).filter((r) => r.message_id === row.id)),
       thread: threadOut(threads.get(row.id), people),
@@ -384,6 +397,8 @@ chat.post("/chat/channels/:id/messages", requireUser, requireCompany(), async (c
       reply_to: uuid.nullable().default(null),
       thread_root: uuid.nullable().default(null),
       also_in_channel: z.boolean().default(false),
+      // With "@Tavo" in it: what the person last picked in Tavo's own chat (routes/chatTavo.ts).
+      tavo: tavoSettings.optional(),
     }),
   );
   const { db, companyId, userId } = c.var;
@@ -414,6 +429,10 @@ chat.post("/chat/channels/:id/messages", requireUser, requireCompany(), async (c
   publish(c, id, { type: "message", channel_id: id, message });
   if (message.thread_root) publishRoot(c, message.thread_root).catch((error) => reportError(error, { feature: "chat-live" }));
   afterMessage(c, message);
+  if (mentionsTavo(message.body)) {
+    const { tavoAnswers } = await import("./chatTavo");
+    tavoAnswers(c, message, body.tavo);
+  }
   return c.json({ message }, 201);
 });
 

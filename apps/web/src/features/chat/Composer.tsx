@@ -11,10 +11,12 @@
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { CHAT_MAX_CHARS, fromEditable, matchMentions, type Mentionable } from "@crewtavo/core/chat";
+import { CHAT_MAX_CHARS, fromEditable, matchMentions, mentionsTavo, type Mentionable } from "@crewtavo/core/chat";
 import { CHAT_DOCUMENT_ACCEPT, CHAT_MAX_FILES, chatDocumentType, chatFileKind } from "@crewtavo/core/chatContent";
+import { BrandMark } from "@/components/shell/BrandMark";
 import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
+import { useTavoSettings, type TavoSettings } from "@/features/assistant/data";
 import { RefusedForSpace, useStorageFull } from "@/features/settings/storage";
 import { api } from "@/lib/api";
 import { uploadOnce } from "@/lib/files";
@@ -27,7 +29,7 @@ import { JobPicker, type JobPick } from "./JobPicker";
 import { StatusChip, type ChatStatus } from "./Status";
 import { laterLabel, scheduledKey, ScheduledBar, SendLaterMenu, SendLaterSheet, useLongPress } from "./Schedule";
 import { noSignal, prepareChatFile, sendChatMessage, type WaitingFile } from "./outbox";
-import { Avatar, channelLabel, roleColor } from "./ui";
+import { Avatar, channelLabel, roleColor, senderName } from "./ui";
 import { useStopWhenHidden, useTouch, useVoiceRecorder } from "./voice";
 import { MicButton, VoiceRecorder, type VoicePreview } from "./VoiceRecorder";
 import { pastedMarkdown } from "./pasteMarkdown";
@@ -38,7 +40,8 @@ import f from "./chatFiles.module.css";
 import { t, T } from "@/lib/i18n";
 
 export interface MentionOption extends Mentionable {
-  kind: "user" | "role" | "everyone";
+  /** tavo: Tavo, the AI assistant, which answers in the message's thread (TavoReply.tsx). */
+  kind: "user" | "role" | "everyone" | "tavo";
   color?: string | null;
   avatar?: string | null;
   photo?: string | null;
@@ -60,7 +63,7 @@ interface Upload {
   size?: number;
 }
 
-type OutgoingPayload = { body: string; attachments: WaitingFile[]; job_id: string | null; reply_to: string | null; thread_root: string | null; also_in_channel: boolean };
+type OutgoingPayload = { body: string; attachments: WaitingFile[]; job_id: string | null; reply_to: string | null; thread_root: string | null; also_in_channel: boolean; tavo?: TavoSettings };
 /** What a refused send puts back in the box. */
 type Restore = { key: string; text: string; picked: MentionOption[]; uploads: Upload[]; job: JobPick | null };
 
@@ -226,15 +229,20 @@ export function Composer({
     },
   });
 
+  // "@Tavo" asks Tavo, picked from the list or typed (a teammate picked by the same name is them): it answers with what was last picked in its own chat.
+  const tavoOption = options.find((o) => o.kind === "tavo");
+  const tavoSettings = useTavoSettings(Boolean(tavoOption));
+  const withTavo = (typed: string) => fromEditable(typed, tavoOption ? [tavoOption, ...picked] : picked);
+
   const ready = uploads.every((u) => u.status !== "uploading");
   const photos = uploads.filter((u) => (u.status === "done" || u.status === "waiting") && u.path);
   const canSend = ready && (text.trim().length > 0 || photos.length > 0 || Boolean(job));
 
   const submit = () => {
     if (!canSend) return;
-    const body = fromEditable(text.trim(), picked);
+    const body = withTavo(text.trim());
     const attachments: WaitingFile[] = photos.map((u) => ({ path: u.path!, name: u.name, ...(u.type && { type: u.type }), ...(u.size && { size: u.size }), ...(u.status === "waiting" && { body: u.body }) }));
-    const payload = { body, attachments, job_id: job?.id ?? null, reply_to: replyTo?.id ?? null, thread_root: thread?.root ?? null, also_in_channel: Boolean(thread) && alsoSend };
+    const payload: OutgoingPayload = { body, attachments, job_id: job?.id ?? null, reply_to: replyTo?.id ?? null, thread_root: thread?.root ?? null, also_in_channel: Boolean(thread) && alsoSend, ...(mentionsTavo(body) && { tavo: tavoSettings }) };
     const restore: Restore = { key: draftKey, text, picked, uploads, job };
     cleared(false);
     send.mutate({ payload, restore });
@@ -257,7 +265,8 @@ export function Composer({
     mutationFn: (at: Date) => {
       if (uploads.some((u) => u.status === "waiting")) throw new Error(t("A photo hasn't gone up yet. Schedule the message once there's signal."));
       return api.post(`/chat/channels/${channel.id}/scheduled`, {
-        body: fromEditable(text.trim(), picked),
+        // Tavo answers a message as it's sent by the person asking, not one sent later for them: "@Tavo" stays words there.
+        body: fromEditable(text.trim(), picked.filter((p) => p.kind !== "tavo")),
         attachments: photos.map((u) => ({ path: u.path!, name: u.name, ...(u.type && { type: u.type }), ...(u.size && { size: u.size }) })),
         job_id: job?.id ?? null,
         reply_to: replyTo?.id ?? null,
@@ -511,7 +520,7 @@ export function Composer({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => choose(o)}
               >
-                {o.kind === "user" ? <Avatar name={o.label} color={o.avatar} photo={o.photo} size={22} /> : <Icon name={o.kind === "everyone" ? "users" : "mention"} size={16} />}
+                {o.kind === "user" ? <Avatar name={o.label} color={o.avatar} photo={o.photo} size={22} /> : o.kind === "tavo" ? <BrandMark size={20} /> : <Icon name={o.kind === "everyone" ? "users" : "mention"} size={16} />}
                 <span style={{ fontWeight: 600, color: o.kind === "role" ? roleColor(o.color) : undefined }}>{o.kind === "everyone" ? t("@everyone") : o.label}</span>
                 <StatusChip status={o.status} />
                 {o.hint && <small>{o.hint}</small>}
@@ -522,7 +531,7 @@ export function Composer({
         {replyTo && (
           <div className={s.bar}>
             <Icon name="reply" size={14} />
-            <span className="grow"><T text="Replying to <b>{name}</b>" b={(s) => <strong>{s}</strong>} name={replyTo.author?.name ?? "Crewtavo"} /></span>
+            <span className="grow"><T text="Replying to <b>{name}</b>" b={(s) => <strong>{s}</strong>} name={senderName(replyTo)} /></span>
             <button type="button" className="icon-btn" aria-label={t("Cancel reply")} onClick={onCancelReply}><Icon name="x" size={14} /></button>
           </div>
         )}

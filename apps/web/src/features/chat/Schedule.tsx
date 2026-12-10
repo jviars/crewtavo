@@ -5,7 +5,7 @@
  * messages waiting to go says how many above the box, and lists them to send now, edit or delete.
  * The server sends them at their time, as their author (apps/api/src/services/chatLater.ts).
  */
-import { CHAT_MAX_CHARS, chatPlainText, fromEditable, toEditable, type Mentionable, type MessagePart } from "@crewtavo/core/chat";
+import { CHAT_MAX_CHARS, chatPlainText, fromEditable, toEditable, type Mentionable, type NamedPart } from "@crewtavo/core/chat";
 import { pickedTime, pickerStart, sendLaterChoices } from "@crewtavo/core/chatField";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
@@ -206,7 +206,7 @@ export function SendLaterSheet({ open, onClose, onPick }: { open: boolean; onClo
 }
 
 /** Names for <@id> and <@&role> in a waiting message, from what the composer can mention. */
-const namer = (options: readonly Mentionable[]) => (p: Exclude<MessagePart, { kind: "text" }>) =>
+const namer = (options: readonly Mentionable[]) => (p: NamedPart) =>
   p.kind === "everyone" ? t("everyone") : options.find((o) => o.token === (p.kind === "user" ? `<@${p.id}>` : `<@&${p.key}>`))?.label ?? (p.kind === "user" ? t("someone") : t("role"));
 
 /** Above the box: "2 scheduled messages", opening the list of them. */

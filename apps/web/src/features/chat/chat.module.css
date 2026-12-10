@@ -438,3 +438,19 @@ a.jobCard:hover { border-color: var(--border-strong); background: var(--fill); c
 
 /* With less motion the member sheet fades in rather than rising (after the phone rules, which set it). */
 @media (prefers-reduced-motion: reduce) { .layout[data-members] .members { animation-name: fadeIn; } }
+
+/* A reply of Tavo's (TavoReply.tsx): what it's doing while it works, and the changes it asked about. */
+.tavoWorking { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0; }
+.tavoWorking p { margin: 0; }
+.tavoStop { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; border: 0; border-radius: var(--radius-pill); background: var(--fill-2); color: var(--text-2); font: inherit; font-size: var(--fs-12); font-weight: 500; cursor: pointer; }
+.tavoStop:hover { color: var(--ink); }
+.tavoNote { margin: 2px 0; color: var(--text-3); font-size: var(--fs-13); }
+.tavoNote p { margin: 0; }
+.tavoChanges { display: grid; gap: 2px; margin: 4px 0; padding: 0; list-style: none; color: var(--text-2); font-size: var(--fs-13); }
+.tavoChanges li { display: flex; align-items: center; gap: 6px; }
+.tavoChanges svg { flex: none; color: var(--warning); }
+.tavoChanges li[data-state="done"] svg { color: var(--green); }
+.tavoChanges li[data-state="skipped"] svg { color: var(--text-3); }
+.tavoChanges li[data-state="failed"] svg { color: var(--danger); }
+.tavoAsk { max-width: 560px; margin: 6px 0 4px; }
+.tavoPrivate { margin: 0; padding: 8px 16px 0; color: var(--text-3); font-size: var(--fs-12); }

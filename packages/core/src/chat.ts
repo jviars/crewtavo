@@ -4,6 +4,8 @@
  *   <@user id>   a person
  *   <@&role>     a role: an access level (field_crew) or a custom role's id
  *   @everyone    everyone who can see the channel (only its managers can ping with it)
+ *   <@tavo>      Tavo, the AI assistant: it answers in the message's thread, as the person who asked
+ *                (the API's routes/chatTavo.ts)
  * People type and read "@Marcus Reyes"; the composer swaps names for tokens as it sends.
  */
 import { msg } from "./i18n";
@@ -50,13 +52,16 @@ export function levelLabel(key: string): string | null {
 }
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const TOKEN = new RegExp(`<@(${UUID})>|<@&([a-z_]+|${UUID})>|(?<![A-Za-z0-9_<])@everyone(?![A-Za-z0-9_])`, "g");
+const TOKEN = new RegExp(`<@(${UUID})>|<@&([a-z_]+|${UUID})>|(<@tavo>)|(?<![A-Za-z0-9_<])@everyone(?![A-Za-z0-9_])`, "g");
 
 export type MessagePart =
   | { kind: "text"; text: string }
   | { kind: "user"; id: string }
   | { kind: "role"; key: string }
-  | { kind: "everyone" };
+  | { kind: "everyone" }
+  | { kind: "tavo" };
+/** A mention that's named by whoever shows it: a person, a role, or everyone. Tavo's name is its own. */
+export type NamedPart = Extract<MessagePart, { kind: "user" | "role" | "everyone" }>;
 
 /** A message's text as plain text and mentions, for showing it. */
 export function messageParts(body: string): MessagePart[] {
@@ -67,6 +72,7 @@ export function messageParts(body: string): MessagePart[] {
     if (at > last) parts.push({ kind: "text", text: body.slice(last, at) });
     if (match[1]) parts.push({ kind: "user", id: match[1] });
     else if (match[2]) parts.push({ kind: "role", key: match[2] });
+    else if (match[3]) parts.push({ kind: "tavo" });
     else parts.push({ kind: "everyone" });
     last = at + match[0].length;
   }
@@ -87,11 +93,35 @@ export const CHAT_MAX_CHARS = 20_000;
 export const userToken = (id: string) => `<@${id}>`;
 export const roleToken = (key: string) => `<@&${key}>`;
 export const EVERYONE_TOKEN = "@everyone";
+/** Tavo, Crewtavo's AI assistant, as a message mentions it; its name reads the same in every language. */
+export const TAVO_TOKEN = "<@tavo>";
+export const TAVO_NAME = "Tavo";
+/** Whether a message asks Tavo to answer it. */
+export const mentionsTavo = (body: string): boolean => body.includes(TAVO_TOKEN);
+
+/**
+ * A reply of Tavo's in Team chat (chat_messages.tavo; the server alone writes it). Its words are the
+ * message's own; this says whose it is and how far it has got. The changes it asks about are shown
+ * in full only to the person who asked, from their own answer (assistant_messages).
+ */
+export interface ChatTavo {
+  /** Who asked: Tavo answers as them, and only they OK its changes or stop it. */
+  for: string;
+  /** The answer in Tavo's own records, which only the person who asked reads; null when it couldn't start. */
+  answer: string | null;
+  state: "working" | "waiting" | "done" | "failed";
+  /** What it looked up or changed, a few words each. */
+  steps: Array<{ label: string; ok: boolean; changed?: boolean }>;
+  /** The changes it asked about, a few words each, and what became of them. */
+  changes: Array<{ label: string; state: "waiting" | "done" | "skipped" | "failed" }>;
+  /** Why it couldn't answer, in the server's words, for the person who asked. */
+  note: string | null;
+}
 
 /** Message text with @names put back in, for editing it. */
-export function toEditable(body: string, name: (part: Exclude<MessagePart, { kind: "text" }>) => string): string {
+export function toEditable(body: string, name: (part: NamedPart) => string): string {
   return messageParts(body)
-    .map((p) => (p.kind === "text" ? p.text : p.kind === "everyone" ? EVERYONE_TOKEN : `@${name(p)}`))
+    .map((p) => (p.kind === "text" ? p.text : p.kind === "everyone" ? EVERYONE_TOKEN : p.kind === "tavo" ? `@${TAVO_NAME}` : `@${name(p)}`))
     .join("");
 }
 
@@ -131,7 +161,7 @@ export function channelSlug(name: string): string {
 }
 
 /** A message as one line of plain text: "@Marcus Reyes can you…". */
-export function plainMessage(body: string, name: (part: Exclude<MessagePart, { kind: "text" }>) => string): string {
+export function plainMessage(body: string, name: (part: NamedPart) => string): string {
   return toEditable(body, name).replace(/\s+/g, " ").trim();
 }
 
@@ -145,6 +175,7 @@ export type ChatInline =
   | { kind: "user"; id: string }
   | { kind: "role"; key: string }
   | { kind: "everyone" }
+  | { kind: "tavo" }
   | { kind: "bold" | "italic" | "strike"; children: ChatInline[] }
   | { kind: "code"; text: string }
   | { kind: "link"; href: string; children: ChatInline[] };
@@ -237,7 +268,7 @@ export function chatInline(src: string, depth = 0): ChatInline[] {
       MENTION.lastIndex = i;
       const m = MENTION.exec(src);
       if (m) {
-        push(m[1] ? { kind: "user", id: m[1] } : m[2] ? { kind: "role", key: m[2] } : { kind: "everyone" });
+        push(m[1] ? { kind: "user", id: m[1] } : m[2] ? { kind: "role", key: m[2] } : m[3] ? { kind: "tavo" } : { kind: "everyone" });
         i += m[0].length;
         continue;
       }
@@ -395,10 +426,10 @@ export function chatBlocks(body: string, depth = 0): ChatBlock[] {
 }
 
 /** A message as plain text with its formatting marks taken out, for a one-line preview: "@Marcus Reyes the gate code is 4411". */
-export function chatPlainText(body: string, name: (part: Exclude<MessagePart, { kind: "text" }>) => string): string {
+export function chatPlainText(body: string, name: (part: NamedPart) => string): string {
   const inline = (nodes: ChatInline[]): string =>
     nodes
-      .map((n) => (n.kind === "text" || n.kind === "code" ? n.text : n.kind === "everyone" ? EVERYONE_TOKEN : n.kind === "user" || n.kind === "role" ? `@${name(n)}` : inline(n.children)))
+      .map((n) => (n.kind === "text" || n.kind === "code" ? n.text : n.kind === "everyone" ? EVERYONE_TOKEN : n.kind === "tavo" ? `@${TAVO_NAME}` : n.kind === "user" || n.kind === "role" ? `@${name(n)}` : inline(n.children)))
       .join("");
   const block = (b: ChatBlock): string =>
     b.kind === "paragraph" ? b.lines.map(inline).join(" ") : b.kind === "heading" ? inline(b.children) : b.kind === "quote" ? b.blocks.map(block).join(" ") : b.kind === "list" ? b.items.map(inline).join(" ") : b.text;

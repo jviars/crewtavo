@@ -93,6 +93,19 @@ export const ERRORS: PatternTable = [
   ["Only people who manage this channel can pin messages", "Solo quienes administran este canal pueden fijar mensajes"],
   ["Only people who manage this channel can pin messages.", "Solo quienes administran este canal pueden fijar mensajes."],
 
+  // Tavo, the AI assistant, asked in Team chat or its own chat (routes/assistant.ts, routes/chatTavo.ts, services/ai.ts)
+  ["AI assistants are turned off for this company. An owner or admin can turn them on under Settings → AI assistants.", "Los asistentes de IA están apagados en esta empresa. El dueño o un administrador los puede encender en Configuración → Asistentes de IA."],
+  ["Crewtavo's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.", "La IA de Crewtavo no está encendida para tu rol. El dueño o un administrador la puede encender en Configuración → Asistentes de IA."],
+  ["There's no AI to answer yet. An owner or admin can add Claude, ChatGPT, OpenRouter or Ollama on the Apps page.", "Todavía no hay una IA que responda. El dueño o un administrador puede agregar Claude, ChatGPT, OpenRouter u Ollama en la página de Apps."],
+  ["None of the models chosen for your team is available right now. An owner or admin can choose others under Settings → AI assistants.", "Ninguno de los modelos elegidos para tu equipo está disponible ahora. El dueño o un administrador puede elegir otros en Configuración → Asistentes de IA."],
+  ["That model isn't available here anymore. Pick another.", "Ese modelo ya no está disponible aquí. Elige otro."],
+  ["That's a lot to ask the AI in an hour. Wait a while and try again.", "Es mucho para pedirle a la IA en una hora. Espera un rato e intenta de nuevo."],
+  ["Nothing here is waiting for your OK anymore.", "Aquí ya no hay nada esperando tu aprobación."],
+  ["Tavo couldn't answer. Try again in a moment.", "Tavo no pudo responder. Intenta de nuevo en un momento."],
+  ["That answer of Tavo's isn't here anymore.", "Esa respuesta de Tavo ya no está."],
+  ["Only the person who asked Tavo can do that.", "Solo la persona que le preguntó a Tavo puede hacer eso."],
+  ["The AI that asked for this isn't connected anymore. Ask Tavo again.", "La IA que pidió esto ya no está conectada. Pregúntale a Tavo otra vez."],
+
   // Guides (public.acknowledge_guide, public.guide_feedback)
   ["Answer the guide's questions first", "Primero responde las preguntas de la guía"],
   ["That guide wasn't found.", "No se encontró esa guía."],

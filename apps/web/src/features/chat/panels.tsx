@@ -7,7 +7,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useMemo, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { chatPlainText, type MessagePart } from "@crewtavo/core/chat";
+import { chatPlainText, type NamedPart } from "@crewtavo/core/chat";
 import { chatDocumentType, chatFileKind, markMatches, searchSnippet } from "@crewtavo/core/chatContent";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { api } from "@/lib/api";
@@ -15,7 +15,7 @@ import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { DOCUMENT_ICONS } from "./ChatFiles";
 import type { ChatMessage, ChatPerson, ChatState } from "./data";
-import { ChannelIcon, channelLabel, dayLabel, roleColor, timeLabel } from "./ui";
+import { ChannelIcon, channelLabel, dayLabel, roleColor, senderName, timeLabel } from "./ui";
 import s from "./chat.module.css";
 import p from "./panels.module.css";
 
@@ -54,7 +54,7 @@ export function useChatPeople(enabled = true) {
 export function useNames(state: ChatState | undefined, people: ChatPerson[] | undefined) {
   return useMemo(() => {
     const byId = new Map((people ?? []).map((x) => [x.id, x.name]));
-    return (part: Exclude<MessagePart, { kind: "text" }>) =>
+    return (part: NamedPart) =>
       part.kind === "user" ? byId.get(part.id) ?? t("someone") : part.kind === "role" ? state?.roles.find((r) => r.key === part.key)?.label ?? t("role") : t("everyone");
   }, [state, people]);
 }
@@ -95,7 +95,7 @@ export function MessageRow({
       <button type="button" className={p.result} onClick={onOpen}>
         <span className={p.meta}>
           <span className={p.where}>{channel ? <ChannelIcon channel={channel} size={12} /> : <Icon name="hash" size={12} />}<span>{channel ? channelLabel(channel) : t("A channel")}</span></span>
-          <span className={p.who} style={author ? { color: roleColor(author.color) } : undefined}>{author?.name ?? "Crewtavo"}</span>
+          <span className={p.who} style={author ? { color: roleColor(author.color) } : undefined}>{senderName(message)}</span>
           <time dateTime={message.created_at}>{dayLabel(message.created_at)}, {timeLabel(message.created_at)}</time>
         </span>
         {plain ? (

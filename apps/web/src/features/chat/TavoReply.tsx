@@ -1,0 +1,161 @@
+/**
+ * A reply of Tavo's in Team chat (the API's routes/chatTavo.ts), under its words: what it's doing
+ * while it works, the changes it asks about, and why it couldn't answer. It answers as the person
+ * who asked, so only they see its changes in full (from their own answer, which only they read),
+ * OK or skip them, and stop it; everyone else sees what it asked for and how that ended.
+ */
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import type { ChatTavo } from "@crewtavo/core/chat";
+import type { ChatChange } from "@crewtavo/core/assistantChat";
+import { translateError } from "@crewtavo/core/i18n/patterns";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { useTavoSettings } from "@/features/assistant/data";
+import { api, supabase, unwrap } from "@/lib/api";
+import { errorMessage } from "@/lib/errors";
+import { getLocale, t } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
+import type { ChatMessage } from "./data";
+import a from "@/features/assistant/assistant.module.css";
+import s from "./chat.module.css";
+
+/** As Tavo's own chat marks a change (features/assistant/Thread.tsx). */
+const changeIcon = (tool: string): IconName =>
+  /^(delete|remove|archive|cancel)_/.test(tool) ? "trash" : /^(send|text|email)_/.test(tool) ? "send" : /schedule|visit/.test(tool) ? "calendar" : /^(create|add)_/.test(tool) ? "plus" : "edit";
+
+/** Still working this long after it began: the server stopped partway (a restart), so it shows as stopped. */
+const STALE_MS = 15 * 60_000;
+
+export function TavoStatus({ message, tavo, asker }: { message: ChatMessage; tavo: ChatTavo; asker: string }) {
+  const { userId } = useSession();
+  const mine = tavo.for === userId;
+  const stale = tavo.state === "working" && Date.now() - Date.parse(message.created_at) > STALE_MS;
+  const stop = useMutation({ mutationFn: () => api.post(`/chat/tavo/${message.id}/stop`, {}) });
+
+  if (stale) return <p className={s.tavoNote}>{t("Tavo stopped before it finished.")}</p>;
+  if (tavo.state === "working") {
+    const step = tavo.steps.at(-1)?.label;
+    return (
+      <div className={s.tavoWorking}>
+        <p className={a.working} role="status">
+          {step ?? (message.body ? t("Writing") : t("Thinking"))}
+          <span aria-hidden="true">…</span>
+        </p>
+        {mine && (
+          <button type="button" className={s.tavoStop} onClick={() => stop.mutate()} disabled={stop.isPending}>
+            <Icon name="x" size={14} />
+            {t("Stop")}
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (tavo.state === "waiting") return mine && tavo.answer ? <TavoApproval message={message} tavo={tavo} /> : <Waiting tavo={tavo} asker={asker} />;
+  return (
+    <>
+      <Ended tavo={tavo} />
+      {tavo.state === "failed" && <p className={s.tavoNote}>{mine && tavo.note ? translateError(getLocale(), tavo.note) : t("Tavo couldn't answer.")}</p>}
+    </>
+  );
+}
+
+/** For everyone but the person who asked: what it's waiting for their OK on. */
+function Waiting({ tavo, asker }: { tavo: ChatTavo; asker: string }) {
+  const waiting = tavo.changes.filter((c) => c.state === "waiting");
+  return (
+    <div className={s.tavoNote}>
+      <p>{t("Waiting for {name} to OK:", { name: asker })}</p>
+      <ul className={s.tavoChanges}>
+        {waiting.map((c, i) => (
+          <li key={i}>
+            <Icon name="alertCircle" size={14} />
+            {c.label}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** How the changes it asked about ended. */
+function Ended({ tavo }: { tavo: ChatTavo }) {
+  if (!tavo.changes.length) return null;
+  return (
+    <ul className={s.tavoChanges}>
+      {tavo.changes.map((c, i) => (
+        <li key={i} data-state={c.state}>
+          <Icon name={c.state === "done" ? "check" : c.state === "skipped" ? "x" : "alertCircle"} size={14} />
+          {c.state === "skipped" ? t("Skipped: {change}", { change: c.label }) : c.state === "failed" ? t("Didn't work: {change}", { change: c.label }) : c.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The changes waiting for the OK of the person who asked, in full, from their own answer. */
+function TavoApproval({ message, tavo }: { message: ChatMessage; tavo: ChatTavo }) {
+  const settings = useTavoSettings();
+  const answer = useQuery({
+    queryKey: ["chat", "tavo", tavo.answer, tavo.changes.map((c) => c.state).join()],
+    queryFn: async () => unwrap(await supabase().from("assistant_messages").select("id, changes, state").eq("id", tavo.answer!).maybeSingle()) as unknown as { id: string; changes: ChatChange[]; state: string } | null,
+  });
+  const changes = (answer.data?.changes ?? []).filter((c) => c.state === "waiting");
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  useEffect(() => setPicked(null), [answer.data]);
+  const chosen = picked ?? new Set(changes.map((c) => c.id));
+  const decide = useMutation({
+    meta: { inline: true },
+    mutationFn: (approve: string[]) => api.post(`/chat/tavo/${message.id}/decide`, { approve, settings }),
+  });
+  if (answer.isPending) return <p className={a.working}>{t("Loading")}<span aria-hidden="true">…</span></p>;
+  if (!changes.length) return null;
+  const several = changes.length > 1;
+  const flip = (id: string) => {
+    const next = new Set(chosen);
+    if (!next.delete(id)) next.add(id);
+    setPicked(next);
+  };
+  // Sent: the reply says it's working again as soon as the server has it.
+  const busy = decide.isPending || decide.isSuccess;
+  return (
+    <section className={`${a.ask} ${s.tavoAsk}`} aria-label={t("Needs your OK")}>
+      <header className={a.askHead}>
+        <Icon name="alertCircle" size={16} />
+        <span>{t("Needs your OK")}</span>
+        <span className={a.askCount}>{t.plural(changes.length, { one: "{count} change", other: "{count} changes" })}</span>
+      </header>
+      {changes.map((change) => (
+        <div key={change.id} className={a.change}>
+          {several ? (
+            <input type="checkbox" className={a.changeCheck} checked={chosen.has(change.id)} onChange={() => flip(change.id)} aria-label={t("Make this change: {change}", { change: change.label })} />
+          ) : (
+            <span className={a.changeIcon}><Icon name={changeIcon(change.tool)} size={16} /></span>
+          )}
+          <div className={a.changeBody}>
+            <div className={a.changeTitle}>{change.label}</div>
+            {/* Its own words for the change; what will happen is the title and the lines under it, which Crewtavo wrote. */}
+            {change.summary && <div className={a.changeSummary}>“{change.summary}”</div>}
+            {change.details.length > 0 && (
+              <dl className={a.lines}>
+                {change.details.map(([key, value]) => (
+                  <div key={key} className={a.line} data-long={value.length > 80 || undefined}>
+                    <dt>{key}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        </div>
+      ))}
+      <p className={s.tavoPrivate}>{t("Only you see this. The chat sees what Tavo asked for and what you chose.")}</p>
+      {decide.error && <p className="field-error">{errorMessage(decide.error)}</p>}
+      <footer className={a.askFoot}>
+        <button type="button" className="btn btn-ghost" onClick={() => decide.mutate([])} disabled={busy}>{t("Skip")}</button>
+        <button type="button" className="btn btn-primary" onClick={() => decide.mutate([...chosen])} disabled={busy || !chosen.size}>
+          {several ? t("Approve {count} of {total}", { count: chosen.size, total: changes.length }) : t("Approve")}
+        </button>
+      </footer>
+    </section>
+  );
+}
