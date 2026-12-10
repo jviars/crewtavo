@@ -125,6 +125,18 @@ insert into public.purchase_orders (company_id, supplier_id, location_id) values
 insert into public.purchase_order_lines (company_id, order_id, service_id, name, quantity, unit_cost) values (:'co', :'po', :'svc', 'Architectural shingles', 10, 300);
 select public.change_stock(:'loc1', 'received', jsonb_build_array(jsonb_build_object('service_id', :'svc', 'quantity', 5)));
 select public.count_stock(:'loc1', jsonb_build_array(jsonb_build_object('service_id', :'svc', 'quantity', 4)));
+-- The crew's zone, a skill on Cy, the crew, the shingles and the roof job
+-- (20261211151000_dispatch_zones_skills.sql), and a trip Cy drove (20261211150000_mileage.sql):
+-- the team's and the office's, never a sub's, though Al is on the roof job.
+insert into public.zones (company_id, name, zips) values (:'co', 'Downtown', '{24011}') returning id as zone \gset
+insert into public.crew_zones (company_id, crew_id, zone_id) values (:'co', :'crew', :'zone');
+insert into public.skills (company_id, name) values (:'co', 'Steep roofs') returning id as skill \gset
+insert into public.member_skills (company_id, user_id, skill_id) values (:'co', 'd1070000-0000-0000-0000-000000000004', :'skill');
+insert into public.crew_skills (company_id, crew_id, skill_id) values (:'co', :'crew', :'skill');
+insert into public.service_skills (company_id, service_id, skill_id) values (:'co', :'svc', :'skill');
+insert into public.job_skills (company_id, job_id, skill_id) values (:'co', :'j1', :'skill');
+insert into public.trips (company_id, user_id, trip_on, method, distance)
+  values (:'co', 'd1070000-0000-0000-0000-000000000004', private.company_today(:'co'), 'typed', 12);
 insert into public.visits (company_id, job_id, property_id, title, scheduled_on) values (:'co', :'j1', :'p1', 'Tear off and shingle', private.company_today(:'co')) returning id as v1 \gset
 insert into public.visits (company_id, job_id, property_id, title, scheduled_on) values (:'co', :'j1', :'p1', 'Clean up', private.company_today(:'co') + 1) returning id as v2 \gset
 insert into public.visits (company_id, request_id, property_id, title, kind, scheduled_on) values (:'co', :'r1', :'p1', 'Look at the leak', 'assessment', private.company_today(:'co')) returning id as va \gset

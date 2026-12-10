@@ -1244,16 +1244,68 @@ isOneToOne: false
       referencedColumns: ["company_id","id"]
     }
                   ]
-                },"crews": {
+                },"crew_skills": {
                   Row: {
-                    "active": boolean,"color": string | null,"company_id": string,"created_at": string,"id": string,"lead_user_id": string | null,"name": string,"updated_at": string
+                    "company_id": string,"crew_id": string,"skill_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"color"?: string | null,"company_id": string,"created_at"?: string,"id"?: string,"lead_user_id"?: string | null,"name": string,"updated_at"?: string
+                    "company_id": string,"crew_id": string,"skill_id": string
                   }
                   Update: {
-                    "active"?: boolean,"color"?: string | null,"company_id"?: string,"created_at"?: string,"id"?: string,"lead_user_id"?: string | null,"name"?: string,"updated_at"?: string
+                    "company_id"?: string,"crew_id"?: string,"skill_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "crew_skills_company_id_crew_id_fkey"
+      columns: ["company_id","crew_id"]
+isOneToOne: false
+      referencedRelation: "crews"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "crew_skills_company_id_skill_id_fkey"
+      columns: ["company_id","skill_id"]
+isOneToOne: false
+      referencedRelation: "skills"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"crew_zones": {
+                  Row: {
+                    "company_id": string,"crew_id": string,"zone_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"crew_id": string,"zone_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"crew_id"?: string,"zone_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "crew_zones_company_id_crew_id_fkey"
+      columns: ["company_id","crew_id"]
+isOneToOne: false
+      referencedRelation: "crews"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "crew_zones_company_id_zone_id_fkey"
+      columns: ["company_id","zone_id"]
+isOneToOne: false
+      referencedRelation: "zones"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"crews": {
+                  Row: {
+                    "active": boolean,"capacity_hours": number | null,"capacity_visits": number | null,"color": string | null,"company_id": string,"created_at": string,"id": string,"lead_user_id": string | null,"name": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean,"capacity_hours"?: number | null,"capacity_visits"?: number | null,"color"?: string | null,"company_id": string,"created_at"?: string,"id"?: string,"lead_user_id"?: string | null,"name": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "active"?: boolean,"capacity_hours"?: number | null,"capacity_visits"?: number | null,"color"?: string | null,"company_id"?: string,"created_at"?: string,"id"?: string,"lead_user_id"?: string | null,"name"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -2060,6 +2112,32 @@ isOneToOne: false
       referencedColumns: ["company_id","id"]
     }
                   ]
+                },"job_skills": {
+                  Row: {
+                    "company_id": string,"job_id": string,"skill_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"job_id": string,"skill_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"job_id"?: string,"skill_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "job_skills_company_id_job_id_fkey"
+      columns: ["company_id","job_id"]
+isOneToOne: false
+      referencedRelation: "jobs"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "job_skills_company_id_skill_id_fkey"
+      columns: ["company_id","skill_id"]
+isOneToOne: false
+      referencedRelation: "skills"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
                 },"jobs": {
                   Row: {
                     "active_months": (number)[] | null,"autopay": boolean,"autopay_since": string | null,"billing_mode": string,"client_id": string,"company_id": string,"created_at": string,"created_by": string | null,"custom_fields": NonNullable<Json>,"default_crew_id": string | null,"ends_on": string | null,"finished_by_visits_at": string | null,"id": string,"instructions": string | null,"invoice_day": number | null,"invoice_schedule": string | null,"kind": string,"monthly_since": string | null,"number": number | null,"paused_at": string | null,"pauses": NonNullable<Json>,"permit_number": string | null,"po_number": string | null,"pricing": string | null,"property_id": string | null,"quote_id": string | null,"recurrence_rule": string | null,"resume_on": string | null,"resumed_at": string | null,"retainage_pct": number,"salesperson_id": string | null,"source_id": string | null,"starts_on": string | null,"status": string,"title": string,"updated_at": string,"visit_duration_min": number,"visit_start_time": string | null,"visit_time_fixed": boolean,"warranty_until": string | null,"weather_rules": NonNullable<Json>,"job_state": string | null
@@ -2146,6 +2224,32 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "invoices"
       referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"member_skills": {
+                  Row: {
+                    "company_id": string,"skill_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"skill_id": string,"user_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"skill_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "member_skills_company_id_skill_id_fkey"
+      columns: ["company_id","skill_id"]
+isOneToOne: false
+      referencedRelation: "skills"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "member_skills_company_id_user_id_fkey"
+      columns: ["company_id","user_id"]
+isOneToOne: false
+      referencedRelation: "memberships"
+      referencedColumns: ["company_id","user_id"]
     }
                   ]
                 },"memberships": {
@@ -3502,6 +3606,32 @@ isOneToOne: false
       referencedColumns: ["company_id","id"]
     }
                   ]
+                },"service_skills": {
+                  Row: {
+                    "company_id": string,"service_id": string,"skill_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"service_id": string,"skill_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"service_id"?: string,"skill_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "service_skills_company_id_service_id_fkey"
+      columns: ["company_id","service_id"]
+isOneToOne: false
+      referencedRelation: "services"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "service_skills_company_id_skill_id_fkey"
+      columns: ["company_id","skill_id"]
+isOneToOne: false
+      referencedRelation: "skills"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
                 },"services": {
                   Row: {
                     "active": boolean,"add_to_every_job": boolean,"category": string | null,"company_id": string,"created_at": string,"default_depth_in": number | null,"description": string | null,"formula": string | null,"formula_target": string,"id": string,"labor_cost": number | null,"name": string,"picture": string | null,"picture_height": number | null,"picture_width": number | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_price": number,"updated_at": string
@@ -3577,6 +3707,26 @@ isOneToOne: false
       columns: ["visit_id"]
 isOneToOne: false
       referencedRelation: "visits"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"skills": {
+                  Row: {
+                    "company_id": string,"created_at": string,"id": string,"name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"id"?: string,"name": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"id"?: string,"name"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "skills_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
       referencedColumns: ["id"]
     }
                   ]
@@ -4812,6 +4962,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"zones": {
+                  Row: {
+                    "area": Json | null,"color": string | null,"company_id": string,"created_at": string,"id": string,"name": string,"updated_at": string,"zips": (string)[]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "area"?: Json | null,"color"?: string | null,"company_id": string,"created_at"?: string,"id"?: string,"name": string,"updated_at"?: string,"zips"?: (string)[]
+                  }
+                  Update: {
+                    "area"?: Json | null,"color"?: string | null,"company_id"?: string,"created_at"?: string,"id"?: string,"name"?: string,"updated_at"?: string,"zips"?: (string)[]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "zones_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -4862,6 +5032,14 @@ isOneToOne: false
       referencedRelation: "equipment"
       referencedColumns: ["company_id","id"]
     }
+                  ]
+                },"job_skill_needs": {
+                  Row: {
+                    "company_id": string | null,"job_id": string | null,"skill_id": string | null,"source": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
                   ]
                 },"stock_on_hand": {
                   Row: {

@@ -21,6 +21,7 @@
     "./estimates": "./src/estimates.ts",
     "./inventory": "./src/inventory.ts",
     "./mileage": "./src/mileage.ts",
+    "./dispatch": "./src/dispatch.ts",
     "./documents": "./src/documents.ts",
     "./contracts": "./src/contracts.ts",
     "./formulas": "./src/formulas.ts",

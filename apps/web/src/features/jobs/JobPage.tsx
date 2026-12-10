@@ -59,6 +59,7 @@ import { ScopeOfWork } from "./ScopeOfWork";
 import { ExtraWorkDialog, ExtrasToReview, useEditsExtras, useJobExtras, VisitExtraLines } from "./VisitExtras";
 import { askToastKind, type AskResult } from "../marketing/askForm";
 import { CustomFieldFacts, useCustomFields } from "../customFields/CustomFields";
+import { JobNeedsFact } from "../dispatch/JobNeeds";
 import { memberName, useTeam } from "../requests/RequestsPage";
 import styles from "./jobs.module.css";
 
@@ -530,6 +531,7 @@ export function JobPage() {
                 )}
                 {j.kind === "recurring" && <Fact label="Repeats">{j.recurrence_rule ? repeatText(j.recurrence_rule) : "Recurring"}{j.starts_on ? `, from ${formatDate(j.starts_on)}` : ""}{j.ends_on ? ` to ${formatDate(j.ends_on)}` : ""}</Fact>}
                 <Fact label="Crew">{j.crew?.name}</Fact>
+                <JobNeedsFact jobId={j.id} canEdit={canSell} />
                 {snowSite && featureOn(session.company.settings, "snow_app") && <Fact label="Snow"><Link to={`/snow?edit=${j.id}`}>Plows at {Number(snowSite.trigger_in)} in</Link></Fact>}
                 <Fact label="PO">{j.po_number}</Fact>
                 <Fact label="Permit">{j.permit_number}</Fact>

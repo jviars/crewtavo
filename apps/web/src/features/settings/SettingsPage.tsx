@@ -37,6 +37,7 @@ import { PriceList } from "./PriceList";
 import { ProfileSettings } from "./ProfileSettings";
 import { RolesSettings } from "./RolesSettings";
 import { SalesAreaSettings } from "./SalesAreaSettings";
+import { ZoneSettings } from "../dispatch/ZoneSettings";
 import { ScheduleSettings } from "./ScheduleSettings";
 import { PlanSettings } from "../memberships/PlanSettings";
 import { settingsGroups, type SettingsItem, type SettingsTab } from "./sections";
@@ -64,6 +65,7 @@ const LEDES: Partial<Record<SettingsTab, string>> = {
   team: msg("Who can sign in, what they can do, and what an hour of their time costs."),
   roles: msg("What each kind of person on your team can see and change."),
   crews: msg("The people on a crew are on its visits: they see them on My day, get them in their calendar and hear when one changes. Pick people on a visit to send only them."),
+  zones: msg("Where each crew works and what your people can do. The schedule warns when a visit is outside its crew's zones, needs a skill nobody on it has, or fills the crew's day, and suggests crews that fit."),
   "sales-areas": msg("New requests go to the salesperson who covers the property's zip code, from your forms, the phone or anywhere else, and a quote made from one goes to the same person. They get a notification."),
   checklists: msg("What crews fill in on a visit: inspections, safety steps and sign-offs, each step able to open the guide for how it's done."),
   calendars: msg("Other calendars on your schedule, and your visits in your own calendar."),
@@ -88,6 +90,7 @@ function SettingsBody({ tab }: { tab: SettingsTab }) {
     case "team": return <TeamSettings />;
     case "roles": return <RolesSettings />;
     case "crews": return <CrewSettings />;
+    case "zones": return <ZoneSettings />;
     case "sales-areas": return <SalesAreaSettings />;
     case "prices": return <PriceList />;
     case "memberships": return <PlanSettings />;

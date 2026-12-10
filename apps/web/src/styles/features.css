@@ -126,6 +126,9 @@
 /* A lane's booked hours after its count: "3 · 6.5 h". */
 .sched-count + .sched-hours { margin-left: -2px; }
 .sched-count + .sched-hours::before { content: "·"; margin-right: 6px; }
+/* A crew's day over what it holds (Settings → Crews). */
+.sched-over { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-12); font-weight: 600; color: var(--warning); white-space: nowrap; }
+.sched-over svg { flex: none; }
 /* A person in a menu or on the People week's row: their face, or a dashed ring for nobody. A crew: its color. */
 .sched-face { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; overflow: hidden; border-radius: var(--radius-pill); background: var(--p, var(--avatar)); color: #fff; font-size: 9px; font-weight: 700; letter-spacing: 0.02em; }
 .sched-face[data-none] { box-sizing: border-box; border: 1px dashed var(--border-strong); background: none; }

@@ -395,6 +395,15 @@ describe("lists past 1,000 rows", () => {
     expect(pages.map((q) => call(q, "range")!.slice(1))).toEqual([[0, 999], [1000, 1999]]);
     for (const q of pages) expect(q.calls.at(-2)).toEqual(["order", "id"]); // ties broken the same way on every page
   });
+
+  it("bring each visit's job's usual length, for how full a crew's day is", async () => {
+    const { queries } = fakeDb((q) => (q.table === "memberships" ? { data: { role: "office", role_id: null } } : { data: [] }));
+    const res = await app.request("/api/schedule?from=2026-11-01&to=2026-11-01", { headers: { Authorization: "Bearer token", "X-Company-Id": COMPANY } }, env);
+
+    expect(res.status).toBe(200);
+    const day = queries.find((q) => q.table === "visits" && call(q, "gte"))!;
+    expect(String(call(day, "select")![1])).toContain("job:jobs(id, number, title, visit_duration_min,");
+  });
 });
 
 describe("accounting sync", () => {
