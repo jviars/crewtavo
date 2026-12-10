@@ -46,6 +46,8 @@ const { sendUsageReports } = await import("../src/services/usageReports");
 const { usageReports } = await import("../src/routes/usageReports");
 const { app: wholeApp } = await import("../src/app");
 const { reportHour } = await import("@crewtavo/core/usageReport");
+const { ownersAllowErrorReports, setOwnersAllowErrorReports } = await import("../src/lib/monitoring");
+const { refreshErrorReports } = await import("../src/services/usageReports");
 
 const COMPANY = world.company;
 const OWNER = "00000000-0000-4000-8000-0000000000a1";
@@ -307,5 +309,39 @@ describe("the owner's switch", () => {
       expect((await send("/usage-reports", { on: false })).status).toBe(403);
     }
     expect(world.db.rpcs).toEqual([]);
+  });
+});
+
+describe("error reports to Crewtavo, as the owners chose", () => {
+  afterEach(() => setOwnersAllowErrorReports(null));
+
+  it("go once every business was asked or told a week ago, and stop as an owner turns reports off", async () => {
+    business({});
+    await refreshErrorReports(memoryClient(() => world.db) as never);
+    expect(ownersAllowErrorReports()).toBe(false);
+    business({ usage_reports: { asked: true, id: ID } });
+    await refreshErrorReports(memoryClient(() => world.db) as never);
+    expect(ownersAllowErrorReports()).toBe(true);
+    await send("/usage-reports", { on: false });
+    expect(ownersAllowErrorReports()).toBe(false);
+    await send("/usage-reports", { on: true });
+    expect(ownersAllowErrorReports()).toBe(true);
+  });
+
+  it("are looked at again by the hourly task, which starts them a week after the bell", async () => {
+    business({ usage_reports: { id: ID, notice_at: "2026-12-10T00:00:00Z" } });
+    await sendUsageReports(env, memoryClient(() => world.db) as never, new Date("2026-12-12T00:50:00Z"));
+    expect(ownersAllowErrorReports()).toBe(false);
+    await sendUsageReports(env, memoryClient(() => world.db) as never, new Date("2026-12-18T00:50:00Z"));
+    expect(ownersAllowErrorReports()).toBe(true);
+  });
+
+  it("are shown to the owner as going to Crewtavo, to the server's own tracker, or nowhere", async () => {
+    business({ usage_reports: { asked: true, id: ID } });
+    expect((await (await send("/usage-reports")).json()).errors).toBe("crewtavo");
+    const own = await routes.request("/api/usage-reports", {}, { ...env, CREWTAVO_SENTRY_DSN: "https://public@errors.example.com/1" } as Env);
+    expect((await own.json()).errors).toBe("own");
+    const off = await routes.request("/api/usage-reports", {}, { ...env, CREWTAVO_USAGE_REPORTS: "off" } as Env);
+    expect((await off.json()).errors).toBe("off");
   });
 });

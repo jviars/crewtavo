@@ -126,3 +126,22 @@ export function scrubEvent<T>(event: T): T {
   for (const field of ["extra", "contexts", "tags"]) if (e[field]) e[field] = scrubValue(e[field]);
   return event;
 }
+
+/** Where an error happened, in place of the server's own web address. */
+export const ANONYMOUS_HOST = "crewtavo.server";
+
+/**
+ * An event for Crewtavo's own error tracker (usageReport.ts ERROR_REPORTS), after scrubEvent: the
+ * server's web addresses (`hosts`, like "ops.example.com") replaced wherever they appear (the page,
+ * the script files, breadcrumbs, messages), and no server name, so nothing says whose server it was.
+ */
+export function anonymizeEvent<T>(event: T, hosts: readonly (string | null | undefined)[]): T {
+  const names = [...new Set(hosts.filter((host): host is string => Boolean(host)).map((host) => host.toLowerCase()))];
+  const out = names.length
+    ? (JSON.parse(JSON.stringify(event), (_key, value) =>
+        typeof value === "string" ? names.reduce((text, host) => text.replace(new RegExp(host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), ANONYMOUS_HOST), value) : value,
+      ) as T)
+    : event;
+  delete (out as { server_name?: unknown }).server_name;
+  return out;
+}

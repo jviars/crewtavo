@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/features/chat/chat.module.css"
+        ],
+        "createdAt": "2026-12-10T20:10:18.858Z",
+        "reason": "Claude reviewed: line 321's border-left is the dividing edge of the member list sliding over the conversation (neutral --menu-border, square panel), not an accent bar; written 2026-11-22 in 76bfefb2, before this session"
+      }
+    ]
+  }
+}

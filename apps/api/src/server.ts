@@ -12,8 +12,8 @@
  *   CREWTAVO_SCHEDULER=off  don't run background tasks here (for extra replicas)
  *   CREWTAVO_LOG_TASKS=1    log every background task run, even when it had nothing to do
  *   APP_URL           public address; defaults to https://$RAILWAY_PUBLIC_DOMAIN on Railway (see readEnv)
- *   CREWTAVO_SENTRY_DSN     report errors to Sentry or GlitchTip (see lib/monitoring.ts)
- *   CREWTAVO_USAGE_REPORTS=off  no anonymous usage reports from this server (services/usageReports.ts)
+ *   CREWTAVO_SENTRY_DSN     report errors to your own Sentry or GlitchTip rather than Crewtavo's (lib/monitoring.ts)
+ *   CREWTAVO_USAGE_REPORTS=off  no anonymous usage or error reports to Crewtavo (services/usageReports.ts)
  *   CREWTAVO_VISITOR_IP     where visitors' addresses come from, behind other proxies (lib/visitor.ts)
  *   CREWTAVO_VERSION        the release, reported by /api/health (the Docker image sets it)
  */
@@ -32,12 +32,14 @@ import { forwardTo } from "./lib/address";
 import { closeAfterUnreadBodies } from "./lib/connection";
 import { cronMatches } from "./lib/cron";
 import { gateway } from "./lib/gateway";
-import { reportError } from "./lib/monitoring";
+import { reportError, toCrewtavo } from "./lib/monitoring";
 import { describeRecovery } from "./lib/recovery";
 import { previewOf, showcasePage } from "./lib/showcaseTags";
 import { startMonitoring } from "./lib/monitoring-node";
 import { stackServices, withStack } from "./lib/stack";
+import { adminClient } from "./lib/supabase";
 import { retryStartup, setStartup, startup, whenIdle, worthRetrying, type Startup } from "./lib/startup";
+import { refreshErrorReports } from "./services/usageReports";
 import { CRON_TASKS, runTask, type TaskName } from "./tasks";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -250,6 +252,13 @@ function scheduleNext() {
 
 void migrate().then(async () => {
   void describeRecovery(env).then((line) => line && console.log(line), () => undefined);
+  // Errors go to Crewtavo's tracker only as the businesses here allow (lib/monitoring.ts): read
+  // now, then every hour, in every process (the scheduler may be off in this one).
+  if (toCrewtavo(env)) {
+    const refresh = () => refreshErrorReports(adminClient(env)).catch(() => undefined);
+    void refresh();
+    setInterval(refresh, 60 * 60_000).unref();
+  }
   // A start that failed because the database or its services weren't up is tried again, a little
   // later each time, until it works: otherwise the server stays up with no background tasks
   // (reminders, automations, autopay) until someone redeploys. A migration that failed stays failed.

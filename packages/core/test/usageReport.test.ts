@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   activityBand,
   buildUsageReport,
+  errorReportsOn,
   noticeWaitOver,
   reportHour,
   screenOf,
@@ -121,5 +122,19 @@ describe("usage reports", () => {
     expect(noticeWaitOver({}, now)).toBe(true);
     expect(noticeWaitOver({ notice_at: "2026-12-14T12:00:00Z" }, now)).toBe(false);
     expect(noticeWaitOver({ notice_at: "2026-12-13T12:00:00Z" }, now)).toBe(true);
+  });
+});
+
+describe("error reports to Crewtavo", () => {
+  const now = new Date("2026-12-20T12:00:00Z");
+  it("go while every business here lets them: asked during setup, or told a week ago, and not turned off", () => {
+    expect(errorReportsOn([], now)).toBe(true);
+    expect(errorReportsOn([{ asked: true, enabled: true }], now)).toBe(true);
+    expect(errorReportsOn([{ notice_at: "2026-12-10T00:00:00Z" }], now)).toBe(true);
+    // Not told yet, or within the week of being told.
+    expect(errorReportsOn([{}], now)).toBe(false);
+    expect(errorReportsOn([{ notice_at: "2026-12-18T00:00:00Z", id: "x" }], now)).toBe(false);
+    // One owner who turned them off stops them for the whole server.
+    expect(errorReportsOn([{ asked: true }, { asked: true, enabled: false }], now)).toBe(false);
   });
 });

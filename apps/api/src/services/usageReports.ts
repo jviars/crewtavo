@@ -8,11 +8,16 @@
  * since was asked during setup, with the box ticked (POST /api/companies), and starts the next day.
  * Off for the whole server with CREWTAVO_USAGE_REPORTS=off, and never sent from the demo or a
  * development copy (usageReportsAllowed).
+ *
+ * The same choices decide whether the server's errors go to Crewtavo's own error tracker
+ * (lib/monitoring.ts): refreshErrorReports reads them at start, every hour and as an owner changes
+ * them, and errors go only while every business here lets them (errorReportsOn).
  */
 import { randomUUID } from "node:crypto";
 import { marketingOn } from "@crewtavo/core/marketing";
 import {
   buildUsageReport,
+  errorReportsOn,
   noticeWaitOver,
   reportHour,
   USAGE_REPORTS_URL,
@@ -26,6 +31,7 @@ import { platformOf } from "../lib/address";
 import { asJson } from "../lib/http";
 import { emailConfigured, smsConfigured } from "../lib/notify";
 import { dropProblems, takeProblems } from "../lib/problemCounts";
+import { setOwnersAllowErrorReports } from "../lib/monitoring";
 import type { Db } from "../lib/supabase";
 import { companyAi } from "./ai";
 import { analyticsSettings } from "./analytics";
@@ -124,8 +130,8 @@ async function tellOwners(admin: Db, companyId: string) {
     company_id: companyId,
     user_id: o.user_id,
     kind: "usage_reports",
-    title: "Crewtavo now sends an anonymous usage report",
-    body: "Once a day: which parts of Crewtavo you use and where people hit problems, as counts. Never names, clients, amounts or messages. It starts in a week; you can see it or turn it off in Settings → Your data.",
+    title: "Crewtavo now sends anonymous usage and error reports",
+    body: "Once a day, which parts of Crewtavo you use and where people hit problems, as counts; and errors as they happen, with emails, phone numbers and your web address taken out. Never your clients' details, amounts or messages. It starts in a week; you can see it or turn it off in Settings → Your data.",
     link: "/settings?tab=data",
   }));
   const { error } = await admin.from("notifications").insert(rows);
@@ -167,5 +173,16 @@ export async function sendUsageReports(env: Env, admin: Db, now = new Date()): P
   }
   // Not an error worth reporting: crewtavo.com may simply be out of reach. Tomorrow's goes as usual.
   if (failed) console.warn(`Usage report: ${failed} couldn't be sent to ${new URL(url).host}`);
+  await refreshErrorReports(admin, now);
   return { companies: companies.length, sent, failed };
+}
+
+/**
+ * Whether this server's errors may go to Crewtavo, as its businesses' owners chose (errorReportsOn),
+ * for lib/monitoring.ts. When they can't be read, what it was stays.
+ */
+export async function refreshErrorReports(admin: Db, now = new Date()) {
+  const { data, error } = await admin.from("companies").select("settings");
+  if (error) return;
+  setOwnersAllowErrorReports(errorReportsOn((data ?? []).map((row) => usageReportSettings((row as { settings: unknown }).settings)), now));
 }

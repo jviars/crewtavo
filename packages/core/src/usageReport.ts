@@ -18,6 +18,17 @@ export const USAGE_REPORTS_DOCS = "https://crewtavo.com/docs/hosting/usage-repor
 /** A server that was running before reports arrived sends its first this long after its owner is told. */
 export const USAGE_NOTICE_DAYS = 7;
 
+/**
+ * Crewtavo's own error tracker (Sentry): where a released server sends its errors, and the web app's,
+ * under the same consent as the usage report (errorReportsOn), unless the server sends them to its
+ * own (CREWTAVO_SENTRY_DSN). Each event is scrubbed (privacy.ts scrubEvent) and has the server's web
+ * address taken out (anonymizeEvent). A DSN only lets errors be sent, and is meant to be public.
+ */
+export const ERROR_REPORTS = {
+  server: "https://bd1da99e2e9fe16661ef1603e5374bda@o4512578559934464.ingest.us.sentry.io/4512578567733248",
+  web: "https://eb7bb76ec236e76d323e703fb9d27b39@o4512578559934464.ingest.us.sentry.io/4512578567864320",
+} as const;
+
 export type TeamBand = "1" | "2-5" | "6-15" | "16-50" | "51+";
 export type ActivityBand = "0" | "1-5" | "6-20" | "21-100" | "100+";
 
@@ -190,4 +201,13 @@ export function noticeWaitOver(settings: UsageReportSettings, now: Date): boolea
   if (!settings.notice_at) return true;
   const at = Date.parse(settings.notice_at);
   return Number.isNaN(at) || now.getTime() - at >= USAGE_NOTICE_DAYS * 86_400_000;
+}
+
+/**
+ * Whether the businesses on a server let its errors go to Crewtavo (ERROR_REPORTS): none of their
+ * owners turned reports off, and each was asked during setup or was told on the bell a week ago, as
+ * for the usage report. A server with no business yet (its first-run setup) sends them.
+ */
+export function errorReportsOn(companies: readonly UsageReportSettings[], now: Date): boolean {
+  return companies.every((settings) => settings.enabled !== false && (settings.asked === true || (Boolean(settings.notice_at) && noticeWaitOver(settings, now))));
 }

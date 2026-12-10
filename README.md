@@ -541,8 +541,8 @@ Everything an instance needs is generated. These optional settings turn on extra
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Calendar sign-in: its calendars on the schedule, and visits on a Google calendar within minutes. Publish the OAuth app (Testing ends sign-ins after 7 days). Calendars added by ICS link (Zoho, Outlook, iCloud, Google's secret address) or uploaded as a file need nothing. |
 | `GOOGLE_PICKER_API_KEY` | Import from Google Drive into Crewtavo's Drive, with `GOOGLE_CLIENT_ID`: Google's file picker, which lets Crewtavo read only the files people pick (`drive.file`, which needs no security review). A browser key for the Picker API, restricted to your domain and `https://docs.google.com/*`; the Picker and Drive APIs on, and your address under the client's JavaScript origins. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Bot protection on public booking and referral forms. Forms on the business's own website (Website Forms, Careers) have their own bot check, set on each form in Apps. |
-| `CREWTAVO_SENTRY_DSN` | Error reports to Sentry or a self-hosted GlitchTip, with personal data removed. |
-| `CREWTAVO_USAGE_REPORTS` | Set to `off` to stop the anonymous daily usage reports to crewtavo.com for every business on the server. Owners can turn their own off in Settings → Your data. |
+| `CREWTAVO_SENTRY_DSN` | Error reports to your own Sentry or a self-hosted GlitchTip, with personal data removed, instead of Crewtavo's anonymous error reports. |
+| `CREWTAVO_USAGE_REPORTS` | Set to `off` to stop the anonymous daily usage reports to crewtavo.com, and the anonymous error reports to Crewtavo, for every business on the server. Owners can turn them off in Settings → Your data. |
 | `CREWTAVO_SCHEDULER` | Set to `off` on extra replicas so background tasks run in one place. |
 
 [docs/deploy.md](docs/deploy.md) has the details for each one (webhook addresses, the events to

@@ -1,9 +1,10 @@
 /**
- * Settings → Your data → Usage reports: the owner's switch for the anonymous daily report this
- * business sends crewtavo.com (apps/api/src/services/usageReports.ts), and the report itself, exactly
- * as it would go now (GET /api/usage-reports). On unless the owner turns it off; the server's host
- * can turn them off for everyone (CREWTAVO_USAGE_REPORTS=off), and the demo and development copies
- * never send any.
+ * Settings → Your data → Usage and error reports: the owner's switch for the anonymous daily report
+ * this business sends crewtavo.com (apps/api/src/services/usageReports.ts), and for the server's
+ * errors going to Crewtavo's error tracker (apps/api/src/lib/monitoring.ts), and the report itself,
+ * exactly as it would go now (GET /api/usage-reports). On unless the owner turns it off; the server's
+ * host can turn them off for everyone (CREWTAVO_USAGE_REPORTS=off), and the demo and development
+ * copies never send any.
  */
 import type { UsageReport } from "@crewtavo/core/usageReport";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,6 +23,8 @@ interface UsageReportsState {
   /** "on", or why this server sends none. */
   server: "on" | "off" | "demo" | "dev";
   notice_at: string | null;
+  /** Where this server's errors go: Crewtavo's tracker, its own (CREWTAVO_SENTRY_DSN), or nowhere. */
+  errors: "crewtavo" | "own" | "off";
   docs: string;
   preview: UsageReport;
 }
@@ -40,7 +43,7 @@ export function UsageReports() {
   const [showing, setShowing] = useState(false);
   const state = useQuery({ queryKey: KEY, queryFn: () => api.get<UsageReportsState>("/usage-reports") });
   const change = useMutation({
-    meta: { inline: true, success: (_: unknown, on: boolean) => (on ? "Usage reports are on" : "Usage reports are off") },
+    meta: { inline: true, success: (_: unknown, on: boolean) => (on ? "Usage and error reports are on" : "Usage and error reports are off") },
     mutationFn: (on: boolean) => api.post<{ on: boolean }>("/usage-reports", { on }),
     onSuccess: (next) => queryClient.setQueryData<UsageReportsState>(KEY, (old) => (old ? { ...old, on: next.on } : old)),
   });
@@ -48,16 +51,17 @@ export function UsageReports() {
   const s = state.data;
   const first = s?.notice_at ? new Date(Date.parse(s.notice_at) + WEEK) : null;
   return (
-    <Section level={3} title="Usage reports">
+    <Section level={3} title="Usage and error reports">
       {!s ? (
         state.isPending ? <SectionSkeleton rows={2} /> : <FormError error={state.error} />
       ) : (
         <div className="set-stack">
           <p className="set-note">
-            Once a day, Crewtavo sends crewtavo.com an anonymous report: which parts of Crewtavo you use and where people hit problems, as counts and ranges, so the next version fixes what trips people up. Never names, clients, addresses, amounts, messages or error details.
+            Once a day, Crewtavo sends crewtavo.com an anonymous report: which parts of Crewtavo you use and where people hit problems, as counts and ranges. When something goes wrong, the error goes to Crewtavo&apos;s error tracker too, with emails, phone numbers and your web address taken out. Both are so the next version fixes what trips people up, and neither holds your clients&apos; details, amounts or messages.
           </p>
+          {s.errors === "own" && <p className="set-note">This server sends its errors to its own error tracker (CREWTAVO_SENTRY_DSN), not to Crewtavo.</p>}
           <SwitchRow
-            label="Send usage reports"
+            label="Send usage and error reports"
             hint={s.server !== "on" ? SERVER_OFF[s.server] : s.on && first && first > new Date() ? `The first one goes after ${formatDate(first)}.` : undefined}
             checked={s.on && s.server === "on"}
             disabled={s.server !== "on" || change.isPending}

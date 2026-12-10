@@ -9,6 +9,7 @@ import { platformOf } from "../lib/address";
 import { confirmAdminGrant, confirmPassword, EMAILED_SIGN_INS, emailAuthLink, passwordIn, requireCompany, requireUser, signedInWithin } from "../lib/auth";
 import { runInBackground } from "../lib/background";
 import { appUrl, asJson, dbError, HttpError, must, readJson, signInHome, uuid } from "../lib/http";
+import { setOwnersAllowErrorReports, webSentry } from "../lib/monitoring";
 import { renderEmail } from "../lib/email";
 import { allow } from "../lib/limit";
 import { checkMailbox, emailConfigured, loadMailbox, mailboxOwnerSet, sendEmail, smsConfigured } from "../lib/notify";
@@ -17,6 +18,7 @@ import { connectedPlans } from "../integrations/chatgptPlan";
 import { timeRates } from "../services/payRates";
 import { saveLetterheadPicture } from "../services/letterhead";
 import { emailCodesOffered, textCodesOffered } from "../services/signInCodes";
+import { refreshErrorReports } from "../services/usageReports";
 import { removeLogo, setLogo } from "../services/logo";
 import { removePhoto, setPhoto } from "../services/photos";
 import { adminAccess, allowAdminGrant, invitePerson, inviteStatus, REACHES_MORE, reachesMore, sendInvite, welcomeLink, type TeamScope } from "../services/team";
@@ -57,11 +59,9 @@ account.get("/config", async (c) =>
       // Google sign-in app. Null when it isn't set up.
       googlePicker: googlePicker(c.env),
       turnstileSiteKey: c.env.TURNSTILE_SITE_KEY ?? null,
-      // Error reporting for the web app (DSNs are meant to be public).
-      sentry:
-        c.env.CREWTAVO_SENTRY_WEB_DSN || c.env.CREWTAVO_SENTRY_DSN
-          ? { dsn: c.env.CREWTAVO_SENTRY_WEB_DSN || c.env.CREWTAVO_SENTRY_DSN, environment: c.env.CREWTAVO_SENTRY_ENVIRONMENT || "production" }
-          : null,
+      // Error reporting for the web app: the server's own, or Crewtavo's, anonymously, as the owners
+      // allow (lib/monitoring.ts). DSNs are meant to be public.
+      sentry: webSentry(c.env),
       features: {
         ai: Boolean(c.env.ANTHROPIC_API_KEY),
         payments: Boolean(c.env.STRIPE_SECRET_KEY),
@@ -336,6 +336,9 @@ account.post("/companies", requireUser, async (c) => {
   if (body.usage_reports !== undefined) {
     const asked = await db.rpc("merge_company_settings", { p_company: companyId as string, p_settings: { usage_reports: { enabled: body.usage_reports, asked: true } } });
     if (asked.error) console.error("Couldn't keep the answer about usage reports", asked.error.message);
+    // The same answer is for the server's errors (lib/monitoring.ts).
+    if (!body.usage_reports) setOwnersAllowErrorReports(false);
+    void refreshErrorReports(adminClient(c.env)).catch(() => undefined);
   }
   // An instance on Railway: the next screen offers to connect Railway and set up a web address.
   if (c.env.CREWTAVO_SINGLE_COMPANY === "1" && platformOf(c.env) === "railway") await setRailwaySetup(adminClient(c.env), companyId as string, "pending");

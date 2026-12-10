@@ -8,6 +8,8 @@ import { z } from "zod";
 import { isEmail, renderEmail } from "../src/lib/email";
 import { friendlyIssue } from "../src/lib/http";
 import { cronMatches } from "../src/lib/cron";
+import { setOwnersAllowErrorReports } from "../src/lib/monitoring";
+import { ERROR_REPORTS } from "@crewtavo/core/usageReport";
 import { buildCalendar } from "../src/lib/ics";
 import { allow, allowStrict } from "../src/lib/limit";
 import { clientLink, clientLinks, KEPT_LINK, readClientLink, sentToClient } from "../src/lib/links";
@@ -143,9 +145,29 @@ describe("routes", () => {
   it("gives the web app its error reporting DSN only when one is set", async () => {
     const dsn = "https://public@errors.example.com/2";
     const both = await (await app.request("/api/config", {}, { ...env, CREWTAVO_SENTRY_DSN: dsn })).json();
-    expect(both.sentry).toEqual({ dsn, environment: "production" });
+    expect(both.sentry).toEqual({ dsn, environment: "production", release: null, anonymous: false });
     const web = await (await app.request("/api/config", {}, { ...env, CREWTAVO_SENTRY_DSN: dsn, CREWTAVO_SENTRY_WEB_DSN: "https://web@errors.example.com/3" })).json();
     expect(web.sentry.dsn).toBe("https://web@errors.example.com/3");
+  });
+
+  it("sends a released server's web errors to Crewtavo anonymously, once its owners are known to allow it", async () => {
+    const released = { ...env, CREWTAVO_VERSION: "0.5.76" } as Env;
+    try {
+      // Not yet read at start: nothing.
+      setOwnersAllowErrorReports(null);
+      expect((await (await app.request("/api/config", {}, released)).json()).sentry).toBeNull();
+      setOwnersAllowErrorReports(true);
+      expect((await (await app.request("/api/config", {}, released)).json()).sentry).toEqual({ dsn: ERROR_REPORTS.web, environment: "production", release: "crewtavo@0.5.76", anonymous: true });
+      // An owner turned them off, the server did, or it's the demo or a development copy: nothing.
+      setOwnersAllowErrorReports(false);
+      expect((await (await app.request("/api/config", {}, released)).json()).sentry).toBeNull();
+      setOwnersAllowErrorReports(true);
+      for (const off of [{ CREWTAVO_USAGE_REPORTS: "off" }, { CREWTAVO_DEMO: "1" }, { CREWTAVO_VERSION: "dev" }]) {
+        expect((await (await app.request("/api/config", {}, { ...released, ...off } as Env)).json()).sentry).toBeNull();
+      }
+    } finally {
+      setOwnersAllowErrorReports(null);
+    }
   });
 
   it("requires a session for user routes", async () => {

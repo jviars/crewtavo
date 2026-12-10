@@ -184,7 +184,7 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
   const [changing, setChanging] = useState(false);
   const [named, setNamed] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  // The anonymous daily usage report (packages/core/src/usageReport.ts): on unless they untick it.
+  // The anonymous daily usage report and error reports (packages/core/src/usageReport.ts): on unless they untick it.
   const [reports, setReports] = useState(true);
   const [touched, setTouched] = useState(false);
   // Made: each part then ticks off in turn before Home.
@@ -434,9 +434,9 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
         <label className={styles.usage}>
           <input type="checkbox" checked={reports} onChange={(e) => setReports(e.target.checked)} />
           <span>
-            Send Crewtavo an anonymous usage report once a day
+            Send Crewtavo anonymous usage and error reports
             <span className={styles.hint}>
-              Which parts you use and where people hit problems, as counts and ranges. Never names, clients, amounts or messages. You can turn it off in Settings.{" "}
+              Once a day, which parts you use and where people hit problems, as counts and ranges; and errors as they happen, with emails, phone numbers and your web address taken out. Never your clients&apos; details, amounts or messages. You can turn it off in Settings.{" "}
               <a href={USAGE_REPORTS_DOCS} target="_blank" rel="noopener noreferrer">What's in it</a>
             </span>
           </span>
