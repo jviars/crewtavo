@@ -93,6 +93,8 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   builtinOn.paving = (company.data?.settings as { paving_app?: { enabled?: boolean } } | null)?.paving_app?.enabled === true;
   builtinOn.roofing = (company.data?.settings as { roofing_app?: { enabled?: boolean } } | null)?.roofing_app?.enabled === true;
   builtinOn.snow = (company.data?.settings as { snow_app?: { enabled?: boolean } } | null)?.snow_app?.enabled === true;
+  // Inventory: truck and shop stock, suppliers and parts orders (routes/inventory.ts).
+  builtinOn.inventory = (company.data?.settings as { inventory_app?: { enabled?: boolean } } | null)?.inventory_app?.enabled === true;
   const calendarRows = must(calendars);
   const stripeSettings = (integrations.find((r) => r.provider === "stripe")?.settings ?? {}) as { webhook?: boolean; livemode?: boolean; key_kind?: string; import?: ImportState };
   // ABC Supply: the account and branch prices come from, and the others there are to pick.

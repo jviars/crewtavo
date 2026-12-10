@@ -289,7 +289,7 @@ const FULL_WARNING: Record<"full" | "full_no_money", (name: string) => { title: 
   }),
   full_no_money: (name) => ({
     title: `Give ${name} full access, without money?`,
-    body: `${name} will be able to add, change and delete anything you can in Crewtavo except money: clients, jobs and the schedule, people and roles (it invites only crew leads and field crew), time, marketing, and the business's setup. It can't change what clients pay (the price list, job prices and billing, extra work, tax, payment terms, the minimum charge, late fees and tips), quotes, invoices, payments, pay or promo codes, anyone's sign-in or password, connected apps and keys, or its own access. Everything it does shows in Recent assistant activity, and you can switch it back to Read only any time.`,
+    body: `${name} will be able to add, change and delete anything you can in Crewtavo except money: clients, jobs and the schedule, people and roles (it invites only crew leads and field crew), time, marketing, and the business's setup. It can't change what clients pay (the price list, job prices and billing, extra work, tax, payment terms, the minimum charge, late fees and tips), quotes, invoices, payments, pay, promo codes or parts orders, anyone's sign-in or password, connected apps and keys, or its own access. Everything it does shows in Recent assistant activity, and you can switch it back to Read only any time.`,
     confirmLabel: "Give full access",
   }),
 };

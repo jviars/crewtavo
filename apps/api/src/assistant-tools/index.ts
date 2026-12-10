@@ -8,6 +8,7 @@ import { customFieldTools } from "./customFields";
 import { crewTools } from "./crews";
 import { guideTools } from "./guides";
 import { helpTools } from "./help";
+import { inventoryTools } from "./inventory";
 import { invoiceTools } from "./invoices";
 import { jobTools } from "./jobs";
 import { marketingTools } from "./marketing";
@@ -41,6 +42,7 @@ export const TOOLS: Record<string, AnyTool> = {
   ...companyTools,
   ...customFieldTools,
   ...priceTools,
+  ...inventoryTools,
   ...crewTools,
   ...checklistTools,
   ...weatherTools,

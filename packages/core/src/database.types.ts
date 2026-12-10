@@ -1470,14 +1470,14 @@ isOneToOne: false
                   ]
                 },"expenses": {
                   Row: {
-                    "amount": number,"category": string | null,"company_id": string,"created_at": string,"description": string | null,"equipment_id": string | null,"id": string,"in_line_costs": boolean,"incurred_on": string,"invoice_number": string | null,"job_id": string | null,"line_items": Json | null,"receipt_path": string | null,"receipt_total": number | null,"reimbursable": boolean,"reimbursed_at": string | null,"tax_amount": number | null,"updated_at": string,"user_id": string | null,"vendor": string | null
+                    "amount": number,"category": string | null,"company_id": string,"created_at": string,"description": string | null,"equipment_id": string | null,"id": string,"in_line_costs": boolean,"incurred_on": string,"invoice_number": string | null,"job_id": string | null,"line_items": Json | null,"purchase_order_id": string | null,"receipt_path": string | null,"receipt_total": number | null,"reimbursable": boolean,"reimbursed_at": string | null,"tax_amount": number | null,"updated_at": string,"user_id": string | null,"vendor": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount": number,"category"?: string | null,"company_id": string,"created_at"?: string,"description"?: string | null,"equipment_id"?: string | null,"id"?: string,"in_line_costs"?: boolean,"incurred_on"?: string,"invoice_number"?: string | null,"job_id"?: string | null,"line_items"?: Json | null,"receipt_path"?: string | null,"receipt_total"?: number | null,"reimbursable"?: boolean,"reimbursed_at"?: string | null,"tax_amount"?: number | null,"updated_at"?: string,"user_id"?: string | null,"vendor"?: string | null
+                    "amount": number,"category"?: string | null,"company_id": string,"created_at"?: string,"description"?: string | null,"equipment_id"?: string | null,"id"?: string,"in_line_costs"?: boolean,"incurred_on"?: string,"invoice_number"?: string | null,"job_id"?: string | null,"line_items"?: Json | null,"purchase_order_id"?: string | null,"receipt_path"?: string | null,"receipt_total"?: number | null,"reimbursable"?: boolean,"reimbursed_at"?: string | null,"tax_amount"?: number | null,"updated_at"?: string,"user_id"?: string | null,"vendor"?: string | null
                   }
                   Update: {
-                    "amount"?: number,"category"?: string | null,"company_id"?: string,"created_at"?: string,"description"?: string | null,"equipment_id"?: string | null,"id"?: string,"in_line_costs"?: boolean,"incurred_on"?: string,"invoice_number"?: string | null,"job_id"?: string | null,"line_items"?: Json | null,"receipt_path"?: string | null,"receipt_total"?: number | null,"reimbursable"?: boolean,"reimbursed_at"?: string | null,"tax_amount"?: number | null,"updated_at"?: string,"user_id"?: string | null,"vendor"?: string | null
+                    "amount"?: number,"category"?: string | null,"company_id"?: string,"created_at"?: string,"description"?: string | null,"equipment_id"?: string | null,"id"?: string,"in_line_costs"?: boolean,"incurred_on"?: string,"invoice_number"?: string | null,"job_id"?: string | null,"line_items"?: Json | null,"purchase_order_id"?: string | null,"receipt_path"?: string | null,"receipt_total"?: number | null,"reimbursable"?: boolean,"reimbursed_at"?: string | null,"tax_amount"?: number | null,"updated_at"?: string,"user_id"?: string | null,"vendor"?: string | null
                   }
                   Relationships: [
                     {
@@ -1497,6 +1497,12 @@ isOneToOne: false
       columns: ["company_id","equipment_id"]
 isOneToOne: false
       referencedRelation: "equipment"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "expenses_purchase_order_fkey"
+      columns: ["company_id","purchase_order_id"]
+isOneToOne: false
+      referencedRelation: "purchase_orders"
       referencedColumns: ["company_id","id"]
     }
                   ]
@@ -1864,14 +1870,14 @@ isOneToOne: false
                   ]
                 },"job_materials": {
                   Row: {
-                    "company_id": string,"id": string,"job_id": string,"logged_at": string,"logged_by": string | null,"name": string,"notes": string | null,"photo_path": string | null,"quantity": number,"service_id": string | null,"supplier": string | null,"ticket": string | null,"unit": string,"visit_id": string | null
+                    "company_id": string,"from_location_id": string | null,"id": string,"job_id": string,"logged_at": string,"logged_by": string | null,"name": string,"notes": string | null,"photo_path": string | null,"quantity": number,"service_id": string | null,"supplier": string | null,"ticket": string | null,"unit": string,"visit_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"id"?: string,"job_id": string,"logged_at"?: string,"logged_by"?: string | null,"name": string,"notes"?: string | null,"photo_path"?: string | null,"quantity": number,"service_id"?: string | null,"supplier"?: string | null,"ticket"?: string | null,"unit"?: string,"visit_id"?: string | null
+                    "company_id": string,"from_location_id"?: string | null,"id"?: string,"job_id": string,"logged_at"?: string,"logged_by"?: string | null,"name": string,"notes"?: string | null,"photo_path"?: string | null,"quantity": number,"service_id"?: string | null,"supplier"?: string | null,"ticket"?: string | null,"unit"?: string,"visit_id"?: string | null
                   }
                   Update: {
-                    "company_id"?: string,"id"?: string,"job_id"?: string,"logged_at"?: string,"logged_by"?: string | null,"name"?: string,"notes"?: string | null,"photo_path"?: string | null,"quantity"?: number,"service_id"?: string | null,"supplier"?: string | null,"ticket"?: string | null,"unit"?: string,"visit_id"?: string | null
+                    "company_id"?: string,"from_location_id"?: string | null,"id"?: string,"job_id"?: string,"logged_at"?: string,"logged_by"?: string | null,"name"?: string,"notes"?: string | null,"photo_path"?: string | null,"quantity"?: number,"service_id"?: string | null,"supplier"?: string | null,"ticket"?: string | null,"unit"?: string,"visit_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -1897,6 +1903,12 @@ isOneToOne: false
       columns: ["company_id","visit_id"]
 isOneToOne: false
       referencedRelation: "visits"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "job_materials_from_location_fkey"
+      columns: ["company_id","from_location_id"]
+isOneToOne: false
+      referencedRelation: "stock_locations"
       referencedColumns: ["company_id","id"]
     }
                   ]
@@ -2675,6 +2687,70 @@ isOneToOne: false
       columns: ["company_id","property_id"]
 isOneToOne: false
       referencedRelation: "properties"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"purchase_order_lines": {
+                  Row: {
+                    "company_id": string,"created_at": string,"id": string,"name": string,"order_id": string,"part_number": string | null,"quantity": number,"service_id": string,"sort": number,"unit": string,"unit_cost": number | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"id"?: string,"name": string,"order_id": string,"part_number"?: string | null,"quantity": number,"service_id": string,"sort"?: number,"unit"?: string,"unit_cost"?: number | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"id"?: string,"name"?: string,"order_id"?: string,"part_number"?: string | null,"quantity"?: number,"service_id"?: string,"sort"?: number,"unit"?: string,"unit_cost"?: number | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "purchase_order_lines_company_id_order_id_fkey"
+      columns: ["company_id","order_id"]
+isOneToOne: false
+      referencedRelation: "purchase_orders"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "purchase_order_lines_company_id_service_id_fkey"
+      columns: ["company_id","service_id"]
+isOneToOne: false
+      referencedRelation: "services"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"purchase_orders": {
+                  Row: {
+                    "company_id": string,"created_at": string,"created_by": string | null,"expected_on": string | null,"id": string,"job_id": string | null,"location_id": string | null,"notes": string | null,"number": number | null,"received_at": string | null,"sent_at": string | null,"sent_to": string | null,"status": string,"supplier_id": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"created_by"?: string | null,"expected_on"?: string | null,"id"?: string,"job_id"?: string | null,"location_id"?: string | null,"notes"?: string | null,"number"?: number | null,"received_at"?: string | null,"sent_at"?: string | null,"sent_to"?: string | null,"status"?: string,"supplier_id"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"created_by"?: string | null,"expected_on"?: string | null,"id"?: string,"job_id"?: string | null,"location_id"?: string | null,"notes"?: string | null,"number"?: number | null,"received_at"?: string | null,"sent_at"?: string | null,"sent_to"?: string | null,"status"?: string,"supplier_id"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "purchase_orders_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_orders_company_id_job_id_fkey"
+      columns: ["company_id","job_id"]
+isOneToOne: false
+      referencedRelation: "jobs"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "purchase_orders_company_id_location_id_fkey"
+      columns: ["company_id","location_id"]
+isOneToOne: false
+      referencedRelation: "stock_locations"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "purchase_orders_company_id_supplier_id_fkey"
+      columns: ["company_id","supplier_id"]
+isOneToOne: false
+      referencedRelation: "suppliers"
       referencedColumns: ["company_id","id"]
     }
                   ]
@@ -3916,6 +3992,140 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"stock_counts": {
+                  Row: {
+                    "company_id": string,"counted_at": string,"counted_by": string | null,"id": string,"location_id": string,"note": string | null,"parts": number,"parts_off": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"counted_at"?: string,"counted_by"?: string | null,"id"?: string,"location_id": string,"note"?: string | null,"parts"?: number,"parts_off"?: number
+                  }
+                  Update: {
+                    "company_id"?: string,"counted_at"?: string,"counted_by"?: string | null,"id"?: string,"location_id"?: string,"note"?: string | null,"parts"?: number,"parts_off"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_counts_company_id_location_id_fkey"
+      columns: ["company_id","location_id"]
+isOneToOne: false
+      referencedRelation: "stock_locations"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"stock_locations": {
+                  Row: {
+                    "active": boolean,"company_id": string,"created_at": string,"equipment_id": string | null,"id": string,"name": string,"notes": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean,"company_id": string,"created_at"?: string,"equipment_id"?: string | null,"id"?: string,"name": string,"notes"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "active"?: boolean,"company_id"?: string,"created_at"?: string,"equipment_id"?: string | null,"id"?: string,"name"?: string,"notes"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_locations_company_id_equipment_id_fkey"
+      columns: ["company_id","equipment_id"]
+isOneToOne: false
+      referencedRelation: "equipment"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "stock_locations_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"stock_moves": {
+                  Row: {
+                    "company_id": string,"count_id": string | null,"from_location_id": string | null,"id": string,"job_id": string | null,"job_material_id": string | null,"kind": string,"moved_at": string,"moved_by": string | null,"note": string | null,"po_line_id": string | null,"quantity": number,"service_id": string,"to_location_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"count_id"?: string | null,"from_location_id"?: string | null,"id"?: string,"job_id"?: string | null,"job_material_id"?: string | null,"kind": string,"moved_at"?: string,"moved_by"?: string | null,"note"?: string | null,"po_line_id"?: string | null,"quantity": number,"service_id": string,"to_location_id"?: string | null
+                  }
+                  Update: {
+                    "company_id"?: string,"count_id"?: string | null,"from_location_id"?: string | null,"id"?: string,"job_id"?: string | null,"job_material_id"?: string | null,"kind"?: string,"moved_at"?: string,"moved_by"?: string | null,"note"?: string | null,"po_line_id"?: string | null,"quantity"?: number,"service_id"?: string,"to_location_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_moves_company_id_count_id_fkey"
+      columns: ["company_id","count_id"]
+isOneToOne: false
+      referencedRelation: "stock_counts"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "stock_moves_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_moves_company_id_from_location_id_fkey"
+      columns: ["company_id","from_location_id"]
+isOneToOne: false
+      referencedRelation: "stock_locations"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "stock_moves_company_id_job_id_fkey"
+      columns: ["company_id","job_id"]
+isOneToOne: false
+      referencedRelation: "jobs"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "stock_moves_company_id_po_line_id_fkey"
+      columns: ["company_id","po_line_id"]
+isOneToOne: false
+      referencedRelation: "purchase_order_lines"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "stock_moves_company_id_service_id_fkey"
+      columns: ["company_id","service_id"]
+isOneToOne: false
+      referencedRelation: "services"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "stock_moves_company_id_to_location_id_fkey"
+      columns: ["company_id","to_location_id"]
+isOneToOne: false
+      referencedRelation: "stock_locations"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "stock_moves_job_material_id_fkey"
+      columns: ["job_material_id"]
+isOneToOne: true
+      referencedRelation: "job_materials"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"stock_targets": {
+                  Row: {
+                    "company_id": string,"location_id": string,"max_quantity": number | null,"min_quantity": number,"service_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"location_id": string,"max_quantity"?: number | null,"min_quantity": number,"service_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"location_id"?: string,"max_quantity"?: number | null,"min_quantity"?: number,"service_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_targets_company_id_location_id_fkey"
+      columns: ["company_id","location_id"]
+isOneToOne: false
+      referencedRelation: "stock_locations"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "stock_targets_company_id_service_id_fkey"
+      columns: ["company_id","service_id"]
+isOneToOne: false
+      referencedRelation: "services"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
                 },"storage_allowances": {
                   Row: {
                     "company_id": string,"created_at": string,"created_by": string | null,"id": string,"limit_bytes": number,"role_key": string | null,"updated_at": string,"user_id": string | null
@@ -4002,6 +4212,26 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "subcontractors_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"suppliers": {
+                  Row: {
+                    "account_number": string | null,"active": boolean,"company_id": string,"contact_name": string | null,"created_at": string,"email": string | null,"id": string,"name": string,"notes": string | null,"phone": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_number"?: string | null,"active"?: boolean,"company_id": string,"contact_name"?: string | null,"created_at"?: string,"email"?: string | null,"id"?: string,"name": string,"notes"?: string | null,"phone"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "account_number"?: string | null,"active"?: boolean,"company_id"?: string,"contact_name"?: string | null,"created_at"?: string,"email"?: string | null,"id"?: string,"name"?: string,"notes"?: string | null,"phone"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "suppliers_company_id_fkey"
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "companies"
@@ -4569,6 +4799,14 @@ isOneToOne: false
       referencedColumns: ["company_id","id"]
     }
                   ]
+                },"stock_on_hand": {
+                  Row: {
+                    "company_id": string | null,"last_moved_at": string | null,"location_id": string | null,"quantity": number | null,"service_id": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
                 },"sub_paperwork": {
                   Row: {
                     "company_id": string | null,"days_left": number | null,"document_id": string | null,"expires_on": string | null,"kind": string | null,"requirement": string | null,"state": string | null,"subcontractor_id": string | null,"verified": boolean | null,"waiting": boolean | null
@@ -4727,6 +4965,9 @@ isOneToOne: false
                            },
 "change_client_tags":
 { Args: { "p_add"?: string,"p_clients": (string)[],"p_remove"?: string }; Returns: string[]
+                           },
+"change_stock":
+{ Args: { "p_items": Json,"p_kind": string,"p_location": string,"p_note"?: string }; Returns: number
                            },
 "change_sub_offer":
 { Args: { "p_lines": Json,"p_pay": string,"p_respond_by"?: string }; Returns: {
@@ -5177,6 +5418,9 @@ isOneToOne: false
                            },
 "count_postcard_campaign":
 { Args: { "p_campaign": string }; Returns: Json
+                           },
+"count_stock":
+{ Args: { "p_items": Json,"p_location": string,"p_note"?: string }; Returns: string
                            },
 "create_company":
 { Args: { "p_name": string,"p_timezone"?: string,"p_trade_preset"?: string }; Returns: string
@@ -5685,8 +5929,14 @@ isOneToOne: false
 "merge_company_settings":
 { Args: { "p_company": string,"p_settings": Json }; Returns: undefined
                            },
+"move_stock":
+{ Args: { "p_from": string,"p_items": Json,"p_note"?: string,"p_to": string }; Returns: number
+                           },
 "my_crew_ids":
 { Args: { "p_company": string }; Returns: (string)[]
+                           },
+"my_stock_location":
+{ Args: { "p_company": string }; Returns: string
                            },
 "my_sub_offers":
 { Args: { "p_all"?: boolean,"p_company"?: string }; Returns: {
@@ -5778,6 +6028,9 @@ isOneToOne: false
                            },
 "rate_limit_spend":
 { Args: { "p_amount": number,"p_key": string,"p_max": number,"p_window_seconds": number }; Returns: boolean
+                           },
+"receive_purchase_order":
+{ Args: { "p_items": Json,"p_note"?: string,"p_order": string }; Returns: string
                            },
 "record_photos":
 { Args: { "p_client"?: string,"p_company": string,"p_job"?: string,"p_quote"?: string }; Returns: {
@@ -5874,6 +6127,9 @@ isOneToOne: false
                            },
 "resolve_social_network":
 { Args: { "p_by": string,"p_company": string,"p_network": string,"p_permalink": string,"p_post": string,"p_posted": boolean }; Returns: string
+                           },
+"restock_order":
+{ Args: { "p_location": string,"p_supplier"?: string }; Returns: string
                            },
 "retry_social_post":
 { Args: { "p_by": string,"p_company": string,"p_post": string }; Returns: number

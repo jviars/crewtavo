@@ -16,7 +16,7 @@ import { phoneE164, textedNumber } from "@crewtavo/core/phone";
 import { serviceUrl, type Env } from "../env";
 import { decryptJson } from "./crypto";
 import { reportError } from "./monitoring";
-import { smtpReach, smtpSend, SmtpError, type SmtpReach, type SmtpSettings } from "./smtp";
+import { attachmentName, smtpReach, smtpSend, SmtpError, type EmailAttachment, type SmtpReach, type SmtpSettings } from "./smtp";
 import { companyQuo, forgetQuo, postQuoText, quoKeptMark, quoUserFor, type QuoAccount } from "./quo";
 import { adminClient } from "./supabase";
 import { companyTwilio, postMessage, textingCountry, twilioFor, twilioStatusUrl, type TwilioAccount } from "./twilio";
@@ -51,6 +51,8 @@ export interface EmailMessage {
   headers?: Record<string, string>;
   /** Display name for the sender, usually the company name. */
   fromName?: string;
+  /** Files sent with it (a purchase order's PDF). */
+  attachments?: readonly EmailAttachment[];
 }
 
 /** Non-secret mailbox settings, stored in integrations.settings (provider "email"). */
@@ -162,7 +164,7 @@ export async function sendWithMailbox(env: Pick<Env, "LOOKALYKE_URL">, settings:
   }
   const smtp = smtpOf(settings, secret);
   try {
-    const { id } = await smtpSend(smtp, { from: { name: fromName, email: settings.from_email }, to: message.to, subject: message.subject, text: message.text, html: message.html, replyTo: message.replyTo, headers: message.headers }, undefined, reach);
+    const { id } = await smtpSend(smtp, { from: { name: fromName, email: settings.from_email }, to: message.to, subject: message.subject, text: message.text, html: message.html, replyTo: message.replyTo, headers: message.headers, attachments: message.attachments }, undefined, reach);
     return { sent: true, id };
   } catch (error) {
     if (error instanceof SmtpError) return { sent: false, reason: error.message };
@@ -361,6 +363,9 @@ async function resendSend(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string, from:
       html: message.html,
       reply_to: message.replyTo,
       headers: message.headers,
+      ...(message.attachments?.length && {
+        attachments: message.attachments.map((a) => ({ filename: attachmentName(a.filename), content: Buffer.from(a.content).toString("base64"), content_type: a.contentType })),
+      }),
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch((error: unknown) => (neverLeft(error) ? ("unreached" as const) : null));
@@ -423,6 +428,7 @@ async function mailpit(env: Env, message: EmailMessage & { from?: string }): Pro
       HTML: message.html,
       ReplyTo: message.replyTo ? [{ Email: message.replyTo }] : undefined,
       Headers: message.headers,
+      Attachments: message.attachments?.map((a) => ({ Filename: attachmentName(a.filename), ContentType: a.contentType, Content: Buffer.from(a.content).toString("base64") })),
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch(() => null);

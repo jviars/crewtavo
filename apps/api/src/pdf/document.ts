@@ -65,6 +65,18 @@ export interface DocumentInput {
   timeZone?: string;
   /** Where the business is (companies.country): its dates are written that way, "22 October 2026" in the UK; the US's way without one. */
   country?: string | null;
+  /** Another paper than an estimate or invoice, drawn as an invoice is (services/purchaseOrders.ts). */
+  paper?: PaperKind | null;
+}
+
+/**
+ * A paper the business sends that isn't to a client (a purchase order, to a supplier): its name
+ * ("Purchase order"), and the word over whom it's for ("Order from"). It carries none of the
+ * template's terms, which are the business's with its clients.
+ */
+export interface PaperKind {
+  kind: string;
+  eyebrow: string;
 }
 
 /** Paragraphs of plain text: split at blank lines, line breaks in each kept. */
@@ -80,7 +92,7 @@ const paragraphs = (text: string | null | undefined) =>
  * (documents/words.ts longDate, with the same options), the way the business's country writes them:
  * "22 October 2026" in the UK.
  */
-function longDate(value: string | null | undefined, tag: string): string {
+export function longDate(value: string | null | undefined, tag: string): string {
   if (!value) return "";
   const d = new Date(value.length === 10 ? `${value}T12:00:00` : value);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(tag, { month: "long", day: "numeric", year: "numeric" });
@@ -141,9 +153,9 @@ const MODERN = ["Figtree", "Noto Sans"];
 const CLASSIC = ["Libertinus Serif", ...MODERN];
 
 /** The document as document.typ draws it. */
-export function documentView({ template, company, data, pictures, currency, timeZone, country }: DocumentInput) {
+export function documentView({ template, company, data, pictures, currency, timeZone, country, paper }: DocumentInput) {
   const estimate = data.kind === "estimate";
-  const kind = estimate ? "Estimate" : "Invoice";
+  const kind = paper?.kind ?? (estimate ? "Estimate" : "Invoice");
   const color = documentColor(template, company.settings);
   const tag = dateTag(country);
   const format = moneyIn(currency);
@@ -173,7 +185,7 @@ export function documentView({ template, company, data, pictures, currency, time
     footer: own.footer ? { own: { picture: pic(letterheadSrc(own.footer.path)), height: cutHeight(own.footer, g.boxWidth) }, words: "", numbers: template.page_numbers } : { own: null, words, numbers: template.page_numbers },
     letterhead: own.header ? { own: { picture: pic(letterheadSrc(own.header.path)), height: cutHeight(own.header, g.boxWidth) } } : { own: null, ...letterhead(template, company, pic(company.logo)) },
     parties: {
-      eyebrow: estimate ? "Prepared for" : "Bill to",
+      eyebrow: paper?.eyebrow ?? (estimate ? "Prepared for" : "Bill to"),
       client: data.client.name,
       lines: data.client.lines,
       heading: kind,
@@ -193,8 +205,8 @@ export function documentView({ template, company, data, pictures, currency, time
     lines: data.lines.map((line) => ({ name: line.name, description: line.description ?? "", quantity: quantityLabel(line.quantity, line.unit), price: money(line.unit_price), was: line.list_price != null ? money(line.list_price) : "", amount: money(line.total) })),
     totals: totals(data, company, money),
     notes: paragraphs(data.notes),
-    terms: paragraphs(template.terms),
-    sections: sections.filter((s) => !estimate || s.place !== "terms").map(section),
+    terms: paper ? [] : paragraphs(template.terms),
+    sections: paper ? [] : sections.filter((s) => !estimate || s.place !== "terms").map(section),
     signatures: estimate && signsAnything(template, data.signatures) ? signatures(template, company, data.signatures, sections.some((s) => s.place === "terms"), pictures, tag, timeZone) : null,
     termSections: estimate ? sections.filter((s) => s.place === "terms").map(section) : [],
   };

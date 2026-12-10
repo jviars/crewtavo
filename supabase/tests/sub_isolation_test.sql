@@ -112,6 +112,17 @@ insert into public.equipment_logs (company_id, equipment_id, kind, done_on) valu
 -- even on a machine booked on their visit.
 insert into public.equipment_documents (company_id, equipment_id, kind, expires_on) values (:'co', :'e1', 'registration', current_date + 90);
 insert into public.equipment_photos (company_id, equipment_id, path) values (:'co', :'e1', :'co' || '/equipment/' || :'e1' || '/side.jpg');
+-- Shingles on the trailer and in the shop, an order for more, and a count of the trailer
+-- (20261210100000_inventory.sql): the team's and the office's, never a sub's.
+select id as svc from public.services where company_id = :'co' and name = 'Architectural shingles' \gset
+insert into public.stock_locations (company_id, equipment_id, name) values (:'co', :'e1', 'Dump trailer') returning id as loc1 \gset
+insert into public.stock_locations (company_id, name) values (:'co', 'Shop') returning id as loc2 \gset
+insert into public.stock_targets (company_id, location_id, service_id, min_quantity) values (:'co', :'loc1', :'svc', 2);
+insert into public.suppliers (company_id, name) values (:'co', 'Roof supply house') returning id as supplier \gset
+insert into public.purchase_orders (company_id, supplier_id, location_id) values (:'co', :'supplier', :'loc2') returning id as po \gset
+insert into public.purchase_order_lines (company_id, order_id, service_id, name, quantity, unit_cost) values (:'co', :'po', :'svc', 'Architectural shingles', 10, 300);
+select public.change_stock(:'loc1', 'received', jsonb_build_array(jsonb_build_object('service_id', :'svc', 'quantity', 5)));
+select public.count_stock(:'loc1', jsonb_build_array(jsonb_build_object('service_id', :'svc', 'quantity', 4)));
 insert into public.visits (company_id, job_id, property_id, title, scheduled_on) values (:'co', :'j1', :'p1', 'Tear off and shingle', private.company_today(:'co')) returning id as v1 \gset
 insert into public.visits (company_id, job_id, property_id, title, scheduled_on) values (:'co', :'j1', :'p1', 'Clean up', private.company_today(:'co') + 1) returning id as v2 \gset
 insert into public.visits (company_id, request_id, property_id, title, kind, scheduled_on) values (:'co', :'r1', :'p1', 'Look at the leak', 'assessment', private.company_today(:'co')) returning id as va \gset
@@ -632,6 +643,11 @@ select t1070.check(array(
   'careers_set_enabled(uuid, boolean)',
   -- Tagging many clients at once: runs as the caller, and no rule lets a sub change a client.
   'change_client_tags(uuid[], text, text)',
+  -- Inventory (20261210100000_inventory.sql): moving, counting and adding or taking off parts, and
+  -- the truck that's mine, are the team's (private.is_member, which a sub isn't); receiving an
+  -- order and ordering what's low are the office's with Job costs and profit. Never a sub's.
+  -- (count_stock, move_stock, my_stock_location, receive_purchase_order and restock_order are in their places below.)
+  'change_stock(uuid, text, jsonb, text)',
   'change_sub_offer(uuid, jsonb, timestamp with time zone)', 'chargeable_invoices(uuid, uuid)',
   -- Team chat (20261019001600, and 20261129101000 to 104000): a sub has no rights in any channel
   -- (private.chat_rights) and can't be in a direct conversation, so each refuses them or answers nothing:
@@ -652,7 +668,7 @@ select t1070.check(array(
   'collected_by_day(uuid, date, date)', 'company_basics(uuid)',
   -- The company's settings (20261123100100_prices_and_settings_for_the_office.sql): for someone on the team only, none for a sub (company_basics is theirs).
   'company_settings(uuid)',
-  'convert_quote_to_job(uuid)',
+  'convert_quote_to_job(uuid)', 'count_stock(uuid, jsonb, text)',
   'create_company(text, text, text)', 'create_invoice_for_job(uuid, text, numeric, date)', 'dashboard(uuid)',
   -- Deleting a time entry with a reason (20261113001800): runs as the caller, so a sub deletes no more this way than with a plain delete.
   'delete_time_entry(uuid, text)',
@@ -689,7 +705,7 @@ select t1070.check(array(
   'jobs_with_visits_to_invoice(uuid)', 'last_referral_ask(uuid, uuid)', 'last_review_ask(uuid, uuid)',
   'marketing_set_enabled(uuid, boolean)', 'marketing_summary(uuid)', 'material_choices(uuid)', 'merge_clients(uuid, uuid, uuid)',
   -- Saving a screen's own settings: owners and admins only (it checks), never a sub.
-  'merge_company_settings(uuid, jsonb)', 'my_crew_ids(uuid)', 'my_sub_offers(boolean, uuid)',
+  'merge_company_settings(uuid, jsonb)', 'move_stock(uuid, uuid, jsonb, text)', 'my_crew_ids(uuid)', 'my_stock_location(uuid)', 'my_sub_offers(boolean, uuid)',
   'my_sub_pay_totals(uuid)',
   -- The next request, quote, job and invoice numbers (and set_next_number below): owners and admins only, never a sub.
   'next_numbers(uuid)',
@@ -703,7 +719,7 @@ select t1070.check(array(
   'quote_exact_sent(uuid)',
   -- Why a quote can't be sent as it is (a payment's date to set, or past): runs as the caller, who reads only the quotes they can see. A sub sees none.
   'quote_send_problem(uuid)',
-  'record_photos(uuid, uuid, uuid, uuid)', 'referral_auto_apply(uuid, boolean)', 'referral_credits_for(uuid, uuid)', 'referral_give_credit(uuid)', 'referral_no_reward(uuid)',
+  'receive_purchase_order(uuid, jsonb, text)', 'record_photos(uuid, uuid, uuid, uuid)', 'referral_auto_apply(uuid, boolean)', 'referral_credits_for(uuid, uuid)', 'referral_give_credit(uuid)', 'referral_no_reward(uuid)',
   'referral_set_given(uuid)', 'referral_stats(uuid, timestamp with time zone, timestamp with time zone)',
   -- Taking a late fee off an invoice: owners, admins and the office with invoices only (it checks), never a sub.
   'remove_late_fee(uuid)',
@@ -711,7 +727,7 @@ select t1070.check(array(
   'remove_quote_option(uuid, uuid)', 'remove_referral_credit(uuid)',
   -- Renewing tags or an inspection sticker: runs as the caller, and only equipment managers can change them, never a sub.
   'renew_equipment_document(uuid, date, text, uuid)',
-  'request_manual_charges(uuid, uuid[], numeric[])', 'review_stats(uuid)',
+  'request_manual_charges(uuid, uuid[], numeric[])', 'restock_order(uuid, uuid)', 'review_stats(uuid)',
   -- Saving a read receipt as an expense: runs as the caller, so a sub can no more add one this way than any other.
   'save_read_expense(jsonb, jsonb, uuid)',
   'search_sops(uuid, text, integer, boolean)', 'send_sub_offer(uuid, timestamp with time zone)',

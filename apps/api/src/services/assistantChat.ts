@@ -334,9 +334,9 @@ export function chatToolDefs(): ToolDef[] {
 
 /** A tool's label as something to do: "Scheduled a visit" as "Schedule a visit". */
 const TO_DO: Record<string, string> = {
-  Added: "Add", Answered: "Answer", Attached: "Attach", Approved: "Approve", Archived: "Archive", Asked: "Ask", Billed: "Bill", Cancelled: "Cancel", Changed: "Change", Checked: "Check", Clocked: "Clock",
+  Added: "Add", Answered: "Answer", Attached: "Attach", Approved: "Approve", Archived: "Archive", Asked: "Ask", Billed: "Bill", Cancelled: "Cancel", Changed: "Change", Checked: "Check", Clocked: "Clock", Counted: "Count",
   Created: "Create", Deleted: "Delete", Drew: "Draw", Edited: "Edit", Gave: "Give", Imported: "Import", Invited: "Invite", Invoiced: "Invoice", Logged: "Log",
-  Made: "Make", Marked: "Mark", Merged: "Merge", Moved: "Move", Organized: "Organize", Priced: "Price", Recorded: "Record", Removed: "Remove", Replied: "Reply",
+  Made: "Make", Marked: "Mark", Merged: "Merge", Moved: "Move", Organized: "Organize", Priced: "Price", Received: "Receive", Recorded: "Record", Removed: "Remove", Replied: "Reply",
   Saved: "Save", Scheduled: "Schedule", Sent: "Send", Stopped: "Stop", Took: "Take", Turned: "Turn", Undid: "Undo", Voided: "Void", Wrote: "Write",
 };
 export function changeLabel(tool: string): string {
@@ -558,6 +558,7 @@ export function appsOn(input: {
     paving: on("paving_app"),
     roofing: on("roofing_app"),
     snow: on("snow_app"),
+    inventory: on("inventory_app"),
   };
   // A Twilio key saved without its account never sent anything, so it doesn't count.
   const connected = new Set(input.rows.filter((r) => r.status !== "disconnected" && (r.provider !== "twilio" || r.external_account_id)).map((r) => r.provider));

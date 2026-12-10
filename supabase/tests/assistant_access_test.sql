@@ -185,7 +185,7 @@ select t1040.check(t1040.hook(:'owner', :'full', 'DELETE', '/payments') = 'none'
 select t1040.check(t1040.hook(:'owner', :'nomoney', 'POST', '/clients') = 'none', 'full access without money adds clients');
 select t1040.check(t1040.hook(:'owner', :'nomoney', 'DELETE', '/jobs') = 'none', 'deletes a job');
 select t1040.check(t1040.hook(:'owner', :'nomoney', 'POST', '/company_roles') = 'none', 'and saves roles');
-select t1040.check(e = 'PT403: This assistant can''t change money: prices, quotes, invoices, payments, pay or promo codes. To let it, give it Full access in Crewtavo, under Settings → AI assistants.',
+select t1040.check(e = 'PT403: This assistant can''t change money: prices, quotes, invoices, payments, pay, promo codes or parts orders. To let it, give it Full access in Crewtavo, under Settings → AI assistants.',
   'but doesn''t touch invoices: ' || e) from (select t1040.hook(:'owner', :'nomoney', 'POST', '/invoices') as e) x;
 select t1040.check(t1040.hook(:'owner', :'nomoney', 'PATCH', '/quotes') like 'PT403: This assistant can''t change money%', 'quotes');
 select t1040.check(t1040.hook(:'owner', :'nomoney', 'POST', '/pay_periods') like 'PT403: This assistant can''t change money%', 'or pay');

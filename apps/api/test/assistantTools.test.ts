@@ -174,7 +174,7 @@ describe("money", () => {
       ["mark_paid", { from: "2026-10-12", to: "2026-10-18", method: "check" }],
       ["save_promo_code", { code: "SPRING10", kind: "percent", value: 10 }],
     ] as const) {
-      expect((await call("nomoney", name, args)).error, name).toMatch(/^This assistant can't change money: prices, quotes, invoices, payments, pay or promo codes\./);
+      expect((await call("nomoney", name, args)).error, name).toMatch(/^This assistant can't change money: prices, quotes, invoices, payments, pay, promo codes or parts orders\./);
     }
     expect(sent.filter((s) => ["payments", "quotes", "pay_periods", "promo_codes"].includes(s.table))).toEqual([]);
   });

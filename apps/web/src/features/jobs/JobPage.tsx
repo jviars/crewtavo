@@ -40,6 +40,7 @@ import { closeQuestion } from "./closing";
 import { ExpensesCard, useJobExpenses } from "./ExpensesCard";
 import { useReceiptDrafts } from "./ReceiptDrafts";
 import { MaterialsCard, useJobMaterials } from "./JobMaterials";
+import { JobOrders } from "../inventory/JobOrders";
 import { PhotosCard } from "../files/PhotosCard";
 import { ShowcaseDialog } from "../marketing/ShowcaseDialog";
 import { JobChecklists } from "./FilledChecklists";
@@ -669,6 +670,8 @@ export function JobPage() {
 
         {/* Each wrapped (display: contents) so focus can find its add button as its dialog closes. */}
         {shows.materials && <div data-extra="materials" style={{ display: "contents" }}><MaterialsCard jobId={j.id} showCosts={seesCosts} use={seesCosts ? cost.materialRows : undefined} startAdding={adding === "materials"} onAddClosed={doneAdding} /></div>}
+
+        <JobOrders jobId={j.id} />
 
         {shows.expenses && <div data-extra="expenses" style={{ display: "contents" }}><ExpensesCard jobId={j.id} onChanged={() => queryClient.invalidateQueries({ queryKey: ["job", id, "costs"] })} startAdding={adding === "expenses"} onAddClosed={doneAdding} /></div>}
 

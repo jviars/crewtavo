@@ -38,6 +38,7 @@ export const OWN_ICONS: Record<string, IconName> = {
   paving: "paving",
   roofing: "roofing",
   snow: "snow",
+  inventory: "package",
 };
 
 const LOGOS: Record<string, string> = {

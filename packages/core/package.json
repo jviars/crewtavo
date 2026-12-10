@@ -19,6 +19,7 @@
     "./regional": "./src/regional.ts",
     "./materials": "./src/materials.ts",
     "./estimates": "./src/estimates.ts",
+    "./inventory": "./src/inventory.ts",
     "./documents": "./src/documents.ts",
     "./contracts": "./src/contracts.ts",
     "./formulas": "./src/formulas.ts",

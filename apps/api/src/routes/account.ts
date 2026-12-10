@@ -365,8 +365,11 @@ account.post("/terms", requireUser, requireCompany(ADMINS), async (c) => {
   return c.json({ ok: true }, 201);
 });
 
-/** The app a trade starts with installed (supabase/migrations/20261103000500_paving_roofing_apps.sql). */
-const TRADE_APPS: Record<string, string> = { paving: "paving_app", roofing_exteriors: "roofing_app" };
+/**
+ * The app a trade starts with installed (supabase/migrations/20261103000500_paving_roofing_apps.sql):
+ * plumbing, HVAC and electrical work runs on the parts in each truck (Inventory).
+ */
+const TRADE_APPS: Record<string, string> = { paving: "paving_app", roofing_exteriors: "roofing_app", plumbing: "inventory_app", hvac: "inventory_app", electrical: "inventory_app" };
 const tradeApp = (trade: string) => {
   const app = TRADE_APPS[trade];
   return app ? { [app]: { enabled: true } } : {};

@@ -169,7 +169,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
   const careersSwitch = useWebsiteFormsSwitch("careers");
   const driveSwitch = useDriveSwitch();
   const marketingSwitch = useMarketingSwitch();
-  const tradeSwitch = useTradeAppSwitch(app.id === "roofing" || app.id === "snow" ? app.id : "paving");
+  const tradeSwitch = useTradeAppSwitch(app.id === "roofing" || app.id === "snow" || app.id === "inventory" ? app.id : "paving");
   // Built-in apps turn on and off in the company's settings.
   const builtinSwitch =
     app.id === "website_analytics" ? analyticsSwitch
@@ -177,7 +177,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
     : app.id === "careers" ? careersSwitch
     : app.id === "drive" ? driveSwitch
     : app.id === "marketing" ? marketingSwitch
-    : app.id === "paving" || app.id === "roofing" || app.id === "snow" ? tradeSwitch
+    : app.id === "paving" || app.id === "roofing" || app.id === "snow" || app.id === "inventory" ? tradeSwitch
     : chatSwitch;
 
   // Uninstall takes this app's own calendars with it.

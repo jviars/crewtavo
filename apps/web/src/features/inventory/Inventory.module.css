@@ -1,0 +1,83 @@
+/* Inventory: trucks and the shop, what's on each, parts orders and suppliers, and the dialogs that move, count and receive parts. */
+
+/* A part and how many, a row each: the part takes the room, the count a fixed width, then remove. */
+.lines { display: grid; gap: 8px; }
+.line { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem auto; align-items: center; gap: 8px; }
+.line > small { grid-column: 1 / -1; margin-top: -2px; font-size: var(--fs-12); color: var(--text-3); }
+.line > small.lineShort { color: var(--warning); }
+.lineNote, .lineShort { font-size: var(--fs-12); }
+.lines > :global(.link-btn) { justify-self: start; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-13); }
+
+/* From and To side by side, the arrow between them swapping them. */
+.fromTo { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 8px; }
+.swap { margin-bottom: 2px; }
+
+/* A count: each part's name, and the box for what was found. Hairlines, no boxes. */
+.countList { display: grid; margin: 0; padding: 0; list-style: none; }
+.countList li { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--row-divider); }
+.countList li:first-child { border-top: 1px solid var(--row-divider); }
+.countList label { overflow-wrap: anywhere; font-size: var(--fs-14); color: var(--ink); }
+
+/* How many are there, at a row's end: red below zero, amber when it's low. */
+.count { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.count[data-tone="danger"] { color: var(--danger); }
+.count[data-tone="warning"] { color: var(--warning); }
+.count small { margin-left: 3px; font-weight: 400; color: var(--text-3); }
+
+/* A move in the history: in green, out quiet. */
+.delta { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.delta[data-dir="in"] { color: var(--green); }
+.delta[data-dir="out"] { color: var(--text-2); }
+
+/* The crew's colour as a small square before its name. */
+.crew { display: inline-flex; align-items: center; gap: 6px; }
+.crew i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+
+/* An order's lines: the part, then ordered, received and cost in columns that line up. */
+.orderLines { width: 100%; border-collapse: collapse; font-size: var(--fs-14); }
+.orderLines th { padding: 0 8px 8px; font-size: var(--fs-12); font-weight: 600; color: var(--text-3); text-align: right; white-space: nowrap; }
+.orderLines th:first-child, .orderLines td:first-child { padding-left: 0; text-align: left; }
+.orderLines td { padding: 10px 8px; border-top: 1px solid var(--row-divider); text-align: right; vertical-align: top; font-variant-numeric: tabular-nums; }
+.orderLines td:last-child, .orderLines th:last-child { padding-right: 0; }
+.orderLines td small { display: block; margin-top: 2px; font-size: var(--fs-12); color: var(--text-3); }
+.orderLines tfoot td { font-weight: 600; }
+.orderLines .partCell { min-width: 12rem; }
+.orderLines input { width: 6.5rem; text-align: right; }
+.orderLines .costInput { width: 7.5rem; }
+
+/* Receiving: each line with how many came and where they went. */
+.receive { display: grid; margin: 0; padding: 0; list-style: none; }
+.receive li { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 10rem; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--row-divider); }
+.receive li:first-child { border-top: 1px solid var(--row-divider); }
+.receive li > span { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-14); }
+.receive li small { display: block; font-size: var(--fs-12); color: var(--text-3); }
+
+/* A quiet line of figures under a heading, as hairline-free text. */
+.foot { display: flex; align-items: center; gap: 12px; padding-top: 10px; font-size: var(--fs-12); color: var(--quiet); }
+.foot :global(.link-btn) { margin-left: auto; font-size: var(--fs-12); }
+
+/* A part found by search: where it is, each place with its count. */
+.places { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; }
+
+@media (max-width: 900px) {
+  .line { grid-template-columns: minmax(0, 1fr) 7rem auto; }
+  .fromTo { grid-template-columns: minmax(0, 1fr); }
+  .swap { justify-self: center; transform: rotate(90deg); margin: -4px 0; }
+  .countList li { grid-template-columns: minmax(0, 1fr) 8rem; min-height: 54px; }
+  .countList label { font-size: var(--fs-15); }
+  .receive li { grid-template-columns: minmax(0, 1fr) 6.5rem; }
+  .receive li > :last-child { grid-column: 1 / -1; padding-bottom: 10px; }
+  .orderLines .hideNarrow { display: none; }
+  .foot { padding: 12px 0; border-top: 1px solid var(--row-divider); font-size: var(--fs-13); }
+}
+
+/* A picker with a button beside it (a supplier, and New to add one). */
+.withAction { display: flex; gap: 8px; }
+.withAction > :first-child { flex: 1; min-width: 0; }
+
+/* An order's total and where it stands, side by side at the row's end. */
+.orderAside { display: inline-flex; align-items: center; gap: 10px; }
+.low { color: var(--warning); }
+
+/* My truck: the truck's name shares its row with Count and More, as a page's title does. */
+:global(.field-head) > :global(.page-title).headTitle { flex: 1 1 0; min-width: 0; }

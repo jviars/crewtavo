@@ -29,6 +29,7 @@ import { LOGGED_MATERIALS_RULE } from "./jobCosts";
 import styles from "./jobMoney.module.css";
 import { intlLocale, t } from "@/lib/i18n";
 import { Select } from "@/components/ui/Select";
+import { inventoryOn, refreshInventory, useLocations, useMyLocation, useOnHand } from "../inventory/inventoryData";
 
 const UNITS = ["ton", "yd³", "gal", "load", "bag", "ea", "lf", "sq yd"];
 const qty = (n: number) => new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 3 }).format(n);
@@ -39,7 +40,7 @@ export function useJobMaterials(jobId: string) {
   return useQuery({
     queryKey: materialsKey(jobId),
     queryFn: async () => {
-      const rows = unwrap(await supabase().from("job_materials").select("id, visit_id, service_id, name, quantity, unit, ticket, supplier, photo_path, logged_by, logged_at").eq("job_id", jobId).order("logged_at", { ascending: false }));
+      const rows = unwrap(await supabase().from("job_materials").select("id, visit_id, service_id, name, quantity, unit, ticket, supplier, photo_path, logged_by, logged_at, from_location_id").eq("job_id", jobId).order("logged_at", { ascending: false }));
       const urls = await signedUrls(rows.flatMap((r) => (r.photo_path ? [r.photo_path] : []))).catch(() => ({}) as Record<string, string>);
       return rows.map((r) => ({ ...r, photo_url: r.photo_path ? urls[r.photo_path] ?? null : null }));
     },
@@ -62,6 +63,10 @@ export function MaterialsCard({ jobId, visitId, showCosts, use, compact = false,
   const [logging, setLogging] = useState(startAdding);
   const listRef = useListAnimation<HTMLUListElement>();
   const materials = useJobMaterials(jobId);
+  // With Inventory, which truck or shelf each part came off.
+  const stocked = inventoryOn(session);
+  const places = useLocations(session.company.id, stocked);
+  const placeName = (id: string | null) => (id ? places.data?.find((l) => l.id === id)?.name ?? null : null);
   const costs = useQuery({
     queryKey: ["job", jobId, "material-costs"],
     enabled: Boolean(showCosts),
@@ -70,7 +75,10 @@ export function MaterialsCard({ jobId, visitId, showCosts, use, compact = false,
   const remove = useMutation({
     meta: { inline: true },
     mutationFn: async (id: string) => unwrap(await supabase().from("job_materials").delete().eq("id", id)),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["job", jobId] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["job", jobId] });
+      if (stocked) refreshInventory(queryClient);
+    },
   });
   // Gone at once with Undo on the toast; deleted for real once the toast leaves.
   const removeEntry = (m: Material) => {
@@ -123,7 +131,7 @@ export function MaterialsCard({ jobId, visitId, showCosts, use, compact = false,
                 <span className={cx("rel-icon", styles.square)} aria-hidden="true"><Icon name="truck" size={16} /></span>
               )}
               title={m.name}
-              sub={[m.ticket && t("Ticket {ticket}", { ticket: m.ticket }), m.supplier, !visitId && formatDate(m.logged_at)]}
+              sub={[placeName(m.from_location_id) && t("From {place}", { place: placeName(m.from_location_id)! }), m.ticket && t("Ticket {ticket}", { ticket: m.ticket }), m.supplier, !visitId && formatDate(m.logged_at)]}
               end={<b>{qty(Number(m.quantity))} {m.unit}</b>}
               actions={canFix(m) && (
                 <Menu
@@ -143,7 +151,17 @@ export function MaterialsCard({ jobId, visitId, showCosts, use, compact = false,
       {!visitId && totals.length > 1 && <ListFoot>{t("Totals: {list}", { list: totals.map((x) => `${qty(x.quantity)} ${x.unit} ${x.name}`).join(" · ") })}</ListFoot>}
     </>
   );
-  const dialog = logging && <MaterialDialog jobId={jobId} visitId={visitId ?? null} onClose={closeLog} onSaved={() => queryClient.invalidateQueries({ queryKey: ["job", jobId] })} />;
+  const dialog = logging && (
+    <MaterialDialog
+      jobId={jobId}
+      visitId={visitId ?? null}
+      onClose={closeLog}
+      onSaved={() => {
+        if (stocked) refreshInventory(queryClient);
+        return queryClient.invalidateQueries({ queryKey: ["job", jobId] });
+      }}
+    />
+  );
 
   return (
     <>
@@ -254,6 +272,22 @@ export function MaterialDialog({ jobId, visitId, onClose, onSaved }: { jobId: st
   const [supplier, setSupplier] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const amount = Number(quantity);
+  // With Inventory a price list part comes off a truck or the shop: the tech's own truck unless
+  // they say otherwise, so a part taken from another van comes off that van, not theirs.
+  const stocked = inventoryOn(session);
+  const mine = useMyLocation(session.company.id, stocked);
+  const places = useLocations(session.company.id, stocked);
+  const onHand = useOnHand(session.company.id, undefined, stocked);
+  const [from, setFrom] = useState<string | null>(null);
+  // "From my truck anyway": the question isn't asked again for the same part off the same truck.
+  const [kept, setKept] = useState("");
+  const fromId = from ?? mine.data ?? "";
+  const fromPlace = places.data?.find((l) => l.id === fromId);
+  const stockable = stocked && Boolean(serviceId) && (places.data?.length ?? 0) > 0;
+  const have = (locationId: string) => onHand.data?.find((r) => r.location_id === locationId && r.service_id === serviceId)?.quantity ?? 0;
+  // Fewer on the truck it comes from than were used: where else has it, to say where it came from.
+  const short = stockable && fromId !== "" && amount > 0 && have(fromId) < amount;
+  const elsewhere = short ? (places.data ?? []).filter((l) => l.active && l.id !== fromId && have(l.id) > 0).sort((a, b) => have(b.id) - have(a.id)).slice(0, 4) : [];
   const pick = (id: string) => {
     setChoice(id);
     const mine = id.startsWith("job:") ? onJob.data?.[Number(id.slice(4))] : undefined;
@@ -273,6 +307,7 @@ export function MaterialDialog({ jobId, visitId, onClose, onSaved }: { jobId: st
       unwrap(
         await supabase().from("job_materials").insert({
           company_id: session.company.id, job_id: jobId, visit_id: visitId, service_id: serviceId || null,
+          from_location_id: stockable && fromId ? fromId : null,
           name: name.trim(), quantity: amount, unit, ticket: ticket.trim() || null, supplier: supplier.trim() || null, photo_path,
           logged_by: session.userId,
         }),
@@ -313,7 +348,29 @@ export function MaterialDialog({ jobId, visitId, onClose, onSaved }: { jobId: st
           </Field>
           <Field label={t("Ticket number")} optional><input className="input" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={60} /></Field>
           <Field label={t("Supplier or plant")} optional><input className="input" value={supplier} onChange={(e) => setSupplier(e.target.value)} maxLength={120} /></Field>
+          {stockable && (
+            <Field label={t("Came off")} hint={!fromId ? t("Not taken off any truck's count.") : undefined}>
+              <Select className="select" value={fromId} onChange={(e) => setFrom(e.target.value)}>
+                <option value="">{t("Not from stock")}</option>
+                {(places.data ?? []).filter((l) => l.active || l.id === fromId).map((l) => <option key={l.id} value={l.id}>{l.id === mine.data ? t("{place} (yours)", { place: l.name }) : l.name}</option>)}
+              </Select>
+            </Field>
+          )}
         </div>
+        {short && kept !== `${fromId}|${serviceId}` && (
+          <div className={cx("callout", "callout-warning", styles.cameFrom)} role="status">
+            <Icon name="alert" size={16} />
+            <div className="grow">
+              <p>{t("{place} only has {count}. Where did it come from?", { place: fromPlace?.name ?? "", count: qty(have(fromId)) })}</p>
+              <div className={styles.cameFromChoices}>
+                {elsewhere.map((l) => (
+                  <Button key={l.id} size="sm" onClick={() => setFrom(l.id)}>{t("{place} ({count})", { place: l.name, count: qty(have(l.id)) })}</Button>
+                ))}
+                <Button size="sm" variant="ghost" onClick={() => setKept(`${fromId}|${serviceId}`)}>{t("{place} anyway", { place: fromPlace?.name ?? "" })}</Button>
+              </div>
+            </div>
+          </div>
+        )}
         <label className={cx("dropzone", styles.drop)}>
           <Icon name={file ? "image" : "camera"} size={20} />
           <span className={styles.dropText}>{file ? file.name : t("Add a photo of the ticket")}</span>

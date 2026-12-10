@@ -49,6 +49,10 @@ const screens = {
   roofCatalog: () => import("@/features/roofing/catalog/RoofCatalogPage"),
   snow: () => import("@/features/snow/SnowPage"),
   snowReport: () => import("@/features/snow/SnowReportPage"),
+  inventory: () => import("@/features/inventory/InventoryPage"),
+  stockLocation: () => import("@/features/inventory/LocationPage"),
+  purchaseOrder: () => import("@/features/inventory/OrderPage"),
+  myTruck: () => import("@/features/field/MyTruckPage"),
   // The salesperson's site visit on an iPad, often opened on a roof with weak signal.
   roofVisit: () => import("@/features/roofing/visit/RoofVisitPages"),
   quote: () => import("@/features/quotes/QuotePage"),
@@ -138,6 +142,7 @@ export const routes: RouteObject[] = [
           { path: "field/visits/:id", ...page(screens.fieldVisit, "FieldVisitPage") },
           // A sub's own paperwork (reminders link here).
           { path: "field/paperwork", ...page(screens.myPaperwork, "MyPaperworkPage") },
+          { path: "field/truck", ...page(screens.myTruck, "MyTruckPage") },
           // A sub's job offers and work (offers' texts and notifications link to /field/jobs/<pay id>).
           { path: "field/jobs", ...page(screens.myJobs, "MyJobsPage") },
           { path: "field/jobs/:payId", ...page(screens.myJobs, "MyJobsPage") },
@@ -165,6 +170,9 @@ export const routes: RouteObject[] = [
           { path: "roofing/:id", ...page(screens.roofingProject, "RoofingProjectPage") },
           { path: "snow", ...page(screens.snow, "SnowPage") },
           { path: "snow/report/:visitId", ...page(screens.snowReport, "SnowReportPage") },
+          { path: "inventory", ...page(screens.inventory, "InventoryPage") },
+          { path: "inventory/locations/:id", ...page(screens.stockLocation, "LocationPage") },
+          { path: "inventory/orders/:id", ...page(screens.purchaseOrder, "OrderPage") },
           // Every trade's packages; a roofer's are under Roofing (the page sends them there).
           { path: "packages", ...page(screens.roofPackages, "PackagesPage") },
           { path: "quotes", ...page(screens.quotes, "QuotesPage") },

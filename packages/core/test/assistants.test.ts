@@ -55,16 +55,16 @@ describe("assistant access", () => {
   });
 
   it("offers only what the person's role can change", () => {
-    expect(areasForRole("owner", memberPermissions("owner"))).toHaveLength(19);
+    expect(areasForRole("owner", memberPermissions("owner"))).toHaveLength(21);
     expect(areasForRole("office", memberPermissions("office"))).not.toContain("company");
     expect(areasForRole("office", memberPermissions("office"))).not.toContain("team");
-    expect(areasForRole("estimator", memberPermissions("estimator"))).toEqual(["clients", "records", "jobs", "schedule", "time", "quotes", "prices"]);
-    expect(areasForRole("crew_lead", memberPermissions("crew_lead"))).toEqual(["schedule", "time"]);
-    expect(areasForRole("field_crew", memberPermissions("field_crew"))).toEqual(["time"]);
+    expect(areasForRole("estimator", memberPermissions("estimator"))).toEqual(["clients", "records", "jobs", "schedule", "time", "stock", "quotes", "prices"]);
+    expect(areasForRole("crew_lead", memberPermissions("crew_lead"))).toEqual(["schedule", "time", "stock"]);
+    expect(areasForRole("field_crew", memberPermissions("field_crew"))).toEqual(["time", "stock"]);
     // A custom office role without guides or money.
-    expect(areasForRole("office", memberPermissions("office", ["settings", "automations"]))).toEqual(["clients", "records", "jobs", "schedule", "time", "prices", "templates", "crews", "checklists", "booking", "automations"]);
+    expect(areasForRole("office", memberPermissions("office", ["settings", "automations"]))).toEqual(["clients", "records", "jobs", "schedule", "time", "stock", "prices", "templates", "crews", "checklists", "booking", "automations"]);
     // Marketing and promo codes go with the Marketing area of a role; prices with any role that sells.
-    expect(areasForRole("office", memberPermissions("office", ["marketing"]))).toEqual(["clients", "records", "jobs", "schedule", "time", "prices", "marketing", "promos"]);
+    expect(areasForRole("office", memberPermissions("office", ["marketing"]))).toEqual(["clients", "records", "jobs", "schedule", "time", "stock", "prices", "marketing", "promos"]);
   });
 
   it("full access without money changes and deletes everything else", () => {
@@ -75,7 +75,7 @@ describe("assistant access", () => {
     // What clients pay is money too: the price list, job prices and extra work.
     for (const money of ["quotes", "invoices", "pay", "promos", "prices"] as const) expect(mayChange(access, money), money).toBe(false);
     expect(describeAssistantAccess(access)).toBe("Full access, no money");
-    expect(assistantRefusal("invoices", false, access)).toBe("This assistant can't change money: prices, quotes, invoices, payments, pay or promo codes. To let it, give it Full access in Crewtavo, under Settings → AI assistants.");
+    expect(assistantRefusal("invoices", false, access)).toBe("This assistant can't change money: prices, quotes, invoices, payments, pay, promo codes or parts orders. To let it, give it Full access in Crewtavo, under Settings → AI assistants.");
     expect(assistantRefusal("prices", false, access)).toBe(MONEY_REFUSAL);
     expect(assistantRefusal("prices", true, { level: "read", areas: [] })).toMatch(/^This assistant can't change prices\./);
   });

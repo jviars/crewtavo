@@ -24,7 +24,7 @@ import { signToken, verifyToken } from "../lib/crypto";
 import { assetDir } from "../lib/reviewCard";
 import { storedFile } from "../lib/storedFile";
 import { adminClient, type Db } from "../lib/supabase";
-import { documentPictures, type PdfPicture } from "../pdf/document";
+import { documentPictures, type PaperKind, type PdfPicture } from "../pdf/document";
 import { renderDocument, type RenderJob } from "../pdf/render";
 import { gate, onProcess } from "../pdf/threads";
 import { LETTERHEAD_MAX_BYTES } from "./letterhead";
@@ -327,14 +327,14 @@ export function setPdfWorker(file: URL | null) {
  * Throws Busy when too many are being made, and TookTooLong when this one runs out of time
  * (pdf/threads.ts).
  */
-export async function documentPdf(env: Env, input: { companyId: string; template: TemplateSettings; company: DocumentCompany; data: DocumentData; currency: string; timeZone?: string }): Promise<Buffer> {
+export async function documentPdf(env: Env, input: { companyId: string; template: TemplateSettings; company: DocumentCompany; data: DocumentData; currency: string; timeZone?: string; paper?: PaperKind }): Promise<Buffer> {
   const done = await turn();
   try {
     const admin = adminClient(env);
     const urls = documentPictures(input.template, input.company, input.data);
     const [loaded, business] = await Promise.all([Promise.all(urls.map((url) => pictureFor(admin, url, input.companyId))), admin.from("companies").select("country").eq("id", input.companyId).maybeSingle()]);
     const { template, company, data, currency } = input;
-    const job: RenderJob = { template, company, data, currency, timeZone: knownTimeZone(input.timeZone), country: business.data?.country ?? null, pictures: urls.map((url, i): [string, PdfPicture | null] => [url, loaded[i] ?? null]) };
+    const job: RenderJob = { template, company, data, currency, timeZone: knownTimeZone(input.timeZone), country: business.data?.country ?? null, pictures: urls.map((url, i): [string, PdfPicture | null] => [url, loaded[i] ?? null]), paper: input.paper ?? null };
     const fonts = assetDir().fonts;
     const file = pdfWorker();
     if (!file) return Buffer.from(await renderDocument(job, fonts));

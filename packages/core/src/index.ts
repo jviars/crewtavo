@@ -15,6 +15,7 @@ export * from "./customFields";
 export * from "./email";
 export * from "./equipment";
 export * from "./estimates";
+export * from "./inventory";
 export * from "./forms";
 export * from "./formulas";
 export * from "./geo";
