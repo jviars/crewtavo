@@ -1,4 +1,5 @@
 /** Public booking / request form: /book/:company/:form (?embed=1 inside an iframe; see embed.ts). No account needed. */
+import { repeatWords, type BookingPrice } from "@crewtavo/core/bookOnline";
 import { addressLabels } from "@crewtavo/core/countries";
 import { textDisclosure } from "@crewtavo/core/marketing";
 import { monthFirst } from "@crewtavo/core/regional";
@@ -14,11 +15,12 @@ import { Icon } from "@/components/ui/Icon";
 import { PrivacyFooter } from "@/components/ui/PrivacyLink";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { publicFetch, useTurnstile } from "@/lib/publicApi";
-import { companyCountry, dateLocale, setCountry } from "@/lib/format";
+import { companyCountry, dateLocale, formatMoneyCents, setCountry, setCurrency } from "@/lib/format";
 import { formatPhoneTyping } from "@/lib/validate";
 import { fileSize, isAbort, PLAN_MAX_BYTES, TooLargeError, uploadToLink } from "../plans/plans";
 import { Broken, ClientBody, ClientHeader, ClientPage, ClientSkeleton, Done, kit as k } from "../public/ClientKit";
 import { postToHost } from "./embed";
+import { dropDraft, menuPrice, PriceSummary, readDraft, saveDraft, ServicePicker, useCameBack, type BookingBack, type Menu } from "./PricedBooking";
 
 /** The most files a request can bring (the API's limit too). */
 const MAX_FILES = 10;
@@ -36,7 +38,8 @@ const NAME_NEEDED = "Enter your name, so we know who to reply to.";
 const ADDRESS_NEEDED = "Enter the address where the work is.";
 /** A time picked on the form: booked, or asked for and waiting on the business. `calendar` is an add-to-calendar file's text. */
 interface Booked { status: "booked" | "asked"; starts_at: string; ends_at: string; emailed: boolean; texted: boolean; calendar?: string }
-interface Sent { reference: number; booking?: Booked; uploads?: Array<{ name: string; path: string; token: string } | null>; files_token?: string }
+/** `pay`: a priced booking with a deposit, its time held until it's paid on Stripe's page. */
+interface Sent { reference: number | null; booking?: Booked; pay?: { booking_id: string; checkout_url: string }; uploads?: Array<{ name: string; path: string; token: string } | null>; files_token?: string }
 /** What a form with "Let clients pick a time" on says about its times (the openings come a week at a time). */
 interface Booking { timezone: string; timezone_label: string; minutes: number; window_min: number; needs_ok: boolean; needs_postal_code: boolean; first: string; last: string }
 interface Week { from: string; to: string; first: string; last: string; slots: OpenSlot[] }
@@ -65,6 +68,8 @@ interface FormView {
   company: { name: string; phone: string | null; country?: string | null; texts?: boolean; privacy_url?: string | null; logo?: string | null; color?: string | null };
   form: { name: string; kind: string; questions: Question[] };
   booking?: Booking;
+  /** A form that books priced services: what's offered, at what price, and the deposit. */
+  menu?: Menu;
 }
 
 export function BookingFormPage() {
@@ -74,10 +79,13 @@ export function BookingFormPage() {
   const page = useFitFrame(embedded);
   const path = `/public/forms/${encodeURIComponent(company)}/${encodeURIComponent(form)}`;
   const view = useQuery({ queryKey: ["booking", company, form], retry: false, queryFn: () => publicFetch<FormView>(path) });
-  const [contact, setContact] = useState({ name: "", email: "", phone: "", line1: "", city: "", postal_code: "" });
+  // Back from Stripe's page: what was typed before it, kept on this device while they were there.
+  const { came, cancelled, back } = useCameBack(path, params);
+  const [draft] = useState(() => (params.get("booking") ? readDraft(path) : null));
+  const [contact, setContact] = useState(() => draft?.contact ?? { name: "", email: "", phone: "", line1: "", city: "", postal_code: "" });
   // A slip in their own email ("gmial.com") means the booking's confirmation never reaches them.
   const typo = useEmailTypo(contact.email, (email) => setContact((was) => ({ ...was, email })));
-  const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  const [answers, setAnswers] = useState<Record<string, unknown>>(() => draft?.answers ?? {});
   // Files picked for "Files" and "Photos" questions; they go up after the request is in.
   const [files, setFiles] = useState<Record<string, File[]>>({});
   const [sending, setSending] = useState<{ done: number; total: number; progress: number } | null>(null);
@@ -108,7 +116,13 @@ export function BookingFormPage() {
   const words = addressLabels(view.data?.company.country);
   // The time picked, on a form that offers times. With nothing open online it's sent as a plain request.
   const booking = view.data?.booking;
-  const [time, setTime] = useState<OpenSlot | null>(null);
+  const [time, setTime] = useState<OpenSlot | null>(() => draft?.time ?? null);
+  // A form that books priced services: the ones picked, and what they come to.
+  const menu = view.data?.menu;
+  const [picked, setPicked] = useState<string[]>(() => draft?.picked ?? []);
+  const shownPicked = menu ? picked.filter((id) => menu.services.some((s) => s.id === id)) : [];
+  const total = menu ? menuPrice(menu, shownPicked) : null;
+  const noServices = Boolean(menu) && !shownPicked.length;
   const [noneOpen, setNoneOpen] = useState(false);
   const [turnedAway, setTurnedAway] = useState(0);
   const noTime = Boolean(booking) && !time && !noneOpen;
@@ -116,6 +130,8 @@ export function BookingFormPage() {
   // Phone boxes, dates and times as the business's country writes them; there's no session here to
   // say it. Set as the page draws, so its first drawing is already right.
   if (view.data) setCountry({ country: view.data.company.country });
+  // Prices in the business's currency, on a form that shows them.
+  if (view.data?.menu) setCurrency(view.data.menu.currency);
   useEffect(() => {
     if (view.data) document.title = `${view.data.form.name} · ${view.data.company.name}`;
   }, [view.data]);
@@ -131,9 +147,11 @@ export function BookingFormPage() {
         // Which files came with each question, by name.
         answers: { ...answers, ...Object.fromEntries(Object.entries(files).filter(([, list]) => list.length).map(([key, list]) => [key, list.map((f) => f.name)])) },
         files: picked.map(({ question, file }) => ({ question, name: file.name, size: file.size, type: file.type || undefined })),
-        promo_code: promo.offer ? promo.code : undefined,
+        // A priced booking is at the price list's prices: a promo code isn't taken off them.
+        promo_code: !menu && promo.offer ? promo.code : undefined,
         turnstile_token: turnstile.token || undefined,
         starts_at: (booking && time?.starts_at) || undefined,
+        ...(menu && { services: shownPicked }),
       });
       // The request is in. Now the files, one at a time, each on its own one-time link.
       const failed: string[] = [];
@@ -158,7 +176,10 @@ export function BookingFormPage() {
         // Sent but not recorded: as good as not sent.
         if (!recorded) failed.push(...uploaded.map((u) => u.name));
       }
-      return { reference: sent.reference, booking: sent.booking, sentFiles: recorded, failed };
+      // Off to Stripe's page: what was typed stays on this device, in case they come back without paying.
+      if (sent.pay) saveDraft(path, { contact, answers, picked: shownPicked, time });
+      else dropDraft(path);
+      return { reference: sent.reference, booking: sent.booking, pay: sent.pay, total, sentFiles: recorded, failed };
     },
     onSettled: () => setSending(null),
     // The time went to someone else meanwhile (or they have a booking already): they pick again from what's open now.
@@ -167,12 +188,34 @@ export function BookingFormPage() {
       setTime(null);
       setTurnedAway((n) => n + 1);
     },
-    onSuccess: () => (embedded ? postToHost({ crewtavo: "top" }) : window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })),
+    onSuccess: (sent) => {
+      // Straight on to Stripe's page, unless a file didn't make it (they're told first) or the form is in a
+      // frame on the business's website, where only a click can take the whole page there.
+      if (sent.pay && !embedded && !sent.failed.length) {
+        window.location.assign(sent.pay.checkout_url);
+        return;
+      }
+      if (embedded) postToHost({ crewtavo: "top" });
+      else window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    },
   });
   const set = (key: keyof typeof contact) => (e: { target: { value: string } }) => setContact({ ...contact, [key]: e.target.value });
 
   const business = view.data?.company;
   const first = contact.name.trim().split(" ")[0];
+  // Back from Stripe's page: paid (or still going through), the booking shows instead of the form;
+  // left without paying, the form again as it was, the time let go.
+  const returned = back.data;
+  const showBack = came && Boolean(returned && returned.status !== "released");
+  const backNotice = !came ? null
+    : back.error ? (back.error as Error).message
+      : returned?.status === "released" ? (cancelled ? "You left the payment page, so nothing was charged and your time was let go. Pick a time to book again." : "Your payment didn't go through, so your time was let go. Pick a time to book again.")
+        : null;
+  useEffect(() => {
+    if (returned?.status === "booked") dropDraft(path);
+  }, [returned?.status]);
+  const payNow = Boolean(total && total.deposit > 0);
+  const cantBook = Boolean(menu) && noneOpen;
   return (
     // Embedded, the business's own page shows around the card: index.html clears the page's background.
     <ClientPage pageRef={page} embedded={embedded} color={business?.color}>
@@ -181,7 +224,26 @@ export function BookingFormPage() {
       <ClientBody>
         {view.isPending && <ClientSkeleton header={!embedded} lines={4} />}
         {view.error && <Broken icon="search" title="This form isn't available">{(view.error as Error).message}</Broken>}
-        {view.data && submit.data && (
+        {view.data && came && (back.isPending || showBack) && (
+          returned ? <CameBack back={returned} booking={booking} company={view.data.company} where={draft ? [draft.contact.line1.trim(), draft.contact.city.trim()].filter(Boolean).join(", ") : ""} first={draft?.contact.name.trim().split(" ")[0] ?? ""} />
+            : <ClientSkeleton header={false} lines={3} />
+        )}
+        {view.data && submit.data?.pay && (
+          <Done className={k.doneCard} icon="lock" tone="brand" title="Your time is held">
+            <p className={k.doneText}>Pay the {formatMoneyCents(submit.data.total?.deposit ?? 0)} deposit on Stripe's secure page to book it. We'll hold your time for 30 minutes.</p>
+            {submit.data.failed.length > 0 && (
+              <div className="callout callout-warning">
+                <Icon name="alert" size={16} />
+                <div className="grow">
+                  {submit.data.failed.length === 1 ? "One file didn't come through:" : `${submit.data.failed.length} files didn't come through:`} {submit.data.failed.join(", ")}. Email {submit.data.failed.length === 1 ? "it" : "them"} to {view.data.company.name} once you're booked.
+                </div>
+              </div>
+            )}
+            {/* In a frame on the business's website, the click takes the whole page to Stripe's. */}
+            <a className={k.cta} href={submit.data.pay.checkout_url} target={embedded ? "_top" : undefined}>Continue to payment<Icon name="arrowRight" size={18} /></a>
+          </Done>
+        )}
+        {view.data && submit.data && !submit.data.pay && (
           <Done className={k.doneCard} title={submit.data.booking?.status === "booked" ? `You're booked, ${first}` : `Thanks, ${first}`}>
             {submit.data.booking && booking ? (
               <BookedNote sent={submit.data.booking} company={view.data.company.name} />
@@ -195,9 +257,10 @@ export function BookingFormPage() {
                   <dd>{bookedWhen(submit.data.booking, booking)}<small>{booking.timezone_label}</small></dd>
                 </div>
               )}
+              {submit.data.total && <PricedFacts total={submit.data.total} />}
               <div><dt>Where</dt><dd>{[contact.line1.trim(), contact.city.trim()].filter(Boolean).join(", ")}</dd></div>
               {submit.data.sentFiles > 0 && <div><dt>Files</dt><dd>{submit.data.sentFiles === 1 ? "Your file came with it" : `Your ${submit.data.sentFiles} files came with it`}</dd></div>}
-              <div><dt>Reference</dt><dd>#{submit.data.reference}</dd></div>
+              {submit.data.reference !== null && <div><dt>Reference</dt><dd>#{submit.data.reference}</dd></div>}
             </dl>
             {submit.data.failed.length > 0 && (
               <div className="callout callout-warning">
@@ -212,7 +275,7 @@ export function BookingFormPage() {
             {view.data.company.phone && <p className={k.doneText}>Questions? Call <a className={k.link} href={`tel:${view.data.company.phone}`}>{view.data.company.phone}</a></p>}
           </Done>
         )}
-        {view.data && !submit.data && (
+        {view.data && !submit.data && !(came && (back.isPending || showBack)) && (
           <form
             ref={formRef}
             className={cx(k.card, k.formCard, k.form)}
@@ -222,7 +285,7 @@ export function BookingFormPage() {
               e.preventDefault();
               setTouched(true);
               const form = e.currentTarget as HTMLFormElement;
-              if (!form.checkValidity() || unanswered.length || noContact || noTime) {
+              if (!form.checkValidity() || unanswered.length || noContact || noTime || noServices) {
                 // After this render, when a missing time, choice or file is marked: the effect above moves the focus.
                 setRefused((n) => n + 1);
                 return;
@@ -231,6 +294,13 @@ export function BookingFormPage() {
             }}
           >
             <h1 id="booking-form-title" className={k.title}>{view.data.form.name}</h1>
+            {backNotice && (
+              <div className="callout" role="status">
+                <Icon name="info" size={16} />
+                <div className="grow">{backNotice}</div>
+              </div>
+            )}
+            {menu && <ServicePicker menu={menu} picked={shownPicked} onChange={setPicked} invalid={touched && noServices} disabled={submit.isPending} />}
             <Part title="How to reach you">
               <div className={k.grid2}>
                 <Field className={k.full} label="Your name" requiredMessage={NAME_NEEDED} error={touched && contact.name.trim().length < 2 ? NAME_NEEDED : null}><input className="input" value={contact.name} onChange={set("name")} required minLength={2} maxLength={120} autoComplete="name" /></Field>
@@ -258,10 +328,11 @@ export function BookingFormPage() {
             )}
             {booking && (
               <div className={k.part}>
-                <TimePicker path={path} booking={booking} postalCode={contact.postal_code} postalWord={words.postalCodeInText} picked={time} onPick={setTime} onNoneOpen={setNoneOpen} invalid={touched && noTime} refreshed={turnedAway} />
+                <TimePicker path={path} booking={booking} priced={Boolean(menu)} postalCode={contact.postal_code} postalWord={words.postalCodeInText} picked={time} onPick={setTime} onNoneOpen={setNoneOpen} invalid={touched && noTime} refreshed={turnedAway} />
               </div>
             )}
-            {promo.offer ? (
+            {menu && total && <PriceSummary menu={menu} total={total} />}
+            {menu ? null : promo.offer ? (
               <div className={k.promo}>
                 <Icon name="tag" size={18} />
                 <span className="grow"><code>{promo.code}</code>: {promo.offer}. It'll be applied to your quote.</span>
@@ -288,9 +359,18 @@ export function BookingFormPage() {
                 </div>
               )}
               <FormChecks />
-              <Button type="submit" variant="primary" size="lg" className={k.cta} icon={booking && time ? "calendar" : "send"} loading={submit.isPending} disabled={turnstile.required && !turnstile.token}>
-                {booking && time ? (booking.needs_ok ? "Request this time" : "Book this time") : "Send request"}
+              {total && (
+                <div className={k.barSum}>
+                  <span>{payNow ? "Deposit due now" : "Total"}</span>
+                  <b>{formatMoneyCents(payNow ? total.deposit : total.total)}</b>
+                </div>
+              )}
+              <Button type="submit" variant="primary" size="lg" className={k.cta} icon={payNow ? "lock" : (booking && time) || menu ? "calendar" : "send"} loading={submit.isPending} disabled={(turnstile.required && !turnstile.token) || cantBook}>
+                {payNow ? "Continue to payment" : (booking && time) || menu ? (booking?.needs_ok ? "Request this time" : "Book this time") : "Send request"}
               </Button>
+              {payNow && (
+                <p className={k.payNote}><Icon name="lock" size={14} />You'll pay the deposit on Stripe's secure page{booking?.needs_ok ? `, then ${view.data.company.name} confirms your time` : ""}.</p>
+              )}
             </div>
           </form>
         )}
@@ -312,17 +392,68 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** When a booked visit is, as the form offered it, in the business's time zone. */
-function bookedWhen(sent: Booked, booking: Booking) {
+function bookedWhen(sent: { starts_at: string }, booking: Booking) {
   return slotLabel({ date: new Date(sent.starts_at).toLocaleDateString("en-CA", { timeZone: booking.timezone }), starts_at: sent.starts_at }, booking.timezone, booking.window_min, companyCountry());
 }
 
 /** After a time was picked: whether it's booked or waiting on the business, and how they'll hear. */
+const toldWords = (sent: { emailed: boolean; texted: boolean }) =>
+  sent.emailed && sent.texted ? "We've emailed and texted you the details." : sent.emailed ? "We've emailed you the details." : sent.texted ? "We've texted you the details." : null;
+
 function BookedNote({ sent, company }: { sent: Booked; company: string }) {
-  const told = sent.emailed && sent.texted ? "We've emailed and texted you the details." : sent.emailed ? "We've emailed you the details." : sent.texted ? "We've texted you the details." : null;
+  const told = toldWords(sent);
   return sent.status === "booked" ? (
     <p className={k.doneText}>{told ?? `${company} will see you then.`}</p>
   ) : (
     <p className={k.doneText}>This time isn't confirmed yet: {company} will confirm it, or get in touch to find another.{told ? ` ${told}` : ""}</p>
+  );
+}
+
+/** What a priced booking was, and what it comes to, among what was booked. */
+function PricedFacts({ total }: { total: BookingPrice }) {
+  const every = repeatWords(total.every_weeks);
+  return (
+    <>
+      <div><dt>What</dt><dd>{total.title}{every && <small>{every}</small>}</dd></div>
+      <div>
+        <dt>{every ? "First visit" : "Total"}</dt>
+        <dd>{formatMoneyCents(total.total)}{every && total.per_visit !== null && <small>Then {formatMoneyCents(total.per_visit)} a visit</small>}</dd>
+      </div>
+    </>
+  );
+}
+
+/**
+ * Back from Stripe's page once it's paid: the booking, as booked (or asked for, when the business
+ * confirms times), and what was paid. Still going through: said so, while the page asks again.
+ */
+function CameBack({ back, booking, company, where, first }: { back: BookingBack; booking: Booking | undefined; company: FormView["company"]; where: string; first: string }) {
+  if (back.status !== "booked") {
+    return (
+      <Done className={k.doneCard} icon="clock" tone="quiet" title="Confirming your payment" role="status">
+        <p className={k.doneText}>This can take a minute. Keep this page open, and you'll see your booking here once it's through.</p>
+      </Done>
+    );
+  }
+  const every = repeatWords(back.every_weeks);
+  const told = toldWords(back);
+  const later = Math.round((back.total - (back.paid ? back.deposit : 0)) * 100) / 100;
+  return (
+    <Done className={k.doneCard} title={back.confirmed ? (first ? `You're booked, ${first}` : "You're booked") : first ? `Thanks, ${first}` : "Thanks"}>
+      <p className={k.doneText}>
+        {back.confirmed ? told ?? `${company.name} will see you then.` : `Your deposit is paid. ${company.name} will confirm your time, or get in touch to find another.${told ? ` ${told}` : ""}`}
+      </p>
+      <dl className={k.facts}>
+        {booking && <div><dt>{back.confirmed ? "When" : "Asked for"}</dt><dd>{bookedWhen(back, booking)}<small>{booking.timezone_label}</small></dd></div>}
+        <div><dt>What</dt><dd>{back.title}{every && <small>{every}</small>}</dd></div>
+        {where && <div><dt>Where</dt><dd>{where}</dd></div>}
+        {back.paid && back.deposit > 0 && <div><dt>Deposit paid</dt><dd>{formatMoneyCents(back.deposit)}</dd></div>}
+        {later > 0 && <div><dt>{every ? "Due after the first visit" : "Due after the visit"}</dt><dd>{formatMoneyCents(later)}</dd></div>}
+        {every && back.per_visit !== null && <div><dt>After that</dt><dd>{formatMoneyCents(back.per_visit)} a visit</dd></div>}
+      </dl>
+      {back.calendar && <CalendarLink text={back.calendar} />}
+      {company.phone && <p className={k.doneText}>Questions? Call <a className={k.link} href={`tel:${company.phone}`}>{company.phone}</a></p>}
+    </Done>
   );
 }
 
@@ -338,7 +469,7 @@ function CalendarLink({ text }: { text: string }) {
  * postal code is in when the form has a service area, so nobody outside it is offered a time.
  * `refreshed` changes when a send was turned away, and brings the openings as they are now.
  */
-function TimePicker({ path, booking, postalCode, postalWord, picked, onPick, onNoneOpen, invalid, refreshed }: { path: string; booking: Booking; postalCode: string; postalWord: string; picked: OpenSlot | null; onPick: (slot: OpenSlot | null) => void; onNoneOpen: (none: boolean) => void; invalid: boolean; refreshed: number }) {
+function TimePicker({ path, booking, priced = false, postalCode, postalWord, picked, onPick, onNoneOpen, invalid, refreshed }: { path: string; booking: Booking; priced?: boolean; postalCode: string; postalWord: string; picked: OpenSlot | null; onPick: (slot: OpenSlot | null) => void; onNoneOpen: (none: boolean) => void; invalid: boolean; refreshed: number }) {
   // Asked for once they stop typing, not at every letter.
   const [postal, setPostal] = useState(postalCode.trim());
   useEffect(() => {
@@ -385,9 +516,9 @@ function TimePicker({ path, booking, postalCode, postalWord, picked, onPick, onN
       ) : outside ? (
         <span className="field-error">{(week.error as Error).message}</span>
       ) : unread ? (
-        <p className={k.note}>We couldn't show our open times just now. Send your request and we'll be in touch to set one.</p>
+        <p className={k.note}>{priced ? "We couldn't show our open times just now. Try again in a moment, or call us to book." : "We couldn't show our open times just now. Send your request and we'll be in touch to set one."}</p>
       ) : none || !w ? (
-        <p className={k.note}>We don't have a time open online right now. Send your request and we'll be in touch to set one.</p>
+        <p className={k.note}>{priced ? "We don't have a time open online right now. Call us to book." : "We don't have a time open online right now. Send your request and we'll be in touch to set one."}</p>
       ) : (
         <>
           <div className={k.week}>

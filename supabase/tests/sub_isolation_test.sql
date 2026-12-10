@@ -300,6 +300,9 @@ insert into public.assistant_chats (company_id, user_id, title, chat_message) va
 insert into public.document_templates (company_id, name) values (:'co', 'Plain');
 insert into public.equipment_financials (company_id, equipment_id, purchase_price) values (:'co', :'e1', 4200);
 insert into public.intake_forms (company_id, slug, name) values (:'co', 'roof-quote', 'Roof quote');
+-- A service booked and paid for online (20261211110000_book_and_pay_online.sql): the office's.
+insert into public.form_bookings (company_id, status, starts_at, ends_at, makes, title, name, email, client_id, job_id, total, deposit, booked_at)
+  values (:'co', 'booked', now() + interval '3 days', now() + interval '3 days 1 hour', 'job', 'Gutter cleaning', 'Pat Client', 'pat@client.test', :'c1', :'j1', 120, 20, now());
 insert into public.integrations (company_id, provider) values (:'co', 'quickbooks');
 insert into public.integration_secrets (company_id, provider, ciphertext) values (:'co', 'quickbooks', 'sealed');
 insert into public.website_form_turnstile (company_id, site_key, ciphertext) values (:'co', '0x4AAAAAAAAAAAAAAAAAAAAA', 'sealed');

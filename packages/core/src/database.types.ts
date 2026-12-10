@@ -420,14 +420,14 @@ isOneToOne: false
                   ]
                 },"campaign_recipients": {
                   Row: {
-                    "campaign_id": string,"channel": string,"claim_token": string | null,"claimed_at": string | null,"click_count": number,"clicked_at": string | null,"client_id": string | null,"company_id": string,"email": string | null,"error": string | null,"id": number,"last_clicked_at": string | null,"link_token": string | null,"links": (string)[],"locked_until": string | null,"message_id": string | null,"name": string | null,"open_count": number,"opened_at": string | null,"phone": string | null,"send_key": string,"sent_at": string | null,"status": string,"subject_id": string | null,"text_attempted_at": string | null,"track_token": string
+                    "campaign_id": string,"claim_token": string | null,"claimed_at": string | null,"click_count": number,"clicked_at": string | null,"client_id": string | null,"company_id": string,"email": string,"error": string | null,"id": number,"last_clicked_at": string | null,"links": (string)[],"locked_until": string | null,"name": string | null,"open_count": number,"opened_at": string | null,"send_key": string,"sent_at": string | null,"status": string,"subject_id": string | null,"track_token": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "campaign_id": string,"channel"?: string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id": string,"email"?: string | null,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"link_token"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"message_id"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"phone"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"text_attempted_at"?: string | null,"track_token"?: string
+                    "campaign_id": string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id": string,"email": string,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"track_token"?: string
                   }
                   Update: {
-                    "campaign_id"?: string,"channel"?: string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id"?: string,"email"?: string | null,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"link_token"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"message_id"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"phone"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"text_attempted_at"?: string | null,"track_token"?: string
+                    "campaign_id"?: string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id"?: string,"email"?: string,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"track_token"?: string
                   }
                   Relationships: [
                     {
@@ -442,24 +442,18 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "clients"
       referencedColumns: ["company_id","id"]
-    },{
-      foreignKeyName: "campaign_recipients_message_id_fkey"
-      columns: ["message_id"]
-isOneToOne: false
-      referencedRelation: "messages"
-      referencedColumns: ["id"]
     }
                   ]
                 },"campaigns": {
                   Row: {
-                    "audience": NonNullable<Json>,"body": string,"channels": (string)[],"company_id": string,"created_at": string,"created_by": string | null,"failed_count": number,"finished_at": string | null,"id": string,"kind": string,"name": string,"recipients_count": number,"scheduled_at": string | null,"sent_count": number,"sms_body": string,"sms_limit": number,"started_at": string | null,"status": string,"subject": string,"template_key": string | null,"updated_at": string
+                    "audience": NonNullable<Json>,"body": string,"company_id": string,"created_at": string,"created_by": string | null,"failed_count": number,"finished_at": string | null,"id": string,"kind": string,"name": string,"recipients_count": number,"scheduled_at": string | null,"sent_count": number,"started_at": string | null,"status": string,"subject": string,"template_key": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "audience"?: NonNullable<Json>,"body"?: string,"channels"?: (string)[],"company_id": string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"id"?: string,"kind"?: string,"name": string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"sms_body"?: string,"sms_limit"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
+                    "audience"?: NonNullable<Json>,"body"?: string,"company_id": string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"id"?: string,"kind"?: string,"name": string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "audience"?: NonNullable<Json>,"body"?: string,"channels"?: (string)[],"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"sms_body"?: string,"sms_limit"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
+                    "audience"?: NonNullable<Json>,"body"?: string,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1072,56 +1066,6 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"client_memberships": {
-                  Row: {
-                    "billing": string,"client_cancelled_at": string | null,"client_id": string,"company_id": string,"created_at": string,"created_by": string | null,"end_reason": string | null,"ended_by": string | null,"ended_on": string | null,"id": string,"job_id": string | null,"plan_id": string,"price": number,"property_id": string | null,"quote_id": string | null,"reminded_for": string | null,"renews": boolean,"starts_on": string,"status": string,"term_ends_on": string,"term_starts_on": string,"updated_at": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "billing": string,"client_cancelled_at"?: string | null,"client_id": string,"company_id": string,"created_at"?: string,"created_by"?: string | null,"end_reason"?: string | null,"ended_by"?: string | null,"ended_on"?: string | null,"id"?: string,"job_id"?: string | null,"plan_id": string,"price": number,"property_id"?: string | null,"quote_id"?: string | null,"reminded_for"?: string | null,"renews": boolean,"starts_on": string,"status"?: string,"term_ends_on": string,"term_starts_on": string,"updated_at"?: string
-                  }
-                  Update: {
-                    "billing"?: string,"client_cancelled_at"?: string | null,"client_id"?: string,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"end_reason"?: string | null,"ended_by"?: string | null,"ended_on"?: string | null,"id"?: string,"job_id"?: string | null,"plan_id"?: string,"price"?: number,"property_id"?: string | null,"quote_id"?: string | null,"reminded_for"?: string | null,"renews"?: boolean,"starts_on"?: string,"status"?: string,"term_ends_on"?: string,"term_starts_on"?: string,"updated_at"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "client_memberships_company_id_client_id_fkey"
-      columns: ["company_id","client_id"]
-isOneToOne: false
-      referencedRelation: "clients"
-      referencedColumns: ["company_id","id"]
-    },{
-      foreignKeyName: "client_memberships_company_id_fkey"
-      columns: ["company_id"]
-isOneToOne: false
-      referencedRelation: "companies"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "client_memberships_company_id_job_id_fkey"
-      columns: ["company_id","job_id"]
-isOneToOne: false
-      referencedRelation: "jobs"
-      referencedColumns: ["company_id","id"]
-    },{
-      foreignKeyName: "client_memberships_company_id_plan_id_fkey"
-      columns: ["company_id","plan_id"]
-isOneToOne: false
-      referencedRelation: "membership_plans"
-      referencedColumns: ["company_id","id"]
-    },{
-      foreignKeyName: "client_memberships_company_id_property_id_fkey"
-      columns: ["company_id","property_id"]
-isOneToOne: false
-      referencedRelation: "properties"
-      referencedColumns: ["company_id","id"]
-    },{
-      foreignKeyName: "client_memberships_company_id_quote_id_fkey"
-      columns: ["company_id","quote_id"]
-isOneToOne: false
-      referencedRelation: "quotes"
-      referencedColumns: ["company_id","id"]
-    }
-                  ]
                 },"client_payment_methods": {
                   Row: {
                     "bank_name": string | null,"brand": string | null,"client_id": string,"company_id": string,"created_at": string,"exp_month": number | null,"exp_year": number | null,"expiry_alerted_for": string | null,"id": string,"is_default": boolean,"last4": string | null,"livemode": boolean,"removed_at": string | null,"removed_reason": string | null,"saved_via": string,"source": string,"status": string,"stripe_account": string | null,"stripe_customer_id": string,"stripe_payment_method_id": string,"type": string,"updated_at": string,"wallet": string | null
@@ -1150,14 +1094,14 @@ isOneToOne: false
                   ]
                 },"clients": {
                   Row: {
-                    "billing_address": NonNullable<Json>,"company_id": string,"company_name": string | null,"contact_from_assistant": boolean,"created_at": string,"custom_fields": NonNullable<Json>,"display_name": string,"email": string | null,"id": string,"lead_source": string | null,"links_reset_at": string | null,"marketing_opt_out": boolean,"marketing_texts_at": string | null,"marketing_texts_by": string | null,"marketing_texts_how": string | null,"marketing_texts_note": string | null,"name_key": string | null,"name_short": string | null,"notes": string | null,"payment_terms_days": number | null,"phone": string | null,"referred_by": string | null,"review_opt_out": boolean,"reviewed_at": string | null,"search": unknown,"sms_consent_at": string | null,"sms_consent_source": string | null,"sms_opt_out_at": string | null,"social_photos_opt_out": boolean,"status": string,"tags": (string)[],"tax_exempt": boolean,"tax_exempt_note": string | null,"updated_at": string
+                    "billing_address": NonNullable<Json>,"company_id": string,"company_name": string | null,"contact_from_assistant": boolean,"created_at": string,"custom_fields": NonNullable<Json>,"display_name": string,"email": string | null,"id": string,"lead_source": string | null,"links_reset_at": string | null,"marketing_opt_out": boolean,"name_key": string | null,"name_short": string | null,"notes": string | null,"payment_terms_days": number | null,"phone": string | null,"referred_by": string | null,"review_opt_out": boolean,"reviewed_at": string | null,"search": unknown,"sms_consent_at": string | null,"sms_consent_source": string | null,"sms_opt_out_at": string | null,"social_photos_opt_out": boolean,"status": string,"tags": (string)[],"tax_exempt": boolean,"tax_exempt_note": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "billing_address"?: NonNullable<Json>,"company_id": string,"company_name"?: string | null,"contact_from_assistant"?: boolean,"created_at"?: string,"custom_fields"?: NonNullable<Json>,"display_name": string,"email"?: string | null,"id"?: string,"lead_source"?: string | null,"links_reset_at"?: string | null,"marketing_opt_out"?: boolean,"marketing_texts_at"?: string | null,"marketing_texts_by"?: string | null,"marketing_texts_how"?: string | null,"marketing_texts_note"?: string | null,"name_key"?: never,"name_short"?: never,"notes"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"referred_by"?: string | null,"review_opt_out"?: boolean,"reviewed_at"?: string | null,"search"?: never,"sms_consent_at"?: string | null,"sms_consent_source"?: string | null,"sms_opt_out_at"?: string | null,"social_photos_opt_out"?: boolean,"status"?: string,"tags"?: (string)[],"tax_exempt"?: boolean,"tax_exempt_note"?: string | null,"updated_at"?: string
+                    "billing_address"?: NonNullable<Json>,"company_id": string,"company_name"?: string | null,"contact_from_assistant"?: boolean,"created_at"?: string,"custom_fields"?: NonNullable<Json>,"display_name": string,"email"?: string | null,"id"?: string,"lead_source"?: string | null,"links_reset_at"?: string | null,"marketing_opt_out"?: boolean,"name_key"?: never,"name_short"?: never,"notes"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"referred_by"?: string | null,"review_opt_out"?: boolean,"reviewed_at"?: string | null,"search"?: never,"sms_consent_at"?: string | null,"sms_consent_source"?: string | null,"sms_opt_out_at"?: string | null,"social_photos_opt_out"?: boolean,"status"?: string,"tags"?: (string)[],"tax_exempt"?: boolean,"tax_exempt_note"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "billing_address"?: NonNullable<Json>,"company_id"?: string,"company_name"?: string | null,"contact_from_assistant"?: boolean,"created_at"?: string,"custom_fields"?: NonNullable<Json>,"display_name"?: string,"email"?: string | null,"id"?: string,"lead_source"?: string | null,"links_reset_at"?: string | null,"marketing_opt_out"?: boolean,"marketing_texts_at"?: string | null,"marketing_texts_by"?: string | null,"marketing_texts_how"?: string | null,"marketing_texts_note"?: string | null,"name_key"?: never,"name_short"?: never,"notes"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"referred_by"?: string | null,"review_opt_out"?: boolean,"reviewed_at"?: string | null,"search"?: never,"sms_consent_at"?: string | null,"sms_consent_source"?: string | null,"sms_opt_out_at"?: string | null,"social_photos_opt_out"?: boolean,"status"?: string,"tags"?: (string)[],"tax_exempt"?: boolean,"tax_exempt_note"?: string | null,"updated_at"?: string
+                    "billing_address"?: NonNullable<Json>,"company_id"?: string,"company_name"?: string | null,"contact_from_assistant"?: boolean,"created_at"?: string,"custom_fields"?: NonNullable<Json>,"display_name"?: string,"email"?: string | null,"id"?: string,"lead_source"?: string | null,"links_reset_at"?: string | null,"marketing_opt_out"?: boolean,"name_key"?: never,"name_short"?: never,"notes"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"referred_by"?: string | null,"review_opt_out"?: boolean,"reviewed_at"?: string | null,"search"?: never,"sms_consent_at"?: string | null,"sms_consent_source"?: string | null,"sms_opt_out_at"?: string | null,"social_photos_opt_out"?: boolean,"status"?: string,"tags"?: (string)[],"tax_exempt"?: boolean,"tax_exempt_note"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1594,6 +1538,74 @@ isOneToOne: false
       referencedColumns: ["company_id","id"]
     }
                   ]
+                },"form_bookings": {
+                  Row: {
+                    "address": NonNullable<Json>,"answers": NonNullable<Json>,"booked_at": string | null,"checkout_id": string | null,"client_id": string | null,"company_id": string,"created_at": string,"credited_invoice_id": string | null,"currency": string | null,"deposit": number,"deposit_invoice_id": string | null,"email": string | null,"ends_at": string,"every_weeks": number | null,"files": NonNullable<Json>,"hold_until": string | null,"id": string,"intake_form_id": string | null,"job_id": string | null,"lines": NonNullable<Json>,"makes": string,"name": string,"notes": string | null,"paid_at": string | null,"per_visit": number | null,"phone": string | null,"promo_code": string | null,"property_id": string | null,"request_id": string | null,"starts_at": string,"status": string,"subtotal": number,"tax": number,"tax_rate": number,"title": string,"total": number,"visit_id": string | null,"web_visit": Json | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "address"?: NonNullable<Json>,"answers"?: NonNullable<Json>,"booked_at"?: string | null,"checkout_id"?: string | null,"client_id"?: string | null,"company_id": string,"created_at"?: string,"credited_invoice_id"?: string | null,"currency"?: string | null,"deposit"?: number,"deposit_invoice_id"?: string | null,"email"?: string | null,"ends_at": string,"every_weeks"?: number | null,"files"?: NonNullable<Json>,"hold_until"?: string | null,"id"?: string,"intake_form_id"?: string | null,"job_id"?: string | null,"lines"?: NonNullable<Json>,"makes": string,"name": string,"notes"?: string | null,"paid_at"?: string | null,"per_visit"?: number | null,"phone"?: string | null,"promo_code"?: string | null,"property_id"?: string | null,"request_id"?: string | null,"starts_at": string,"status"?: string,"subtotal"?: number,"tax"?: number,"tax_rate"?: number,"title": string,"total"?: number,"visit_id"?: string | null,"web_visit"?: Json | null
+                  }
+                  Update: {
+                    "address"?: NonNullable<Json>,"answers"?: NonNullable<Json>,"booked_at"?: string | null,"checkout_id"?: string | null,"client_id"?: string | null,"company_id"?: string,"created_at"?: string,"credited_invoice_id"?: string | null,"currency"?: string | null,"deposit"?: number,"deposit_invoice_id"?: string | null,"email"?: string | null,"ends_at"?: string,"every_weeks"?: number | null,"files"?: NonNullable<Json>,"hold_until"?: string | null,"id"?: string,"intake_form_id"?: string | null,"job_id"?: string | null,"lines"?: NonNullable<Json>,"makes"?: string,"name"?: string,"notes"?: string | null,"paid_at"?: string | null,"per_visit"?: number | null,"phone"?: string | null,"promo_code"?: string | null,"property_id"?: string | null,"request_id"?: string | null,"starts_at"?: string,"status"?: string,"subtotal"?: number,"tax"?: number,"tax_rate"?: number,"title"?: string,"total"?: number,"visit_id"?: string | null,"web_visit"?: Json | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "form_bookings_company_id_client_id_fkey"
+      columns: ["company_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "form_bookings_company_id_credited_invoice_id_fkey"
+      columns: ["company_id","credited_invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "form_bookings_company_id_deposit_invoice_id_fkey"
+      columns: ["company_id","deposit_invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "form_bookings_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "form_bookings_company_id_intake_form_id_fkey"
+      columns: ["company_id","intake_form_id"]
+isOneToOne: false
+      referencedRelation: "intake_forms"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "form_bookings_company_id_job_id_fkey"
+      columns: ["company_id","job_id"]
+isOneToOne: false
+      referencedRelation: "jobs"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "form_bookings_company_id_property_id_fkey"
+      columns: ["company_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "form_bookings_company_id_request_id_fkey"
+      columns: ["company_id","request_id"]
+isOneToOne: false
+      referencedRelation: "requests"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "form_bookings_company_id_visit_id_fkey"
+      columns: ["company_id","visit_id"]
+isOneToOne: false
+      referencedRelation: "visits"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
                 },"hub_opens": {
                   Row: {
                     "company_id": string,"first_at": string,"invoice_id": string | null,"last_at": string,"quote_id": string | null
@@ -1666,14 +1678,14 @@ isOneToOne: false
                   ]
                 },"intake_forms": {
                   Row: {
-                    "active": boolean,"company_id": string,"created_at": string,"crew_id": string | null,"id": string,"kind": string,"lead_time_days": number,"max_per_day": number | null,"name": string,"pick_time": boolean,"questions": NonNullable<Json>,"requires_approval": boolean,"service_area_zips": (string)[],"service_ids": (string)[],"slot_minutes": number | null,"slug": string,"updated_at": string
+                    "active": boolean,"company_id": string,"created_at": string,"crew_id": string | null,"deposit_kind": string,"deposit_value": number,"id": string,"kind": string,"lead_time_days": number,"max_per_day": number | null,"name": string,"offers_services": boolean,"pick_time": boolean,"questions": NonNullable<Json>,"requires_approval": boolean,"service_area_zips": (string)[],"service_ids": (string)[],"slot_minutes": number | null,"slug": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"company_id": string,"created_at"?: string,"crew_id"?: string | null,"id"?: string,"kind"?: string,"lead_time_days"?: number,"max_per_day"?: number | null,"name": string,"pick_time"?: boolean,"questions"?: NonNullable<Json>,"requires_approval"?: boolean,"service_area_zips"?: (string)[],"service_ids"?: (string)[],"slot_minutes"?: number | null,"slug": string,"updated_at"?: string
+                    "active"?: boolean,"company_id": string,"created_at"?: string,"crew_id"?: string | null,"deposit_kind"?: string,"deposit_value"?: number,"id"?: string,"kind"?: string,"lead_time_days"?: number,"max_per_day"?: number | null,"name": string,"offers_services"?: boolean,"pick_time"?: boolean,"questions"?: NonNullable<Json>,"requires_approval"?: boolean,"service_area_zips"?: (string)[],"service_ids"?: (string)[],"slot_minutes"?: number | null,"slug": string,"updated_at"?: string
                   }
                   Update: {
-                    "active"?: boolean,"company_id"?: string,"created_at"?: string,"crew_id"?: string | null,"id"?: string,"kind"?: string,"lead_time_days"?: number,"max_per_day"?: number | null,"name"?: string,"pick_time"?: boolean,"questions"?: NonNullable<Json>,"requires_approval"?: boolean,"service_area_zips"?: (string)[],"service_ids"?: (string)[],"slot_minutes"?: number | null,"slug"?: string,"updated_at"?: string
+                    "active"?: boolean,"company_id"?: string,"created_at"?: string,"crew_id"?: string | null,"deposit_kind"?: string,"deposit_value"?: number,"id"?: string,"kind"?: string,"lead_time_days"?: number,"max_per_day"?: number | null,"name"?: string,"offers_services"?: boolean,"pick_time"?: boolean,"questions"?: NonNullable<Json>,"requires_approval"?: boolean,"service_area_zips"?: (string)[],"service_ids"?: (string)[],"slot_minutes"?: number | null,"slug"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1732,14 +1744,14 @@ isOneToOne: false
                   ]
                 },"invoice_line_items": {
                   Row: {
-                    "company_id": string,"description": string | null,"discount_quote_id": string | null,"id": string,"invoice_id": string,"kind": string | null,"list_price": number | null,"material_ids": (string)[] | null,"member_priced": boolean,"name": string,"quantity": number,"service_id": string | null,"sort": number,"taxable": boolean,"time_entry_ids": (string)[] | null,"unit": string,"unit_price": number
+                    "company_id": string,"description": string | null,"discount_quote_id": string | null,"id": string,"invoice_id": string,"kind": string | null,"material_ids": (string)[] | null,"name": string,"quantity": number,"service_id": string | null,"sort": number,"taxable": boolean,"time_entry_ids": (string)[] | null,"unit": string,"unit_price": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"description"?: string | null,"discount_quote_id"?: string | null,"id"?: string,"invoice_id": string,"kind"?: string | null,"list_price"?: number | null,"material_ids"?: (string)[] | null,"member_priced"?: boolean,"name": string,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"time_entry_ids"?: (string)[] | null,"unit"?: string,"unit_price"?: number
+                    "company_id": string,"description"?: string | null,"discount_quote_id"?: string | null,"id"?: string,"invoice_id": string,"kind"?: string | null,"material_ids"?: (string)[] | null,"name": string,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"time_entry_ids"?: (string)[] | null,"unit"?: string,"unit_price"?: number
                   }
                   Update: {
-                    "company_id"?: string,"description"?: string | null,"discount_quote_id"?: string | null,"id"?: string,"invoice_id"?: string,"kind"?: string | null,"list_price"?: number | null,"material_ids"?: (string)[] | null,"member_priced"?: boolean,"name"?: string,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"time_entry_ids"?: (string)[] | null,"unit"?: string,"unit_price"?: number
+                    "company_id"?: string,"description"?: string | null,"discount_quote_id"?: string | null,"id"?: string,"invoice_id"?: string,"kind"?: string | null,"material_ids"?: (string)[] | null,"name"?: string,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"time_entry_ids"?: (string)[] | null,"unit"?: string,"unit_price"?: number
                   }
                   Relationships: [
                     {
@@ -1926,14 +1938,14 @@ isOneToOne: false
                   ]
                 },"job_line_items": {
                   Row: {
-                    "added_in_field_at": string | null,"added_in_field_by": string | null,"company_id": string,"description": string | null,"discount_billing": string | null,"discount_key": string | null,"id": string,"job_id": string,"list_price": number | null,"member_priced": boolean,"name": string,"parts": Json | null,"quantity": number,"service_id": string | null,"sort": number,"source_quote_id": string | null,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
+                    "added_in_field_at": string | null,"added_in_field_by": string | null,"company_id": string,"description": string | null,"discount_billing": string | null,"discount_key": string | null,"id": string,"job_id": string,"name": string,"parts": Json | null,"quantity": number,"service_id": string | null,"sort": number,"source_quote_id": string | null,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_in_field_at"?: string | null,"added_in_field_by"?: string | null,"company_id": string,"description"?: string | null,"discount_billing"?: string | null,"discount_key"?: string | null,"id"?: string,"job_id": string,"list_price"?: number | null,"member_priced"?: boolean,"name": string,"parts"?: Json | null,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"source_quote_id"?: string | null,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "added_in_field_at"?: string | null,"added_in_field_by"?: string | null,"company_id": string,"description"?: string | null,"discount_billing"?: string | null,"discount_key"?: string | null,"id"?: string,"job_id": string,"name": string,"parts"?: Json | null,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"source_quote_id"?: string | null,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Update: {
-                    "added_in_field_at"?: string | null,"added_in_field_by"?: string | null,"company_id"?: string,"description"?: string | null,"discount_billing"?: string | null,"discount_key"?: string | null,"id"?: string,"job_id"?: string,"list_price"?: number | null,"member_priced"?: boolean,"name"?: string,"parts"?: Json | null,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"source_quote_id"?: string | null,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "added_in_field_at"?: string | null,"added_in_field_by"?: string | null,"company_id"?: string,"description"?: string | null,"discount_billing"?: string | null,"discount_key"?: string | null,"id"?: string,"job_id"?: string,"name"?: string,"parts"?: Json | null,"quantity"?: number,"service_id"?: string | null,"sort"?: number,"source_quote_id"?: string | null,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Relationships: [
                     {
@@ -2202,52 +2214,6 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "invoices"
       referencedColumns: ["company_id","id"]
-    }
-                  ]
-                },"membership_plan_services": {
-                  Row: {
-                    "company_id": string,"included": number,"member_price": number | null,"plan_id": string,"service_id": string,"sort": number
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "company_id": string,"included"?: number,"member_price"?: number | null,"plan_id": string,"service_id": string,"sort"?: number
-                  }
-                  Update: {
-                    "company_id"?: string,"included"?: number,"member_price"?: number | null,"plan_id"?: string,"service_id"?: string,"sort"?: number
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "membership_plan_services_company_id_plan_id_fkey"
-      columns: ["company_id","plan_id"]
-isOneToOne: false
-      referencedRelation: "membership_plans"
-      referencedColumns: ["company_id","id"]
-    },{
-      foreignKeyName: "membership_plan_services_company_id_service_id_fkey"
-      columns: ["company_id","service_id"]
-isOneToOne: false
-      referencedRelation: "services"
-      referencedColumns: ["company_id","id"]
-    }
-                  ]
-                },"membership_plans": {
-                  Row: {
-                    "archived_at": string | null,"billing": string,"client_can_cancel": boolean,"company_id": string,"created_at": string,"description": string | null,"discount_percent": number | null,"id": string,"name": string,"price": number,"remind_days": number,"renewal": string,"sort": number,"taxable": boolean,"term_months": number,"updated_at": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "archived_at"?: string | null,"billing"?: string,"client_can_cancel"?: boolean,"company_id": string,"created_at"?: string,"description"?: string | null,"discount_percent"?: number | null,"id"?: string,"name": string,"price": number,"remind_days"?: number,"renewal"?: string,"sort"?: number,"taxable"?: boolean,"term_months"?: number,"updated_at"?: string
-                  }
-                  Update: {
-                    "archived_at"?: string | null,"billing"?: string,"client_can_cancel"?: boolean,"company_id"?: string,"created_at"?: string,"description"?: string | null,"discount_percent"?: number | null,"id"?: string,"name"?: string,"price"?: number,"remind_days"?: number,"renewal"?: string,"sort"?: number,"taxable"?: boolean,"term_months"?: number,"updated_at"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "membership_plans_company_id_fkey"
-      columns: ["company_id"]
-isOneToOne: false
-      referencedRelation: "companies"
-      referencedColumns: ["id"]
     }
                   ]
                 },"memberships": {
@@ -2964,14 +2930,14 @@ isOneToOne: false
                   ]
                 },"quote_line_items": {
                   Row: {
-                    "company_id": string,"description": string | null,"formula": string | null,"formula_target": string,"id": string,"list_price": number | null,"material_cost": number | null,"materials": Json | null,"member_priced": boolean,"name": string,"option_group": string | null,"option_id": string | null,"optional": boolean,"parts": Json | null,"quantity": number,"quote_id": string,"selected": boolean,"service_id": string | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
+                    "company_id": string,"description": string | null,"formula": string | null,"formula_target": string,"id": string,"list_price": number | null,"material_cost": number | null,"materials": Json | null,"name": string,"option_group": string | null,"option_id": string | null,"optional": boolean,"parts": Json | null,"quantity": number,"quote_id": string,"selected": boolean,"service_id": string | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_labor_cost": number | null,"unit_price": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"member_priced"?: boolean,"name": string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id": string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "company_id": string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"name": string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id": string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Update: {
-                    "company_id"?: string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"member_priced"?: boolean,"name"?: string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id"?: string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
+                    "company_id"?: string,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"list_price"?: number | null,"material_cost"?: number | null,"materials"?: Json | null,"name"?: string,"option_group"?: string | null,"option_id"?: string | null,"optional"?: boolean,"parts"?: Json | null,"quantity"?: number,"quote_id"?: string,"selected"?: boolean,"service_id"?: string | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_labor_cost"?: number | null,"unit_price"?: number
                   }
                   Relationships: [
                     {
@@ -3606,14 +3572,14 @@ isOneToOne: false
                   ]
                 },"services": {
                   Row: {
-                    "active": boolean,"add_to_every_job": boolean,"category": string | null,"company_id": string,"created_at": string,"default_depth_in": number | null,"description": string | null,"formula": string | null,"formula_target": string,"id": string,"labor_cost": number | null,"name": string,"picture": string | null,"picture_height": number | null,"picture_width": number | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_price": number,"updated_at": string
+                    "active": boolean,"add_to_every_job": boolean,"book_every_weeks": number | null,"book_online": boolean,"category": string | null,"company_id": string,"created_at": string,"default_depth_in": number | null,"description": string | null,"formula": string | null,"formula_target": string,"id": string,"labor_cost": number | null,"name": string,"picture": string | null,"picture_height": number | null,"picture_width": number | null,"sort": number,"taxable": boolean,"unit": string,"unit_cost": number | null,"unit_price": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"add_to_every_job"?: boolean,"category"?: string | null,"company_id": string,"created_at"?: string,"default_depth_in"?: number | null,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"labor_cost"?: number | null,"name": string,"picture"?: string | null,"picture_height"?: number | null,"picture_width"?: number | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_price"?: number,"updated_at"?: string
+                    "active"?: boolean,"add_to_every_job"?: boolean,"book_every_weeks"?: number | null,"book_online"?: boolean,"category"?: string | null,"company_id": string,"created_at"?: string,"default_depth_in"?: number | null,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"labor_cost"?: number | null,"name": string,"picture"?: string | null,"picture_height"?: number | null,"picture_width"?: number | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_price"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "active"?: boolean,"add_to_every_job"?: boolean,"category"?: string | null,"company_id"?: string,"created_at"?: string,"default_depth_in"?: number | null,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"labor_cost"?: number | null,"name"?: string,"picture"?: string | null,"picture_height"?: number | null,"picture_width"?: number | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_price"?: number,"updated_at"?: string
+                    "active"?: boolean,"add_to_every_job"?: boolean,"book_every_weeks"?: number | null,"book_online"?: boolean,"category"?: string | null,"company_id"?: string,"created_at"?: string,"default_depth_in"?: number | null,"description"?: string | null,"formula"?: string | null,"formula_target"?: string,"id"?: string,"labor_cost"?: number | null,"name"?: string,"picture"?: string | null,"picture_height"?: number | null,"picture_width"?: number | null,"sort"?: number,"taxable"?: boolean,"unit"?: string,"unit_cost"?: number | null,"unit_price"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -4885,33 +4851,7 @@ isOneToOne: false
                 }
           }
           Views: {
-            "client_membership_usage": {
-                  Row: {
-                    "client_id": string | null,"company_id": string | null,"included": number | null,"membership_id": string | null,"next_visit": string | null,"scheduled": number | null,"used": number | null
-                  }
-                  ComputedFields: never
-                  Insert: {
-                           "client_id"?: string | null,"company_id"?: string | null,"included"?: never,"membership_id"?: string | null,"next_visit"?: never,"scheduled"?: never,"used"?: never
-                         }
-                        Update: {
-                           "client_id"?: string | null,"company_id"?: string | null,"included"?: never,"membership_id"?: string | null,"next_visit"?: never,"scheduled"?: never,"used"?: never
-                         }
-                        Relationships: [
-                    {
-      foreignKeyName: "client_memberships_company_id_client_id_fkey"
-      columns: ["company_id","client_id"]
-isOneToOne: false
-      referencedRelation: "clients"
-      referencedColumns: ["company_id","id"]
-    },{
-      foreignKeyName: "client_memberships_company_id_fkey"
-      columns: ["company_id"]
-isOneToOne: false
-      referencedRelation: "companies"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"due_invoices": {
+            "due_invoices": {
                   Row: {
                     "company_id": string | null,"created_at": string | null,"id": string | null,"job_id": string | null,"month": string | null,"period_end": string | null,"period_start": string | null
                   }
@@ -5081,6 +5021,9 @@ isOneToOne: false
 "begin_social_network":
 { Args: { "p_claim": string,"p_network": string,"p_post": string }; Returns: boolean
                            },
+"book_form_booking_request":
+{ Args: { "p_booking": string }; Returns: Json
+                           },
 "book_form_time":
 { Args: { "p_address": Json,"p_answers": Json,"p_company": string,"p_email": string,"p_form": string,"p_name": string,"p_phone": string,"p_promo"?: string,"p_starts_at": string,"p_web_visit"?: Json }; Returns: Json
                            },
@@ -5116,11 +5059,6 @@ isOneToOne: false
                            },
 "campaign_results":
 { Args: { "p_campaign"?: string,"p_company": string }; Returns: Json
-                           },
-"campaign_text_audience":
-{ Args: { "p_audience": Json,"p_company_id": string }; Returns: {
-              "client_id": string,"display_name": string,"phone": string
-            }[]
                            },
 "cancel_social_post":
 { Args: { "p_by": string,"p_company": string,"p_post": string }; Returns: string
@@ -5366,32 +5304,27 @@ isOneToOne: false
 { Args: { "p_kind": string,"p_since"?: string,"p_tries"?: number }; Returns: string
                            },
 "claim_campaign_recipients":
-{ Args: { "p_campaign": string,"p_channel"?: string,"p_limit"?: number }; Returns: {
+{ Args: { "p_campaign": string,"p_limit"?: number }; Returns: {
               "campaign_id": string,
-"channel": string,
 "claim_token": string | null,
 "claimed_at": string | null,
 "click_count": number,
 "clicked_at": string | null,
 "client_id": string | null,
 "company_id": string,
-"email": string | null,
+"email": string,
 "error": string | null,
 "id": number,
 "last_clicked_at": string | null,
-"link_token": string | null,
 "links": (string)[],
 "locked_until": string | null,
-"message_id": string | null,
 "name": string | null,
 "open_count": number,
 "opened_at": string | null,
-"phone": string | null,
 "send_key": string,
 "sent_at": string | null,
 "status": string,
 "subject_id": string | null,
-"text_attempted_at": string | null,
 "track_token": string
             }[]
                           SetofOptions: {
@@ -5583,6 +5516,9 @@ isOneToOne: false
 "company_settings":
 { Args: { "p_company": string }; Returns: Json
                            },
+"confirm_form_booking":
+{ Args: { "p_booking": string,"p_payment"?: Json }; Returns: Json
+                           },
 "convert_quote_to_job":
 { Args: { "p_quote": string }; Returns: string
                            },
@@ -5688,9 +5624,6 @@ isOneToOne: false
 "end_assistant_connection":
 { Args: { "p_client": string,"p_company": string,"p_user": string }; Returns: boolean
                            },
-"end_membership":
-{ Args: { "p_membership": string }; Returns: string
-                           },
 "end_review_sync":
 { Args: { "p_company": string,"p_remove": boolean }; Returns: Json
                            },
@@ -5699,9 +5632,6 @@ isOneToOne: false
                            },
 "end_social_network":
 { Args: { "p_claim": string,"p_error"?: string,"p_external_id"?: string,"p_kind"?: string,"p_network": string,"p_permalink"?: string,"p_post": string,"p_retry_at"?: string,"p_status": string,"p_steps"?: Json }; Returns: string
-                           },
-"enroll_membership":
-{ Args: { "p_active_months"?: (number)[],"p_client": string,"p_crew"?: string,"p_plan": string,"p_property": string,"p_quote"?: string,"p_rule"?: string,"p_starts_on": string,"p_visit_duration_min"?: number,"p_visit_start_time"?: string }; Returns: string
                            },
 "ensure_automated_campaign":
 { Args: { "p_company": string,"p_key": string }; Returns: string
@@ -5740,6 +5670,9 @@ isOneToOne: false
 "finish_review_reminder":
 { Args: { "p_id": string,"p_next"?: string,"p_note"?: string,"p_outcome": string,"p_token": string }; Returns: boolean
                            },
+"forget_lapsed_form_bookings":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "global_search":
 { Args: { "p_company_id": string,"p_limit"?: number,"p_query": string }; Returns: {
               "client_id": string,"id": string,"kind": string,"number": number,"parent_id": string,"status": string,"subtitle": string,"title": string
@@ -5754,8 +5687,8 @@ isOneToOne: false
 "guide_share_view":
 { Args: { "p_email"?: string,"p_opened"?: boolean,"p_person"?: string,"p_token": string }; Returns: Json
                            },
-"hub_cancel_membership":
-{ Args: { "p_client": string,"p_company": string,"p_membership": string }; Returns: string
+"hold_form_booking":
+{ Args: { "p_address": Json,"p_answers": Json,"p_booking": Json,"p_company": string,"p_email": string,"p_form": string,"p_hold_minutes": number,"p_name": string,"p_phone": string,"p_promo"?: string,"p_starts_at": string,"p_web_visit"?: Json }; Returns: Json
                            },
 "hub_deposit_invoice":
 { Args: { "p_company": string,"p_online"?: boolean,"p_quote": string }; Returns: string
@@ -6105,9 +6038,6 @@ isOneToOne: false
               "category": string,"id": string,"name": string,"unit": string
             }[]
                            },
-"membership_upkeep":
-{ Args: { "p_now"?: string }; Returns: Json
-                           },
 "merge_clients":
 { Args: { "p_company": string,"p_keep": string,"p_merge": string }; Returns: Json
                            },
@@ -6385,9 +6315,6 @@ isOneToOne: false
 "set_job_discount_billing":
 { Args: { "p_every_visit": boolean,"p_job": string,"p_key": string }; Returns: number
                            },
-"set_membership_renews":
-{ Args: { "p_membership": string,"p_renews": boolean }; Returns: undefined
-                           },
 "set_next_number":
 { Args: { "p_company": string,"p_kind": string,"p_next": number }; Returns: number
                            },
@@ -6591,9 +6518,6 @@ isOneToOne: false
 "track_campaign_open":
 { Args: { "p_token": string }; Returns: boolean
                            },
-"track_campaign_text_click":
-{ Args: { "p_count"?: boolean,"p_token": string }; Returns: string
-                           },
 "track_review_click":
 { Args: { "p_company"?: string,"p_count"?: boolean,"p_id"?: string,"p_token"?: string }; Returns: string
                            },
@@ -6646,9 +6570,6 @@ isOneToOne: false
 { Args: { "p_visit": string }; Returns: {
               "added_in_field": boolean,"description": string,"id": string,"invoiced": boolean,"name": string,"quantity": number,"unit": string
             }[]
-                           },
-"visit_membership":
-{ Args: { "p_visit": string }; Returns: (string)[]
                            },
 "visit_notice_is_repeat":
 { Args: { "p_run": number }; Returns: boolean

@@ -38,6 +38,7 @@
     "./recurrence": "./src/recurrence.ts",
     "./routing": "./src/routing.ts",
     "./slots": "./src/slots.ts",
+    "./bookOnline": "./src/bookOnline.ts",
     "./snow": "./src/snow.ts",
     "./weather": "./src/weather.ts",
     "./visitPeople": "./src/visitPeople.ts",

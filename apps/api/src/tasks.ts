@@ -537,6 +537,9 @@ async function hourlyUpkeep(env: Env) {
     console.error("Upkeep step reconcile_bank_payments failed", message);
     reportError(err, { task: "followups", step: "reconcile_bank_payments" });
   }
+  // Times held for a deposit nobody paid, a day after they were let go: forgotten, with the name and
+  // address typed with them (services/formBookings.ts).
+  const lapsedBookings = await step("forget_lapsed_form_bookings", admin.rpc("forget_lapsed_form_bookings"));
   // Clocks left running: remind after 10 hours, stop after 16 (per-company limits in settings.clock).
   const clocks = await step("clock_upkeep", admin.rpc("clock_upkeep"));
   // Sign-in codes texted to subs over a day ago (services/signInCodes.ts): long run out, kept until now
@@ -555,7 +558,7 @@ async function hourlyUpkeep(env: Env) {
   }
   return {
     overdue: overdue ?? 0, owed_again: owedAgain ?? 0, late_fees: lateFees ?? 0, deposits: deposits ?? 0, installments: installments ?? 0, invoice_reminders: invoiceReminders ?? 0, reminders: reminders ?? 0, equipment: equipment ?? 0, paperwork: paperwork ?? 0, guide_reviews: guideReviews ?? 0, offers: offers ?? 0, subs: { alerts: subAlerts?.length ?? 0, reminded },
-    memberships: memberships ?? { reminded: 0, renewed: 0, lapsed: 0 }, cards: cards ?? 0, autopay_processing: autopayProcessing, bank_payments: bankPayments, clocks, codes: codes ?? 0, uploads, problems,
+    memberships: memberships ?? { reminded: 0, renewed: 0, lapsed: 0 }, cards: cards ?? 0, autopay_processing: autopayProcessing, bank_payments: bankPayments, clocks, codes: codes ?? 0, lapsed_bookings: lapsedBookings ?? 0, uploads, problems,
   };
 }
 

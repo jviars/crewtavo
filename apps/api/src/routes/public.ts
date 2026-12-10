@@ -18,6 +18,7 @@ import { privacyUrl } from "@crewtavo/core/privacyPolicy";
 import { quotePromoRule } from "@crewtavo/core/promos";
 import { isReportRoof, roofReportOf } from "@crewtavo/core/roofing";
 import { brandColor } from "@crewtavo/core/social";
+import { BOOK_ONLINE_MAX } from "@crewtavo/core/bookOnline";
 import { changeableOnline, openSlots, SLOT_DAYS, SLOT_LEAD_DAYS, slotStep, workdays, type OpenSlot } from "@crewtavo/core/slots";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
 import { visitPeople } from "@crewtavo/core/visitPeople";
@@ -70,6 +71,7 @@ import { isDrawnPng, isPng, LOGO_MAX_BYTES, logoImage, logoOf } from "../service
 import { PACKAGE_PICTURE_MAX_BYTES } from "../services/packagePictures";
 import { bookFormTime, bookingCalendar, bookingView, bookedVisitTitle, callOffBookedNotice, confirmBooking, firstOpenWeek, formOpenings, visitBusyTimes, type BookingForm } from "../services/onlineBooking";
 import { hubMemberships, membershipError } from "../services/memberships";
+import { bookingMenu, bookingSummary, bookPricedTime, formBooking, offersServices, paidFormBooking, PRICED_FORM_FIELDS, releaseFormBooking, type PricedForm } from "../services/formBookings";
 import { isJpeg } from "../services/photos";
 import { isRoofWork, quoteMeasurement, roofingOn, sitePriceSet, workKind } from "../services/roofPackages";
 import { optionsFrom } from "../services/sales";
@@ -1204,11 +1206,11 @@ publicRoutes.post("/hub/:token/tip", async (c) => {
 
 async function findForm(c: Parameters<typeof appUrl>[0]) {
   const admin = adminClient(c.env);
-  const company = must(await admin.from("companies").select("id, name, phone, timezone, country, settings").eq("slug", c.req.param("company") ?? "").maybeSingle(), "Form not found.");
+  const company = must(await admin.from("companies").select("id, name, phone, timezone, country, currency, settings").eq("slug", c.req.param("company") ?? "").maybeSingle(), "Form not found.");
   const form = must(
     await admin
       .from("intake_forms")
-      .select("id, name, kind, questions, service_area_zips, lead_time_days, slot_minutes, max_per_day, requires_approval, pick_time, crew_id")
+      .select(`id, name, kind, questions, service_area_zips, lead_time_days, slot_minutes, max_per_day, requires_approval, pick_time, crew_id, ${PRICED_FORM_FIELDS}`)
       .eq("company_id", company.id)
       .eq("slug", c.req.param("form") ?? "")
       .eq("active", true)
@@ -1228,7 +1230,7 @@ publicRoutes.post("/public/forms/:company/:form/promo", async (c) => {
 });
 
 publicRoutes.get("/public/forms/:company/:form", async (c) => {
-  const { company, form } = await findForm(c);
+  const { admin, company, form } = await findForm(c);
   return c.json({
     // `texts`: the business can text, so the phone box says what giving a number agrees to.
     // `logo` and `color`: the page wears the business's own logo and brand color (null without them).
@@ -1240,6 +1242,9 @@ publicRoutes.get("/public/forms/:company/:form", async (c) => {
     form: { name: form.name, kind: form.kind, questions: form.questions },
     // With "Let clients pick a time" on: what the page needs to offer times (the openings themselves come from /openings).
     ...(form.pick_time && { booking: bookingView(company, form as BookingForm, (form.service_area_zips ?? []) as string[]) }),
+    // A form that books priced services: what can be booked, at what price, and the deposit to book
+    // (only while the business can take it). Never what anything costs the business.
+    ...(offersServices(form) && { menu: await bookingMenu(c.env, admin, company, form as PricedForm) }),
   });
 });
 
@@ -1282,7 +1287,7 @@ const formFiles = z
 /** How long a request's files have to arrive and be recorded: their links and files token run out then. */
 const FORM_FILES_HOURS = 3;
 /** `size`: what the visitor said the file was (links made before sizes were kept have none). */
-interface FilesToken { purpose: "form-files"; c: string; r: string; f: Array<{ path: string; name: string; type?: string; size?: number }>; exp: number }
+interface FilesToken { purpose: "form-files"; c: string; r: string; b?: string; f: Array<{ path: string; name: string; type?: string; size?: number }>; exp: number }
 const fileExtension = (name: string) => name.match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toLowerCase() ?? "bin";
 const fileTitle = (name: string) => name.replace(/\.[a-z0-9]{1,8}$/i, "").replace(/_+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) || "File";
 
@@ -1301,6 +1306,8 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
       // The time picked, on a form with "Let clients pick a time" on. Without one (the web app from
       // before there were times, or a form with nothing open) it's a plain request, as it always was.
       starts_at: z.iso.datetime({ offset: true }).optional(),
+      // The price list items picked, on a form that books priced services.
+      services: z.array(uuid).max(BOOK_ONLINE_MAX).optional(),
     }),
   );
   if (!body.email && !body.phone) throw new HttpError(400, "Add an email or phone number so we can reach you.");
@@ -1329,7 +1336,32 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
   let request: { id: string; number: number | null };
   // What the page says about the time picked: booked, or asked for and waiting on the office.
   let booking: { status: "booked" | "asked"; starts_at: string; ends_at: string; emailed: boolean; texted: boolean; calendar?: string } | undefined;
-  if (form.pick_time && body.starts_at) {
+  // A priced booking: the time held, and with a deposit, Stripe's page to pay it on (the request
+  // is made once it's paid); with none, booked now (services/formBookings.ts).
+  let pay: { booking_id: string; checkout_url: string } | undefined;
+  let bookingId: string | undefined;
+  if (offersServices(form)) {
+    if (!body.starts_at) throw new HttpError(400, "Pick a time.");
+    if (!body.services?.length) throw new HttpError(400, "Pick what you'd like done.");
+    const made = await bookPricedTime(
+      c.env, admin, company, form as PricedForm,
+      { name: body.name, email: body.email, phone: body.phone, address: body.address, answers: body.answers, services: body.services, starts_at: body.starts_at, promo, web_visit: visit },
+      { baseUrl: appUrl(c), companySlug: c.req.param("company") ?? "", formSlug: c.req.param("form") ?? "", geocode: (work) => runInBackground(c, work) },
+    );
+    bookingId = made.booking.id;
+    if (made.status === "pay") {
+      pay = { booking_id: made.booking.id, checkout_url: made.checkout_url };
+      found = { client_id: "", property_id: null, matched: false, new_property: false };
+      request = { id: "", number: null };
+    } else {
+      found = made.made;
+      request = { id: made.made.request_id, number: made.made.number ?? null };
+      booking = {
+        status: made.made.booked ? "booked" : "asked", starts_at: made.made.starts_at, ends_at: made.made.ends_at, ...made.told,
+        ...(made.made.visit_id && { calendar: bookingCalendar(company, { id: made.made.visit_id, title: made.booking.title, starts_at: made.made.starts_at, ends_at: made.made.ends_at }, body.address) }),
+      };
+    }
+  } else if (form.pick_time && body.starts_at) {
     // The client, the request with the time, and its visit when the form books at once: all of it
     // or none (public.book_form_time). A time that has gone is said plainly, and nothing is made.
     const made = await bookFormTime(admin, company, form as BookingForm, {
@@ -1367,13 +1399,19 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
         .single(),
     );
   }
-  // The number they typed, under the line that says the business may text it: where their say-so came from.
-  if (body.phone && (await smsReady(c.env, company.id))) await noteTextConsent(admin, company.id, found.client_id, body.phone, "booking_form");
-  if (found.new_property && found.property_id) geocodeLater(c, found.property_id, body.address);
-  kickAutomations(c, company.id);
-  // A draft quote for it, when the business has them made as requests come in.
-  runInBackground(c, draftArrivedRequest(c.env, company.id, request.id));
-  if (!body.files.length) return c.json({ ok: true, reference: request.number, booking }, 201);
+  if (bookingId) {
+    // Booked (its client, request and job made, and the rest done by formBookings), or waiting on
+    // its payment: nothing more to make here. The files go on its request (or wait on the booking).
+    if (!pay) kickAutomations(c, company.id);
+  } else {
+    // The number they typed, under the line that says the business may text it: where their say-so came from.
+    if (body.phone && (await smsReady(c.env, company.id))) await noteTextConsent(admin, company.id, found.client_id, body.phone, "booking_form");
+    if (found.new_property && found.property_id) geocodeLater(c, found.property_id, body.address);
+    kickAutomations(c, company.id);
+    // A draft quote for it, when the business has them made as requests come in.
+    runInBackground(c, draftArrivedRequest(c.env, company.id, request.id));
+  }
+  if (!body.files.length) return c.json({ ok: true, reference: request.number, booking, ...(pay && { pay }) }, 201);
 
   // The request is in. Each file goes straight to Storage on a link that works once, on record
   // with the size given here (lib/publicUploads.ts): the gateway holds the upload to that size and
@@ -1391,10 +1429,10 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
   });
   const ready = uploads.filter((u): u is NonNullable<typeof u> => Boolean(u));
   const filesToken = await signToken(c.env, {
-    purpose: "form-files", c: company.id, r: request.id, f: ready.map(({ path, name, type, size }) => ({ path, name, type, size })), exp,
+    purpose: "form-files", c: company.id, r: request.id, ...(pay && { b: pay.booking_id }), f: ready.map(({ path, name, type, size }) => ({ path, name, type, size })), exp,
   } satisfies FilesToken);
   // In the order the files were sent, null where Storage couldn't make a link.
-  return c.json({ ok: true, reference: request.number, booking, uploads: uploads.map((u) => u && { name: u.name, path: u.path, token: u.token }), files_token: filesToken }, 201);
+  return c.json({ ok: true, reference: request.number, booking, ...(pay && { pay }), uploads: uploads.map((u) => u && { name: u.name, path: u.path, token: u.token }), files_token: filesToken }, 201);
 });
 
 /** After the uploads: the files that arrived go on the request (and its property) in Plans and files. */
@@ -1423,8 +1461,23 @@ publicRoutes.post("/public/forms/:company/:form/files", async (c) => {
     if (error) console.warn(`Couldn't remove a booking form's oversized files: ${error.message}`);
     throw new HttpError(413, "Those files are bigger than this form takes. Send them to us another way.");
   }
+  // A priced booking waiting on its payment has no request yet: its files wait on the booking, and
+  // go on the request when it's made (public.confirm_form_booking). Paid already, they go on now.
+  let requestId = token.r;
+  if (token.b) {
+    const { data: held, error: heldError } = await admin.from("form_bookings").select("status, request_id").eq("company_id", company.id).eq("id", token.b).maybeSingle();
+    if (heldError) throw dbError(heldError);
+    if (!held) throw new HttpError(400, "That upload has run out. Send the files to us another way.");
+    if (!held.request_id) {
+      const files = arrived.map(({ info, ...f }) => ({ path: f.path, title: fileTitle(f.name), file_name: f.name.slice(0, 255), content_type: (info.contentType ?? f.type ?? null)?.slice(0, 150) ?? null, size_bytes: info.size ?? null }));
+      const kept = await admin.from("form_bookings").update({ files: asJson(files) }).eq("id", token.b).is("request_id", null);
+      if (kept.error) throw dbError(kept.error);
+      return c.json({ added: files.length });
+    }
+    requestId = held.request_id;
+  }
   const rows = arrived.map(({ info, ...f }) => ({
-    company_id: company.id, request_id: token.r, title: fileTitle(f.name), path: f.path, file_name: f.name.slice(0, 255),
+    company_id: company.id, request_id: requestId, title: fileTitle(f.name), path: f.path, file_name: f.name.slice(0, 255),
     content_type: (info.contentType ?? f.type ?? null)?.slice(0, 150) ?? null, size_bytes: info.size ?? null, crew_visible: true, created_by: null,
   }));
   if (rows.length) {
@@ -1432,6 +1485,51 @@ publicRoutes.post("/public/forms/:company/:form/files", async (c) => {
     if (error) throw dbError(error);
   }
   return c.json({ added: rows.length });
+});
+
+/**
+ * A priced booking, for the page the client comes back to from Stripe's: booked once it's paid (by
+ * the webhook, or here when the page is first), still held, or let go. Only with the payment page's
+ * own id (`session`, which Stripe puts in the address it sends them back to), so a booking's id
+ * alone shows nothing. Never who booked it: what, when, and what was paid.
+ */
+publicRoutes.get("/public/forms/:company/:form/bookings/:id", async (c) => {
+  if (!(await allow(c.env, `form-booking:ip:${clientIp(c)}`, 60, 60 * 60))) throw new HttpError(429, "Too many tries. Try again later, or call us.");
+  const id = uuid.safeParse(c.req.param("id"));
+  const session = c.req.query("session") ?? "";
+  if (!id.success || !/^cs_\w{4,200}$/.test(session)) throw new HttpError(404, "Booking not found.");
+  const { admin, company, form } = await findForm(c);
+  let found = await formBooking(admin, company.id, id.data);
+  if (!found || found.intake_form_id !== form.id || found.checkout_id !== session) throw new HttpError(404, "Booking not found.");
+  if (found.status !== "booked") {
+    const paid = await paidFormBooking(c.env, admin, company.id, found.id, session, appUrl(c));
+    if (paid.booked) kickAutomations(c, company.id);
+    found = paid.booking ?? found;
+  }
+  c.header("Cache-Control", "no-store");
+  return c.json(await bookingSummary(c.env, admin, company, found));
+});
+
+/** The client came back from Stripe's page without paying: the time goes back, and that page closes. */
+publicRoutes.post("/public/forms/:company/:form/bookings/:id/cancel", async (c) => {
+  if (!(await allow(c.env, `form-booking:ip:${clientIp(c)}`, 60, 60 * 60))) throw new HttpError(429, "Too many tries. Try again later, or call us.");
+  const { session } = await readJson(c, z.object({ session: z.string().max(300).optional() }));
+  const id = uuid.safeParse(c.req.param("id"));
+  if (!id.success) throw new HttpError(404, "Booking not found.");
+  const { admin, company, form } = await findForm(c);
+  const found = await formBooking(admin, company.id, id.data);
+  // The booking's own page or none: one opened since (another tab) isn't this one to let go.
+  if (!found || found.intake_form_id !== form.id || (session && found.checkout_id !== session)) throw new HttpError(404, "Booking not found.");
+  // Paid meanwhile on Stripe's page: it stays booked.
+  if (found.status === "held" && found.checkout_id) {
+    const paid = await paidFormBooking(c.env, admin, company.id, found.id, found.checkout_id, appUrl(c));
+    if (paid.booked) {
+      kickAutomations(c, company.id);
+      return c.json(await bookingSummary(c.env, admin, company, paid.booking ?? found));
+    }
+  }
+  await releaseFormBooking(c.env, admin, found);
+  return c.json(await bookingSummary(c.env, admin, company, (await formBooking(admin, company.id, found.id)) ?? found));
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -1446,7 +1544,7 @@ async function stripeWebhook(c: Context<AppEnv>, route: WebhookRoute, secret: st
   const payload = await c.req.text();
   if (!(await verifyStripeSignature(payload, c.req.header("stripe-signature"), secret))) throw new HttpError(400, "Bad signature.");
   const admin = adminClient(c.env);
-  const companyId = await handleStripeEvent(c.env, admin, route, JSON.parse(payload) as StripeEvent);
+  const companyId = await handleStripeEvent(c.env, admin, route, JSON.parse(payload) as StripeEvent, { baseUrl: appUrl(c) });
   if (companyId) kickAutomations(c, companyId);
   if (route.companyId) {
     await admin.from("integrations").update({ last_sync_at: new Date().toISOString(), last_error: null }).match({ company_id: route.companyId, provider: "stripe" });

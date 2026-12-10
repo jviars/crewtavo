@@ -1081,8 +1081,15 @@ export type WebhookRoute = { companyId?: string };
  * event may be old, or rendered at another version). Returns the company whose automations should
  * run: one where the event recorded money or an invoice, if any.
  */
-export async function handleStripeEvent(env: Env, admin: Db, route: WebhookRoute, event: StripeEvent): Promise<string | null> {
+export async function handleStripeEvent(env: Env, admin: Db, route: WebhookRoute, event: StripeEvent, options: { baseUrl?: string | null } = {}): Promise<string | null> {
   const object = event.data.object;
+  // A deposit to book a time online: booked, if its page was paid (services/formBookings.ts).
+  if (event.type.startsWith("checkout.session.") && object.metadata?.crewtavo_kind === "booking") {
+    const companyId = await companyFor(env, admin, route, object.metadata.crewtavo_company_id);
+    if (!companyId || !object.metadata.crewtavo_booking_id || event.type === "checkout.session.async_payment_failed") return null;
+    const { paidFormBooking } = await import("../services/formBookings");
+    return (await paidFormBooking(env, admin, companyId, object.metadata.crewtavo_booking_id, object.id as string, options.baseUrl ?? null)).booked ? companyId : null;
+  }
   const access = route.companyId ? await stripeAccess(env, admin, route.companyId) : env.STRIPE_SECRET_KEY ? { key: env.STRIPE_SECRET_KEY, own: false } : null;
   const key = access?.key ?? null;
   // Autopay is the company's own key only: the shared webhook can't vouch for whose setup it is.
@@ -1192,6 +1199,102 @@ async function checkoutSession(admin: Db, route: WebhookRoute, type: string, obj
   }
   // A bank payment that has only started changes nothing yet.
   return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A deposit to book online (services/formBookings.ts)
+// ---------------------------------------------------------------------------------------------
+
+/** A booking's Checkout page as it's read back, with its payment, the charge and its fee. */
+interface BookingSession {
+  id: string;
+  url: string | null;
+  status: "open" | "complete" | "expired" | null;
+  payment_status: "paid" | "unpaid" | "no_payment_required";
+  amount_total: number | null;
+  metadata: Record<string, string> | null;
+  payment_intent: string | { id: string; latest_charge?: string | (StripeCharge & { created?: number }) | null } | null;
+}
+
+/** Crewtavo's metadata on a booking's page, for this company and booking. */
+const bookingFor = (metadata: Record<string, string> | null | undefined, companyId: string, bookingId: string) =>
+  metadata?.crewtavo_kind === "booking" && metadata.crewtavo_company_id === companyId && metadata.crewtavo_booking_id === bookingId;
+
+/**
+ * Stripe's own page where a client pays the deposit to book a time online, with the business's own
+ * Stripe (or the deployment's), by card, so it's paid there and then. It closes at `expiresAt` (at
+ * least 30 minutes on, as Stripe asks), before the time held for it is let go. Returns its id and
+ * address.
+ */
+export async function bookingCheckout(
+  env: Env,
+  admin: Db,
+  companyId: string,
+  booking: { id: string; title: string; deposit: number; email: string | null; expiresAt: Date },
+  urls: { successUrl: string; cancelUrl: string },
+): Promise<{ id: string; url: string }> {
+  const ctx = await context(env, admin, companyId);
+  if (!ctx) throw new HttpError(501, "This business doesn't take payments online.");
+  // Never company_id or invoice_id: the handler for old Checkout payments reads those.
+  const metadata = { crewtavo_kind: "booking", crewtavo_company_id: companyId, crewtavo_booking_id: booking.id };
+  const name = `Deposit: ${booking.title}`.slice(0, 250);
+  const session = await stripeApi<BookingSession>(
+    ctx.env, ctx.key, "POST", "/v1/checkout/sessions",
+    {
+      mode: "payment", success_url: urls.successUrl, cancel_url: urls.cancelUrl, client_reference_id: booking.id,
+      customer_email: booking.email ?? undefined, expires_at: Math.floor(booking.expiresAt.getTime() / 1000), payment_method_types: ["card"],
+      line_items: [{ quantity: 1, price_data: { currency: ctx.currency, unit_amount: Math.round(booking.deposit * 100), product_data: { name } } }],
+      metadata, payment_intent_data: { description: name, metadata },
+    },
+    // One page a booking: a second tap (or stripeApi's own tries) gets the same page.
+    { idempotencyKey: `crewtavo-booking-${booking.id}` },
+  );
+  if (!session.url) throw new StripeError("Stripe didn't give a page to pay on", 502);
+  return { id: session.id, url: session.url };
+}
+
+/**
+ * A booking's page as Stripe has it now: paid, with what Stripe took (in the business's money), its
+ * fee and the payment's id; or not paid yet. Null when it isn't this booking's page.
+ */
+export async function bookingCheckoutPaid(
+  env: Env,
+  admin: Db,
+  companyId: string,
+  bookingId: string,
+  sessionId: string,
+): Promise<null | { paid: false } | { paid: true; amount: number; fee: number; ref: string; received_at: string }> {
+  const ctx = await context(env, admin, companyId);
+  if (!ctx) return null;
+  let session: BookingSession;
+  try {
+    session = await stripeApi<BookingSession>(ctx.env, ctx.key, "GET", `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, { expand: ["payment_intent.latest_charge.balance_transaction"] });
+  } catch (error) {
+    if (missing(error)) return null;
+    throw error;
+  }
+  if (!bookingFor(session.metadata, companyId, bookingId)) return null;
+  if (session.payment_status !== "paid") return { paid: false };
+  const intent = session.payment_intent && typeof session.payment_intent === "object" ? session.payment_intent : null;
+  const charge = intent?.latest_charge && typeof intent.latest_charge === "object" ? intent.latest_charge : null;
+  const bt = charge?.balance_transaction && typeof charge.balance_transaction === "object" ? charge.balance_transaction : null;
+  return {
+    paid: true,
+    amount: Number(session.amount_total ?? 0) / 100,
+    fee: (bt?.fee ?? 0) / 100,
+    ref: intent?.id ?? (typeof session.payment_intent === "string" ? session.payment_intent : session.id),
+    received_at: isoAt(charge?.created),
+  };
+}
+
+/** A booking's page closed, so it can't be paid after its time was let go. Best effort: one that's paid or closed already stays as it is. */
+export async function expireBookingCheckout(env: Env, admin: Db, companyId: string, sessionId: string) {
+  try {
+    const ctx = await context(env, admin, companyId);
+    if (ctx) await stripeApi(ctx.env, ctx.key, "POST", `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`);
+  } catch (error) {
+    if (!(error instanceof StripeError && error.status === 400)) console.warn("A booking's payment page couldn't be closed", error);
+  }
 }
 
 /** Refunds made in Stripe show up as negative payments. Each refunded total is recorded once. */

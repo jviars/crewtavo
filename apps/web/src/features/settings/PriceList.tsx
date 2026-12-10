@@ -2,6 +2,7 @@
  * Products and services: prices and costs that fill quotes, with optional measurement formulas, and
  * a picture of each for the iPad's site visit (the business's own photo, else a drawing of it).
  */
+import { repeatWords } from "@crewtavo/core/bookOnline";
 import { usesDepth } from "@crewtavo/core/formulas";
 import { LAWN_SAMPLE, LAWN_VARIABLE_NAMES, LAWN_VARIABLES } from "@crewtavo/core/lawn";
 import { PAVING_SAMPLE, PAVING_VARIABLE_NAMES, PAVING_VARIABLES } from "@crewtavo/core/paving";
@@ -54,7 +55,7 @@ export function PriceList() {
   const key = ["services", session.company.id, "all"];
   const services = useQuery({
     queryKey: key,
-    queryFn: async () => unwrap(await supabase().from("services").select("id, name, category, description, unit, unit_price, unit_cost, taxable, formula, formula_target, default_depth_in, active, add_to_every_job, sort, picture").eq("company_id", session.company.id).order("sort").order("name")),
+    queryFn: async () => unwrap(await supabase().from("services").select("id, name, category, description, unit, unit_price, unit_cost, taxable, formula, formula_target, default_depth_in, active, add_to_every_job, book_online, book_every_weeks, sort, picture").eq("company_id", session.company.id).order("sort").order("name")),
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["services", session.company.id] });
   const add = useMutation({
@@ -214,6 +215,9 @@ type ServiceRowData = {
   default_depth_in: number | null;
   active: boolean;
   add_to_every_job: boolean;
+  /** Clients can book it at its price on a booking form that offers services; `book_every_weeks` when it repeats. */
+  book_online: boolean;
+  book_every_weeks: number | null;
   picture: string | null;
 };
 
@@ -258,7 +262,8 @@ function ServiceRow({ service: s, canEdit, onChange, onFormula, onDelete }: {
 }) {
   const picture = usePicture(s);
   const margin = Number(s.unit_price) > 0 && s.unit_cost != null ? Math.round(((Number(s.unit_price) - Number(s.unit_cost)) / Number(s.unit_price)) * 100) : null;
-  const flags = [!s.active && "Hidden", !s.taxable && "Not taxed", s.add_to_every_job && "On every job"].filter(Boolean) as string[];
+  const online = s.book_online && !s.formula;
+  const flags = [!s.active && "Hidden", !s.taxable && "Not taxed", s.add_to_every_job && "On every job", online && (s.book_every_weeks ? `Booked online, ${repeatWords(s.book_every_weeks)!.toLowerCase()}` : "Booked online")].filter(Boolean) as string[];
   return (
     <li className={styles.row} data-hidden={!s.active || undefined}>
       <div className={styles.cellThumb}>
@@ -342,6 +347,24 @@ function ServiceRow({ service: s, canEdit, onChange, onFormula, onDelete }: {
               { label: "Show on quotes", checkbox: true, checked: s.active, onSelect: () => onChange({ id: s.id, patch: { active: !s.active } }) },
               // A trip charge, say: new jobs and quotes get it as a line (20261104000100_trip_fee_minimum.sql).
               { label: "Add to every job", description: "New jobs and quotes get it as a line, once.", checkbox: true, checked: s.add_to_every_job, onSelect: () => onChange({ id: s.id, patch: { add_to_every_job: !s.add_to_every_job } }) },
+              // Booking forms that offer services list it at this price (services/formBookings.ts); a price worked out by a formula needs a measurement first.
+              {
+                label: "Book online",
+                description: s.formula ? "Its price comes from a formula, so it can't be booked online." : "Clients can book it at this price on a booking form.",
+                checkbox: true,
+                checked: online,
+                disabled: Boolean(s.formula),
+                onSelect: () => onChange({ id: s.id, patch: { book_online: !s.book_online } }),
+              },
+              {
+                label: "Booked online, it repeats",
+                hidden: !online,
+                items: [null, 1, 2, 3, 4].map((weeks) => ({
+                  label: weeks ? repeatWords(weeks)! : "Once",
+                  checked: (s.book_every_weeks ?? null) === weeks,
+                  onSelect: () => onChange({ id: s.id, patch: { book_every_weeks: weeks } }),
+                })),
+              },
               { separator: true },
               { label: s.picture ? "Change picture" : "Add a picture", icon: "camera", disabled: picture.busy, onSelect: picture.open },
               { label: "Use the drawing", icon: "undo", hidden: !s.picture, disabled: picture.busy, onSelect: picture.remove },

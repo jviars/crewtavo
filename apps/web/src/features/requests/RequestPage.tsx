@@ -23,6 +23,7 @@ import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { addressLine, companyCountry, formatDateTime, formatDate, formatMoney } from "@/lib/format";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
+import { BookedOnlineFact } from "../booking/BookedOnline";
 import { PropertySelect } from "../clients/ClientForm";
 import type { WebVisit } from "../marketing/website";
 import { WebVisitFacts } from "../marketing/WebVisitRows";
@@ -250,6 +251,7 @@ export function RequestPage() {
               <Fact label="Property">{r.property && <MapsLink place={r.property} className={styles.address}>{addressLine(r.property)}</MapsLink>}</Fact>
               <Fact label="Salesperson">{salesPicker}</Fact>
               <Fact label="Received">{formatDateTime(r.created_at)}{r.form ? ` via ${r.form.name}` : ""}</Fact>
+              <BookedOnlineFact requestId={r.id} />
               <Fact label="Promo code">
                 {r.promo_code ? (
                   <span className={styles.code}>{r.promo_code}</span>

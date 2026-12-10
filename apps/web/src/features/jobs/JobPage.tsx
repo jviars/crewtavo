@@ -30,6 +30,7 @@ import { useListAnimation } from "@/lib/motion";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { BookedOnlineFact } from "../booking/BookedOnline";
 import { AddWorkDialog } from "../invoices/AddWorkDialog";
 import { LineItems } from "../quotes/LineItems";
 import { VisitDialog, type VisitInput } from "../schedule/VisitDialog";
@@ -517,6 +518,7 @@ export function JobPage() {
                   </Fact>
                 )}
                 <Fact label="Billing">{billingText(j)}</Fact>
+                <BookedOnlineFact jobId={j.id} />
                 {autopayOn && j.client && (
                   <Fact label="Autopay">
                     <label className="switch-row" style={{ fontWeight: 400 }}>
