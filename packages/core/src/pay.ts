@@ -49,7 +49,7 @@ export const STATE_OVERTIME_NOTE =
   "State daily overtime isn't worked out. Where your state has daily overtime, or premiums for missed meal and rest breaks, your payroll service works those out from the hours.";
 
 /** What someone was marked paid for a period, as it was recorded then (their pay_period_lines row). */
-export interface PaidLine { user_id: string; hours: number | string; overtime_hours: number | string; break_hours: number | string; amount: number | string; piece_amount: number | string; commission_amount?: number | string | null }
+export interface PaidLine { user_id: string; hours: number | string; overtime_hours: number | string; break_hours: number | string; amount: number | string; piece_amount: number | string; commission_amount?: number | string | null; mileage_distance?: number | string; mileage_amount?: number | string }
 
 export interface PayOptions {
   /**
@@ -70,6 +70,12 @@ export interface PayOptions {
    * yet, or paid with it. Minus when more was taken back than earned.
    */
   commission?: readonly PiecePay[];
+  /**
+   * Each person's trips the period pays back (core mileage.ts periodMileage), while the business pays
+   * mileage back, at `mileageRate` a mile or kilometre. Paid back on top of their pay: it's not wages.
+   */
+  mileage?: ReadonlyMap<string, number>;
+  mileageRate?: number | null;
 }
 
 /** A week's overtime starts after this many approved hours. */
@@ -96,14 +102,15 @@ export const OVERTIME_AFTER_HOURS = 40;
  */
 export function paySummary(entries: readonly PayEntry[], rateOf: (entry: PayEntry) => number, nameOf: (userId: string) => string, timeZone: string, breaks: BreakPay, piece: readonly PiecePay[] = [], options: PayOptions = {}) {
   const h = (ms: number) => ms / 3_600_000;
-  const people = new Map<string, { user_id: string; name: string; hours: number; break_hours: number; overtime_hours: number; amount: number; piece: number; commission: number; unapproved_hours: number; running: boolean; already_paid_hours: number; already_paid_amount: number; worked: Array<{ week: string; at: number; hours: number; owed: boolean }> }>();
+  const people = new Map<string, { user_id: string; name: string; hours: number; break_hours: number; overtime_hours: number; amount: number; piece: number; commission: number; mileage: number; unapproved_hours: number; running: boolean; already_paid_hours: number; already_paid_amount: number; worked: Array<{ week: string; at: number; hours: number; owed: boolean }> }>();
   const rowOf = (userId: string) => {
-    const row = people.get(userId) ?? { user_id: userId, name: nameOf(userId), hours: 0, break_hours: 0, overtime_hours: 0, amount: 0, piece: 0, commission: 0, unapproved_hours: 0, running: false, already_paid_hours: 0, already_paid_amount: 0, worked: [] };
+    const row = people.get(userId) ?? { user_id: userId, name: nameOf(userId), hours: 0, break_hours: 0, overtime_hours: 0, amount: 0, piece: 0, commission: 0, mileage: 0, unapproved_hours: 0, running: false, already_paid_hours: 0, already_paid_amount: 0, worked: [] };
     people.set(userId, row);
     return row;
   };
   for (const p of piece) rowOf(p.user_id).piece += Number(p.total);
   for (const c of options.commission ?? []) rowOf(c.user_id).commission += Number(c.total);
+  for (const [userId, distance] of options.mileage ?? []) if (distance > 0) rowOf(userId).mileage += distance;
   const paidHere = new Map((options.paidLines ?? []).map((l) => [l.user_id, l]));
   for (const id of paidHere.keys()) rowOf(id);
   // Approved, paid time, for the week's count of 40: `owed` when this period is the one paying it.
@@ -154,7 +161,10 @@ export function paySummary(entries: readonly PayEntry[], rateOf: (entry: PayEntr
     return over;
   };
   const round = (n: number) => Math.round(n * 100) / 100;
-  const lines = [...people.values()].map(({ worked: spans, piece: pieceAmount, commission, ...p }) => {
+  const lines = [...people.values()].map(({ worked: spans, piece: pieceAmount, commission, mileage, ...p }) => {
+    const mileageDistance = Math.round(mileage * 10) / 10;
+    const mileageAmount = round(mileageDistance * (options.mileageRate ?? 0));
+    const amount = round(round(p.amount) + round(pieceAmount) + round(commission));
     const line = {
       ...p,
       hours: round(p.hours),
@@ -163,7 +173,11 @@ export function paySummary(entries: readonly PayEntry[], rateOf: (entry: PayEntr
       hourly_amount: round(p.amount),
       piece_amount: round(pieceAmount),
       commission_amount: round(commission),
-      amount: round(round(p.amount) + round(pieceAmount) + round(commission)),
+      amount,
+      mileage_distance: mileageDistance,
+      mileage_amount: mileageAmount,
+      /** Their pay and the mileage paid back with it. */
+      total: round(amount + mileageAmount),
       unapproved_hours: round(p.unapproved_hours),
       already_paid_hours: round(p.already_paid_hours),
       already_paid_amount: round(p.already_paid_amount),
@@ -181,6 +195,9 @@ export function paySummary(entries: readonly PayEntry[], rateOf: (entry: PayEntr
       piece_amount: Number(paid.piece_amount),
       commission_amount: Number(paid.commission_amount ?? 0),
       amount: Number(paid.amount),
+      mileage_distance: Number(paid.mileage_distance ?? 0),
+      mileage_amount: Number(paid.mileage_amount ?? 0),
+      total: round(Number(paid.amount) + Number(paid.mileage_amount ?? 0)),
       already_paid_hours: 0,
       already_paid_amount: 0,
     };
@@ -193,6 +210,9 @@ export function paySummary(entries: readonly PayEntry[], rateOf: (entry: PayEntr
     piece_amount: pieceAmount,
     commission_amount: round(lines.reduce((s, l) => s + l.commission_amount, 0)),
     amount: round(lines.reduce((s, l) => s + l.amount, 0)),
+    mileage_distance: Math.round(lines.reduce((s, l) => s + l.mileage_distance, 0) * 10) / 10,
+    mileage_amount: round(lines.reduce((s, l) => s + l.mileage_amount, 0)),
+    total: round(lines.reduce((s, l) => s + l.total, 0)),
     overtime_hours: round(lines.reduce((s, l) => s + l.overtime_hours, 0)),
     unapproved_hours: round(lines.reduce((s, l) => s + l.unapproved_hours, 0)),
     /** Hours in these dates that were paid with another period, so they aren't in the figures above. */

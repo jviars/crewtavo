@@ -1,7 +1,8 @@
 /**
  * Timesheets → Pay's download: one row per person with hours, hourly pay, piece pay (job pay done in
- * the period, per square, per job or per day), commission and all of it together, and how they were paid. Kept
- * apart from the screen so it's tested on its own (test/jobPay.test.ts).
+ * the period, per square, per job or per day), commission and all of it together, the mileage paid
+ * back with it (business trips in their own cars, where the business pays mileage back), and how they
+ * were paid. Kept apart from the screen so it's tested on its own (test/jobPay.test.ts).
  */
 import type { CommissionEntry } from "@crewtavo/core/commissions";
 
@@ -16,6 +17,11 @@ export interface PayPerson {
   /** Commission earned in the period, minus what was taken back (commissions.ts). */
   commission_amount: number;
   amount: number;
+  /** Business trips in their own car the period pays back, and what that comes to (not wages). */
+  mileage_distance?: number;
+  mileage_amount?: number;
+  /** Pay and mileage together: what marking them paid records. */
+  total?: number;
   unapproved_hours: number;
   running: boolean;
   /** Hours in these dates they were paid for with another period: not in hours or amount, and not owed. */
@@ -35,6 +41,9 @@ export const PAY_COLUMNS = [
   { key: "piece", label: "Piece pay" },
   { key: "commission", label: "Commission" },
   { key: "amount", label: "Total pay" },
+  { key: "mileage_distance", label: "Business distance paid back" },
+  { key: "mileage", label: "Mileage paid back" },
+  { key: "total", label: "Pay and mileage" },
   { key: "paid", label: "Paid" },
   { key: "method", label: "How" },
   { key: "reference", label: "Reference" },
@@ -52,6 +61,9 @@ export function payRows(people: readonly PayPerson[], methodLabel: (m: string | 
     piece: p.piece_amount.toFixed(2),
     commission: (p.commission_amount ?? 0).toFixed(2),
     amount: p.amount.toFixed(2),
+    mileage_distance: (p.mileage_distance ?? 0).toFixed(1),
+    mileage: (p.mileage_amount ?? 0).toFixed(2),
+    total: totalOf(p).toFixed(2),
     paid: p.paid?.paid_amount?.toFixed(2) ?? "",
     method: methodLabel(p.paid?.method ?? null),
     reference: p.paid?.reference ?? "",
@@ -60,8 +72,12 @@ export function payRows(people: readonly PayPerson[], methodLabel: (m: string | 
   }));
 }
 
-/** Someone with hours, piece pay or commission still owed in the period: what marking it paid covers. */
-export const owedFor = (p: Pick<PayPerson, "hours" | "piece_amount"> & { commission_amount?: number }) => p.hours > 0 || p.piece_amount > 0 || (p.commission_amount ?? 0) !== 0;
+/** Their pay and the mileage paid back with it. */
+export const totalOf = (p: Pick<PayPerson, "amount" | "total">) => p.total ?? p.amount;
+
+/** Someone with hours, piece pay, commission or mileage still owed in the period: what marking it paid covers. */
+export const owedFor = (p: Pick<PayPerson, "hours" | "piece_amount" | "mileage_amount"> & { commission_amount?: number }) =>
+  p.hours > 0 || p.piece_amount > 0 || (p.commission_amount ?? 0) !== 0 || (p.mileage_amount ?? 0) > 0;
 
 /**
  * Of the people being marked paid, who still has time that isn't approved or a clock running (the

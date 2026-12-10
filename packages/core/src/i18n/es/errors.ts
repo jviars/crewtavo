@@ -49,6 +49,17 @@ export const ERRORS: PatternTable = [
   ["That date is in the future", "Esa fecha todavía no llega"],
   ["The office or a crew lead changes when material was logged", "La oficina o un jefe de cuadrilla cambia cuándo se registró el material"],
 
+  // Trips (private.trip_defaults, private.trip_guard, and as typed: core mileage.ts tripProblem)
+  ["Enter the odometer at the start and at the end.", "Escribe el odómetro al salir y al llegar."],
+  ["Odometer readings can't be below zero.", "Las lecturas del odómetro no pueden ser menores que cero."],
+  ["That's more than 2,000 between the readings. Check the start and end.", "Hay más de 2,000 entre las lecturas. Revisa la de salida y la de llegada."],
+  ["Enter how far it was.", "Escribe qué tan lejos fue."],
+  ["A trip can be up to 2,000.", "Un viaje puede ser de hasta 2,000."],
+  ["The end reading has to be more than the start.", "La lectura al llegar tiene que ser mayor que la de salida."],
+  ["That's {distance} between the readings. Check the start and end.", "Hay {distance} entre las lecturas. Revisa la de salida y la de llegada."],
+  ["Trips are for people on the team. Subs are paid by the job.", "Los viajes son para la gente del equipo. A los subcontratistas se les paga por trabajo."],
+  ["This trip was paid back with {from} to {to}. Take back that paid mark first to change it.", "Este viaje se reembolsó con el pago del {from} al {to}. Primero hay que quitar esa marca de pagado para cambiarlo."],
+
   // Adding work on a visit (public.add_field_line)
   ["Enter how many.", "Escribe cuántos."],
   ["That item isn't on the price list anymore.", "Eso ya no está en la lista de precios."],

@@ -8,11 +8,13 @@
  * both (20261025003003_piece_pay_periods.sql). Periods can overlap ("Last week", then "Last 2
  * weeks"), and hours are paid once: time on a day someone is already marked paid for, under another
  * period, is shown as already paid and is never owed or recorded again (the database checks that
- * too, 20261112000400_paid_hours_once.sql). Timesheets → Pay (routes/pay.ts) and AI assistants'
- * pay tools both use these. Pay rates are read with the server's key, so who may ask (office and up
+ * too, 20261112000400_paid_hours_once.sql). Business trips in people's own cars are paid back with
+ * it, at the business's rate, while it pays mileage back (settings.mileage; the database marks the
+ * trips paid back with the line, 20261211150000_mileage.sql). Timesheets → Pay (routes/pay.ts) and AI
+ * assistants' pay tools both use these. Pay rates are read with the server's key, so who may ask (office and up
  * with job costs) is checked here.
  */
-import { addDays, breakPay, localDate, mondayOf, OFFICE, paySummary, zonedTimeToUtc, type CommissionEntry, type PayEntry, type Permission, type Role } from "@crewtavo/core";
+import { addDays, breakPay, localDate, mileageSettings, mondayOf, OFFICE, paySummary, periodMileage, zonedTimeToUtc, type CommissionEntry, type PayEntry, type Permission, type Role, type TripLike } from "@crewtavo/core";
 import type { Env } from "../env";
 import { HttpError, must } from "../lib/http";
 import { adminClient, type Db } from "../lib/supabase";
@@ -120,7 +122,7 @@ async function subSignIns(s: PayScope): Promise<Set<string>> {
 /** Subs are paid by the job, under Subs: their hours aren't payroll. */
 export const SUBS_NOT_PAYROLL = "Subs are paid by the job, under Subs, not with a pay period. Their hours on Timesheets are only for your records.";
 
-interface PeriodLine { user_id: string; hours: number; overtime_hours: number; break_hours: number; amount: number; paid_amount: number | null; piece_amount: number; commission_amount: number; method: string | null; reference: string | null; paid_at: string | null }
+interface PeriodLine { user_id: string; hours: number; overtime_hours: number; break_hours: number; amount: number; paid_amount: number | null; piece_amount: number; commission_amount: number; mileage_distance: number; mileage_amount: number; method: string | null; reference: string | null; paid_at: string | null }
 
 /** The pay periods with a day between `from` and `to`, with their lines: this one and any that overlap it. */
 async function periodsTouching(s: PayScope, from: string, to: string) {
@@ -129,7 +131,7 @@ async function periodsTouching(s: PayScope, from: string, to: string) {
     const batch = must(
       await s.db
         .from("pay_periods")
-        .select("id, starts_on, ends_on, status, lines:pay_period_lines(user_id, hours, overtime_hours, break_hours, amount, paid_amount, piece_amount, commission_amount, method, reference, paid_at)")
+        .select("id, starts_on, ends_on, status, lines:pay_period_lines(user_id, hours, overtime_hours, break_hours, amount, paid_amount, piece_amount, commission_amount, mileage_distance, mileage_amount, method, reference, paid_at)")
         .eq("company_id", s.companyId)
         .lte("starts_on", to)
         .gte("ends_on", from)
@@ -140,6 +142,40 @@ async function periodsTouching(s: PayScope, from: string, to: string) {
     if (batch.length < 1000) break;
   }
   return periods;
+}
+
+/**
+ * Whether the business pays mileage back, and at what rate (settings.mileage, core mileage.ts). Not
+ * without a rate: a business in kilometres sets its own.
+ */
+async function mileageRule(s: PayScope, settings: Record<string, unknown>) {
+  const company = must(await s.db.from("companies").select("country").eq("id", s.companyId).maybeSingle()) as { country: string | null } | null;
+  const rule = mileageSettings(settings, company?.country);
+  return rule.reimburse && rule.rate != null ? rule.rate : null;
+}
+
+/**
+ * The trips a period pays back (core periodMileage, as the database's private.period_trips): the
+ * team's business trips in their own cars on its days, not paid back with another period, and any
+ * already paid back with this one.
+ */
+async function periodTrips(s: PayScope, from: string, to: string, periodId: string | null): Promise<TripLike[]> {
+  const own = `and(pay_period_id.is.null,purpose.eq.business,equipment_id.is.null,trip_on.gte.${from},trip_on.lte.${to})`;
+  const found: TripLike[] = [];
+  for (let page = 0; page < 25; page++) {
+    const batch = must(
+      await s.db
+        .from("trips")
+        .select("id, user_id, trip_on, purpose, distance, equipment_id, pay_period_id")
+        .eq("company_id", s.companyId)
+        .or(periodId ? `${own},pay_period_id.eq.${periodId}` : own)
+        .order("id")
+        .range(page * 1000, page * 1000 + 999),
+    );
+    found.push(...(batch as TripLike[]));
+    if (batch.length < 1000) break;
+  }
+  return found;
 }
 
 /**
@@ -185,16 +221,22 @@ export async function payPeriodSummary(s: PayScope, from: string, to: string) {
     const day = localDate(new Date(e.started_at), tz);
     return (paidDays.get(e.user_id) ?? []).some((p) => p.starts_on <= day && day <= p.ends_on);
   };
-  const [piece, commission] = await Promise.all([periodPiecePay(s, from, to, period?.id ?? null), periodCommission(s, from, to, period?.id ?? null)]);
+  const [piece, commission, mileageRate] = await Promise.all([periodPiecePay(s, from, to, period?.id ?? null), periodCommission(s, from, to, period?.id ?? null), mileageRule(s, settings)]);
   // Someone marked paid for this period shows the commission paid with it; anyone else, what's owed.
   const counted = commission.filter((e) => (paid.has(e.user_id) ? e.pay_period_id === period?.id : !e.pay_period_id));
   const commissionBy = new Map<string, number>();
   for (const e of counted) commissionBy.set(e.user_id, (commissionBy.get(e.user_id) ?? 0) + Number(e.amount));
+  // Trips paid back with this period still show, as the line recorded them, if the business has since stopped.
+  const trips = mileageRate != null || period ? await periodTrips(s, from, to, period?.id ?? null) : [];
+  const mileage = periodMileage(mileageRate != null ? trips : trips.filter((t) => t.pay_period_id), from, to, period?.id ?? null);
+  for (const id of subs) mileage.delete(id);
   const summary = paySummary(entries, (e) => rates[e.id] ?? 0, nameOf, tz, breakPay(settings), piece, {
     alreadyPaid,
     paidLines: [...paid.values()],
     weekBefore,
     commission: [...commissionBy].map(([user_id, total]) => ({ user_id, total })),
+    mileage,
+    mileageRate,
   });
   return {
     from,
@@ -202,6 +244,8 @@ export async function payPeriodSummary(s: PayScope, from: string, to: string) {
     timezone: tz,
     period_id: period?.id ?? null,
     status: period?.status ?? "open",
+    /** The rate business trips in people's own cars are paid back at, while the business pays mileage back. */
+    mileage_rate: mileageRate,
     ...summary,
     people: summary.people.map((p) => ({ ...p, piece: piece.filter((x) => x.user_id === p.user_id), commission: counted.filter((x) => x.user_id === p.user_id), paid: paid.get(p.user_id) ?? null })),
   };
@@ -223,12 +267,12 @@ export async function markPaid(s: PayScope, body: { from: string; to: string; us
     if (body.user_ids.some((id) => subs.has(id))) throw new HttpError(400, SUBS_NOT_PAYROLL);
   }
   const notMine = ownPayOut(s, body.user_ids);
-  const owed = (p: { hours: number; piece_amount: number; commission_amount: number }) => p.hours > 0 || p.piece_amount > 0 || p.commission_amount !== 0;
+  const owed = (p: { hours: number; piece_amount: number; commission_amount: number; mileage_amount: number }) => p.hours > 0 || p.piece_amount > 0 || p.commission_amount !== 0 || p.mileage_amount > 0;
   const named = summary.people.filter((p) => (body.user_ids ? body.user_ids.includes(p.user_id) : owed(p) && !(notMine && p.user_id === s.userId)));
   // A paid line is the record of a payment: marking again never writes over it.
   const people = named.filter((p) => !p.paid);
   if (!people.length) {
-    throw new HttpError(400, named.length ? "They're already marked paid for that period. Take back the paid mark first to change it." : "Nobody has approved hours, piece pay or commission left to pay in that period.");
+    throw new HttpError(400, named.length ? "They're already marked paid for that period. Take back the paid mark first to change it." : "Nobody has approved hours, piece pay, commission or mileage left to pay in that period.");
   }
   const waiting = people.filter((p) => p.unapproved_hours > 0 || p.running);
   if (waiting.length) {
@@ -253,7 +297,11 @@ export async function markPaid(s: PayScope, body: { from: string; to: string; us
     amount: p.amount,
     piece_amount: p.piece_amount,
     commission_amount: p.commission_amount,
-    paid_amount: body.amounts?.[p.user_id] ?? p.amount,
+    // Paid back on top of their pay, at the rate shown (the database checks both against its trips).
+    mileage_distance: p.mileage_distance,
+    mileage_rate: p.mileage_distance > 0 ? summary.mileage_rate : null,
+    mileage_amount: p.mileage_amount,
+    paid_amount: body.amounts?.[p.user_id] ?? p.total,
     method: body.method,
     reference: body.reference ?? null,
     paid_at: paidAt,
@@ -268,7 +316,7 @@ export async function markPaid(s: PayScope, body: { from: string; to: string; us
   return {
     period_id: period.id,
     status: allPaid ? "paid" : "open",
-    paid: lines.map((l) => ({ user_id: l.user_id, name: people.find((p) => p.user_id === l.user_id)!.name, hours: l.hours, overtime_hours: l.overtime_hours, piece_amount: l.piece_amount, commission_amount: l.commission_amount, paid_amount: l.paid_amount })),
+    paid: lines.map((l) => ({ user_id: l.user_id, name: people.find((p) => p.user_id === l.user_id)!.name, hours: l.hours, overtime_hours: l.overtime_hours, piece_amount: l.piece_amount, commission_amount: l.commission_amount, mileage_amount: l.mileage_amount, paid_amount: l.paid_amount })),
   };
 }
 
@@ -277,7 +325,7 @@ export async function unmarkPaid(s: PayScope, body: { from: string; to: string; 
   mayPay(s);
   const notMine = ownPayOut(s, body.user_ids);
   const period = must(await s.db.from("pay_periods").select("id").eq("company_id", s.companyId).eq("starts_on", body.from).eq("ends_on", body.to).maybeSingle(), "No pay period with those dates has been marked paid.");
-  let query = s.db.from("pay_period_lines").update({ paid_at: null, paid_by: null, paid_amount: null, method: null, reference: null }).eq("period_id", period.id);
+  let query = s.db.from("pay_period_lines").update({ paid_at: null, paid_by: null, paid_amount: null, method: null, reference: null, mileage_distance: 0, mileage_rate: null, mileage_amount: 0 }).eq("period_id", period.id);
   if (body.user_ids) query = query.in("user_id", [...body.user_ids]);
   else if (notMine) query = query.neq("user_id", s.userId);
   const changed = must(await query.select("user_id"));
@@ -291,7 +339,7 @@ export async function payHistory(s: PayScope, limit = 20) {
   const periods = must(
     await s.db
       .from("pay_periods")
-      .select("id, starts_on, ends_on, status, paid_at, notes, lines:pay_period_lines(user_id, hours, overtime_hours, amount, piece_amount, commission_amount, paid_amount, method, reference, paid_at)")
+      .select("id, starts_on, ends_on, status, paid_at, notes, lines:pay_period_lines(user_id, hours, overtime_hours, amount, piece_amount, commission_amount, mileage_distance, mileage_amount, paid_amount, method, reference, paid_at)")
       .eq("company_id", s.companyId)
       .order("starts_on", { ascending: false })
       .limit(limit),

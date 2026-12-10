@@ -21,6 +21,7 @@ export * from "./equipment";
 export * from "./fieldPay";
 export * from "./estimates";
 export * from "./inventory";
+export * from "./mileage";
 export * from "./forms";
 export * from "./formulas";
 export * from "./geo";

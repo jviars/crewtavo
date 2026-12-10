@@ -362,7 +362,7 @@ describe("Timesheets → Pay's download", () => {
   it("has hourly, piece, commission and total pay columns", () => {
     expect(PAY_COLUMNS.map((c) => c.label)).toEqual(expect.arrayContaining(["Hourly pay at their rate", "Piece pay", "Commission", "Total pay"]));
     expect(payRows([person({ paid: { paid_amount: 394.8, method: "check", reference: "1042", paid_at: "2026-10-19T16:00:00Z" } })], (m) => (m === "check" ? "Check" : ""))).toEqual([
-      { person: "Cy", hours: "8.00", overtime: "0.00", breaks: "0.50", hourly: "160.00", piece: "234.80", commission: "0.00", amount: "394.80", paid: "394.80", method: "Check", reference: "1042", not_approved: "0.00", already_paid: "0.00" },
+      { person: "Cy", hours: "8.00", overtime: "0.00", breaks: "0.50", hourly: "160.00", piece: "234.80", commission: "0.00", amount: "394.80", mileage_distance: "0.0", mileage: "0.00", total: "394.80", paid: "394.80", method: "Check", reference: "1042", not_approved: "0.00", already_paid: "0.00" },
     ]);
   });
   it("says which hours were paid with another period, so the file adds up as the screen does", () => {
@@ -378,6 +378,12 @@ describe("Timesheets → Pay's download", () => {
     expect(owedFor({ hours: 0, piece_amount: 0, commission_amount: 42.5 })).toBe(true);
     expect(owedFor({ hours: 0, piece_amount: 0, commission_amount: -7.5 })).toBe(true);
     expect(pieceJobs(person(), (n) => `$${n.toFixed(2)}`)).toBe("Job #12 Smith roof, $234.80");
+  });
+  it("counts mileage paid back as owed, on top of pay and in its own columns", () => {
+    expect(owedFor({ hours: 0, piece_amount: 0, mileage_amount: 17.78 })).toBe(true);
+    const row = payRows([person({ mileage_distance: 23.4, mileage_amount: 17.78, total: 412.58 })], () => "")[0]!;
+    expect(row).toMatchObject({ amount: "394.80", mileage_distance: "23.4", mileage: "17.78", total: "412.58" });
+    expect(PAY_COLUMNS.map((c) => c.label)).toEqual(expect.arrayContaining(["Business distance paid back", "Mileage paid back", "Pay and mileage"]));
   });
   it("waits on unapproved time for anyone being marked paid, piece pay alone included", () => {
     const pieceOnly = person({ user_id: "dee", name: "Dee", hours: 0, hourly_amount: 0, amount: 234.8, unapproved_hours: 3 });

@@ -498,7 +498,7 @@ describe("piece pay in pay periods", () => {
       expect(second.people).toMatchObject([{ hours: 0, amount: 0, already_paid_hours: 40, paid: null }]);
       const res = await as(PAYROLL, "/pay/mark-paid", { method: "POST", body: { from: "2026-10-12", to: "2026-10-18", method: "check" } });
       expect(res.status).toBe(400);
-      expect((await res.json()).error).toMatch(/Nobody has approved hours, piece pay or commission left to pay/);
+      expect((await res.json()).error).toMatch(/Nobody has approved hours, piece pay, commission or mileage left to pay/);
     });
 
     it("a mark that was taken back pays nothing: its days are owed again", async () => {
@@ -557,6 +557,79 @@ describe("piece pay in pay periods", () => {
     const named = await as(PAYROLL, "/pay/mark-paid", { method: "POST", body: { from: "2026-10-12", to: "2026-10-18", method: "check", user_ids: [CREW, AL] } });
     expect(named.status).toBe(400);
     expect((await named.json()).error).toMatch(/Subs are paid by the job/);
+  });
+
+  describe("mileage", () => {
+    // Cy drove 23.4 miles for work in his own car, 62 in the crew's truck and 6 on an errand; Dee 10.
+    const trips = (extra: Row[] = []) => [
+      { id: "tr1", company_id: CO, user_id: CREW, trip_on: "2026-10-13", purpose: "business", distance: 23.4, equipment_id: null, pay_period_id: null },
+      { id: "tr2", company_id: CO, user_id: CREW, trip_on: "2026-10-14", purpose: "business", distance: 62, equipment_id: "truck", pay_period_id: null },
+      { id: "tr3", company_id: CO, user_id: CREW, trip_on: "2026-10-14", purpose: "personal", distance: 6, equipment_id: null, pay_period_id: null },
+      { id: "tr4", company_id: CO, user_id: DEE, trip_on: "2026-10-15", purpose: "business", distance: 10, equipment_id: null, pay_period_id: null },
+      { id: "tr5", company_id: CO, user_id: DEE, trip_on: "2026-10-20", purpose: "business", distance: 99, equipment_id: null, pay_period_id: null },
+      ...extra,
+    ];
+    const paying = (rule: Row | null) => ({ company_settings: () => (rule ? { mileage: rule } : {}) });
+
+    it("pays business trips in their own car back at the business's rate, on top of their pay", async () => {
+      const tables = period({ trips: trips(), pay_periods: [], pay_period_lines: [] });
+      tables.companies![0]!.country = "US";
+      const { calls } = serve({ tables, rpc: paying({ reimburse: true, rate: 0.76 }) });
+      const summary = await (await as(PAYROLL, "/pay/summary?from=2026-10-12&to=2026-10-18")).json();
+      expect(summary).toMatchObject({ mileage_rate: 0.76, mileage_distance: 33.4, mileage_amount: 25.38, amount: 494.8, total: 520.18 });
+      expect(summary.people.map((p: Record<string, unknown>) => [p.name, p.amount, p.mileage_distance, p.mileage_amount, p.total])).toEqual([
+        ["Cy Crew", 394.8, 23.4, 17.78, 412.58],
+        ["Dee Crew", 100, 10, 7.6, 107.6],
+      ]);
+
+      expect((await as(PAYROLL, "/pay/mark-paid", { method: "POST", body: { from: "2026-10-12", to: "2026-10-18", method: "check" } })).status).toBe(200);
+      const lines = calls.find((c) => c.path === "pay_period_lines" && c.method === "POST")!.body as Row[];
+      expect(lines.map((l) => [l.user_id, l.amount, l.mileage_distance, l.mileage_rate, l.mileage_amount, l.paid_amount])).toEqual([
+        [CREW, 394.8, 23.4, 0.76, 17.78, 412.58],
+        [DEE, 100, 10, 0.76, 7.6, 107.6],
+      ]);
+    });
+
+    it("takes the IRS's rate when the business set none, and pays nothing back while it's off", async () => {
+      const tables = period({ trips: trips(), pay_periods: [], pay_period_lines: [] });
+      tables.companies![0]!.country = "US";
+      serve({ tables, rpc: paying({ reimburse: true }) });
+      expect((await (await as(PAYROLL, "/pay/summary?from=2026-10-12&to=2026-10-18")).json()).mileage_rate).toBe(0.76);
+
+      const { calls } = serve({ tables, rpc: paying(null) });
+      const off = await (await as(PAYROLL, "/pay/summary?from=2026-10-12&to=2026-10-18")).json();
+      expect(off).toMatchObject({ mileage_rate: null, mileage_amount: 0, total: 494.8 });
+      expect(calls.some((c) => c.path === "trips")).toBe(false);
+    });
+
+    it("leaves out a business in kilometres with no rate of its own", async () => {
+      const tables = period({ trips: trips() });
+      tables.companies![0]!.country = "CA";
+      serve({ tables, rpc: paying({ reimburse: true }) });
+      expect((await (await as(PAYROLL, "/pay/summary?from=2026-10-12&to=2026-10-18")).json()).mileage_amount).toBe(0);
+    });
+
+    it("counts trips paid back with this period, not another's, and someone owed only mileage is owed", async () => {
+      const tables = period({
+        trips: trips([{ id: "tr6", company_id: CO, user_id: DEE, trip_on: "2026-10-16", purpose: "business", distance: 40, equipment_id: null, pay_period_id: "pp0" }]),
+        time_entries: [],
+        job_pay: [],
+        pay_periods: [],
+        pay_period_lines: [],
+      });
+      tables.companies![0]!.country = "US";
+      const { calls } = serve({ tables, rpc: paying({ reimburse: true, rate: 0.5 }) });
+      const summary = await (await as(PAYROLL, "/pay/summary?from=2026-10-12&to=2026-10-18")).json();
+      expect(summary.people.map((p: Record<string, unknown>) => [p.name, p.hours, p.mileage_distance, p.total])).toEqual([
+        ["Cy Crew", 0, 23.4, 11.7],
+        ["Dee Crew", 0, 10, 5],
+      ]);
+      const query = calls.find((c) => c.path === "trips")!;
+      expect(query.url.searchParams.get("or")).toBe("(and(pay_period_id.is.null,purpose.eq.business,equipment_id.is.null,trip_on.gte.2026-10-12,trip_on.lte.2026-10-18))");
+      const res = await as(PAYROLL, "/pay/mark-paid", { method: "POST", body: { from: "2026-10-12", to: "2026-10-18", method: "cash" } });
+      expect(res.status).toBe(200);
+      expect((await res.json()).paid.map((p: Record<string, unknown>) => [p.name, p.mileage_amount, p.paid_amount])).toEqual([["Cy Crew", 11.7, 11.7], ["Dee Crew", 5, 5]]);
+    });
   });
 });
 

@@ -6,6 +6,7 @@ import { CLOCK_MODE_HINTS, CLOCK_MODE_LABELS, clockMode, type ClockMode } from "
 import { FT_PER_M } from "@crewtavo/core/geo";
 import { GEOFENCE_MODE_HINTS, GEOFENCE_MODE_LABELS, GEOFENCE_NOTE, GEOFENCE_RADIUS, geofence, geofenceRadius, type GeofenceMode } from "@crewtavo/core/geofence";
 import { completesWhenVisitsDone } from "@crewtavo/core/jobBilling";
+import { distanceUnit, IRS_STANDARD_RATE } from "@crewtavo/core/mileage";
 import { countryTaxName, TAX_NAME_MAX, TAX_NUMBER_MAX, taxNumberLabel, taxPercent, taxRateFromPercent } from "@crewtavo/core/money";
 import { regionNeeded } from "@crewtavo/core/postcards";
 import { PRESETS } from "@crewtavo/core/presets";
@@ -88,6 +89,9 @@ export function CompanySettings() {
       clock_mode: clockMode(s),
       geofence_mode: geofence(s).mode,
       geofence_radius: String(geofence(s).radius),
+      // Empty: the IRS's standard rate (core mileage.ts), kept up to date with Crewtavo.
+      mileage_reimburse: s.mileage?.reimburse === true ? "1" : "",
+      mileage_rate: typeof s.mileage?.rate === "number" ? String(s.mileage.rate) : "",
       complete_jobs: completesWhenVisitsDone(s) ? "1" : "",
       minimum_charge: String(minimumCharge(s) ?? ""),
       late_fee: fee?.type ?? "off", late_fee_amount: fee ? String(fee.amount) : "", late_fee_days: String(fee?.grace_days ?? 7),
@@ -111,6 +115,10 @@ export function CompanySettings() {
       if (privacy === "invalid") throw new Error("Enter the link to your privacy policy as a web address, like https://example.com/privacy.");
       const minimum = Number(v.minimum_charge || 0);
       if (!(minimum >= 0 && minimum <= 1_000_000)) throw new Error("Enter a minimum charge of 0 or more, or leave it empty.");
+      const unit = distanceUnit(v.country);
+      const mileageRate = v.mileage_rate.trim() === "" ? null : Number(v.mileage_rate);
+      if (mileageRate !== null && !(mileageRate >= 0 && mileageRate <= 100)) throw new Error(`Enter the mileage rate a ${unit === "mi" ? "mile" : "kilometre"}, like 0.70.`);
+      if (v.mileage_reimburse === "1" && mileageRate === null && unit === "km") throw new Error("Enter the rate you pay mileage back at a kilometre.");
       let lateFee: LateFee | null = null;
       if (v.late_fee === "flat" || v.late_fee === "percent") {
         const amount = Number(v.late_fee_amount);
@@ -152,6 +160,9 @@ export function CompanySettings() {
         // mode: read by the database too, when a visit is finished (private.clock_mode).
         // geofence: the clock at the property, off unless chosen here (core/geofence.ts).
         clock: { record_location: v.record_location === "1", breaks: v.breaks, mode: v.clock_mode, geofence: { mode: v.geofence_mode, radius: geofenceRadius(v.geofence_radius) } },
+        // Business trips in people's own cars paid back with their pay (Timesheets → Pay; the database
+        // checks a pay line against it, private.period_trips). No rate: the IRS's, for a business in miles.
+        mileage: { reimburse: v.mileage_reimburse === "1", rate: mileageRate === null ? null : Math.round(mileageRate * 10_000) / 10_000 },
         // Read by the database when a job's last visit is finished (private.completes_finished_jobs).
         jobs: { complete_when_visits_done: v.complete_jobs === "1" },
         // Both off unless set (the database adds the lines: 20261104000100 and 000200).
@@ -383,7 +394,26 @@ export function CompanySettings() {
             checked={f.record_location === "1"}
             onChange={(on) => setF({ ...f, record_location: on ? "1" : "" })}
           />
+          <SwitchRow
+            label="Pay mileage back with pay"
+            hint="Business trips people log in their own cars (Timesheets → Mileage) are added to their pay on Timesheets → Pay. Trips in a company truck aren't."
+            checked={f.mileage_reimburse === "1"}
+            onChange={(on) => setF({ ...f, mileage_reimburse: on ? "1" : "" })}
+          />
         </div>
+        {f.mileage_reimburse === "1" && (
+          <div className="set-grid">
+            <Field
+              label={distanceUnit(f.country) === "mi" ? "Rate a mile" : "Rate a kilometre"}
+              optional={distanceUnit(f.country) === "mi"}
+              hint={distanceUnit(f.country) === "mi" ? `Empty: the IRS standard rate, ${Math.round(IRS_STANDARD_RATE.rate * 1000) / 10}¢ a mile for miles driven from July 1, 2026, and the new one when it changes.` : "What the business pays back a kilometre."}
+            >
+              <Suffix unit={`${f.currency} / ${distanceUnit(f.country)}`}>
+                <DecimalInput className="input" inputMode="decimal" value={f.mileage_rate} onChange={(e) => setF({ ...f, mileage_rate: e.target.value.replace(/[^0-9.]/g, "") })} placeholder={distanceUnit(f.country) === "mi" ? String(IRS_STANDARD_RATE.rate) : undefined} />
+              </Suffix>
+            </Field>
+          </div>
+        )}
       </Section>
       <FormError error={save.error} />
       <SaveBar note={unsaved ? (unsaved === 1 ? "1 unsaved change" : `${unsaved} unsaved changes`) : null}>
