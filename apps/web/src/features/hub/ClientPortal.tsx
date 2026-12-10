@@ -56,6 +56,11 @@ export interface ClientView {
    * send it show the money.
    */
   money?: boolean;
+  /**
+   * A code a crew showed the client on site (lib/links.ts `site`): the page only saves a card for
+   * autopay, with nothing else of the client's and no way back to an account page.
+   */
+  site?: boolean;
   /** Their autopay. Null when the business doesn't take autopay; servers that don't send it have none. */
   autopay?: HubAutopay | null;
   client: { name: string; first_name: string; properties: Array<{ id: string; line1: string; city: string | null }> };
@@ -112,6 +117,8 @@ export function ClientPortal({ token, data, hubFetch, onMessage, onChanged }: { 
   };
   const [changing, setChanging] = useState<{ visit: PortalVisit; kind: ChangeKind } | null>(null);
   const onChange = (visit: PortalVisit, kind: ChangeKind) => setChanging({ visit, kind });
+  // A code shown on site opens saving a card, and nothing else (the server sends nothing else).
+  if (data.site) return <AutopayView token={token} data={data} hubFetch={hubFetch} back={null} onChanged={onChanged} />;
   const page =
     view === "visits" ? <Visits token={token} data={data} back={() => go("home")} onMessage={onMessage} onChange={onChange} />
     : view === "request" ? <RequestWork token={token} data={data} hubFetch={hubFetch} back={() => go("home")} />

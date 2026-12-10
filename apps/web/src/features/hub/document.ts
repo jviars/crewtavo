@@ -333,6 +333,8 @@ export interface InvoiceView {
   from_stripe?: boolean;
   /** It has its job's promo code on a line already, so no other code goes on it. Older servers leave it out. */
   promo_line?: boolean;
+  /** Opened from a code on a crew's phone (lib/links.ts `site`): it's for paying, so no messages or promo codes. */
+  site?: boolean;
   /** Whether a tip can be added (the business has tips on, and the invoice wasn't made in Stripe). Off, no tip choice is shown anywhere. */
   tips: boolean;
   /** The late fee that could still go on this invoice, so it's said before one is added. Null, or left out by an older server: none is said. */

@@ -232,6 +232,8 @@ export function HubPage() {
   const brand = documentColor({ color: null }, { branding: d?.company.branding ?? null });
   const onBrand = inkOn(brand);
   const preview = Boolean(d && "preview" in d && d.preview);
+  // A code shown on a crew's phone opens paying or saving a card, nothing else (no messages).
+  const site = Boolean(d && "site" in d && d.site);
   // The client's account, for a quote or invoice reached from it: the back link over the page.
   const home = d && d.kind !== "client" ? d.home : null;
   const clientName = d ? (d.kind === "client" ? d.client.name : d.kind === "quote" ? d.quote.client?.display_name : d.invoice.client?.display_name) : null;
@@ -271,7 +273,7 @@ export function HubPage() {
                 <span className="hub-head-text"><span className="sr-only">Call {d.company.name} at </span>{d.company.phone}</span>
               </a>
             )}
-            {!preview && (
+            {!preview && !site && (
               <button type="button" className="hub-head-btn no-print" onClick={() => setMessaging({})}>
                 <Icon name="messages" size={18} />
                 <span className="hub-head-text">Message us<span className="sr-only">: {d.company.name}</span></span>
@@ -1533,7 +1535,7 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
   const balance = writtenOff ? 0 : Number(inv.balance_due);
   const autopay = data.autopay ?? null;
   const tz = hubZone(data.company);
-  const promoCanChange = !data.preview && !data.from_stripe && !data.processing && balance > 0 && inv.payments.length === 0 && autopay?.status !== "charging";
+  const promoCanChange = !data.preview && !data.site && !data.from_stripe && !data.processing && balance > 0 && inv.payments.length === 0 && autopay?.status !== "charging";
   // Pay's tip: a percent of what's owed, or an amount (hubTip: nothing while tips are off).
   const [tipChoice, setTipChoice] = useState<number | "custom">(0);
   const [customTip, setCustomTip] = useState("");

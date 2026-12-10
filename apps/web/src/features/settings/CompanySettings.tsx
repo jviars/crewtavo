@@ -31,6 +31,7 @@ import { QuoteSettings } from "./QuoteSettings";
 import { SaveBar, Suffix, SwitchRow, unsavedCount } from "./SettingsKit";
 import { loadSettings } from "@/lib/companySettings";
 import { Select } from "@/components/ui/Select";
+import { FIELD_PAYMENTS, fieldPayments } from "@crewtavo/core/fieldPay";
 import { NumberInput } from "@/components/ui/NumberInput";
 
 // The clock at the property's choices of how close counts as there, in meters, said in feet too.
@@ -80,6 +81,7 @@ export function CompanySettings() {
       arrival_window_min: String(arrivalWindowMin(s)),
       color: s.branding?.color ?? "#0f2a35",
       hub_tips: s.hub_tips ? "1" : "",
+      field_payments: fieldPayments(s),
       hub_crew_photos: s.hub_crew_photos === true ? "1" : "",
       record_location: s.clock?.record_location === false ? "" : "1",
       breaks: breakPay(s),
@@ -143,6 +145,8 @@ export function CompanySettings() {
         arrival_window_min: Number(v.arrival_window_min),
         branding: { color: v.color },
         hub_tips: v.hub_tips === "1",
+        // Read by the server before a crew takes a payment on site (routes/fieldPay.ts, core fieldPay.ts).
+        field_payments: v.field_payments,
         // Read by the server when it shows a client their visits (routes/public.ts): off unless chosen.
         hub_crew_photos: v.hub_crew_photos === "1",
         // mode: read by the database too, when a visit is finished (private.clock_mode).
@@ -297,6 +301,17 @@ export function CompanySettings() {
             checked={f.hub_tips === "1"}
             onChange={(on) => setF({ ...f, hub_tips: on ? "1" : "" })}
           />
+        </div>
+        <div className="set-grid">
+          <Field
+            label="Who takes payments on site"
+            className="set-full"
+            hint="On a finished visit: a code the client scans to pay by card or save a card for autopay, or cash or a check recorded there. Crews see what's owed, never your prices. Cards are typed only on Stripe's page, on the client's own phone."
+          >
+            <Select className="select set-narrow" value={f.field_payments} onChange={set("field_payments")}>
+              {FIELD_PAYMENTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </Select>
+          </Field>
         </div>
       </Section>
       <Section level={3} title="Workday">

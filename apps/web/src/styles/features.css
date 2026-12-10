@@ -549,6 +549,24 @@
 .thumb-adding { display: grid; place-items: center; color: var(--text-3); }
 .visit-invoice-total { font-size: var(--fs-22); font-weight: 700; letter-spacing: var(--tracking-display); }
 .visit-invoice-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+.visit-invoice-acts + .visit-invoice-acts { margin-top: 8px; }
+/* Save their card for autopay: a quiet row under the money, asked once rather than every visit. */
+.visit-save-card { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 14px; padding: 12px 2px 2px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--ink); font: inherit; font-size: var(--fs-15); font-weight: 500; text-align: left; cursor: pointer; }
+.visit-save-card > svg { flex: none; color: var(--text-3); }
+.visit-save-card:disabled { opacity: 0.5; cursor: default; }
+/* The code a client scans to pay or save a card (field/PayCode.tsx): the amount large enough to read across a porch, then the code on white. */
+.pay-code-body, .pay-code-done { display: grid; justify-items: center; gap: 10px; padding-block: 4px 8px; text-align: center; }
+.pay-code-amount { font-size: var(--fs-32); font-weight: 700; letter-spacing: var(--tracking-display); line-height: 1.1; }
+.pay-code-for { margin-top: -6px; color: var(--text-3); font-size: var(--fs-14); }
+.pay-code-qr { width: min(100%, 300px); height: auto; aspect-ratio: 1; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px var(--border); }
+.pay-code-how { max-width: 34ch; margin: 4px 0 0; color: var(--text-2); font-size: var(--fs-14); line-height: 1.45; }
+.pay-code-wait { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-14); font-weight: 500; }
+.pay-code-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pay-code-wait 1.4s ease-in-out infinite; }
+@keyframes pay-code-wait { 50% { opacity: 0.35; transform: scale(0.8); } }
+@media (prefers-reduced-motion: reduce) { .pay-code-dot { animation: none; } }
+.pay-code-check { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--green-tint); color: var(--green-dark); }
+.pay-code-done strong { font-size: var(--fs-22); letter-spacing: var(--tracking-display); }
+.pay-code-done p { margin: 0 0 8px; color: var(--text-2); }
 /* Lists inside a crew section: hairline rows that draw their own padding. */
 .work-lines, .visit-bring, .price-lines { display: grid; margin: 0; padding: 0; list-style: none; }
 .work-lines > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--row-divider); font-size: var(--fs-14); }

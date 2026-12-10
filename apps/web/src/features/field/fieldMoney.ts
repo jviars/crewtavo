@@ -25,11 +25,12 @@ export const addsToVisit = (job: { kind: string }) => job.kind === "recurring";
 export const takesMoney = (who: Who) => hasRole(who, "admin", "office") && can(who, "invoices");
 
 /**
- * The invoice a visit's Create invoice makes: what the job page's Create invoice offers first. A
- * one-off job's final invoice, or a per-visit job's finished visits. Null for a fixed price, which
- * the office bills by the month.
+ * A crew lead or field crew, who may take payments on site if the business lets them (Settings →
+ * Company, core fieldPay.ts). Their phone isn't told that setting (crews read only the settings
+ * their screens use, private.field_settings), so the Get paid card asks the server, which answers
+ * only those it lets, on their own finished visits, and shows nothing to the rest.
  */
-export function fieldInvoiceKind(job: { kind: string; pricing: string | null }): "standard" | "visits" | null {
-  if (job.kind !== "recurring") return "standard";
-  return job.pricing === "fixed" ? null : "visits";
-}
+export const crewMayGetPaid = (who: Who) => !takesMoney(who) && (who.role === "crew_lead" || who.role === "field_crew");
+
+/** The invoice a visit is billed on (core fieldPay.ts), as the job page's Create invoice offers first. */
+export { fieldInvoiceKind } from "@crewtavo/core/fieldPay";

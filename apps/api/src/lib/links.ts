@@ -42,6 +42,11 @@ export interface ClientLink {
   // reached from it, isn't the client opening it (routes/public.ts opened). Every link minted from
   // it keeps the mark.
   cc?: 1;
+  // 1: a code shown on a crew's phone at a finished visit (routes/fieldPay.ts), always an office copy
+  // (via "office") that runs out in hours (core SITE_LINK_HOURS). It opens only its invoice to pay, or
+  // the client's autopay to save a card: never their home, other invoices, visits or messages, and
+  // never names a card saved before. Every link minted from it keeps the mark (routes/public.ts).
+  site?: 1;
 }
 
 const PATHS: Record<LinkKind, string> = {

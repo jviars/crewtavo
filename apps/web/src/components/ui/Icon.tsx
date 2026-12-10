@@ -145,6 +145,7 @@ const ICONS = {
   tag: "tag",
   dollar: "currency-dollar",
   card: "credit-card",
+  qr: "qr-code",
   bank: "bank",
   cash: "money",
   printer: "printer",

@@ -3,7 +3,7 @@
  * Stripe webhooks. These use the admin client, so every query filters by the company in the link
  * or form, and responses include only client-facing fields (never costs or internal notes).
  */
-import { autopaySettings, methodLabel, tipsAllowed } from "@crewtavo/core/autopay";
+import { autopaySettings, isBankAccount, methodLabel, tipsAllowed } from "@crewtavo/core/autopay";
 import { lateFeeCouldApply, lateFeeSettings } from "@crewtavo/core/billing";
 import { contractValues, fillIn } from "@crewtavo/core/contracts";
 import { shownCustomFields } from "@crewtavo/core/customFields";
@@ -101,9 +101,19 @@ export async function link(c: Parameters<typeof appUrl>[0], kinds: LinkKind[] = 
   if (!payload || !kinds.includes(payload.t)) throw new HttpError(404, "This link has expired or isn't valid. Ask for a new one.");
   // A copy made without the money (nm, lib/links.ts) never opens an invoice: its page is the money.
   if (payload.t === "invoice" && payload.nm === 1) throw new HttpError(403, NO_MONEY_INVOICE);
+  if (payload.site === 1 && !SITE_PATHS.test(c.req.path)) throw new HttpError(403, SITE_ONLY);
   await refuseReplaced(c, payload);
   return payload;
 }
+
+/**
+ * What a code shown on a crew's phone opens (site, lib/links.ts): its invoice's page with what the
+ * page shows (its drawings and photos, its PDF) and Pay, or the client's autopay page with saving a
+ * card and agreeing to it. Nothing else of the client's: not messages, requests, visits, tips or
+ * turning autopay off.
+ */
+const SITE_PATHS = /\/hub\/[^/]+(?:\/(?:pay|print-ticket|autopay\/(?:setup|finish|confirm)|(?:drawings|photos)\/[^/]+))?$/;
+export const SITE_ONLY = "This code is only for paying or saving a card. Ask the business for your own link to see the rest.";
 
 /** An invoice reached through a copy of a link made without the money. */
 export const NO_MONEY_INVOICE = "This copy of the link leaves out invoices and payments. Open the invoice in Crewtavo instead.";
@@ -140,15 +150,16 @@ async function refuseReplaced(c: Parameters<typeof appUrl>[0], l: ClientLink) {
  * keep when it was made too (at; 0 for a link from before links carried one), so a link minted from
  * an old link ends with it when the office resets the client's links; whether it leaves the money
  * out (nm); whether it's the sender's own copy of a send (cc), which never counts as the client
- * opening anything; and when it runs out (exp): a link minted from another never outlives it, so
+ * opening anything; whether it's a code shown on a crew's phone (site); and when it runs out (exp): a link minted from another never outlives it, so
  * opening one can't hand out fresh links that keep it going for good.
  */
 const viaOf = (l: Pick<ClientLink, "via">): "client" | "office" => (l.via === "office" ? "office" : "client");
-const keepVia = (l: Pick<ClientLink, "via" | "own" | "at" | "nm" | "cc" | "exp">) => ({
+const keepVia = (l: Pick<ClientLink, "via" | "own" | "at" | "nm" | "cc" | "site" | "exp">) => ({
   ...(l.via === "office" ? { via: "office" as const } : l.own === 1 ? { own: 1 as const } : {}),
   at: l.at ?? 0,
   ...(l.nm === 1 ? { nm: 1 as const } : {}),
   ...(l.cc === 1 ? { cc: 1 as const } : {}),
+  ...(l.site === 1 ? { site: 1 as const } : {}),
   exp: l.exp,
 });
 
@@ -722,6 +733,9 @@ publicRoutes.get("/hub/:token", async (c) => {
   // the client's own link (trustOf). Checked here again, whatever the autopay facts say: with tips
   // off, the invoice page never offers one.
   const tipAfter = tips && !l.pv && trust === "client" && auto.tip_after;
+  // A code on a crew's phone (site): this invoice and Pay, never the way to the client's home, an
+  // offer to save a card (the crew's own Save a card code does that), or the name of a saved card.
+  const site = l.site === 1;
   // The template's terms and invoice sections, filled in with the invoice's facts (the customer's
   // billing address and the job's address only go into the words, never out on their own). Its
   // {Option} and {Warranty} are those of the estimate the job came from (contracts.ts invoiceFill).
@@ -743,13 +757,15 @@ publicRoutes.get("/hub/:token", async (c) => {
     from_stripe: online.imported,
     late_fee: lateFee,
     // "Paid automatically with Visa ending 4242", "Paid. Pay automatically next time?", and the tip after an automatic charge.
-    autopay: auto.autopay,
+    autopay: site && auto.autopay ? { ...auto.autopay, method: null } : auto.autopay,
     // Over the limit for their bank account, so it wasn't taken from it: the page says why it's theirs to pay.
     yours_to_pay: auto.yours_to_pay === true,
-    save_card: !l.pv && auto.save_card,
+    save_card: !l.pv && !site && auto.save_card,
+    // Opened from a code on a crew's phone: for paying, so the page offers no messages or promo codes.
+    ...(site && { site: true }),
     tip_after: tipAfter,
     tip_method: tipAfter ? auto.tip_method : null,
-    home: l.pv ? null : await homeLink(c, l.c, invoice.client_id, l),
+    home: l.pv || site ? null : await homeLink(c, l.c, invoice.client_id, l),
   });
 });
 
@@ -1096,7 +1112,8 @@ publicRoutes.post("/hub/:token/autopay/finish", async (c) => {
   const { l, admin, clientId } = await autopayRequest(c, 20);
   const body = await readJson(c, z.object({ session_id: z.string().regex(/^cs_\w+$/) }));
   try {
-    return c.json(await finishAutopaySetup(c.env, admin, { companyId: l.c, clientId, sessionId: body.session_id }));
+    const outcome = await finishAutopaySetup(c.env, admin, { companyId: l.c, clientId, sessionId: body.session_id });
+    return c.json(l.site === 1 && outcome.status !== "refused" ? { ...outcome, method: unnamed(outcome.method) } : outcome);
   } catch (error) {
     stripeDown(error, CARDS_DOWN);
   }
@@ -1119,6 +1136,10 @@ publicRoutes.post("/hub/:token/autopay/confirm", async (c) => {
   });
   // "Autopay is set up" rules run now.
   kickAutomations(c, l.c);
+  if (l.site === 1) {
+    const { data } = await admin.from("client_payment_methods").select("type").eq("company_id", l.c).eq("id", body.payment_method_id).maybeSingle();
+    return c.json({ ...result, method: isBankAccount(data?.type) ? "Your bank account" : "Your card" });
+  }
   return c.json(result);
 });
 
@@ -1427,7 +1448,7 @@ publicRoutes.post("/webhooks/stripe/:company", async (c) => {
 // ---------------------------------------------------------------------------------------------
 
 /** The client's Hub home. Minted from an office copy of a link (`from`), it stays one; from the client's own (own), so does it. It runs out with `from`. */
-const homeLink = (c: Parameters<typeof appUrl>[0], companyId: string, clientId: string, from: Pick<ClientLink, "via" | "own" | "at" | "nm" | "cc" | "exp">) =>
+const homeLink = (c: Parameters<typeof appUrl>[0], companyId: string, clientId: string, from: Pick<ClientLink, "via" | "own" | "at" | "nm" | "cc" | "site" | "exp">) =>
   clientLink(c.env, appUrl(c), { c: companyId, t: "client", id: clientId, ...keepVia(from) });
 const firstNames = (rows: Array<{ user_id: string }>, names: Map<string, string>) => rows.map((r) => names.get(r.user_id)).filter(Boolean) as string[];
 
@@ -1537,6 +1558,7 @@ async function invoiceChecklists(admin: ReturnType<typeof adminClient>, companyI
 const SETTING_UP = new Set(["off", "agree"]);
 
 async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typeof adminClient>, l: ClientLink, company: unknown) {
+  if (l.site === 1) return siteHome(c, admin, l, company);
   const companyId = l.c;
   const clientId = l.id;
   // An office copy made by someone who doesn't see the business's money (nm, lib/links.ts) leads to
@@ -1715,6 +1737,41 @@ async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typ
           ...(money ? { credit_left: Math.round(creditLeft * 100) / 100 } : {}),
         }
       : null,
+  };
+}
+
+/** A saved card or bank account as a code on a crew's phone shows it: by kind, never by its name or expiry. */
+const unnamed = <T extends { type: string; label: string; exp: string | null }>(m: T): T => ({ ...m, label: isBankAccount(m.type) ? "Your bank account" : "Your card", exp: null });
+
+/**
+ * The client's page from a code on a crew's phone (site, lib/links.ts): saving a card for autopay
+ * and agreeing to it, and nothing else of theirs. No quotes, invoices, visits, payments or referral
+ * link, and a card saved before is only "Your card", so whoever holds the code learns nothing.
+ */
+async function siteHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typeof adminClient>, l: ClientLink, company: unknown) {
+  const [client, settings] = await Promise.all([
+    admin.from("clients").select("id, display_name").eq("company_id", l.c).eq("id", l.id).maybeSingle(),
+    admin.from("companies").select("settings").eq("id", l.c).maybeSingle(),
+  ]);
+  const found = must(client, "This link isn't valid anymore.");
+  const autopay = await hubAutopay(c.env, admin, l.c, found.id, { trust: trustOf(l) });
+  return {
+    kind: "client",
+    company,
+    arrival_window_min: arrivalWindowMin(must(settings).settings),
+    preview: false,
+    money: false,
+    site: true,
+    autopay: autopay && { ...autopay, method: autopay.method && unnamed(autopay.method) },
+    client: { name: found.display_name, first_name: firstName(found.display_name), properties: [] },
+    quotes: [],
+    invoices: [],
+    visits: [],
+    past_visits: [],
+    payments: [],
+    requests: [],
+    services: [],
+    refer: null,
   };
 }
 

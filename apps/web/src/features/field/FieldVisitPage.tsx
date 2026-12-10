@@ -60,8 +60,8 @@ import { GeofenceCard } from "./GeofenceCard";
 import { OfflineNote, useSignal } from "./OfflineNote";
 import { SignaturePad } from "./SignaturePad";
 import { visitChecklists, type VisitChecklist } from "./visitChecklists";
-import { AddWork, VisitInvoice } from "./FieldBilling";
-import { addsToVisit, addsWork, fieldInvoiceKind, takesMoney, takesWork } from "./fieldMoney";
+import { AddWork, CrewGetPaid, VisitInvoice } from "./FieldBilling";
+import { addsToVisit, addsWork, crewMayGetPaid, fieldInvoiceKind, takesMoney, takesWork } from "./fieldMoney";
 import { VisitExtraScope, WorkLines } from "./FieldExtras";
 import { dayOrder, useMyDay } from "./myDay";
 import { YourPrice } from "./YourPrice";
@@ -320,6 +320,7 @@ export function FieldVisitPage() {
         )}
         {/* Autopay bills the visit itself; with no signal, whether it does may not be on the phone. */}
         {v.status === "completed" && v.job && invoiceKind && takesMoney(session) && (autopay.isSuccess ? !autopay.data : !online) && <VisitInvoice visitId={v.id} jobId={v.job.id} kind={invoiceKind} />}
+        {v.status === "completed" && v.job && invoiceKind && crewMayGetPaid(session) && (autopay.isSuccess ? !autopay.data : !online) && <CrewGetPaid visitId={v.id} />}
         {v.job && (
           <Section title={t("The work")}>
             <ScopeLines jobId={v.job.id} />

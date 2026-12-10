@@ -8,7 +8,7 @@ import type { Env } from "../src/env";
 import { encryptJson, signToken } from "../src/lib/crypto";
 import { HttpError } from "../src/lib/http";
 import { clientLink, linksReplaced, readClientLink } from "../src/lib/links";
-import { NO_MONEY_INVOICE } from "../src/routes/public";
+import { NO_MONEY_INVOICE, SITE_ONLY } from "../src/routes/public";
 import { StripeError } from "../src/services/stripe";
 import { drawnPng } from "./fixtures/drawn";
 
@@ -181,7 +181,7 @@ const S = { roof: "s-roof", tear: "s-tear", edge: "s-edge", deck: "s-deck", chim
 // The client's own link as an email or text to them carries it (own: 1), unless it's a preview, the
 // office's copy (via), or `old`: a link minted before the client's own were marked.
 // `nm`: an office copy made by someone who doesn't see the money; `exp`: the link it's minted from runs out then.
-type HubLink = { t: "quote" | "invoice" | "client"; id: string; pv?: 1; via?: "office"; old?: true; nm?: 1; cc?: 1; exp?: number };
+type HubLink = { t: "quote" | "invoice" | "client"; id: string; pv?: 1; via?: "office"; old?: true; nm?: 1; cc?: 1; site?: 1; exp?: number };
 const tokenFor = async ({ old, ...link }: HubLink) =>
   (await clientLink(env, "https://ops.example.com", { c: ROOFER, ...(old || link.pv || link.via ? {} : { own: 1 as const }), ...link })).split("/hub/")[1]!;
 const hub = async (link: HubLink, path = "", body?: unknown) =>
@@ -2101,6 +2101,77 @@ describe("an office copy made by someone who doesn't see the money", () => {
     // The office's own copy, and the client's own link, open it as before.
     expect((await invoicePage({ via: "office" })).invoice.id).toBe(MOW);
     expect((await invoicePage()).invoice.id).toBe(MOW);
+  });
+});
+
+// A code a crew shows the client on a finished visit (routes/fieldPay.ts, lib/links.ts `site`): the
+// client pays or saves a card on their own phone, so the link opens that and nothing else of theirs,
+// and never names a card, in case anyone else scans it while it lasts.
+describe("a code shown on a crew's phone", () => {
+  const onSite = { via: "office" as const, site: 1 as const };
+  const saved = {
+    status: "agree" as const, method: { id: CARD, type: "card", label: "Visa ending 4242", exp: "08/28" }, imported: false, since: null,
+    terms: "We charge the card on file after each visit is done.", terms_version: "2026-10-31T14:05:09", timing: "at the end of the day of each visit", bank_terms: "If you pay from a bank account, we take it automatically.",
+    next_charge: null, per_visit: 45, per_visit_taxed: false, reagree: false, available: true, card_required: false,
+  };
+
+  it("opens its invoice to pay, with no way to the client's home, no offer to save a card and no card named", async () => {
+    mowed();
+    vi.mocked(autopay.hubInvoiceAutopay).mockResolvedValueOnce({ ...paidAutomatically, save_card: true });
+    const page = await invoicePage(onSite);
+    expect(page.invoice.id).toBe(MOW);
+    expect(page).toMatchObject({ site: true, home: null, save_card: false, tip_after: false, autopay: { status: "paid", method: null } });
+    expect(JSON.stringify(page)).not.toMatch(/4242/);
+    expect((await hub({ t: "invoice", id: MOW, ...onSite }, "/pay", {})).status).toBe(200);
+    // The client's own link still shows them everything.
+    vi.mocked(autopay.hubInvoiceAutopay).mockResolvedValueOnce({ ...paidAutomatically, save_card: true });
+    const own = await invoicePage();
+    expect(own.autopay.method).toBe("Visa ending 4242");
+    expect(own.site).toBeUndefined();
+  });
+
+  it("opens the client's page only to save a card, with nothing else of theirs and a card saved before by kind only", async () => {
+    mowed();
+    vi.mocked(autopay.hubAutopay).mockResolvedValueOnce(saved);
+    const page = await (await hub({ t: "client", id: CLIENT, ...onSite })).json();
+    expect(page).toMatchObject({ kind: "client", site: true, money: false, quotes: [], invoices: [], visits: [], past_visits: [], payments: [], requests: [], refer: null });
+    expect(page.client.properties).toEqual([]);
+    expect(page.autopay.method).toEqual({ id: CARD, type: "card", label: "Your card", exp: null });
+    expect(JSON.stringify(page)).not.toMatch(/4242|08\/28|Visa/);
+    vi.mocked(autopay.hubAutopay).mockResolvedValueOnce({ ...saved, method: { id: CARD, type: "us_bank_account", label: "Chase ending 6789", exp: null } });
+    expect((await (await hub({ t: "client", id: CLIENT, ...onSite })).json()).autopay.method.label).toBe("Your bank account");
+  });
+
+  it("comes back from Stripe's page to a link that's still only for saving a card", async () => {
+    mowed();
+    vi.mocked(autopay.startAutopaySetup).mockResolvedValueOnce({ url: "https://checkout.stripe.test/c/setup" });
+    expect((await hub({ t: "client", id: CLIENT, ...onSite }, "/autopay/setup", {})).status).toBe(200);
+    const home = vi.mocked(autopay.startAutopaySetup).mock.calls[0]![2].home;
+    expect(await readClientLink(env, home.split("/hub/")[1]!)).toMatchObject({ t: "client", via: "office", site: 1 });
+    // Saved and agreed to there: named by kind only, there too.
+    vi.mocked(autopay.finishAutopaySetup).mockResolvedValueOnce({ status: "agree", method: { id: CARD, type: "card", label: "Visa ending 4242", exp: "08/28" } });
+    const finished = await (await hub({ t: "client", id: CLIENT, ...onSite }, "/autopay/finish", { session_id: "cs_test_1" })).json();
+    expect(finished.method).toEqual({ id: CARD, type: "card", label: "Your card", exp: null });
+  });
+
+  it("does nothing else: no messages, requests, tips, promo codes, visit changes or turning autopay off", async () => {
+    mowed();
+    const client = { t: "client" as const, id: CLIENT, ...onSite };
+    const invoice = { t: "invoice" as const, id: MOW, ...onSite };
+    const tries: Array<[HubLink, string, unknown?]> = [
+      [client, "/message", { message: "Hi" }],
+      [client, "/request", { title: "More work" }],
+      [client, "/autopay/off", {}],
+      [client, `/visits/${CARD}/slots`],
+      [invoice, "/tip", { amount: 5 }],
+      [invoice, "/promo", { code: "SPRING" }],
+    ];
+    for (const [link, path, body] of tries) {
+      const res = await hub(link, path, body);
+      expect(res.status, path).toBe(403);
+      expect((await res.json()).error).toBe(SITE_ONLY);
+    }
+    expect(vi.mocked(autopay.turnOffAutopay)).not.toHaveBeenCalled();
   });
 });
 

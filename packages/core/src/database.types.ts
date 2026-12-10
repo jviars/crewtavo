@@ -5636,6 +5636,9 @@ isOneToOne: false
               "collected": number,"collected_before": number,"owed": number,"owed_before": number,"owed_count": number,"past_due": number,"past_due_before": number,"past_due_count": number,"payments": number
             }[]
                            },
+"invoice_visit_on_site":
+{ Args: { "p_kind": string,"p_visit": string }; Returns: string
+                           },
 "job_application":
 { Args: { "p_answers"?: Json,"p_details"?: Json,"p_email"?: string,"p_files"?: Json,"p_form": string,"p_id": string,"p_name"?: string,"p_phone"?: string,"p_web_visit"?: Json }; Returns: Json
                            },

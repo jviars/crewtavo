@@ -27,6 +27,21 @@ export const ERRORS: PatternTable = [
   ["Job not found.", "No se encontró el trabajo."],
   ["This visit isn't for a job.", "Esta visita no es de un trabajo."],
 
+  // Getting paid on site (routes/fieldPay.ts)
+  ["Taking payments on site is off for your role. The office can turn it on in Settings → Company.", "Cobrar en el sitio está desactivado para tu rol. La oficina lo puede activar en Configuración → Empresa."],
+  ["This isn't one of your visits.", "Esta no es una de tus visitas."],
+  ["This visit isn't on a job, so there's nothing to bill.", "Esta visita no es de un trabajo, así que no hay nada que cobrar."],
+  ["This job is a fixed price the office bills by the month, so there's nothing to pay on site.", "Este trabajo tiene un precio fijo que la oficina cobra cada mes, así que no hay nada que pagar en el sitio."],
+  ["This client is on autopay: their card is charged after the visit.", "Este cliente tiene pago automático: se cobra a su tarjeta después de la visita."],
+  ["Complete the visit first.", "Primero termina la visita."],
+  ["There's nothing on this visit to invoice yet. Ask the office.", "Todavía no hay nada que facturar en esta visita. Pregúntale a la oficina."],
+  ["The office wrote off this invoice, so there's nothing to collect.", "La oficina canceló el cobro de esta factura, así que no hay nada que cobrar."],
+  ["Autopay isn't on. The office turns it on in Settings → Payments.", "El pago automático no está activado. La oficina lo activa en Configuración → Pagos."],
+  ["This client is already on autopay.", "Este cliente ya tiene pago automático."],
+  ["Card payments aren't set up. The office connects Stripe on the Apps page. You can still record cash or a check.", "Los pagos con tarjeta no están configurados. La oficina conecta Stripe en la página de Apps. Igual puedes registrar efectivo o un cheque."],
+  ["Invoice #{number} is already paid.", "La factura #{number} ya está pagada."],
+  ["This payment is already recorded with another amount. Close this and check the visit.", "Este pago ya está registrado con otra cantidad. Cierra esto y revisa la visita."],
+
   // The clock and logged work (private.time_entry_*, private.job_material_time_guard, private.equipment_log_date_guard)
   ["Only the office can move time to someone else", "Solo la oficina puede pasarle tiempo a otra persona"],
   ["Where someone clocked in or out is saved by the clock as it starts or stops", "El lugar donde alguien marcó entrada o salida lo guarda el reloj al iniciar o parar"],
