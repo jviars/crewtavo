@@ -136,6 +136,7 @@ const ICONS = {
   eye: "eye",
   image: "image",
   camera: "camera",
+  barcode: "barcode",
   video: "video-camera",
   refresh: "arrows-clockwise",
   archive: "archive",

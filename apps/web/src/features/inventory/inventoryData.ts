@@ -46,6 +46,8 @@ export interface Part {
   name: string;
   unit: string;
   category: string | null;
+  /** Its barcode or QR code, as scanned (scan.ts). */
+  barcode: string | null;
 }
 export interface StockMove {
   id: string;
@@ -109,7 +111,7 @@ export function useTargets(companyId: string, locationId?: string, enabled = tru
   });
 }
 
-/** Every part by name and unit, no prices (the same list materials are logged from). */
+/** Every part by name, unit and code, no prices (the same list materials are logged from). */
 export function useParts(companyId: string) {
   return useQuery({
     queryKey: ["material-choices", companyId],

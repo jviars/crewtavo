@@ -7,6 +7,8 @@
 .line > small.lineShort { color: var(--warning); }
 .lineNote, .lineShort { font-size: var(--fs-12); }
 .lines > :global(.link-btn) { justify-self: start; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-13); }
+.lineTools { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.lineTools > :global(.link-btn) { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-13); }
 
 /* From and To side by side, the arrow between them swapping them. */
 .fromTo { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 8px; }
@@ -81,3 +83,26 @@
 
 /* My truck: the truck's name shares its row with Count and More, as a page's title does. */
 :global(.field-head) > :global(.page-title).headTitle { flex: 1 1 0; min-width: 0; }
+
+/* Scanning: the camera's view with a frame to aim at, what it read under it, then typing or a photo. */
+.scanner { display: grid; gap: 10px; margin-bottom: 14px; }
+.scanView { position: relative; overflow: hidden; aspect-ratio: 4 / 3; max-height: 42vh; border-radius: 12px; background: #000; }
+.scanView video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.scanFrame { position: absolute; inset: 20% 14%; border: 2px solid rgb(255 255 255 / 0.85); border-radius: 12px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.28); pointer-events: none; }
+.scanWait { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-13); color: rgb(255 255 255 / 0.8); }
+.scanSaid { min-height: 1.45em; margin: 0; font-size: var(--fs-14); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.scanSaid[data-tone="warning"] { color: var(--warning); }
+.scanNote { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: var(--fs-13); color: var(--text-2); }
+.scanNote > :global(svg) { flex: none; margin-top: 1px; }
+.scanUnknown { display: grid; gap: 8px; }
+.scanUnknown p { margin: 0; font-size: var(--fs-14); color: var(--ink); }
+.scanUnknown code { font-size: var(--fs-13); overflow-wrap: anywhere; }
+.scanActions { display: flex; justify-content: flex-end; gap: 8px; }
+.scanTools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.scanTyped { display: flex; flex: 1 1 15rem; gap: 8px; min-width: 0; }
+.scanTyped > input { flex: 1; min-width: 0; }
+.scanTools > :global(label.btn) { display: inline-flex; align-items: center; gap: 6px; }
+
+/* A count row just scanned, until the next one. */
+.countList li.scanned label { color: var(--green); font-weight: 600; }
+.scanStart { justify-self: start; margin-bottom: 12px; }

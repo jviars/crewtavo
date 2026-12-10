@@ -777,6 +777,9 @@ select t1070.check(array(
   'set_checklist_services(uuid, uuid[])',
   -- Whether a client's contacts get the client's messages: owners and admins only, never a sub.
   'set_contact_messages(uuid, boolean)', 'set_job_discount_billing(uuid, uuid, boolean)', 'set_membership_renews(uuid, boolean)', 'set_next_number(uuid, text, bigint)',
+  -- Putting a scanned code on a part: the team's, and changing one the office's (it checks), never a
+  -- sub's (part_codes_test.sql).
+  'set_part_code(uuid, text)',
   'set_photo_shareable(uuid, boolean)', 'set_promo_code_jobs(uuid, boolean)',
   -- Reviews on quotes: owners, admins and the office with the marketing area only (it checks), never a sub.
   'set_quote_reviews(uuid, boolean, boolean, uuid[])',

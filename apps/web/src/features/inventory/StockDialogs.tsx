@@ -1,7 +1,8 @@
 /**
  * Moving parts between trucks and the shop, counting what's on one, and adding or taking parts off
  * it. The field app opens these as the office does, so every word goes through t(). Parts are price
- * list items, by name and unit (material_choices): crews never see what they cost.
+ * list items, by name and unit (material_choices): crews never see what they cost. Each can scan
+ * parts with the camera (Scanner.tsx): a scan adds one of the part, or counts one.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
@@ -16,6 +17,7 @@ import { supabase, unwrap } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { qty, refreshInventory, stockLines, useLocations, useOnHand, useParts, useTargets, type OnHand, type Part, type StockLocation } from "./inventoryData";
+import { Scanner } from "./Scanner";
 import styles from "./Inventory.module.css";
 
 type Line = { key: number; service_id: string; quantity: string };
@@ -56,15 +58,29 @@ function partGroups(parts: readonly Part[], first: { label: string; ids: readonl
   return groups;
 }
 
-function PartLines({ lines, onChange, parts, first, have, where }: { lines: Line[]; onChange: (lines: Line[]) => void; parts: readonly Part[]; first?: { label: string; ids: string[] }; have?: (serviceId: string) => number; where?: string }) {
+function PartLines({ lines, onChange, parts, first, have, where, scan = true }: { lines: Line[]; onChange: (lines: Line[]) => void; parts: readonly Part[]; first?: { label: string; ids: string[] }; have?: (serviceId: string) => number; where?: string; scan?: boolean }) {
   const session = useSession();
+  const [scanning, setScanning] = useState(false);
   const everywhere = useOnHand(session.company.id);
   const byId = new Map(parts.map((p) => [p.id, p]));
   const groups = partGroups(parts, first, (everywhere.data ?? []).filter((r) => r.quantity !== 0).map((r) => r.service_id));
   const set = (key: number, patch: Partial<Line>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const option = (p: Part) => <option key={p.id} value={p.id}>{p.name} ({p.unit})</option>;
+  // A scanned part: one more on its row, or a row of its own (the empty one, if there is one).
+  const addScanned = (part: Part) => {
+    const at = lines.find((l) => l.service_id === part.id);
+    const count = (Number(at?.quantity) || 0) + 1;
+    const empty = lines.find((l) => !l.service_id);
+    onChange(
+      at ? lines.map((l) => (l.key === at.key ? { ...l, quantity: String(count) } : l))
+      : empty ? lines.map((l) => (l.key === empty.key ? { ...l, service_id: part.id, quantity: "1" } : l))
+      : [...lines, { ...blank(part.id), quantity: "1" }],
+    );
+    return t("{part}: {count} {unit}", { part: part.name, count: qty(count), unit: part.unit });
+  };
   return (
     <div className={styles.lines} role="group" aria-label={t("Parts")}>
+      {scanning && <Scanner hint={t("Each scan adds one.")} onPart={addScanned} onStop={() => setScanning(false)} />}
       {lines.map((l, i) => {
         const part = byId.get(l.service_id);
         const there = part && have ? have(part.id) : null;
@@ -92,9 +108,16 @@ function PartLines({ lines, onChange, parts, first, have, where }: { lines: Line
           </div>
         );
       })}
-      <button type="button" className="link-btn" onClick={() => onChange([...lines, blank()])}>
-        <Icon name="plus" size={14} /> {t("Add another part")}
-      </button>
+      <div className={styles.lineTools}>
+        <button type="button" className="link-btn" onClick={() => onChange([...lines, blank()])}>
+          <Icon name="plus" size={14} /> {t("Add another part")}
+        </button>
+        {scan && !scanning && (
+          <button type="button" className="link-btn" onClick={() => setScanning(true)}>
+            <Icon name="barcode" size={14} /> {t("Scan parts")}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -189,9 +212,26 @@ export function CountDialog({ location, onClose }: { location: Pick<StockLocatio
   const [found, setFound] = useState<Record<string, string>>({});
   const [extra, setExtra] = useState<Line[]>([]);
   const [note, setNote] = useState("");
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState<string | null>(null);
   const ready = parts.data && onHand.data && targets.data;
   const listed = ready ? stockLines(location.id, onHand.data!, targets.data!, parts.data!) : [];
   const listedIds = new Set(listed.map((l) => l.service_id));
+
+  // A scanned part counts one more: on its row in the list, or on a row of its own under it.
+  const countScanned = (part: Part) => {
+    setScanned(part.id);
+    let count: number;
+    if (listedIds.has(part.id)) {
+      count = (Number(found[part.id]) || 0) + 1;
+      setFound({ ...found, [part.id]: String(count) });
+    } else {
+      const at = extra.find((l) => l.service_id === part.id);
+      count = (Number(at?.quantity) || 0) + 1;
+      setExtra(at ? extra.map((l) => (l.key === at.key ? { ...l, quantity: String(count) } : l)) : [...extra.filter((l) => l.service_id), { ...blank(part.id), quantity: "1" }]);
+    }
+    return t("{part}: {count} {unit} counted", { part: part.name, count: qty(count), unit: part.unit });
+  };
 
   const save = useMutation({
     meta: {
@@ -221,10 +261,15 @@ export function CountDialog({ location, onClose }: { location: Pick<StockLocatio
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         {!ready ? <Skeleton height={160} radius={8} /> : (
           <>
+            {scanning ? (
+              <Scanner hint={t("Each scan counts one. Type a number to change it.")} onPart={countScanned} onStop={() => setScanning(false)} />
+            ) : (
+              <Button icon="barcode" className={styles.scanStart} onClick={() => setScanning(true)}>{t("Scan to count")}</Button>
+            )}
             {listed.length > 0 ? (
               <ul className={styles.countList} role="list">
                 {listed.map((l) => (
-                  <li key={l.service_id}>
+                  <li key={l.service_id} className={scanned === l.service_id ? styles.scanned : undefined}>
                     <label htmlFor={`count-${l.service_id}`}>{l.name}</label>
                     <span className="input-group">
                       <DecimalInput id={`count-${l.service_id}`} className="input" inputMode="decimal" value={found[l.service_id] ?? ""} onChange={(e) => setFound({ ...found, [l.service_id]: decimal(e.target.value) })} placeholder="–" />
@@ -237,7 +282,7 @@ export function CountDialog({ location, onClose }: { location: Pick<StockLocatio
               <p className="muted">{t("Nothing's on {place} yet. Add each part you find.", { place: location.name })}</p>
             )}
             {extra.length > 0 || listed.length === 0 ? (
-              <PartLines lines={extra.length ? extra : [blank()]} onChange={setExtra} parts={(parts.data ?? []).filter((p) => !listedIds.has(p.id))} />
+              <PartLines lines={extra.length ? extra : [blank()]} onChange={setExtra} parts={(parts.data ?? []).filter((p) => !listedIds.has(p.id))} scan={false} />
             ) : (
               <button type="button" className="link-btn" onClick={() => setExtra([blank()])}><Icon name="plus" size={14} /> {t("Add a part that's here")}</button>
             )}

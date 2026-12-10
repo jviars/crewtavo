@@ -4,7 +4,7 @@
  * office's, with Job costs and profit, as they carry what parts cost.
  */
 import { isOpenOrder } from "@crewtavo/core/inventory";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button, cx } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -19,13 +19,15 @@ import { formatDate, formatMoneyCents, timeAgo, todayIn } from "@/lib/format";
 import { can, hasRole, isSub, useSession } from "@/lib/session";
 import { useTabStrip } from "@/lib/tabStrip";
 import { buysParts, inventoryOn, managesStock, qty, stockLines, useLastCounts, useLocations, useOnHand, usePartCosts, useParts, useTargets, type StockLocation } from "./inventoryData";
+import { LabelsDialog } from "./LabelsDialog";
 import { NewOrderDialog, PlaceDialog, RestockDialog, SupplierDialog } from "./OrderDialogs";
 import { ORDER_TONES, orderAmount, orderStatusLabel, useOrders, useSuppliers, type Order, type Supplier } from "./ordersData";
+import { FindByScan } from "./Scanner";
 import { MoveDialog } from "./StockDialogs";
 import styles from "./Inventory.module.css";
 
 type Tab = "stock" | "orders" | "suppliers";
-type DialogState = null | "move" | "place" | "order" | "restock" | { supplier: Supplier | null };
+type DialogState = null | "move" | "place" | "order" | "restock" | "scan" | "labels" | { supplier: Supplier | null };
 
 export function InventoryPage() {
   const session = useSession();
@@ -48,6 +50,8 @@ export function InventoryPage() {
     tab === "stock" ? (
       places > 0 && (
         <>
+          <Button icon="barcode" onClick={() => setDialog("scan")}>Scan</Button>
+          {managesStock(session) && <Button icon="printer" title="Print part and shelf labels" onClick={() => setDialog("labels")}>Labels</Button>}
           {managesStock(session) && <Button variant={places < 2 ? "primary" : undefined} icon="plus" onClick={() => setDialog("place")}>Add a truck or place</Button>}
           {places >= 2 && <Button variant="primary" icon="arrowRight" onClick={() => setDialog("move")}>Move parts</Button>}
         </>
@@ -76,6 +80,8 @@ export function InventoryPage() {
       {tab === "suppliers" && <SuppliersTab onOpen={(supplier) => setDialog({ supplier })} />}
 
       {dialog === "move" && <MoveDialog onClose={() => setDialog(null)} />}
+      {dialog === "scan" && <FindByScan onClose={() => setDialog(null)} />}
+      {dialog === "labels" && <LabelsDialog onClose={() => setDialog(null)} />}
       {dialog === "place" && <PlaceDialog onClose={() => setDialog(null)} />}
       {dialog === "order" && <NewOrderDialog onClose={() => setDialog(null)} />}
       {dialog === "restock" && <RestockDialog onClose={() => setDialog(null)} />}
@@ -117,6 +123,18 @@ function StockTab({ onAddPlace }: { onAddPlace: () => void }) {
   const costs = usePartCosts(session.company.id, office);
   const [search, setSearch] = useState("");
   const term = useDeferredValue(search.trim().toLowerCase());
+  // A part's label scanned with the phone's own camera opens Inventory finding the part (scan.ts).
+  const [params, setParams] = useSearchParams();
+  const askedPart = params.get("part");
+  useEffect(() => {
+    if (!askedPart || !parts.data) return;
+    const part = parts.data.find((p) => p.id === askedPart);
+    if (part) setSearch(part.name);
+    setParams((now) => {
+      now.delete("part");
+      return now;
+    }, { replace: true });
+  }, [askedPart, parts.data, setParams]);
 
   // Each place's parts, what's low and below zero, and what it's worth at cost (the office's).
   const summary = useMemo(() => {

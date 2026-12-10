@@ -27,6 +27,13 @@ export const ERRORS: PatternTable = [
   ["Job not found.", "No se encontró el trabajo."],
   ["This visit isn't for a job.", "Esta visita no es de un trabajo."],
 
+  // Codes on parts (public.set_part_code)
+  ["That part wasn't found.", "No se encontró esa parte."],
+  ["Ask the office to put a code on a part.", "Pídele a la oficina que le ponga un código a una parte."],
+  ["That code is too long to be a part's.", "Ese código es demasiado largo para ser de una parte."],
+  ["{name} has a code already. Ask the office to change it.", "{name} ya tiene un código. Pídele a la oficina que lo cambie."],
+  ["That code is on {name} already.", "Ese código ya lo tiene {name}."],
+
   // Getting paid on site (routes/fieldPay.ts)
   ["Taking payments on site is off for your role. The office can turn it on in Settings → Company.", "Cobrar en el sitio está desactivado para tu rol. La oficina lo puede activar en Configuración → Empresa."],
   ["This isn't one of your visits.", "Esta no es una de tus visitas."],

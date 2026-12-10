@@ -1,7 +1,8 @@
 /**
  * My truck (Inventory): the parts on the truck of my crew, low ones and those below zero first, and
- * one tap to get parts from another truck or the shop, give some to another, or count it. Parts used
- * on a visit come off it as they're logged there. TruckStockCard is its line on My day.
+ * one tap to get parts from another truck or the shop, give some to another, or count it, and Scan to
+ * find a part by its code. Parts used on a visit come off it as they're logged there. TruckStockCard
+ * is its line on My day.
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -18,10 +19,11 @@ import { t } from "@/lib/i18n";
 import { isSub, useSession } from "@/lib/session";
 import { inventoryOn, qty, stockLines, useLastCounts, useLocations, useMyLocation, useOnHand, useParts, useTargets } from "../inventory/inventoryData";
 import styles from "../inventory/Inventory.module.css";
+import { FindByScan } from "../inventory/Scanner";
 import { ChangeDialog, CountDialog, MoveDialog } from "../inventory/StockDialogs";
 import { FieldHeader } from "./fieldUi";
 
-type Open = null | "count" | "get" | "give" | "add" | "remove";
+type Open = null | "count" | "get" | "give" | "add" | "remove" | "scan";
 
 export function MyTruckPage() {
   const session = useSession();
@@ -72,6 +74,7 @@ export function MyTruckPage() {
         <div className="page-actions">
         <Button variant="primary" icon="arrowLeft" onClick={() => setOpen("get")}>{t("Get parts")}</Button>
         <Button icon="clipboard" onClick={() => setOpen("count")}>{t("Count")}</Button>
+        <Button icon="barcode" aria-label={t("Scan a part")} title={t("Scan a part")} onClick={() => setOpen("scan")} />
         <Menu
           triggerClassName="btn btn-icon"
           label={t("More")}
@@ -108,6 +111,7 @@ export function MyTruckPage() {
       </p>
 
       {open === "count" && <CountDialog location={truck} onClose={() => setOpen(null)} />}
+      {open === "scan" && <FindByScan onClose={() => setOpen(null)} />}
       {open === "get" && <MoveDialog from={shop?.id} to={truck.id} onClose={() => setOpen(null)} />}
       {open === "give" && <MoveDialog from={truck.id} onClose={() => setOpen(null)} />}
       {(open === "add" || open === "remove") && <ChangeDialog location={truck} kind={open === "add" ? "received" : "removed"} onClose={() => setOpen(null)} />}
