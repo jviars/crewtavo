@@ -283,6 +283,9 @@ account.post("/companies", requireUser, async (c) => {
       // and gets the guess from the time zone, as the sign-up page makes it.
       country: z.string().refine((code) => countryCode(code) !== null, "Pick a country from the list.").optional(),
       terms_version: z.string().max(40).optional(),
+      // The box on the setup's last step (ticked unless the owner unticked it); a page from before
+      // it was asked sends none, and the owner hears of reports by the bell (services/usageReports.ts).
+      usage_reports: z.boolean().optional(),
     }),
   );
   checkTermsVersion(body.terms_version);
@@ -328,6 +331,11 @@ account.post("/companies", requireUser, async (c) => {
   if (smsConfigured(c.env)) {
     const texting = await adminClient(c.env).rpc("texting_starters", { p_company: companyId as string });
     if (texting.error) console.error("Couldn't add texts to the starter rules", texting.error.message);
+  }
+  // Asked during setup: their answer, with nothing more to tell them.
+  if (body.usage_reports !== undefined) {
+    const asked = await db.rpc("merge_company_settings", { p_company: companyId as string, p_settings: { usage_reports: { enabled: body.usage_reports, asked: true } } });
+    if (asked.error) console.error("Couldn't keep the answer about usage reports", asked.error.message);
   }
   // An instance on Railway: the next screen offers to connect Railway and set up a web address.
   if (c.env.CREWTAVO_SINGLE_COMPANY === "1" && platformOf(c.env) === "railway") await setRailwaySetup(adminClient(c.env), companyId as string, "pending");

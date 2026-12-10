@@ -2179,6 +2179,9 @@ button.material-result:focus-visible { outline: 2px solid var(--green); outline-
 .set-save .form-checks { order: 3; }
 /* A section's main action, where there's no Settings header to hold it. */
 .set-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* Settings → Your data → Usage reports (features/settings/UsageReports.tsx). */
+.usage-report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.usage-report-preview { margin: 0; padding: 12px 14px; max-height: min(60vh, 520px); overflow: auto; border-radius: var(--radius-control); background: var(--fill); color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-12); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Brand and schedule colors: round swatches, the chosen one ringed in ink. */
 .set-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

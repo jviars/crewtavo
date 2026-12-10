@@ -50,6 +50,7 @@
     "./billing": "./src/billing.ts",
     "./equipment": "./src/equipment.ts",
     "./privacy": "./src/privacy.ts",
+    "./usageReport": "./src/usageReport.ts",
     "./privacyPolicy": "./src/privacyPolicy.ts",
     "./email": "./src/email.ts",
     "./notifications": "./src/notifications.ts",

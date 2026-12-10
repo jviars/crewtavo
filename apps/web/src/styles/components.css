@@ -1530,7 +1530,8 @@ a.strip-link:hover, button.strip-link:hover { color: inherit; text-decoration: n
 .crash-details > summary { padding: 8px 12px; color: var(--text-2); font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
 .crash-details[open] > summary { border-bottom: 1px solid var(--divider); }
 .crash-details pre { margin: 0; padding: 10px 12px; max-height: 200px; overflow: auto; color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-12); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.crash-details .btn { margin: 0 12px 12px; }
+.crash-details-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px; }
+.crash-details-note { margin: 0; padding: 0 12px 12px; color: var(--text-3); font-size: var(--fs-12); }
 
 /* ---------- Empty and error states ---------- */
 /*

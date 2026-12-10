@@ -56,7 +56,7 @@ const LEDES: Partial<Record<SettingsTab, string>> = {
   weather: msg("The work that needs good weather, and how good. Visits in the next few days for jobs with that work get a weather warning on the schedule, on Home and on the crew's visit. Nothing is moved by itself."),
   "custom-fields": msg("Your own fields, like a gate code, a permit number or a unit's model. They're filled in where each record is edited, and show on it once they have a value. Crews see a visit's job and property fields."),
   maps: msg("The imagery Measure draws on, and where address suggestions come from."),
-  data: msg("Bring work over from Jobber, download everything you keep here, and the nightly backups."),
+  data: msg("Bring work over from Jobber, download everything you keep here, the nightly backups, and the anonymous usage report."),
   "client-notifications": msg("What Crewtavo tells your clients by itself. Each message is a rule in Automations, where you can change its words."),
   team: msg("Who can sign in, what they can do, and what an hour of their time costs."),
   roles: msg("What each kind of person on your team can see and change."),

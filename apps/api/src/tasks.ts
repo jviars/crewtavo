@@ -37,11 +37,12 @@ import { runAutopay } from "./services/bankLimit";
 import { sendScheduledPayments } from "./services/installments";
 import { tidyPlans } from "./integrations/chatgptPlan";
 import { sendDueChat } from "./services/chatLater";
+import { sendUsageReports } from "./services/usageReports";
 
 export const TASKS = [
   "automations", "campaigns", "notify", "outbox", "autopay", "calendars", "recurrence", "followups", "weather", "snow", "address",
   "railway", "hosting", "plans", "trash", "storage", "routes", "website", "reviews", "inactive", "review_sync",
-  "social", "backups", "profits", "installments", "postcards", "pins", "review_tidy", "chat_later", "chatgpt_plans",
+  "social", "backups", "profits", "installments", "postcards", "pins", "review_tidy", "chat_later", "usage_reports", "chatgpt_plans",
 ] as const;
 export type TaskName = (typeof TASKS)[number];
 
@@ -93,6 +94,8 @@ export const CRON_TASKS: Record<string, TaskName[]> = {
   // ChatGPT plan sign-ins whose person left the team or signed out are signed out at OpenAI and
   // deleted, and sign-ins nobody finished are cleared (integrations/chatgptPlan.ts).
   "7-59/10 * * * *": ["chatgpt_plans"],
+  // Each business's anonymous usage report, once a day at an hour set by its random id (services/usageReports.ts).
+  "50 * * * *": ["usage_reports"],
 };
 
 export async function runTask(name: TaskName, env: Env): Promise<Record<string, unknown>> {
@@ -128,6 +131,8 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
     }
     case "hosting":
       return checkHosting(env, adminClient(env));
+    case "usage_reports":
+      return sendUsageReports(env, adminClient(env));
     case "plans": {
       const admin = adminClient(env);
       return {

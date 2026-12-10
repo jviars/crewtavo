@@ -40,6 +40,7 @@ export * from "./lawn";
 export * from "./paving";
 export * from "./presets";
 export * from "./privacy";
+export * from "./usageReport";
 export * from "./privacyPolicy";
 export * from "./recipients";
 export * from "./recurrence";

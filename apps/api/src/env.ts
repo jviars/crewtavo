@@ -120,6 +120,15 @@ export interface Env {
   CREWTAVO_SENTRY_WEB_DSN?: string;
   /** Shown on each report, e.g. "staging". Defaults to "production". */
   CREWTAVO_SENTRY_ENVIRONMENT?: string;
+
+  /** The release this server runs (the Docker image sets it); unset in development. */
+  CREWTAVO_VERSION?: string;
+  /** "off": no business on this server sends a usage report (services/usageReports.ts). "on" sends them from a development copy too. */
+  CREWTAVO_USAGE_REPORTS?: string;
+  /** Where usage reports go, to try them (default https://crewtavo.com/api/usage). */
+  CREWTAVO_USAGE_REPORTS_URL?: string;
+  /** Set on the public demo, whose businesses are made up: it sends no usage reports. */
+  CREWTAVO_DEMO?: string;
 }
 
 export interface Vars {

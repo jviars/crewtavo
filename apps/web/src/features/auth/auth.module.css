@@ -90,6 +90,10 @@
 .sub { margin: 8px 0 0; font-size: var(--fs-15); line-height: 1.45; color: var(--text-2); }
 .sub strong { color: var(--ink); font-weight: 600; }
 .hint { margin: 0; font-size: var(--fs-12); color: var(--text-3); line-height: 1.45; }
+/* The usage report's box under the terms: quieter than the agreement above it. */
+.usage { display: flex; align-items: flex-start; gap: 12px; margin-top: 14px; font-size: var(--fs-14); line-height: 1.45; color: var(--ink); cursor: pointer; }
+.usage input { flex: none; width: 22px; height: 22px; margin: 0; border-radius: 6px; }
+.usage .hint { display: block; margin-top: 2px; }
 .note { margin: 0; font-size: var(--fs-13); color: var(--text-3); line-height: 1.5; }
 
 /* The form: 44px fields on the page's ground, 46px buttons. */

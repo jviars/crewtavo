@@ -182,7 +182,7 @@ describe("setting up a business", () => {
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const token = `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub: "user-1", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 600 })}.c2ln`;
 
-  const create = (timezone: string, on: Env = env) => {
+  const create = (timezone: string, on: Env = env, extra: Record<string, unknown> = {}) => {
     const rpcs: Array<{ name: string; body: unknown }> = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
@@ -190,10 +190,24 @@ describe("setting up a business", () => {
       if (url.pathname.startsWith("/rest/v1/rpc/")) rpcs.push({ name: url.pathname.slice("/rest/v1/rpc/".length), body: JSON.parse(String(init?.body)) });
       return Response.json(url.pathname === "/rest/v1/rpc/create_company" ? "company-1" : []);
     });
-    const body = { name: "Acme Lawn", trade_preset: "lawn_exterior", timezone, terms_version: TERMS_VERSION };
+    const body = { name: "Acme Lawn", trade_preset: "lawn_exterior", timezone, terms_version: TERMS_VERSION, ...extra };
     const res = app.request("/api/companies", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) }, on);
     return { rpcs, res };
   };
+
+  it("keeps the answer about usage reports, so the owner isn't told of them again", async () => {
+    for (const answer of [true, false]) {
+      const { rpcs, res } = create("America/Chicago", env, { usage_reports: answer });
+      expect((await res).status).toBe(201);
+      expect(rpcs.filter((r) => r.name === "merge_company_settings")).toEqual([
+        { name: "merge_company_settings", body: { p_company: "company-1", p_settings: { usage_reports: { enabled: answer, asked: true } } } },
+      ]);
+    }
+    // A page from before the box sends none: nothing is kept, and the daily task tells the owner.
+    const { rpcs, res } = create("America/Chicago");
+    expect((await res).status).toBe(201);
+    expect(rpcs.map((r) => r.name)).not.toContain("merge_company_settings");
+  });
 
   it("takes a time zone name", async () => {
     const { rpcs, res } = create("America/Chicago");

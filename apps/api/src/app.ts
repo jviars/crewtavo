@@ -4,11 +4,13 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
+import { routePath } from "hono/route";
 import type { AppEnv } from "./env";
 import { bearerToken } from "./lib/auth";
 import { safeEqual } from "./lib/crypto";
 import { HttpError } from "./lib/http";
 import { reportError } from "./lib/monitoring";
+import { noteServerProblem } from "./lib/problemCounts";
 import { mcp } from "./mcp";
 import { account } from "./routes/account";
 import { analytics, pageViews } from "./routes/analytics";
@@ -18,6 +20,7 @@ import { chatgpt } from "./routes/chatgpt";
 import { automations } from "./routes/automations";
 import { autopay } from "./routes/autopay";
 import { backups } from "./routes/backups";
+import { usageReports } from "./routes/usageReports";
 import { calendar } from "./routes/calendar";
 import { assistant } from "./routes/assistant";
 import { chat } from "./routes/chat";
@@ -96,6 +99,12 @@ app.use(async (c, next) => {
   // before any of it is read: by the size limit here, or by the form's own route.
   return (await formVisitorLimit(c)) ?? formPost(c, next);
 });
+// Where people run into problems, counted for the usage report (lib/problemCounts.ts): the route as
+// written and the status, never the address asked for or anything sent.
+app.use(async (c, next) => {
+  await next();
+  if (c.res.status >= 400) noteServerProblem((c.var as { companyId?: string }).companyId, c.req.method, routePath(c, -1), c.res.status);
+});
 // MCP clients may run in a browser (for example the MCP Inspector).
 app.use(
   "/mcp",
@@ -157,6 +166,7 @@ app.route("/api", websiteForms);
 app.route("/api", drive);
 app.route("/api", storage);
 app.route("/api", backups);
+app.route("/api", usageReports);
 app.route("/", addressWellKnown);
 app.route("/", mcp);
 // Website analytics: the script for the business's website, and its page views (routes/analytics.ts).

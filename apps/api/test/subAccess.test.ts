@@ -233,6 +233,9 @@ const SUB_ROUTES = new Set([
   "POST /api/account/spare-keys",
   // Their own password (Settings → Profile), for a sub on their own account.
   "POST /api/account/password",
+  // A screen of theirs that crashed, counted for the business's usage report by its address
+  // without ids, and nothing else (routes/usageReports.ts).
+  "POST /api/problems/screen",
 ]);
 
 /**

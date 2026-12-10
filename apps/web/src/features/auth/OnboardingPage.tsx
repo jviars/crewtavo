@@ -19,6 +19,7 @@ import { api } from "@/lib/api";
 import { CURRENCIES, formatDate, timeZoneChoices } from "@/lib/format";
 import { SetupProgress } from "@/features/setup/SetupProgress";
 import { AuthLayout } from "./LoginPage";
+import { USAGE_REPORTS_DOCS } from "@crewtavo/core/usageReport";
 import styles from "./auth.module.css";
 
 interface PresetSummary { id: string; name: string; description: string }
@@ -183,6 +184,8 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
   const [changing, setChanging] = useState(false);
   const [named, setNamed] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  // The anonymous daily usage report (packages/core/src/usageReport.ts): on unless they untick it.
+  const [reports, setReports] = useState(true);
   const [touched, setTouched] = useState(false);
   // Made: each part then ticks off in turn before Home.
   const [made, setMade] = useState(false);
@@ -198,7 +201,7 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
     meta: { inline: true, success: "Your business is ready" },
     mutationFn: () => {
       if (name.trim().length < 2) throw new Error("Enter your business name.");
-      return api.post<{ id: string }>("/companies", { name: name.trim(), trade_preset: preset, timezone, currency, country, terms_version: TERMS_VERSION });
+      return api.post<{ id: string }>("/companies", { name: name.trim(), trade_preset: preset, timezone, currency, country, terms_version: TERMS_VERSION, usage_reports: reports });
     },
     onSuccess: () => setMade(true),
   });
@@ -428,6 +431,16 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
         <h1 ref={heading} tabIndex={-1} className={styles.title}>The Crewtavo Terms</h1>
         <p className={styles.sub}>The short version. The full terms are one click away.</p>
         <TermsAgreement title={null} agreed={agreed} onChange={setAgreed} error={touched && !agreed ? TERMS_REQUIRED : null} />
+        <label className={styles.usage}>
+          <input type="checkbox" checked={reports} onChange={(e) => setReports(e.target.checked)} />
+          <span>
+            Send Crewtavo an anonymous usage report once a day
+            <span className={styles.hint}>
+              Which parts you use and where people hit problems, as counts and ranges. Never names, clients, amounts or messages. You can turn it off in Settings.{" "}
+              <a href={USAGE_REPORTS_DOCS} target="_blank" rel="noopener noreferrer">What's in it</a>
+            </span>
+          </span>
+        </label>
         <div style={{ marginTop: 16 }}><FormError error={create.error} /></div>
         <div className={styles.acts} data-back="">
           <Button data-back="" onClick={() => setStep(2)}>Back</Button>

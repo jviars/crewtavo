@@ -170,6 +170,8 @@ export default {
   "This screen hit an unexpected problem. Reloading usually fixes it. If it keeps happening, let us know what you were doing.": "Esta pantalla tuvo un problema inesperado. Volver a cargar casi siempre lo arregla. Si sigue pasando, avísanos qué estabas haciendo.",
   "Details for support": "Detalles para soporte",
   "Copy details": "Copiar detalles",
+  "Report on GitHub": "Reportarlo en GitHub",
+  "It opens a public issue with this filled in, emails and phone numbers taken out. Read it before you send it.": "Abre un reporte público con esto ya escrito, sin correos ni números de teléfono. Léelo antes de enviarlo.",
   "Reload": "Volver a cargar",
   "Go home": "Ir al inicio",
 

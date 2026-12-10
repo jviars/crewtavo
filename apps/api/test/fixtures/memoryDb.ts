@@ -75,9 +75,11 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
         in: (column: string, values: unknown[]) => (filters.push((row) => values.includes(row[column])), builder),
         is: (column: string, value: unknown) => (filters.push((row) => (row[column] ?? null) === value), builder),
         gt: (column: string, value: any) => (filters.push((row) => row[column] > value), builder),
+        gte: (column: string, value: any) => (filters.push((row) => row[column] != null && row[column] >= value), builder),
         lt: (column: string, value: any) => (filters.push((row) => row[column] != null && row[column] < value), builder),
-        // not(column, "in", "(a,b)"), as PostgREST spells it.
-        not: (column: string, _op: string, list: string) => (filters.push((row) => !list.replace(/^\(|\)$/g, "").split(",").includes(String(row[column]))), builder),
+        // not(column, "in", "(a,b)") and not(column, "is", null), as PostgREST spells them.
+        not: (column: string, op: string, list: string | null) =>
+          (filters.push((row) => (op === "is" ? (row[column] ?? null) !== list : !String(list).replace(/^\(|\)$/g, "").split(",").includes(String(row[column])))), builder),
         match: (want: Row) => (filters.push((row) => Object.entries(want).every(([k, v]) => row[k] === v)), builder),
         insert: (value: Row | Row[]) => ((op = "insert"), (payload = value), builder),
         upsert: (value: Row | Row[], o: typeof options = {}) => ((op = "upsert"), (payload = value), (options = o), builder),

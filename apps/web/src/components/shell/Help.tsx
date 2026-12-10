@@ -7,6 +7,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { bugReportUrl } from "@/lib/problemReport";
 import { hasRole, isSub, useSession } from "@/lib/session";
 import { Button } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
@@ -108,7 +109,7 @@ export function HelpButton({ buttonClassName = "icon-btn" }: { buttonClassName?:
     meta: { silent: true },
     queryFn: async () => ((await (await fetch("/api/health")).json()) as { version?: string }).version ?? "",
   });
-  const report = `https://github.com/jviars/crewtavo/issues/new?${new URLSearchParams({ template: "bug_report.yml", ...(health.data ? { version: health.data } : {}) })}`;
+  const report = bugReportUrl({ version: health.data || undefined });
 
   useEffect(() => {
     const p = panel.current;

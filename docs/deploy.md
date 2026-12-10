@@ -269,6 +269,7 @@ lists them all).
 | `CREWTAVO_SENTRY_DSN` | Error tracking for the API and the web app (see below). Unset turns it off. |
 | `CREWTAVO_SENTRY_WEB_DSN` | Optional: send the web app's errors to a separate project. Defaults to `CREWTAVO_SENTRY_DSN`. |
 | `CREWTAVO_SENTRY_ENVIRONMENT` | Optional: the environment shown on each report, such as `staging`. Defaults to `production`. |
+| `CREWTAVO_USAGE_REPORTS` | Set to `off` to stop the anonymous daily usage reports to crewtavo.com for every business here ([what's in one](https://crewtavo.com/docs/hosting/usage-reports/)). Owners can turn their own off in Settings → Your data. The demo and development copies never send any. |
 
 ### Visitors' addresses
 
