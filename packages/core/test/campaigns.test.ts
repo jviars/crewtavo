@@ -242,3 +242,59 @@ describe("audiences", () => {
     expect(withRecurringChoice({ recurring: "no" }, "any")).toEqual({});
   });
 });
+
+describe("a text campaign's text", () => {
+  const company = { name: "Tidewater Mowing", phone: "540-555-0100" };
+
+  it("names the business first and says how to stop last, once each", async () => {
+    const { campaignText } = await import("../src/campaigns");
+    expect(campaignText("Spring spots are open.", "Tidewater Mowing")).toBe("Tidewater Mowing: Spring spots are open.\n\nReply STOP to opt out.");
+    // A text that names the business already, or says how to stop, isn't told twice.
+    expect(campaignText("Tidewater Mowing here: spots are open. Reply STOP to opt out.", "Tidewater Mowing")).toBe("Tidewater Mowing here: spots are open. Reply STOP to opt out.");
+  });
+
+  it("fills in each client's merge fields and the link", async () => {
+    const { renderCampaignText, textCampaignLink, textLinkSample } = await import("../src/campaigns");
+    const link = textCampaignLink("https://ops.example.com/", "Ab3dE6gH9jK2");
+    expect(link).toBe("https://ops.example.com/api/public/t/Ab3dE6gH9jK2");
+    expect(textLinkSample("https://ops.example.com")).toBe(link);
+    expect(renderCampaignText("Hi {{client.first_name}}, book at {{link}} or call {{company.phone}}", "Pat Person", company, link)).toBe(
+      `Tidewater Mowing: Hi Pat, book at ${link} or call 540-555-0100\n\nReply STOP to opt out.`,
+    );
+  });
+
+  it("says what's wrong before it's sent", async () => {
+    const { textProblems } = await import("../src/campaigns");
+    expect(textProblems("")).toEqual(["Write the text."]);
+    expect(textProblems("Hi {{client.first_name}}, book at {{link}}")).toEqual([]);
+    expect(textProblems("Hi {{client.email}}, spots are open")).toEqual(["The text has a merge field texts don't fill in."]);
+    expect(textProblems("Your visit is {{visit.date}}")).toEqual(["The text has a merge field texts don't fill in."]);
+  });
+
+  it("counts the segments each client's text comes to, as the texting service bills them", async () => {
+    const { textCampaignEstimate } = await import("../src/campaigns");
+    const short = textCampaignEstimate("Hi {{client.first_name}}, spots are open.", [{ display_name: "Pat" }, { display_name: "Lee" }], company, "");
+    expect(short).toEqual({ texts: 2, segments: 2, most: 1 });
+    // A longer name can push one client's text into a second segment.
+    const template = `Hi {{client.first_name}}, ${"x".repeat(100)}`;
+    const mixed = textCampaignEstimate(template, [{ display_name: "Al" }, { display_name: "Bartholomew-Maximilian" }], company, "");
+    expect(mixed).toEqual({ texts: 2, segments: 3, most: 2 });
+    // A curly quote makes it UCS-2: 70 characters a segment.
+    expect(textCampaignEstimate("Don’t miss spring — book now", [{ display_name: "Pat" }], company, "").segments).toBe(1);
+    expect(textCampaignEstimate(`Don’t ${"x".repeat(60)}`, [{ display_name: "Pat" }], company, "").segments).toBe(2);
+    expect(textCampaignEstimate("Hi", [], company, "")).toEqual({ texts: 0, segments: 0, most: 0 });
+  });
+
+  it("is written with straight quotes and dashes", async () => {
+    const { plainSmsText } = await import("../src/campaigns");
+    expect(plainSmsText("Don’t miss “spring” — book now…")).toBe('Don\'t miss "spring" - book now...');
+  });
+
+  it("reads its results in a line", async () => {
+    const { textResultsLine } = await import("../src/campaigns");
+    expect(textResultsLine({ texted: 0, delivered: 0, replies: 0 })).toBe("");
+    expect(textResultsLine(null)).toBe("");
+    expect(textResultsLine({ texted: 1200, delivered: 1180, replies: 1 })).toBe("1,200 texted · 1,180 delivered · 1 reply");
+    expect(textResultsLine({ texted: 40, delivered: 38, replies: 0 })).toBe("40 texted · 38 delivered");
+  });
+});

@@ -99,7 +99,7 @@ describe("campaign sending", () => {
   it("claims its batch instead of reading pending recipients, so overlapping runs don't send twice", async () => {
     const { calls, settled, done } = run();
     expect(await done).toMatchObject({ sent: 3 });
-    expect(calls.find((c) => c.path === "rpc/claim_campaign_recipients")?.body).toEqual({ p_campaign: "camp-1", p_limit: 25 });
+    expect(calls.find((c) => c.path === "rpc/claim_campaign_recipients")?.body).toEqual({ p_campaign: "camp-1", p_limit: 25, p_channel: "email" });
     expect(calls.some((c) => c.method === "GET" && c.path === "campaign_recipients")).toBe(false);
     expect(settled()).toEqual([1, 2, 3].map((id) => ({ fn: "finish_campaign_recipients", p_token: "claim-1", p_ids: [id], p_status: "sent" })));
   });

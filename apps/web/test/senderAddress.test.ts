@@ -26,9 +26,14 @@ describe("a campaign's composer", () => {
   });
 
   it("holds Send and Send test until there's an address, and says where to add it", () => {
-    expect(composer).toContain("disabled={!session.config.features.email || !hasAddress || problems.slice(0, 2).length > 0}>Send test</Button>");
-    expect(composer).toContain("disabled={problems.length > 0 || !session.config.features.email || !hasAddress}>Send</Button>");
-    expect(composer).toContain('{editable && <SenderAddressNote what="this can\'t be sent or tested" />}');
+    // By email (alone or with a text): no test email and no Send without the address. A text-only campaign needs none.
+    expect(composer).toContain("const canEmail = session.config.features.email && hasAddress;");
+    expect(composer).toContain("const emailTestOff = !canEmail || emailProblems.length > 0;");
+    expect(composer).toContain("const sendOff = problems.length > 0 || (emailing && !canEmail) || (texting && !canText) || recipients.isFetching || textRecipients.isFetching;");
+    expect(composer).toContain('disabled={emailTestOff}>Send test</Button>');
+    expect(composer).toContain('{ label: "Email me a test", icon: "mail", disabled: emailTestOff, onSelect: () => setDialog("test") }');
+    expect(composer).toContain('disabled={sendOff}>Send</Button>');
+    expect(composer).toContain('{editable && emailing && <SenderAddressNote what="this can\'t be sent or tested" />}');
   });
 });
 

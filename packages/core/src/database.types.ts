@@ -420,14 +420,14 @@ isOneToOne: false
                   ]
                 },"campaign_recipients": {
                   Row: {
-                    "campaign_id": string,"claim_token": string | null,"claimed_at": string | null,"click_count": number,"clicked_at": string | null,"client_id": string | null,"company_id": string,"email": string,"error": string | null,"id": number,"last_clicked_at": string | null,"links": (string)[],"locked_until": string | null,"name": string | null,"open_count": number,"opened_at": string | null,"send_key": string,"sent_at": string | null,"status": string,"subject_id": string | null,"track_token": string
+                    "campaign_id": string,"channel": string,"claim_token": string | null,"claimed_at": string | null,"click_count": number,"clicked_at": string | null,"client_id": string | null,"company_id": string,"email": string | null,"error": string | null,"id": number,"last_clicked_at": string | null,"link_token": string | null,"links": (string)[],"locked_until": string | null,"message_id": string | null,"name": string | null,"open_count": number,"opened_at": string | null,"phone": string | null,"send_key": string,"sent_at": string | null,"status": string,"subject_id": string | null,"text_attempted_at": string | null,"track_token": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "campaign_id": string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id": string,"email": string,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"track_token"?: string
+                    "campaign_id": string,"channel"?: string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id": string,"email"?: string | null,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"link_token"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"message_id"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"phone"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"text_attempted_at"?: string | null,"track_token"?: string
                   }
                   Update: {
-                    "campaign_id"?: string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id"?: string,"email"?: string,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"track_token"?: string
+                    "campaign_id"?: string,"channel"?: string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id"?: string,"email"?: string | null,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"link_token"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"message_id"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"phone"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"text_attempted_at"?: string | null,"track_token"?: string
                   }
                   Relationships: [
                     {
@@ -442,18 +442,24 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "clients"
       referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "campaign_recipients_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "messages"
+      referencedColumns: ["id"]
     }
                   ]
                 },"campaigns": {
                   Row: {
-                    "audience": NonNullable<Json>,"body": string,"company_id": string,"created_at": string,"created_by": string | null,"failed_count": number,"finished_at": string | null,"id": string,"kind": string,"name": string,"recipients_count": number,"scheduled_at": string | null,"sent_count": number,"started_at": string | null,"status": string,"subject": string,"template_key": string | null,"updated_at": string
+                    "audience": NonNullable<Json>,"body": string,"channels": (string)[],"company_id": string,"created_at": string,"created_by": string | null,"failed_count": number,"finished_at": string | null,"id": string,"kind": string,"name": string,"recipients_count": number,"scheduled_at": string | null,"sent_count": number,"sms_body": string,"sms_limit": number,"started_at": string | null,"status": string,"subject": string,"template_key": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "audience"?: NonNullable<Json>,"body"?: string,"company_id": string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"id"?: string,"kind"?: string,"name": string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
+                    "audience"?: NonNullable<Json>,"body"?: string,"channels"?: (string)[],"company_id": string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"id"?: string,"kind"?: string,"name": string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"sms_body"?: string,"sms_limit"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "audience"?: NonNullable<Json>,"body"?: string,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
+                    "audience"?: NonNullable<Json>,"body"?: string,"channels"?: (string)[],"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"sms_body"?: string,"sms_limit"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1144,14 +1150,14 @@ isOneToOne: false
                   ]
                 },"clients": {
                   Row: {
-                    "billing_address": NonNullable<Json>,"company_id": string,"company_name": string | null,"contact_from_assistant": boolean,"created_at": string,"custom_fields": NonNullable<Json>,"display_name": string,"email": string | null,"id": string,"lead_source": string | null,"links_reset_at": string | null,"marketing_opt_out": boolean,"name_key": string | null,"name_short": string | null,"notes": string | null,"payment_terms_days": number | null,"phone": string | null,"referred_by": string | null,"review_opt_out": boolean,"reviewed_at": string | null,"search": unknown,"sms_consent_at": string | null,"sms_consent_source": string | null,"sms_opt_out_at": string | null,"social_photos_opt_out": boolean,"status": string,"tags": (string)[],"tax_exempt": boolean,"tax_exempt_note": string | null,"updated_at": string
+                    "billing_address": NonNullable<Json>,"company_id": string,"company_name": string | null,"contact_from_assistant": boolean,"created_at": string,"custom_fields": NonNullable<Json>,"display_name": string,"email": string | null,"id": string,"lead_source": string | null,"links_reset_at": string | null,"marketing_opt_out": boolean,"marketing_texts_at": string | null,"marketing_texts_by": string | null,"marketing_texts_how": string | null,"marketing_texts_note": string | null,"name_key": string | null,"name_short": string | null,"notes": string | null,"payment_terms_days": number | null,"phone": string | null,"referred_by": string | null,"review_opt_out": boolean,"reviewed_at": string | null,"search": unknown,"sms_consent_at": string | null,"sms_consent_source": string | null,"sms_opt_out_at": string | null,"social_photos_opt_out": boolean,"status": string,"tags": (string)[],"tax_exempt": boolean,"tax_exempt_note": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "billing_address"?: NonNullable<Json>,"company_id": string,"company_name"?: string | null,"contact_from_assistant"?: boolean,"created_at"?: string,"custom_fields"?: NonNullable<Json>,"display_name": string,"email"?: string | null,"id"?: string,"lead_source"?: string | null,"links_reset_at"?: string | null,"marketing_opt_out"?: boolean,"name_key"?: never,"name_short"?: never,"notes"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"referred_by"?: string | null,"review_opt_out"?: boolean,"reviewed_at"?: string | null,"search"?: never,"sms_consent_at"?: string | null,"sms_consent_source"?: string | null,"sms_opt_out_at"?: string | null,"social_photos_opt_out"?: boolean,"status"?: string,"tags"?: (string)[],"tax_exempt"?: boolean,"tax_exempt_note"?: string | null,"updated_at"?: string
+                    "billing_address"?: NonNullable<Json>,"company_id": string,"company_name"?: string | null,"contact_from_assistant"?: boolean,"created_at"?: string,"custom_fields"?: NonNullable<Json>,"display_name": string,"email"?: string | null,"id"?: string,"lead_source"?: string | null,"links_reset_at"?: string | null,"marketing_opt_out"?: boolean,"marketing_texts_at"?: string | null,"marketing_texts_by"?: string | null,"marketing_texts_how"?: string | null,"marketing_texts_note"?: string | null,"name_key"?: never,"name_short"?: never,"notes"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"referred_by"?: string | null,"review_opt_out"?: boolean,"reviewed_at"?: string | null,"search"?: never,"sms_consent_at"?: string | null,"sms_consent_source"?: string | null,"sms_opt_out_at"?: string | null,"social_photos_opt_out"?: boolean,"status"?: string,"tags"?: (string)[],"tax_exempt"?: boolean,"tax_exempt_note"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "billing_address"?: NonNullable<Json>,"company_id"?: string,"company_name"?: string | null,"contact_from_assistant"?: boolean,"created_at"?: string,"custom_fields"?: NonNullable<Json>,"display_name"?: string,"email"?: string | null,"id"?: string,"lead_source"?: string | null,"links_reset_at"?: string | null,"marketing_opt_out"?: boolean,"name_key"?: never,"name_short"?: never,"notes"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"referred_by"?: string | null,"review_opt_out"?: boolean,"reviewed_at"?: string | null,"search"?: never,"sms_consent_at"?: string | null,"sms_consent_source"?: string | null,"sms_opt_out_at"?: string | null,"social_photos_opt_out"?: boolean,"status"?: string,"tags"?: (string)[],"tax_exempt"?: boolean,"tax_exempt_note"?: string | null,"updated_at"?: string
+                    "billing_address"?: NonNullable<Json>,"company_id"?: string,"company_name"?: string | null,"contact_from_assistant"?: boolean,"created_at"?: string,"custom_fields"?: NonNullable<Json>,"display_name"?: string,"email"?: string | null,"id"?: string,"lead_source"?: string | null,"links_reset_at"?: string | null,"marketing_opt_out"?: boolean,"marketing_texts_at"?: string | null,"marketing_texts_by"?: string | null,"marketing_texts_how"?: string | null,"marketing_texts_note"?: string | null,"name_key"?: never,"name_short"?: never,"notes"?: string | null,"payment_terms_days"?: number | null,"phone"?: string | null,"referred_by"?: string | null,"review_opt_out"?: boolean,"reviewed_at"?: string | null,"search"?: never,"sms_consent_at"?: string | null,"sms_consent_source"?: string | null,"sms_opt_out_at"?: string | null,"social_photos_opt_out"?: boolean,"status"?: string,"tags"?: (string)[],"tax_exempt"?: boolean,"tax_exempt_note"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -5111,6 +5117,11 @@ isOneToOne: false
 "campaign_results":
 { Args: { "p_campaign"?: string,"p_company": string }; Returns: Json
                            },
+"campaign_text_audience":
+{ Args: { "p_audience": Json,"p_company_id": string }; Returns: {
+              "client_id": string,"display_name": string,"phone": string
+            }[]
+                           },
 "cancel_social_post":
 { Args: { "p_by": string,"p_company": string,"p_post": string }; Returns: string
                            },
@@ -5355,27 +5366,32 @@ isOneToOne: false
 { Args: { "p_kind": string,"p_since"?: string,"p_tries"?: number }; Returns: string
                            },
 "claim_campaign_recipients":
-{ Args: { "p_campaign": string,"p_limit"?: number }; Returns: {
+{ Args: { "p_campaign": string,"p_channel"?: string,"p_limit"?: number }; Returns: {
               "campaign_id": string,
+"channel": string,
 "claim_token": string | null,
 "claimed_at": string | null,
 "click_count": number,
 "clicked_at": string | null,
 "client_id": string | null,
 "company_id": string,
-"email": string,
+"email": string | null,
 "error": string | null,
 "id": number,
 "last_clicked_at": string | null,
+"link_token": string | null,
 "links": (string)[],
 "locked_until": string | null,
+"message_id": string | null,
 "name": string | null,
 "open_count": number,
 "opened_at": string | null,
+"phone": string | null,
 "send_key": string,
 "sent_at": string | null,
 "status": string,
 "subject_id": string | null,
+"text_attempted_at": string | null,
 "track_token": string
             }[]
                           SetofOptions: {
@@ -6574,6 +6590,9 @@ isOneToOne: false
                            },
 "track_campaign_open":
 { Args: { "p_token": string }; Returns: boolean
+                           },
+"track_campaign_text_click":
+{ Args: { "p_count"?: boolean,"p_token": string }; Returns: string
                            },
 "track_review_click":
 { Args: { "p_company"?: string,"p_count"?: boolean,"p_id"?: string,"p_token"?: string }; Returns: string

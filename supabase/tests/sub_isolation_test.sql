@@ -89,6 +89,8 @@ insert into public.subcontractors (id, company_id, name, contact_name, phone, em
 insert into public.crews (company_id, name, lead_user_id) values (:'co', 'Roofing', 'd1070000-0000-0000-0000-000000000003') returning id as crew \gset
 insert into public.crew_members (company_id, crew_id, user_id) values (:'co', :'crew', 'd1070000-0000-0000-0000-000000000004');
 insert into public.clients (company_id, display_name, phone, email) values (:'co', 'Ann Client', '+15405550111', 'ann@client.test') returning id as c1 \gset
+-- She agreed in writing to marketing texts, so a campaign's text would reach her (not through a sub).
+update public.clients set marketing_texts_how = 'signed' where id = :'c1';
 insert into public.clients (company_id, display_name, phone) values (:'co', 'Bob Other', '+15405550112') returning id as c2 \gset
 insert into public.client_contacts (company_id, client_id, name) values (:'co', :'c1', 'Ann''s husband');
 insert into public.properties (company_id, client_id, line1) values (:'co', :'c1', '1 Oak St') returning id as p1 \gset
@@ -646,6 +648,8 @@ select t1070.check(array(
   'automated_campaign_states(uuid)',
   'autopay_pause(uuid, boolean)', 'autopay_set_settings(uuid, jsonb)', 'autopay_vouch(uuid, uuid[], text)', 'call_off_autopay_charge(uuid)',
   'campaign_audience(uuid, jsonb)', 'campaign_audience_choices(uuid)', 'campaign_recipient_results(uuid, integer, integer, text)', 'campaign_results(uuid, uuid)',
+  -- Who a campaign's text would reach, with their numbers: runs as the caller, so the office's clients only, none for a sub.
+  'campaign_text_audience(uuid, jsonb)',
   'careers_set_enabled(uuid, boolean)',
   -- Tagging many clients at once: runs as the caller, and no rule lets a sub change a client.
   'change_client_tags(uuid[], text, text)',
@@ -891,6 +895,7 @@ select t1070.check(public.sign_quote(:'q1', '{"name": "Al"}') is null, 'sign_quo
 select public.remove_promo_code('quote', :'q1');
 select t1070.check(not exists (select 1 from public.global_search(:'co', 'Ann')) and not exists (select 1 from public.global_search(:'co', 'roof'))
   and not exists (select 1 from public.search_sops(:'co', 'ladder')) and not exists (select 1 from public.campaign_audience(:'co', '{}'))
+  and not exists (select 1 from public.campaign_text_audience(:'co', '{}'))
   and not exists (select 1 from public.promo_code_usage(:'co')),
   'search, guides, marketing audiences and promo codes find nothing');
 -- Drive is the team's: its lists show a sub nothing (not even the plan they can open), and its

@@ -411,7 +411,7 @@ describe("the automated campaign cards' words", () => {
     const results = source("../src/features/marketing/CampaignResults.tsx");
     expect(results).toContain("p_filter: filter");
     expect(results).toContain('{ value: "booked", label: "Booked", empty: "No bookings yet" }');
-    expect(source("../src/components/ui/StatusPill.tsx")).toContain('recipient: { pending: "muted", sending: "info", sent: "muted", failed: "danger", skipped: "muted", opened: "info", clicked: "good" }');
+    expect(source("../src/components/ui/StatusPill.tsx")).toContain('recipient: { pending: "muted", sending: "info", sent: "muted", failed: "danger", skipped: "muted", opened: "info", clicked: "good", delivered: "muted", undelivered: "danger", replied: "good", opted_out: "warning" }');
   });
 
   it("show a sent campaign's numbers across the page, and its preview as someone who got it", () => {

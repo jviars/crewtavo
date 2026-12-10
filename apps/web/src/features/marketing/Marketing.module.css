@@ -164,3 +164,24 @@ a.recipientName:hover { color: var(--ink); text-decoration: underline; text-unde
 .sourceCount { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .sourceBar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--fill-2); overflow: hidden; }
 .sourceBar > span { display: block; height: 100%; border-radius: 2px; background: var(--green); }
+
+/* ---- A campaign's text: how it goes, its count, and the bubble a client sees ---- */
+/* Email, Text or both, above what's written for each. */
+.channels { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.textCount { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.textCountFigures { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.limitRow { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-13); color: var(--text-2); }
+.limitRow > input { width: 96px; }
+/* Like a phone's thread: the sender over a grey bubble, no frame around it. */
+.textPreview { display: grid; justify-items: start; gap: 6px; max-width: 340px; margin: 0; padding: 4px 0 8px; }
+.textFrom { display: flex; align-items: center; gap: 8px; font-size: var(--fs-12); font-weight: 600; color: var(--text-2); }
+.textAvatar { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--fill-3); color: var(--ink); font-size: 10px; font-weight: 700; letter-spacing: 0.02em; }
+.bubble { max-width: 100%; padding: 9px 13px; border-radius: 18px 18px 18px 6px; background: var(--fill-2); color: var(--ink); font-size: var(--fs-14); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubbleLink { color: var(--green-dark); text-decoration: underline; text-underline-offset: 2px; }
+.bubbleEmpty { color: var(--text-3); }
+.textWhen { padding-left: 4px; font-size: var(--fs-11); color: var(--text-3); }
+/* Each way it went, as a line in the Send dialog. */
+.sendLines { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 0; }
+.sendLines li { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--row-divider); font-size: var(--fs-13); color: var(--text-2); }
+.sendLines li > b { min-width: 52px; color: var(--ink); }
+.sendLines li > span:last-child { margin-left: auto; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }

@@ -273,6 +273,8 @@ const NOT_SIGNED_IN_ROUTES = [
   "GET /api/public/r/:token", "GET /api/public/refer/:token", "POST /api/public/refer/:token",
   // A campaign email's tracking image and tracked links (routes/public.ts): a random token each.
   "GET /api/public/o/:token", "GET /api/public/c/:token/:n", "GET /api/calendar/:file",
+  // A campaign text's short link (routes/public.ts): 12 random letters and digits each.
+  "GET /api/public/t/:token",
   // A social post's picture, fetched by Meta and Google (routes/public.ts): a random token each, for 7 days.
   "GET /api/public/social/:file", "HEAD /api/public/social/:file",
   // A postcard campaign's front, fetched by Lob (routes/postcards.ts): a random token each, once it's sent.

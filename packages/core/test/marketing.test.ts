@@ -38,6 +38,7 @@ import {
   textConsentLine,
   textDisclosure,
   addStopLine,
+  smsPlain,
   smsSegments,
   textsOffWhy,
   twilioHasStop,
@@ -529,6 +530,7 @@ describe("the line that says how to stop texts", () => {
     expect(smsSegments(`${"a".repeat(69)}’`)).toBe(1);
     expect(smsSegments(`${"a".repeat(70)}’`)).toBe(2);
     expect(smsSegments("See you soon 👍")).toBe(1);
+    expect([smsPlain("Book now [10% off] €5"), smsPlain("Don’t miss it"), smsPlain("See you soon 👍")]).toEqual([true, false, false]);
   });
 
   it("goes on a line of its own, or straight after when that keeps the text to fewer segments", () => {

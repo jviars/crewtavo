@@ -39,6 +39,7 @@ import { PropertyEquipment } from "./PropertyEquipment";
 import { RESET_LINKS_BODY, RESET_LINKS_LABEL, RESET_LINKS_NOTE, resetLinksPath } from "./resetLinks";
 import { askedNot, sendWay } from "./sendWays";
 import { MergeClientsDialog } from "./MergeClientsDialog";
+import { MarketingTextsSwitch } from "./MarketingTextsSwitch";
 import { TextsSwitch, useTextStops } from "./TextsSwitch";
 import { Timeline } from "./Timeline";
 import { lastWhen, nextWhen, useClientVisits, visitLink } from "@/lib/clientVisits";
@@ -82,7 +83,7 @@ export function ClientPage() {
       unwrapOne(
         await supabase()
           .from("clients")
-          .select("id, display_name, company_name, email, phone, status, tags, lead_source, notes, created_at, billing_address, marketing_opt_out, review_opt_out, social_photos_opt_out, sms_opt_out_at, reviewed_at, sms_consent_at, sms_consent_source, referred_by, custom_fields, tax_exempt, tax_exempt_note, payment_terms_days, properties(id, label, line1, line2, city, region, postal_code, lat, lng, notes, tags, lot_size_sqft, custom_fields)")
+          .select("id, display_name, company_name, email, phone, status, tags, lead_source, notes, created_at, billing_address, marketing_opt_out, review_opt_out, social_photos_opt_out, sms_opt_out_at, reviewed_at, sms_consent_at, sms_consent_source, marketing_texts_at, marketing_texts_how, marketing_texts_note, referred_by, custom_fields, tax_exempt, tax_exempt_note, payment_terms_days, properties(id, label, line1, line2, city, region, postal_code, lat, lng, notes, tags, lot_size_sqft, custom_fields)")
           .eq("id", id)
           .maybeSingle(),
         "This client",
@@ -388,6 +389,17 @@ export function ClientPage() {
               </label>
               {c.marketing_opt_out && <span className={styles.hint}>{RESUBSCRIBE_HINT}</span>}
             </Fact>
+            {c.phone && (
+              <Fact label="Marketing texts">
+                <MarketingTextsSwitch
+                  clientId={c.id}
+                  name={c.display_name}
+                  phone={c.phone}
+                  texts={c}
+                  held={stopped ? "Not texted while their texts are off." : c.marketing_opt_out ? "Not texted while they're unsubscribed." : null}
+                />
+              </Fact>
+            )}
             <Fact label="Reviews">
               <label className={`switch-row ${styles.switchRow}`}>
                 <input type="checkbox" className="switch" checked={!c.review_opt_out && !c.marketing_opt_out && !c.reviewed_at} disabled={c.marketing_opt_out || Boolean(c.reviewed_at)} onChange={(e) => update.mutate({ review_opt_out: !e.target.checked })} />

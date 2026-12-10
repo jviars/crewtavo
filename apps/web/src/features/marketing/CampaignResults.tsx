@@ -1,10 +1,11 @@
 /**
  * What a campaign brought in, one-off or automated (public.campaign_results): emails sent, how many
- * were opened and clicked, the work booked after a click and what it has been paid (CampaignStats);
- * and who it went to, with what each did (campaign_recipient_results), a page at a time, narrowed to
- * those who opened, clicked or booked (CampaignRecipients). Opens are approximate, and the page says so.
+ * were opened and clicked; texts sent, delivered and replied to, and who texted STOP; the work booked
+ * after a click or a reply and what it has been paid (CampaignStats); and who it went to, with what
+ * each did (campaign_recipient_results), a page at a time, narrowed to those who opened, clicked,
+ * replied or booked (CampaignRecipients). Opens are approximate, and the page says so.
  */
-import { bookingWords, campaignRates, nextRecipientPage, RECIPIENT_PAGE, resultsLine, type CampaignResults as Results } from "@crewtavo/core/campaigns";
+import { bookingWords, campaignRates, nextRecipientPage, RECIPIENT_PAGE, resultsLine, textResultsLine, type CampaignChannel, type CampaignResults as Results } from "@crewtavo/core/campaigns";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -24,6 +25,9 @@ import styles from "./Marketing.module.css";
 /** Every campaign's numbers, drafts left out: the one-off list and the automated cards read them. */
 const OPENS_TIP = "Approximate: Apple Mail and some others load images to protect privacy, so some emails show as opened when they weren't.";
 const BOOKINGS_TIP = "Requests and approved quotes from people who clicked a link, within 30 days. A request and the quote made from it count once.";
+const TEXT_BOOKINGS_TIP = "Requests and approved quotes from people who tapped the link or replied to the text, within 30 days. A request and the quote made from it count once.";
+const DELIVERED_TIP = "As the phone company reports back to Twilio or Quo. A landline or a number that's out of service shows as not delivered.";
+const REPLIES_TIP = "Clients who texted back within 30 days. Their replies are in Messages, as any text is.";
 const REVENUE_TIP = "What that work has been paid so far, before tax. Work booked another way counts when it was set up after the click and paid within 30 days of it, so invoices for work they already had, like recurring visits, don't.";
 
 export function useCampaignResults() {
@@ -35,17 +39,25 @@ export function useCampaignResults() {
   });
 }
 
-/** "120 sent · 46% opened · 9% clicked · 3 bookings · $4,200.00", the money only for someone with Invoices. */
+/** "120 sent · 46% opened · 9% clicked · 40 texted · 38 delivered · 3 bookings · $4,200.00", the money only for someone with Invoices. */
 export function resultsSummary(r: Results | undefined): string {
-  if (!r?.sent) return resultsLine(r);
-  return [resultsLine(r), r.bookings ? bookingWords(r.bookings) : null, r.revenue ? formatMoneyCents(r.revenue) : null].filter(Boolean).join(" · ");
+  const texted = textResultsLine(r);
+  if (!r?.sent && !texted) return resultsLine(r);
+  return [r?.sent ? resultsLine(r) : null, texted || null, r?.bookings ? bookingWords(r.bookings) : null, r?.revenue ? formatMoneyCents(r.revenue) : null].filter(Boolean).join(" · ");
 }
 
 interface Recipient {
   id: number;
   client_id: string | null;
   name: string | null;
-  email: string;
+  email: string | null;
+  channel?: CampaignChannel;
+  phone?: string | null;
+  /** A text's delivery, as the texting service reported it. */
+  delivery?: "delivered" | "failed" | null;
+  delivery_error?: string | null;
+  replied_at?: string | null;
+  opted_out_at?: string | null;
   status: string;
   error: string | null;
   sent_at: string | null;
@@ -63,14 +75,25 @@ interface RecipientPage {
   recipients: Recipient[];
 }
 
-/** Who to list: everyone, or those who opened, clicked or booked (public.campaign_recipient_results' p_filter). */
+/** Who to list: everyone, or those who opened, clicked, replied or booked (public.campaign_recipient_results' p_filter). */
 export const RECIPIENT_FILTERS = [
   { value: "all", label: "Everyone", empty: "No one yet" },
   { value: "opened", label: "Opened", empty: "No one has opened it yet" },
   { value: "clicked", label: "Clicked", empty: "No one has clicked a link yet" },
+  { value: "replied", label: "Replied", empty: "No one has replied yet" },
   { value: "booked", label: "Booked", empty: "No bookings yet" },
 ] as const;
 type RecipientFilter = (typeof RECIPIENT_FILTERS)[number]["value"];
+/** The filters a campaign that went these ways has: Opened for email, Replied for texts. */
+const filtersFor = (channels: CampaignChannel[]) =>
+  RECIPIENT_FILTERS.filter((f) => (f.value === "opened" ? channels.includes("email") : f.value === "replied" ? channels.includes("sms") : true));
+
+/** A recipient's status as its row shows it: what they did, or for a text whether it arrived. */
+function recipientStatus(p: Recipient): string {
+  if (p.status !== "sent") return p.status;
+  if (p.channel === "sms") return p.opted_out_at ? "opted_out" : p.replied_at ? "replied" : p.clicked_at ? "clicked" : p.delivery === "failed" ? "undelivered" : p.delivery === "delivered" ? "delivered" : "sent";
+  return p.clicked_at ? "clicked" : p.opened_at ? "opened" : "sent";
+}
 
 /** The numbers, across the page, and what they count. */
 export function CampaignStats({ campaignId, live = false }: { campaignId: string; live?: boolean }) {
@@ -83,10 +106,22 @@ export function CampaignStats({ campaignId, live = false }: { campaignId: string
   const r = results.data;
   const rates = r ? campaignRates(r) : null;
   const emails = (n: number | undefined) => `${(n ?? 0).toLocaleString()} ${n === 1 ? "email" : "emails"}`;
+  const channels = (r?.channels ?? ["email"]) as CampaignChannel[];
+  const texted = r?.texted ?? 0;
+  const percent = (n: number | undefined) => (texted ? Math.round(((n ?? 0) / texted) * 100) : 0);
   return (
     <>
       {results.isPending ? <StatsSkeleton count={5} /> : results.error ? (
         <ErrorState compact error={results.error} onRetry={() => results.refetch()} />
+      ) : !channels.includes("email") ? (
+        // Text only: what it brought in reads from the texts.
+        <StatStrip label="What it brought in">
+          <Stat label="Texted" value={texted.toLocaleString()} note={r?.text_failed ? `${r.text_failed.toLocaleString()} not delivered` : "One to each number"} />
+          <Stat label={<>Delivered<InfoTip text={DELIVERED_TIP} /></>} value={`${percent(r?.delivered)}%`} note={`${(r?.delivered ?? 0).toLocaleString()} ${r?.delivered === 1 ? "text" : "texts"}`} />
+          <Stat label={<>Replies<InfoTip text={REPLIES_TIP} /></>} value={(r?.replies ?? 0).toLocaleString()} note={`${(r?.text_clicked ?? 0).toLocaleString()} tapped the link · ${(r?.opt_outs ?? 0).toLocaleString()} opted out`} />
+          <Stat label={<>Bookings<InfoTip text={TEXT_BOOKINGS_TIP} /></>} value={(r?.bookings ?? 0).toLocaleString()} note="Requests and approved quotes" />
+          {r?.revenue != null && <Stat label={<>Revenue<InfoTip text={REVENUE_TIP} /></>} value={formatMoneyCents(r.revenue)} note="Paid so far, before tax" />}
+        </StatStrip>
       ) : (
         <StatStrip label="What it brought in">
           <Stat label="Sent" value={(r?.sent ?? 0).toLocaleString()} />
@@ -98,12 +133,22 @@ export function CampaignStats({ campaignId, live = false }: { campaignId: string
           {r?.revenue != null && <Stat label={<>Revenue<InfoTip text={REVENUE_TIP} /></>} value={formatMoneyCents(r.revenue)} note="Paid so far, before tax" />}
         </StatStrip>
       )}
+      {/* Email and text: the texts' own figures in a second row, the bookings counted once above. */}
+      {r && channels.includes("email") && channels.includes("sms") && (
+        <StatStrip label="The texts">
+          <Stat label="Texted" value={texted.toLocaleString()} note={r.text_failed ? `${r.text_failed.toLocaleString()} not delivered` : "One to each number"} />
+          <Stat label={<>Delivered<InfoTip text={DELIVERED_TIP} /></>} value={`${percent(r.delivered)}%`} note={`${(r.delivered ?? 0).toLocaleString()} ${r.delivered === 1 ? "text" : "texts"}`} />
+          <Stat label={<>Replies<InfoTip text={REPLIES_TIP} /></>} value={(r.replies ?? 0).toLocaleString()} note="Within 30 days" />
+          <Stat label="Tapped the link" value={(r.text_clicked ?? 0).toLocaleString()} note={`${percent(r.text_clicked)}% of texts`} />
+          <Stat label="Opted out" value={(r.opt_outs ?? 0).toLocaleString()} note="Texted STOP" />
+        </StatStrip>
+      )}
     </>
   );
 }
 
 /** Who it went to and what each did, newest first, narrowed to those who opened, clicked or booked. */
-export function CampaignRecipients({ campaignId, live = false }: { campaignId: string; live?: boolean }) {
+export function CampaignRecipients({ campaignId, live = false, channels = ["email"] }: { campaignId: string; live?: boolean; channels?: CampaignChannel[] }) {
   const [filter, setFilter] = useState<RecipientFilter>("all");
   // A page at a time, each from where the last left off, so a campaign of thousands can be read to the end.
   const people = useInfiniteQuery({
@@ -121,7 +166,7 @@ export function CampaignRecipients({ campaignId, live = false }: { campaignId: s
   return (
     <Section title="Recipients" count={people.data ? total.toLocaleString() : undefined} flush>
       <div className={styles.filters}>
-        <FilterTabs label="Show" value={filter} onChange={setFilter} options={RECIPIENT_FILTERS.map((f) => ({ value: f.value, label: f.label }))} />
+        <FilterTabs label="Show" value={filter} onChange={setFilter} options={filtersFor(channels).map((f) => ({ value: f.value, label: f.label }))} />
       </div>
       {people.isPending && <SectionSkeleton rows={3} />}
       {people.error && <ErrorState compact error={people.error} onRetry={() => people.refetch()} />}
@@ -129,22 +174,35 @@ export function CampaignRecipients({ campaignId, live = false }: { campaignId: s
       {recipients.length > 0 && (
         <ul className="rel" aria-label="Recipients">
           {recipients.map((p) => {
-            const notes = [
-              p.email,
-              p.quote_number != null ? `Quote #${p.quote_number}` : null,
-              p.sent_at ? `Sent ${formatDateTime(p.sent_at)}` : null,
-              p.clicked_at ? `Clicked ${formatDateTime(p.clicked_at)}${p.click_count > 1 ? ` (${p.click_count} times)` : ""}` : p.opened_at ? `Opened ${formatDateTime(p.opened_at)}` : null,
-              p.error,
-            ].filter(Boolean);
+            const text = p.channel === "sms";
+            const notes = text
+              ? [
+                  channels.includes("email") ? `Text to ${p.phone}` : p.phone,
+                  p.quote_number != null ? `Quote #${p.quote_number}` : null,
+                  p.sent_at ? `Sent ${formatDateTime(p.sent_at)}` : null,
+                  p.delivery === "failed" ? `Not delivered${p.delivery_error ? `: ${p.delivery_error}` : ""}` : null,
+                  p.replied_at ? `Replied ${formatDateTime(p.replied_at)}` : null,
+                  p.clicked_at ? `Tapped the link ${formatDateTime(p.clicked_at)}` : null,
+                  p.opted_out_at ? `Texted STOP ${formatDateTime(p.opted_out_at)}` : null,
+                  p.error,
+                ]
+              : [
+                  p.email,
+                  p.quote_number != null ? `Quote #${p.quote_number}` : null,
+                  p.sent_at ? `Sent ${formatDateTime(p.sent_at)}` : null,
+                  p.clicked_at ? `Clicked ${formatDateTime(p.clicked_at)}${p.click_count > 1 ? ` (${p.click_count} times)` : ""}` : p.opened_at ? `Opened ${formatDateTime(p.opened_at)}` : null,
+                  p.error,
+                ];
             const booked = [p.bookings ? bookingWords(p.bookings) : null, p.revenue ? formatMoneyCents(p.revenue) : null].filter(Boolean).join(" · ");
+            const who = p.name ?? p.email ?? p.phone ?? "";
             return (
               <li key={p.id} className={styles.recipient}>
                 <div className={styles.recipientBody}>
-                  {p.client_id ? <Link to={`/clients/${p.client_id}`} className={styles.recipientName}>{p.name ?? p.email}</Link> : <span className={styles.recipientName}>{p.name ?? p.email}</span>}
-                  <div className={styles.recipientMeta}>{notes.join(" · ")}</div>
+                  {p.client_id ? <Link to={`/clients/${p.client_id}`} className={styles.recipientName}>{who}</Link> : <span className={styles.recipientName}>{who}</span>}
+                  <div className={styles.recipientMeta}>{notes.filter(Boolean).join(" · ")}</div>
                   {booked && <div className={styles.recipientBooked}>{booked}</div>}
                 </div>
-                <EntityStatus kind="recipient" status={p.status === "sent" && p.clicked_at ? "clicked" : p.status === "sent" && p.opened_at ? "opened" : p.status} />
+                <EntityStatus kind="recipient" status={recipientStatus(p)} />
               </li>
             );
           })}

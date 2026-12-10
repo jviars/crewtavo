@@ -574,6 +574,12 @@ export function withStopLine(text: string): string {
 const GSM_BASIC = new Set("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà");
 const GSM_EXTENDED = new Set("^{}\\[~]|€");
 
+/** Every character is in the phone alphabet, so a segment holds 160 (an emoji or a curly quote makes it 70). */
+export function smsPlain(text: string): boolean {
+  for (const char of text) if (!GSM_BASIC.has(char) && !GSM_EXTENDED.has(char)) return false;
+  return true;
+}
+
 /**
  * How many segments a text goes as (each is billed, and long ones arrive in parts): 160 characters
  * in one, or 153 to a part, while every character is in the phone alphabet; with anything else (an

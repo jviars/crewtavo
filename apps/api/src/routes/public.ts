@@ -4,6 +4,7 @@
  * or form, and responses include only client-facing fields (never costs or internal notes).
  */
 import { autopaySettings, isBankAccount, methodLabel, tipsAllowed } from "@crewtavo/core/autopay";
+import { TEXT_LINK_TOKEN } from "@crewtavo/core/campaigns";
 import { lateFeeCouldApply, lateFeeSettings } from "@crewtavo/core/billing";
 import { contractValues, fillIn } from "@crewtavo/core/contracts";
 import { shownCustomFields } from "@crewtavo/core/customFields";
@@ -2309,6 +2310,31 @@ publicRoutes.get("/public/c/:token/:n", async (c) => {
   if (expiredFor) {
     const company = (await adminClient(c.env).from("companies").select("id, name, settings").eq("id", expiredFor).maybeSingle()).data;
     return page(410, "This link has expired", `Links in emails last a year. Reply to the email${company ? `, or get in touch with ${company.name},` : ""} for a new one.`, company);
+  }
+  c.header("Referrer-Policy", "no-referrer");
+  return c.redirect(url, 302);
+});
+
+/**
+ * A campaign text's short tracked link (core textCampaignLink): records the click, as an email's
+ * tracked link does (track_campaign_text_click: not a HEAD request, a link preview, or in the first
+ * 30 seconds), then goes to the client's Client Hub stored for it, never anywhere the request says.
+ */
+publicRoutes.get("/public/t/:token", async (c) => {
+  const token = c.req.param("token") ?? "";
+  const page = (status: 404 | 410 | 503, heading: string, text: string, company?: { id: string; name: string; settings: unknown } | null) =>
+    c.html(formPage({ title: heading, heading, text, company: company ? { name: company.name, logo: logoImage(appUrl(c), company.id, company.settings) } : null, tone: "problem" }), status, {
+      "Cache-Control": "no-store",
+    });
+  const invalid = () => page(404, "This link isn't valid anymore", "It may have been copied only in part. Open the text again, or reply to it and ask for a new link.");
+  if (!TEXT_LINK_TOKEN.test(token)) return invalid();
+  const { data: url, error } = await adminClient(c.env).rpc("track_campaign_text_click", { p_token: token, p_count: c.req.method !== "HEAD" && !linkPreview(c.req.header("User-Agent")) });
+  if (error) return page(503, "This link can't be opened right now", "Try again in a minute.");
+  if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return invalid();
+  const expiredFor = expiredHubLink(url);
+  if (expiredFor) {
+    const company = (await adminClient(c.env).from("companies").select("id, name, settings").eq("id", expiredFor).maybeSingle()).data;
+    return page(410, "This link has expired", `Links in texts last a year. Reply to the text${company ? `, or get in touch with ${company.name},` : ""} for a new one.`, company);
   }
   c.header("Referrer-Policy", "no-referrer");
   return c.redirect(url, 302);
