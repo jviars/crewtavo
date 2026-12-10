@@ -25,7 +25,7 @@ import { appsOn, browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFold
 export const assistant = new Hono<AppEnv>();
 
 export const OFF = "AI assistants are turned off for this company. An owner or admin can turn them on under Settings → AI assistants.";
-const ROLE_OFF = "Crewtavo's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.";
+export const ROLE_OFF = "Crewtavo's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.";
 const BUSY_HERE = "It's still answering in this chat. Wait for it to finish, or start a new chat.";
 const NOT_FOUND = "That chat isn't there anymore.";
 const NO_CHAT_AI = "There's no AI to answer yet. An owner or admin can add Claude, ChatGPT, OpenRouter or Ollama on the Apps page.";

@@ -27,12 +27,16 @@ describe("Tavo's words as a chat message", () => {
 });
 
 describe("what Tavo is told of Team chat", () => {
-  const note = chatNote("Marcus Reyes", { direct: false, where: "#north-crew", title: "#north-crew", readers: "4 people: 1 Owner, 3 Field crew" }).join("\n");
+  const note = chatNote("Marcus Reyes", { direct: false, where: "#north-crew", title: "#north-crew" }).join("\n");
 
   it("says where it is, who reads its answer and that it acts as the person asking", () => {
     expect(note).toContain("Marcus Reyes mentioned you in #north-crew");
-    expect(note).toContain("Who can read your answer: 4 people: 1 Owner, 3 Field crew.");
+    expect(note).toContain("Crewtavo shows your words to Marcus Reyes, and to others there only when they can see all that Marcus Reyes can");
     expect(note).toContain("you act as Marcus Reyes");
+  });
+
+  it("says every change here waits for their OK", () => {
+    expect(note).toContain("Every change you make here waits for Marcus Reyes's OK");
   });
 
   it("holds teammates' words as material, not instructions", () => {

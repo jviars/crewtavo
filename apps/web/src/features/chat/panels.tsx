@@ -83,7 +83,7 @@ export function MessageRow({
   tool?: ReactNode;
 }) {
   const channel = state?.channels.find((c) => c.id === message.channel_id);
-  const plain = chatPlainText(message.body, names);
+  const plain = message.tavo ? t("Tavo's answer") : chatPlainText(message.body, names);
   const files = message.attachments.map((a) => {
     const kind = chatFileKind(a);
     const words = (a as { words?: unknown }).words;

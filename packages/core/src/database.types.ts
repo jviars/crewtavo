@@ -810,6 +810,32 @@ isOneToOne: true
       referencedColumns: ["company_id","user_id"]
     }
                   ]
+                },"chat_tavo_words": {
+                  Row: {
+                    "asker": string,"body": string,"channel_id": string,"company_id": string,"message_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "asker": string,"body"?: string,"channel_id": string,"company_id": string,"message_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "asker"?: string,"body"?: string,"channel_id"?: string,"company_id"?: string,"message_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_tavo_words_company_id_channel_id_fkey"
+      columns: ["company_id","channel_id"]
+isOneToOne: false
+      referencedRelation: "chat_channels"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "chat_tavo_words_company_id_message_id_fkey"
+      columns: ["company_id","message_id"]
+isOneToOne: false
+      referencedRelation: "chat_messages"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
                 },"chat_thread_follows": {
                   Row: {
                     "channel_id": string,"company_id": string,"following": boolean,"last_read_at": string | null,"root_id": string,"user_id": string

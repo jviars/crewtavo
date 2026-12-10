@@ -2,9 +2,10 @@
  * A reply of Tavo's in Team chat (the API's routes/chatTavo.ts), under its words: what it's doing
  * while it works, the changes it asks about, and why it couldn't answer. It answers as the person
  * who asked, so only they see its changes in full (from their own answer, which only they read),
- * OK or skip them, and stop it; everyone else sees what it asked for and how that ended.
+ * OK or skip them, and stop it; everyone else sees what it asked for and how that ended. Its words
+ * are read as each person (chat_tavo_words): the asker, and those who see all they can, read them.
  */
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { ChatTavo } from "@crewtavo/core/chat";
 import type { ChatChange } from "@crewtavo/core/assistantChat";
@@ -23,10 +24,29 @@ import s from "./chat.module.css";
 const changeIcon = (tool: string): IconName =>
   /^(delete|remove|archive|cancel)_/.test(tool) ? "trash" : /^(send|text|email)_/.test(tool) ? "send" : /schedule|visit/.test(tool) ? "calendar" : /^(create|add)_/.test(tool) ? "plus" : "edit";
 
+/**
+ * Tavo's words in a reply, read as this person: null when they may not read them. Read again each
+ * time the reply says its words changed (rev), keeping the last while the new ones come.
+ */
+export function useTavoWords(message: ChatMessage) {
+  const tavo = message.tavo;
+  return useQuery({
+    queryKey: ["chat", "tavo-words", message.id, tavo?.rev ?? 0],
+    queryFn: async () => (unwrap(await supabase().from("chat_tavo_words").select("body").eq("message_id", message.id).maybeSingle()) as { body: string } | null)?.body ?? null,
+    enabled: Boolean(tavo) && !message.deleted_at,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** For someone who may not read Tavo's words: that it answered, and who may. */
+export function TavoPrivate({ asker }: { asker: string }) {
+  return <p className={s.tavoNote}>{t("Tavo answered {name}. Only people who can see everything {name} can see its answer.", { name: asker })}</p>;
+}
+
 /** Still working this long after it began: the server stopped partway (a restart), so it shows as stopped. */
 const STALE_MS = 15 * 60_000;
 
-export function TavoStatus({ message, tavo, asker }: { message: ChatMessage; tavo: ChatTavo; asker: string }) {
+export function TavoStatus({ message, tavo, asker, said }: { message: ChatMessage; tavo: ChatTavo; asker: string; said: boolean }) {
   const { userId } = useSession();
   const mine = tavo.for === userId;
   const stale = tavo.state === "working" && Date.now() - Date.parse(message.created_at) > STALE_MS;
@@ -38,7 +58,7 @@ export function TavoStatus({ message, tavo, asker }: { message: ChatMessage; tav
     return (
       <div className={s.tavoWorking}>
         <p className={a.working} role="status">
-          {step ?? (message.body ? t("Writing") : t("Thinking"))}
+          {step ?? (said ? t("Writing") : t("Thinking"))}
           <span aria-hidden="true">…</span>
         </p>
         {mine && (

@@ -25,7 +25,7 @@ import { isAppPath } from "@/lib/html";
 import { hasRole, useSession } from "@/lib/session";
 import { replaceMessage, setReactions, type ChatMessage, type ChatReactionGroup, type JobCard } from "./data";
 import { ThreadSummary } from "./ThreadSummary";
-import { TavoStatus } from "./TavoReply";
+import { TavoPrivate, TavoStatus, useTavoWords } from "./TavoReply";
 import { FileCards } from "./ChatFiles";
 import { EmojiPicker } from "./EmojiPicker";
 import { LinkCards } from "./LinkCards";
@@ -231,6 +231,9 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
   const remind = useRemindMe(message);
   const mine = message.author_id === ctx.me;
   const tavo = message.tavo ?? null;
+  // Tavo's words aren't the message's: read as this person, and only if they may (TavoReply.tsx).
+  const tavoWords = useTavoWords(message);
+  const words = tavo ? (tavoWords.data ?? "") : message.body;
   // Tavo's reply to you: you may take it down, as you may your own messages.
   const yoursToRemove = mine || tavo?.for === ctx.me;
   const mentioned = message.mention_all || message.mention_users.includes(ctx.me) || message.mention_roles.includes(ctx.myRoleKey);
@@ -353,7 +356,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
           <button type="button" className={s.reply} onClick={() => ctx.onJumpTo(message.reply!.id)}>
             <Icon name="reply" size={14} />
             <strong>{message.reply.author}</strong>
-            <span>{message.reply.deleted ? t("Deleted message") : chatPlainText(message.reply.body, nameFor) || t("Photo")}</span>
+            <span>{message.reply.deleted ? t("Deleted message") : message.reply.tavo ? t("Tavo's answer") : chatPlainText(message.reply.body, nameFor) || t("Photo")}</span>
           </button>
         )}
         {head && (
@@ -381,10 +384,10 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
             {edit.error && <div className="field-error">{(edit.error as Error).message}</div>}
           </div>
         ) : (
-          message.body && (
+          words && (
             <Folding>
               <MessageText
-                body={message.body}
+                body={words}
                 ctx={ctx}
                 after={message.edited_at && <span className={s.edited} title={t("Edited {when}", { when: new Date(message.edited_at).toLocaleString(browserOrSpanish()) })}>{t("(edited)")}</span>}
               />
@@ -392,7 +395,8 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
           )
         )}
 
-        {tavo && <TavoStatus message={message} tavo={tavo} asker={ctx.personName(tavo.for)} />}
+        {tavo && tavoWords.isSuccess && tavoWords.data === null && tavo.state !== "working" && <TavoPrivate asker={ctx.personName(tavo.for)} />}
+        {tavo && <TavoStatus message={message} tavo={tavo} asker={ctx.personName(tavo.for)} said={Boolean(words)} />}
 
         {photos.length > 0 && (
           <div className={s.photos}>
@@ -451,7 +455,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
               { label: t("Reply in thread"), icon: "messages", kbd: "T", onSelect: () => ctx.onThread?.(message.id), hidden: !ctx.onThread || Boolean(message.thread_root) },
               { label: t("Edit"), icon: "edit", kbd: "E", onSelect: startEdit, hidden: !mine || !ctx.canPost },
               { label: message.pinned_at ? t("Unpin") : t("Pin to the channel"), icon: message.pinned_at ? "unpin" : "pushpin", kbd: "P", onSelect: () => pin.mutate(!message.pinned_at), hidden: !ctx.canManage },
-              { label: t("Copy text"), icon: "copy", kbd: "C", onSelect: () => copyText(toEditable(message.body, nameFor), "Copied"), hidden: !message.body },
+              { label: t("Copy text"), icon: "copy", kbd: "C", onSelect: () => copyText(toEditable(words, nameFor), "Copied"), hidden: !words },
               remind.entry,
               // The people who may change jobs (the API and the database decide again).
               { label: t("Add to a job"), icon: "job", kbd: "J", onSelect: () => setToJob(true), hidden: !hasRole(session, "admin", "office", "estimator") },

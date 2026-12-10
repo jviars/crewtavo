@@ -289,9 +289,11 @@ insert into public.chat_transcripts (message_id, path, words) values (:'voice_ch
 insert into public.chat_statuses (company_id, user_id, kind) values (:'co', 'd1070000-0000-0000-0000-000000000003', 'on_job');
 insert into public.chat_scheduled_messages (company_id, channel_id, author_id, body, send_at) values (:'co', :'general', 'd1070000-0000-0000-0000-000000000001', 'Payday is Friday', now() + interval '1 day');
 insert into public.chat_reminders (message_id, user_id, remind_at) values (:'first_chat', 'd1070000-0000-0000-0000-000000000002', now() + interval '1 day');
--- Tavo's reply in Team chat (20261210110000_tavo_in_team_chat.sql), and the Tavo chat behind it.
-insert into public.chat_messages (company_id, channel_id, author_id, body, thread_root, also_in_channel, tavo) values (:'co', :'general', null, 'Two crews are on tomorrow.', :'first_chat', true,
+-- Tavo's reply in Team chat (20261210110000_tavo_in_team_chat.sql), its words (20261210120000_tavo_chat_words.sql),
+-- and the Tavo chat behind it.
+insert into public.chat_messages (company_id, channel_id, author_id, body, thread_root, also_in_channel, tavo) values (:'co', :'general', null, '', :'first_chat', true,
   '{"for": "d1070000-0000-0000-0000-000000000001", "answer": null, "state": "done", "steps": [], "changes": [], "note": null}') returning id as tavo_reply \gset
+insert into public.chat_tavo_words (message_id, asker, body) values (:'tavo_reply', 'd1070000-0000-0000-0000-000000000001', 'Two crews are on tomorrow; the Smith job''s margin is 31%.');
 insert into public.assistant_chats (company_id, user_id, title, chat_message) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'Team chat: #general', :'tavo_reply');
 insert into public.document_templates (company_id, name) values (:'co', 'Plain');
 insert into public.equipment_financials (company_id, equipment_id, purchase_price) values (:'co', :'e1', 4200);

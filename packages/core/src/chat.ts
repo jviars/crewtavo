@@ -100,9 +100,10 @@ export const TAVO_NAME = "Tavo";
 export const mentionsTavo = (body: string): boolean => body.includes(TAVO_TOKEN);
 
 /**
- * A reply of Tavo's in Team chat (chat_messages.tavo; the server alone writes it). Its words are the
- * message's own; this says whose it is and how far it has got. The changes it asks about are shown
- * in full only to the person who asked, from their own answer (assistant_messages).
+ * A reply of Tavo's in Team chat (chat_messages.tavo; the server alone writes it): whose it is and how
+ * far it has got. Its words aren't the message's: they're in chat_tavo_words, which the asker reads,
+ * and others only when they can see all the asker can (the database decides). The changes it asks
+ * about are shown in full only to the person who asked, from their own answer (assistant_messages).
  */
 export interface ChatTavo {
   /** Who asked: Tavo answers as them, and only they OK its changes or stop it. */
@@ -116,6 +117,8 @@ export interface ChatTavo {
   changes: Array<{ label: string; state: "waiting" | "done" | "skipped" | "failed" }>;
   /** Why it couldn't answer, in the server's words, for the person who asked. */
   note: string | null;
+  /** Counts each time its words are saved, so a page reads them again. */
+  rev?: number;
 }
 
 /** Message text with @names put back in, for editing it. */

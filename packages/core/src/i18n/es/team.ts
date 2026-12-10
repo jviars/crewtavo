@@ -970,6 +970,8 @@ export default {
   "Tavo stopped before it finished.": "Tavo se detuvo antes de terminar.",
   "Writing": "Escribiendo",
   "Tavo couldn't answer.": "Tavo no pudo responder.",
+  "Tavo answered {name}. Only people who can see everything {name} can see its answer.": "Tavo le respondió a {name}. Solo quienes pueden ver todo lo que {name} ve pueden ver su respuesta.",
+  "Tavo's answer": "Respuesta de Tavo",
   "Waiting for {name} to OK:": "Esperando que {name} apruebe:",
   "Skipped: {change}": "Se omitió: {change}",
   "Didn't work: {change}": "No funcionó: {change}",

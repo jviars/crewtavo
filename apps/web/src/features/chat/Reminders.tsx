@@ -109,7 +109,7 @@ function RemindersDialog({ open, onClose, reminders, state }: { open: boolean; o
         <ul className={f.laterList}>
           {reminders.map((r) => {
             const channel = channels.find((c) => c.id === r.channel_id);
-            const words = chatPlainText(r.message.body, names) || t("Photos or files");
+            const words = r.message.tavo ? t("Tavo's answer") : chatPlainText(r.message.body, names) || t("Photos or files");
             return (
               <li key={r.id} className={f.laterRow}>
                 <span className={f.laterWhen}><Icon name="alarm" size={12} />{laterLabel(r.remind_at, company.timezone)}</span>

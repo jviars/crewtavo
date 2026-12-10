@@ -104,6 +104,7 @@ export const ERRORS: PatternTable = [
   ["Tavo couldn't answer. Try again in a moment.", "Tavo no pudo responder. Intenta de nuevo en un momento."],
   ["That answer of Tavo's isn't here anymore.", "Esa respuesta de Tavo ya no está."],
   ["Only the person who asked Tavo can do that.", "Solo la persona que le preguntó a Tavo puede hacer eso."],
+  ["Tavo answers a message as you send it. Ask it in a new message.", "Tavo responde a un mensaje cuando lo envías. Pregúntale en un mensaje nuevo."],
   ["The AI that asked for this isn't connected anymore. Ask Tavo again.", "La IA que pidió esto ya no está conectada. Pregúntale a Tavo otra vez."],
 
   // Guides (public.acknowledge_guide, public.guide_feedback)

@@ -1,3 +1,4 @@
+import { LEVEL_PERMISSIONS } from "@crewtavo/core";
 import type { ChatEvent } from "@crewtavo/core/assistantChat";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
@@ -66,7 +67,7 @@ vi.mock("../src/assistant-tools", async () => {
     },
   };
 });
-const { carryOn, decide } = await import("../src/services/assistantChat");
+const { carryOn, decide, NOT_OFFERED } = await import("../src/services/assistantChat");
 type Turn = Parameters<typeof carryOn>[0];
 type Row = Turn["answer"];
 
@@ -102,7 +103,7 @@ function turn(level: Turn["access"]["level"], events: ChatEvent[], answer = row(
   return {
     env: {} as Env,
     admin: admin as unknown as Turn["admin"],
-    ctx: { userId: "u1", companyId: "co1", access: null } as unknown as Turn["ctx"],
+    ctx: { userId: "u1", companyId: "co1", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] } as unknown as Turn["ctx"],
     access: { level, areas: [] },
     readOnly: false,
     model: { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "" },
@@ -171,6 +172,40 @@ describe("stopping an answer", () => {
     expect(t.answer.changes.map((c) => c.state)).toEqual(["done", "skipped"]);
     expect(state.requests).toHaveLength(0);
     expect(t.answer).toMatchObject({ state: "done", text: "_Stopped._" });
+  });
+});
+
+describe("answering as the person asking", () => {
+  /** A turn for field crew, whose role isn't offered invoices. */
+  const fieldCrew = (events: ChatEvent[], answer?: Row) => {
+    const t = turn("full", events, answer);
+    t.ctx = { ...t.ctx, role: "field_crew", permissions: [] };
+    return t;
+  };
+
+  it("runs no tool their role isn't offered, even one the AI names", async () => {
+    state.replies = [
+      { content: [toolUse("t1", "create_invoice", { job_id: "j1", change_summary: "Invoice job 5" })], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "I can't make invoices for you." }], stop_reason: "end_turn" },
+    ];
+    const t = fieldCrew([]);
+    await carryOn(t);
+    expect(state.ran).toEqual([]);
+    expect(t.answer.changes).toEqual([]);
+    const results = (t.answer.transcript.find((e) => Array.isArray((e as { content?: unknown }).content) && (e as { role: string }).role === "user") as { content: Array<{ content: string; is_error?: boolean }> }).content;
+    expect(results[0]).toMatchObject({ is_error: true, content: NOT_OFFERED });
+    // Only what the role is offered is sent to the AI.
+    expect((state.requests[0]!.tools as Array<{ name: string }>).map((tool) => tool.name)).not.toContain("create_invoice");
+  });
+
+  it("runs nothing an OK reaches once their role no longer offers it", async () => {
+    const calls = [toolUse("t1", "create_invoice", { job_id: "j1" })].map(({ id, name, input }) => ({ id, name, input }));
+    const change = { id: "t1", tool: "create_invoice", label: "Make an invoice", summary: "Invoice job 5", details: [], state: "waiting" as const };
+    const t = fieldCrew([], row({ state: "waiting", transcript: [{ role: "assistant", content: calls.map((c) => ({ type: "tool_use", ...c })) }], pending: { calls, results: {} }, changes: [change] }));
+    state.replies = [{ content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" }];
+    await decide(t, new Set(["t1"]));
+    expect(state.ran).toEqual([]);
+    expect(t.answer.changes[0]).toMatchObject({ state: "failed", note: NOT_OFFERED });
   });
 });
 

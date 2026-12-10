@@ -47,7 +47,7 @@ const POSTS_PER_MINUTE = 30;
 const MOST_WAITING_BYTES = 1_000_000;
 const PAGE = 50;
 
-const OFF = "Team chat is turned off. An owner or admin can turn it on in Apps.";
+export const OFF = "Team chat is turned off. An owner or admin can turn it on in Apps.";
 
 // ---------------------------------------------------------------------------------------------
 // Shapes
@@ -109,7 +109,8 @@ export interface ChatReactionOut {
 export interface ChatMessageOut extends Omit<MessageRow, "attachments"> {
   attachments: Attachment[];
   author: ChatPerson | null;
-  reply: { id: string; author: string; body: string; deleted: boolean } | null;
+  /** The message it replies to, in short; Tavo's words aren't in it (they're kept apart, chat_tavo_words). */
+  reply: { id: string; author: string; body: string; deleted: boolean; tavo?: true } | null;
   reactions: ChatReactionOut[];
   /** A message with replies in a thread: how many, the last one's time, and who replied. */
   thread: { replies: number; last_reply_at: string; people: ChatPerson[] } | null;
@@ -197,7 +198,7 @@ export async function shapeMessages(db: Db, companyId: string, rows: MessageRow[
       attachments: withTranscripts(Array.isArray(row.attachments) ? (row.attachments as Attachment[]) : [], words.get(row.id)),
       author: row.author_id ? people.get(row.author_id) ?? null : null,
       reply: reply
-        ? { id: reply.id, author: (reply.author_id && people.get(reply.author_id)?.name) || (reply.tavo ? TAVO_NAME : "Crewtavo"), body: reply.deleted_at ? "" : reply.body.slice(0, 300), deleted: Boolean(reply.deleted_at) }
+        ? { id: reply.id, author: (reply.author_id && people.get(reply.author_id)?.name) || (reply.tavo ? TAVO_NAME : "Crewtavo"), body: reply.deleted_at ? "" : reply.body.slice(0, 300), deleted: Boolean(reply.deleted_at), ...(reply.tavo && { tavo: true as const }) }
         : null,
       reactions: groupReactions((reactions.data ?? []).filter((r) => r.message_id === row.id)),
       thread: threadOut(threads.get(row.id), people),
@@ -229,6 +230,9 @@ export async function chatSwitches(env: Env, companyId: string): Promise<{ enabl
   const settings = (data?.settings ?? {}) as { team_chat?: { enabled?: boolean; direct_messages?: boolean } };
   return { enabled: settings.team_chat?.enabled === true, direct: settings.team_chat?.direct_messages !== false };
 }
+
+/** An edit, or a message sent later, that would add "@Tavo": it answers only a message as it's sent. */
+export const TAVO_NEW_ONLY = "Tavo answers a message as you send it. Ask it in a new message.";
 
 export async function requireOn(c: Context<AppEnv>) {
   if (!(await chatEnabled(c.env, c.var.companyId))) throw new HttpError(409, OFF);
@@ -443,6 +447,8 @@ chat.patch("/chat/messages/:id", requireUser, requireCompany(), async (c) => {
   await requireOn(c);
   const current = await messageById(db, id);
   if (current.author_id !== userId) throw new HttpError(403, "You can only edit your own messages.");
+  // Tavo answers a message as it's sent, with the rights its sender has then: an edit never asks it.
+  if (mentionsTavo(body.body) && !mentionsTavo(current.body)) throw new HttpError(400, TAVO_NEW_ONLY);
   const { data, error } = await db.from("chat_messages").update({ body: body.body }).eq("id", id).select(MESSAGE_COLUMNS).maybeSingle();
   if (error) throw chatDbError(error);
   if (!data) throw new HttpError(403, "You can only edit your own messages.");

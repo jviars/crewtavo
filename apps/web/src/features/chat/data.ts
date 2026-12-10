@@ -109,7 +109,7 @@ export interface ChatMessage {
   deleted_at: string | null;
   created_at: string;
   author: ChatPerson | null;
-  reply: { id: string; author: string; body: string; deleted: boolean } | null;
+  reply: { id: string; author: string; body: string; deleted: boolean; tavo?: true } | null;
   reactions: ChatReactionGroup[];
   /** A thread reply's root (Threads.tsx), and whether it was also sent to the channel's main list. */
   thread_root?: string | null;
