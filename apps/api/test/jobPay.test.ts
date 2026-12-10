@@ -1,5 +1,5 @@
 /**
- * Job pay (routes/jobPay.ts, services/jobPay.ts) and piece pay in pay periods (services/pay.ts),
+ * Job pay (routes/jobPay.ts, services/jobPay.ts), and piece pay and commission in pay periods (services/pay.ts),
  * against a small stand-in for PostgREST: fetch is stubbed, tables live in memory, and the database's
  * functions answer what each test gives them. (What the functions themselves do, and who reaches
  * what in the database, is tested in supabase/tests/job_pay_test.sql.)
@@ -498,7 +498,7 @@ describe("piece pay in pay periods", () => {
       expect(second.people).toMatchObject([{ hours: 0, amount: 0, already_paid_hours: 40, paid: null }]);
       const res = await as(PAYROLL, "/pay/mark-paid", { method: "POST", body: { from: "2026-10-12", to: "2026-10-18", method: "check" } });
       expect(res.status).toBe(400);
-      expect((await res.json()).error).toMatch(/Nobody has approved hours or piece pay left to pay/);
+      expect((await res.json()).error).toMatch(/Nobody has approved hours, piece pay or commission left to pay/);
     });
 
     it("a mark that was taken back pays nothing: its days are owed again", async () => {
@@ -557,6 +557,83 @@ describe("piece pay in pay periods", () => {
     const named = await as(PAYROLL, "/pay/mark-paid", { method: "POST", body: { from: "2026-10-12", to: "2026-10-18", method: "check", user_ids: [CREW, AL] } });
     expect(named.status).toBe(400);
     expect((await named.json()).error).toMatch(/Subs are paid by the job/);
+  });
+});
+
+describe("commission in pay periods", () => {
+  // Cy: 8 approved hours at $20, piece pay, and commission; Dee: commission only. The database writes
+  // the entries (supabase/tests/commissions_test.sql works them out); the period adds them up.
+  const entry = (id: string, user_id: string, amount: number, earned_on: string, extra: Row = {}): Row => ({
+    id, company_id: CO, user_id, basis: "sold", event: amount < 0 ? "refund" : "sold", quote_id: "q1", invoice_id: null, payment_id: null,
+    label: "Quote #101 · Dana Diaz", category: null, base: amount * 20, share: 1, percent: 5, amount, earned_on, pay_period_id: null, ...extra,
+  });
+  const period = (tables: Record<string, Row[]> = {}) =>
+    oscar({
+      time_entries: [{ id: "t1", company_id: CO, user_id: CREW, started_at: "2026-10-13T12:00:00Z", ended_at: "2026-10-13T20:00:00Z", category: "visit", approved_at: "2026-10-14T00:00:00Z", labor_rate: 20 }],
+      job_pay: [{ id: "jp1", company_id: CO, user_id: CREW, job_id: JOB, total: 234.8, status: "done", earned_on: "2026-10-13", pay_period_id: null, job: { number: 12, title: "New roof" } }],
+      commission_entries: [
+        entry("c1", CREW, 50, "2026-10-13"),
+        // A partial refund on Thursday takes back 5% of $150.
+        entry("c2", CREW, -7.5, "2026-10-15", { invoice_id: "i1", payment_id: "p2", label: "Invoice #501 · Dana Diaz" }),
+        // Paid work: 1/3 of 10% of a $300 payment.
+        entry("c3", DEE, 10, "2026-10-16", { basis: "paid", event: "paid", base: 300, share: 0.333333, percent: 10, label: "Invoice #501 · Dana Diaz" }),
+        // Not this period's: the week after, and one paid with another period.
+        entry("c4", CREW, 99, "2026-10-20"),
+        entry("c5", CREW, 12, "2026-10-14", { pay_period_id: "pp0" }),
+      ],
+      ...tables,
+    });
+
+  it("adds each person's commission earned in the period, minus what was taken back, with its entries", async () => {
+    const { calls } = serve({ tables: period() });
+    const res = await as(PAYROLL, "/pay/summary?from=2026-10-12&to=2026-10-18");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ hourly_amount: 160, piece_amount: 234.8, commission_amount: 52.5, amount: 447.3 });
+    expect(body.people.map((p: Record<string, any>) => [p.name, p.hourly_amount, p.piece_amount, p.commission_amount, p.amount, p.commission.map((e: Row) => e.id)])).toEqual([
+      ["Cy Crew", 160, 234.8, 42.5, 437.3, ["c1", "c2"]],
+      ["Dee Crew", 0, 0, 10, 10, ["c3"]],
+    ]);
+    const query = calls.find((c) => c.path === "commission_entries")!;
+    expect(query.url.searchParams.get("or")).toBe("(and(pay_period_id.is.null,earned_on.gte.2026-10-12,earned_on.lte.2026-10-18))");
+  });
+
+  it("marks someone owed only commission paid too, with the commission on each line (the database checks it and pays the entries)", async () => {
+    const { calls } = serve({ tables: period({ pay_periods: [], pay_period_lines: [] }) });
+    const res = await as(PAYROLL, "/pay/mark-paid", { method: "POST", body: { from: "2026-10-12", to: "2026-10-18", method: "check" } });
+    expect(res.status).toBe(200);
+    expect((await res.json()).status).toBe("paid");
+    const lines = calls.find((c) => c.path === "pay_period_lines" && c.method === "POST")!.body as Row[];
+    expect(lines.map((l) => [l.user_id, l.hours, l.piece_amount, l.commission_amount, l.amount, l.paid_amount])).toEqual([
+      [CREW, 8, 234.8, 42.5, 437.3, 437.3],
+      [DEE, 0, 0, 10, 10, 10],
+    ]);
+  });
+
+  it("shows someone paid for the period the commission paid with it, as recorded, and anyone else what they're owed", async () => {
+    const tables = period({
+      pay_periods: [{
+        id: "pp1", company_id: CO, starts_on: "2026-10-12", ends_on: "2026-10-18", status: "open", paid_at: null, notes: null,
+        lines: [{ user_id: CREW, hours: 8, overtime_hours: 0, break_hours: 0, amount: 444.8, paid_amount: 444.8, piece_amount: 234.8, commission_amount: 50, method: "check", reference: null, paid_at: "2026-10-19T16:00:00Z" }],
+      }],
+    });
+    // Cy was paid with c1 only; the refund came in after, on a day he's paid for, so the database put it on the next open day.
+    Object.assign(tables.commission_entries![0]!, { pay_period_id: "pp1" });
+    Object.assign(tables.commission_entries![1]!, { earned_on: "2026-10-19" });
+    const { calls } = serve({ tables });
+    const body = await (await as(PAYROLL, "/pay/summary?from=2026-10-12&to=2026-10-18")).json();
+    expect(body.people.map((p: Record<string, any>) => [p.name, p.hourly_amount, p.commission_amount, p.amount, p.commission.map((e: Row) => e.id)])).toEqual([
+      ["Cy Crew", 160, 50, 444.8, ["c1"]],
+      ["Dee Crew", 0, 10, 10, ["c3"]],
+    ]);
+    expect(calls.find((c) => c.path === "commission_entries")!.url.searchParams.get("or")).toBe("(and(pay_period_id.is.null,earned_on.gte.2026-10-12,earned_on.lte.2026-10-18),pay_period_id.eq.pp1)");
+    const next = await (await as(PAYROLL, "/pay/summary?from=2026-10-19&to=2026-10-25")).json();
+    expect(next.people.map((p: Record<string, any>) => [p.name, p.commission_amount])).toEqual([["Cy Crew", 91.5]]);
+  });
+
+  it("is the office's with job costs, as the rest of pay", async () => {
+    serve({ tables: period() });
+    for (const who of [CREW, SUBS, AL]) expect((await as(who, "/pay/summary?from=2026-10-12&to=2026-10-18")).status).toBe(403);
   });
 });
 

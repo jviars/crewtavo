@@ -1,6 +1,7 @@
 /**
  * Pay periods: each person on the team's approved hours and pay for a stretch of dates, their piece
- * pay (job pay done in it, per square, per job or per day), and marking them paid once the business
+ * pay (job pay done in it, per square, per job or per day) and commission (earned in it, from the
+ * database's ledger: 20261211140000_commissions.sql), and marking them paid once the business
  * has paid them (through its own payroll or bank: Crewtavo moves no money). Subs aren't in them, even
  * with their hours kept: they're paid by the job. Marking someone paid marks their piece
  * pay in the period paid with it, and taking the mark back puts it back to done: the database does
@@ -11,7 +12,7 @@
  * pay tools both use these. Pay rates are read with the server's key, so who may ask (office and up
  * with job costs) is checked here.
  */
-import { addDays, breakPay, localDate, mondayOf, OFFICE, paySummary, zonedTimeToUtc, type PayEntry, type Permission, type Role } from "@crewtavo/core";
+import { addDays, breakPay, localDate, mondayOf, OFFICE, paySummary, zonedTimeToUtc, type CommissionEntry, type PayEntry, type Permission, type Role } from "@crewtavo/core";
 import type { Env } from "../env";
 import { HttpError, must } from "../lib/http";
 import { adminClient, type Db } from "../lib/supabase";
@@ -83,6 +84,30 @@ async function periodPiecePay(s: PayScope, from: string, to: string, periodId: s
 }
 
 /**
+ * Team members' commission for a period: earned on a day in it and not paid yet, or paid with it
+ * (`periodId`). The same rule the database uses when the period is marked paid (private.period_commission).
+ */
+export async function periodCommission(s: Pick<PayScope, "db" | "companyId">, from: string, to: string, periodId: string | null): Promise<CommissionEntry[]> {
+  const owed = `and(pay_period_id.is.null,earned_on.gte.${from},earned_on.lte.${to})`;
+  const found: CommissionEntry[] = [];
+  for (let page = 0; page < 25; page++) {
+    const batch = must(
+      await s.db
+        .from("commission_entries")
+        .select("id, user_id, basis, event, quote_id, invoice_id, payment_id, label, category, base, share, percent, amount, earned_on, pay_period_id")
+        .eq("company_id", s.companyId)
+        .or(periodId ? `${owed},pay_period_id.eq.${periodId}` : owed)
+        .order("earned_on")
+        .order("id")
+        .range(page * 1000, page * 1000 + 999),
+    );
+    found.push(...(batch as CommissionEntry[]));
+    if (batch.length < 1000) break;
+  }
+  return found;
+}
+
+/**
  * The company's subs' sign-ins. A sub the office keeps the hours of (Uses the clock) has time
  * entries, but their pay goes through job pay and the 1099, not payroll: they're never in a pay
  * period. Read with the server's key, so nothing the asker can't see lets one slip in.
@@ -95,7 +120,7 @@ async function subSignIns(s: PayScope): Promise<Set<string>> {
 /** Subs are paid by the job, under Subs: their hours aren't payroll. */
 export const SUBS_NOT_PAYROLL = "Subs are paid by the job, under Subs, not with a pay period. Their hours on Timesheets are only for your records.";
 
-interface PeriodLine { user_id: string; hours: number; overtime_hours: number; break_hours: number; amount: number; paid_amount: number | null; piece_amount: number; method: string | null; reference: string | null; paid_at: string | null }
+interface PeriodLine { user_id: string; hours: number; overtime_hours: number; break_hours: number; amount: number; paid_amount: number | null; piece_amount: number; commission_amount: number; method: string | null; reference: string | null; paid_at: string | null }
 
 /** The pay periods with a day between `from` and `to`, with their lines: this one and any that overlap it. */
 async function periodsTouching(s: PayScope, from: string, to: string) {
@@ -104,7 +129,7 @@ async function periodsTouching(s: PayScope, from: string, to: string) {
     const batch = must(
       await s.db
         .from("pay_periods")
-        .select("id, starts_on, ends_on, status, lines:pay_period_lines(user_id, hours, overtime_hours, break_hours, amount, paid_amount, piece_amount, method, reference, paid_at)")
+        .select("id, starts_on, ends_on, status, lines:pay_period_lines(user_id, hours, overtime_hours, break_hours, amount, paid_amount, piece_amount, commission_amount, method, reference, paid_at)")
         .eq("company_id", s.companyId)
         .lte("starts_on", to)
         .gte("ends_on", from)
@@ -119,7 +144,8 @@ async function periodsTouching(s: PayScope, from: string, to: string) {
 
 /**
  * Each person on the team's hours and pay from `from` to `to` (local dates, inclusive): hourly, piece
- * pay (with the jobs it's for) and the two together, and whether they've been marked paid. Subs'
+ * pay (with the jobs it's for), commission (with its entries, their statement) and all of it together,
+ * and whether they've been marked paid. Subs'
  * hours are left out: they're paid by the job. Someone not yet paid for these dates shows what's
  * still owed: their time on days they're marked paid for under another period is already_paid_hours.
  * Someone marked paid for exactly these dates shows what that payment recorded.
@@ -159,8 +185,17 @@ export async function payPeriodSummary(s: PayScope, from: string, to: string) {
     const day = localDate(new Date(e.started_at), tz);
     return (paidDays.get(e.user_id) ?? []).some((p) => p.starts_on <= day && day <= p.ends_on);
   };
-  const piece = await periodPiecePay(s, from, to, period?.id ?? null);
-  const summary = paySummary(entries, (e) => rates[e.id] ?? 0, nameOf, tz, breakPay(settings), piece, { alreadyPaid, paidLines: [...paid.values()], weekBefore });
+  const [piece, commission] = await Promise.all([periodPiecePay(s, from, to, period?.id ?? null), periodCommission(s, from, to, period?.id ?? null)]);
+  // Someone marked paid for this period shows the commission paid with it; anyone else, what's owed.
+  const counted = commission.filter((e) => (paid.has(e.user_id) ? e.pay_period_id === period?.id : !e.pay_period_id));
+  const commissionBy = new Map<string, number>();
+  for (const e of counted) commissionBy.set(e.user_id, (commissionBy.get(e.user_id) ?? 0) + Number(e.amount));
+  const summary = paySummary(entries, (e) => rates[e.id] ?? 0, nameOf, tz, breakPay(settings), piece, {
+    alreadyPaid,
+    paidLines: [...paid.values()],
+    weekBefore,
+    commission: [...commissionBy].map(([user_id, total]) => ({ user_id, total })),
+  });
   return {
     from,
     to,
@@ -168,18 +203,18 @@ export async function payPeriodSummary(s: PayScope, from: string, to: string) {
     period_id: period?.id ?? null,
     status: period?.status ?? "open",
     ...summary,
-    people: summary.people.map((p) => ({ ...p, piece: piece.filter((x) => x.user_id === p.user_id), paid: paid.get(p.user_id) ?? null })),
+    people: summary.people.map((p) => ({ ...p, piece: piece.filter((x) => x.user_id === p.user_id), commission: counted.filter((x) => x.user_id === p.user_id), paid: paid.get(p.user_id) ?? null })),
   };
 }
 
 /**
- * Record that people were paid for a period (everyone with approved hours or piece pay still owed,
- * or the ones given): the amount (default what their hours and piece pay come to), how, and a
- * reference. Their time and piece pay in it are then locked. Only what's still owed is recorded:
+ * Record that people were paid for a period (everyone with approved hours, piece pay or commission
+ * still owed, or the ones given): the amount (default what their hours, piece pay and commission come
+ * to), how, and a reference. Their time, piece pay and commission in it are then locked. Only what's still owed is recorded:
  * hours already paid with another period aren't in the line, and someone already marked paid for
  * this period keeps the line they were paid with (take the mark back to change it). Refused while
  * any of them has time that isn't approved or a clock still running, and (by the database) when
- * their piece pay or the hours left to pay have changed since the summary.
+ * their piece pay, commission or the hours left to pay have changed since the summary.
  */
 export async function markPaid(s: PayScope, body: { from: string; to: string; user_ids?: readonly string[]; method: (typeof PAY_METHODS)[number]; reference?: string | null; paid_on?: string; amounts?: Readonly<Record<string, number>>; notes?: string | null }) {
   const summary = await payPeriodSummary(s, body.from, body.to);
@@ -188,12 +223,12 @@ export async function markPaid(s: PayScope, body: { from: string; to: string; us
     if (body.user_ids.some((id) => subs.has(id))) throw new HttpError(400, SUBS_NOT_PAYROLL);
   }
   const notMine = ownPayOut(s, body.user_ids);
-  const owed = (p: { hours: number; piece_amount: number }) => p.hours > 0 || p.piece_amount > 0;
+  const owed = (p: { hours: number; piece_amount: number; commission_amount: number }) => p.hours > 0 || p.piece_amount > 0 || p.commission_amount !== 0;
   const named = summary.people.filter((p) => (body.user_ids ? body.user_ids.includes(p.user_id) : owed(p) && !(notMine && p.user_id === s.userId)));
   // A paid line is the record of a payment: marking again never writes over it.
   const people = named.filter((p) => !p.paid);
   if (!people.length) {
-    throw new HttpError(400, named.length ? "They're already marked paid for that period. Take back the paid mark first to change it." : "Nobody has approved hours or piece pay left to pay in that period.");
+    throw new HttpError(400, named.length ? "They're already marked paid for that period. Take back the paid mark first to change it." : "Nobody has approved hours, piece pay or commission left to pay in that period.");
   }
   const waiting = people.filter((p) => p.unapproved_hours > 0 || p.running);
   if (waiting.length) {
@@ -217,6 +252,7 @@ export async function markPaid(s: PayScope, body: { from: string; to: string; us
     break_hours: p.break_hours,
     amount: p.amount,
     piece_amount: p.piece_amount,
+    commission_amount: p.commission_amount,
     paid_amount: body.amounts?.[p.user_id] ?? p.amount,
     method: body.method,
     reference: body.reference ?? null,
@@ -224,7 +260,7 @@ export async function markPaid(s: PayScope, body: { from: string; to: string; us
     paid_by: s.userId,
   }));
   must(await s.db.from("pay_period_lines").upsert(lines, { onConflict: "period_id,user_id" }).select("id"));
-  // Paid once everyone with approved hours or piece pay in it is.
+  // Paid once everyone with approved hours, piece pay or commission in it is.
   const everyone = summary.people.filter(owed).map((p) => p.user_id);
   const paidNow = new Set([...people.map((p) => p.user_id), ...summary.people.filter((p) => p.paid).map((p) => p.user_id)]);
   const allPaid = everyone.every((id) => paidNow.has(id));
@@ -232,7 +268,7 @@ export async function markPaid(s: PayScope, body: { from: string; to: string; us
   return {
     period_id: period.id,
     status: allPaid ? "paid" : "open",
-    paid: lines.map((l) => ({ user_id: l.user_id, name: people.find((p) => p.user_id === l.user_id)!.name, hours: l.hours, overtime_hours: l.overtime_hours, piece_amount: l.piece_amount, paid_amount: l.paid_amount })),
+    paid: lines.map((l) => ({ user_id: l.user_id, name: people.find((p) => p.user_id === l.user_id)!.name, hours: l.hours, overtime_hours: l.overtime_hours, piece_amount: l.piece_amount, commission_amount: l.commission_amount, paid_amount: l.paid_amount })),
   };
 }
 
@@ -255,7 +291,7 @@ export async function payHistory(s: PayScope, limit = 20) {
   const periods = must(
     await s.db
       .from("pay_periods")
-      .select("id, starts_on, ends_on, status, paid_at, notes, lines:pay_period_lines(user_id, hours, overtime_hours, amount, piece_amount, paid_amount, method, reference, paid_at)")
+      .select("id, starts_on, ends_on, status, paid_at, notes, lines:pay_period_lines(user_id, hours, overtime_hours, amount, piece_amount, commission_amount, paid_amount, method, reference, paid_at)")
       .eq("company_id", s.companyId)
       .order("starts_on", { ascending: false })
       .limit(limit),
@@ -263,7 +299,7 @@ export async function payHistory(s: PayScope, limit = 20) {
   const nameOf = await names(s);
   // Only the people still marked paid: a mark taken back leaves nothing to show.
   return periods.flatMap((p) => {
-    const lines = (p.lines as Array<{ user_id: string; hours: number; overtime_hours: number; amount: number; piece_amount: number; paid_amount: number | null; method: string | null; reference: string | null; paid_at: string | null }>)
+    const lines = (p.lines as Array<{ user_id: string; hours: number; overtime_hours: number; amount: number; piece_amount: number; commission_amount: number; paid_amount: number | null; method: string | null; reference: string | null; paid_at: string | null }>)
       .filter((l) => l.paid_at)
       .map((l) => ({ ...l, name: nameOf(l.user_id) }));
     return lines.length ? [{ ...p, lines, paid_total: Math.round(lines.reduce((sum, l) => sum + Number(l.paid_amount ?? 0), 0) * 100) / 100 }] : [];

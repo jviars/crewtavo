@@ -1,6 +1,6 @@
 /**
  * Time entries and pay: checking an entry before it's saved (Timesheets and AI assistants' time
- * tools), and a pay period's summary for each person, hourly and piece pay (Timesheets → Pay and the
+ * tools), and a pay period's summary for each person, hourly, piece pay and commission (Timesheets → Pay and the
  * pay tools). Crewtavo doesn't pay anyone; the summary is what the business pays through its own
  * payroll.
  */
@@ -49,7 +49,7 @@ export const STATE_OVERTIME_NOTE =
   "State daily overtime isn't worked out. Where your state has daily overtime, or premiums for missed meal and rest breaks, your payroll service works those out from the hours.";
 
 /** What someone was marked paid for a period, as it was recorded then (their pay_period_lines row). */
-export interface PaidLine { user_id: string; hours: number | string; overtime_hours: number | string; break_hours: number | string; amount: number | string; piece_amount: number | string }
+export interface PaidLine { user_id: string; hours: number | string; overtime_hours: number | string; break_hours: number | string; amount: number | string; piece_amount: number | string; commission_amount?: number | string | null }
 
 export interface PayOptions {
   /**
@@ -65,6 +65,11 @@ export interface PayOptions {
    * starts mid-week: it isn't in the period, but it counts towards that week's 40 hours.
    */
   weekBefore?: readonly PayEntry[];
+  /**
+   * Each person's commission in the period (commissions.ts): earned on a day in it and not paid
+   * yet, or paid with it. Minus when more was taken back than earned.
+   */
+  commission?: readonly PiecePay[];
 }
 
 /** A week's overtime starts after this many approved hours. */
@@ -91,13 +96,14 @@ export const OVERTIME_AFTER_HOURS = 40;
  */
 export function paySummary(entries: readonly PayEntry[], rateOf: (entry: PayEntry) => number, nameOf: (userId: string) => string, timeZone: string, breaks: BreakPay, piece: readonly PiecePay[] = [], options: PayOptions = {}) {
   const h = (ms: number) => ms / 3_600_000;
-  const people = new Map<string, { user_id: string; name: string; hours: number; break_hours: number; overtime_hours: number; amount: number; piece: number; unapproved_hours: number; running: boolean; already_paid_hours: number; already_paid_amount: number; worked: Array<{ week: string; at: number; hours: number; owed: boolean }> }>();
+  const people = new Map<string, { user_id: string; name: string; hours: number; break_hours: number; overtime_hours: number; amount: number; piece: number; commission: number; unapproved_hours: number; running: boolean; already_paid_hours: number; already_paid_amount: number; worked: Array<{ week: string; at: number; hours: number; owed: boolean }> }>();
   const rowOf = (userId: string) => {
-    const row = people.get(userId) ?? { user_id: userId, name: nameOf(userId), hours: 0, break_hours: 0, overtime_hours: 0, amount: 0, piece: 0, unapproved_hours: 0, running: false, already_paid_hours: 0, already_paid_amount: 0, worked: [] };
+    const row = people.get(userId) ?? { user_id: userId, name: nameOf(userId), hours: 0, break_hours: 0, overtime_hours: 0, amount: 0, piece: 0, commission: 0, unapproved_hours: 0, running: false, already_paid_hours: 0, already_paid_amount: 0, worked: [] };
     people.set(userId, row);
     return row;
   };
   for (const p of piece) rowOf(p.user_id).piece += Number(p.total);
+  for (const c of options.commission ?? []) rowOf(c.user_id).commission += Number(c.total);
   const paidHere = new Map((options.paidLines ?? []).map((l) => [l.user_id, l]));
   for (const id of paidHere.keys()) rowOf(id);
   // Approved, paid time, for the week's count of 40: `owed` when this period is the one paying it.
@@ -148,7 +154,7 @@ export function paySummary(entries: readonly PayEntry[], rateOf: (entry: PayEntr
     return over;
   };
   const round = (n: number) => Math.round(n * 100) / 100;
-  const lines = [...people.values()].map(({ worked: spans, piece: pieceAmount, ...p }) => {
+  const lines = [...people.values()].map(({ worked: spans, piece: pieceAmount, commission, ...p }) => {
     const line = {
       ...p,
       hours: round(p.hours),
@@ -156,7 +162,8 @@ export function paySummary(entries: readonly PayEntry[], rateOf: (entry: PayEntr
       overtime_hours: round(overtime(spans)),
       hourly_amount: round(p.amount),
       piece_amount: round(pieceAmount),
-      amount: round(round(p.amount) + round(pieceAmount)),
+      commission_amount: round(commission),
+      amount: round(round(p.amount) + round(pieceAmount) + round(commission)),
       unapproved_hours: round(p.unapproved_hours),
       already_paid_hours: round(p.already_paid_hours),
       already_paid_amount: round(p.already_paid_amount),
@@ -170,8 +177,9 @@ export function paySummary(entries: readonly PayEntry[], rateOf: (entry: PayEntr
       hours: Number(paid.hours),
       break_hours: Number(paid.break_hours),
       overtime_hours: Number(paid.overtime_hours),
-      hourly_amount: round(Number(paid.amount) - Number(paid.piece_amount)),
+      hourly_amount: round(Number(paid.amount) - Number(paid.piece_amount) - Number(paid.commission_amount ?? 0)),
       piece_amount: Number(paid.piece_amount),
+      commission_amount: Number(paid.commission_amount ?? 0),
       amount: Number(paid.amount),
       already_paid_hours: 0,
       already_paid_amount: 0,
@@ -183,6 +191,7 @@ export function paySummary(entries: readonly PayEntry[], rateOf: (entry: PayEntr
     hours: round(lines.reduce((s, l) => s + l.hours, 0)),
     hourly_amount: round(lines.reduce((s, l) => s + l.hourly_amount, 0)),
     piece_amount: pieceAmount,
+    commission_amount: round(lines.reduce((s, l) => s + l.commission_amount, 0)),
     amount: round(lines.reduce((s, l) => s + l.amount, 0)),
     overtime_hours: round(lines.reduce((s, l) => s + l.overtime_hours, 0)),
     unapproved_hours: round(lines.reduce((s, l) => s + l.unapproved_hours, 0)),

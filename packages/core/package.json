@@ -75,6 +75,7 @@
     "./receipts": "./src/receipts.ts",
     "./analytics": "./src/analytics.ts",
     "./pay": "./src/pay.ts",
+    "./commissions": "./src/commissions.ts",
     "./video": "./src/video.ts",
     "./website": "./src/website.ts",
     "./websiteForms": "./src/websiteForms.ts",

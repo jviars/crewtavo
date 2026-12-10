@@ -1,7 +1,8 @@
 /**
  * Timesheets → Pay: each person's approved hours and pay for a period (breaks aren't paid; hours
  * over 40 in a week are counted for the payroll service), their piece pay (per square, per job or
- * per day, from work done on jobs in it), and marking them paid once the business has paid them
+ * per day, from work done on jobs in it) and commission (with each person's statement, and the
+ * rates: Commissions.tsx), and marking them paid once the business has paid them
  * through its own payroll or bank. Crewtavo moves no money. The same work as AI assistants' pay
  * tools (apps/api/src/services/pay.ts).
  */
@@ -30,9 +31,10 @@ import { owedFor, PAY_COLUMNS, payRows, pieceJobs, waitingFor, type PayPerson } 
 import { inEnglish } from "@/lib/i18n";
 import styles from "./Timesheets.module.css";
 import { Select } from "@/components/ui/Select";
+import { CommissionRates, CommissionStatement } from "./Commissions";
 
 type PersonPay = PayPerson;
-interface Summary { from: string; to: string; period_id: string | null; status: string; people: PersonPay[]; hours: number; hourly_amount: number; piece_amount: number; amount: number; overtime_hours: number; overtime_note: string | null; unapproved_hours: number; running_clocks: number }
+interface Summary { from: string; to: string; period_id: string | null; status: string; people: PersonPay[]; hours: number; hourly_amount: number; piece_amount: number; commission_amount?: number; amount: number; overtime_hours: number; overtime_note: string | null; unapproved_hours: number; running_clocks: number }
 interface Period { id: string; starts_on: string; ends_on: string; status: string; paid_total: number; lines: Array<{ user_id: string; name: string }> }
 
 /** How the company pays breaks (Settings → Company), as the note under a period says it. */
@@ -67,6 +69,8 @@ export function PayPeriods({ header }: { header: (actions: ReactNode) => ReactNo
   ];
   const [range, setRange] = useState({ from: presets[0].from, to: presets[0].to });
   const [marking, setMarking] = useState(false);
+  const [statementOf, setStatementOf] = useState<PersonPay | null>(null);
+  const [rates, setRates] = useState(false);
   const key = ["pay", session.company.id, range.from, range.to];
   const summary = useQuery({ queryKey: key, queryFn: () => api.get<Summary>(`/pay/summary?from=${range.from}&to=${range.to}`) });
   const history = useQuery({ queryKey: ["pay-periods", session.company.id], queryFn: () => api.get<Period[]>("/pay/periods") });
@@ -91,23 +95,25 @@ export function PayPeriods({ header }: { header: (actions: ReactNode) => ReactNo
   // Marking paid is refused while anyone it marks has time not approved (piece pay alone included).
   const waiting = waitingFor(unpaid);
   const piece = (d?.piece_amount ?? 0) > 0;
+  const commission = Boolean(d?.people.some((p) => (p.commission_amount ?? 0) !== 0 || (p.commission?.length ?? 0) > 0));
   const anyPaid = Boolean(d?.people.some((p) => p.paid));
   const stillOwed = owed.reduce((s, p) => s + p.amount, 0);
   const exportCsv = () => d && downloadCsv(`pay-${d.from}-to-${d.to}.csv`, inEnglish(() => toCsv(payRows(d.people, methodLabel), [...PAY_COLUMNS])));
   const takeBack = async () => (await confirm({ title: "Take back the paid mark?", body: "Everyone in this period goes back to not paid, and their time can be changed again. Nothing is paid or refunded.", confirmLabel: "Take it back" })) && unmark.mutate();
   const preset = presets.find((p) => p.from === range.from && p.to === range.to)?.label ?? "";
 
-  const actions = d && d.people.length > 0 && (
+  const actions = (
     <>
       <Menu
         title="Pay"
         items={[
-          { label: "Download as spreadsheet", icon: "download", onSelect: exportCsv },
+          { label: "Download as spreadsheet", icon: "download", hidden: !d?.people.length, onSelect: exportCsv },
+          { label: "Commission rates", icon: "percent", onSelect: () => setRates(true) },
           { separator: true, hidden: !anyPaid },
           { label: "Take back paid", icon: "undo", hidden: !anyPaid, disabled: unmark.isPending, onSelect: () => void takeBack() },
         ]}
       />
-      {unpaid.length > 0 && <Button variant="primary" icon="check" disabled={waiting.length > 0} onClick={() => setMarking(true)}>Mark paid</Button>}
+      {d && unpaid.length > 0 && <Button variant="primary" icon="check" disabled={waiting.length > 0} onClick={() => setMarking(true)}>Mark paid</Button>}
     </>
   );
 
@@ -126,12 +132,16 @@ export function PayPeriods({ header }: { header: (actions: ReactNode) => ReactNo
       <div className="stack-lg m-grouped">
         {summary.isPending && <Loading className="stack-lg"><StatsSkeleton count={3} /><SectionSkeleton rows={4} /></Loading>}
         {summary.error && <ErrorState error={summary.error} onRetry={() => summary.refetch()} />}
-        {d && !d.people.length && <EmptyState icon="clock" title="No time or piece pay in this period" />}
+        {d && !d.people.length && <EmptyState icon="clock" title="No time, piece pay or commission in this period" />}
         {d && d.people.length > 0 && (
           <>
             <StatStrip label={`Pay for ${dayLabel(d.from)} – ${dayLabel(d.to)}`}>
               <Stat label="Approved hours" value={`${d.hours.toFixed(2)} h`} note={d.overtime_hours > 0 ? `${d.overtime_hours.toFixed(1)} h over 40` : `${dayLabel(d.from)} – ${dayLabel(d.to)}`} />
-              <Stat label="Pay" value={formatMoney(d.amount)} note={piece ? `${formatMoney(d.piece_amount)} of it piece pay` : "At each person's rate"} />
+              <Stat
+                label="Pay"
+                value={formatMoney(d.amount)}
+                note={piece || commission ? [piece && `${formatMoney(d.piece_amount)} piece pay`, commission && `${formatMoneyCents(d.commission_amount ?? 0)} commission`].filter(Boolean).join(" · ") : "At each person's rate"}
+              />
               <Stat label="Still to pay" value={formatMoney(stillOwed)} note={owed.length ? `${owed.length} ${owed.length === 1 ? "person" : "people"}` : "Everyone's paid"} />
             </StatStrip>
             {ownLeft && (
@@ -155,13 +165,18 @@ export function PayPeriods({ header }: { header: (actions: ReactNode) => ReactNo
                   <RelatedRow
                     key={p.user_id}
                     lead={<RowPerson name={p.name} />}
+                    onClick={(p.commission?.length ?? 0) > 0 ? () => setStatementOf(p) : undefined}
                     title={p.name}
                     sub={[
-                      `${p.hours.toFixed(2)} h`,
+                      // Someone paid only commission (an owner selling, say) has no hours to show.
+                      (p.hours > 0 || p.unapproved_hours > 0 || (p.commission_amount ?? 0) === 0) && `${p.hours.toFixed(2)} h`,
                       p.overtime_hours > 0 && `${p.overtime_hours.toFixed(1)} over 40`,
                       (p.already_paid_hours ?? 0) > 0 && `${p.already_paid_hours!.toFixed(2)} h already paid`,
                       p.break_hours > 0 && `${p.break_hours.toFixed(1)} h unpaid breaks`,
-                      piece && `${formatMoney(p.hourly_amount)} hourly · ${p.piece_amount > 0 ? `${formatMoney(p.piece_amount)} piece pay` : "no piece pay"}`,
+                      (piece || commission) &&
+                        [(p.hours > 0 || p.hourly_amount !== 0) && `${formatMoney(p.hourly_amount)} hourly`, piece && (p.piece_amount > 0 ? `${formatMoney(p.piece_amount)} piece pay` : "no piece pay"), (p.commission_amount ?? 0) !== 0 && `${formatMoneyCents(p.commission_amount)} commission`]
+                          .filter(Boolean)
+                          .join(" · "),
                       p.piece.length > 0 && pieceJobs(p, formatMoneyCents),
                     ]}
                     end={
@@ -182,7 +197,7 @@ export function PayPeriods({ header }: { header: (actions: ReactNode) => ReactNo
                 ))}
               </RelatedList>
               <p className={styles.note}>
-                Approved time at each person's pay rate{piece ? ", plus piece pay for work done on jobs in this period" : ""}. {BREAK_RULE[breakPay(session.company.settings)]}{" "}
+                Approved time at each person's pay rate{piece ? ", plus piece pay for work done on jobs in this period" : ""}{commission ? ", plus commission earned in it (choose someone to see their statement)" : ""}. {BREAK_RULE[breakPay(session.company.settings)]}{" "}
                 {d.overtime_note ?? "Hours over 40 in a week are shown for your payroll service; the amounts here are at straight time."}{" "}
                 {STATE_OVERTIME_NOTE}
                 {d.people.some((p) => (p.already_paid_hours ?? 0) > 0) && " Hours already paid with another period aren't counted again."}
@@ -215,6 +230,10 @@ export function PayPeriods({ header }: { header: (actions: ReactNode) => ReactNo
       </div>
 
       {marking && d && <MarkPaidDialog summary={d} people={unpaid} onClose={() => setMarking(false)} onSaved={refresh} />}
+      {statementOf && d && (
+        <CommissionStatement name={statementOf.name} from={d.from} to={d.to} range={`${dayLabel(d.from)} – ${dayLabel(d.to)}`} entries={statementOf.commission ?? []} onClose={() => setStatementOf(null)} />
+      )}
+      {rates && <CommissionRates onClose={() => setRates(false)} />}
     </>
   );
 }
@@ -234,7 +253,7 @@ function MarkPaidDialog({ summary, people, onClose, onSaved }: { summary: Summar
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Mark paid" description={`${people.length} ${people.length === 1 ? "person" : "people"}, ${formatMoney(total)}. Record this after you've paid them: Crewtavo doesn't send money. Their time and piece pay in this period are then locked.`}>
+    <Dialog open onClose={onClose} title="Mark paid" description={`${people.length} ${people.length === 1 ? "person" : "people"}, ${formatMoney(total)}. Record this after you've paid them: Crewtavo doesn't send money. Their time, piece pay and commission in this period are then locked.`}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <Field label="How they were paid">
           <Select className="select" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>

@@ -1138,6 +1138,98 @@ isOneToOne: false
       referencedColumns: ["company_id","id"]
     }
                   ]
+                },"commission_entries": {
+                  Row: {
+                    "amount": number,"base": number,"basis": string,"category": string | null,"company_id": string,"created_at": string,"earned_on": string,"event": string,"id": string,"invoice_id": string | null,"label": string,"pay_period_id": string | null,"payment_id": string | null,"percent": number,"quote_id": string | null,"share": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"base": number,"basis": string,"category"?: string | null,"company_id": string,"created_at"?: string,"earned_on": string,"event": string,"id"?: string,"invoice_id"?: string | null,"label"?: string,"pay_period_id"?: string | null,"payment_id"?: string | null,"percent": number,"quote_id"?: string | null,"share"?: number,"user_id": string
+                  }
+                  Update: {
+                    "amount"?: number,"base"?: number,"basis"?: string,"category"?: string | null,"company_id"?: string,"created_at"?: string,"earned_on"?: string,"event"?: string,"id"?: string,"invoice_id"?: string | null,"label"?: string,"pay_period_id"?: string | null,"payment_id"?: string | null,"percent"?: number,"quote_id"?: string | null,"share"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "commission_entries_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "commission_entries_company_id_pay_period_id_fkey"
+      columns: ["company_id","pay_period_id"]
+isOneToOne: false
+      referencedRelation: "pay_periods"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"commission_rules": {
+                  Row: {
+                    "basis": string,"category": string | null,"company_id": string,"created_at": string,"created_by": string | null,"id": string,"percent": number,"role": Database["public"]['Enums']["member_role"] | null,"updated_at": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "basis": string,"category"?: string | null,"company_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"percent": number,"role"?: Database["public"]['Enums']["member_role"] | null,"updated_at"?: string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "basis"?: string,"category"?: string | null,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"percent"?: number,"role"?: Database["public"]['Enums']["member_role"] | null,"updated_at"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "commission_rules_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"commission_sales": {
+                  Row: {
+                    "amount": number,"base": number,"company_id": string,"created_at": string,"earned": string,"quote_id": string,"user_id": string,"won_on": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount"?: number,"base": number,"company_id": string,"created_at"?: string,"earned": string,"quote_id": string,"user_id": string,"won_on": string
+                  }
+                  Update: {
+                    "amount"?: number,"base"?: number,"company_id"?: string,"created_at"?: string,"earned"?: string,"quote_id"?: string,"user_id"?: string,"won_on"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "commission_sales_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "commission_sales_quote_id_fkey"
+      columns: ["quote_id"]
+isOneToOne: true
+      referencedRelation: "quotes"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"commission_settings": {
+                  Row: {
+                    "company_id": string,"created_at": string,"sold_earned": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"sold_earned"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"sold_earned"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "commission_settings_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: true
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"companies": {
                   Row: {
                     "address": NonNullable<Json>,"country": string,"created_at": string,"currency": string,"email": string | null,"id": string,"name": string,"phone": string | null,"settings": NonNullable<Json>,"slug": string,"timezone": string,"trade_preset": string,"updated_at": string,"website": string | null
@@ -2408,14 +2500,14 @@ isOneToOne: false
                   ]
                 },"pay_period_lines": {
                   Row: {
-                    "amount": number,"break_hours": number,"company_id": string,"created_at": string,"hours": number,"id": string,"marked_at": string | null,"method": string | null,"overtime_hours": number,"paid_amount": number | null,"paid_at": string | null,"paid_by": string | null,"period_id": string,"piece_amount": number,"reference": string | null,"updated_at": string,"user_id": string
+                    "amount": number,"break_hours": number,"commission_amount": number,"company_id": string,"created_at": string,"hours": number,"id": string,"marked_at": string | null,"method": string | null,"overtime_hours": number,"paid_amount": number | null,"paid_at": string | null,"paid_by": string | null,"period_id": string,"piece_amount": number,"reference": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount"?: number,"break_hours"?: number,"company_id": string,"created_at"?: string,"hours"?: number,"id"?: string,"marked_at"?: string | null,"method"?: string | null,"overtime_hours"?: number,"paid_amount"?: number | null,"paid_at"?: string | null,"paid_by"?: string | null,"period_id": string,"piece_amount"?: number,"reference"?: string | null,"updated_at"?: string,"user_id": string
+                    "amount"?: number,"break_hours"?: number,"commission_amount"?: number,"company_id": string,"created_at"?: string,"hours"?: number,"id"?: string,"marked_at"?: string | null,"method"?: string | null,"overtime_hours"?: number,"paid_amount"?: number | null,"paid_at"?: string | null,"paid_by"?: string | null,"period_id": string,"piece_amount"?: number,"reference"?: string | null,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "amount"?: number,"break_hours"?: number,"company_id"?: string,"created_at"?: string,"hours"?: number,"id"?: string,"marked_at"?: string | null,"method"?: string | null,"overtime_hours"?: number,"paid_amount"?: number | null,"paid_at"?: string | null,"paid_by"?: string | null,"period_id"?: string,"piece_amount"?: number,"reference"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "amount"?: number,"break_hours"?: number,"commission_amount"?: number,"company_id"?: string,"created_at"?: string,"hours"?: number,"id"?: string,"marked_at"?: string | null,"method"?: string | null,"overtime_hours"?: number,"paid_amount"?: number | null,"paid_at"?: string | null,"paid_by"?: string | null,"period_id"?: string,"piece_amount"?: number,"reference"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {

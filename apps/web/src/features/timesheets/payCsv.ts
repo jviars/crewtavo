@@ -1,8 +1,10 @@
 /**
  * Timesheets → Pay's download: one row per person with hours, hourly pay, piece pay (job pay done in
- * the period, per square, per job or per day) and the two together, and how they were paid. Kept
+ * the period, per square, per job or per day), commission and all of it together, and how they were paid. Kept
  * apart from the screen so it's tested on its own (test/jobPay.test.ts).
  */
+import type { CommissionEntry } from "@crewtavo/core/commissions";
+
 export interface PayPerson {
   user_id: string;
   name: string;
@@ -11,12 +13,16 @@ export interface PayPerson {
   overtime_hours: number;
   hourly_amount: number;
   piece_amount: number;
+  /** Commission earned in the period, minus what was taken back (commissions.ts). */
+  commission_amount: number;
   amount: number;
   unapproved_hours: number;
   running: boolean;
   /** Hours in these dates they were paid for with another period: not in hours or amount, and not owed. */
   already_paid_hours?: number;
   piece: Array<{ id: string; job_id: string; job_number: number | null; job_title: string; total: number; status: string; earned_on: string | null }>;
+  /** The commission entries the period pays: the person's statement. */
+  commission?: CommissionEntry[];
   paid: { paid_amount: number | null; piece_amount?: number | null; method: string | null; reference: string | null; paid_at: string | null } | null;
 }
 
@@ -27,6 +33,7 @@ export const PAY_COLUMNS = [
   { key: "breaks", label: "Breaks (unpaid)" },
   { key: "hourly", label: "Hourly pay at their rate" },
   { key: "piece", label: "Piece pay" },
+  { key: "commission", label: "Commission" },
   { key: "amount", label: "Total pay" },
   { key: "paid", label: "Paid" },
   { key: "method", label: "How" },
@@ -43,6 +50,7 @@ export function payRows(people: readonly PayPerson[], methodLabel: (m: string | 
     breaks: p.break_hours.toFixed(2),
     hourly: p.hourly_amount.toFixed(2),
     piece: p.piece_amount.toFixed(2),
+    commission: (p.commission_amount ?? 0).toFixed(2),
     amount: p.amount.toFixed(2),
     paid: p.paid?.paid_amount?.toFixed(2) ?? "",
     method: methodLabel(p.paid?.method ?? null),
@@ -52,8 +60,8 @@ export function payRows(people: readonly PayPerson[], methodLabel: (m: string | 
   }));
 }
 
-/** Someone with hours or piece pay still owed in the period: what marking it paid covers. */
-export const owedFor = (p: Pick<PayPerson, "hours" | "piece_amount">) => p.hours > 0 || p.piece_amount > 0;
+/** Someone with hours, piece pay or commission still owed in the period: what marking it paid covers. */
+export const owedFor = (p: Pick<PayPerson, "hours" | "piece_amount"> & { commission_amount?: number }) => p.hours > 0 || p.piece_amount > 0 || (p.commission_amount ?? 0) !== 0;
 
 /**
  * Of the people being marked paid, who still has time that isn't approved or a clock running (the
