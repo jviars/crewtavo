@@ -15,7 +15,7 @@ import { documentView, type PaperKind, type Pic, type PdfPicture } from "./docum
  * Figtree in each weight the document uses, then Noto Sans for Vietnamese (ễ, ơ, đ): each letter
  * is printed in the first that has it. The classic look's Libertinus Serif is built into Typst.
  */
-const FONTS = ["Figtree-Regular", "Figtree-Italic", "Figtree-Medium", "Figtree-SemiBold", "Figtree-Bold", "Figtree-BoldItalic", ...["400-normal", "400-italic", "700-normal", "700-italic"].map((s) => `noto-sans-vietnamese-${s}`)];
+export const FONTS = ["Figtree-Regular", "Figtree-Italic", "Figtree-Medium", "Figtree-SemiBold", "Figtree-Bold", "Figtree-BoldItalic", ...["400-normal", "400-italic", "700-normal", "700-italic"].map((s) => `noto-sans-vietnamese-${s}`)];
 
 /** The template: next to this file in the source, next to the bundle once built (scripts/build-server.mjs). */
 const TEMPLATE = new URL("./document.typ", import.meta.url);

@@ -30,8 +30,9 @@ const vars = Object.fromEntries(
 const outfile = join(root, "dist/dev/server.mjs");
 // The web app comes from Vite in development; an empty folder keeps the server's static files quiet.
 mkdirSync(join(root, "dist/dev/no-web-app"), { recursive: true });
-// The PDF's template, next to the bundle as in the real build.
+// The PDFs' templates (invoices and quotes; saved reports), next to the bundle as in the real build.
 cpSync(join(root, "apps/api/src/pdf/document.typ"), join(root, "dist/dev/document.typ"));
+cpSync(join(root, "apps/api/src/pdf/report.typ"), join(root, "dist/dev/report.typ"));
 // Invoices' and quotes' PDFs and the review card take their fonts from next to the server (lib/reviewCard.ts
 // assetDir), as in the real build (scripts/build-server.mjs).
 cpSync(join(root, "apps/api/assets/fonts"), join(root, "dist/dev/assets/fonts"), { recursive: true });

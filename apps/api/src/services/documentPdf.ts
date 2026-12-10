@@ -27,6 +27,7 @@ import { adminClient, type Db } from "../lib/supabase";
 import { documentPictures, type PaperKind, type PdfPicture } from "../pdf/document";
 import { renderDocument, type RenderJob } from "../pdf/render";
 import { gate, onProcess } from "../pdf/threads";
+import { renderReport, type ReportPdfView } from "../pdf/report";
 import { LETTERHEAD_MAX_BYTES } from "./letterhead";
 import { isDrawnPng, isPng, LOGO_MAX_BYTES, pngSize } from "./logo";
 import { PACKAGE_PICTURE_MAX_BYTES } from "./packagePictures";
@@ -339,6 +340,24 @@ export async function documentPdf(env: Env, input: { companyId: string; template
     const file = pdfWorker();
     if (!file) return Buffer.from(await renderDocument(job, fonts));
     const reply = await onProcess<{ pdf?: Uint8Array; error?: string }>(file, job, { fonts }, PROCESSES);
+    if (!reply.pdf) throw new Error(reply.error ?? "The PDF's process answered without one.");
+    return Buffer.from(reply.pdf.buffer, reply.pdf.byteOffset, reply.pdf.byteLength);
+  } finally {
+    done();
+  }
+}
+
+/**
+ * A saved report's PDF (pdf/report.ts), made as a document's is: in a process of its own, within
+ * the same limits on how many at once and how long each takes.
+ */
+export async function reportPdf(view: ReportPdfView): Promise<Buffer> {
+  const done = await turn();
+  try {
+    const fonts = assetDir().fonts;
+    const file = pdfWorker();
+    if (!file) return Buffer.from(renderReport(view, fonts));
+    const reply = await onProcess<{ pdf?: Uint8Array; error?: string }>(file, { report: view }, { fonts }, PROCESSES);
     if (!reply.pdf) throw new Error(reply.error ?? "The PDF's process answered without one.");
     return Buffer.from(reply.pdf.buffer, reply.pdf.byteOffset, reply.pdf.byteLength);
   } finally {

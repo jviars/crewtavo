@@ -94,6 +94,7 @@ import { clientIp, visitorBlock } from "../lib/visitor";
 import { buildCalendar } from "../lib/ics";
 import { bookingVisit } from "../services/analytics";
 import { StripeError, verifyStripeSignature, type StripeEvent } from "../services/stripe";
+import { readStopToken } from "../services/savedReports";
 import { UPLOAD_LIMIT } from "../services/uploads";
 import { membersOfCrews, peopleOnVisits } from "../services/visitPeople";
 
@@ -2309,6 +2310,41 @@ publicRoutes.post("/public/unsubscribe/:token", async (c) => {
   const { error } = await adminClient(c.env).from("clients").update({ marketing_opt_out: !resubscribe }).eq("company_id", l.c).eq("id", l.id);
   if (error) throw dbError(error);
   return c.json({ unsubscribed: !resubscribe });
+});
+
+/**
+ * A saved report's emails, stopped (or started again) by the team member it's sent to, from the
+ * link in it (services/savedReports.ts stopToken), with no sign-in. Opening the page stops them; the
+ * email's one-click unsubscribe posts here too.
+ */
+async function reportStop(c: Parameters<typeof appUrl>[0]) {
+  const t = await readStopToken(c.env, c.req.param("token") ?? "");
+  if (!t) throw new HttpError(404, "This link has expired or isn't valid.");
+  const admin = adminClient(c.env);
+  const [company, report] = await Promise.all([
+    admin.from("companies").select("name, settings").eq("id", t.c).maybeSingle(),
+    admin.from("saved_reports").select("id, name").eq("company_id", t.c).eq("id", t.r).maybeSingle(),
+  ]);
+  if (!company.data || !report.data) throw new HttpError(404, "That report isn't sent anymore: it was deleted.");
+  return { t, admin, company: company.data, report: report.data };
+}
+
+publicRoutes.get("/public/report-stop/:token", async (c) => {
+  const { t, admin, company, report } = await reportStop(c);
+  const stopped = await admin.from("saved_report_optouts").select("user_id").eq("report_id", report.id).eq("user_id", t.u).maybeSingle();
+  if (stopped.error) throw dbError(stopped.error);
+  return c.json({ company: company.name, logo: logoImage("", t.c, company.settings)?.src ?? null, color: brandColor(company.settings), report: report.name, stopped: Boolean(stopped.data) });
+});
+
+publicRoutes.post("/public/report-stop/:token", async (c) => {
+  const { t, admin, report } = await reportStop(c);
+  const body = (await c.req.json().catch(() => null)) as { start?: unknown } | null;
+  const result =
+    body?.start === true
+      ? await admin.from("saved_report_optouts").delete().eq("report_id", report.id).eq("user_id", t.u)
+      : await admin.from("saved_report_optouts").upsert({ report_id: report.id, company_id: t.c, user_id: t.u }, { onConflict: "report_id,user_id", ignoreDuplicates: true });
+  if (result.error) throw dbError(result.error);
+  return c.json({ stopped: body?.start !== true });
 });
 
 /**

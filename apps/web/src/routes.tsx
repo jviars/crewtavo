@@ -237,5 +237,7 @@ export const routes: RouteObject[] = [
   { path: "g/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/SharedGuidePage"), "SharedGuidePage") },
   // A subcontractor's link to send in their W-9 and insurance.
   { path: "paperwork/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/PaperworkPage"), "PaperworkPage") },
+  // A team member's link, in a saved report's email, to stop that report's emails (Metrics → Saved).
+  { path: "reports/stop/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/ReportStopPage"), "ReportStopPage") },
   { path: "license", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/LicensePage"), "LicensePage") },
 ];

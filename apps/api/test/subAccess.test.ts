@@ -271,6 +271,8 @@ const NOT_SIGNED_IN_ROUTES = [
   "POST /api/public/forms/:company/:form/files", "GET /api/public/forms/:company/:form/bookings/:id", "POST /api/public/forms/:company/:form/bookings/:id/cancel", "GET /api/public/logo/:company/:file", "GET /api/public/letterhead/:company/:file", "POST /api/public/documents/:file",
   "GET /api/public/package/:company/:file", "GET /api/public/service/:company/:file", "GET /api/public/unsubscribe/:token", "POST /api/public/unsubscribe/:token",
   "GET /api/public/r/:token", "GET /api/public/refer/:token", "POST /api/public/refer/:token",
+  // A team member's link to stop a saved report's emails (routes/public.ts): signed for that report and person.
+  "GET /api/public/report-stop/:token", "POST /api/public/report-stop/:token",
   // A campaign email's tracking image and tracked links (routes/public.ts): a random token each.
   "GET /api/public/o/:token", "GET /api/public/c/:token/:n", "GET /api/calendar/:file",
   // A campaign text's short link (routes/public.ts): 12 random letters and digits each.

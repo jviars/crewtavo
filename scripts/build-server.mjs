@@ -9,6 +9,7 @@
  *   dist/server/supabase/migrations/    the migrations it applies
  *   dist/server/assets/                 the review card's renderer (resvg.wasm), the photo work (photos.wasm), fonts and their licences
  *   dist/server/document.typ            an estimate's or invoice's PDF's template (apps/api/src/pdf/document.typ)
+ *   dist/server/report.typ              a saved report's PDF's template (apps/api/src/pdf/report.typ)
  *   dist/server/node_modules/           the PDF's maker, Typst, built for this machine (the image's, in its build stage)
  *   dist/server/scripts/render-card.mjs renders a sample review card (node scripts/render-card.mjs --check)
  *   dist/server/server-licenses.txt     the open-source packages in all of the above, and their licenses
@@ -43,6 +44,7 @@ const resvgWasm = createRequire(join(root, "apps/api/package.json")).resolve("@r
 cpSync(resvgWasm, join(out, "assets/resvg.wasm"));
 // The PDF's template (apps/api/src/pdf/render.ts reads it next to the bundle).
 cpSync(join(root, "apps/api/src/pdf/document.typ"), join(out, "document.typ"));
+cpSync(join(root, "apps/api/src/pdf/report.typ"), join(out, "report.typ"));
 // The PDF's maker, Typst, is native code (a .node file for each system), so it isn't bundled: it goes
 // in node_modules next to the bundles as npm installed it here, with the build for this machine.
 const TYPST = "@myriaddreamin/typst-ts-node-compiler";

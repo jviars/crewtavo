@@ -39,11 +39,12 @@ import { tidyPlans } from "./integrations/chatgptPlan";
 import { sendDueChat } from "./services/chatLater";
 import { sendUsageReports } from "./services/usageReports";
 import { deliverWebhooks } from "./services/webhooks";
+import { queueDueReports, runReportJob } from "./services/savedReports";
 
 export const TASKS = [
   "automations", "campaigns", "notify", "outbox", "autopay", "calendars", "recurrence", "followups", "weather", "snow", "address",
   "railway", "hosting", "plans", "trash", "storage", "routes", "website", "reviews", "inactive", "review_sync",
-  "social", "backups", "profits", "installments", "postcards", "pins", "review_tidy", "chat_later", "usage_reports", "chatgpt_plans",
+  "social", "backups", "profits", "installments", "postcards", "pins", "review_tidy", "chat_later", "usage_reports", "reports", "chatgpt_plans",
   "webhooks", "webhook_log",
 ] as const;
 export type TaskName = (typeof TASKS)[number];
@@ -101,6 +102,9 @@ export const CRON_TASKS: Record<string, TaskName[]> = {
   "7-59/10 * * * *": ["chatgpt_plans"],
   // Each business's anonymous usage report, once a day at an hour set by its random id (services/usageReports.ts).
   "50 * * * *": ["usage_reports"],
+  // Saved reports whose time has come (7am where the business is, on their day) are queued in the
+  // outbox, which emails them (services/savedReports.ts).
+  "2 * * * *": ["reports"],
 };
 
 export async function runTask(name: TaskName, env: Env): Promise<Record<string, unknown>> {
@@ -138,6 +142,8 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
       return checkHosting(env, adminClient(env));
     case "usage_reports":
       return sendUsageReports(env, adminClient(env));
+    case "reports":
+      return queueDueReports(adminClient(env));
     case "plans": {
       const admin = adminClient(env);
       return {
@@ -213,10 +219,12 @@ async function drainOutbox(env: Env) {
     const calendar = row.topic.startsWith("calendar.");
     const stripe = row.topic.startsWith("stripe.");
     const autopay = row.topic.startsWith("autopay.");
+    const report = row.topic.startsWith("report.");
     try {
       const job = { ...row, payload: row.payload as Record<string, string> };
       if (stripe) await syncStripeInvoice(env, admin, row.company_id, job.payload.invoice_id!);
       else if (autopay) await runAutopayJob(env, admin, { company_id: row.company_id, topic: row.topic, payload: job.payload });
+      else if (report) await runReportJob(env, admin, { id: row.id, company_id: row.company_id, payload: job.payload });
       else await (calendar ? runCalendarJob(env, admin, job) : runAccountingJob(env, admin, job));
       await admin.from("outbox").update({ done_at: new Date().toISOString(), locked_until: null, last_error: null }).eq("id", row.id);
       done++;
@@ -239,7 +247,7 @@ async function drainOutbox(env: Env) {
       // One record that never goes through shows on the Apps page, but the app stays connected so
       // everything else keeps syncing (a refused sign-in marks it in integrations/tokens.ts). A change
       // left behind with other books isn't a problem with the ones connected, so it doesn't show.
-      if (giveUp && !elsewhere) {
+      if (giveUp && !elsewhere && !report) {
         const providers = calendar ? ["google_calendar"] : stripe || autopay ? ["stripe"] : ["quickbooks", "zoho_books"];
         await admin.from("integrations").update({ last_error: message.slice(0, 500) }).eq("company_id", row.company_id).in("provider", providers).eq("status", "connected");
       }

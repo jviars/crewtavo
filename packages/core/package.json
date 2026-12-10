@@ -76,6 +76,7 @@
     "./analytics": "./src/analytics.ts",
     "./pay": "./src/pay.ts",
     "./commissions": "./src/commissions.ts",
+    "./savedReports": "./src/savedReports.ts",
     "./scorecards": "./src/scorecards.ts",
     "./video": "./src/video.ts",
     "./website": "./src/website.ts",

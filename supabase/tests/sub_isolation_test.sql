@@ -302,6 +302,13 @@ insert into public.api_keys (company_id, name, prefix, key_hash, created_by) val
 insert into public.webhook_endpoints (company_id, url, events, secret) values (:'co', 'https://hooks.example.test/crewtavo', array['client.created'], 'v1.sealed') returning id as hook \gset
 insert into public.webhook_events (company_id, type, object_type, data) values (:'co', 'webhook.test', 'test', '{}') returning id as hook_event \gset
 insert into public.webhook_deliveries (company_id, endpoint_id, event_id) values (:'co', :'hook', :'hook_event');
+-- A saved report emailed every Monday to Oz and Opal, which Opal has stopped (20261211141000_saved_reports.sql):
+-- the office's with Finance and metrics, never a sub's.
+insert into public.saved_reports (company_id, name, view, range_preset, schedule, send_day, created_by)
+  values (:'co', 'Weekly sales', 'sales', 'last_month', 'weekly', 1, 'd1070000-0000-0000-0000-000000000001') returning id as saved_report \gset
+insert into public.saved_report_recipients (report_id, company_id, user_id) values
+  (:'saved_report', :'co', 'd1070000-0000-0000-0000-000000000001'), (:'saved_report', :'co', 'd1070000-0000-0000-0000-000000000002');
+insert into public.saved_report_optouts (report_id, company_id, user_id) values (:'saved_report', :'co', 'd1070000-0000-0000-0000-000000000002');
 insert into public.document_templates (company_id, name) values (:'co', 'Plain');
 insert into public.equipment_financials (company_id, equipment_id, purchase_price) values (:'co', :'e1', 4200);
 insert into public.intake_forms (company_id, slug, name) values (:'co', 'roof-quote', 'Roof quote');

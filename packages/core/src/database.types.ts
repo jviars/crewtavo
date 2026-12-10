@@ -3636,6 +3636,72 @@ isOneToOne: false
       referencedColumns: ["company_id","user_id"]
     }
                   ]
+                },"saved_report_optouts": {
+                  Row: {
+                    "company_id": string,"created_at": string,"report_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"report_id": string,"user_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"report_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "saved_report_optouts_company_id_report_id_fkey"
+      columns: ["company_id","report_id"]
+isOneToOne: false
+      referencedRelation: "saved_reports"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"saved_report_recipients": {
+                  Row: {
+                    "company_id": string,"created_at": string,"last_sent_job": number | null,"report_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"last_sent_job"?: number | null,"report_id": string,"user_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"last_sent_job"?: number | null,"report_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "saved_report_recipients_company_id_report_id_fkey"
+      columns: ["company_id","report_id"]
+isOneToOne: false
+      referencedRelation: "saved_reports"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "saved_report_recipients_company_id_user_id_fkey"
+      columns: ["company_id","user_id"]
+isOneToOne: false
+      referencedRelation: "memberships"
+      referencedColumns: ["company_id","user_id"]
+    }
+                  ]
+                },"saved_reports": {
+                  Row: {
+                    "company_id": string,"created_at": string,"created_by": string | null,"filters": NonNullable<Json>,"formats": (string)[],"id": string,"last_sent_at": string | null,"name": string,"next_send_at": string | null,"range_from": string | null,"range_preset": string,"range_to": string | null,"schedule": string,"send_day": number,"updated_at": string,"view": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"created_by"?: string | null,"filters"?: NonNullable<Json>,"formats"?: (string)[],"id"?: string,"last_sent_at"?: string | null,"name": string,"next_send_at"?: string | null,"range_from"?: string | null,"range_preset"?: string,"range_to"?: string | null,"schedule"?: string,"send_day"?: number,"updated_at"?: string,"view": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"created_by"?: string | null,"filters"?: NonNullable<Json>,"formats"?: (string)[],"id"?: string,"last_sent_at"?: string | null,"name"?: string,"next_send_at"?: string | null,"range_from"?: string | null,"range_preset"?: string,"range_to"?: string | null,"schedule"?: string,"send_day"?: number,"updated_at"?: string,"view"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "saved_reports_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"sending_health": {
                   Row: {
                     "channel": string,"company_id": string,"failing_since": string,"failures": number,"last_error": string | null,"warned_at": string | null
@@ -5686,6 +5752,9 @@ isOneToOne: false
       } },
 "claim_review_sync":
 { Args: { "p_company": string,"p_hold_seconds"?: number }; Returns: string
+                           },
+"claim_saved_reports":
+{ Args: { "p_limit"?: number }; Returns: number
                            },
 "claim_social_posts":
 { Args: { "p_hold_seconds"?: number,"p_limit"?: number,"p_post"?: string }; Returns: {
