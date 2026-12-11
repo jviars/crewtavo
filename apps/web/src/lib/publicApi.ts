@@ -19,7 +19,10 @@ export async function publicFetch<T>(path: string, body?: unknown): Promise<T> {
 declare global {
   interface Window {
     turnstile?: {
-      render: (el: HTMLElement, opts: { sitekey: string; callback: (token: string) => void; "expired-callback"?: () => void; language?: string; theme?: "light" | "dark" | "auto" }) => string | undefined;
+      render: (
+        el: HTMLElement,
+        opts: { sitekey: string; callback: (token: string) => void; "expired-callback"?: () => void; "error-callback"?: (code: string) => boolean; language?: string; theme?: "light" | "dark" | "auto" },
+      ) => string | undefined;
       reset: (widget?: string) => void;
     };
   }
@@ -39,7 +42,16 @@ export function useTurnstile(ready: boolean, language?: string, theme?: "light" 
   useEffect(() => {
     if (!siteKey || !ready || !ref.current) return;
     const render = () => {
-      widget.current = window.turnstile?.render(ref.current!, { sitekey: siteKey, callback: setToken, "expired-callback": () => setToken(""), ...(language ? { language } : {}), ...(theme ? { theme } : {}) });
+      widget.current = window.turnstile?.render(ref.current!, {
+        sitekey: siteKey,
+        callback: setToken,
+        "expired-callback": () => setToken(""),
+        // Without this, Cloudflare throws on a failed check (a timed-out one is 110600). The box says
+        // so itself and tries again by itself; the page only forgets the old answer. True: handled.
+        "error-callback": () => (setToken(""), true),
+        ...(language ? { language } : {}),
+        ...(theme ? { theme } : {}),
+      });
     };
     if (window.turnstile) return render();
     const script = document.createElement("script");
