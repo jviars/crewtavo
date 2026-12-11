@@ -160,7 +160,8 @@ const reachable = (base: string) => /^https:\/\//.test(base) && !/^https:\/\/(lo
 
 /**
  * Check a secret key, add Crewtavo's webhook in that Stripe account, and store both encrypted.
- * Without a public address (local development) the key is saved without a webhook. A key that
+ * Without a public address (local development) the key is saved without a webhook, unless
+ * Lookalyke stands in for Stripe (LOOKALYKE_URL), which can deliver to a local address. A key that
  * replaces another only takes over once its webhook is in and saved, so one that can't add it
  * leaves Stripe working as it was. When the new key reaches another Stripe account (or test
  * instead of live), the old account's invoices are settled with the old key (`settled`, which can
@@ -188,7 +189,8 @@ export async function connectStripe(env: Env, admin: Db, input: { companyId: str
   const unchanged = previous?.api_key ? " Stripe stays connected as it was." : "";
   let webhook: { id: string; secret: string } | null = null;
   const url = `${input.baseUrl}/api/webhooks/stripe/${input.companyId}`;
-  if (reachable(input.baseUrl)) {
+  // Lookalyke's fake (development only) can reach a local address, as Twilio's does (lib/twilio.ts).
+  if (reachable(input.baseUrl) || (env.LOOKALYKE_URL && /^https?:\/\//.test(input.baseUrl))) {
     const endpoint = { url, enabled_events: STRIPE_EVENTS, description: "Crewtavo: invoices, payments and deposits", metadata: { crewtavo_company_id: input.companyId } };
     try {
       // Webhooks an earlier try left at this address go. The one in use stays until the new one is saved.
