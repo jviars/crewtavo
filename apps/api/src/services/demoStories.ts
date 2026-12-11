@@ -673,12 +673,16 @@ export function quantityFor(unit: string, size: "small" | "big" = "small"): numb
   return 1;
 }
 
-/** The price list items a general business's story quotes from: the ones that read as work, not fees. */
-export function storyItems(list: ReadonlyArray<Pick<PresetService, "name" | "unit">>) {
+/**
+ * The price list items a general business's story quotes from: the ones that read as work, not fees,
+ * and have a price. "Materials at cost" has none, and a paid job of only that would come to $0, a
+ * payment the database refuses; with no such item (General / Other), the work is labor.
+ */
+export function storyItems(list: ReadonlyArray<Pick<PresetService, "name" | "unit" | "unit_price">>) {
   const fee = (s: Pick<PresetService, "name">) => /trip|service call|minimum|after-hours|permit|fee|diagnostic/i.test(s.name);
   const labor = list.find((s) => /hr|hour/i.test(s.unit)) ?? list[0]!;
   const call = list.find(fee) ?? list[0]!;
-  const work = list.filter((s) => !fee(s) && s !== labor);
+  const work = list.filter((s) => !fee(s) && s !== labor && Number(s.unit_price) > 0);
   const pick = (i: number) => work[i % Math.max(work.length, 1)] ?? labor;
   const plan = list.find((s) => /month|plan/i.test(s.unit) || /plan\b/i.test(s.name)) ?? null;
   return { labor, call, a: pick(0), b: pick(1), c: pick(2), d: pick(3), plan };
@@ -714,7 +718,7 @@ function general(preset: { id: string; name: string; sop_categories: string[] })
       ]);
       await s.quote(
         "Jordan Rivera",
-        `${items.a.name} and ${items.b.name.toLowerCase()}`,
+        items.a === items.b ? items.a.name : `${items.a.name} and ${items.b.name.toLowerCase()}`,
         "sent",
         [await line(items.a, "big"), await line(items.b), await line(items.labor), await line(items.c, "small", { optional: true, selected: false })],
         { sent_at: s.ago(3), message: "Thanks for having us out. Here's what we talked about; the last line is optional." },

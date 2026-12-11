@@ -295,11 +295,13 @@ describe("the sample businesses", () => {
     expect(story.business).not.toBe("");
     expect(story.team.map((p) => p.role)).toContain("crew_lead");
     if (FEATURED_STORIES[id]) return;
-    // The general story quotes from the price list: items that read as work, each with a sensible amount.
+    // The general story quotes from the price list: items that read as work, each with a sensible amount
+    // and a price (a paid job billed at $0 is a $0 payment, which the database refuses).
     const items = storyItems(preset.services);
     for (const item of [items.a, items.b, items.c, items.d, items.labor, items.call]) {
       expect(preset.services.map((s) => s.name)).toContain(item.name);
       expect(quantityFor(item.unit)).toBeGreaterThan(0);
+      expect(item.unit_price, item.name).toBeGreaterThan(0);
     }
     expect(/trip|service call|minimum/i.test(items.a.name)).toBe(false);
   });
