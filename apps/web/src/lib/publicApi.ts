@@ -18,7 +18,7 @@ export async function publicFetch<T>(path: string, body?: unknown): Promise<T> {
 
 declare global {
   interface Window {
-    turnstile?: { render: (el: HTMLElement, opts: { sitekey: string; callback: (token: string) => void; "expired-callback"?: () => void }) => void };
+    turnstile?: { render: (el: HTMLElement, opts: { sitekey: string; callback: (token: string) => void; "expired-callback"?: () => void; "error-callback"?: (code: string) => boolean }) => void };
   }
 }
 
@@ -30,7 +30,15 @@ export function useTurnstile(ready: boolean) {
   const [token, setToken] = useState("");
   useEffect(() => {
     if (!siteKey || !ready || !ref.current) return;
-    const render = () => window.turnstile?.render(ref.current!, { sitekey: siteKey, callback: setToken, "expired-callback": () => setToken("") });
+    const render = () =>
+      window.turnstile?.render(ref.current!, {
+        sitekey: siteKey,
+        callback: setToken,
+        "expired-callback": () => setToken(""),
+        // Without this, Cloudflare throws on a failed check (a timed-out one is 110600). The box says
+        // so itself and tries again by itself; the page only forgets the old answer. True: handled.
+        "error-callback": () => (setToken(""), true),
+      });
     if (window.turnstile) return render();
     const script = document.createElement("script");
     script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
