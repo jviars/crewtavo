@@ -22,6 +22,8 @@ export interface AssistantArea {
 
 export interface AssistantOptions {
   on: boolean;
+  /** The business has an AI, whether or not this person may use it. */
+  set_up?: boolean;
   off_reason: string | null;
   read_only: boolean;
   /** How far the person's role may take it, set by an owner or admin. */
@@ -72,6 +74,12 @@ export function useAllModels(enabled: boolean) {
  * top bar's button go by it. Remembered on this device, so the link is there with the rest of the
  * sidebar rather than a moment after it.
  */
+/** Tavo is in Team chat's @ list once the business has an AI: someone who can't use it (switched off, their role, a
+ *  budget used up) still mentions it, and its reply says why, where silence would leave them wondering. */
+export function useTavoInChat(): boolean {
+  return useAssistantOptions().data?.set_up === true;
+}
+
 export function useAssistantOffered(enabled = true): boolean {
   const { company } = useSession();
   const options = useAssistantOptions(enabled);
@@ -104,6 +112,8 @@ export function useChats() {
           .from("assistant_chats")
           .select("id, title, pinned, updated_at")
           .eq("company_id", company.id)
+          // Tavo's answers in Team chat are kept there, not listed here.
+          .is("chat_message", null)
           .order("pinned", { ascending: false })
           .order("updated_at", { ascending: false })
           .limit(300),
@@ -207,6 +217,20 @@ export const modelFor = (prefs: ChatPrefs, options: AssistantOptions | undefined
   options?.models.find((m) => m.id === options.model) ??
   options?.models[0] ??
   null;
+
+/** What Tavo answers with when it's asked in Team chat (the API's routes/chatTavo.ts): what the person last picked here. */
+export interface TavoSettings {
+  /** Null: the company's model. */
+  model: string | null;
+  thinking: ChatThinking;
+  access: ChatAccess;
+}
+
+export function useTavoSettings(enabled = true): TavoSettings {
+  const [prefs] = useChatPrefs();
+  const options = useAssistantOptions(enabled);
+  return { model: modelFor(prefs, options.data)?.id ?? null, thinking: prefs.thinking, access: prefs.access };
+}
 
 // Photos attached in this tab, by where they're stored: shown from the device, with no wait for a link.
 const previews = new Map<string, string>();

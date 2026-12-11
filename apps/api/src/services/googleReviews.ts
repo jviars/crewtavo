@@ -54,6 +54,7 @@ import {
   type ReviewsPage,
 } from "../integrations/googleBusiness";
 import { appKeysOf, loadSecret, SignInRefused } from "../integrations/tokens";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { asJson, HttpError } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { adminClient, type Db } from "../lib/supabase";
@@ -182,8 +183,9 @@ export async function chooseLocation(admin: Db, companyId: string, account: stri
   const { data: set, error: setError } = await admin.rpc("set_review_location", { p_company: companyId, p_account: account, p_location_id: location.name });
   if (setError) throw new Error(setError.message);
   if (!location.verified) {
-    await admin.from("review_syncs").update({ problem: "location", problem_detail: "unverified", problem_since: new Date().toISOString(), next_sync_at: null }).eq("company_id", companyId);
-    await admin.from("integrations").update({ last_error: LOCATION_PROBLEMS.unverified }).match({ company_id: companyId, provider: "google_business" });
+    // Not thrown: the location is picked, and a sync of one Google hasn't verified records the problem itself.
+    await noteFailedWrite(admin.from("review_syncs").update({ problem: "location", problem_detail: "unverified", problem_since: new Date().toISOString(), next_sync_at: null }).eq("company_id", companyId), "note a review location isn't verified", { company_id: companyId });
+    await noteFailedWrite(admin.from("integrations").update({ last_error: LOCATION_PROBLEMS.unverified }).match({ company_id: companyId, provider: "google_business" }), "say a review location isn't verified", { company_id: companyId });
   }
   return liftRemoved(admin, companyId, set, "removed");
 }
@@ -222,10 +224,11 @@ export async function checkAccess(env: Env, admin: Db, companyId: string, found?
       throw e;
     },
   ));
-  await admin.from("review_syncs").upsert({ company_id: companyId }, { onConflict: "company_id", ignoreDuplicates: true });
+  // What's found is kept here, and a problem that's gone mustn't stay behind (it can hold syncing off).
+  await mustWrite(admin.from("review_syncs").upsert({ company_id: companyId }, { onConflict: "company_id", ignoreDuplicates: true }));
   // As it was, so a problem still in the way keeps when it started and how often it has failed.
   const before = await readSync(admin, companyId);
-  await admin.from("review_syncs").update({ problem: null, problem_detail: null, problem_since: null, failures: 0, next_sync_at: new Date().toISOString() }).eq("company_id", companyId);
+  await mustWrite(admin.from("review_syncs").update({ problem: null, problem_detail: null, problem_since: null, failures: 0, next_sync_at: new Date().toISOString() }).eq("company_id", companyId));
   const sync = before && { ...before, problem: null };
   if (problem) {
     const kind = await recordProblem(env, admin, companyId, null, problem, before);
@@ -251,16 +254,17 @@ export async function checkAccess(env: Env, admin: Db, companyId: string, found?
     return { accounts, problem: "location" };
   }
   const detail = all.length ? null : "none";
-  await admin.from("review_syncs").update({ problem: "pick", problem_detail: detail, problem_since: new Date().toISOString(), next_sync_at: null }).eq("company_id", companyId);
-  await admin.from("integrations").update({ last_error: null }).match({ company_id: companyId, provider: "google_business" });
+  // Kept as recordProblem keeps the others.
+  await mustWrite(admin.from("review_syncs").update({ problem: "pick", problem_detail: detail, problem_since: new Date().toISOString(), next_sync_at: null }).eq("company_id", companyId));
+  await noteFailedWrite(admin.from("integrations").update({ last_error: null }).match({ company_id: companyId, provider: "google_business" }), "clear a review sync's last error", { company_id: companyId });
   if (options.background) {
-    await admin.rpc("note_review_access", {
+    await noteFailedWrite(admin.rpc("note_review_access", {
       p_company: companyId, p_claim: crypto.randomUUID(), p_kind: "pick",
       p_title: detail === "none" ? "Google reviews need another Google account" : "Pick the location for your Google reviews",
       p_body: detail === "none"
         ? `${problemMessage("pick", detail)} Sign in with the one that does in Apps → Google Business Profile.`
         : "Google lets Crewtavo in now. Pick the location whose reviews come in, in Apps → Google Business Profile.",
-    });
+    }), "tell the office to pick a review location", { company_id: companyId });
   }
   return { accounts, problem: "pick" };
 }
@@ -288,7 +292,7 @@ async function recordProblem(env: Env, admin: Db, companyId: string, claim: stri
         kind = k === "approval" || k === "not_enabled" || k === "signin" ? k : "approval";
       }
     } else if (error.kind === "busy") {
-      await admin.from("review_syncs").update({ next_sync_at: minutes(SYNC_EVERY_MINUTES) }).eq("company_id", companyId).match(claim ? { claim } : {});
+      await noteFailedWrite(admin.from("review_syncs").update({ next_sync_at: minutes(SYNC_EVERY_MINUTES) }).eq("company_id", companyId).match(claim ? { claim } : {}), "put off a review sync Google was too busy for", { company_id: companyId });
       return "busy";
     } else if (error.kind === "location") {
       kind = "location";
@@ -317,13 +321,17 @@ async function recordProblem(env: Env, admin: Db, companyId: string, claim: stri
   const { error: writeError } = await (claim ? update.eq("claim", claim) : update);
   if (writeError) throw new Error(writeError.message);
   const message = problemMessage(kind, detail, kind === "approval" || kind === "not_enabled" ? await ownApp(env, admin, companyId) : false);
-  await admin.from("integrations").update({ last_error: message, ...(kind === "signin" ? { status: "error" } : {}) }).match({ company_id: companyId, provider: "google_business" });
+  await noteFailedWrite(admin.from("integrations").update({ last_error: message, ...(kind === "signin" ? { status: "error" } : {}) }).match({ company_id: companyId, provider: "google_business" }), "say what's in the way of review syncs", { company_id: companyId });
   if (kind === "signin" || kind === "location") {
-    await admin.rpc("note_review_access", {
-      p_company: companyId, p_claim: claim ?? crypto.randomUUID(), p_kind: kind,
-      p_title: kind === "signin" ? "Google sign-in expired for your reviews" : "Google reviews can't reach your location",
-      p_body: message,
-    });
+    await noteFailedWrite(
+      admin.rpc("note_review_access", {
+        p_company: companyId, p_claim: claim ?? crypto.randomUUID(), p_kind: kind,
+        p_title: kind === "signin" ? "Google sign-in expired for your reviews" : "Google reviews can't reach your location",
+        p_body: message,
+      }),
+      "tell the office what's in the way of review syncs",
+      { company_id: companyId },
+    );
   }
   return kind;
 }
@@ -490,7 +498,8 @@ export async function syncCompany(env: Env, admin: Db, companyId: string, option
   if (!claimed) return { result: "busy" };
   let claim = claimed;
   const release = async () => {
-    await admin.from("review_syncs").update({ claim: null, locked_until: null }).eq("company_id", companyId).eq("claim", claim);
+    // Kept, the claim runs out on its own.
+    await noteFailedWrite(admin.from("review_syncs").update({ claim: null, locked_until: null }).eq("company_id", companyId).eq("claim", claim), "let go of a review sync", { company_id: companyId });
   };
   let sync: Sync | null = null;
   try {
@@ -526,11 +535,16 @@ export async function syncCompany(env: Env, admin: Db, companyId: string, option
     }
     const counts = await bringIn(env, admin, companyId, claim, sync, options.pages ?? PAGES_PER_RUN);
     const now = new Date().toISOString();
-    await admin.from("review_syncs")
-      .update({ problem: null, problem_detail: null, problem_since: null, failures: 0, last_synced_at: now, next_sync_at: minutes(SYNC_EVERY_MINUTES) })
-      .eq("company_id", companyId).eq("claim", claim);
-    await admin.from("integrations").update({ last_error: null, last_sync_at: now }).match({ company_id: companyId, provider: "google_business" });
-    await admin.rpc("note_review_access", { p_company: companyId, p_claim: claim, p_kind: "ok" });
+    // The reviews are in: what's noted about the sync doesn't undo that.
+    await noteFailedWrite(
+      admin.from("review_syncs")
+        .update({ problem: null, problem_detail: null, problem_since: null, failures: 0, last_synced_at: now, next_sync_at: minutes(SYNC_EVERY_MINUTES) })
+        .eq("company_id", companyId).eq("claim", claim),
+      "note a review sync",
+      { company_id: companyId },
+    );
+    await noteFailedWrite(admin.from("integrations").update({ last_error: null, last_sync_at: now }).match({ company_id: companyId, provider: "google_business" }), "note a review sync", { company_id: companyId });
+    await noteFailedWrite(admin.rpc("note_review_access", { p_company: companyId, p_claim: claim, p_kind: "ok" }), "note review access works", { company_id: companyId });
     // Marked told and the notifications made together (claim_review_notices).
     const { data: told, error: tellError } = await admin.rpc("claim_review_notices", { p_company: companyId, p_claim: claim });
     if (tellError) throw new Error(tellError.message);

@@ -21,6 +21,7 @@ import { ApiError, errorMessage, isAuthError } from "@/lib/errors";
 import { storedExtension, uploadBody, uploadOnce } from "@/lib/files";
 import { t } from "@/lib/i18n";
 // Types only: this loads with the app's sign-out (lib/offline.ts), before any chat screen.
+import type { TavoSettings } from "@/features/assistant/data";
 import type { ChatAttachment, ChatMessage } from "./data";
 
 /** A file on a waiting message: stored already, or its bytes kept here until it is. */
@@ -41,6 +42,8 @@ export interface WaitingMessage {
   /** A thread reply's root, and whether it goes to the channel too (Threads.tsx). Absent on ones kept before threads. */
   thread_root?: string | null;
   also_in_channel?: boolean;
+  /** With "@Tavo" in it: what Tavo answers with (the API's routes/chatTavo.ts tavoSettings). */
+  tavo?: TavoSettings;
   createdAt: number;
   attempts: number;
   /** When the timer tries it next (ms). */
@@ -180,13 +183,13 @@ async function deliver(message: WaitingMessage): Promise<ChatMessage> {
   const res = await api.post<{ message: ChatMessage }>(
     `/chat/channels/${message.channelId}/messages`,
     { id: message.id, body: message.body, attachments: message.attachments.map(({ body: _body, ...file }) => file), job_id: message.job_id, reply_to: message.reply_to,
-      thread_root: message.thread_root ?? null, also_in_channel: Boolean(message.thread_root && message.also_in_channel) },
+      thread_root: message.thread_root ?? null, also_in_channel: Boolean(message.thread_root && message.also_in_channel), ...(message.tavo && { tavo: message.tavo }) },
     { companyId: message.companyId },
   );
   return res.message;
 }
 
-export type NewMessage = Pick<WaitingMessage, "userId" | "companyId" | "channelId" | "body" | "attachments" | "job_id" | "reply_to" | "thread_root" | "also_in_channel"> & { id?: string };
+export type NewMessage = Pick<WaitingMessage, "userId" | "companyId" | "channelId" | "body" | "attachments" | "job_id" | "reply_to" | "thread_root" | "also_in_channel" | "tavo"> & { id?: string };
 
 /**
  * Sends a message now, or keeps it to send once there's signal. The message sent, or null when it

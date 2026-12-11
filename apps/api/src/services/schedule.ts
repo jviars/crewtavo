@@ -36,7 +36,7 @@ export async function companyZone(s: Scope): Promise<{ tz: string; settings: Rec
 }
 
 export const VISIT_FIELDS =
-  "id, title, kind, status, scheduled_on, starts_at, ends_at, route_order, time_fixed, hold_reason, crew_id, notes, address, series_id, series_day, series_total, job:jobs(id, number, title, client:clients(id, display_name)), property:properties(id, line1, line2, city, region, postal_code, lat, lng), assignees:visit_assignees(user_id), equipment:visit_equipment(equipment_id)";
+  "id, title, kind, status, scheduled_on, starts_at, ends_at, route_order, time_fixed, hold_reason, crew_id, notes, address, series_id, series_day, series_total, job:jobs(id, number, title, visit_duration_min, client:clients(id, display_name)), property:properties(id, line1, line2, city, region, postal_code, lat, lng), assignees:visit_assignees(user_id), equipment:visit_equipment(equipment_id)";
 
 /** Whether a date is one of the days in `off` (daysOff()). */
 const isOff = (off: readonly number[], date: string) => off.includes(weekday(date));

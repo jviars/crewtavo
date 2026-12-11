@@ -89,6 +89,8 @@ insert into public.subcontractors (id, company_id, name, contact_name, phone, em
 insert into public.crews (company_id, name, lead_user_id) values (:'co', 'Roofing', 'd1070000-0000-0000-0000-000000000003') returning id as crew \gset
 insert into public.crew_members (company_id, crew_id, user_id) values (:'co', :'crew', 'd1070000-0000-0000-0000-000000000004');
 insert into public.clients (company_id, display_name, phone, email) values (:'co', 'Ann Client', '+15405550111', 'ann@client.test') returning id as c1 \gset
+-- She agreed in writing to marketing texts, so a campaign's text would reach her (not through a sub).
+update public.clients set marketing_texts_how = 'signed' where id = :'c1';
 insert into public.clients (company_id, display_name, phone) values (:'co', 'Bob Other', '+15405550112') returning id as c2 \gset
 insert into public.client_contacts (company_id, client_id, name) values (:'co', :'c1', 'Ann''s husband');
 insert into public.properties (company_id, client_id, line1) values (:'co', :'c1', '1 Oak St') returning id as p1 \gset
@@ -112,6 +114,29 @@ insert into public.equipment_logs (company_id, equipment_id, kind, done_on) valu
 -- even on a machine booked on their visit.
 insert into public.equipment_documents (company_id, equipment_id, kind, expires_on) values (:'co', :'e1', 'registration', current_date + 90);
 insert into public.equipment_photos (company_id, equipment_id, path) values (:'co', :'e1', :'co' || '/equipment/' || :'e1' || '/side.jpg');
+-- Shingles on the trailer and in the shop, an order for more, and a count of the trailer
+-- (20261210100000_inventory.sql): the team's and the office's, never a sub's.
+select id as svc from public.services where company_id = :'co' and name = 'Architectural shingles' \gset
+insert into public.stock_locations (company_id, equipment_id, name) values (:'co', :'e1', 'Dump trailer') returning id as loc1 \gset
+insert into public.stock_locations (company_id, name) values (:'co', 'Shop') returning id as loc2 \gset
+insert into public.stock_targets (company_id, location_id, service_id, min_quantity) values (:'co', :'loc1', :'svc', 2);
+insert into public.suppliers (company_id, name) values (:'co', 'Roof supply house') returning id as supplier \gset
+insert into public.purchase_orders (company_id, supplier_id, location_id) values (:'co', :'supplier', :'loc2') returning id as po \gset
+insert into public.purchase_order_lines (company_id, order_id, service_id, name, quantity, unit_cost) values (:'co', :'po', :'svc', 'Architectural shingles', 10, 300);
+select public.change_stock(:'loc1', 'received', jsonb_build_array(jsonb_build_object('service_id', :'svc', 'quantity', 5)));
+select public.count_stock(:'loc1', jsonb_build_array(jsonb_build_object('service_id', :'svc', 'quantity', 4)));
+-- The crew's zone, a skill on Cy, the crew, the shingles and the roof job
+-- (20261211151000_dispatch_zones_skills.sql), and a trip Cy drove (20261211150000_mileage.sql):
+-- the team's and the office's, never a sub's, though Al is on the roof job.
+insert into public.zones (company_id, name, zips) values (:'co', 'Downtown', '{24011}') returning id as zone \gset
+insert into public.crew_zones (company_id, crew_id, zone_id) values (:'co', :'crew', :'zone');
+insert into public.skills (company_id, name) values (:'co', 'Steep roofs') returning id as skill \gset
+insert into public.member_skills (company_id, user_id, skill_id) values (:'co', 'd1070000-0000-0000-0000-000000000004', :'skill');
+insert into public.crew_skills (company_id, crew_id, skill_id) values (:'co', :'crew', :'skill');
+insert into public.service_skills (company_id, service_id, skill_id) values (:'co', :'svc', :'skill');
+insert into public.job_skills (company_id, job_id, skill_id) values (:'co', :'j1', :'skill');
+insert into public.trips (company_id, user_id, trip_on, method, distance)
+  values (:'co', 'd1070000-0000-0000-0000-000000000004', private.company_today(:'co'), 'typed', 12);
 insert into public.visits (company_id, job_id, property_id, title, scheduled_on) values (:'co', :'j1', :'p1', 'Tear off and shingle', private.company_today(:'co')) returning id as v1 \gset
 insert into public.visits (company_id, job_id, property_id, title, scheduled_on) values (:'co', :'j1', :'p1', 'Clean up', private.company_today(:'co') + 1) returning id as v2 \gset
 insert into public.visits (company_id, request_id, property_id, title, kind, scheduled_on) values (:'co', :'r1', :'p1', 'Look at the leak', 'assessment', private.company_today(:'co')) returning id as va \gset
@@ -278,9 +303,30 @@ insert into public.chat_transcripts (message_id, path, words) values (:'voice_ch
 insert into public.chat_statuses (company_id, user_id, kind) values (:'co', 'd1070000-0000-0000-0000-000000000003', 'on_job');
 insert into public.chat_scheduled_messages (company_id, channel_id, author_id, body, send_at) values (:'co', :'general', 'd1070000-0000-0000-0000-000000000001', 'Payday is Friday', now() + interval '1 day');
 insert into public.chat_reminders (message_id, user_id, remind_at) values (:'first_chat', 'd1070000-0000-0000-0000-000000000002', now() + interval '1 day');
+-- Tavo's reply in Team chat (20261210110000_tavo_in_team_chat.sql), its words (20261210120000_tavo_chat_words.sql),
+-- and the Tavo chat behind it.
+insert into public.chat_messages (company_id, channel_id, author_id, body, thread_root, also_in_channel, tavo) values (:'co', :'general', null, '', :'first_chat', true,
+  '{"for": "d1070000-0000-0000-0000-000000000001", "answer": null, "state": "done", "steps": [], "changes": [], "note": null}') returning id as tavo_reply \gset
+insert into public.chat_tavo_words (message_id, asker, body) values (:'tavo_reply', 'd1070000-0000-0000-0000-000000000001', 'Two crews are on tomorrow; the Smith job''s margin is 31%.');
+insert into public.assistant_chats (company_id, user_id, title, chat_message) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'Team chat: #general', :'tavo_reply');
+-- API keys and webhooks (20261211120000_api_keys_and_webhooks.sql): the server's alone, a key's hash and an endpoint's sealed secret.
+insert into public.api_keys (company_id, name, prefix, key_hash, created_by) values (:'co', 'Zapier', 'ctk_1a2b3c', repeat('b', 64), 'd1070000-0000-0000-0000-000000000001');
+insert into public.webhook_endpoints (company_id, url, events, secret) values (:'co', 'https://hooks.example.test/crewtavo', array['client.created'], 'v1.sealed') returning id as hook \gset
+insert into public.webhook_events (company_id, type, object_type, data) values (:'co', 'webhook.test', 'test', '{}') returning id as hook_event \gset
+insert into public.webhook_deliveries (company_id, endpoint_id, event_id) values (:'co', :'hook', :'hook_event');
+-- A saved report emailed every Monday to Oz and Opal, which Opal has stopped (20261211141000_saved_reports.sql):
+-- the office's with Finance and metrics, never a sub's.
+insert into public.saved_reports (company_id, name, view, range_preset, schedule, send_day, created_by)
+  values (:'co', 'Weekly sales', 'sales', 'last_month', 'weekly', 1, 'd1070000-0000-0000-0000-000000000001') returning id as saved_report \gset
+insert into public.saved_report_recipients (report_id, company_id, user_id) values
+  (:'saved_report', :'co', 'd1070000-0000-0000-0000-000000000001'), (:'saved_report', :'co', 'd1070000-0000-0000-0000-000000000002');
+insert into public.saved_report_optouts (report_id, company_id, user_id) values (:'saved_report', :'co', 'd1070000-0000-0000-0000-000000000002');
 insert into public.document_templates (company_id, name) values (:'co', 'Plain');
 insert into public.equipment_financials (company_id, equipment_id, purchase_price) values (:'co', :'e1', 4200);
 insert into public.intake_forms (company_id, slug, name) values (:'co', 'roof-quote', 'Roof quote');
+-- A service booked and paid for online (20261211110000_book_and_pay_online.sql): the office's.
+insert into public.form_bookings (company_id, status, starts_at, ends_at, makes, title, name, email, client_id, job_id, total, deposit, booked_at)
+  values (:'co', 'booked', now() + interval '3 days', now() + interval '3 days 1 hour', 'job', 'Gutter cleaning', 'Pat Client', 'pat@client.test', :'c1', :'j1', 120, 20, now());
 insert into public.integrations (company_id, provider) values (:'co', 'quickbooks');
 insert into public.integration_secrets (company_id, provider, ciphertext) values (:'co', 'quickbooks', 'sealed');
 insert into public.website_form_turnstile (company_id, site_key, ciphertext) values (:'co', '0x4AAAAAAAAAAAAAAAAAAAAA', 'sealed');
@@ -629,9 +675,16 @@ select t1070.check(array(
   'automated_campaign_states(uuid)',
   'autopay_pause(uuid, boolean)', 'autopay_set_settings(uuid, jsonb)', 'autopay_vouch(uuid, uuid[], text)', 'call_off_autopay_charge(uuid)',
   'campaign_audience(uuid, jsonb)', 'campaign_audience_choices(uuid)', 'campaign_recipient_results(uuid, integer, integer, text)', 'campaign_results(uuid, uuid)',
+  -- Who a campaign's text would reach, with their numbers: runs as the caller, so the office's clients only, none for a sub.
+  'campaign_text_audience(uuid, jsonb)',
   'careers_set_enabled(uuid, boolean)',
   -- Tagging many clients at once: runs as the caller, and no rule lets a sub change a client.
   'change_client_tags(uuid[], text, text)',
+  -- Inventory (20261210100000_inventory.sql): moving, counting and adding or taking off parts, and
+  -- the truck that's mine, are the team's (private.is_member, which a sub isn't); receiving an
+  -- order and ordering what's low are the office's with Job costs and profit. Never a sub's.
+  -- (count_stock, move_stock, my_stock_location, receive_purchase_order and restock_order are in their places below.)
+  'change_stock(uuid, text, jsonb, text)',
   'change_sub_offer(uuid, jsonb, timestamp with time zone)', 'chargeable_invoices(uuid, uuid)',
   -- Team chat (20261019001600, and 20261129101000 to 104000): a sub has no rights in any channel
   -- (private.chat_rights) and can't be in a direct conversation, so each refuses them or answers nothing:
@@ -652,7 +705,7 @@ select t1070.check(array(
   'collected_by_day(uuid, date, date)', 'company_basics(uuid)',
   -- The company's settings (20261123100100_prices_and_settings_for_the_office.sql): for someone on the team only, none for a sub (company_basics is theirs).
   'company_settings(uuid)',
-  'convert_quote_to_job(uuid)',
+  'convert_quote_to_job(uuid)', 'count_stock(uuid, jsonb, text)',
   'create_company(text, text, text)', 'create_invoice_for_job(uuid, text, numeric, date)', 'dashboard(uuid)',
   -- Deleting a time entry with a reason (20261113001800): runs as the caller, so a sub deletes no more this way than with a plain delete.
   'delete_time_entry(uuid, text)',
@@ -665,6 +718,11 @@ select t1070.check(array(
   'duplicate_quote(uuid, text, uuid, uuid, text, jsonb)',
   -- Editing a sent invoice's lines: owners, admins and the office with invoices only (it checks), never a sub.
   'edit_invoice(uuid, jsonb, boolean, timestamp with time zone)',
+  -- Memberships (20261211100000_memberships.sql): putting a client on a plan, ending it, and whether it
+  -- renews are the office's with the invoices area (private.membership_office, after is_member, which a
+  -- sub isn't). Never a sub's. (set_membership_renews and visit_membership are in their places below.)
+  'end_membership(uuid)',
+  'enroll_membership(uuid, uuid, uuid, date, text, smallint[], time without time zone, integer, uuid, uuid)',
   'equipment_conflicts(uuid, uuid[], date, timestamp with time zone, timestamp with time zone, uuid)', 'global_search(uuid, text, integer)',
   'guide_feedback(uuid, boolean, text)', 'guide_quiz(uuid)',
   -- Bringing work over from Jobber: an owner's or admin's, never a sub's.
@@ -687,9 +745,9 @@ select t1070.check(array(
   'job_visits_to_remove(uuid)',
   -- Jobs with finished visits to invoice: runs as the caller, so a sub gets no more than the jobs of their own visits.
   'jobs_with_visits_to_invoice(uuid)', 'last_referral_ask(uuid, uuid)', 'last_review_ask(uuid, uuid)',
-  'marketing_set_enabled(uuid, boolean)', 'marketing_summary(uuid)', 'material_choices(uuid)', 'merge_clients(uuid, uuid, uuid)',
+  'marketing_set_enabled(uuid, boolean)', 'marketing_summary(uuid)', 'material_choices(uuid, boolean)', 'merge_clients(uuid, uuid, uuid)',
   -- Saving a screen's own settings: owners and admins only (it checks), never a sub.
-  'merge_company_settings(uuid, jsonb)', 'my_crew_ids(uuid)', 'my_sub_offers(boolean, uuid)',
+  'merge_company_settings(uuid, jsonb)', 'move_stock(uuid, uuid, jsonb, text)', 'my_crew_ids(uuid)', 'my_stock_location(uuid)', 'my_sub_offers(boolean, uuid)',
   'my_sub_pay_totals(uuid)',
   -- The next request, quote, job and invoice numbers (and set_next_number below): owners and admins only, never a sub.
   'next_numbers(uuid)',
@@ -703,7 +761,7 @@ select t1070.check(array(
   'quote_exact_sent(uuid)',
   -- Why a quote can't be sent as it is (a payment's date to set, or past): runs as the caller, who reads only the quotes they can see. A sub sees none.
   'quote_send_problem(uuid)',
-  'record_photos(uuid, uuid, uuid, uuid)', 'referral_auto_apply(uuid, boolean)', 'referral_credits_for(uuid, uuid)', 'referral_give_credit(uuid)', 'referral_no_reward(uuid)',
+  'receive_purchase_order(uuid, jsonb, text)', 'record_photos(uuid, uuid, uuid, uuid)', 'referral_auto_apply(uuid, boolean)', 'referral_credits_for(uuid, uuid)', 'referral_give_credit(uuid)', 'referral_no_reward(uuid)',
   'referral_set_given(uuid)', 'referral_stats(uuid, timestamp with time zone, timestamp with time zone)',
   -- Taking a late fee off an invoice: owners, admins and the office with invoices only (it checks), never a sub.
   'remove_late_fee(uuid)',
@@ -711,14 +769,17 @@ select t1070.check(array(
   'remove_quote_option(uuid, uuid)', 'remove_referral_credit(uuid)',
   -- Renewing tags or an inspection sticker: runs as the caller, and only equipment managers can change them, never a sub.
   'renew_equipment_document(uuid, date, text, uuid)',
-  'request_manual_charges(uuid, uuid[], numeric[])', 'review_stats(uuid)',
+  'request_manual_charges(uuid, uuid[], numeric[])', 'restock_order(uuid, uuid)', 'review_stats(uuid)',
   -- Saving a read receipt as an expense: runs as the caller, so a sub can no more add one this way than any other.
   'save_read_expense(jsonb, jsonb, uuid)',
   'search_sops(uuid, text, integer, boolean)', 'send_sub_offer(uuid, timestamp with time zone)',
   -- Runs as the caller: no rule lets a sub link a checklist to an item.
   'set_checklist_services(uuid, uuid[])',
   -- Whether a client's contacts get the client's messages: owners and admins only, never a sub.
-  'set_contact_messages(uuid, boolean)', 'set_job_discount_billing(uuid, uuid, boolean)', 'set_next_number(uuid, text, bigint)',
+  'set_contact_messages(uuid, boolean)', 'set_job_discount_billing(uuid, uuid, boolean)', 'set_membership_renews(uuid, boolean)', 'set_next_number(uuid, text, bigint)',
+  -- Putting a scanned code on a part: the team's, and changing one the office's (it checks), never a
+  -- sub's (part_codes_test.sql).
+  'set_part_code(uuid, text)',
   'set_photo_shareable(uuid, boolean)', 'set_promo_code_jobs(uuid, boolean)',
   -- Reviews on quotes: owners, admins and the office with the marketing area only (it checks), never a sub.
   'set_quote_reviews(uuid, boolean, boolean, uuid[])',
@@ -745,6 +806,9 @@ select t1070.check(array(
   'trash_delete_forever(uuid, jsonb)', 'undo_price_change(uuid, uuid)', 'visit_autopay(uuid)', 'visit_contact(uuid)',
   -- A visit's extra work without prices: a sub's, for the jobs of their own visits (as job_scope).
   'visit_extra_scope(uuid)',
+  -- The plans a visit's client is on, for the Member chip: runs as the caller over visits they can
+  -- read, and names plans only for someone on the team (private.client_plan_names), so a sub gets none.
+  'visit_membership(uuid)',
   -- What visits bill: the roles that read a job's lines only (it checks), no rows for a sub.
   'visit_prices(uuid[])',
   -- The conversations that wait in Messages, and the dot that counts them: both run as the caller over the clients and
@@ -820,7 +884,7 @@ select t1070.check((select row(name, timezone, currency, phone, logo)::text = ro
     and array(select jsonb_object_keys(settings) order by 1) = '{branding,clock,working_hours}' from public.company_basics(:'co')),
   'company_basics: the name, time zone, currency, phone and logo, and only the clock, branding and working hours settings');
 select t1070.check(not exists (select 1 from public.company_basics(:'other')), 'and nothing about another company');
-select t1070.check(public.my_crew_ids(:'co') = '{}' and not exists (select 1 from public.material_choices(:'co')) and not exists (select 1 from public.job_material_costs(:'j1')) and not exists (select 1 from public.job_estimated_materials(:'j1'))
+select t1070.check(public.my_crew_ids(:'co') = '{}' and not exists (select 1 from public.material_choices(:'co')) and not exists (select 1 from public.material_choices(:'co', true)) and not exists (select 1 from public.job_material_costs(:'j1')) and not exists (select 1 from public.job_estimated_materials(:'j1'))
   and not exists (select 1 from public.time_entry_places(:'co', array[:'cy_entry']::uuid[])) and not exists (select 1 from public.chat_overview(:'co'))
   and not exists (select 1 from public.chat_members(:'general')) and not exists (select 1 from public.chat_statuses(:'co')),
   'no crews, price list, material costs, what a job''s materials are estimated as, clock places, chat or anyone''s status in it');
@@ -861,6 +925,7 @@ select t1070.check(public.sign_quote(:'q1', '{"name": "Al"}') is null, 'sign_quo
 select public.remove_promo_code('quote', :'q1');
 select t1070.check(not exists (select 1 from public.global_search(:'co', 'Ann')) and not exists (select 1 from public.global_search(:'co', 'roof'))
   and not exists (select 1 from public.search_sops(:'co', 'ladder')) and not exists (select 1 from public.campaign_audience(:'co', '{}'))
+  and not exists (select 1 from public.campaign_text_audience(:'co', '{}'))
   and not exists (select 1 from public.promo_code_usage(:'co')),
   'search, guides, marketing audiences and promo codes find nothing');
 -- Drive is the team's: its lists show a sub nothing (not even the plan they can open), and its

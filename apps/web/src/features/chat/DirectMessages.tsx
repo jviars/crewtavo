@@ -19,7 +19,7 @@ import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { chatKeys, markRead, type ChatChannel, type ChatPerson, type ChatState } from "./data";
 import { directPeople } from "./direct";
-import { useWaitingByChannel, WaitingCount } from "./Outbox";
+import { useWaitingByChannel, WaitingCount } from "./WaitingMessages";
 import { Avatar, listTime } from "./ui";
 import s from "./chat.module.css";
 import d from "./direct.module.css";

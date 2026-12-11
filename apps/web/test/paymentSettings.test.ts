@@ -63,7 +63,7 @@ function sources(dir = SRC): Array<{ path: string; code: string }> {
 const text = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/\s+/g, " ");
 
-function render(element: ReactElement, seed: (client: QueryClient) => void) {
+function render(element: ReactElement, seed: (client: QueryClient) => unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   seed(client);
   return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, element)));

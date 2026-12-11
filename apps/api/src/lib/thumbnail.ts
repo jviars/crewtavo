@@ -16,7 +16,7 @@ const MAX_PIXELS = 40_000_000;
 
 let queue: Promise<unknown> = Promise.resolve();
 
-export function thumbnail(body: Uint8Array, type: string, max = THUMBNAIL_PX): Promise<{ body: Uint8Array; type: string }> {
+export function thumbnail(body: Uint8Array<ArrayBuffer>, type: string, max = THUMBNAIL_PX): Promise<{ body: Uint8Array<ArrayBuffer>; type: string }> {
   if (!/^image\/p?jpe?g/i.test(type)) return Promise.resolve({ body, type });
   const next = queue
     // Back to the event loop first, so requests waiting on it go ahead of the next photo.
@@ -28,7 +28,7 @@ export function thumbnail(body: Uint8Array, type: string, max = THUMBNAIL_PX): P
 }
 
 /** The photo at most `max` px on its longer side, as a JPEG; null when it's that small already. */
-function shrink(body: Uint8Array, max: number): { body: Uint8Array; type: string } | null {
+function shrink(body: Uint8Array, max: number): { body: Uint8Array<ArrayBuffer>; type: string } | null {
   // One that would take seconds to decode (lib/pictureChecks.ts) is passed on as it came.
   if (jpegScans(body) > MOST_JPEG_SCANS) return null;
   const small = shrinkPhoto(body, { max, quality: QUALITY, maxPixels: MAX_PIXELS });

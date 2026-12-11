@@ -497,7 +497,7 @@ describe("tokens whose person is gone", () => {
   });
 
   it("are looked for every ten minutes by the chatgpt_plans task", async () => {
-    expect(TASKS.at(-1)).toBe("chatgpt_plans");
+    expect(TASKS).toContain("chatgpt_plans");
     expect(CRON_TASKS["7-59/10 * * * *"]).toEqual(["chatgpt_plans"]);
     expect(await runTask("chatgpt_plans", env)).toEqual({ signed_out: 0, removed: 0, waiting: 0 });
   });

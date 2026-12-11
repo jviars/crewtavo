@@ -68,6 +68,10 @@
 .crewCount { flex: none; font-size: var(--fs-12); color: var(--quiet); }
 .crewPeople { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; padding-left: 26px; }
 .crewPeople :global(.checkbox) { font-size: var(--fs-13); }
+.crewDay { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-left: 26px; font-size: var(--fs-13); color: var(--text-2); }
+.crewDayFields { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.dayField { display: inline-flex; align-items: center; gap: 6px; }
+.dayField :global(.input) { width: 72px; min-height: 32px; padding-block: 4px; font-variant-numeric: tabular-nums; }
 .addRow { display: flex; gap: 8px; padding-top: 14px; }
 .addRow :global(.input) { flex: 1; max-width: 360px; }
 @media (max-width: 900px) {
@@ -75,6 +79,7 @@
   .crewColor { width: 28px; height: 28px; }
   .crewHead :global(.btn) { width: 44px; height: 44px; margin-right: -10px; }
   .crewPeople { grid-template-columns: minmax(0, 1fr); padding-left: 0; gap: 0; }
+  .crewDay { padding-left: 0; }
   .crewPeople :global(.checkbox) { align-items: center; min-height: 44px; font-size: var(--fs-15); }
   .crewPeople :global(.checkbox input) { width: 20px; height: 20px; margin: 0; }
   :global(.m-grouped .sec:not(.sec-flush) > .sec-body) > .crews { margin-block: 0; }

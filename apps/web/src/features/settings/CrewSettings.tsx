@@ -16,6 +16,10 @@ import type { Member } from "./TeamSettings";
 
 const PALETTE = ["#3b7d23", "#3474d4", "#c9852a", "#d2445c", "#8b5cf6", "#0e7490", "#57534e", "#b45309"];
 
+/**
+ * Settings → Crews: each crew's name and color, who's on it, and how much a full day holds (hours or
+ * visits) for the schedule's warnings. Zones and skills are on their own tab (dispatch/ZoneSettings).
+ */
 export function CrewSettings() {
   const session = useSession();
   const roles = useCompanyRoles();
@@ -25,7 +29,7 @@ export function CrewSettings() {
     queryKey: key,
     queryFn: async () => {
       const [crews, team] = await Promise.all([
-        supabase().from("crews").select("id, name, color, active, crew_members(user_id)").eq("company_id", session.company.id).order("name"),
+        supabase().from("crews").select("id, name, color, active, capacity_hours, capacity_visits, crew_members(user_id)").eq("company_id", session.company.id).order("name"),
         api.get<Member[]>("/team"),
       ]);
       return { crews: unwrap(crews), team: team.filter((m) => m.active) };
@@ -36,6 +40,7 @@ export function CrewSettings() {
     queryClient.invalidateQueries({ queryKey: ["dispatch-options", session.company.id] });
     queryClient.invalidateQueries({ queryKey: ["crews", session.company.id] });
     queryClient.invalidateQueries({ queryKey: ["schedule"] });
+    queryClient.invalidateQueries({ queryKey: ["dispatch-setup", session.company.id] });
   };
   const [name, setName] = useState("");
   // The new crew's card appearing says it worked, and the button says so too.
@@ -47,7 +52,7 @@ export function CrewSettings() {
   const saving = useSaveStatus();
   const update = useMutation({
     meta: { inline: true },
-    mutationFn: async ({ id, patch }: { id: string; patch: { name?: string; color?: string; active?: boolean } }) => unwrap(await supabase().from("crews").update(patch).eq("id", id)),
+    mutationFn: async ({ id, patch }: { id: string; patch: { name?: string; color?: string; active?: boolean; capacity_hours?: number | null; capacity_visits?: number | null } }) => unwrap(await supabase().from("crews").update(patch).eq("id", id)),
     onSuccess: refresh,
   });
   const toggleMember = useMutation({
@@ -117,6 +122,14 @@ export function CrewSettings() {
                   ) : (
                     <p className="set-note">Invite your team under People to add them to crews.</p>
                   )}
+                  <div className={styles.crewDay}>
+                    <span id={`day-${c.id}`}>A full day</span>
+                    <div className={styles.crewDayFields} role="group" aria-labelledby={`day-${c.id}`}>
+                      <DayField value={c.capacity_hours} max={24} step={0.5} unit="hours" label={`${c.name}: hours in a full day`} onSave={(n) => void saving.track(update.mutateAsync({ id: c.id, patch: { capacity_hours: n } }))} />
+                      <span className="muted">or</span>
+                      <DayField value={c.capacity_visits} max={200} step={1} unit="visits" label={`${c.name}: visits in a full day`} onSave={(n) => void saving.track(update.mutateAsync({ id: c.id, patch: { capacity_visits: n } }))} />
+                    </div>
+                  </div>
                 </li>
               );
             })}
@@ -128,5 +141,36 @@ export function CrewSettings() {
         </>
       )}
     </Section>
+  );
+}
+
+/**
+ * One limit on a crew's day, saved when the box is left; empty is no limit. The schedule warns when a
+ * day goes over it (core dispatch.ts).
+ */
+function DayField({ value, max, step, unit, label, onSave }: { value: number | string | null; max: number; step: number; unit: string; label: string; onSave: (n: number | null) => void }) {
+  const was = value == null ? null : Number(value);
+  return (
+    <span className={styles.dayField}>
+      <input
+        className="input"
+        type="number"
+        inputMode="decimal"
+        min={step}
+        max={max}
+        step={step}
+        defaultValue={was ?? ""}
+        placeholder="Any"
+        aria-label={label}
+        onBlur={(e) => {
+          const raw = e.target.value.trim();
+          const n = raw === "" ? null : Math.min(max, Math.max(step, Math.round(Number(raw) / step) * step));
+          if (n !== null && !Number.isFinite(n)) return;
+          if (n !== null) e.target.value = String(n);
+          if (n !== was) onSave(n);
+        }}
+      />
+      <span className="muted">{unit}</span>
+    </span>
   );
 }

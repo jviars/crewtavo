@@ -8,21 +8,32 @@
     "packages/*"
   ],
   "scripts": {
+    "check:install": "node scripts/check-install.mjs",
+    "predev": "node scripts/check-install.mjs",
+    "predev:api": "node scripts/check-install.mjs",
+    "pretypecheck": "node scripts/check-install.mjs",
+    "pretest": "node scripts/check-install.mjs",
+    "prebuild": "node scripts/check-install.mjs",
+    "prebuild:server": "node scripts/check-install.mjs",
     "dev": "npm run dev -w @crewtavo/web",
     "dev:api": "node scripts/dev-api.mjs",
+    "predev:own": "node scripts/check-install.mjs",
+    "dev:own": "node scripts/dev-own.mjs",
     "build": "npm run build -w @crewtavo/web",
     "build:server": "node scripts/build-server.mjs",
     "build:photos": "node scripts/build-photos.mjs",
     "start": "node dist/server/server.mjs",
     "instance": "node scripts/instance.mjs",
     "migrate": "node scripts/migrate.mjs",
-    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
+    "typecheck": "node scripts/typecheck.mjs",
+    "lint": "oxlint --type-aware",
     "test": "npm run test --workspaces --if-present",
     "test:db": "./scripts/test-db.sh",
     "test:upgrade": "./scripts/test-upgrade.sh",
     "test:e2e": "node scripts/e2e-lifecycle.mjs",
     "test:browser": "playwright test",
     "db:types": "./scripts/gen-types.sh",
+    "db:schema": "node scripts/schema-snapshot.mjs",
     "icons": "node scripts/icons.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
     "screenshots": "node scripts/screenshots.mjs"
@@ -31,12 +42,15 @@
     "@axe-core/playwright": "4.13.0",
     "@playwright/test": "1.63.0",
     "esbuild": "0.28.2",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
     "playwright-core": "1.63.0",
     "postgres": "3.4.9",
-    "typescript": "5.6.3",
+    "typescript": "5.9.3",
+    "typescript-native": "npm:typescript@7.0.2",
     "vitest": "5.0.5"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   }
 }

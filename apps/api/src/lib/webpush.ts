@@ -11,6 +11,7 @@
 import { isDemo } from "./demoMode";
 import type { Env } from "../env";
 import { decryptJson, encryptJson, fromBase64Url, toBase64Url } from "./crypto";
+import { mustWrite } from "./dbWrite";
 import { privateHost, publicPost } from "./publicHttp";
 import { adminClient } from "./supabase";
 
@@ -52,8 +53,10 @@ export function vapidKeys(env: Env): Promise<VapidKeys> {
       publicKey: toBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))),
       privateJwk: await crypto.subtle.exportKey("jwk", pair.privateKey),
     };
-    // Two servers starting at once: the first one in wins, and both use it.
-    await admin.from("app_secrets").upsert({ name: "vapid", ciphertext: await encryptJson(env, keys) }, { onConflict: "name", ignoreDuplicates: true });
+    // Two servers starting at once: the first one in wins, and both use it. Keys that couldn't be
+    // kept aren't used: devices would subscribe to keys the next start replaces, and every push
+    // would be turned away. This throws instead, and the next call tries again.
+    await mustWrite(admin.from("app_secrets").upsert({ name: "vapid", ciphertext: await encryptJson(env, keys) }, { onConflict: "name", ignoreDuplicates: true }));
     return (await read()) ?? keys;
   })().catch((error) => {
     cached = null;
@@ -72,7 +75,7 @@ const concat = (...parts: Uint8Array[]) => {
   return out;
 };
 
-async function hmac(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
+async function hmac(key: Uint8Array<ArrayBuffer>, data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return new Uint8Array(await crypto.subtle.sign("HMAC", k, data));
 }

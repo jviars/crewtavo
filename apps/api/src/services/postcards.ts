@@ -30,6 +30,7 @@ import { createPostcard, listCards, lobAddress, lobMode, LobProblem, type LobMod
 import { loadSecret } from "../integrations/tokens";
 import { randomId } from "../lib/crypto";
 import { firstName } from "../lib/email";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { dbError, HttpError, must } from "../lib/http";
 import { allowStrict } from "../lib/limit";
 import { reportError } from "../lib/monitoring";
@@ -395,12 +396,17 @@ export async function mailProof(env: Env, db: Db, companyId: string, id: string,
       metadata: { crewtavo_proof: proof.id },
       idempotencyKey: proof.idempotency_key,
     });
-    await admin.from("postcard_proofs").update({ status: "made", lob_id: made.id, proof_url: made.url?.startsWith("https://") ? made.url.slice(0, 2000) : null, expected_delivery: made.expected_delivery_date }).eq("id", proof.id);
+    // Not thrown: the card is made, and an error here would only have it made again.
+    await noteFailedWrite(
+      admin.from("postcard_proofs").update({ status: "made", lob_id: made.id, proof_url: made.url?.startsWith("https://") ? made.url.slice(0, 2000) : null, expected_delivery: made.expected_delivery_date }).eq("id", proof.id),
+      "record a card mailed to the office",
+      { company_id: companyId, proof_id: proof.id },
+    );
     return { status: "made" as const, mode: lob.mode, proof_url: made.url, expected_delivery: made.expected_delivery_date, address: addressLine(to) };
   } catch (failure) {
     if (!(failure instanceof LobProblem)) throw failure;
     const words = failure.retry ? (failure.final ?? failure.message) : failure.message;
-    await admin.from("postcard_proofs").update({ status: "failed", error: words.slice(0, 1000) }).eq("id", proof.id);
+    await noteFailedWrite(admin.from("postcard_proofs").update({ status: "failed", error: words.slice(0, 1000) }).eq("id", proof.id), "record a card that wasn't made", { company_id: companyId, proof_id: proof.id });
     throw new HttpError(failure.retry ? 502 : 400, failure.retry ? "Lob couldn't be reached to make the card, so nothing was mailed. Try again in a minute." : words);
   }
 }
@@ -430,7 +436,8 @@ export async function processPostcards(env: Env, options: { campaignId?: string 
   const counts = { campaigns: campaigns?.length ?? 0, made: 0, failed: 0, skipped: 0, stopped: 0 };
   for (const campaign of campaigns ?? []) {
     const stop = async (reason: string) => {
-      await admin.rpc("stop_postcard_campaign", { p_campaign: campaign.id, p_reason: reason });
+      // Not stopped: the next run finds the same reason and stops it then.
+      await noteFailedWrite(admin.rpc("stop_postcard_campaign", { p_campaign: campaign.id, p_reason: reason }), "stop a postcard campaign", { company_id: campaign.company_id, campaign_id: campaign.id });
       counts.stopped++;
     };
     const { data: company } = await admin.from("companies").select("name, phone, website, address, slug, settings").eq("id", campaign.company_id).maybeSingle();
@@ -493,7 +500,7 @@ export async function processPostcards(env: Env, options: { campaignId?: string 
         ]);
         if (live.error || client.error) break;
         if (live.data?.status !== "sending") {
-          for (const rest of batch.slice(index)) await admin.rpc("finish_postcard_recipient", { p_id: rest.id, p_token: token, p_status: "skipped", p_error: "Campaign stopped" });
+          for (const rest of batch.slice(index)) await noteFailedWrite(admin.rpc("finish_postcard_recipient", { p_id: rest.id, p_token: token, p_status: "skipped", p_error: "Campaign stopped" }), "skip a card of a stopped campaign", { company_id: campaign.company_id, campaign_id: campaign.id });
           counts.skipped += batch.length - index;
           next = batch.length;
           break;
@@ -501,7 +508,7 @@ export async function processPostcards(env: Env, options: { campaignId?: string 
         const why = !client.data ? "Client was deleted" : client.data.marketing_opt_out ? "Opted out of marketing" : client.data.status === "archived" ? "Client was archived" : null;
         const to = mailable(r.address as Record<string, unknown>);
         if (why || typeof to !== "object") {
-          await admin.rpc("finish_postcard_recipient", { p_id: r.id, p_token: token, p_status: "skipped", p_error: why ?? "No complete mailing address" });
+          await noteFailedWrite(admin.rpc("finish_postcard_recipient", { p_id: r.id, p_token: token, p_status: "skipped", p_error: why ?? "No complete mailing address" }), "skip a card", { company_id: campaign.company_id, campaign_id: campaign.id });
           counts.skipped++;
           next = index + 1;
           continue;
@@ -510,7 +517,11 @@ export async function processPostcards(env: Env, options: { campaignId?: string 
         // since. A card whose words no longer fit isn't printed with its end cut off.
         const message = postcardMessage(campaign.message, postcardVars(company as Company, r.name, link));
         if (!backFit(campaign.size as PostcardSize, message).fits) {
-          await admin.rpc("finish_postcard_recipient", { p_id: r.id, p_token: token, p_status: "failed", p_error: "The message is too long for the back of the card with this client's name filled in, so their card wasn't made." });
+          await noteFailedWrite(
+            admin.rpc("finish_postcard_recipient", { p_id: r.id, p_token: token, p_status: "failed", p_error: "The message is too long for the back of the card with this client's name filled in, so their card wasn't made." }),
+            "mark a card that didn't fit",
+            { company_id: campaign.company_id, campaign_id: campaign.id },
+          );
           counts.failed++;
           next = index + 1;
           continue;
@@ -533,9 +544,11 @@ export async function processPostcards(env: Env, options: { campaignId?: string 
             metadata: { crewtavo_campaign: campaign.id, crewtavo_recipient: String(r.id) },
             idempotencyKey: r.idempotency_key,
           });
-          await admin.rpc("finish_postcard_recipient", { p_id: r.id, p_token: token, p_status: "made", p_lob_id: made.id, p_expected: made.expected_delivery_date ?? undefined });
+          // Mailed and paid for: no more are made while they can't be recorded. This one stays claimed,
+          // and its next try gets the same card back from Lob (the same idempotency key).
+          await mustWrite(admin.rpc("finish_postcard_recipient", { p_id: r.id, p_token: token, p_status: "made", p_lob_id: made.id, p_expected: made.expected_delivery_date ?? undefined }));
           // Lob's own picture of the card, for the office to look at. Not worth failing a card over.
-          if (made.url?.startsWith("https://")) await admin.from("postcard_recipients").update({ proof_url: made.url.slice(0, 2000), proof_at: new Date().toISOString() }).eq("id", r.id).eq("lob_id", made.id);
+          if (made.url?.startsWith("https://")) await noteFailedWrite(admin.from("postcard_recipients").update({ proof_url: made.url.slice(0, 2000), proof_at: new Date().toISOString() }).eq("id", r.id).eq("lob_id", made.id), "keep Lob's picture of a card", { company_id: campaign.company_id, campaign_id: campaign.id });
           counts.made++;
         } catch (error) {
           if (!(error instanceof LobProblem)) throw error;
@@ -544,29 +557,30 @@ export async function processPostcards(env: Env, options: { campaignId?: string 
             // card would be refused too, so the campaign stops with Lob's reason. Only a key Lob
             // calls invalid marks Lob as needing to be connected again: an account that needs a
             // payment method has a perfectly good key.
-            if (error.key) await admin.from("integrations").update({ status: "error", last_error: error.message }).match({ company_id: campaign.company_id, provider: "lob" });
-            await admin.rpc("release_postcard_recipients", { p_token: token, p_ids: batch.slice(index).map((x) => x.id) });
+            if (error.key) await noteFailedWrite(admin.from("integrations").update({ status: "error", last_error: error.message }).match({ company_id: campaign.company_id, provider: "lob" }), "mark Lob's key turned down", { company_id: campaign.company_id, campaign_id: campaign.id });
+            await noteFailedWrite(admin.rpc("release_postcard_recipients", { p_token: token, p_ids: batch.slice(index).map((x) => x.id) }), "let go of cards not made", { company_id: campaign.company_id, campaign_id: campaign.id });
             await stop(`${error.message} The cards not made yet weren't mailed.`);
             next = batch.length;
             break;
           }
           if (error.retry && r.attempts + 1 < MAX_ATTEMPTS) {
             // The same key goes with it next time, so a card Lob did make isn't made twice.
-            await admin.rpc("release_postcard_recipients", { p_token: token, p_ids: [r.id] });
+            await noteFailedWrite(admin.rpc("release_postcard_recipients", { p_token: token, p_ids: [r.id] }), "let go of a card to try again", { company_id: campaign.company_id, campaign_id: campaign.id });
             next = index + 1;
             break;
           }
           // Tried for the last time: said as over, not as "tried again shortly".
-          await admin.rpc("finish_postcard_recipient", { p_id: r.id, p_token: token, p_status: "failed", p_error: error.retry ? (error.final ?? error.message) : error.message });
+          await noteFailedWrite(admin.rpc("finish_postcard_recipient", { p_id: r.id, p_token: token, p_status: "failed", p_error: error.retry ? (error.final ?? error.message) : error.message }), "mark a card that wasn't made", { company_id: campaign.company_id, campaign_id: campaign.id });
           counts.failed++;
         }
       }
     } finally {
       // Recipients this run claimed but didn't start on go back now, not when the claim runs out.
       const rest = batch.slice(next).map((r) => r.id);
-      if (rest.length) await admin.rpc("release_postcard_recipients", { p_token: token, p_ids: rest });
+      // Kept, a claim runs out on its own.
+      if (rest.length) await noteFailedWrite(admin.rpc("release_postcard_recipients", { p_token: token, p_ids: rest }), "let go of cards not started", { company_id: campaign.company_id, campaign_id: campaign.id });
     }
-    await admin.rpc("count_postcard_campaign", { p_campaign: campaign.id });
+    await noteFailedWrite(admin.rpc("count_postcard_campaign", { p_campaign: campaign.id }), "count a postcard campaign", { company_id: campaign.company_id, campaign_id: campaign.id });
   }
   return counts;
 }
@@ -606,7 +620,7 @@ export async function checkMailedCards(env: Env) {
           .select("id");
         marked += rows?.length ?? 0;
       }
-      if (marked) await admin.rpc("count_postcard_campaign", { p_campaign: campaign.id });
+      if (marked) await noteFailedWrite(admin.rpc("count_postcard_campaign", { p_campaign: campaign.id }), "count a postcard campaign", { company_id: campaign.company_id, campaign_id: campaign.id });
       counts.lob_failed += marked;
     } catch (error) {
       // Lob busy, or the key refused: asked again in an hour.
@@ -680,7 +694,7 @@ export async function postcardsTask(env: Env) {
 }
 
 /** The front picture's public copy, for Lob to fetch: by its token alone, while the campaign is mailed or kept. */
-export async function frontImage(admin: Db, token: string): Promise<Uint8Array | null> {
+export async function frontImage(admin: Db, token: string): Promise<Uint8Array<ArrayBuffer> | null> {
   const { data } = await admin.from("postcard_campaigns").select("image_path").eq("image_token", token).neq("status", "draft").maybeSingle();
   if (data?.image_path) return storedFile(admin, data.image_path, FRONT_MAX_BYTES);
   // Or the front of one card mailed to the company itself (postcard_proofs), which outlives its draft.

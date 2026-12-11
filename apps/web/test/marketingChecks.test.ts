@@ -13,6 +13,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { NOTIFICATION_TOPICS, SOCIAL_ACCESS_HINT } from "@crewtavo/core/notifications";
+import type { Permission, Role } from "@crewtavo/core/roles";
 import { describe, expect, it } from "vitest";
 import { NAV_GROUPS, navVisible, OTHER_SCREENS } from "../src/components/shell/nav";
 import { googleBusinessNext } from "../src/features/apps/AppDetailPage";
@@ -31,7 +32,7 @@ import { messageParts } from "../src/lib/trackedLinks";
 
 const source = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 const ON = { marketing: { enabled: true } };
-const person = (role: string, permissions: string[] = ["marketing"], settings: Record<string, unknown> = ON) => ({ role, permissions, company: { settings } });
+const person = (role: Role, permissions: Permission[] = ["marketing"], settings: Record<string, unknown> = ON) => ({ role, permissions, company: { settings } });
 
 describe("review asks", () => {
   it("say before saving how many waiting reminders fewer reminders stop for good, naming both buttons", () => {
@@ -68,7 +69,7 @@ describe("review asks", () => {
   });
 
   it("say under the message that texts end with how to opt out", () => {
-    expect(source("../src/features/marketing/Reviews.tsx")).toContain("Texts end with “${STOP_LINE}” unless yours says STOP.");
+    expect(source("../src/features/marketing/Reviews.tsx")).toContain("Texts end with “${STOP_LINE}” unless yours already says how, like “Reply STOP”.");
   });
 
   it("show a client's tracked links in the office as a short label, so opening one there isn't the client's open", () => {

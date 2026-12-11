@@ -19,6 +19,13 @@ export interface SmtpSettings {
   password: string;
 }
 
+/** A file sent with an email (a purchase order's PDF): its name, its type and its bytes. */
+export interface EmailAttachment {
+  filename: string;
+  contentType: string;
+  content: Uint8Array;
+}
+
 export interface SmtpMessage {
   from: { name?: string | null; email: string };
   to: string;
@@ -27,6 +34,7 @@ export interface SmtpMessage {
   html?: string;
   replyTo?: string;
   headers?: Record<string, string>;
+  attachments?: readonly EmailAttachment[];
 }
 
 /** A failure with a message the office can act on. */
@@ -248,7 +256,10 @@ function smtpDate(d: Date): string {
   return `${days[d.getUTCDay()]}, ${p(d.getUTCDate())} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())} +0000`;
 }
 
-/** The message as it goes after DATA: headers, a text part and an optional HTML part. */
+/** A file's name as it goes in its headers: printable ASCII, no quotes or backslashes, and short. */
+export const attachmentName = (name: string) => name.replace(/[^\x20-\x7e]|["\\]/g, "_").trim().slice(0, 100) || "attachment";
+
+/** The message as it goes after DATA: headers, a text part and an optional HTML part, and any files after them. */
 export function buildMime(message: SmtpMessage, now = new Date(), id = crypto.randomUUID()): { mime: string; messageId: string } {
   const from = address(message.from.email);
   const domain = from.split("@")[1]!;
@@ -267,9 +278,17 @@ export function buildMime(message: SmtpMessage, now = new Date(), id = crypto.ra
       .map(([k, v]) => `${k}: ${headerValue(v)}`),
   ];
   const part = (type: string, body: string) => `Content-Type: ${type}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrap76(base64(body))}`;
-  const body = message.html
+  const words = message.html
     ? [`Content-Type: multipart/alternative; boundary="${boundary}"`, "", `--${boundary}`, part("text/plain", message.text), `--${boundary}`, part("text/html", message.html), `--${boundary}--`, ""].join("\r\n")
     : part("text/plain", message.text);
+  const files = message.attachments ?? [];
+  const mixed = `${boundary}-files`;
+  const file = (a: EmailAttachment) => {
+    const name = attachmentName(a.filename);
+    const type = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(a.contentType) ? a.contentType : "application/octet-stream";
+    return `Content-Type: ${type}; name="${name}"\r\nContent-Disposition: attachment; filename="${name}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrap76(Buffer.from(a.content).toString("base64"))}`;
+  };
+  const body = files.length ? [`Content-Type: multipart/mixed; boundary="${mixed}"`, "", `--${mixed}`, words, ...files.flatMap((a) => [`--${mixed}`, file(a)]), `--${mixed}--`, ""].join("\r\n") : words;
   return { mime: `${headers.join("\r\n")}\r\n${body}`, messageId };
 }
 

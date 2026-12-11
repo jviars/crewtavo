@@ -183,3 +183,7 @@
   .invLine { grid-template-columns: minmax(0, 1fr) auto; }
   .match { grid-column: 1 / -1; height: var(--control); }
 }
+
+/* Logging a part with Inventory: the truck it came off has fewer than were used, so where else has it. */
+.cameFrom p { margin: 0 0 8px; }
+.cameFromChoices { display: flex; flex-wrap: wrap; gap: 6px; }

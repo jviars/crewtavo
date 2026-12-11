@@ -106,7 +106,7 @@ function fakeDb(tables: Record<string, Row[]>) {
 
 /** Storage's "backups" bucket and Auth's password check, through fetch. */
 function fakeServices({ refuse = 0 }: { refuse?: number } = {}) {
-  const files = new Map<string, Uint8Array>();
+  const files = new Map<string, Uint8Array<ArrayBuffer>>();
   const writes: Array<{ name: string; bytes: number; key: string | null }> = [];
   const others: string[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init: RequestInit = {}) => {

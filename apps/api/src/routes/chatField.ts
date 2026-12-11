@@ -15,7 +15,7 @@
  *   GET  /chat/reminders                my reminders still to come, with their messages
  *   PUT  /chat/messages/:id/reminder    remind me of a message at a time; DELETE /chat/reminders/:id takes it back
  */
-import { ADMINS, levelLabel, SALES, toEditable } from "@crewtavo/core";
+import { ADMINS, levelLabel, mentionsTavo, SALES, toEditable } from "@crewtavo/core";
 import { CUSTOM_STATUS, isAudio, STATUS_KINDS, STATUS_TEXT_MAX } from "@crewtavo/core/chatField";
 import { fileTitle } from "@crewtavo/core/drive";
 import { Hono, type Context } from "hono";
@@ -30,7 +30,7 @@ import { reserveStorage, snapshotsFrom } from "../lib/storageLimits";
 import { adminClient } from "../lib/supabase";
 import { removeStored } from "../services/planFiles";
 import { afterMessage, voiceWordsOn } from "../services/chatVoice";
-import { attachment, chatDbError, loadPeople, MESSAGE_COLUMNS, messageBody, publish, requireOn, shapeMessages, type MessageRow } from "./chat";
+import { attachment, chatDbError, loadPeople, MESSAGE_COLUMNS, messageBody, publish, requireOn, shapeMessages, TAVO_NEW_ONLY, type MessageRow } from "./chat";
 
 type Ctx = Context<AppEnv>;
 
@@ -271,6 +271,8 @@ chatField.post("/chat/channels/:id/scheduled", requireUser, requireCompany(), as
   );
   const { db, companyId, userId } = c.var;
   await requireOn(c);
+  // Sent later by the server, with no one signed in: Tavo isn't asked then.
+  if (mentionsTavo(body.body)) throw new HttpError(400, TAVO_NEW_ONLY);
   const { data, error } = await db
     .from("chat_scheduled_messages")
     .insert({ company_id: companyId, channel_id: id, author_id: userId, body: body.body, attachments: body.attachments as never, job_id: body.job_id, reply_to: body.reply_to, send_at: body.send_at })
@@ -286,6 +288,7 @@ chatField.patch("/chat/scheduled/:id", requireUser, requireCompany(), async (c) 
   const body = await readJson(c, z.object({ body: messageBody.optional(), send_at: sendAt.optional() }));
   const { db, companyId, userId } = c.var;
   await requireOn(c);
+  if (body.body !== undefined && mentionsTavo(body.body)) throw new HttpError(400, TAVO_NEW_ONLY);
   const patch = { ...(body.body !== undefined && { body: body.body }), ...(body.send_at && { send_at: body.send_at }) };
   if (!Object.keys(patch).length) throw new HttpError(400, "Nothing to change.");
   const { data, error } = await db.from("chat_scheduled_messages").update(patch).eq("id", id).select(SCHEDULED_COLUMNS).maybeSingle();

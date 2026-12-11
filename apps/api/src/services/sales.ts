@@ -15,6 +15,8 @@ import type { Env } from "../env";
 import { stripeAccess, syncStripeInvoice } from "../integrations/stripe";
 import { firstName, isEmail, renderEmail } from "../lib/email";
 import { asJson, dbError, HttpError, must } from "../lib/http";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
+import { reportError } from "../lib/monitoring";
 import { clientLinks, sentToClient } from "../lib/links";
 import { NO_LINKS_FOR_ASSISTANTS } from "../lib/noAssistants";
 import { sendEmail, sendSms } from "../lib/notify";
@@ -270,7 +272,8 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
           return result;
         });
   if (delivery.went.length) {
-    await s.db.from("messages").insert({
+    // It went either way: a timeline entry that isn't saved doesn't undo the send.
+    await noteFailedWrite(s.db.from("messages").insert({
       company_id: s.companyId,
       client_id: record.client_id,
       channel,
@@ -283,7 +286,7 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
       external_id: delivery.id,
       // A text keeps each person's own id, so a report that one of them failed marks that person (services/quo.ts).
       recipients: recipientsColumn(delivery, channel === "sms"),
-    });
+    }), `put the ${kind} sent on the client's timeline`, { company_id: s.companyId, related_id: record.id });
   }
   // A separate email, not a Bcc: the client's own link says yes and pays as them, so the sender's
   // copy carries the office's, marked as theirs: looking at it isn't the client opening it (lib/links `cc`).
@@ -311,6 +314,39 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
     ...(delivery.went.length && delivery.failed.length ? { not_sent: delivery.failed.map((person) => ({ to: person.to, reason: person.reason })) } : {}),
     ...(copy ? { copy } : {}),
   };
+}
+
+/**
+ * What a send must save once its message has gone, for a draft the client can't open until it's
+ * marked sent. The message can't be taken back, so a fault here mustn't answer "Something went
+ * wrong. Try again.": the office would send it again and the client would get it twice. Everything
+ * that can refuse the send is checked before it goes (sendQuote, sendInvoice, roofPackages.ts
+ * sendRange), which leaves the database itself failing: the save gets a second try, and if that
+ * fails too the error says who the message went to and how to finish without another one (Copy
+ * link marks it sent and sends nothing). When only the link was taken nothing went, so the plain
+ * error stands and trying again is safe.
+ */
+export async function saveAfterSend(result: Delivered, what: "quote" | "invoice" | "estimate", context: Record<string, unknown>, save: () => Promise<unknown>): Promise<void> {
+  if (!result.sent) {
+    await save();
+    return;
+  }
+  try {
+    await save();
+    return;
+  } catch {
+    // Once more below: most faults between the send and this are over in a moment.
+  }
+  try {
+    await save();
+  } catch (error) {
+    console.error(`Couldn't mark the ${what} sent after its message went`, error);
+    reportError(error, context);
+    // What the database said, when it's something a person can act on (dbError).
+    const why = error instanceof HttpError && error.status < 500 ? ` (${error.message.replace(/\.$/, "")})` : "";
+    const to = result.sent_to?.length ? ` to ${result.sent_to.join(", ")}` : "";
+    throw new HttpError(500, `It went${to}, but the ${what} couldn't be marked sent${why}, so its link doesn't show it yet. Don't send it again: choose Copy link, which marks it sent and sends nothing.`);
+  }
 }
 
 /**
@@ -410,9 +446,10 @@ export async function quoteFromRequest(s: SalesScope, requestId: string, options
       .select("id, number")
       .single(),
   );
+  // The quote is made either way, so these don't stop it from opening.
   await Promise.all([
-    ...(options.keepRequest ? [] : [s.db.from("requests").update({ status: "quoted" }).eq("id", requestId)]),
-    s.db.from("measurements").update({ quote_id: quote.id }).eq("request_id", requestId).is("quote_id", null),
+    ...(options.keepRequest ? [] : [noteFailedWrite(s.db.from("requests").update({ status: "quoted" }).eq("id", requestId), "mark a request quoted", { company_id: s.companyId, request_id: requestId })]),
+    noteFailedWrite(s.db.from("measurements").update({ quote_id: quote.id }).eq("request_id", requestId).is("quote_id", null), "put a request's measurements on its quote", { company_id: s.companyId, quote_id: quote.id }),
   ]);
   return quote;
 }
@@ -450,7 +487,12 @@ export async function sendQuote(s: SalesScope, id: string, body: SendBody) {
   const result = await deliver(s, "quote", quote, body, defaults);
   // Sent, or the office took the link to share themselves: the quote is now with the client.
   if (result.sent || body.channel === "link") {
-    await s.db.from("quotes").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", id).in("status", ["draft", "changes_requested"]);
+    const markSent = () => s.db.from("quotes").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", id).in("status", ["draft", "changes_requested"]);
+    // Left a draft, the client couldn't open it or say yes to it: the office hears it didn't take,
+    // in words that don't have them send it twice (saveAfterSend). One they could already open
+    // (they'd asked for changes) went either way, so there it's only noted.
+    if (quote.status === "draft") await saveAfterSend(result, "quote", { company_id: s.companyId, quote_id: id }, () => mustWrite(markSent()));
+    else await noteFailedWrite(markSent(), "mark a quote sent again", { company_id: s.companyId, quote_id: id });
     // The exact price after their yes to the range (or one set on site): the follow-up that yes stopped starts again.
     if (quote.status === "sent" && !inRangeMode(quote) && (quote.range_accepted_at || quote.priced_on_site_at)) {
       const { error } = await s.db.rpc("quote_exact_sent", { p_quote: id });
@@ -487,7 +529,7 @@ export async function convertQuote(s: Pick<SalesScope, "db" | "companyId" | "env
   const { data, error } = await s.db.rpc("convert_quote_to_job", { p_quote: quoteId });
   if (error) {
     // Not a job after all: it's still unsigned, so it goes back to the approval it had.
-    if (kept) await s.db.from("quotes").update({ approval: before }).eq("id", quoteId).eq("company_id", s.companyId).in("status", UNSIGNED);
+    if (kept) await noteFailedWrite(s.db.from("quotes").update({ approval: before }).eq("id", quoteId).eq("company_id", s.companyId).in("status", UNSIGNED), "put back a quote's approval", { company_id: s.companyId, quote_id: quoteId });
     throw dbError(error);
   }
   if (quote.recurrence_rule && !quote.change_order_for) {
@@ -519,7 +561,9 @@ export async function sendInvoice(s: SalesScope, id: string, body: SendBody, def
   if (!invoice.lines.length) throw new HttpError(400, "Add at least one line item before sending.");
   const result = await deliver(s, "invoice", invoice, body, defaults);
   if (invoice.status === "draft" && (result.sent || body.channel === "link")) {
-    await s.db.from("invoices").update({ status: "sent" }).eq("id", id);
+    // A draft's link shows the client nothing, so the office hears when it didn't take, in words
+    // that don't have them send it twice (saveAfterSend).
+    await saveAfterSend(result, "invoice", { company_id: s.companyId, invoice_id: id }, () => mustWrite(s.db.from("invoices").update({ status: "sent" }).eq("id", id)));
     // Put it in Stripe now rather than at the next outbox run, so the client's Pay button is ready.
     void syncStripeInvoice(s.env, adminClient(s.env), s.companyId, id).catch((error) => console.error("Stripe sync failed", error));
   }
@@ -580,7 +624,8 @@ export async function invoiceJobs(s: SalesScope, jobIds: readonly string[], send
         try {
           const result = await deliver(s, "invoice", invoice, { channel: "email" });
           sent = result.sent;
-          if (sent) await s.db.from("invoices").update({ status: "sent" }).eq("id", invoiceId);
+          // Emailed either way, which is what this job's result says.
+          if (sent) await noteFailedWrite(s.db.from("invoices").update({ status: "sent" }).eq("id", invoiceId), "mark an invoice sent", { company_id: s.companyId, invoice_id: invoiceId });
           else error = result.reason ?? "Not sent";
         } catch (e) {
           error = e instanceof HttpError ? e.message : "Couldn't send it";

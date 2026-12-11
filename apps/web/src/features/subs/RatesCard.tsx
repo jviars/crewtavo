@@ -142,7 +142,7 @@ function RateDialog({ payee, rate, onClose }: { payee: PayeeRef; rate: PayRate |
       else unwrap(await supabase().from("pay_rates").insert({ ...row, company_id: session.company.id, subcontractor_id: payee.subcontractor_id ?? null, user_id: payee.user_id ?? null }));
     },
     onSuccess: () => {
-      refreshPay(queryClient);
+      void refreshPay(queryClient);
       onClose();
     },
   });

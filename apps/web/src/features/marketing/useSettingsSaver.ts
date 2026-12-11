@@ -1,12 +1,12 @@
 /**
- * Company settings for Marketing, merged into companies.settings (owners and admins only). The patch
- * can be worked out from the settings as they are when it saves, for a part of them another screen
- * also saves (settings.reviews). Its Save button says when it's saved (useJustDone).
+ * Company settings for Marketing, merged into companies.settings as they're saved then (owners and
+ * admins only, mergeSettings). The patch can be worked out from the settings as they are when it
+ * saves, for a part of them another screen also saves (settings.reviews). Its Save button says when
+ * it's saved (useJustDone).
  */
 import { useMutation } from "@tanstack/react-query";
-import { supabase, unwrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
-import { loadSettings } from "@/lib/companySettings";
+import { loadSettings, mergeSettings } from "@/lib/companySettings";
 
 type Settings = Record<string, unknown>;
 
@@ -15,9 +15,8 @@ export function useSettingsSaver() {
   return useMutation({
     meta: { inline: true },
     mutationFn: async (patch: Settings | ((current: Settings) => Settings)) => {
-      const settings = (await loadSettings(session.company.id)) as Settings;
-      const change = typeof patch === "function" ? patch(settings) : patch;
-      unwrap(await supabase().from("companies").update({ settings: { ...settings, ...change } as never }).eq("id", session.company.id));
+      const change = typeof patch === "function" ? patch(await loadSettings(session.company.id)) : patch;
+      await mergeSettings(session.company.id, change);
     },
     onSuccess: () => session.refresh(),
   });

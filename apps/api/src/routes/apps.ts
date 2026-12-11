@@ -14,6 +14,7 @@ import { runInBackground } from "../lib/background";
 import { randomId, signToken, verifyToken } from "../lib/crypto";
 import { renderEmail } from "../lib/email";
 import { endConnection, teamConnections } from "../lib/assistants";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { appUrl, asJson, dbError, HttpError, isoDate, must, readJson, uuid } from "../lib/http";
 import { emailReady, sendEmail, sendingWorks } from "../lib/notify";
 import { checkTwilio, companyTwilio, forgetTwilio, serverTwilio, setSmsWebhook, textingCountry, TwilioProblem, type TwilioSettings } from "../lib/twilio";
@@ -93,6 +94,8 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   builtinOn.paving = (company.data?.settings as { paving_app?: { enabled?: boolean } } | null)?.paving_app?.enabled === true;
   builtinOn.roofing = (company.data?.settings as { roofing_app?: { enabled?: boolean } } | null)?.roofing_app?.enabled === true;
   builtinOn.snow = (company.data?.settings as { snow_app?: { enabled?: boolean } } | null)?.snow_app?.enabled === true;
+  // Inventory: truck and shop stock, suppliers and parts orders (routes/inventory.ts).
+  builtinOn.inventory = (company.data?.settings as { inventory_app?: { enabled?: boolean } } | null)?.inventory_app?.enabled === true;
   const calendarRows = must(calendars);
   const stripeSettings = (integrations.find((r) => r.provider === "stripe")?.settings ?? {}) as { webhook?: boolean; livemode?: boolean; key_kind?: string; import?: ImportState };
   // ABC Supply: the account and branch prices come from, and the others there are to pick.
@@ -272,7 +275,7 @@ apps.post("/apps/stripe/import", requireUser, requireCompany(ADMINS, "apps"), as
   if (running?.status === "running" && Date.now() - Date.parse(running.started_at) < IMPORT_STALE_MS) throw new HttpError(409, "An import is already running.");
   if (!row) {
     // Using the deployment's Stripe account: the import's progress needs somewhere to live.
-    await admin.from("integrations").upsert({ company_id: c.var.companyId, provider: "stripe", status: "disconnected", account_label: "Set up for this server" });
+    await mustWrite(admin.from("integrations").upsert({ company_id: c.var.companyId, provider: "stripe", status: "disconnected", account_label: "Set up for this server" }));
   }
   const state = await beginStripeImport(admin, c.var.companyId, body.since);
   runInBackground(c, importFromStripe(c.env, admin, c.var.companyId, state));
@@ -415,8 +418,8 @@ apps.post("/apps/:provider/disconnect", requireUser, requireCompany(ADMINS, "app
     const { data } = await admin.from("integrations").select("settings").eq("company_id", c.var.companyId).eq("provider", provider).maybeSingle();
     const pushId = (data?.settings as { push_calendar_id?: string } | null)?.push_calendar_id;
     if (pushId) await deleteVisitsCalendar(c.env, admin, c.var.companyId, pushId).catch((error) => console.error("Couldn't remove the visits calendar", error));
-    await admin.from("calendar_sources").delete().match({ company_id: c.var.companyId, kind: "google" });
-    await admin.from("outbox").update({ done_at: new Date().toISOString() }).match({ company_id: c.var.companyId, topic: "calendar.visit" }).is("done_at", null);
+    await mustWrite(admin.from("calendar_sources").delete().match({ company_id: c.var.companyId, kind: "google" }));
+    await mustWrite(admin.from("outbox").update({ done_at: new Date().toISOString() }).match({ company_id: c.var.companyId, topic: "calendar.visit" }).is("done_at", null));
   }
   const secret = await loadSecret(c.env, admin, c.var.companyId, provider).catch(() => null);
   // Meta didn't confirm the sign-out: the uninstall goes on, and says the access may still be listed at Facebook.
@@ -434,7 +437,7 @@ apps.post("/apps/:provider/disconnect", requireUser, requireCompany(ADMINS, "app
   // The company's own app keys stay, so connecting again is one click.
   const keys = catalogEntry(provider)?.appKeys ? appKeysOf(secret?.extra) : {};
   if (keys.client_id) await saveSecret(c.env, admin, c.var.companyId, provider, { extra: keys });
-  else await admin.from("integration_secrets").delete().match({ company_id: c.var.companyId, provider });
+  else await mustWrite(admin.from("integration_secrets").delete().match({ company_id: c.var.companyId, provider }));
   // Facebook & Instagram keeps whether its Meta app is Live, since the app (its keys) stays too.
   const kept = provider === "meta" ? await metaKeptSettings(admin, c.var.companyId) : {};
   const { error } = await admin
@@ -446,7 +449,8 @@ apps.post("/apps/:provider/disconnect", requireUser, requireCompany(ADMINS, "app
   if (provider === "open_meteo") {
     const { data: company } = await admin.from("companies").select("settings").eq("id", c.var.companyId).maybeSingle();
     const settings = (company?.settings ?? {}) as Record<string, unknown>;
-    if (settings.weather_source === "open_meteo_commercial") await admin.from("companies").update({ settings: asJson({ ...settings, weather_source: weatherSourceOf(null) }) }).eq("id", c.var.companyId);
+    // Forecasts are the free ones without the key either way (forecasterFor): this is what Settings shows.
+    if (settings.weather_source === "open_meteo_commercial") await noteFailedWrite(admin.from("companies").update({ settings: asJson({ ...settings, weather_source: weatherSourceOf(null) }) }).eq("id", c.var.companyId), "put forecasts back on the default source", { company_id: c.var.companyId });
   }
   if (who && was) runInBackground(c, noteStripeChange(c, who, { before: was.label, after: null, from: was.id, to: null, moved: null }));
   // Texts go from the server's account again, if it has one, from the next one on.
@@ -594,7 +598,7 @@ apps.delete("/apps/:provider/app-keys", requireUser, requireCompany(ADMINS, "app
   const secret = await loadSecret(c.env, admin, c.var.companyId, provider).catch(() => null);
   if (secret && provider === "meta") await signOutMeta(c.env, secret);
   else if (secret && !(await sharesGoogleSignIn(c.env, c.var.companyId, provider))) await revoke(c.env, provider, secret);
-  await admin.from("integration_secrets").delete().match({ company_id: c.var.companyId, provider });
+  await mustWrite(admin.from("integration_secrets").delete().match({ company_id: c.var.companyId, provider }));
   const { error } = await admin.from("integrations").update({ status: "disconnected", account_label: null, last_error: null, ...(provider === "meta" ? { settings: {} } : {}) }).match({ company_id: c.var.companyId, provider });
   if (error) throw dbError(error);
   return c.json({ provider, status: "disconnected" });
@@ -737,7 +741,7 @@ apps.put("/apps/ollama/server", requireUser, requireCompany(ADMINS, "apps"), asy
   if (error) throw dbError(error);
   // A server with no key keeps none: one saved for the server before it doesn't go to this one.
   if (server.apiKey) await saveSecret(c.env, admin, c.var.companyId, "ollama", { api_key: server.apiKey });
-  else await admin.from("integration_secrets").delete().match({ company_id: c.var.companyId, provider: "ollama" });
+  else await mustWrite(admin.from("integration_secrets").delete().match({ company_id: c.var.companyId, provider: "ollama" }));
   forgetOllamaModels();
   return c.json({ provider: "ollama", status: "connected" });
 });

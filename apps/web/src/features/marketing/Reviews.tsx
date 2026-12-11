@@ -439,7 +439,7 @@ function ReviewLink({ google }: { google: GoogleState | undefined }) {
         <div className={styles.grid2}>
           <div className="stack-sm">
             <MessageField label="Message" value={message} onChange={setMessage} tokens={REVIEW_TOKENS} maxLength={1000} minHeight={132} disabled={!canSave}
-              hint={<>{`{{link}} is replaced with your review link. Texts end with “${STOP_LINE}” unless yours says STOP.`} {REVIEW_ASK_RULES} <a href={REVIEW_ASK_POLICY_URL} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>Google's policy</a></>} />
+              hint={<>{`{{link}} is replaced with your review link. Texts end with “${STOP_LINE}” unless yours already says how, like “Reply STOP”.`} {REVIEW_ASK_RULES} <a href={REVIEW_ASK_POLICY_URL} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>Google's policy</a></>} />
           </div>
           <div className="stack-sm">
             <MessageField label="Reminder message" value={reminder} onChange={setReminder} tokens={REVIEW_TOKENS} maxLength={1000} minHeight={132} disabled={!canSave}
@@ -551,7 +551,7 @@ function AskNow() {
   const ask = useMutation({
     mutationFn: () => api.post<AskResult>("/reviews/request", { client_id: client!.id, channel }),
     onSuccess: (r) => {
-      if (channel === "link") copyText(r.link, "Review link copied");
+      if (channel === "link") void copyText(r.link, "Review link copied");
       // One way went and the other didn't: a warning that says why, so it isn't missed.
       else toast[askToastKind(r)](r.detail);
       setClient(null);

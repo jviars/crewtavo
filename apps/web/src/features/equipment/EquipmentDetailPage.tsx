@@ -2,7 +2,8 @@
 import { describeInterval, documentLabel, dueSummary, dueTone, expirySummary, formatMeter, kindLabel } from "@crewtavo/core/equipment";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { featureOn } from "@/components/shell/nav";
 import { Button } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Confirm";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -68,6 +69,12 @@ export function EquipmentDetailPage() {
   const plans = useEquipmentDue(session.company.id, { equipmentId: id });
   const papers = usePaperwork(session.company.id, { equipmentId: id });
   const photos = useEquipmentPhotos(id);
+  // With Inventory, the parts a truck carries are on its own page there.
+  const stock = useQuery({
+    queryKey: ["inventory", session.company.id, "for-equipment", id],
+    enabled: featureOn(session.company.settings, "inventory_app"),
+    queryFn: async () => unwrap(await supabase().from("stock_locations").select("id").eq("equipment_id", id).maybeSingle()),
+  });
   // Paused schedules and retired equipment aren't in equipment_due, so the full list comes from the table.
   const allPlans = useQuery({
     queryKey: ["equipment", session.company.id, "plans", id],
@@ -266,6 +273,7 @@ export function EquipmentDetailPage() {
                 <Fact label="Make and model">{model}</Fact>
                 <Fact label={e.kind === "truck" || e.kind === "trailer" ? "VIN or serial" : "Serial"}>{e.serial}</Fact>
                 <Fact label="Plate">{e.plate}</Fact>
+                {stock.data && <Fact label="Parts"><Link to={`/inventory/locations/${stock.data.id}`}>See what's on it</Link></Fact>}
                 <Fact label="Crew">{e.crew ? <span className={styles.crew}><i aria-hidden="true" style={{ background: e.crew.color || "var(--fill-3)" }} />{e.crew.name}</span> : "Shared"}</Fact>
                 <Fact label="Bought">{e.purchased_on ? formatDate(e.purchased_on) : null}</Fact>
                 <Fact label="Notes" wide>{e.notes && <span className="pre-wrap">{e.notes}</span>}</Fact>

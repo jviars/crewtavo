@@ -136,6 +136,16 @@ describe("what the demo refuses", () => {
     ["GET", "/mcp"],
     ["POST", "/MCP/"],
     ["POST", "/api//team/invite/"],
+    ["GET", "/api/api-keys"],
+    ["POST", "/api/api-keys"],
+    ["DELETE", "/api/api-keys/abc"],
+    ["GET", "/api/webhooks"],
+    ["POST", "/api/webhooks"],
+    ["PATCH", "/api/webhooks/0b6a3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e"],
+    ["POST", "/api/webhooks/0b6a3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e/test"],
+    ["POST", "/api/webhook-deliveries/abc/resend"],
+    ["GET", "/api/v1/clients"],
+    ["POST", "/api/v1/clients"],
   ])("refuses %s %s", (method, path) => {
     expect(demoBlocks(method, path)).toBe(true);
   });
@@ -143,6 +153,8 @@ describe("what the demo refuses", () => {
   it.each([
     ["GET", "/api/apps"],
     ["GET", "/api/email"],
+    ["POST", "/api/webhooks/stripe"],
+    ["POST", "/api/webhooks/quo/abc"],
     ["POST", "/api/quotes/abc/send"],
     ["POST", "/api/messages"],
     ["POST", "/api/measurements"],
@@ -189,7 +201,7 @@ describe("sending in the demo", () => {
 
 describe("background tasks in the demo", () => {
   it("skips the ones that reach outside", async () => {
-    for (const task of ["calendars", "website", "social", "postcards", "review_sync", "backups", "hosting", "railway"] as const) {
+    for (const task of ["calendars", "website", "social", "postcards", "review_sync", "backups", "hosting", "railway", "webhooks"] as const) {
       expect(await runTask(task, demoEnv)).toEqual({ skipped: "demo" });
     }
   });

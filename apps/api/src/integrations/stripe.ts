@@ -19,6 +19,7 @@ import { methodExpiry, methodLabel, tipsAllowed } from "@crewtavo/core/autopay";
 import { dateTag } from "@crewtavo/core/regional";
 import type { Env } from "../env";
 import { isDemo } from "../lib/demoMode";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import {
@@ -162,7 +163,8 @@ const reachable = (base: string) => /^https:\/\//.test(base) && !/^https:\/\/(lo
 
 /**
  * Check a secret key, add Crewtavo's webhook in that Stripe account, and store both encrypted.
- * Without a public address (local development) the key is saved without a webhook. A key that
+ * Without a public address (local development) the key is saved without a webhook, unless
+ * Lookalyke stands in for Stripe (LOOKALYKE_URL), which can deliver to a local address. A key that
  * replaces another only takes over once its webhook is in and saved, so one that can't add it
  * leaves Stripe working as it was. When the new key reaches another Stripe account (or test
  * instead of live), the old account's invoices are settled with the old key (`settled`, which can
@@ -190,7 +192,8 @@ export async function connectStripe(env: Env, admin: Db, input: { companyId: str
   const unchanged = previous?.api_key ? " Stripe stays connected as it was." : "";
   let webhook: { id: string; secret: string } | null = null;
   const url = `${input.baseUrl}/api/webhooks/stripe/${input.companyId}`;
-  if (reachable(input.baseUrl)) {
+  // Lookalyke's fake (development only) can reach a local address, as Twilio's does (lib/twilio.ts).
+  if (reachable(input.baseUrl) || (env.LOOKALYKE_URL && /^https?:\/\//.test(input.baseUrl))) {
     const endpoint = { url, enabled_events: STRIPE_EVENTS, description: "Crewtavo: invoices, payments and deposits", metadata: { crewtavo_company_id: input.companyId } };
     try {
       // Webhooks an earlier try left at this address go. The one in use stays until the new one is saved.
@@ -472,7 +475,7 @@ async function linkedTo(ctx: Ctx, invoiceId: string): Promise<{ linked: Linked[]
     if (live.stripe_id) {
       await stripeApi(ctx.env, ctx.key, "DELETE", `/v1/invoices/${live.stripe_id}`).catch(() => stripeApi(ctx.env, ctx.key, "POST", `/v1/invoices/${live.stripe_id}/void`).catch(() => undefined));
     }
-    await ctx.admin.from("stripe_invoices").delete().eq("id", live.id).eq("status", "creating");
+    fail((await ctx.admin.from("stripe_invoices").delete().eq("id", live.id).eq("status", "creating")).error);
     return { linked: linked.filter((row) => row.id !== live.id), live: undefined };
   }
   return { linked, live };
@@ -585,7 +588,8 @@ async function createStripeInvoice(
     if (stripeId) {
       await stripeApi(ctx.env, ctx.key, "DELETE", `/v1/invoices/${stripeId}`).catch(() => stripeApi(ctx.env, ctx.key, "POST", `/v1/invoices/${stripeId}/void`).catch(() => undefined));
     }
-    await ctx.admin.from("stripe_invoices").delete().eq("id", row.id);
+    // Left behind, it's cleared as stale "creating" the next time (linkedTo); the failure itself is what's thrown.
+    await noteFailedWrite(ctx.admin.from("stripe_invoices").delete().eq("id", row.id), "remove a Stripe invoice that wasn't made", { company_id: ctx.companyId, stripe_invoice: row.id });
     throw error;
   }
   const made: Linked = { ...row, ...done, stripe_id: final.id };
@@ -827,7 +831,7 @@ async function settleOwnInvoice(ctx: Ctx, invoice: StripeInvoice) {
   let { data: row } = await ctx.admin.from("stripe_invoices").select(columns).eq("stripe_id", invoice.id).maybeSingle();
   if (!row && meta.crewtavo_row) {
     row = (await ctx.admin.from("stripe_invoices").select(columns).eq("company_id", ctx.companyId).eq("id", meta.crewtavo_row).maybeSingle()).data;
-    if (row && !row.stripe_id) await ctx.admin.from("stripe_invoices").update({ stripe_id: invoice.id }).eq("id", row.id);
+    if (row && !row.stripe_id) fail((await ctx.admin.from("stripe_invoices").update({ stripe_id: invoice.id }).eq("id", row.id)).error);
   }
 
   if (invoice.status === "paid") {
@@ -859,7 +863,7 @@ async function settleOwnInvoice(ctx: Ctx, invoice: StripeInvoice) {
     );
   }
   const status = invoice.status === "paid" || invoice.status === "void" || invoice.status === "uncollectible" ? invoice.status : null;
-  if (row && status && row.status !== status) await ctx.admin.from("stripe_invoices").update({ status }).eq("id", row.id);
+  if (row && status && row.status !== status) fail((await ctx.admin.from("stripe_invoices").update({ status }).eq("id", row.id)).error);
 }
 
 /** The card or bank account paying one of our Stripe invoices (its PaymentIntent's), or null for none (marked paid in Stripe). */
@@ -1005,7 +1009,7 @@ async function bankPaymentFailed(env: Env, ctx: Ctx, invoice: StripeInvoice) {
     .maybeSingle();
   if (row?.status !== "processing" && row?.status !== "open") return;
   if (row.status === "processing") {
-    await ctx.admin.from("stripe_invoices").update({ status: "open" }).eq("id", row.id);
+    fail((await ctx.admin.from("stripe_invoices").update({ status: "open" }).eq("id", row.id)).error);
     const { data: target } = row.invoice_id
       ? await ctx.admin.from("invoices").select("id, number, client_id, status, balance_due").eq("company_id", ctx.companyId).eq("id", row.invoice_id).maybeSingle()
       : { data: null };
@@ -1084,8 +1088,15 @@ export type WebhookRoute = { companyId?: string };
  * event may be old, or rendered at another version). Returns the company whose automations should
  * run: one where the event recorded money or an invoice, if any.
  */
-export async function handleStripeEvent(env: Env, admin: Db, route: WebhookRoute, event: StripeEvent): Promise<string | null> {
+export async function handleStripeEvent(env: Env, admin: Db, route: WebhookRoute, event: StripeEvent, options: { baseUrl?: string | null } = {}): Promise<string | null> {
   const object = event.data.object;
+  // A deposit to book a time online: booked, if its page was paid (services/formBookings.ts).
+  if (event.type.startsWith("checkout.session.") && object.metadata?.crewtavo_kind === "booking") {
+    const companyId = await companyFor(env, admin, route, object.metadata.crewtavo_company_id);
+    if (!companyId || !object.metadata.crewtavo_booking_id || event.type === "checkout.session.async_payment_failed") return null;
+    const { paidFormBooking } = await import("../services/formBookings");
+    return (await paidFormBooking(env, admin, companyId, object.metadata.crewtavo_booking_id, object.id as string, options.baseUrl ?? null)).booked ? companyId : null;
+  }
   const access = route.companyId ? await stripeAccess(env, admin, route.companyId) : env.STRIPE_SECRET_KEY ? { key: env.STRIPE_SECRET_KEY, own: false } : null;
   const key = access?.key ?? null;
   // Autopay is the company's own key only: the shared webhook can't vouch for whose setup it is.
@@ -1151,10 +1162,16 @@ async function companyFor(env: Env, admin: Db, route: WebhookRoute, fromMetadata
 async function noteOnClient(admin: Db, note: { company_id: string; client_id: string; invoice_id: string | null; key: string; subject: string; body: string }) {
   const { data: noted } = await admin.from("messages").select("id").eq("company_id", note.company_id).eq("external_id", note.key).limit(1);
   if (noted?.length) return;
-  await admin.from("messages").insert({
-    company_id: note.company_id, client_id: note.client_id, channel: "note", direction: "internal", status: "received", subject: note.subject, body: note.body,
-    related_type: note.invoice_id ? "invoice" : null, related_id: note.invoice_id, sent_by: null, external_id: note.key,
-  });
+  // Not thrown: a bank payment's failure is noted after its row is open again, so Stripe sending the
+  // event again wouldn't note it either, and would skip what follows the note.
+  await noteFailedWrite(
+    admin.from("messages").insert({
+      company_id: note.company_id, client_id: note.client_id, channel: "note", direction: "internal", status: "received", subject: note.subject, body: note.body,
+      related_type: note.invoice_id ? "invoice" : null, related_id: note.invoice_id, sent_by: null, external_id: note.key,
+    }),
+    "note a Stripe payment on the client",
+    { company_id: note.company_id, key: note.key },
+  );
 }
 
 /**
@@ -1165,7 +1182,7 @@ async function bankPaymentStarted(admin: Db, route: WebhookRoute, stripeInvoiceI
   if (!stripeInvoiceId) return null;
   const { data: row } = await admin.from("stripe_invoices").select("id, company_id").eq("stripe_id", stripeInvoiceId).maybeSingle();
   if (!row || (route.companyId && row.company_id !== route.companyId)) return null;
-  await admin.from("stripe_invoices").update({ status: "processing", processing_at: isoAt(at) }).eq("id", row.id).eq("status", "open");
+  fail((await admin.from("stripe_invoices").update({ status: "processing", processing_at: isoAt(at) }).eq("id", row.id).eq("status", "open")).error);
   return null;
 }
 
@@ -1195,6 +1212,102 @@ async function checkoutSession(admin: Db, route: WebhookRoute, type: string, obj
   }
   // A bank payment that has only started changes nothing yet.
   return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A deposit to book online (services/formBookings.ts)
+// ---------------------------------------------------------------------------------------------
+
+/** A booking's Checkout page as it's read back, with its payment, the charge and its fee. */
+interface BookingSession {
+  id: string;
+  url: string | null;
+  status: "open" | "complete" | "expired" | null;
+  payment_status: "paid" | "unpaid" | "no_payment_required";
+  amount_total: number | null;
+  metadata: Record<string, string> | null;
+  payment_intent: string | { id: string; latest_charge?: string | (StripeCharge & { created?: number }) | null } | null;
+}
+
+/** Crewtavo's metadata on a booking's page, for this company and booking. */
+const bookingFor = (metadata: Record<string, string> | null | undefined, companyId: string, bookingId: string) =>
+  metadata?.crewtavo_kind === "booking" && metadata.crewtavo_company_id === companyId && metadata.crewtavo_booking_id === bookingId;
+
+/**
+ * Stripe's own page where a client pays the deposit to book a time online, with the business's own
+ * Stripe (or the deployment's), by card, so it's paid there and then. It closes at `expiresAt` (at
+ * least 30 minutes on, as Stripe asks), before the time held for it is let go. Returns its id and
+ * address.
+ */
+export async function bookingCheckout(
+  env: Env,
+  admin: Db,
+  companyId: string,
+  booking: { id: string; title: string; deposit: number; email: string | null; expiresAt: Date },
+  urls: { successUrl: string; cancelUrl: string },
+): Promise<{ id: string; url: string }> {
+  const ctx = await context(env, admin, companyId);
+  if (!ctx) throw new HttpError(501, "This business doesn't take payments online.");
+  // Never company_id or invoice_id: the handler for old Checkout payments reads those.
+  const metadata = { crewtavo_kind: "booking", crewtavo_company_id: companyId, crewtavo_booking_id: booking.id };
+  const name = `Deposit: ${booking.title}`.slice(0, 250);
+  const session = await stripeApi<BookingSession>(
+    ctx.env, ctx.key, "POST", "/v1/checkout/sessions",
+    {
+      mode: "payment", success_url: urls.successUrl, cancel_url: urls.cancelUrl, client_reference_id: booking.id,
+      customer_email: booking.email ?? undefined, expires_at: Math.floor(booking.expiresAt.getTime() / 1000), payment_method_types: ["card"],
+      line_items: [{ quantity: 1, price_data: { currency: ctx.currency, unit_amount: Math.round(booking.deposit * 100), product_data: { name } } }],
+      metadata, payment_intent_data: { description: name, metadata },
+    },
+    // One page a booking: a second tap (or stripeApi's own tries) gets the same page.
+    { idempotencyKey: `crewtavo-booking-${booking.id}` },
+  );
+  if (!session.url) throw new StripeError("Stripe didn't give a page to pay on", 502);
+  return { id: session.id, url: session.url };
+}
+
+/**
+ * A booking's page as Stripe has it now: paid, with what Stripe took (in the business's money), its
+ * fee and the payment's id; or not paid yet. Null when it isn't this booking's page.
+ */
+export async function bookingCheckoutPaid(
+  env: Env,
+  admin: Db,
+  companyId: string,
+  bookingId: string,
+  sessionId: string,
+): Promise<null | { paid: false } | { paid: true; amount: number; fee: number; ref: string; received_at: string }> {
+  const ctx = await context(env, admin, companyId);
+  if (!ctx) return null;
+  let session: BookingSession;
+  try {
+    session = await stripeApi<BookingSession>(ctx.env, ctx.key, "GET", `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, { expand: ["payment_intent.latest_charge.balance_transaction"] });
+  } catch (error) {
+    if (missing(error)) return null;
+    throw error;
+  }
+  if (!bookingFor(session.metadata, companyId, bookingId)) return null;
+  if (session.payment_status !== "paid") return { paid: false };
+  const intent = session.payment_intent && typeof session.payment_intent === "object" ? session.payment_intent : null;
+  const charge = intent?.latest_charge && typeof intent.latest_charge === "object" ? intent.latest_charge : null;
+  const bt = charge?.balance_transaction && typeof charge.balance_transaction === "object" ? charge.balance_transaction : null;
+  return {
+    paid: true,
+    amount: Number(session.amount_total ?? 0) / 100,
+    fee: (bt?.fee ?? 0) / 100,
+    ref: intent?.id ?? (typeof session.payment_intent === "string" ? session.payment_intent : session.id),
+    received_at: isoAt(charge?.created),
+  };
+}
+
+/** A booking's page closed, so it can't be paid after its time was let go. Best effort: one that's paid or closed already stays as it is. */
+export async function expireBookingCheckout(env: Env, admin: Db, companyId: string, sessionId: string) {
+  try {
+    const ctx = await context(env, admin, companyId);
+    if (ctx) await stripeApi(ctx.env, ctx.key, "POST", `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`);
+  } catch (error) {
+    if (!(error instanceof StripeError && error.status === 400)) console.warn("A booking's payment page couldn't be closed", error);
+  }
 }
 
 /** Refunds made in Stripe show up as negative payments. Each refunded total is recorded once. */
@@ -1375,13 +1488,14 @@ async function itemizePayout(ctx: Ctx, payoutRowId: string, payoutId: string) {
       refunds.add(source.payment_intent);
     }
   }
+  // Each one saved, or the deposit isn't marked itemized and the next event does it again.
   for (const [ref, fee] of charges) {
-    await ctx.admin.from("payments").update({ fee_amount: fee / 100, payout_id: payoutRowId }).eq("company_id", ctx.companyId).eq("processor_ref", ref);
+    fail((await ctx.admin.from("payments").update({ fee_amount: fee / 100, payout_id: payoutRowId }).eq("company_id", ctx.companyId).eq("processor_ref", ref)).error);
     // What the client owed from before came in the same charge (see recordPayment).
-    await ctx.admin.from("payments").update({ payout_id: payoutRowId }).eq("company_id", ctx.companyId).eq("processor_ref", `${ref}:before`);
+    fail((await ctx.admin.from("payments").update({ payout_id: payoutRowId }).eq("company_id", ctx.companyId).eq("processor_ref", `${ref}:before`)).error);
   }
   for (const intent of refunds) {
-    await ctx.admin.from("payments").update({ payout_id: payoutRowId }).eq("company_id", ctx.companyId).like("processor_ref", `${intent}:refund:%`);
+    fail((await ctx.admin.from("payments").update({ payout_id: payoutRowId }).eq("company_id", ctx.companyId).like("processor_ref", `${intent}:refund:%`)).error);
   }
   fail((await ctx.admin.from("payouts").update({ gross_amount: gross / 100, fee_amount: fees / 100, itemized_at: new Date().toISOString() }).eq("id", payoutRowId)).error);
 }
@@ -1404,7 +1518,11 @@ export interface ImportState {
 
 async function saveImportState(admin: Db, companyId: string, state: ImportState) {
   const { data } = await admin.from("integrations").select("settings").match({ company_id: companyId, provider: "stripe" }).maybeSingle();
-  await admin.from("integrations").update({ settings: asJson({ ...((data?.settings ?? {}) as Record<string, unknown>), import: state }) }).match({ company_id: companyId, provider: "stripe" });
+  await noteFailedWrite(
+    admin.from("integrations").update({ settings: asJson({ ...((data?.settings ?? {}) as Record<string, unknown>), import: state }) }).match({ company_id: companyId, provider: "stripe" }),
+    "save how the Stripe import is going",
+    { company_id: companyId },
+  );
 }
 
 /** An import that hasn't reported in this long died with its server. */
@@ -2486,7 +2604,7 @@ export async function chargeTip(
       const id = stripeId;
       await stripeApi(ctx.env, ctx.key, "DELETE", `/v1/invoices/${id}`).catch(() => stripeApi(ctx.env, ctx.key, "POST", `/v1/invoices/${id}/void`)).catch(() => undefined);
     }
-    await admin.from("stripe_invoices").delete().eq("id", row.id);
+    await noteFailedWrite(admin.from("stripe_invoices").delete().eq("id", row.id), "remove a tip's Stripe invoice", { company_id: ctx.companyId, stripe_invoice: row.id });
   };
   const key = `crewtavo-tip-${row.id}`;
   const customer = method.stripe_customer_id;

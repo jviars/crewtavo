@@ -15,6 +15,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Env } from "../env";
 import { decryptJson, encryptJson, fromBase64Url, randomId, toBase64Url } from "../lib/crypto";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { listPlanModels, OpenAiProblem, pickModel, type OpenAiModel } from "./openai";
@@ -376,7 +377,8 @@ export async function startSignIn(env: Env, admin: Db, person: Person, options: 
   const challenge = toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(attempt.verifier))));
   const expires = new Date(Date.now() + ATTEMPT_MS).toISOString();
   // One sign-in under way for a person at a time: starting again forgets the last.
-  await loose(admin).from("chatgpt_sign_ins").delete().match(who(person));
+  const forgot = await loose(admin).from("chatgpt_sign_ins").delete().match(who(person));
+  if (forgot.error) throw new Error(`Couldn't start a ChatGPT sign-in: ${forgot.error.message}`);
   const { error } = await loose(admin).from("chatgpt_sign_ins").insert({ state, ...who(person), ciphertext: await encryptJson(env, attempt), expires_at: expires });
   if (error) throw new Error(`Couldn't start a ChatGPT sign-in: ${error.message}`);
   const params = new URLSearchParams({
@@ -573,7 +575,8 @@ async function readAccess(env: Env, admin: Db, person: Person, renew: boolean): 
       const latest = await decryptJson<PlanTokens>(env, claimed);
       // Another server refreshed between this one's look and its turn: those are the tokens to use.
       if (latest.access_token !== stored.access_token && stillGood(latest)) {
-        await loose(admin).from("chatgpt_plan_secrets").update({ refresh_claimed_until: null }).match(who(person));
+        // Kept, the claim runs out on its own.
+        await noteFailedWrite(loose(admin).from("chatgpt_plan_secrets").update({ refresh_claimed_until: null }).match(who(person)), "let go of a ChatGPT plan refresh", { company_id: person.companyId });
         return latest.access_token;
       }
       return refresh(env, admin, person, latest);
@@ -604,7 +607,7 @@ async function refresh(env: Env, admin: Db, person: Person, tokens: PlanTokens):
     await endSignIn(admin, person, answered?.code === "invalid_client");
     throw new PlanTrouble("sign_in");
   }
-  await loose(admin).from("chatgpt_plan_secrets").update({ refresh_claimed_until: null }).match(who(person));
+  await noteFailedWrite(loose(admin).from("chatgpt_plan_secrets").update({ refresh_claimed_until: null }).match(who(person)), "let go of a ChatGPT plan refresh", { company_id: person.companyId });
   throw new PlanTrouble("unavailable");
 }
 
@@ -659,7 +662,8 @@ export async function disconnectPlan(env: Env, admin: Db, person: Person): Promi
   }
   const dropped = await dropTokens(admin, person);
   if (dropped.error) throw new Error(`Couldn't delete the ChatGPT plan sign-in: ${dropped.error.message}`);
-  await loose(admin).from("chatgpt_sign_ins").delete().match(who(person));
+  // One left runs out, and the task clears it.
+  await noteFailedWrite(loose(admin).from("chatgpt_sign_ins").delete().match(who(person)), "clear a ChatGPT sign-in under way", { company_id: person.companyId });
   return { revoked };
 }
 
@@ -670,7 +674,7 @@ export async function disconnectPlan(env: Env, admin: Db, person: Person): Promi
  */
 export async function tidyPlans(env: Env, admin: Db): Promise<{ signed_out: number; removed: number; waiting: number }> {
   const done = { signed_out: 0, removed: 0, waiting: 0 };
-  await loose(admin).from("chatgpt_sign_ins").delete().lt("expires_at", new Date().toISOString());
+  await noteFailedWrite(loose(admin).from("chatgpt_sign_ins").delete().lt("expires_at", new Date().toISOString()), "clear ChatGPT sign-ins nobody finished");
   const { data, error } = await loose(admin).rpc("chatgpt_plan_leftovers", { p_limit: 50 });
   if (error) throw new Error(`Couldn't read leftover ChatGPT plan sign-ins: ${error.message}`);
   for (const left of (data ?? []) as Array<{ user_id: string; company_id: string; ciphertext: string; client_id: string | null; updated_at?: string }>) {

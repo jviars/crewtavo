@@ -27,12 +27,49 @@ export const ERRORS: PatternTable = [
   ["Job not found.", "No se encontró el trabajo."],
   ["This visit isn't for a job.", "Esta visita no es de un trabajo."],
 
+  // Codes on parts (public.set_part_code)
+  ["That part wasn't found.", "No se encontró esa parte."],
+  ["Ask the office to put a code on a part.", "Pídele a la oficina que le ponga un código a una parte."],
+  ["That code is too long to be a part's.", "Ese código es demasiado largo para ser de una parte."],
+  ["{name} has a code already. Ask the office to change it.", "{name} ya tiene un código. Pídele a la oficina que lo cambie."],
+  ["That code is on {name} already.", "Ese código ya lo tiene {name}."],
+
+  // Getting paid on site (routes/fieldPay.ts)
+  ["Taking payments on site is off for your role. The office can turn it on in Settings → Company.", "Cobrar en el sitio está desactivado para tu rol. La oficina lo puede activar en Configuración → Empresa."],
+  ["This isn't one of your visits.", "Esta no es una de tus visitas."],
+  ["This visit isn't on a job, so there's nothing to bill.", "Esta visita no es de un trabajo, así que no hay nada que cobrar."],
+  ["This job is a fixed price the office bills by the month, so there's nothing to pay on site.", "Este trabajo tiene un precio fijo que la oficina cobra cada mes, así que no hay nada que pagar en el sitio."],
+  ["This client is on autopay: their card is charged after the visit.", "Este cliente tiene pago automático: se cobra a su tarjeta después de la visita."],
+  ["Complete the visit first.", "Primero termina la visita."],
+  ["There's nothing on this visit to invoice yet. Ask the office.", "Todavía no hay nada que facturar en esta visita. Pregúntale a la oficina."],
+  ["This job is paid on a payment schedule, and none of its payments is due to collect now. Ask the office.", "Este trabajo se paga con un plan de pagos, y ninguno de sus pagos toca cobrarse ahora. Pregúntale a la oficina."],
+  ["The office wrote off this invoice, so there's nothing to collect.", "La oficina canceló el cobro de esta factura, así que no hay nada que cobrar."],
+  // What the database says as cash or a check is saved (private.payment_balance_guard)
+  ["That's more than the {amount} still owed on this invoice. Check its payments: one may have just been recorded", "Eso es más que los {amount} que faltan por pagar de esta factura. Revisa sus pagos: puede que se acabe de registrar uno"],
+  ["Nothing is left to pay on this invoice. Check its payments: this one may already be recorded", "Ya no falta nada por pagar de esta factura. Revisa sus pagos: puede que este ya esté registrado"],
+  ["Autopay isn't on. The office turns it on in Settings → Payments.", "El pago automático no está activado. La oficina lo activa en Configuración → Pagos."],
+  ["This client is already on autopay.", "Este cliente ya tiene pago automático."],
+  ["Card payments aren't set up. The office connects Stripe on the Apps page. You can still record cash or a check.", "Los pagos con tarjeta no están configurados. La oficina conecta Stripe en la página de Apps. Igual puedes registrar efectivo o un cheque."],
+  ["Invoice #{number} is already paid.", "La factura #{number} ya está pagada."],
+  ["This payment is already recorded with another amount. Close this and check the visit.", "Este pago ya está registrado con otra cantidad. Cierra esto y revisa la visita."],
+
   // The clock and logged work (private.time_entry_*, private.job_material_time_guard, private.equipment_log_date_guard)
   ["Only the office can move time to someone else", "Solo la oficina puede pasarle tiempo a otra persona"],
   ["Where someone clocked in or out is saved by the clock as it starts or stops", "El lugar donde alguien marcó entrada o salida lo guarda el reloj al iniciar o parar"],
   ["That time is in the future", "Esa hora todavía no llega"],
   ["That date is in the future", "Esa fecha todavía no llega"],
   ["The office or a crew lead changes when material was logged", "La oficina o un jefe de cuadrilla cambia cuándo se registró el material"],
+
+  // Trips (private.trip_defaults, private.trip_guard, and as typed: core mileage.ts tripProblem)
+  ["Enter the odometer at the start and at the end.", "Escribe el odómetro al salir y al llegar."],
+  ["Odometer readings can't be below zero.", "Las lecturas del odómetro no pueden ser menores que cero."],
+  ["That's more than 2,000 between the readings. Check the start and end.", "Hay más de 2,000 entre las lecturas. Revisa la de salida y la de llegada."],
+  ["Enter how far it was.", "Escribe qué tan lejos fue."],
+  ["A trip can be up to 2,000.", "Un viaje puede ser de hasta 2,000."],
+  ["The end reading has to be more than the start.", "La lectura al llegar tiene que ser mayor que la de salida."],
+  ["That's {distance} between the readings. Check the start and end.", "Hay {distance} entre las lecturas. Revisa la de salida y la de llegada."],
+  ["Trips are for people on the team. Subs are paid by the job.", "Los viajes son para la gente del equipo. A los subcontratistas se les paga por trabajo."],
+  ["This trip was paid back with {from} to {to}. Take back that paid mark first to change it.", "Este viaje se reembolsó con el pago del {from} al {to}. Primero hay que quitar esa marca de pagado para cambiarlo."],
 
   // Adding work on a visit (public.add_field_line)
   ["Enter how many.", "Escribe cuántos."],
@@ -92,6 +129,20 @@ export const ERRORS: PatternTable = [
   ["Photos and links can't be changed after sending", "Las fotos y los enlaces no se pueden cambiar después de enviarlos"],
   ["Only people who manage this channel can pin messages", "Solo quienes administran este canal pueden fijar mensajes"],
   ["Only people who manage this channel can pin messages.", "Solo quienes administran este canal pueden fijar mensajes."],
+
+  // Tavo, the AI assistant, asked in Team chat or its own chat (routes/assistant.ts, routes/chatTavo.ts, services/ai.ts)
+  ["AI assistants are turned off for this company. An owner or admin can turn them on under Settings → AI assistants.", "Los asistentes de IA están apagados en esta empresa. El dueño o un administrador los puede encender en Configuración → Asistentes de IA."],
+  ["Crewtavo's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.", "La IA de Crewtavo no está encendida para tu rol. El dueño o un administrador la puede encender en Configuración → Asistentes de IA."],
+  ["There's no AI to answer yet. An owner or admin can add Claude, ChatGPT, OpenRouter or Ollama on the Apps page.", "Todavía no hay una IA que responda. El dueño o un administrador puede agregar Claude, ChatGPT, OpenRouter u Ollama en la página de Apps."],
+  ["None of the models chosen for your team is available right now. An owner or admin can choose others under Settings → AI assistants.", "Ninguno de los modelos elegidos para tu equipo está disponible ahora. El dueño o un administrador puede elegir otros en Configuración → Asistentes de IA."],
+  ["That model isn't available here anymore. Pick another.", "Ese modelo ya no está disponible aquí. Elige otro."],
+  ["That's a lot to ask the AI in an hour. Wait a while and try again.", "Es mucho para pedirle a la IA en una hora. Espera un rato e intenta de nuevo."],
+  ["Nothing here is waiting for your OK anymore.", "Aquí ya no hay nada esperando tu aprobación."],
+  ["Tavo couldn't answer. Try again in a moment.", "Tavo no pudo responder. Intenta de nuevo en un momento."],
+  ["That answer of Tavo's isn't here anymore.", "Esa respuesta de Tavo ya no está."],
+  ["Only the person who asked Tavo can do that.", "Solo la persona que le preguntó a Tavo puede hacer eso."],
+  ["Tavo answers a message as you send it. Ask it in a new message.", "Tavo responde a un mensaje cuando lo envías. Pregúntale en un mensaje nuevo."],
+  ["The AI that asked for this isn't connected anymore. Ask Tavo again.", "La IA que pidió esto ya no está conectada. Pregúntale a Tavo otra vez."],
 
   // Guides (public.acknowledge_guide, public.guide_feedback)
   ["Answer the guide's questions first", "Primero responde las preguntas de la guía"],

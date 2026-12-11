@@ -12,7 +12,7 @@ export function logUnhandledRejection(reason: unknown) {
   console.error("A promise failed and nothing handled it:", reason instanceof Error ? reason.stack ?? reason.message : reason);
 }
 
-/** Start Sentry if CREWTAVO_SENTRY_DSN is set. Call once, before handling requests. */
+/** Start Sentry when errors go somewhere (lib/monitoring.ts sentryOptions). Call once, before handling requests. */
 export function startMonitoring(env: Env) {
   process.on("unhandledRejection", logUnhandledRejection);
   const options = sentryOptions(env);
@@ -21,6 +21,10 @@ export function startMonitoring(env: Env) {
     ...options,
     // Errors only: no tracing, no sessions, no patching of http or fetch.
     defaultIntegrations: false,
+    // Nor of how Node loads modules, which is only for tracing. The bundled server doesn't ship the
+    // hook's own files, so trying logged "missing a file from @sentry/server-runtime-injection" at
+    // every start (seen on the demo).
+    enableRuntimeChannelInjection: false,
     integrations: [
       Sentry.eventFiltersIntegration(),
       Sentry.functionToStringIntegration(),

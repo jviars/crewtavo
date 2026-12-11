@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="https://railway.com/deploy/crewtavo?referralCode=pQ_v0d"><img src="https://railway.com/button.svg" alt="Deploy on Railway" height="40"></a>
+  <a href="https://alternativeto.net/software/crewtavo/about/?utm_source=badge&utm_medium=referral"><img src="https://alternativeto.net/static/badges/badge-compact-color.svg" alt="Crewtavo on AlternativeTo" height="40"></a>
 </p>
 
 <p align="center">
@@ -541,7 +542,8 @@ Everything an instance needs is generated. These optional settings turn on extra
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Calendar sign-in: its calendars on the schedule, and visits on a Google calendar within minutes. Publish the OAuth app (Testing ends sign-ins after 7 days). Calendars added by ICS link (Zoho, Outlook, iCloud, Google's secret address) or uploaded as a file need nothing. |
 | `GOOGLE_PICKER_API_KEY` | Import from Google Drive into Crewtavo's Drive, with `GOOGLE_CLIENT_ID`: Google's file picker, which lets Crewtavo read only the files people pick (`drive.file`, which needs no security review). A browser key for the Picker API, restricted to your domain and `https://docs.google.com/*`; the Picker and Drive APIs on, and your address under the client's JavaScript origins. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Bot protection on public booking and referral forms. Forms on the business's own website (Website Forms, Careers) have their own bot check, set on each form in Apps. |
-| `CREWTAVO_SENTRY_DSN` | Error reports to Sentry or a self-hosted GlitchTip, with personal data removed. |
+| `CREWTAVO_SENTRY_DSN` | Error reports to your own Sentry or a self-hosted GlitchTip, with personal data removed, instead of Crewtavo's anonymous error reports. |
+| `CREWTAVO_USAGE_REPORTS` | Set to `off` to stop the anonymous daily usage reports to crewtavo.com, and the anonymous error reports to Crewtavo, for every business on the server. Owners can turn them off in Settings → Your data. |
 | `CREWTAVO_SCHEDULER` | Set to `off` on extra replicas so background tasks run in one place. |
 
 [docs/deploy.md](docs/deploy.md) has the details for each one (webhook addresses, the events to
@@ -551,7 +553,7 @@ send, how error reports are scrubbed).
 
 ## Develop
 
-You need Node 20+ and Docker. The quick loop runs the API and the web app on your machine against
+You need Node 22.13 or newer (CI and the Docker image run Node 22) and Docker. The quick loop runs the API and the web app on your machine against
 a local Supabase:
 
 ```bash
@@ -567,6 +569,34 @@ Open http://localhost:5173 and sign in as `demo@crewtavo.test` (password `crewta
 your own account. Email goes to Mailpit at http://localhost:56324; set
 `MAILPIT_URL=http://localhost:56324` in `.dev.vars` and the app's own emails and texts land there
 too. Supabase Studio is at http://localhost:56323.
+
+### A stack of your own for each worktree
+
+The loop above shares one local Supabase, and the ports 5173 and 8787, with every checkout on your
+machine. A branch with new migrations would change the database under all the others. With several
+git worktrees (or several coding agents) at once, give each its own stack instead:
+
+```bash
+npm run dev:own                    # this worktree's own database, Auth, REST, Storage and Mailpit in
+                                   # Docker; its migrations; the API (live reload) and the web app
+npm run dev:own -- --seed          # the same, then the demo company
+npm run dev:own -- status          # its addresses, containers and migrations
+npm run dev:own -- migrate         # apply a migration you've just added
+npm run dev:own -- run <command>   # run a script or test against it (.dev.vars reads as its settings)
+npm run dev:own -- stop            # stop it; the data stays
+npm run dev:own -- down            # remove its containers (add --volumes to remove its data too)
+```
+
+The services are an instance's own ([`docker-compose.yml`](docker-compose.yml) with
+[`docker-compose.dev.yml`](docker-compose.dev.yml)), in a compose project named after the worktree's
+folder (`crewtavo-dev-<folder>`). The API is their gateway, as in an instance, so the web app reaches
+`/auth/v1`, `/rest/v1` and `/storage/v1` through it. Each worktree gets its own block of ports
+between 21000 and 23999, picked from its folder's name past ports in use or kept by another worktree,
+and saved with its secrets in `.env.dev-own` (git-ignored; add optional settings there as in
+`.dev.vars.example`). The shared Supabase, `npm run instance` and other compose projects are left
+alone. Background tasks are off (`CREWTAVO_SCHEDULER=off` in `.env.dev-own`), and the stack is
+single-business like an instance: open the web app to set it up, or load the demo and sign in as
+`demo@crewtavo.test`.
 
 ```bash
 npm run typecheck      # every package

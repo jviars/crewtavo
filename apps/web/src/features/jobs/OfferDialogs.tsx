@@ -94,7 +94,7 @@ export function SendOfferDialog({ pay, name, jobTitle, dates, warning, onClose }
     meta: { inline: true, success: `Offer sent to ${name}` },
     mutationFn: () => sendOffer(pay.id, replyBy.now()),
     onSuccess: () => {
-      refreshPay(queryClient, pay.job_id);
+      void refreshPay(queryClient, pay.job_id);
       onClose();
     },
   });
@@ -159,7 +159,7 @@ export function ChangePriceDialog({ pay, name, warning, onClose }: { pay: JobPay
     meta: { inline: true, success: `New price sent to ${name}` },
     mutationFn: () => changeOffer(pay.id, { lines: checked.lines!, respond_by: replyBy.now() }),
     onSuccess: () => {
-      refreshPay(queryClient, pay.job_id);
+      void refreshPay(queryClient, pay.job_id);
       onClose();
     },
   });

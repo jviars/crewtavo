@@ -4,15 +4,31 @@ import type { AppEnv } from "../env";
 import { processAutomations } from "../services/automations";
 import { processCampaigns } from "../services/campaigns";
 import { processPostcards } from "../services/postcards";
+import { deliverWebhooks } from "../services/webhooks";
 import { appUrl } from "./http";
 import { reportError } from "./monitoring";
 
+/** Work started after a response and not finished yet: stopping the server waits for it (server.ts). */
+const underWay = new Set<Promise<void>>();
+
 export function runInBackground(c: Context<AppEnv>, work: Promise<unknown>) {
-  void work.catch((error) => {
-    console.error("Background task failed", error);
-    reportError(error, { background: true });
-  });
+  const running: Promise<void> = work
+    .then(
+      () => undefined,
+      (error: unknown) => {
+        console.error("Background task failed", error);
+        reportError(error, { background: true });
+      },
+    )
+    .finally(() => underWay.delete(running));
+  underWay.add(running);
 }
+
+/** How much work started after a response is still running. */
+export const backgroundUnderWay = () => underWay.size;
+
+/** Resolves once the work running now has finished, however it ends (for tests). */
+export const backgroundSettled = () => Promise.all([...underWay]);
 
 const lastKick = new Map<string, number>();
 
@@ -31,4 +47,14 @@ export function kickCampaign(c: Context<AppEnv>, campaignId: string) {
 /** A postcard campaign just sent makes its first cards now, not at the next minute. */
 export function kickPostcards(c: Context<AppEnv>, campaignId: string) {
   runInBackground(c, processPostcards(c.env, { campaignId }));
+}
+
+const lastWebhookKick = new Map<string, number>();
+
+/** Send a company's due webhooks now (the API just added something), not at the next minute. Throttled per company. */
+export function kickWebhooks(c: Context<AppEnv>, companyId: string) {
+  const now = Date.now();
+  if (now - (lastWebhookKick.get(companyId) ?? 0) < 1000) return;
+  lastWebhookKick.set(companyId, now);
+  runInBackground(c, deliverWebhooks(c.env, { companyId, limit: 20 }));
 }

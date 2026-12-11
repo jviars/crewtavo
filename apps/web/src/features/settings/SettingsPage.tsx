@@ -18,6 +18,7 @@ import { SearchField } from "@/components/ui/Toolbar";
 import { api } from "@/lib/api";
 import { msg, t } from "@/lib/i18n";
 import { hasRole, isSub, useSession, type Session } from "@/lib/session";
+import { ApiSettings } from "./ApiSettings";
 import { AssistantSettings } from "./AssistantSettings";
 import { CalendarSettings } from "./CalendarSettings";
 import { ChecklistSettings } from "./ChecklistSettings";
@@ -36,7 +37,9 @@ import { PriceList } from "./PriceList";
 import { ProfileSettings } from "./ProfileSettings";
 import { RolesSettings } from "./RolesSettings";
 import { SalesAreaSettings } from "./SalesAreaSettings";
+import { ZoneSettings } from "../dispatch/ZoneSettings";
 import { ScheduleSettings } from "./ScheduleSettings";
+import { PlanSettings } from "../memberships/PlanSettings";
 import { settingsGroups, type SettingsItem, type SettingsTab } from "./sections";
 import { SettingsActionsSlot, usePhoneLayout } from "./SettingsKit";
 import { StorageSettings } from "./StorageSettings";
@@ -50,21 +53,24 @@ const LEDES: Partial<Record<SettingsTab, string>> = {
   profile: msg("Your name, photo and password, and how Crewtavo looks and reaches you."),
   company: msg("Your business details, shown on quotes, invoices and the Client Hub."),
   schedule: msg("How the schedule snaps, and how each crew's stops are put in order."),
+  memberships: msg("Plans clients join for a month or a year at a time: what each includes, what it costs, whether it renews, and what members pay for other work."),
   templates: msg("How your estimates, proposals and invoices look. Change anything below and the page follows."),
   contracts: msg("Your contract's wording, a section at a time: payment, changes to the work, your warranty, the right to cancel. Each one prints above the signatures or on the terms pages after the estimate."),
   email: msg("Quotes, invoices, reminders, team invites and notifications go out from your business address, so clients see your name and replies land in your inbox."),
   weather: msg("The work that needs good weather, and how good. Visits in the next few days for jobs with that work get a weather warning on the schedule, on Home and on the crew's visit. Nothing is moved by itself."),
   "custom-fields": msg("Your own fields, like a gate code, a permit number or a unit's model. They're filled in where each record is edited, and show on it once they have a value. Crews see a visit's job and property fields."),
   maps: msg("The imagery Measure draws on, and where address suggestions come from."),
-  data: msg("Bring work over from Jobber, download everything you keep here, and the nightly backups."),
+  data: msg("Bring work over from Jobber, download everything you keep here, the nightly backups, and the anonymous usage and error reports."),
   "client-notifications": msg("What Crewtavo tells your clients by itself. Each message is a rule in Automations, where you can change its words."),
   team: msg("Who can sign in, what they can do, and what an hour of their time costs."),
   roles: msg("What each kind of person on your team can see and change."),
   crews: msg("The people on a crew are on its visits: they see them on My day, get them in their calendar and hear when one changes. Pick people on a visit to send only them."),
+  zones: msg("Where each crew works and what your people can do. The schedule warns when a visit is outside its crew's zones, needs a skill nobody on it has, or fills the crew's day, and suggests crews that fit."),
   "sales-areas": msg("New requests go to the salesperson who covers the property's zip code, from your forms, the phone or anywhere else, and a quote made from one goes to the same person. They get a notification."),
   checklists: msg("What crews fill in on a visit: inspections, safety steps and sign-offs, each step able to open the guide for how it's done."),
   calendars: msg("Other calendars on your schedule, and your visits in your own calendar."),
   assistants: msg("Add Crewtavo to Claude or ChatGPT, and choose what each assistant may change."),
+  api: msg("Connect Zapier, Make, n8n or your own tools: keys that read and add records, and webhooks that tell them when something happens."),
   license: msg("The Crewtavo Terms, the license, and who agreed to them."),
 };
 
@@ -84,8 +90,10 @@ function SettingsBody({ tab }: { tab: SettingsTab }) {
     case "team": return <TeamSettings />;
     case "roles": return <RolesSettings />;
     case "crews": return <CrewSettings />;
+    case "zones": return <ZoneSettings />;
     case "sales-areas": return <SalesAreaSettings />;
     case "prices": return <PriceList />;
+    case "memberships": return <PlanSettings />;
     case "templates": return <TemplateSettings />;
     case "contracts": return <ContractSettings />;
     case "custom-fields": return <CustomFieldSettings />;
@@ -95,6 +103,7 @@ function SettingsBody({ tab }: { tab: SettingsTab }) {
     case "email": return <EmailSettings />;
     case "calendars": return <CalendarSettings />;
     case "assistants": return <AssistantSettings />;
+    case "api": return <ApiSettings />;
     case "maps": return <MapsSettings />;
     case "data": return <DataSettings />;
     case "license": return <LicenseSettings />;

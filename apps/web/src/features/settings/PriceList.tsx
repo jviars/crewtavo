@@ -2,6 +2,7 @@
  * Products and services: prices and costs that fill quotes, with optional measurement formulas, and
  * a picture of each for the iPad's site visit (the business's own photo, else a drawing of it).
  */
+import { measuredUnit, repeatWords } from "@crewtavo/core/bookOnline";
 import { usesDepth } from "@crewtavo/core/formulas";
 import { LAWN_SAMPLE, LAWN_VARIABLE_NAMES, LAWN_VARIABLES } from "@crewtavo/core/lawn";
 import { PAVING_SAMPLE, PAVING_VARIABLE_NAMES, PAVING_VARIABLES } from "@crewtavo/core/paving";
@@ -27,6 +28,10 @@ import { toast } from "@/lib/toast";
 import { undoable } from "@/lib/undo";
 import { ServicePicture } from "../roofing/visit/ServicePicture";
 import { ImportPriceListDialog } from "./ImportPriceList";
+import { NeedsDialog } from "../dispatch/NeedsDialog";
+import { everyRow } from "@/lib/paging";
+import { useDispatchSetup, skillNames } from "../dispatch/dispatchData";
+import { groupIds } from "@crewtavo/core/dispatch";
 import { SettingsActions } from "./SettingsKit";
 import styles from "./PriceList.module.css";
 import { Select } from "@/components/ui/Select";
@@ -54,9 +59,16 @@ export function PriceList() {
   const key = ["services", session.company.id, "all"];
   const services = useQuery({
     queryKey: key,
-    queryFn: async () => unwrap(await supabase().from("services").select("id, name, category, description, unit, unit_price, unit_cost, taxable, formula, formula_target, default_depth_in, active, add_to_every_job, sort, picture").eq("company_id", session.company.id).order("sort").order("name")),
+    queryFn: async () => unwrap(await supabase().from("services").select("id, name, category, description, unit, unit_price, unit_cost, taxable, formula, formula_target, default_depth_in, active, add_to_every_job, book_online, book_every_weeks, sort, picture").eq("company_id", session.company.id).order("sort").order("name")),
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["services", session.company.id] });
+  // The skills each service needs, for the schedule's warnings (Settings → Zones and skills).
+  const setup = useDispatchSetup(session.company.id);
+  const needs = useQuery({
+    queryKey: ["service-skills", session.company.id],
+    queryFn: async () => groupIds(await everyRow(() => supabase().from("service_skills").select("service_id, skill_id").eq("company_id", session.company.id), { key: ["service_id", "skill_id"] }), (r) => r.service_id, (r) => r.skill_id),
+  });
+  const [needing, setNeeding] = useState<{ id: string; name: string } | null>(null);
   const add = useMutation({
     mutationFn: async () => unwrap(await supabase().from("services").insert({ company_id: session.company.id, name: "New service", unit: "ea", unit_price: 0, sort: (services.data?.length ?? 0) + 1 })),
     onSuccess: () => {
@@ -137,6 +149,7 @@ export function PriceList() {
         {canEdit && <Button variant="primary" icon="plus" loading={add.isPending} onClick={() => add.mutate()}>Add service</Button>}
       </SettingsActions>
       {importing && <ImportPriceListDialog existing={all.map((x) => x.name)} onClose={() => setImporting(false)} />}
+      {needing && <NeedsDialog title={`What ${needing.name} needs`} target={{ table: "service_skills", column: "service_id", id: needing.id }} skills={setup.data?.skills ?? []} had={needs.data?.get(needing.id) ?? []} onClose={() => setNeeding(null)} />}
 
       <div className={styles.list}>
         <Toolbar
@@ -170,7 +183,7 @@ export function PriceList() {
             {groups.map((g) => (
               <Group key={g.label} label={g.label} count={groups.length > 1 ? g.rows.length : undefined}>
                 {g.rows.map((s) => (
-                  <ServiceRow key={s.id} service={s} canEdit={canEdit} onChange={change} onFormula={checkFormula} onDelete={() => deleteService(s)} />
+                  <ServiceRow key={s.id} service={s} canEdit={canEdit} needs={skillNames(needs.data?.get(s.id) ?? [], setup.data?.skills)} onChange={change} onFormula={checkFormula} onNeeds={() => setNeeding(s)} onDelete={() => deleteService(s)} />
                 ))}
               </Group>
             ))}
@@ -214,10 +227,34 @@ type ServiceRowData = {
   default_depth_in: number | null;
   active: boolean;
   add_to_every_job: boolean;
+  /** Clients can book it at its price on a booking form that offers services; `book_every_weeks` when it repeats. */
+  book_online: boolean;
+  book_every_weeks: number | null;
   picture: string | null;
 };
 
 /** The items under their categories, in the order the first of each comes; those with none last. */
+type Bookable = { formula: string | null; unit: string; unit_price: number | string; book_online: boolean; book_every_weeks: number | null };
+
+/**
+ * What the Book online switch says before it's turned on. A booking form asks for no quantity, so
+ * an item priced by a measure (per sq ft, per hour) is booked as one of its unit, at that price:
+ * said here in the item's own numbers, so nobody finds a driveway booked for $2.75.
+ */
+export function bookOnlineNote(s: Pick<Bookable, "formula" | "unit" | "unit_price">): string {
+  if (s.formula) return "Its price comes from a formula, so it can't be booked online.";
+  const unit = measuredUnit(s.unit);
+  if (unit) return `The booking form asks for no quantity: clients book 1 ${unit}, for ${formatMoneyCents(Number(s.unit_price))} in all.`;
+  return "Clients can book it at this price on a booking form.";
+}
+
+/** The row's words for an item clients can book: "Booked online", how much of it when it's priced by a measure, and how often when it repeats. */
+export function bookedOnlineFlag(s: Bookable): string | null {
+  if (!s.book_online || s.formula) return null;
+  const unit = measuredUnit(s.unit);
+  return ["Booked online", unit && ` as 1 ${unit}`, s.book_every_weeks && `, ${repeatWords(s.book_every_weeks)!.toLowerCase()}`].filter(Boolean).join("");
+}
+
 export function byCategory<T extends { category: string | null }>(rows: T[]): Array<{ label: string; rows: T[] }> {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
@@ -249,16 +286,20 @@ function Group({ label, count, children }: { label: string; count?: number; chil
  * visit shows it) changes when tapped; whether it's taxed, offered on quotes and added to every job
  * are in its menu, and say so under its name when they're not the usual.
  */
-function ServiceRow({ service: s, canEdit, onChange, onFormula, onDelete }: {
+function ServiceRow({ service: s, canEdit, needs, onChange, onFormula, onNeeds, onDelete }: {
   service: ServiceRowData;
   canEdit: boolean;
+  /** "Irrigation, CDL": the skills it needs. */
+  needs: string;
+  onNeeds: () => void;
   onChange: (args: { id: string; patch: Record<string, unknown> }) => void;
   onFormula: (id: string, formula: string, previous: string | null) => void;
   onDelete: () => void;
 }) {
   const picture = usePicture(s);
   const margin = Number(s.unit_price) > 0 && s.unit_cost != null ? Math.round(((Number(s.unit_price) - Number(s.unit_cost)) / Number(s.unit_price)) * 100) : null;
-  const flags = [!s.active && "Hidden", !s.taxable && "Not taxed", s.add_to_every_job && "On every job"].filter(Boolean) as string[];
+  const online = s.book_online && !s.formula;
+  const flags = [!s.active && "Hidden", !s.taxable && "Not taxed", s.add_to_every_job && "On every job", bookedOnlineFlag(s), needs && `Needs ${needs}`].filter(Boolean) as string[];
   return (
     <li className={styles.row} data-hidden={!s.active || undefined}>
       <div className={styles.cellThumb}>
@@ -342,6 +383,25 @@ function ServiceRow({ service: s, canEdit, onChange, onFormula, onDelete }: {
               { label: "Show on quotes", checkbox: true, checked: s.active, onSelect: () => onChange({ id: s.id, patch: { active: !s.active } }) },
               // A trip charge, say: new jobs and quotes get it as a line (20261104000100_trip_fee_minimum.sql).
               { label: "Add to every job", description: "New jobs and quotes get it as a line, once.", checkbox: true, checked: s.add_to_every_job, onSelect: () => onChange({ id: s.id, patch: { add_to_every_job: !s.add_to_every_job } }) },
+              // Booking forms that offer services list it at this price (services/formBookings.ts); a price worked out by a formula needs a measurement first.
+              {
+                label: "Book online",
+                description: bookOnlineNote(s),
+                checkbox: true,
+                checked: online,
+                disabled: Boolean(s.formula),
+                onSelect: () => onChange({ id: s.id, patch: { book_online: !s.book_online } }),
+              },
+              {
+                label: "Booked online, it repeats",
+                hidden: !online,
+                items: [null, 1, 2, 3, 4].map((weeks) => ({
+                  label: weeks ? repeatWords(weeks)! : "Once",
+                  checked: (s.book_every_weeks ?? null) === weeks,
+                  onSelect: () => onChange({ id: s.id, patch: { book_every_weeks: weeks } }),
+                })),
+              },
+              { label: "Skills it needs", icon: "wrench", onSelect: onNeeds },
               { separator: true },
               { label: s.picture ? "Change picture" : "Add a picture", icon: "camera", disabled: picture.busy, onSelect: picture.open },
               { label: "Use the drawing", icon: "undo", hidden: !s.picture, disabled: picture.busy, onSelect: picture.remove },

@@ -26,6 +26,7 @@ import {
 } from "../integrations/meta";
 import { IntegrationError } from "../integrations/registry";
 import { appKeysOf, loadSecret, saveSecret, type StoredSecret } from "../integrations/tokens";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { SIGNIN_LOST, type MetaExtra, type MetaSettings } from "./social";
@@ -124,7 +125,7 @@ export async function connectMeta(env: Env, admin: Db, companyId: string, userId
 
 /** The user's sign-in ran out: the page says so, and posting carries on with the Page's token. */
 async function userSignInEnded(admin: Db, companyId: string, settings: MetaSettings) {
-  await admin.from("integrations").update({ settings: { ...settings, user_token_expired: true } as never }).match({ company_id: companyId, provider: "meta" });
+  await noteFailedWrite(admin.from("integrations").update({ settings: { ...settings, user_token_expired: true } as never }).match({ company_id: companyId, provider: "meta" }), "note a Facebook sign-in ran out", { company_id: companyId });
 }
 
 /** A call with the user's token, which says so (409) when that sign-in ran out, without touching posting. */
@@ -199,12 +200,12 @@ export async function checkMeta(env: Env, admin: Db, companyId: string) {
       const info = await tokenInfo(env, now.keys, now.extra.page_token).catch(() => null);
       if (info?.data_access_expires_at) settings.data_access_expires_at = info.data_access_expires_at;
       if (now.row.status === "error") {
-        await admin.from("integrations").update({ status: "connected", last_error: null }).match({ company_id: companyId, provider: "meta" });
-        await admin.rpc("note_meta_access", { p_company: companyId, p_kind: "ok" });
+        await noteFailedWrite(admin.from("integrations").update({ status: "connected", last_error: null }).match({ company_id: companyId, provider: "meta" }), "mark Facebook & Instagram connected again", { company_id: companyId });
+        await noteFailedWrite(admin.rpc("note_meta_access", { p_company: companyId, p_kind: "ok" }), "note Facebook & Instagram works again", { company_id: companyId });
       }
     } catch (error) {
       if (error instanceof MetaError && error.kind === "signin") {
-        await admin.from("integrations").update({ status: "error", last_error: SIGNIN_LOST }).match({ company_id: companyId, provider: "meta" });
+        await noteFailedWrite(admin.from("integrations").update({ status: "error", last_error: SIGNIN_LOST }).match({ company_id: companyId, provider: "meta" }), "mark Facebook & Instagram signed out", { company_id: companyId });
         throw new HttpError(409, SIGNIN_LOST);
       }
       throw error instanceof MetaError ? new HttpError(502, `Meta said: ${error.message}`) : error;

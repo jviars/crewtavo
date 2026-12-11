@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
 import { deliverNotifications } from "../src/services/delivery";
+import { embedCustomRoles } from "./fixtures/customRoles";
 
 const env: Env = {
   SUPABASE_URL: "https://example.supabase.co",
@@ -96,8 +97,9 @@ function serve(world: World) {
       for (const r of picked) Object.assign(r, body);
       return Response.json(picked);
     }
-    if (one) return picked.length ? Response.json(picked[0]) : Response.json({ code: "PGRST116", message: "no rows" }, { status: 406 });
-    return Response.json(picked);
+    const shown = embedCustomRoles(call.path, url.searchParams.get("select"), picked, world.tables.company_roles);
+    if (one) return shown.length ? Response.json(shown[0]) : Response.json({ code: "PGRST116", message: "no rows" }, { status: 406 });
+    return Response.json(shown);
   });
   const rpcCalls = (name: string) => calls.filter((c) => c.path === `rpc/${name}`).map((c) => c.body);
   const texts = () => calls.filter((c) => c.url.host === "api.twilio.com").map((c) => Object.fromEntries(new URLSearchParams(c.body as string)));

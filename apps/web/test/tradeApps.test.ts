@@ -61,3 +61,25 @@ describe("Paving and Roofing in Apps", () => {
     }
   });
 });
+
+describe("Inventory in the menu", () => {
+  const INVENTORY = NAV_GROUPS.flat().find((item) => item.to === "/inventory")!;
+  const MY_TRUCK = NAV_GROUPS.flat().find((item) => item.to === "/field/truck")!;
+  const ON = { inventory_app: { enabled: true } };
+
+  it("shows to everyone on the team while it's installed, and to no sub", () => {
+    expect(STAFF.filter((role) => navVisible(person(role, ON), INVENTORY))).toEqual([...STAFF]);
+    expect(navVisible(person("subcontractor", ON), INVENTORY)).toBe(false);
+    expect(navVisible(person("owner", {}), INVENTORY)).toBe(false);
+  });
+
+  it("gives crew leads and field crew My truck, and only while it's installed", () => {
+    expect(STAFF.filter((role) => navVisible(person(role, ON), MY_TRUCK))).toEqual(["crew_lead", "field_crew"]);
+    expect(navVisible(person("field_crew", {}), MY_TRUCK)).toBe(false);
+  });
+
+  it("is listed in Apps, opening Inventory", () => {
+    expect(APP_INFO.inventory).toMatchObject({ developer: "Crewtavo", open: "/inventory" });
+    expect(APP_INFO.inventory!.access.at(-1)).toMatch(/^Uninstalling hides/);
+  });
+});

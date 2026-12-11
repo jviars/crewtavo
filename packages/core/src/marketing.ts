@@ -561,18 +561,51 @@ export const START_WORDS = ["START", "UNSTOP", "YES"];
 /** How a text review ask or reminder ends, so the client knows how to stop them (carriers' A2P rules expect it). */
 export const STOP_LINE = "Reply STOP to opt out.";
 
+/** A keyword that only ever means "stop texting me", written as a text tells someone to send it. */
+const OPT_OUT_KEYWORD = "STOP|STOPALL|UNSUBSCRIBE|OPTOUT|OPT OUT";
+/** "Reply STOP", "Text STOP to end", "Reply with the word "STOP"": told to send the keyword. The words before it in any case. */
+const TOLD_TO_SEND = new RegExp(`\\b(?:reply|respond|answer|text|txt|send|type)(?: back| us)?(?: with)?(?: the word)?[ :]*["'\u201c\u2018]?(${OPT_OUT_KEYWORD})\\b`, "gi");
+/**
+ * "STOP to opt out", "HELP for help, STOP to end": the keyword and what sending it does, where a
+ * sentence or a part of one starts. Not in the middle of other words ("ONE-STOP to end the search",
+ * "we never STOP to end early").
+ */
+const KEYWORD_ENDS_TEXTS = new RegExp(`(?:^|[.!?,;:(/\\n\\r]|\\b(?:or|and))\\s*["'\u201c\u2018]?(?:${OPT_OUT_KEYWORD})["'\u201d\u2019]? (?:to|2) (?:opt[ -]?out|unsubscribe|end|stop|quit|cancel)\\b`);
+
+/**
+ * Whether a text already tells its reader how to stop texts: it says to send an opt-out keyword
+ * ("Reply STOP", "Text UNSUBSCRIBE"), or what the keyword does ("STOP to opt out"). The keyword is
+ * in capitals, as opt-out wording has it. A capital STOP anywhere isn't enough ("Your ONE-STOP shop",
+ * "STOP by Saturday"), nor a keyword with another everyday meaning ("Reply CANCEL to cancel your
+ * visit"): the line is the law's for a text that promotes something, so when in doubt it's added.
+ */
+export function saysHowToStop(text: string): boolean {
+  if (KEYWORD_ENDS_TEXTS.test(text)) return true;
+  for (const told of text.matchAll(TOLD_TO_SEND)) {
+    const keyword = told[1] ?? "";
+    if (keyword === keyword.toUpperCase()) return true;
+  }
+  return false;
+}
+
 /**
  * A review ask's or reminder's text as it goes by text: with STOP_LINE after it, unless the
- * business's own words already say STOP (in capitals, as opt-out wording does: "stop by" isn't it).
- * Emails carry one-click unsubscribe instead.
+ * business's own words already say how to stop (saysHowToStop: "Reply STOP", not "stop by" or
+ * "one-STOP shop"). Emails carry one-click unsubscribe instead.
  */
 export function withStopLine(text: string): string {
-  return /\bSTOP\b/.test(text) ? text : `${text.trimEnd()}\n\n${STOP_LINE}`;
+  return saysHowToStop(text) ? text : `${text.trimEnd()}\n\n${STOP_LINE}`;
 }
 
 /** The characters a text can use and still be 160 to a segment (GSM 03.38's basic set); the ones after the space count as two. */
 const GSM_BASIC = new Set("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà");
 const GSM_EXTENDED = new Set("^{}\\[~]|€");
+
+/** Every character is in the phone alphabet, so a segment holds 160 (an emoji or a curly quote makes it 70). */
+export function smsPlain(text: string): boolean {
+  for (const char of text) if (!GSM_BASIC.has(char) && !GSM_EXTENDED.has(char)) return false;
+  return true;
+}
 
 /**
  * How many segments a text goes as (each is billed, and long ones arrive in parts): 160 characters
@@ -598,10 +631,10 @@ export function smsSegments(text: string): number {
  * A text with STOP_LINE after it, for the first text a number gets and for promotional ones (Twilio's
  * messaging policy: the initial message says how to opt out). On a line of its own when that fits
  * in as many segments as joining it on with a space would take, so a short text stays one segment
- * where it can; left alone when the business's own words already say STOP in capitals.
+ * where it can; left alone only when the business's own words already say how to stop (saysHowToStop).
  */
 export function addStopLine(text: string): string {
-  if (/\bSTOP\b/.test(text)) return text;
+  if (saysHowToStop(text)) return text;
   const body = text.trimEnd();
   const tight = `${body} ${STOP_LINE}`;
   const apart = `${body}\n\n${STOP_LINE}`;

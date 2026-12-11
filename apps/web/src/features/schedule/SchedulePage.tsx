@@ -45,6 +45,8 @@ import { VisitDetails } from "./VisitDetails";
 import { VisitDialog, type VisitInput } from "./VisitDialog";
 import { usePendingChanges } from "./changeRequests";
 import { useSchedulingRights } from "./myCrews";
+import { useDispatchSetup } from "../dispatch/dispatchData";
+import { visitHours } from "@crewtavo/core/dispatch";
 import { eventOnRow, movePeople, onRow, peopleRows } from "./people";
 import { filterLine } from "./filterLine";
 import { spanDays, stepMonth, weekStart, type Span } from "./range";
@@ -71,7 +73,7 @@ interface Visit {
   hold_reason: string | null;
   crew_id: string | null;
   notes: string | null;
-  job: { id: string; number: number; title: string; client: { id: string; display_name: string } | null } | null;
+  job: { id: string; number: number; title: string; visit_duration_min?: number | null; client: { id: string; display_name: string } | null } | null;
   property: { id: string; line1: string; line2?: string | null; city: string | null; region?: string | null; postal_code?: string | null; lat: number | null; lng: number | null } | null;
   /** Where an entry with no client property is (a task). */
   address?: string | null;
@@ -171,6 +173,8 @@ export function SchedulePage() {
   const [routing, setRouting] = useState<{ crew: string; name: string } | null>(null);
   const rights = useSchedulingRights();
   const { canDispatch, wholeTeam } = rights;
+  // How much each crew's day holds (Settings → Crews), to mark a day that's over it.
+  const dispatchSetup = useDispatchSetup(session.company.id, canDispatch);
   const canMove = (v: { crew_id: string | null }) => rights.canChange(v.crew_id);
   const hours = (session.company.settings?.working_hours ?? {}) as { start?: string; end?: string };
   const workStart = toMinutes(hours.start, 7 * 60);
@@ -519,6 +523,36 @@ export function SchedulePage() {
     return <span className="sched-count sched-hours" title={t("{hours} hours booked", { hours: words })}>{t("{hours} h", { hours: words })}</span>;
   };
 
+  /**
+   * A crew's day that's over what it holds (Settings → Crews: hours or visits), beside its count. An
+   * anytime visit counts its job's usual length (core dispatch.ts).
+   */
+  const overDay = (crew: string | undefined, lane: readonly Visit[]) => {
+    const cap = crew ? dispatchSetup.data?.capacity.get(crew) : undefined;
+    if (!cap || (cap.capacity_hours == null && cap.capacity_visits == null)) return null;
+    const live = lane.filter((v) => v.status !== "cancelled");
+    const booked = Math.round(live.reduce((sum, v) => sum + visitHours(v), 0) * 10) / 10;
+    const overHours = cap.capacity_hours != null && booked > cap.capacity_hours;
+    const overVisits = cap.capacity_visits != null && live.length > cap.capacity_visits;
+    if (!overHours && !overVisits) return null;
+    const title = overHours
+      ? t("Over this crew's day: {hours} hours of {limit}", { hours: formatNumber(booked, Number.isInteger(booked) ? 0 : 1), limit: formatNumber(cap.capacity_hours!, Number.isInteger(cap.capacity_hours!) ? 0 : 1) })
+      : t("Over this crew's day: {count} visits of {limit}", { count: live.length, limit: cap.capacity_visits! });
+    // In place of the booked hours, in amber: "6 of 5 h". Over by visits alone: a mark after the hours.
+    return overHours ? (
+      <span className="sched-count sched-hours sched-over" title={title}>
+        <Icon name="alert" size={11} />
+        <span aria-hidden="true">{t("{hours} of {limit} h", { hours: formatNumber(booked, Number.isInteger(booked) ? 0 : 1), limit: formatNumber(cap.capacity_hours!, Number.isInteger(cap.capacity_hours!) ? 0 : 1) })}</span>
+        <span className="sr-only">{title}</span>
+      </span>
+    ) : (
+      <>
+        {bookedHours(lane)}
+        <span className="sched-over" title={title}><Icon name="alert" size={11} /><span className="sr-only">{title}</span></span>
+      </>
+    );
+  };
+
   const newAt = (col: GridColumn, minutes: number | null) => {
     const start = minutes === null ? null : zonedTimeToUtc(col.date, hhmm(minutes), tz);
     setEditing({
@@ -552,7 +586,7 @@ export function SchedulePage() {
       headerExtra: (
         <>
           {visitCount(lane.length)}
-          {bookedHours(lane)}
+          {overDay(col.crew, lane) ?? bookedHours(lane)}
           <span className="tg-colhead-end">
             {route.stops.length > 1 && anchor >= today && (
               <RouteMapsLink className="btn btn-ghost btn-sm btn-icon tg-colhead-btn" route={route}>

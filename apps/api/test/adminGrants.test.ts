@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
 import { ADMIN_PASSWORD, WRONG_PASSWORD } from "../src/lib/auth";
+import { backgroundSettled } from "../src/lib/background";
 import { encryptJson } from "../src/lib/crypto";
 import { forgetMailbox } from "../src/lib/notify";
 import type { Db } from "../src/lib/supabase";
@@ -123,7 +124,11 @@ const send = (method: string, path: string, body: object = {}) => app.request(`/
 const errorOf = async (res: Response) => ((await res.json()) as { error: string }).error;
 const wrote = (s: ReturnType<typeof supabase>) => s.log.map((l) => l.what);
 
-afterEach(() => vi.unstubAllGlobals());
+// What a request left running after it answered (the owners' emails) finishes with its own test's stand-ins.
+afterEach(async () => {
+  await backgroundSettled();
+  vi.unstubAllGlobals();
+});
 
 describe("giving someone admin access", () => {
   it("asks for the giver's password, opens the database's minute for them only, then tells the owners", async () => {

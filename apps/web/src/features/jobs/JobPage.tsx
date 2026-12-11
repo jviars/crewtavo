@@ -30,6 +30,7 @@ import { useListAnimation } from "@/lib/motion";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { BookedOnlineFact } from "../booking/BookedOnline";
 import { AddWorkDialog } from "../invoices/AddWorkDialog";
 import { LineItems } from "../quotes/LineItems";
 import { VisitDialog, type VisitInput } from "../schedule/VisitDialog";
@@ -40,6 +41,7 @@ import { closeQuestion } from "./closing";
 import { ExpensesCard, useJobExpenses } from "./ExpensesCard";
 import { useReceiptDrafts } from "./ReceiptDrafts";
 import { MaterialsCard, useJobMaterials } from "./JobMaterials";
+import { JobOrders } from "../inventory/JobOrders";
 import { PhotosCard } from "../files/PhotosCard";
 import { ShowcaseDialog } from "../marketing/ShowcaseDialog";
 import { JobChecklists } from "./FilledChecklists";
@@ -57,6 +59,7 @@ import { ScopeOfWork } from "./ScopeOfWork";
 import { ExtraWorkDialog, ExtrasToReview, useEditsExtras, useJobExtras, VisitExtraLines } from "./VisitExtras";
 import { askToastKind, type AskResult } from "../marketing/askForm";
 import { CustomFieldFacts, useCustomFields } from "../customFields/CustomFields";
+import { JobNeedsFact } from "../dispatch/JobNeeds";
 import { memberName, useTeam } from "../requests/RequestsPage";
 import styles from "./jobs.module.css";
 
@@ -123,7 +126,7 @@ export function JobPage() {
       unwrapOne(
         await supabase()
           .from("jobs")
-          .select("*, job_state, financials:job_financials(contract_total), client:clients(id, display_name, phone, email, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at), property:properties(id, line1, city, region, postal_code, lat, lng), quote:quotes!jobs_company_id_quote_id_fkey(id, number, deposit_amount, work_kind), crew:crews(name), lines:job_line_items(id, name, description, quantity, unit, unit_price, unit_cost, unit_labor_cost, parts, taxable, sort, service_id, source_quote_id, discount_billing, discount_key, added_in_field_by, added_in_field_at), visits(id, title, kind, status, scheduled_on, starts_at, ends_at, crew_id, notes, hold_reason, invoice_id, completed_at, crew:crews(name, color), assignees:visit_assignees(user_id))")
+          .select("*, job_state, financials:job_financials(contract_total), client:clients(id, display_name, phone, email, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at), property:properties(id, line1, city, region, postal_code, lat, lng), quote:quotes!jobs_company_id_quote_id_fkey(id, number, deposit_amount, work_kind), crew:crews(name), lines:job_line_items(id, name, description, quantity, unit, unit_price, list_price, member_priced, unit_cost, unit_labor_cost, parts, taxable, sort, service_id, source_quote_id, discount_billing, discount_key, added_in_field_by, added_in_field_at), visits(id, title, kind, status, scheduled_on, starts_at, ends_at, crew_id, notes, hold_reason, invoice_id, completed_at, crew:crews(name, color), assignees:visit_assignees(user_id))")
           .eq("id", id)
           .order("sort", { referencedTable: "lines" })
           .order("scheduled_on", { referencedTable: "visits" })
@@ -516,6 +519,7 @@ export function JobPage() {
                   </Fact>
                 )}
                 <Fact label="Billing">{billingText(j)}</Fact>
+                <BookedOnlineFact jobId={j.id} />
                 {autopayOn && j.client && (
                   <Fact label="Autopay">
                     <label className="switch-row" style={{ fontWeight: 400 }}>
@@ -527,6 +531,7 @@ export function JobPage() {
                 )}
                 {j.kind === "recurring" && <Fact label="Repeats">{j.recurrence_rule ? repeatText(j.recurrence_rule) : "Recurring"}{j.starts_on ? `, from ${formatDate(j.starts_on)}` : ""}{j.ends_on ? ` to ${formatDate(j.ends_on)}` : ""}</Fact>}
                 <Fact label="Crew">{j.crew?.name}</Fact>
+                <JobNeedsFact jobId={j.id} canEdit={canSell} />
                 {snowSite && featureOn(session.company.settings, "snow_app") && <Fact label="Snow"><Link to={`/snow?edit=${j.id}`}>Plows at {Number(snowSite.trigger_in)} in</Link></Fact>}
                 <Fact label="PO">{j.po_number}</Fact>
                 <Fact label="Permit">{j.permit_number}</Fact>
@@ -597,13 +602,13 @@ export function JobPage() {
                 const title = (
                   <>
                     <span className="rel-title">{v.title}</span>
-                    {day && <span className="sr-only">, {day.weekday} {day.date}</span>}
+                    {day && <span className="sr-only">, {day.weekday} {day.date}{day.year && ` ${day.year}`}</span>}
                   </>
                 );
                 return (
                   <li key={v.id} className={cx("rel-row", canDispatch && "rel-row-link", styles.visit)} data-done={!open || undefined}>
                     <span className={cx("rel-lead", styles.visitDay)} data-tone={overdue ? "danger" : undefined} aria-hidden="true">
-                      {day ? <><span>{day.weekday}</span><b>{day.date}</b></> : <Icon name="calendar" size={15} />}
+                      {day ? <><span>{day.weekday}</span><b>{day.date}</b>{day.year && <span>{day.year}</span>}</> : <Icon name="calendar" size={15} />}
                     </span>
                     <div className="rel-body">
                       {canDispatch ? <button type="button" className="rel-link" onClick={() => openVisit(v)}>{title}</button> : <span className="rel-head">{title}</span>}
@@ -670,6 +675,8 @@ export function JobPage() {
         {/* Each wrapped (display: contents) so focus can find its add button as its dialog closes. */}
         {shows.materials && <div data-extra="materials" style={{ display: "contents" }}><MaterialsCard jobId={j.id} showCosts={seesCosts} use={seesCosts ? cost.materialRows : undefined} startAdding={adding === "materials"} onAddClosed={doneAdding} /></div>}
 
+        <JobOrders jobId={j.id} />
+
         {shows.expenses && <div data-extra="expenses" style={{ display: "contents" }}><ExpensesCard jobId={j.id} onChanged={() => queryClient.invalidateQueries({ queryKey: ["job", id, "costs"] })} startAdding={adding === "expenses"} onAddClosed={doneAdding} /></div>}
 
         {shows.pay && <div data-extra="pay" style={{ display: "contents" }}><JobPayCard job={{ id: j.id, number: j.number, title: j.title, archived: j.status === "archived" }} visits={visits} lines={j.lines} startAdding={adding === "pay"} onAddClosed={doneAdding} /></div>}
@@ -724,7 +731,10 @@ function visitDay(date: string, today: string) {
   const at = new Date(`${date}T12:00:00`);
   return {
     weekday: date === today ? "Today" : at.toLocaleDateString(dateLocale(), { weekday: "short" }),
-    date: at.toLocaleDateString(dateLocale(), { month: "short", day: "numeric", year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" }),
+    date: at.toLocaleDateString(dateLocale(), { month: "short", day: "numeric" }),
+    // Another year's visit (a membership's, next January) says which on a line of its own: on the
+    // day's line, "Jan 11, 2027" ran out of its column and over the words beside it.
+    year: date.slice(0, 4) === today.slice(0, 4) ? null : date.slice(0, 4),
   };
 }
 

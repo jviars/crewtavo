@@ -536,6 +536,27 @@ export const APP_INFO: Record<string, AppInfo> = {
     website: "https://crewtavo.com/docs/",
     open: "/snow",
   },
+  inventory: {
+    developer: "Crewtavo",
+    tagline: "Parts on every truck, and orders to your suppliers",
+    about:
+      "Adds Inventory to the sidebar and My truck to each tech's phone. Each truck from Equipment and the shop keeps its own parts, counted from every move: a part a tech logs on a visit comes off their truck and goes on the job, and if they took it from another van, they say so and it comes off that one. Moving parts from the shop or between trucks is one step, so neither count breaks. Count a truck any time and what was off stays in its history. Set how many of each part a truck should carry, and Order what's low makes a draft order to fill it back up, less what's already on order. Send orders to suppliers by email with a PDF, receive what came onto the truck or shelf it went to, and record the supplier's bill. Techs see parts and counts, never what they cost.",
+    highlights: [
+      { icon: "truck", title: "Stock on each truck", text: "Parts used on a visit come off the tech's truck, or the van they took them from." },
+      { icon: "arrowRight", title: "Moves, not retyped counts", text: "Shop to truck and van to van in one step, with who and when." },
+      { icon: "package", title: "Orders and receiving", text: "Order what's low, send it to the supplier, and receive it onto the truck." },
+    ],
+    access: [
+      "Show Inventory in the menu to everyone on the team, and My truck to crew leads and field crew",
+      "Show suppliers, parts orders and what parts cost only to owners, admins and office staff with the Job costs and profit area",
+      "Take each part logged on a visit off the truck or shelf it came from",
+      "Email parts orders to your suppliers from your business's email",
+      "Uninstalling hides Inventory and keeps every truck's stock, order and supplier",
+    ],
+    connectsWith: "Crewtavo",
+    website: "https://crewtavo.com/docs/",
+    open: "/inventory",
+  },
   google_business: {
     developer: "Google",
     tagline: "Your Google reviews in Crewtavo",

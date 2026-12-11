@@ -44,7 +44,7 @@ export const PERMISSIONS = [
   { key: "reports", group: "Sales and money", label: "Finance and metrics", hint: "The Finance and Metrics pages: revenue, what's owed, how the business is doing" },
   { key: "schedule", group: "Jobs and crews", label: "Schedule the whole team", hint: "Put anyone on any visit. Without it, a crew lead plans only their own crew" },
   { key: "timesheets", group: "Jobs and crews", label: "Approve timesheets", hint: "Check and approve hours. A crew lead approves only their own crew's" },
-  { key: "equipment", group: "Jobs and crews", label: "Manage equipment and maintenance", hint: "Add equipment, log maintenance and hand it out to crews" },
+  { key: "equipment", group: "Jobs and crews", label: "Manage equipment and maintenance", hint: "Add equipment, log maintenance and hand it out to crews. With Inventory, set up trucks' stock and restock levels" },
   { key: "subs", group: "Jobs and crews", label: "Subcontractors, their paperwork and pay", hint: "Offer subs jobs, keep their insurance on file and pay them" },
   { key: "marketing", group: "Growing the business", label: "Marketing", hint: "Campaigns, reviews, postcards, the website and social posts" },
   { key: "automations", group: "Growing the business", label: "Automations", hint: "Rules that run on their own, like follow-up texts and review requests" },

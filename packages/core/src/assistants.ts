@@ -32,9 +32,14 @@ export const ASSISTANT_AREAS = [
   // Everyone on the team has their own clock; the database decides whose time they can change. A sub
   // never connects an assistant (apps/api/src/mcp.ts), so no area lists Subcontractor.
   { key: "time", label: "Clocks and timesheets", group: "Schedule and time", money: false, roles: ["owner", "admin", "office", "estimator", "crew_lead", "field_crew"], permission: null },
+  // Inventory: parts on trucks and in the shop. Anyone on the team moves, counts and adds parts; the
+  // database holds locations and restock levels to the Equipment area.
+  { key: "stock", label: "Truck stock", group: "Schedule and time", money: false, roles: ["owner", "admin", "office", "estimator", "crew_lead", "field_crew"], permission: null },
   { key: "quotes", label: "Quotes", group: "Money", money: true, roles: SALES_ROLES, permission: "sales" },
   { key: "invoices", label: "Invoices and payments", group: "Money", money: true, roles: OFFICE_ROLES, permission: "invoices" },
   { key: "pay", label: "Pay and pay rates", group: "Money", money: true, roles: OFFICE_ROLES, permission: "job_costs" },
+  // Suppliers and parts orders: what parts cost, and money going to a supplier.
+  { key: "orders", label: "Suppliers and parts orders", group: "Money", money: true, roles: OFFICE_ROLES, permission: "job_costs" },
   // The price list, what jobs charge and how they're billed, extra work on visits, and price changes
   // across jobs. Any role that sells may be offered it: the database holds each person to what their
   // own role may change (the price list itself needs the Settings area).
@@ -138,6 +143,8 @@ const AREA_NOUNS: Record<AssistantArea, string> = {
   quotes: "quotes",
   invoices: "invoices and payments",
   pay: "pay",
+  stock: "truck stock",
+  orders: "parts orders",
   marketing: "campaigns, reviews and social posts",
   promos: "promo codes",
   company: "company details",
@@ -153,7 +160,7 @@ const AREA_NOUNS: Record<AssistantArea, string> = {
 
 /** What "Full access, no money" says to a change it can't make. The database says the same (hooks.before_request). */
 export const MONEY_REFUSAL =
-  "This assistant can't change money: prices, quotes, invoices, payments, pay or promo codes. To let it, give it Full access in Crewtavo, under Settings → AI assistants.";
+  "This assistant can't change money: prices, quotes, invoices, payments, pay, promo codes or parts orders. To let it, give it Full access in Crewtavo, under Settings → AI assistants.";
 
 /** Why an assistant can't make a change, and where to allow it. The database says the same (hooks.before_request). */
 export function assistantRefusal(area: AssistantArea, deleting = false, access: AssistantAccess = READ_ONLY_ACCESS): string {
@@ -270,6 +277,15 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   mark_paid: "Marked people paid",
   unmark_paid: "Took back a paid mark",
   pay_history: "Looked at pay history",
+  // Inventory
+  list_stock: "Looked at truck stock",
+  move_stock: "Moved parts between trucks",
+  change_stock: "Changed a truck's stock",
+  count_stock: "Counted parts on a truck",
+  list_purchase_orders: "Looked at parts orders",
+  create_purchase_order: "Made a parts order",
+  restock_order: "Made a restock order",
+  receive_purchase_order: "Received parts on an order",
   // Setup
   search_sops: "Searched the knowledge base",
   read_crewtavo_docs: "Read Crewtavo's help",

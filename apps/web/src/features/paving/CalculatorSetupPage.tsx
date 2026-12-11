@@ -16,13 +16,12 @@ import { Menu } from "@/components/ui/Menu";
 import { BackLink } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
 import { EmptyState } from "@/components/ui/States";
-import { supabase, unwrap } from "@/lib/api";
 import { currencySymbol } from "@/lib/format";
 import { hasRole, useSession } from "@/lib/session";
 import { BASES, BASIS_IDS, DEFAULT_SETUP, DEFAULT_WEIGHT, fromArea, parseSetup, sectionsOf, setupFrom, type Basis, type CalcItem, type CalcSetup, type ProfitBy } from "./calculator";
 import { NumberBox } from "./NumberBox";
 import styles from "./paving.module.css";
-import { loadSettings } from "@/lib/companySettings";
+import { mergeSettings } from "@/lib/companySettings";
 import { Select } from "@/components/ui/Select";
 
 const PROFIT_WAYS: Array<{ id: ProfitBy; label: string }> = [
@@ -55,11 +54,10 @@ export function CalculatorSetupPage() {
   const save = useMutation({
     meta: { success: "Saved. New estimates use this setup." },
     mutationFn: async () => {
-      // Read the settings fresh, so a change someone made meanwhile isn't undone.
-      const current = await loadSettings(company.id);
       // Through the same reading the calculator does, so what's saved is what it prices.
       const clean = parseSetup({ ...setup, items: setup.items.map((i) => ({ ...i, name: i.name.trim() || "Item", section: i.section.trim() || "Other" })) });
-      unwrap(await supabase().from("companies").update({ settings: { ...current, paving_calculator: clean } as never }).eq("id", company.id));
+      // Only the setup, so a change someone made meanwhile to the other settings isn't undone.
+      await mergeSettings(company.id, { paving_calculator: clean });
       await session.refresh();
       setSetup(clean);
     },

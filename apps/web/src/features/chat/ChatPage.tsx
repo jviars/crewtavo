@@ -8,7 +8,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useMatch, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { EVERYONE_TOKEN, roleToken, userToken } from "@crewtavo/core/chat";
+import { EVERYONE_TOKEN, roleToken, TAVO_NAME, TAVO_TOKEN, userToken } from "@crewtavo/core/chat";
 import { chatFileKind } from "@crewtavo/core/chatContent";
 import { hasRole, can, useSession } from "@/lib/session";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +17,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useDocumentTitle } from "@/components/ui/PageHeader";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
+import { useTavoInChat } from "@/features/assistant/data";
 import { api } from "@/lib/api";
 import { useKeyboardFit } from "@/lib/keyboardFit";
 import { Composer, type MentionOption } from "./Composer";
@@ -32,12 +33,12 @@ import { ChannelNotifyMenu, PauseMenu } from "./Notify";
 import { useSeenLines } from "./Seen";
 import n from "./notify.module.css";
 import { MessageItem, MessageText, type MessageContext } from "./MessageItem";
-import { useWaitingByChannel, WaitingCount, WaitingMessages } from "./Outbox";
+import { useWaitingByChannel, WaitingCount, WaitingMessages } from "./WaitingMessages";
 import { useStatuses } from "./Status";
 import { RemindersButton } from "./Reminders";
 import { SavedPanel, useSaved } from "./SavedPanel";
 import { ChatSearchField, SEARCH_FIELD_ID, SearchPanel } from "./SearchPanel";
-import { ChannelIcon, channelLabel, dayLabel, isNewDay, listTime, startsGroup, timeLabel } from "./ui";
+import { ChannelIcon, channelLabel, dayLabel, isNewDay, listTime, senderName, startsGroup, timeLabel } from "./ui";
 import s from "./chat.module.css";
 import panels from "./panels.module.css";
 import { t } from "@/lib/i18n";
@@ -362,18 +363,21 @@ function Conversation({ channel, state, around, thread, membersOpen, onToggleMem
   const trusted = channel.can_manage || state.me?.admin || hasRole(session, "admin", "office");
   const isDirect = channel.kind === "direct";
   const statuses = useStatuses();
+  // Tavo answers whoever mentions it, as them, where there's an AI to answer and it's on for them.
+  const tavoOn = useTavoInChat();
   const options: MentionOption[] = useMemo(() => {
+    const tavo = tavoOn ? [{ kind: "tavo" as const, label: TAVO_NAME, token: TAVO_TOKEN, hint: t("AI assistant") }] : [];
     const people = (members.data ?? [])
       .filter((m) => m.id !== me)
       .map((m) => ({ kind: "user" as const, label: m.name, token: userToken(m.id), avatar: m.avatar_color, photo: m.avatar_url, hint: m.role_label, status: statuses.get(m.id) }));
-    // A direct conversation's mentions are of its people only.
-    if (isDirect) return people;
+    // A direct conversation's mentions are of its people only, and Tavo.
+    if (isDirect) return [...people, ...tavo];
     const roles = state.roles
       .filter((r) => r.key !== "owner" && (r.mentionable || trusted))
       .map((r) => ({ kind: "role" as const, label: r.label, token: roleToken(r.key), color: r.color, hint: t("Role") }));
     const everyone = channel.can_manage ? [{ kind: "everyone" as const, label: t("everyone"), token: EVERYONE_TOKEN, hint: t("Everyone in this channel") }] : [];
-    return [...people, ...roles, ...everyone];
-  }, [members.data, state.roles, me, trusted, channel.can_manage, isDirect, statuses]);
+    return [...people, ...tavo, ...roles, ...everyone];
+  }, [members.data, state.roles, me, trusted, channel.can_manage, isDirect, statuses, tavoOn]);
   const startDirect = useStartDirect();
   const message = state.direct_messages ? (p: ChatMember) => startDirect.mutate([p.id]) : null;
   // "Seen by" under announcements (for their authors and the channel's managers) and in direct conversations.
@@ -571,7 +575,7 @@ function PinsDialog({ open, channel, ctx, onClose }: { open: boolean; channel: C
         <div className={s.pinList}>
           {pins.data?.map((m) => (
             <button key={m.id} type="button" className={s.pinItem} onClick={() => { ctx.onJumpTo(m.id); onClose(); }}>
-              <span className={s.pinWho}><strong>{m.author?.name ?? "Crewtavo"}</strong> · {dayLabel(m.created_at)}, {timeLabel(m.created_at)}</span>
+              <span className={s.pinWho}><strong>{senderName(m)}</strong> · {dayLabel(m.created_at)}, {timeLabel(m.created_at)}</span>
               <div className={s.body}>{m.body ? <MessageText body={m.body} ctx={ctx} /> : m.attachments.length ? attachmentLabel(m.attachments[0]!) : t("Job")}</div>
             </button>
           ))}

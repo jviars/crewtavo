@@ -101,11 +101,16 @@
 }
 
 /* Timesheets → Pay: the period, then its figures, the people and the periods paid before. */
-.periodBar { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* The periods and the dates share a line while both fit, the dates at its end; on a narrower window
+   the dates go under the periods (at the start, as on a phone) so no period's name is cut off. */
+.periodBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; min-width: 0; }
 .periodBar > :global(.tabs) { flex: 0 1 auto; min-width: 0; }
-.dates { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; font-size: var(--fs-13); }
+.dates { display: flex; flex: none; align-items: center; gap: 6px; font-size: var(--fs-13); }
 .dates :global(.input) { width: 148px; height: var(--control-sm); }
 .note { margin: 12px 0 0; font-size: var(--fs-12); line-height: 1.5; color: var(--text-3); }
+.minus { color: var(--danger); }
+.statementTotal { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0 0; border-top: 1px solid var(--row-divider); font-size: var(--fs-14); }
+.statementTotal b { font-size: var(--fs-16); font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) {
   .periodBar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   /* The page is grouped (grey ground), so a period chip that isn't picked is white, like the kit's chips. */
@@ -114,3 +119,9 @@
   .dates :global(.input) { flex: 1; width: auto; min-width: 0; height: 44px; }
   .note { margin: 0; padding: 12px 0 14px; border-top: 1px solid var(--row-divider); font-size: var(--fs-13); }
 }
+
+/* Log a trip → My visits: the day's stops in order, then how far that is. */
+.tripRoute { display: grid; gap: 6px; }
+.tripRoute p { margin: 0; font-size: var(--fs-13); }
+.tripStops { display: grid; gap: 2px; margin: 0; padding-left: 20px; font-size: var(--fs-13); color: var(--text-2); }
+.tripStops li::marker { color: var(--text-3); font-variant-numeric: tabular-nums; }

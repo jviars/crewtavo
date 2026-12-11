@@ -9,7 +9,8 @@
  *               companies.settings.careers, the same routes; drive: companies.settings.drive,
  *               routes/drive.ts; marketing: companies.settings.marketing, routes/marketing.ts;
  *               paving and roofing: companies.settings.paving_app and .roofing_app, routes/paving.ts
- *               and routes/roofing.ts; snow: .snow_app, routes/snow.ts)
+ *               and routes/roofing.ts; snow: .snow_app, routes/snow.ts; inventory: .inventory_app,
+ *               routes/inventory.ts)
  *   site      - the company's website editor, by its address (Sveltia CMS: companies.settings.website, integrations/website.ts)
  * ABC Supply is an api_key app with two keys: its own app's Client ID and secret (integrations/abcSupply.ts).
  * Twilio is an api_key app with an Account SID, an Auth Token and the number texts go from (lib/twilio.ts).
@@ -32,7 +33,7 @@ import { DIALOG, GRAPH_VERSION, META_SCOPES } from "./metaConfig";
 export type Provider = "quickbooks" | "zoho_books" | "google_calendar" | "google_business" | "meta" | "stripe" | "twilio" | "quo" | "anthropic" | "chatgpt" | "openrouter" | "ollama" | "fal" | "railway" | "abc_supply" | "lob" | "open_meteo";
 /** Apps whose calendars are added by link. They're also the calendar_sources.app values (with google_calendar). */
 export type LinkApp = "zoho_calendar" | "outlook_calendar" | "apple_calendar" | "ics_calendar";
-export type AppId = Provider | LinkApp | "team_chat" | "website_analytics" | "website_forms" | "careers" | "drive" | "marketing" | "paving" | "roofing" | "snow" | "sveltia";
+export type AppId = Provider | LinkApp | "team_chat" | "website_analytics" | "website_forms" | "careers" | "drive" | "marketing" | "paving" | "roofing" | "snow" | "inventory" | "sveltia";
 export type CalendarApp = LinkApp | "google_calendar";
 export const CALENDAR_APPS: readonly CalendarApp[] = ["google_calendar", "zoho_calendar", "outlook_calendar", "apple_calendar", "ics_calendar"];
 
@@ -130,6 +131,15 @@ export const CATALOG: CatalogEntry[] = [
     name: "Snow - Crewtavo",
     category: "Team",
     description: "Snow customers with the inches that call for each, and their crews told the day before when the forecast reaches it.",
+    auth: "builtin",
+    docs: "https://crewtavo.com/docs/",
+    available: () => true,
+  },
+  {
+    id: "inventory",
+    name: "Inventory - Crewtavo",
+    category: "Team",
+    description: "Parts on each truck and in the shop, moved, counted and used on jobs, and ordered from your suppliers.",
     auth: "builtin",
     docs: "https://crewtavo.com/docs/",
     available: () => true,

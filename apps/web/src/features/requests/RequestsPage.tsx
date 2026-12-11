@@ -59,9 +59,9 @@ export async function loadRequests({ companyId, statuses, term, fromWebsite, old
   return { rows, total: total ?? rows.length };
 }
 
-export const REQUEST_SOURCES: Record<string, string> = { web_form: "Booking form", phone: "Phone", email: "Email", hub: "Client Hub", manual: "In person", assistant: "AI assistant", referral: "Referral" };
+export const REQUEST_SOURCES: Record<string, string> = { web_form: "Booking form", phone: "Phone", email: "Email", hub: "Client Hub", manual: "In person", assistant: "AI assistant", referral: "Referral", api: "API" };
 /** The small icon before where a request came from, in its row and on its page. */
-export const SOURCE_ICONS: Record<string, IconName> = { web_form: "calendar", phone: "phone", email: "mail", hub: "user", manual: "users", assistant: "sparkle", referral: "gift" };
+export const SOURCE_ICONS: Record<string, IconName> = { web_form: "calendar", phone: "phone", email: "mail", hub: "user", manual: "users", assistant: "sparkle", referral: "gift", api: "code" };
 
 /** Where a request came from, as people say it: a message from a website form (Apps → Website Forms) is a web_form request too. */
 export const requestSource = (r: { source: string; website_form_id?: string | null }) => (r.website_form_id ? "Website form" : (REQUEST_SOURCES[r.source] ?? r.source));

@@ -105,6 +105,8 @@ import { DiscountRows } from "./PromoRow";
 import { SendDialog } from "./SendDialog";
 import { UsingChatGptPlan } from "@/features/apps/UsingChatGptPlan";
 import { Select } from "@/components/ui/Select";
+import { EnrollDialog } from "../memberships/MembershipCard";
+import { plansQuery } from "../memberships/plans";
 
 export { SendDialog } from "./SendDialog";
 
@@ -120,8 +122,15 @@ const LOST_REASONS = ["Price was too high", "Went with another company", "Timing
  * signed, so its words don't change after (core quotePromoRule).
  */
 async function loadQuote(id: string) {
-  const q = await loadQuoteRow(id);
+  const [row, members] = await Promise.all([loadQuoteRow(id), memberLines(id)]);
+  // Its lines at a member's price say so (read apart: the quote's own read is as long as its types go).
+  const q = members.size ? { ...row, lines: row.lines.map((l) => ({ ...l, member_priced: members.has(l.id) })) } : row;
   return q.promo ? { ...q, promo: { ...q.promo, every_visit: quotePromoRule(q) } } : q;
+}
+
+/** The quote's lines at a client's member price (docs/memberships.md). */
+async function memberLines(id: string) {
+  return new Set(unwrap(await supabase().from("quote_line_items").select("id").eq("quote_id", id).eq("member_priced", true)).map((l) => l.id));
 }
 
 async function loadQuoteRow(id: string) {
@@ -389,7 +398,7 @@ export function QuotePage() {
   const tax = taxName(session.company.settings, businessCountry(session.company));
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [dialog, setDialog] = useState<null | "send" | "exact" | "lost" | "template">(null);
+  const [dialog, setDialog] = useState<null | "send" | "exact" | "lost" | "template" | "plan">(null);
   // "Which option did they choose?", before marking it approved or making it a job.
   const [choosing, setChoosing] = useState<null | "approve" | "convert">(null);
   // The option being looked at (local: the customer sees nothing change), and how: as lines or as paper.
@@ -405,6 +414,9 @@ export function QuotePage() {
 
   const quote = useQuery({ queryKey: ["quote", id], queryFn: () => loadQuote(id) });
   const q = quote.data;
+  // The plans an approved quote's client can join, for the office with invoices (who add clients to plans).
+  const plans = useQuery({ ...plansQuery(session.company.id), enabled: q?.status === "approved" && hasRole(session, "admin", "office") && can(session, "invoices") });
+  const sellsPlans = (plans.data ?? []).filter((p) => !p.archived_at);
   // Waited for with the quote: without them, every option's lines would read as on every option.
   const optionRows = useQuoteOptions(id);
   const options = useMemo(() => optionRows.data ?? [], [optionRows.data]);
@@ -676,6 +688,8 @@ export function QuotePage() {
         { label: "Save as template", icon: "quote", onSelect: () => setDialog("template") },
         { separator: true },
         { label: convertLabel, icon: "job", hidden: q.status !== "draft", disabled: settling, onSelect: startConvert },
+        // An approved quote for a plan (docs/memberships.md): the client joins it, and the plan's job does the billing.
+        { label: "Add the client to a plan", icon: "star", hidden: q.status !== "approved" || !sellsPlans.length, onSelect: () => setDialog("plan") },
         {
           label: "Mark as",
           icon: "circle",
@@ -1009,6 +1023,9 @@ export function QuotePage() {
         ))}
       {/* They said yes to the range: the exact price goes out instead, the way the roofing project offers it. */}
       {dialog === "exact" && <SendEstimateDialog quote={quoteToSend(q, options)} mode="exact" onClose={() => setDialog(null)} onSent={refresh} />}
+      {dialog === "plan" && q.client && (
+        <EnrollDialog client={{ id: q.client.id, display_name: q.client.display_name, properties: q.property ? [q.property] : [] }} plans={sellsPlans} quoteId={q.id} onClose={() => setDialog(null)} onDone={refresh} />
+      )}
       {dialog === "template" && <SaveTemplateDialog title={q.title} pending={saveTemplate.isPending} error={saveTemplate.error} onClose={() => setDialog(null)} onSave={(name) => saveTemplate.mutate(name)} />}
       {dialog === "lost" && <LostDialog onClose={() => setDialog(null)} onSave={(reason) => update.mutateAsync({ status: "lost", lost_reason: reason }).then(() => setDialog(null))} />}
       {offering && (

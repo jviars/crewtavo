@@ -31,6 +31,8 @@ vi.mock("@hono/node-server", async (importOriginal) => {
 // One task, every minute, that runs until the test says it's done.
 vi.mock("../src/tasks", () => ({
   CRON_TASKS: { "* * * * *": ["automations"] },
+  reportTaskProblems: () => undefined,
+  reportTaskFailure: () => undefined,
   runTask: (task: string) => {
     state.tasks.push(task);
     if (task !== "automations") return Promise.resolve({});

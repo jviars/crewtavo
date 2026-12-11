@@ -31,6 +31,7 @@ import { translateNotice } from "@crewtavo/core/i18n/patterns";
 import type { Env } from "../env";
 import { renderEmail } from "../lib/email";
 import { sendEmail, sendProblem, sendSms, smsReady } from "../lib/notify";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { reportError } from "../lib/monitoring";
 import { adminClient } from "../lib/supabase";
 import { sendPush } from "../lib/webpush";
@@ -254,7 +255,7 @@ export async function deliverNotifications(env: Env, options: { minAgeSeconds?: 
           for (const [index, { message }] of messages.entries()) {
             const sent = await sendPush(env, device, message, contact);
             if (sent.gone) {
-              await admin.from("push_subscriptions").delete().eq("id", device.id);
+              await noteFailedWrite(admin.from("push_subscriptions").delete().eq("id", device.id), "forget a phone that turned notifications off", { company_id: companyId });
               break;
             }
             if (sent.ok) {
@@ -267,7 +268,7 @@ export async function deliverNotifications(env: Env, options: { minAgeSeconds?: 
             }
           }
         }
-        await admin.from("push_subscriptions").update({ last_sent_at: new Date().toISOString() }).eq("user_id", userId);
+        await noteFailedWrite(admin.from("push_subscriptions").update({ last_sent_at: new Date().toISOString() }).eq("user_id", userId), "note when a phone was last sent to", { company_id: companyId });
         const pushed = messages.filter((_, index) => went.has(index)).flatMap((m) => m.ids);
         if (pushed.length) await note(pushed, "push", "sent");
         for (const [index, { status, again }] of stuck) {

@@ -9,13 +9,13 @@ import { inflateSync } from "node:zlib";
 import { NodeCompiler } from "@myriaddreamin/typst-ts-node-compiler";
 import type { TemplateSettings } from "@crewtavo/core/documents";
 import type { DocumentCompany, DocumentData } from "../../../web/src/features/documents/types";
-import { documentView, type Pic, type PdfPicture } from "./document";
+import { documentView, type PaperKind, type Pic, type PdfPicture } from "./document";
 
 /**
  * Figtree in each weight the document uses, then Noto Sans for Vietnamese (ễ, ơ, đ): each letter
  * is printed in the first that has it. The classic look's Libertinus Serif is built into Typst.
  */
-const FONTS = ["Figtree-Regular", "Figtree-Italic", "Figtree-Medium", "Figtree-SemiBold", "Figtree-Bold", "Figtree-BoldItalic", ...["400-normal", "400-italic", "700-normal", "700-italic"].map((s) => `noto-sans-vietnamese-${s}`)];
+export const FONTS = ["Figtree-Regular", "Figtree-Italic", "Figtree-Medium", "Figtree-SemiBold", "Figtree-Bold", "Figtree-BoldItalic", ...["400-normal", "400-italic", "700-normal", "700-italic"].map((s) => `noto-sans-vietnamese-${s}`)];
 
 /** The template: next to this file in the source, next to the bundle once built (scripts/build-server.mjs). */
 const TEMPLATE = new URL("./document.typ", import.meta.url);
@@ -33,6 +33,8 @@ export interface RenderJob {
   /** The business's country (companies.country), whose way the dates are written. */
   country?: string | null;
   pictures: Array<[string, PdfPicture | null]>;
+  /** Another paper than an estimate or invoice (document.ts PaperKind). */
+  paper?: PaperKind | null;
 }
 
 /** Samples in each pixel, by a PNG's color type: gray, RGB, palette, gray and alpha, RGBA. */
@@ -85,8 +87,8 @@ export async function renderDocument(job: RenderJob, fontDir: string): Promise<U
     compiler.mapShadow(`${ROOT}${path}`, data);
     pictures.set(url, { path, width: picture.width, height: picture.height });
   }
-  const { template, company, data, currency, timeZone, country } = job;
-  const view = documentView({ template, company, data, currency, timeZone, country, pictures });
+  const { template, company, data, currency, timeZone, country, paper } = job;
+  const view = documentView({ template, company, data, currency, timeZone, country, pictures, paper });
   const doc = compiler.compile({ mainFileContent: readFileSync(TEMPLATE, "utf8"), inputs: { data: JSON.stringify(view) } });
   const result = doc.result;
   if (!result) {

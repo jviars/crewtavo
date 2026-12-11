@@ -9,6 +9,7 @@ import { platformOf } from "../lib/address";
 import { confirmAdminGrant, confirmPassword, EMAILED_SIGN_INS, emailAuthLink, passwordIn, requireCompany, requireUser, signedInWithin } from "../lib/auth";
 import { runInBackground } from "../lib/background";
 import { appUrl, asJson, dbError, HttpError, must, readJson, signInHome, uuid } from "../lib/http";
+import { setOwnersAllowErrorReports, webSentry } from "../lib/monitoring";
 import { renderEmail } from "../lib/email";
 import { isDemo } from "../lib/demoMode";
 import { allow } from "../lib/limit";
@@ -18,6 +19,7 @@ import { connectedPlans } from "../integrations/chatgptPlan";
 import { timeRates } from "../services/payRates";
 import { saveLetterheadPicture } from "../services/letterhead";
 import { emailCodesOffered, textCodesOffered } from "../services/signInCodes";
+import { refreshErrorReports } from "../services/usageReports";
 import { removeLogo, setLogo } from "../services/logo";
 import { removePhoto, setPhoto } from "../services/photos";
 import { adminAccess, allowAdminGrant, invitePerson, inviteStatus, REACHES_MORE, reachesMore, sendInvite, welcomeLink, type TeamScope } from "../services/team";
@@ -60,11 +62,9 @@ account.get("/config", async (c) =>
       // Google sign-in app. Null when it isn't set up.
       googlePicker: googlePicker(c.env),
       turnstileSiteKey: c.env.TURNSTILE_SITE_KEY ?? null,
-      // Error reporting for the web app (DSNs are meant to be public).
-      sentry:
-        c.env.CREWTAVO_SENTRY_WEB_DSN || c.env.CREWTAVO_SENTRY_DSN
-          ? { dsn: c.env.CREWTAVO_SENTRY_WEB_DSN || c.env.CREWTAVO_SENTRY_DSN, environment: c.env.CREWTAVO_SENTRY_ENVIRONMENT || "production" }
-          : null,
+      // Error reporting for the web app: the server's own, or Crewtavo's, anonymously, as the owners
+      // allow (lib/monitoring.ts). DSNs are meant to be public.
+      sentry: webSentry(c.env),
       features: {
         // The public demo asks no AI and takes no payments, whatever keys the server has (lib/demoMode.ts).
         ai: Boolean(c.env.ANTHROPIC_API_KEY) && !isDemo(c.env),
@@ -156,6 +156,9 @@ account.get("/me", requireUser, async (c) => {
   return c.json({
     profile: must(profile, "Profile not found."),
     can_create_company: !isSubLogin(c.var.appMetadata) || all.some((m) => m.role !== "subcontractor"),
+    // Where the web app's errors go now, as /api/config said when the page loaded: a page left open
+    // reads this again, and stops reporting once an owner has turned reports off (lib/monitoring.ts).
+    sentry: webSentry(c.env),
     memberships: rows.flatMap((m) => {
       const custom = m.role_id ? byId.get(m.role_id) : undefined;
       const sub = m.role === "subcontractor" ? subRecords.find((x) => x.id === m.subcontractor_id) : undefined;
@@ -287,6 +290,9 @@ account.post("/companies", requireUser, async (c) => {
       // and gets the guess from the time zone, as the sign-up page makes it.
       country: z.string().refine((code) => countryCode(code) !== null, "Pick a country from the list.").optional(),
       terms_version: z.string().max(40).optional(),
+      // The box on the setup's last step (ticked unless the owner unticked it); a page from before
+      // it was asked sends none, and the owner hears of reports by the bell (services/usageReports.ts).
+      usage_reports: z.boolean().optional(),
     }),
   );
   checkTermsVersion(body.terms_version);
@@ -333,6 +339,14 @@ account.post("/companies", requireUser, async (c) => {
     const texting = await adminClient(c.env).rpc("texting_starters", { p_company: companyId as string });
     if (texting.error) console.error("Couldn't add texts to the starter rules", texting.error.message);
   }
+  // Asked during setup: their answer, with nothing more to tell them.
+  if (body.usage_reports !== undefined) {
+    const asked = await db.rpc("merge_company_settings", { p_company: companyId as string, p_settings: { usage_reports: { enabled: body.usage_reports, asked: true } } });
+    if (asked.error) console.error("Couldn't keep the answer about usage reports", asked.error.message);
+    // The same answer is for the server's errors (lib/monitoring.ts).
+    if (!body.usage_reports) setOwnersAllowErrorReports(false);
+    void refreshErrorReports(adminClient(c.env)).catch(() => undefined);
+  }
   // An instance on Railway: the next screen offers to connect Railway and set up a web address.
   if (c.env.CREWTAVO_SINGLE_COMPANY === "1" && platformOf(c.env) === "railway") await setRailwaySetup(adminClient(c.env), companyId as string, "pending");
   // The business exists either way; if this fails, the owner is asked to agree again when it opens.
@@ -369,8 +383,11 @@ account.post("/terms", requireUser, requireCompany(ADMINS), async (c) => {
   return c.json({ ok: true }, 201);
 });
 
-/** The app a trade starts with installed (supabase/migrations/20261103000500_paving_roofing_apps.sql). */
-const TRADE_APPS: Record<string, string> = { paving: "paving_app", roofing_exteriors: "roofing_app" };
+/**
+ * The app a trade starts with installed (supabase/migrations/20261103000500_paving_roofing_apps.sql):
+ * plumbing, HVAC and electrical work runs on the parts in each truck (Inventory).
+ */
+const TRADE_APPS: Record<string, string> = { paving: "paving_app", roofing_exteriors: "roofing_app", plumbing: "inventory_app", hvac: "inventory_app", electrical: "inventory_app" };
 const tradeApp = (trade: string) => {
   const app = TRADE_APPS[trade];
   return app ? { [app]: { enabled: true } } : {};

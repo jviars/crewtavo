@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # staging too: work is checked there before it's merged into main.
+    branches: [main, staging]
   pull_request:
   # The release workflow runs all of this for the tagged commit before it publishes anything
   # (release.yml), so the checks stay in one place.
@@ -41,11 +42,36 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      # React hook order and promises nobody waits for (.oxlintrc.json).
+      - run: npm run lint
       - run: npm test
       # Applies every migration to Postgres in Docker and runs the RLS/workflow tests.
       - run: npm run test:db
       - run: npm run build:server
       - run: npm run build:photos -- --check
+
+  # Files made from the migrations must be made again by a change to them, and committed with it:
+  # the database types the code is checked against (npm run db:types), and the current definition of
+  # every table and function in supabase/schema (npm run db:schema).
+  generated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:types
+      - run: npm run db:schema -- --check
+      - name: Committed as they were made
+        run: |
+          if [ -n "$(git status --porcelain -- packages/core/src/database.types.ts)" ]; then
+            git --no-pager diff --stat
+            echo "The migrations changed but packages/core/src/database.types.ts wasn't made again: run npm run db:types and commit what it writes." >&2
+            exit 1
+          fi
 
   # A database with rows in it, as the previous release left it, takes every migration added since
   # (scripts/test-upgrade.sh). test:db above only migrates an empty database, so a migration that

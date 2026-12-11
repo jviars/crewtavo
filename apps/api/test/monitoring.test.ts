@@ -3,7 +3,8 @@ import type { Envelope, Event } from "@sentry/core";
 import { describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
-import { reportError, sentryOptions } from "../src/lib/monitoring";
+import { ERROR_REPORTS } from "@crewtavo/core/usageReport";
+import { reportError, sentryOptions, setOwnersAllowErrorReports } from "../src/lib/monitoring";
 import { logUnhandledRejection, startMonitoring } from "../src/lib/monitoring-node";
 
 const env = { SUPABASE_URL: "https://example.supabase.co", ENCRYPTION_KEY: "x" } as Env;
@@ -12,6 +13,11 @@ const env = { SUPABASE_URL: "https://example.supabase.co", ENCRYPTION_KEY: "x" }
 app.post("/api/test/crash", async (c) => {
   const body = await c.req.json();
   throw new Error(`Couldn't text ${body.phone} or email ${body.email}`);
+});
+
+// And one on a page a business's clients open, whose address names the business.
+app.get("/api/test/public/:company/:form/crash", () => {
+  throw new Error("Couldn't list the openings");
 });
 
 describe("error reporting", () => {
@@ -55,7 +61,53 @@ describe("error reporting", () => {
     expect(event!.extra).toEqual({ route: "/api/test/crash", method: "POST" });
     expect(event!.user).toBeUndefined();
     expect(JSON.stringify(event)).not.toMatch(/dana@example\.com|555-0199|eyJ|sb=1/);
+
+    // A client's browser asking for a business's page: the route as it's written, never the address asked for.
+    const open = await app.request("/api/test/public/helens-plumbing/drain-cleaning/crash?day=2026-12-12#top", { headers: { Referer: "https://ops.example.com/book/helens-plumbing/drain-cleaning" } }, env);
+    expect(open.status).toBe(500);
+    await Sentry.flush(1000);
+    expect(events).toHaveLength(2);
+    expect(events[1]!.extra).toEqual({ route: "/api/test/public/:company/:form/crash", method: "GET" });
+    expect(events[1]!.request).toBeUndefined();
+    expect(events[1]!.transaction).toBeUndefined();
+    expect(JSON.stringify(events[1])).not.toMatch(/helens-plumbing|drain-cleaning|2026-12-12|ops\.example\.com/);
     await Sentry.close();
+  });
+});
+
+describe("error reports to Crewtavo's own tracker", () => {
+  const released = { ...env, CREWTAVO_VERSION: "0.5.76", APP_URL: "https://ops.joesplumbing.com" } as Env;
+
+  it("are what a released server without its own tracker sends, and nothing else does", () => {
+    expect(sentryOptions(released)).toMatchObject({ dsn: ERROR_REPORTS.server, release: "crewtavo@0.5.76", includeServerName: false });
+    for (const off of [{ CREWTAVO_USAGE_REPORTS: "off" }, { CREWTAVO_DEMO: "1" }, { CREWTAVO_VERSION: "dev" }, { CREWTAVO_VERSION: undefined }]) {
+      expect(sentryOptions({ ...released, ...off } as Env)).toBeUndefined();
+    }
+    // Its own tracker instead: none go to Crewtavo.
+    expect(sentryOptions({ ...released, CREWTAVO_SENTRY_DSN: "https://public@errors.example.com/1" })!.dsn).toBe("https://public@errors.example.com/1");
+  });
+
+  it("go only once the owners are known to allow them, without the server's address or name", () => {
+    const { beforeSend } = sentryOptions(released)! as { beforeSend: (event: Event) => Event | null };
+    const event = (): Event => ({
+      server_name: "joes-plumbing-box",
+      exception: { values: [{ type: "TypeError", value: "fetch failed: https://ops.joesplumbing.com/api/hub/abc for dana@example.com" }] },
+      extra: { route: "/api/quotes/:id/send", method: "POST" },
+    });
+    try {
+      setOwnersAllowErrorReports(null);
+      expect(beforeSend(event())).toBeNull();
+      setOwnersAllowErrorReports(false);
+      expect(beforeSend(event())).toBeNull();
+      setOwnersAllowErrorReports(true);
+      const sent = beforeSend(event())!;
+      expect(sent.server_name).toBeUndefined();
+      expect(sent.exception!.values![0]!.value).toBe("fetch failed: https://crewtavo.server/api/hub/[token] for [email]");
+      expect(sent.extra).toEqual({ route: "/api/quotes/:id/send", method: "POST" });
+      expect(JSON.stringify(sent)).not.toMatch(/joesplumbing|joes-plumbing|dana@/);
+    } finally {
+      setOwnersAllowErrorReports(null);
+    }
   });
 });
 

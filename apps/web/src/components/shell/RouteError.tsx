@@ -3,6 +3,8 @@ import { isRouteErrorResponse, Link, useLocation, useRouteError } from "react-ro
 import { copyText } from "@/lib/clipboard";
 import { looksTechnical } from "@/lib/errors";
 import { reportError } from "@/lib/monitoring";
+import { bugReportUrl, noteScreenCrash, serverVersion } from "@/lib/problemReport";
+import { hasRole, useSessionIfAny } from "@/lib/session";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { t } from "@/lib/i18n";
@@ -19,7 +21,9 @@ export const isStaleBuild = (message: string) => /dynamically imported module|Im
 /**
  * A screen failed to load or crashed. After a deploy, old screen files disappear: reload once.
  * A message meant for people says what happened; one meant for developers is tucked away under
- * "Details for support", ready to copy with the screen and the time.
+ * "Details for support", ready to copy with the screen and the time; owners and admins, who run the
+ * server, can open them as an issue on GitHub (lib/problemReport.ts) to read and send themselves.
+ * Each crash is counted for the business's usage report, by the screen's address without its ids.
  */
 export function RouteError({ fullPage }: { fullPage?: boolean }) {
   const error = useRouteError();
@@ -28,10 +32,21 @@ export function RouteError({ fullPage }: { fullPage?: boolean }) {
   const message = error instanceof Error ? error.message : isRouteErrorResponse(error) ? error.statusText : String(error);
   const staleBuild = isStaleBuild(message);
   const notFound = isRouteErrorResponse(error) && error.status === 404;
+  // The session is gone when the crash was its own (the full-page error): then there's no report to offer.
+  const session = useSessionIfAny();
+  const admin = session ? hasRole(session, "admin") : false;
+  const [version, setVersion] = useState("");
 
   useEffect(() => {
-    if (!staleBuild && !notFound) reportError(error, { screen: "route" });
+    if (staleBuild || notFound) return;
+    reportError(error, { screen: "route" });
+    noteScreenCrash(pathname);
+    // Only on the first render of this error: moving on to another screen isn't another crash.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [error, staleBuild, notFound]);
+  useEffect(() => {
+    if (admin && !staleBuild && !notFound) void serverVersion().then(setVersion);
+  }, [admin, staleBuild, notFound]);
 
   if (staleBuild) {
     try {
@@ -66,7 +81,15 @@ export function RouteError({ fullPage }: { fullPage?: boolean }) {
         <details className="crash-details">
           <summary>{t("Details for support")}</summary>
           <pre>{details}</pre>
-          <Button size="sm" icon="copy" onClick={() => void copyText(details, "Copied")}>{t("Copy details")}</Button>
+          <div className="crash-details-actions">
+            <Button size="sm" icon="copy" onClick={() => void copyText(details, "Copied")}>{t("Copy details")}</Button>
+            {admin && (
+              <a className="btn btn-sm" href={bugReportUrl({ version, pathname, error: raw, at })} target="_blank" rel="noopener noreferrer">
+                {t("Report on GitHub")}
+              </a>
+            )}
+          </div>
+          {admin && <p className="crash-details-note">{t("It opens a public issue with this filled in, emails and phone numbers taken out. Read it before you send it.")}</p>}
         </details>
       )}
     </Wrap>

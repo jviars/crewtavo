@@ -7,7 +7,7 @@
  *
  * Mirrors private.field_settings and public.company_settings in the database
  * (supabase/migrations/20261123100100_prices_and_settings_for_the_office.sql, and
- * 20261203100100_assistant_role_limits.sql for the AI limits).
+ * 20261203100100_assistant_role_limits.sql for the AI limits, 20261210100000_inventory.sql for Inventory).
  */
 import type { Role } from "./roles";
 
@@ -18,7 +18,7 @@ export const SEES_ALL_SETTINGS: readonly Role[] = ["owner", "admin", "office", "
 export const FIELD_SETTINGS = ["clock", "branding", "working_hours", "schedule", "depot", "arrival_window_min", "maps", "files", "contact_messages", "receipt_reading"] as const;
 
 /** Apps the business turns on (Apps), of which crew leads and field crew read only whether each is on. */
-export const FIELD_APPS = ["team_chat", "drive", "marketing", "paving_app", "roofing_app", "snow_app", "careers", "website"] as const;
+export const FIELD_APPS = ["team_chat", "drive", "marketing", "paving_app", "roofing_app", "snow_app", "inventory_app", "careers", "website"] as const;
 
 /**
  * What crew leads and field crew read of the settings: FIELD_SETTINGS, whether each of FIELD_APPS is

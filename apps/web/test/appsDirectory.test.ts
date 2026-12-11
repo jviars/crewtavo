@@ -35,8 +35,8 @@ describe("an app's row in the directory", () => {
     expect(shortName({ name: "Facebook & Instagram" })).toBe("Facebook & Instagram");
   });
 
-  it("gives each built-in app its own menu icon, so the nine can be told apart", () => {
-    expect(Object.keys(OWN_ICONS).sort()).toEqual(["careers", "drive", "marketing", "paving", "roofing", "snow", "team_chat", "website_analytics", "website_forms"]);
+  it("gives each built-in app its own menu icon, so the ten can be told apart", () => {
+    expect(Object.keys(OWN_ICONS).sort()).toEqual(["careers", "drive", "inventory", "marketing", "paving", "roofing", "snow", "team_chat", "website_analytics", "website_forms"]);
     expect(new Set(Object.values(OWN_ICONS)).size).toBe(Object.keys(OWN_ICONS).length);
   });
 

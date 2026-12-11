@@ -174,7 +174,7 @@ describe("money", () => {
       ["mark_paid", { from: "2026-10-12", to: "2026-10-18", method: "check" }],
       ["save_promo_code", { code: "SPRING10", kind: "percent", value: 10 }],
     ] as const) {
-      expect((await call("nomoney", name, args)).error, name).toMatch(/^This assistant can't change money: prices, quotes, invoices, payments, pay or promo codes\./);
+      expect((await call("nomoney", name, args)).error, name).toMatch(/^This assistant can't change money: prices, quotes, invoices, payments, pay, promo codes or parts orders\./);
     }
     expect(sent.filter((s) => ["payments", "quotes", "pay_periods", "promo_codes"].includes(s.table))).toEqual([]);
   });
@@ -600,6 +600,23 @@ describe("quotes that offer options", () => {
     expect((await call("full", "mark_quote", { quote_id: QUOTE, status: "approved" })).error).toBe("The client has already answered this quote: it's a job already.");
     // Nothing is written: the database would turn a new approval or approval date down anyway.
     expect(writes(sent)).toEqual([]);
+  });
+
+  it("approve only an open quote, as its page does: a lost or archived one is opened again first", async () => {
+    const { db, sent } = supabase();
+    offering(db, { option_id: null, options: [], status: "lost" });
+    expect((await call("full", "mark_quote", { quote_id: QUOTE, status: "approved" })).error).toBe(
+      "This quote is marked lost, so it isn't open to approve. Mark it back to draft first (mark_quote with status draft), then approve it.",
+    );
+    db.quotes![0]!.status = "archived";
+    expect((await call("full", "mark_quote", { quote_id: QUOTE, status: "approved" })).error).toBe(
+      "This quote is archived, so it isn't open to approve. Mark it back to draft first (mark_quote with status draft), then approve it.",
+    );
+    expect(writes(sent)).toEqual([]);
+    // Back to draft, it's approved as any open quote is.
+    expect(await call("full", "mark_quote", { quote_id: QUOTE, status: "draft" })).toEqual({ saved: true });
+    expect(await call("full", "mark_quote", { quote_id: QUOTE, status: "approved" })).toEqual({ saved: true });
+    expect(db.quotes![0]!.status).toBe("approved");
   });
 
   it("become a job straight from sent with the contract they were sent, approved by the assistant", async () => {

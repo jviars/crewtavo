@@ -84,7 +84,7 @@ export function EmailSettings() {
   const [editing, setEditing] = useState(false);
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: key });
-    session.refresh();
+    void session.refresh();
   };
   const test = useMutation({
     meta: { inline: true },

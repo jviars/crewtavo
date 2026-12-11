@@ -71,9 +71,10 @@ export function DrivePage() {
 /** The Trash, for every file deleted in Crewtavo: open to the whole team, and while Drive isn't installed too. */
 export function DriveTrashPage() {
   const session = useSession();
-  if (isSub(session)) return <NoAccess title="Trash" />;
   const inDrive = seesDrive(session) && featureOn(session.company.settings, "drive");
-  const storage = useStorageOverview(inDrive);
+  // Before the early return, so every render calls the same hooks; a sub never asks for it.
+  const storage = useStorageOverview(inDrive && !isSub(session));
+  if (isSub(session)) return <NoAccess title="Trash" />;
   return (
     <div className={styles.page}>
       <PageHeader title={inDrive ? "Drive" : "Trash"} documentTitle="Trash" lede={inDrive && storage.data ? <StorageLine /> : undefined} />

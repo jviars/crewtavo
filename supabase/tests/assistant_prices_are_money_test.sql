@@ -87,7 +87,7 @@ commit;
 -- ===== The Data API ============================================================================
 begin;
 set local role authenticated;
-select t1700.check(e = 'PT403: This assistant can''t change money: prices, quotes, invoices, payments, pay or promo codes. To let it, give it Full access in Crewtavo, under Settings → AI assistants.',
+select t1700.check(e = 'PT403: This assistant can''t change money: prices, quotes, invoices, payments, pay, promo codes or parts orders. To let it, give it Full access in Crewtavo, under Settings → AI assistants.',
   'full access without money doesn''t change the price list: ' || e) from (select t1700.hook(:'owner', :'nomoney', 'POST', '/services') as e) x;
 select t1700.check(t1700.hook(:'owner', :'nomoney', 'POST', '/job_line_items') like 'PT403: This assistant can''t change money: prices%', 'or a job''s lines');
 select t1700.check(t1700.hook(:'owner', :'nomoney', 'POST', '/visit_extras') like 'PT403: This assistant can''t change money: prices%', 'or extra work on a visit');

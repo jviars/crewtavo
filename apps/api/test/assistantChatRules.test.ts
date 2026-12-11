@@ -80,8 +80,11 @@ describe("the tools the chat offers", () => {
     expect(owner).toHaveLength(defs.length);
     const crew = toolsFor({ role: "field_crew", permissions: [] }).map((d) => d.name);
     expect(crew).toContain("list_jobs");
-    // Their clock, and a photo from the chat onto a visit or job they're on: the database lets them file one there.
-    expect(crew.filter((name) => TOOLS[name]!.area && TOOLS[name]!.area !== "time")).toEqual(["attach_chat_photo"]);
+    // Their clock, the parts on their truck (moved, added, taken off and counted), and a photo from the chat onto a
+    // visit or job they're on: the database lets them file one there.
+    expect(crew.filter((name) => TOOLS[name]!.area && TOOLS[name]!.area !== "time")).toEqual(["move_stock", "change_stock", "count_stock", "attach_chat_photo"]);
+    // Parts orders carry costs: not theirs.
+    expect(crew).not.toContain("create_purchase_order");
     // The same list each time for the same role, so the services' caches hold.
     expect(toolsFor({ role: "field_crew", permissions: [] })).toBe(toolsFor({ role: "field_crew", permissions: [] }));
     expect(toolsFor({ role: "office", permissions: ["sales"] }).map((d) => d.name)).toContain("attach_chat_photo");

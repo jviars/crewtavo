@@ -16,6 +16,7 @@ import type { IncomingMessage } from "node:http";
 import { addDays, eventDays, localDate, looksLikeIcs, parseIcs, plainText, type IcsItem } from "@crewtavo/core";
 import { serviceUrl, type Env } from "../env";
 import { decryptJson } from "../lib/crypto";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { NameNotFoundError, PrivateAddressError, privateHost, publicGet, readLimited, TooLargeError } from "../lib/publicHttp";
 import type { Db } from "../lib/supabase";
 import type { CalendarApp } from "./registry";
@@ -167,8 +168,11 @@ async function gcal(env: Env, admin: Db, companyId: string, method: "GET" | "POS
     const reasons = JSON.stringify([json.error?.errors, json.error?.details]);
     if (response.status === 403 && /insufficient|ACCESS_TOKEN_SCOPE/i.test(`${message} ${reasons}`)) {
       // Connected before Crewtavo asked for these permissions (or they were unticked at sign-in).
-      await admin.from("integrations").update({ status: "error", last_error: "Reconnect Google Calendar to allow reading calendars and adding visits." })
-        .eq("company_id", companyId).eq("provider", "google_calendar");
+      await noteFailedWrite(
+        admin.from("integrations").update({ status: "error", last_error: "Reconnect Google Calendar to allow reading calendars and adding visits." }).eq("company_id", companyId).eq("provider", "google_calendar"),
+        "ask for Google Calendar to be reconnected",
+        { company_id: companyId },
+      );
       throw new GoogleError(403, "Google Calendar needs to be reconnected to allow this. Disconnect it and connect it again.");
     }
     throw new GoogleError(response.status, `Google Calendar: ${response.status} ${message}`.trim(), reasons);
@@ -353,11 +357,11 @@ export async function syncSource(env: Env, admin: Db, sourceId: string): Promise
     const details = await detailsOn(admin, source.id);
     const count = await storeEvents(admin, { ...source, show_details: details }, items, tz);
     if (details && !(await detailsOn(admin, source.id))) await hideDetails(admin, source.id);
-    await admin.from("calendar_sources").update({ last_synced_at: new Date().toISOString(), last_error: null, event_count: count }).eq("id", source.id);
+    await noteFailedWrite(admin.from("calendar_sources").update({ last_synced_at: new Date().toISOString(), last_error: null, event_count: count }).eq("id", source.id), "note a calendar read", { company_id: source.company_id, source_id: source.id });
     return count;
   } catch (err) {
     const message = err instanceof CalendarError || err instanceof IntegrationError ? err.message : "Couldn't refresh this calendar. It will try again in a few minutes.";
-    await admin.from("calendar_sources").update({ last_error: clip(message, 500) }).eq("id", source.id);
+    await noteFailedWrite(admin.from("calendar_sources").update({ last_error: clip(message, 500) }).eq("id", source.id), "note why a calendar couldn't be read", { company_id: source.company_id, source_id: source.id });
     throw err;
   }
 }
@@ -572,7 +576,7 @@ async function pushed(admin: Db, companyId: string, saved: boolean) {
   const match = { company_id: companyId, provider: "google_calendar" };
   const { data } = await admin.from("integrations").select("last_error").match(match).maybeSingle();
   const holds = data?.last_error === UNCHECKED || (data?.last_error === REFUSED && !saved);
-  await admin.from("integrations").update(holds ? { last_sync_at: new Date().toISOString() } : { last_sync_at: new Date().toISOString(), last_error: null }).match(match);
+  await noteFailedWrite(admin.from("integrations").update(holds ? { last_sync_at: new Date().toISOString() } : { last_sync_at: new Date().toISOString(), last_error: null }).match(match), "note visits pushed to Google Calendar", { company_id: companyId });
 }
 
 const VISIT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -620,7 +624,7 @@ async function coveredThrough(admin: Db, companyId: string, day: string) {
   const settings = (data?.settings ?? {}) as Record<string, unknown>;
   // Turned off meanwhile: nothing to keep.
   if (!data || !settings.push_calendar_id) return;
-  await admin.from("integrations").update({ settings: { ...settings, visits_through: day } as never }).match(match);
+  await noteFailedWrite(admin.from("integrations").update({ settings: { ...settings, visits_through: day } as never }).match(match), "note how far visits went to Google Calendar", { company_id: companyId });
 }
 
 /**
@@ -679,7 +683,7 @@ async function queueVisits(admin: Db, companyId: string, visitIds: string[], { t
 
 /** Google won't take visits on that calendar: the Apps page says what to do. */
 async function refused(admin: Db, companyId: string) {
-  await admin.from("integrations").update({ last_error: REFUSED }).match({ company_id: companyId, provider: "google_calendar" });
+  await noteFailedWrite(admin.from("integrations").update({ last_error: REFUSED }).match({ company_id: companyId, provider: "google_calendar" }), "note that Google won't take visits", { company_id: companyId });
 }
 
 /** A batch's turn: its first hundred visits go, and the rest wait their turn again. One that doesn't go is queued on its own. */
@@ -779,7 +783,7 @@ export async function pushUpcomingVisits(env: Env, admin: Db, companyId: string)
   }
   const queued = await queueVisits(admin, companyId, retry, { together: true });
   if (recheck && !(await waiting(admin, companyId)).recheck) await enqueue(admin, companyId, [{ recheck: true }]);
-  await admin.from("integrations").update({ last_sync_at: new Date().toISOString(), last_error: null }).match({ company_id: companyId, provider: "google_calendar" });
+  await noteFailedWrite(admin.from("integrations").update({ last_sync_at: new Date().toISOString(), last_error: null }).match({ company_id: companyId, provider: "google_calendar" }), "note visits pushed to Google Calendar", { company_id: companyId });
   await coveredThrough(admin, companyId, days.to);
   return { pushed, queued };
 }

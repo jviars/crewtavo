@@ -233,6 +233,9 @@ const SUB_ROUTES = new Set([
   "POST /api/account/spare-keys",
   // Their own password (Settings → Profile), for a sub on their own account.
   "POST /api/account/password",
+  // A screen of theirs that crashed, counted for the business's usage report by its address
+  // without ids, and nothing else (routes/usageReports.ts).
+  "POST /api/problems/screen",
 ]);
 
 /**
@@ -264,12 +267,16 @@ const NOT_SIGNED_IN_ROUTES = [
   "DELETE /api/hub/:token/promo", "POST /api/hub/:token/pay", "POST /api/hub/:token/message", "GET /api/hub/:token/drawings/:file", "GET /api/hub/:token/photos/:file", "GET /api/hub/:token/visits/:file", "GET /api/hub/:token/visits/:id/faces/:file",
   "GET /api/hub/:token/visits/:id/slots", "POST /api/hub/:token/visits/:id/change",
   "POST /api/hub/:token/request", "POST /api/hub/:token/autopay/setup", "POST /api/hub/:token/autopay/finish", "POST /api/hub/:token/autopay/confirm",
-  "POST /api/hub/:token/autopay/off", "POST /api/hub/:token/tip", "POST /api/hub/:token/print-ticket", "POST /api/public/forms/:company/:form/promo", "GET /api/public/forms/:company/:form", "GET /api/public/forms/:company/:form/openings", "POST /api/public/forms/:company/:form",
-  "POST /api/public/forms/:company/:form/files", "GET /api/public/logo/:company/:file", "GET /api/public/letterhead/:company/:file", "POST /api/public/documents/:file",
+  "POST /api/hub/:token/autopay/off", "POST /api/hub/:token/memberships/:id/cancel", "POST /api/hub/:token/tip", "POST /api/hub/:token/print-ticket", "POST /api/public/forms/:company/:form/promo", "GET /api/public/forms/:company/:form", "GET /api/public/forms/:company/:form/openings", "POST /api/public/forms/:company/:form",
+  "POST /api/public/forms/:company/:form/files", "GET /api/public/forms/:company/:form/bookings/:id", "POST /api/public/forms/:company/:form/bookings/:id/cancel", "GET /api/public/logo/:company/:file", "GET /api/public/letterhead/:company/:file", "POST /api/public/documents/:file",
   "GET /api/public/package/:company/:file", "GET /api/public/service/:company/:file", "GET /api/public/unsubscribe/:token", "POST /api/public/unsubscribe/:token",
   "GET /api/public/r/:token", "GET /api/public/refer/:token", "POST /api/public/refer/:token",
+  // A team member's link to stop a saved report's emails (routes/public.ts): signed for that report and person.
+  "GET /api/public/report-stop/:token", "POST /api/public/report-stop/:token",
   // A campaign email's tracking image and tracked links (routes/public.ts): a random token each.
   "GET /api/public/o/:token", "GET /api/public/c/:token/:n", "GET /api/calendar/:file",
+  // A campaign text's short link (routes/public.ts): 12 random letters and digits each.
+  "GET /api/public/t/:token",
   // A social post's picture, fetched by Meta and Google (routes/public.ts): a random token each, for 7 days.
   "GET /api/public/social/:file", "HEAD /api/public/social/:file",
   // A postcard campaign's front, fetched by Lob (routes/postcards.ts): a random token each, once it's sent.
@@ -291,6 +298,8 @@ const NOT_SIGNED_IN_ROUTES = [
   "GET /api/cron/:task", "POST /api/cron/:task",
   // The public demo's start screen (routes/demo.ts): only there, where nobody signs up.
   "ALL /api/demo/*", "POST /api/demo/start",
+  // The API for a business's own tools, with its own API keys (lib/apiKeys.ts requireApiKey), never a sign-in.
+  "ALL /api/v1/*", "GET /api/v1/me", "GET /api/v1/:resource", "GET /api/v1/:resource/:id", "POST /api/v1/:resource",
 ];
 
 /** The public demo's routes (routes/demo.ts), which an instance doesn't have at all. */
@@ -484,6 +493,24 @@ describe("the API, for a sub", () => {
     serve(own);
     const me = await (await app.request("/api/me", { headers: { Authorization: `Bearer ${tokenFor(AL)}` } }, env)).json();
     expect(me.memberships[0].subcontractor).toMatchObject({ own_sign_in: false, has_phone: false, has_email: false, phone_on_file: false });
+  });
+
+  it("is told whether the web app's errors are reported now, so a page left open stops once an owner turns reports off", async () => {
+    const { setOwnersAllowErrorReports } = await import("../src/lib/monitoring");
+    const { ERROR_REPORTS } = await import("@crewtavo/core/usageReport");
+    const released = { ...env, CREWTAVO_VERSION: "0.5.76" } as Env;
+    serve(withAl());
+    try {
+      setOwnersAllowErrorReports(true);
+      expect((await (await as(AL, "/me", {}, released)).json()).sentry).toEqual({ dsn: ERROR_REPORTS.web, environment: "production", release: "crewtavo@0.5.76", anonymous: true });
+      // An owner turns reports off (POST /api/usage-reports does this): the next read says so.
+      setOwnersAllowErrorReports(false);
+      expect((await (await as(AL, "/me", {}, released)).json()).sentry).toBeNull();
+      // A server with its own tracker keeps reporting there, whatever the owners chose.
+      expect((await (await as(AL, "/me", {}, { ...released, CREWTAVO_SENTRY_DSN: "https://public@errors.example.com/1" } as Env)).json()).sentry).toMatchObject({ dsn: "https://public@errors.example.com/1", anonymous: false });
+    } finally {
+      setOwnersAllowErrorReports(null);
+    }
   });
 
   it("doesn't keep someone with their own account, whom an office gave sub access, from setting up a business", async () => {

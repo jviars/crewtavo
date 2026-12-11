@@ -117,7 +117,7 @@ export function SendDialog({
     },
     onSuccess: (r) => {
       onSent?.();
-      if (channel === "link") copyText(r.link, t("Link copied. Paste it into a message to your client."));
+      if (channel === "link") void copyText(r.link, t("Link copied. Paste it into a message to your client."));
     },
   });
 

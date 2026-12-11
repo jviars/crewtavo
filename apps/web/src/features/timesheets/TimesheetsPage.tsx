@@ -26,14 +26,14 @@ import { can, hasRole, useSession } from "@/lib/session";
 import { undoable } from "@/lib/undo";
 import { ClockCard } from "../field/ClockCard";
 import { CATEGORY_LABELS, type TimerCategory } from "../field/fieldData";
-import { useMyCrews } from "../schedule/myCrews";
-import { useDispatchOptions } from "../schedule/VisitDialog";
 import { timeEntryProblem } from "@crewtavo/core/pay";
 import { atPropertyNote, describePlace, type EntryPlaces, type StoredPlace } from "./clockPlace";
 import { entrySpan } from "./entrySpan";
+import { Mileage } from "./Mileage";
 import { PayPeriods } from "./PayPeriods";
 import { DeleteTimeDialog, TimeHistoryDialog } from "./TimeHistory";
 import { editNote, sortEdits, spanLabel, type TimeChange } from "./timeChanges";
+import { useCrewmates } from "./crewmates";
 import { loadWeek, type Entry, type TeamMember, type WeekData } from "./weekData";
 import { memberName } from "../subs/memberName";
 import { inEnglish, t } from "@/lib/i18n";
@@ -63,7 +63,7 @@ export function TimesheetsPage() {
   const [week, setWeek] = useState(mondayOf(todayIn(tz)));
   // Pay (each person's pay for a period, and marking it paid) is for the office with job costs.
   const seesPay = hasRole(session, "admin", "office") && can(session, "job_costs");
-  const [view, setView] = useState<"hours" | "pay">("hours");
+  const [view, setView] = useState<"hours" | "mileage" | "pay">("hours");
   const [editing, setEditing] = useState<Entry | "new" | null>(null);
   // The entry whose history is open (one that's deleted has only its record), and the one being deleted.
   const [history, setHistory] = useState<{ id: string; what: string } | null>(null);
@@ -131,7 +131,6 @@ export function TimesheetsPage() {
   /** Which entry a history is of: "Mon, Nov 9 · 8:00 AM – 12:00 PM · Ray Crew". */
   const whatOf = (userId: string, start: string, end: string | null) => `${dayLabel(dayOf(start))} · ${spanLabel(start, end, tz)} · ${name(userId)}`;
   const pendingAll = rows.filter((r) => r.ended_at && !r.approved_at && approvable(r.user_id)).length;
-  const isThisWeek = week === mondayOf(todayIn(tz));
   const paidHours = (r: Entry) => (isUnpaidBreak(r, pay) ? 0 : hours(r.started_at, r.ended_at));
   const placeOf = (id: string) => data.data?.places[id];
   const placeCell = (place: StoredPlace | null | undefined, entry: EntryPlaces | undefined) =>
@@ -155,12 +154,42 @@ export function TimesheetsPage() {
       )),
     );
 
-  const tabs = seesPay && (
+  // Hours, everyone's trips (Mileage), and pay for the office with job costs.
+  const tabs = (
     <div className="underline-tabs" role="tablist" aria-label={t("Timesheets")}>
       <button type="button" role="tab" aria-selected={view === "hours"} onClick={() => setView("hours")}>{t("Hours")}</button>
-      <button type="button" role="tab" aria-selected={view === "pay"} onClick={() => setView("pay")}>{t("Pay")}</button>
+      <button type="button" role="tab" aria-selected={view === "mileage"} onClick={() => setView("mileage")}>{t("Mileage")}</button>
+      {seesPay && <button type="button" role="tab" aria-selected={view === "pay"} onClick={() => setView("pay")}>{t("Pay")}</button>}
     </div>
   );
+  const isThisWeek = week === mondayOf(todayIn(tz));
+  const weekNav = (
+    <div className={styles.week} role="group" aria-label={t("Week")}>
+      <Button size="sm" className={styles.prev} icon="chevronLeft" aria-label={t("Previous week")} onClick={() => setWeek(addDaysIso(week, -7))} />
+      <Button size="sm" className={cx(styles.thisWeek, isThisWeek && "hide-mobile")} onClick={() => setWeek(mondayOf(todayIn(tz)))}>{t("This week")}</Button>
+      <Button size="sm" className={styles.next} icon="chevronRight" aria-label={t("Next week")} onClick={() => setWeek(addDaysIso(week, 7))} />
+      <span className={styles.range} aria-live="polite">
+        <span className="hide-mobile">{dayLabel(week)} – {dayLabel(addDaysIso(week, 6))}</span>
+        {/* A phone has room for "Nov 17 – 23" between the arrows (Mobile-Business, Timesheets). */}
+        <span className={styles.rangeShort}>{shortRange(week)}</span>
+      </span>
+    </div>
+  );
+  if (view === "mileage") {
+    return (
+      <Mileage
+        week={week}
+        weekNav={weekNav}
+        team={data.data?.team ?? []}
+        header={(actions) => (
+          <>
+            <PageHeader title={t("Timesheets")} actions={actions} />
+            {tabs}
+          </>
+        )}
+      />
+    );
+  }
   if (view === "pay") {
     return (
       <PayPeriods
@@ -192,16 +221,7 @@ export function TimesheetsPage() {
       <div className={cx(styles.list, "m-grouped")}>
         {isThisWeek && <div className={styles.clock}><ClockCard /></div>}
 
-        <div className={styles.week} role="group" aria-label={t("Week")}>
-          <Button size="sm" className={styles.prev} icon="chevronLeft" aria-label={t("Previous week")} onClick={() => setWeek(addDaysIso(week, -7))} />
-          <Button size="sm" className={cx(styles.thisWeek, isThisWeek && "hide-mobile")} onClick={() => setWeek(mondayOf(todayIn(tz)))}>{t("This week")}</Button>
-          <Button size="sm" className={styles.next} icon="chevronRight" aria-label={t("Next week")} onClick={() => setWeek(addDaysIso(week, 7))} />
-          <span className={styles.range} aria-live="polite">
-            <span className="hide-mobile">{dayLabel(week)} – {dayLabel(addDaysIso(week, 6))}</span>
-            {/* A phone has room for "Nov 17 – 23" between the arrows (Mobile-Business, Timesheets). */}
-            <span className={styles.rangeShort}>{shortRange(week)}</span>
-          </span>
-        </div>
+        {weekNav}
 
         {data.isPending && <Loading><div className={styles.list}>{[0, 1].map((i) => <SectionSkeleton key={i} rows={3} />)}</div></Loading>}
         {data.error && <ErrorState error={data.error} onRetry={() => data.refetch()} />}
@@ -438,17 +458,4 @@ function TimeEntryDialog({ entry, team, defaultDate, onClose, onSaved }: { entry
       </form>
     </Dialog>
   );
-}
-
-/** Me and the people on the crews I lead or am on (for a crew lead's "Add time"). */
-function useCrewmates(enabled: boolean): Set<string> {
-  const session = useSession();
-  const crews = useMyCrews(enabled);
-  const options = useDispatchOptions();
-  const mine = crews.data ?? [];
-  return new Set([
-    session.userId,
-    ...(options.data?.crewMembers ?? []).filter((m) => mine.includes(m.crew_id)).map((m) => m.user_id),
-    ...(options.data?.crews ?? []).filter((c) => mine.includes(c.id) && c.lead_user_id).map((c) => c.lead_user_id!),
-  ]);
 }

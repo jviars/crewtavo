@@ -120,7 +120,7 @@ schedule.post("/properties/:id/geocode", requireUser, requireCompany(), async (c
 /** Find many properties on the map, in the background (after an import). */
 schedule.post("/properties/geocode", requireUser, requireCompany(), async (c) => {
   const body = await readJson(c, z.object({ ids: z.array(uuid).min(1).max(2000) }));
-  geocodeLater(c.var.db, c.env, c.var.companyId, body.ids);
+  void geocodeLater(c.var.db, c.env, c.var.companyId, body.ids);
   return c.json({ queued: body.ids.length }, 202);
 });
 

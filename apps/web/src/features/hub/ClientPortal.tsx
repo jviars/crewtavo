@@ -1,6 +1,6 @@
 /**
  * The customer's account in the Client Hub: what's waiting on them first (quotes to approve, bills
- * to pay), then autopay and their next visit, quick actions, and history. Visits, "request work"
+ * to pay), then autopay, their plan and their next visit, quick actions, and history. Visits, "request work"
  * and autopay are their own views (?view=visits, ?view=request, ?view=autopay) so the back button
  * works.
  */
@@ -20,6 +20,7 @@ import { companyCountry, dateIn, dateLocale, formatDate, formatMoney, formatMone
 import { toast } from "@/lib/toast";
 import { needsNewCard, waitingInvoices, yoursToPayNote, type HubAutopay, type HubInvoiceAutopay } from "./document";
 import { AutopayView, CARD_REQUIRED, ON_HOLD_TEXT } from "./HubAutopay";
+import { PlanCard, type HubMembership } from "./HubPlan";
 
 export interface PortalVisit {
   id: string;
@@ -56,8 +57,15 @@ export interface ClientView {
    * send it show the money.
    */
   money?: boolean;
+  /**
+   * A code a crew showed the client on site (lib/links.ts `site`): the page only saves a card for
+   * autopay, with nothing else of the client's and no way back to an account page.
+   */
+  site?: boolean;
   /** Their autopay. Null when the business doesn't take autopay; servers that don't send it have none. */
   autopay?: HubAutopay | null;
+  /** Their plans (memberships) in force. Servers before memberships send none. */
+  memberships?: HubMembership[];
   client: { name: string; first_name: string; properties: Array<{ id: string; line1: string; city: string | null }> };
   /**
    * A quote out as a price range has its range and no total: the client hasn't seen the exact price.
@@ -112,11 +120,13 @@ export function ClientPortal({ token, data, hubFetch, onMessage, onChanged }: { 
   };
   const [changing, setChanging] = useState<{ visit: PortalVisit; kind: ChangeKind } | null>(null);
   const onChange = (visit: PortalVisit, kind: ChangeKind) => setChanging({ visit, kind });
+  // A code shown on site opens saving a card, and nothing else (the server sends nothing else).
+  if (data.site) return <AutopayView token={token} data={data} hubFetch={hubFetch} back={null} onChanged={onChanged} />;
   const page =
     view === "visits" ? <Visits token={token} data={data} back={() => go("home")} onMessage={onMessage} onChange={onChange} />
     : view === "request" ? <RequestWork token={token} data={data} hubFetch={hubFetch} back={() => go("home")} />
     : view === "autopay" ? <AutopayView token={token} data={data} hubFetch={hubFetch} back={() => go("home")} onChanged={onChanged} />
-    : <Home token={token} data={data} go={go} onMessage={onMessage} onChange={onChange} />;
+    : <Home token={token} data={data} go={go} onMessage={onMessage} onChange={onChange} hubFetch={hubFetch} onChanged={onChanged} />;
   return (
     <>
       {page}
@@ -237,7 +247,7 @@ function VisitCard({ token, visit, tz, windowMin, onMessage, onChange }: { token
   );
 }
 
-function Home({ token, data, go, onMessage, onChange }: { token: string; data: ClientView; go: (v: PortalView) => void } & VisitActions) {
+function Home({ token, data, go, onMessage, onChange, hubFetch, onChanged }: { token: string; data: ClientView; go: (v: PortalView) => void; hubFetch: Fetch; onChanged: () => void } & VisitActions) {
   // A range they've said yes to waits on the business (to book the visit), not on them.
   const waitingQuotes = data.quotes.filter((q) => (q.status === "sent" || q.status === "changes_requested") && !q.range?.accepted_at);
   // One being charged to their card (or on its way from their bank) waits on the card, not on them.
@@ -318,6 +328,12 @@ function Home({ token, data, go, onMessage, onChange }: { token: string; data: C
       </Section>
 
       {data.autopay && !cardStep && <AutopayCard autopay={data.autopay} timeZone={tz} go={go} />}
+
+      {(data.memberships?.length ?? 0) > 0 && (
+        <Section title={data.memberships!.length > 1 ? "Your plans" : "Your plan"}>
+          {data.memberships!.map((m) => <PlanCard key={m.id} token={token} membership={m} preview={data.preview} company={data.company.name} hubFetch={hubFetch} onChanged={onChanged} />)}
+        </Section>
+      )}
 
       {next && (
         <Section title="Next visit" action={data.visits.length > 1 || data.past_visits.length ? <button type="button" className="hub-link" onClick={() => go("visits")}>All visits</button> : undefined}>

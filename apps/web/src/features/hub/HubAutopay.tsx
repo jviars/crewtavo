@@ -41,7 +41,8 @@ export const CARD_REQUIRED = "A card on file is required for service. You'll add
 /** "Oct 31", where the business is. */
 const shortDay = (at: string, timeZone: string) => new Date(at).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone });
 
-export function AutopayView({ token, data, hubFetch, back, onChanged }: { token: string; data: ClientView; hubFetch: Fetch; back: () => void; onChanged: () => void }) {
+/** `back`: to the client's account; null from a code shown on site (data.site), which has none, and can't turn autopay off. */
+export function AutopayView({ token, data, hubFetch, back, onChanged }: { token: string; data: ClientView; hubFetch: Fetch; back: (() => void) | null; onChanged: () => void }) {
   const autopay = data.autopay ?? null;
   const preview = Boolean(data.preview);
   const tz = data.company.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -144,7 +145,7 @@ export function AutopayView({ token, data, hubFetch, back, onChanged }: { token:
 
   const top = (
     <>
-      <button type="button" className="hub-back" onClick={back}><Icon name="chevronLeft" size={16} />Your account</button>
+      {back && <button type="button" className="hub-back" onClick={back}><Icon name="chevronLeft" size={16} />Your account</button>}
       <h1 className="hub-h1">Pay automatically</h1>
       {preview && <div className="callout callout-info"><Icon name="eye" size={16} /><div className="grow">Preview: your client sets up autopay here.</div></div>}
     </>
@@ -183,7 +184,7 @@ export function AutopayView({ token, data, hubFetch, back, onChanged }: { token:
           <span className="hub-done-mark" data-tone={turnedOff ? "quiet" : undefined}><Icon name={turnedOff ? "card" : "check"} size={30} bold /></span>
           <h2>{title}</h2>
           <p>{text}</p>
-          <div className="hub-done-actions"><button type="button" className="hub-btn hub-btn-ghost" onClick={back}>Back to your account</button></div>
+          {back && <div className="hub-done-actions"><button type="button" className="hub-btn hub-btn-ghost" onClick={back}>Back to your account</button></div>}
         </div>
       </>
     );
@@ -247,13 +248,14 @@ export function AutopayView({ token, data, hubFetch, back, onChanged }: { token:
           </span>
           <p className="hub-autopay-state">{state}</p>
           {/* Paused by the office (a new card would start it again), or on hold: only turning it off. */}
-          <div className="hub-acts" data-count={autopay.status === "paused" || onHold ? 1 : 2}>
+          {/* From a code shown on site (no `back`): changing the card only. Turning it off is from their own link. */}
+          <div className="hub-acts" data-count={(autopay.status === "paused" || onHold ? 0 : 1) + (back ? 1 : 0)}>
             {autopay.status !== "paused" && !onHold && (
               <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" disabled={preview} onClick={() => { setChanging(true); goTo("card"); }}>
                 <Icon name="card" size={16} />{autopay.status === "needs_update" ? "Update card" : "Change card"}
               </button>
             )}
-            <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" disabled={preview || askOff} onClick={() => setAskOff(true)}><Icon name="x" size={16} />Turn off autopay</button>
+            {back && <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" disabled={preview || askOff} onClick={() => setAskOff(true)}><Icon name="x" size={16} />Turn off autopay</button>}
           </div>
         </section>
         {askOff && (

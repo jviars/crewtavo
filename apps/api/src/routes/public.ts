@@ -3,7 +3,8 @@
  * Stripe webhooks. These use the admin client, so every query filters by the company in the link
  * or form, and responses include only client-facing fields (never costs or internal notes).
  */
-import { autopaySettings, methodLabel, tipsAllowed } from "@crewtavo/core/autopay";
+import { autopaySettings, isBankAccount, methodLabel, tipsAllowed } from "@crewtavo/core/autopay";
+import { TEXT_LINK_TOKEN } from "@crewtavo/core/campaigns";
 import { lateFeeCouldApply, lateFeeSettings } from "@crewtavo/core/billing";
 import { contractValues, fillIn } from "@crewtavo/core/contracts";
 import { shownCustomFields } from "@crewtavo/core/customFields";
@@ -17,6 +18,7 @@ import { privacyUrl } from "@crewtavo/core/privacyPolicy";
 import { quotePromoRule } from "@crewtavo/core/promos";
 import { isReportRoof, roofReportOf } from "@crewtavo/core/roofing";
 import { brandColor } from "@crewtavo/core/social";
+import { BOOK_ONLINE_MAX } from "@crewtavo/core/bookOnline";
 import { changeableOnline, openSlots, SLOT_DAYS, SLOT_LEAD_DAYS, slotStep, workdays, type OpenSlot } from "@crewtavo/core/slots";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
 import { visitPeople } from "@crewtavo/core/visitPeople";
@@ -68,16 +70,20 @@ import { LETTERHEAD_MAX_BYTES } from "../services/letterhead";
 import { isDrawnPng, isPng, LOGO_MAX_BYTES, logoImage, logoOf } from "../services/logo";
 import { PACKAGE_PICTURE_MAX_BYTES } from "../services/packagePictures";
 import { bookFormTime, bookingCalendar, bookingView, bookedVisitTitle, callOffBookedNotice, confirmBooking, firstOpenWeek, formOpenings, visitBusyTimes, type BookingForm } from "../services/onlineBooking";
+import { hubMemberships, membershipError } from "../services/memberships";
+import { bookingMenu, bookingSummary, bookPricedTime, formBooking, offersServices, paidFormBooking, PRICED_FORM_FIELDS, releaseFormBooking, type PricedForm } from "../services/formBookings";
 import { isJpeg } from "../services/photos";
 import { isRoofWork, quoteMeasurement, roofingOn, sitePriceSet, workKind } from "../services/roofPackages";
 import { optionsFrom } from "../services/sales";
 import { signatureImage } from "../services/signing";
 import { formPage } from "../services/websiteForms";
+import { siteverify } from "../services/formBotCheck";
 import { firstName } from "../lib/email";
 import { smsReady } from "../lib/notify";
 import { noteTextConsent } from "../services/textsOff";
 import { fromBase64Url, signToken, verifyToken } from "../lib/crypto";
-import { appUrl, asJson, dbError, HttpError, isoDate, must, readJson, uuid } from "../lib/http";
+import { noteFailedWrite } from "../lib/dbWrite";
+import { appUrl, asJson, dbError, HttpError, isoDate, must, param, readJson, uuid } from "../lib/http";
 import { allow } from "../lib/limit";
 import { LINK_PAUSED, linkCanSend } from "../lib/linkBudget";
 import { uploadLinks, uploadsLeftToday } from "../lib/publicUploads";
@@ -90,6 +96,7 @@ import { clientIp, visitorBlock } from "../lib/visitor";
 import { buildCalendar } from "../lib/ics";
 import { bookingVisit } from "../services/analytics";
 import { StripeError, verifyStripeSignature, type StripeEvent } from "../services/stripe";
+import { readStopToken } from "../services/savedReports";
 import { UPLOAD_LIMIT } from "../services/uploads";
 import { membersOfCrews, peopleOnVisits } from "../services/visitPeople";
 
@@ -101,9 +108,19 @@ export async function link(c: Parameters<typeof appUrl>[0], kinds: LinkKind[] = 
   if (!payload || !kinds.includes(payload.t)) throw new HttpError(404, "This link has expired or isn't valid. Ask for a new one.");
   // A copy made without the money (nm, lib/links.ts) never opens an invoice: its page is the money.
   if (payload.t === "invoice" && payload.nm === 1) throw new HttpError(403, NO_MONEY_INVOICE);
+  if (payload.site === 1 && !SITE_PATHS.test(c.req.path)) throw new HttpError(403, SITE_ONLY);
   await refuseReplaced(c, payload);
   return payload;
 }
+
+/**
+ * What a code shown on a crew's phone opens (site, lib/links.ts): its invoice's page with what the
+ * page shows (its drawings and photos, its PDF) and Pay, or the client's autopay page with saving a
+ * card and agreeing to it. Nothing else of the client's: not messages, requests, visits, tips or
+ * turning autopay off.
+ */
+const SITE_PATHS = /\/hub\/[^/]+(?:\/(?:pay|print-ticket|autopay\/(?:setup|finish|confirm)|(?:drawings|photos)\/[^/]+))?$/;
+export const SITE_ONLY = "This code is only for paying or saving a card. Ask the business for your own link to see the rest.";
 
 /** An invoice reached through a copy of a link made without the money. */
 export const NO_MONEY_INVOICE = "This copy of the link leaves out invoices and payments. Open the invoice in Crewtavo instead.";
@@ -140,15 +157,16 @@ async function refuseReplaced(c: Parameters<typeof appUrl>[0], l: ClientLink) {
  * keep when it was made too (at; 0 for a link from before links carried one), so a link minted from
  * an old link ends with it when the office resets the client's links; whether it leaves the money
  * out (nm); whether it's the sender's own copy of a send (cc), which never counts as the client
- * opening anything; and when it runs out (exp): a link minted from another never outlives it, so
+ * opening anything; whether it's a code shown on a crew's phone (site); and when it runs out (exp): a link minted from another never outlives it, so
  * opening one can't hand out fresh links that keep it going for good.
  */
 const viaOf = (l: Pick<ClientLink, "via">): "client" | "office" => (l.via === "office" ? "office" : "client");
-const keepVia = (l: Pick<ClientLink, "via" | "own" | "at" | "nm" | "cc" | "exp">) => ({
+const keepVia = (l: Pick<ClientLink, "via" | "own" | "at" | "nm" | "cc" | "site" | "exp">) => ({
   ...(l.via === "office" ? { via: "office" as const } : l.own === 1 ? { own: 1 as const } : {}),
   at: l.at ?? 0,
   ...(l.nm === 1 ? { nm: 1 as const } : {}),
   ...(l.cc === 1 ? { cc: 1 as const } : {}),
+  ...(l.site === 1 ? { site: 1 as const } : {}),
   exp: l.exp,
 });
 
@@ -222,14 +240,11 @@ async function limitSubmissions(c: Parameters<typeof appUrl>[0], kind: "form" | 
   }
 }
 
+/** This server's own Turnstile check: unlike a website form's, a check that can't be made doesn't let the request through. */
 async function verifyTurnstile(c: Parameters<typeof appUrl>[0], token: string | undefined) {
   if (!c.env.TURNSTILE_SECRET_KEY) return;
-  const verify = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    body: new URLSearchParams({ secret: c.env.TURNSTILE_SECRET_KEY, response: token ?? "" }),
-  }).catch(() => null);
-  const result = verify ? ((await verify.json()) as { success?: boolean }) : { success: false };
-  if (!result.success) throw new HttpError(400, "Please complete the verification and try again.");
+  const result = await siteverify(c.env.TURNSTILE_SECRET_KEY, token ?? "");
+  if (!result?.success) throw new HttpError(400, "Please complete the verification and try again.");
 }
 
 // The range settings (company_private_settings' roofing), whether Roofing is installed, the autopay settings and the
@@ -681,7 +696,7 @@ publicRoutes.get("/hub/:token", async (c) => {
     await admin
       .from("invoices")
       .select(
-        "id, number, kind, status, subject, notes, issued_on, due_on, late_fee_at, no_late_fee, subtotal, discount_amount, credit_amount, tax_rate, tax_amount, total, retainage_amount, amount_paid, balance_due, client_id, job_id, billing_month, promo:promo_codes(code, kind, value, description), credits:referral_credits(amount, note, created_at), client:clients(display_name, billing_address, tax_exempt, tax_exempt_note), job:jobs(property:properties(line1, city, region, postal_code), quote:quotes!jobs_company_id_quote_id_fkey(approval, option_id, roof_package_id, option:quote_options!quotes_option_fkey(name, warranty))), lines:invoice_line_items(name, description, quantity, unit, unit_price, sort, discount_quote_id), payments(amount, tip_amount, received_at), custom_fields",
+        "id, number, kind, status, subject, notes, issued_on, due_on, late_fee_at, no_late_fee, subtotal, discount_amount, credit_amount, tax_rate, tax_amount, total, retainage_amount, amount_paid, balance_due, client_id, job_id, billing_month, promo:promo_codes(code, kind, value, description), credits:referral_credits(amount, note, created_at), client:clients(display_name, billing_address, tax_exempt, tax_exempt_note), job:jobs(property:properties(line1, city, region, postal_code), quote:quotes!jobs_company_id_quote_id_fkey(approval, option_id, roof_package_id, option:quote_options!quotes_option_fkey(name, warranty))), lines:invoice_line_items(name, description, quantity, unit, unit_price, list_price, sort, discount_quote_id), payments(amount, tip_amount, received_at), custom_fields",
       )
       .eq("company_id", l.c)
       .eq("id", l.id)
@@ -722,6 +737,9 @@ publicRoutes.get("/hub/:token", async (c) => {
   // the client's own link (trustOf). Checked here again, whatever the autopay facts say: with tips
   // off, the invoice page never offers one.
   const tipAfter = tips && !l.pv && trust === "client" && auto.tip_after;
+  // A code on a crew's phone (site): this invoice and Pay, never the way to the client's home, an
+  // offer to save a card (the crew's own Save a card code does that), or the name of a saved card.
+  const site = l.site === 1;
   // The template's terms and invoice sections, filled in with the invoice's facts (the customer's
   // billing address and the job's address only go into the words, never out on their own). Its
   // {Option} and {Warranty} are those of the estimate the job came from (contracts.ts invoiceFill).
@@ -743,13 +761,15 @@ publicRoutes.get("/hub/:token", async (c) => {
     from_stripe: online.imported,
     late_fee: lateFee,
     // "Paid automatically with Visa ending 4242", "Paid. Pay automatically next time?", and the tip after an automatic charge.
-    autopay: auto.autopay,
+    autopay: site && auto.autopay ? { ...auto.autopay, method: null } : auto.autopay,
     // Over the limit for their bank account, so it wasn't taken from it: the page says why it's theirs to pay.
     yours_to_pay: auto.yours_to_pay === true,
-    save_card: !l.pv && auto.save_card,
+    save_card: !l.pv && !site && auto.save_card,
+    // Opened from a code on a crew's phone: for paying, so the page offers no messages or promo codes.
+    ...(site && { site: true }),
     tip_after: tipAfter,
     tip_method: tipAfter ? auto.tip_method : null,
-    home: l.pv ? null : await homeLink(c, l.c, invoice.client_id, l),
+    home: l.pv || site ? null : await homeLink(c, l.c, invoice.client_id, l),
   });
 });
 
@@ -922,10 +942,15 @@ publicRoutes.post("/hub/:token/request-changes", async (c) => {
   const moved = await admin.from("quotes").update({ status: "changes_requested" }).eq("company_id", l.c).eq("id", l.id).eq("status", "sent").select("id");
   if (moved.error) throw dbError(moved.error);
   if (!moved.data?.length) throw new HttpError(409, "This quote isn't waiting for a response.");
-  await admin.from("messages").insert({
-    company_id: l.c, client_id: quote.client_id, channel: "note", direction: "in", status: "received",
-    subject: "Changes requested", body: body.message, related_type: "quote", related_id: l.id, sent_by: null,
-  });
+  // Not thrown: the quote has moved already, so trying again would only be told it isn't waiting.
+  await noteFailedWrite(
+    admin.from("messages").insert({
+      company_id: l.c, client_id: quote.client_id, channel: "note", direction: "in", status: "received",
+      subject: "Changes requested", body: body.message, related_type: "quote", related_id: l.id, sent_by: null,
+    }),
+    "keep the changes a client asked for",
+    { company_id: l.c, quote_id: l.id },
+  );
   kickAutomations(c, l.c);
   return c.json({ status: "changes_requested" });
 });
@@ -1096,7 +1121,8 @@ publicRoutes.post("/hub/:token/autopay/finish", async (c) => {
   const { l, admin, clientId } = await autopayRequest(c, 20);
   const body = await readJson(c, z.object({ session_id: z.string().regex(/^cs_\w+$/) }));
   try {
-    return c.json(await finishAutopaySetup(c.env, admin, { companyId: l.c, clientId, sessionId: body.session_id }));
+    const outcome = await finishAutopaySetup(c.env, admin, { companyId: l.c, clientId, sessionId: body.session_id });
+    return c.json(l.site === 1 && outcome.status !== "refused" ? { ...outcome, method: unnamed(outcome.method) } : outcome);
   } catch (error) {
     stripeDown(error, CARDS_DOWN);
   }
@@ -1119,6 +1145,10 @@ publicRoutes.post("/hub/:token/autopay/confirm", async (c) => {
   });
   // "Autopay is set up" rules run now.
   kickAutomations(c, l.c);
+  if (l.site === 1) {
+    const { data } = await admin.from("client_payment_methods").select("type").eq("company_id", l.c).eq("id", body.payment_method_id).maybeSingle();
+    return c.json({ ...result, method: isBankAccount(data?.type) ? "Your bank account" : "Your card" });
+  }
   return c.json(result);
 });
 
@@ -1133,6 +1163,24 @@ publicRoutes.post("/hub/:token/autopay/off", async (c) => {
   await readJson(c, z.object({}).default({}));
   await turnOffAutopay(admin, { companyId: l.c, clientId, via: "client", userId: null });
   return c.json({ ok: true });
+});
+
+/**
+ * The client's "Cancel plan" on their Hub home, when the plan lets them: it won't renew, and runs to
+ * the end of the term already started (hub_cancel_membership; the office is told). Not from a
+ * preview, nor from an office copy made without the money, which doesn't show what the plan costs.
+ */
+publicRoutes.post("/hub/:token/memberships/:id/cancel", async (c) => {
+  const l = await link(c, ["client"]);
+  if (l.pv) throw new HttpError(400, "A plan can't be cancelled from a preview.");
+  if (l.nm === 1) throw new HttpError(403, "Cancel your plan from your own link, or ask us to.");
+  if (!(await allow(c.env, `membership:ip:${clientIp(c)}`, 10, 10 * 60))) throw new HttpError(429, TOO_MANY);
+  await readJson(c, z.object({}).default({}));
+  const admin = adminClient(c.env);
+  const clientId = await linkClient(admin, l);
+  const { data, error } = await admin.rpc("hub_cancel_membership", { p_company: l.c, p_client: clientId, p_membership: param(c, "id") });
+  if (error) throw membershipError(error);
+  return c.json({ ok: true, ends_on: data });
 });
 
 /**
@@ -1163,11 +1211,11 @@ publicRoutes.post("/hub/:token/tip", async (c) => {
 
 async function findForm(c: Parameters<typeof appUrl>[0]) {
   const admin = adminClient(c.env);
-  const company = must(await admin.from("companies").select("id, name, phone, timezone, country, settings").eq("slug", c.req.param("company") ?? "").maybeSingle(), "Form not found.");
+  const company = must(await admin.from("companies").select("id, name, phone, timezone, country, currency, settings").eq("slug", c.req.param("company") ?? "").maybeSingle(), "Form not found.");
   const form = must(
     await admin
       .from("intake_forms")
-      .select("id, name, kind, questions, service_area_zips, lead_time_days, slot_minutes, max_per_day, requires_approval, pick_time, crew_id")
+      .select(`id, name, kind, questions, service_area_zips, lead_time_days, slot_minutes, max_per_day, requires_approval, pick_time, crew_id, ${PRICED_FORM_FIELDS}`)
       .eq("company_id", company.id)
       .eq("slug", c.req.param("form") ?? "")
       .eq("active", true)
@@ -1187,7 +1235,7 @@ publicRoutes.post("/public/forms/:company/:form/promo", async (c) => {
 });
 
 publicRoutes.get("/public/forms/:company/:form", async (c) => {
-  const { company, form } = await findForm(c);
+  const { admin, company, form } = await findForm(c);
   return c.json({
     // `texts`: the business can text, so the phone box says what giving a number agrees to.
     // `logo` and `color`: the page wears the business's own logo and brand color (null without them).
@@ -1199,6 +1247,9 @@ publicRoutes.get("/public/forms/:company/:form", async (c) => {
     form: { name: form.name, kind: form.kind, questions: form.questions },
     // With "Let clients pick a time" on: what the page needs to offer times (the openings themselves come from /openings).
     ...(form.pick_time && { booking: bookingView(company, form as BookingForm, (form.service_area_zips ?? []) as string[]) }),
+    // A form that books priced services: what can be booked, at what price, and the deposit to book
+    // (only while the business can take it). Never what anything costs the business.
+    ...(offersServices(form) && { menu: await bookingMenu(c.env, admin, company, form as PricedForm) }),
   });
 });
 
@@ -1241,7 +1292,7 @@ const formFiles = z
 /** How long a request's files have to arrive and be recorded: their links and files token run out then. */
 const FORM_FILES_HOURS = 3;
 /** `size`: what the visitor said the file was (links made before sizes were kept have none). */
-interface FilesToken { purpose: "form-files"; c: string; r: string; f: Array<{ path: string; name: string; type?: string; size?: number }>; exp: number }
+interface FilesToken { purpose: "form-files"; c: string; r: string; b?: string; f: Array<{ path: string; name: string; type?: string; size?: number }>; exp: number }
 const fileExtension = (name: string) => name.match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toLowerCase() ?? "bin";
 const fileTitle = (name: string) => name.replace(/\.[a-z0-9]{1,8}$/i, "").replace(/_+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) || "File";
 
@@ -1260,6 +1311,8 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
       // The time picked, on a form with "Let clients pick a time" on. Without one (the web app from
       // before there were times, or a form with nothing open) it's a plain request, as it always was.
       starts_at: z.iso.datetime({ offset: true }).optional(),
+      // The price list items picked, on a form that books priced services.
+      services: z.array(uuid).max(BOOK_ONLINE_MAX).optional(),
     }),
   );
   if (!body.email && !body.phone) throw new HttpError(400, "Add an email or phone number so we can reach you.");
@@ -1288,7 +1341,32 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
   let request: { id: string; number: number | null };
   // What the page says about the time picked: booked, or asked for and waiting on the office.
   let booking: { status: "booked" | "asked"; starts_at: string; ends_at: string; emailed: boolean; texted: boolean; calendar?: string } | undefined;
-  if (form.pick_time && body.starts_at) {
+  // A priced booking: the time held, and with a deposit, Stripe's page to pay it on (the request
+  // is made once it's paid); with none, booked now (services/formBookings.ts).
+  let pay: { booking_id: string; checkout_url: string } | undefined;
+  let bookingId: string | undefined;
+  if (offersServices(form)) {
+    if (!body.starts_at) throw new HttpError(400, "Pick a time.");
+    if (!body.services?.length) throw new HttpError(400, "Pick what you'd like done.");
+    const made = await bookPricedTime(
+      c.env, admin, company, form as PricedForm,
+      { name: body.name, email: body.email, phone: body.phone, address: body.address, answers: body.answers, services: body.services, starts_at: body.starts_at, promo, web_visit: visit },
+      { baseUrl: appUrl(c), companySlug: c.req.param("company") ?? "", formSlug: c.req.param("form") ?? "", geocode: (work) => runInBackground(c, work) },
+    );
+    bookingId = made.booking.id;
+    if (made.status === "pay") {
+      pay = { booking_id: made.booking.id, checkout_url: made.checkout_url };
+      found = { client_id: "", property_id: null, matched: false, new_property: false };
+      request = { id: "", number: null };
+    } else {
+      found = made.made;
+      request = { id: made.made.request_id, number: made.made.number ?? null };
+      booking = {
+        status: made.made.booked ? "booked" : "asked", starts_at: made.made.starts_at, ends_at: made.made.ends_at, ...made.told,
+        ...(made.made.visit_id && { calendar: bookingCalendar(company, { id: made.made.visit_id, title: made.booking.title, starts_at: made.made.starts_at, ends_at: made.made.ends_at }, body.address) }),
+      };
+    }
+  } else if (form.pick_time && body.starts_at) {
     // The client, the request with the time, and its visit when the form books at once: all of it
     // or none (public.book_form_time). A time that has gone is said plainly, and nothing is made.
     const made = await bookFormTime(admin, company, form as BookingForm, {
@@ -1326,13 +1404,19 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
         .single(),
     );
   }
-  // The number they typed, under the line that says the business may text it: where their say-so came from.
-  if (body.phone && (await smsReady(c.env, company.id))) await noteTextConsent(admin, company.id, found.client_id, body.phone, "booking_form");
-  if (found.new_property && found.property_id) geocodeLater(c, found.property_id, body.address);
-  kickAutomations(c, company.id);
-  // A draft quote for it, when the business has them made as requests come in.
-  runInBackground(c, draftArrivedRequest(c.env, company.id, request.id));
-  if (!body.files.length) return c.json({ ok: true, reference: request.number, booking }, 201);
+  if (bookingId) {
+    // Booked (its client, request and job made, and the rest done by formBookings), or waiting on
+    // its payment: nothing more to make here. The files go on its request (or wait on the booking).
+    if (!pay) kickAutomations(c, company.id);
+  } else {
+    // The number they typed, under the line that says the business may text it: where their say-so came from.
+    if (body.phone && (await smsReady(c.env, company.id))) await noteTextConsent(admin, company.id, found.client_id, body.phone, "booking_form");
+    if (found.new_property && found.property_id) geocodeLater(c, found.property_id, body.address);
+    kickAutomations(c, company.id);
+    // A draft quote for it, when the business has them made as requests come in.
+    runInBackground(c, draftArrivedRequest(c.env, company.id, request.id));
+  }
+  if (!body.files.length) return c.json({ ok: true, reference: request.number, booking, ...(pay && { pay }) }, 201);
 
   // The request is in. Each file goes straight to Storage on a link that works once, on record
   // with the size given here (lib/publicUploads.ts): the gateway holds the upload to that size and
@@ -1350,10 +1434,10 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
   });
   const ready = uploads.filter((u): u is NonNullable<typeof u> => Boolean(u));
   const filesToken = await signToken(c.env, {
-    purpose: "form-files", c: company.id, r: request.id, f: ready.map(({ path, name, type, size }) => ({ path, name, type, size })), exp,
+    purpose: "form-files", c: company.id, r: request.id, ...(pay && { b: pay.booking_id }), f: ready.map(({ path, name, type, size }) => ({ path, name, type, size })), exp,
   } satisfies FilesToken);
   // In the order the files were sent, null where Storage couldn't make a link.
-  return c.json({ ok: true, reference: request.number, booking, uploads: uploads.map((u) => u && { name: u.name, path: u.path, token: u.token }), files_token: filesToken }, 201);
+  return c.json({ ok: true, reference: request.number, booking, ...(pay && { pay }), uploads: uploads.map((u) => u && { name: u.name, path: u.path, token: u.token }), files_token: filesToken }, 201);
 });
 
 /** After the uploads: the files that arrived go on the request (and its property) in Plans and files. */
@@ -1382,8 +1466,23 @@ publicRoutes.post("/public/forms/:company/:form/files", async (c) => {
     if (error) console.warn(`Couldn't remove a booking form's oversized files: ${error.message}`);
     throw new HttpError(413, "Those files are bigger than this form takes. Send them to us another way.");
   }
+  // A priced booking waiting on its payment has no request yet: its files wait on the booking, and
+  // go on the request when it's made (public.confirm_form_booking). Paid already, they go on now.
+  let requestId = token.r;
+  if (token.b) {
+    const { data: held, error: heldError } = await admin.from("form_bookings").select("status, request_id").eq("company_id", company.id).eq("id", token.b).maybeSingle();
+    if (heldError) throw dbError(heldError);
+    if (!held) throw new HttpError(400, "That upload has run out. Send the files to us another way.");
+    if (!held.request_id) {
+      const files = arrived.map(({ info, ...f }) => ({ path: f.path, title: fileTitle(f.name), file_name: f.name.slice(0, 255), content_type: (info.contentType ?? f.type ?? null)?.slice(0, 150) ?? null, size_bytes: info.size ?? null }));
+      const kept = await admin.from("form_bookings").update({ files: asJson(files) }).eq("id", token.b).is("request_id", null);
+      if (kept.error) throw dbError(kept.error);
+      return c.json({ added: files.length });
+    }
+    requestId = held.request_id;
+  }
   const rows = arrived.map(({ info, ...f }) => ({
-    company_id: company.id, request_id: token.r, title: fileTitle(f.name), path: f.path, file_name: f.name.slice(0, 255),
+    company_id: company.id, request_id: requestId, title: fileTitle(f.name), path: f.path, file_name: f.name.slice(0, 255),
     content_type: (info.contentType ?? f.type ?? null)?.slice(0, 150) ?? null, size_bytes: info.size ?? null, crew_visible: true, created_by: null,
   }));
   if (rows.length) {
@@ -1391,6 +1490,51 @@ publicRoutes.post("/public/forms/:company/:form/files", async (c) => {
     if (error) throw dbError(error);
   }
   return c.json({ added: rows.length });
+});
+
+/**
+ * A priced booking, for the page the client comes back to from Stripe's: booked once it's paid (by
+ * the webhook, or here when the page is first), still held, or let go. Only with the payment page's
+ * own id (`session`, which Stripe puts in the address it sends them back to), so a booking's id
+ * alone shows nothing. Never who booked it: what, when, and what was paid.
+ */
+publicRoutes.get("/public/forms/:company/:form/bookings/:id", async (c) => {
+  if (!(await allow(c.env, `form-booking:ip:${clientIp(c)}`, 60, 60 * 60))) throw new HttpError(429, "Too many tries. Try again later, or call us.");
+  const id = uuid.safeParse(c.req.param("id"));
+  const session = c.req.query("session") ?? "";
+  if (!id.success || !/^cs_\w{4,200}$/.test(session)) throw new HttpError(404, "Booking not found.");
+  const { admin, company, form } = await findForm(c);
+  let found = await formBooking(admin, company.id, id.data);
+  if (!found || found.intake_form_id !== form.id || found.checkout_id !== session) throw new HttpError(404, "Booking not found.");
+  if (found.status !== "booked") {
+    const paid = await paidFormBooking(c.env, admin, company.id, found.id, session, appUrl(c));
+    if (paid.booked) kickAutomations(c, company.id);
+    found = paid.booking ?? found;
+  }
+  c.header("Cache-Control", "no-store");
+  return c.json(await bookingSummary(c.env, admin, company, found));
+});
+
+/** The client came back from Stripe's page without paying: the time goes back, and that page closes. */
+publicRoutes.post("/public/forms/:company/:form/bookings/:id/cancel", async (c) => {
+  if (!(await allow(c.env, `form-booking:ip:${clientIp(c)}`, 60, 60 * 60))) throw new HttpError(429, "Too many tries. Try again later, or call us.");
+  const { session } = await readJson(c, z.object({ session: z.string().max(300).optional() }));
+  const id = uuid.safeParse(c.req.param("id"));
+  if (!id.success) throw new HttpError(404, "Booking not found.");
+  const { admin, company, form } = await findForm(c);
+  const found = await formBooking(admin, company.id, id.data);
+  // The booking's own page or none: one opened since (another tab) isn't this one to let go.
+  if (!found || found.intake_form_id !== form.id || (session && found.checkout_id !== session)) throw new HttpError(404, "Booking not found.");
+  // Paid meanwhile on Stripe's page: it stays booked.
+  if (found.status === "held" && found.checkout_id) {
+    const paid = await paidFormBooking(c.env, admin, company.id, found.id, found.checkout_id, appUrl(c));
+    if (paid.booked) {
+      kickAutomations(c, company.id);
+      return c.json(await bookingSummary(c.env, admin, company, paid.booking ?? found));
+    }
+  }
+  await releaseFormBooking(c.env, admin, found);
+  return c.json(await bookingSummary(c.env, admin, company, (await formBooking(admin, company.id, found.id)) ?? found));
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -1405,10 +1549,11 @@ async function stripeWebhook(c: Context<AppEnv>, route: WebhookRoute, secret: st
   const payload = await c.req.text();
   if (!(await verifyStripeSignature(payload, c.req.header("stripe-signature"), secret))) throw new HttpError(400, "Bad signature.");
   const admin = adminClient(c.env);
-  const companyId = await handleStripeEvent(c.env, admin, route, JSON.parse(payload) as StripeEvent);
+  const companyId = await handleStripeEvent(c.env, admin, route, JSON.parse(payload) as StripeEvent, { baseUrl: appUrl(c) });
   if (companyId) kickAutomations(c, companyId);
   if (route.companyId) {
-    await admin.from("integrations").update({ last_sync_at: new Date().toISOString(), last_error: null }).match({ company_id: route.companyId, provider: "stripe" });
+    // Not thrown: the event is handled, and Stripe would only send it again.
+    await noteFailedWrite(admin.from("integrations").update({ last_sync_at: new Date().toISOString(), last_error: null }).match({ company_id: route.companyId, provider: "stripe" }), "note a Stripe event", { company_id: route.companyId });
   }
   return c.json({ received: true });
 }
@@ -1427,7 +1572,7 @@ publicRoutes.post("/webhooks/stripe/:company", async (c) => {
 // ---------------------------------------------------------------------------------------------
 
 /** The client's Hub home. Minted from an office copy of a link (`from`), it stays one; from the client's own (own), so does it. It runs out with `from`. */
-const homeLink = (c: Parameters<typeof appUrl>[0], companyId: string, clientId: string, from: Pick<ClientLink, "via" | "own" | "at" | "nm" | "cc" | "exp">) =>
+const homeLink = (c: Parameters<typeof appUrl>[0], companyId: string, clientId: string, from: Pick<ClientLink, "via" | "own" | "at" | "nm" | "cc" | "site" | "exp">) =>
   clientLink(c.env, appUrl(c), { c: companyId, t: "client", id: clientId, ...keepVia(from) });
 const firstNames = (rows: Array<{ user_id: string }>, names: Map<string, string>) => rows.map((r) => names.get(r.user_id)).filter(Boolean) as string[];
 
@@ -1537,6 +1682,7 @@ async function invoiceChecklists(admin: ReturnType<typeof adminClient>, companyI
 const SETTING_UP = new Set(["off", "agree"]);
 
 async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typeof adminClient>, l: ClientLink, company: unknown) {
+  if (l.site === 1) return siteHome(c, admin, l, company);
   const companyId = l.c;
   const clientId = l.id;
   // An office copy made by someone who doesn't see the business's money (nm, lib/links.ts) leads to
@@ -1672,6 +1818,8 @@ async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typ
     // false: the money is left out (nm), so the page doesn't say nothing is owed.
     money,
     autopay,
+    // Their plans: what's included, used and left this term, and when it renews or ends.
+    memberships: await hubMemberships(admin, companyId, clientId, money),
     client: { name: client.display_name, first_name: firstName(client.display_name), properties: client.properties },
     // A quote out as a price range shows the range, never its exact total. One that offers options
     // shows how many and the lowest price (`options`) until the client chooses, never as a total.
@@ -1715,6 +1863,41 @@ async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typ
           ...(money ? { credit_left: Math.round(creditLeft * 100) / 100 } : {}),
         }
       : null,
+  };
+}
+
+/** A saved card or bank account as a code on a crew's phone shows it: by kind, never by its name or expiry. */
+const unnamed = <T extends { type: string; label: string; exp: string | null }>(m: T): T => ({ ...m, label: isBankAccount(m.type) ? "Your bank account" : "Your card", exp: null });
+
+/**
+ * The client's page from a code on a crew's phone (site, lib/links.ts): saving a card for autopay
+ * and agreeing to it, and nothing else of theirs. No quotes, invoices, visits, payments or referral
+ * link, and a card saved before is only "Your card", so whoever holds the code learns nothing.
+ */
+async function siteHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typeof adminClient>, l: ClientLink, company: unknown) {
+  const [client, settings] = await Promise.all([
+    admin.from("clients").select("id, display_name").eq("company_id", l.c).eq("id", l.id).maybeSingle(),
+    admin.from("companies").select("settings").eq("id", l.c).maybeSingle(),
+  ]);
+  const found = must(client, "This link isn't valid anymore.");
+  const autopay = await hubAutopay(c.env, admin, l.c, found.id, { trust: trustOf(l) });
+  return {
+    kind: "client",
+    company,
+    arrival_window_min: arrivalWindowMin(must(settings).settings),
+    preview: false,
+    money: false,
+    site: true,
+    autopay: autopay && { ...autopay, method: autopay.method && unnamed(autopay.method) },
+    client: { name: found.display_name, first_name: firstName(found.display_name), properties: [] },
+    quotes: [],
+    invoices: [],
+    visits: [],
+    past_visits: [],
+    payments: [],
+    requests: [],
+    services: [],
+    refer: null,
   };
 }
 
@@ -2135,6 +2318,41 @@ publicRoutes.post("/public/unsubscribe/:token", async (c) => {
 });
 
 /**
+ * A saved report's emails, stopped (or started again) by the team member it's sent to, from the
+ * link in it (services/savedReports.ts stopToken), with no sign-in. Opening the page stops them; the
+ * email's one-click unsubscribe posts here too.
+ */
+async function reportStop(c: Parameters<typeof appUrl>[0]) {
+  const t = await readStopToken(c.env, c.req.param("token") ?? "");
+  if (!t) throw new HttpError(404, "This link has expired or isn't valid.");
+  const admin = adminClient(c.env);
+  const [company, report] = await Promise.all([
+    admin.from("companies").select("name, settings").eq("id", t.c).maybeSingle(),
+    admin.from("saved_reports").select("id, name").eq("company_id", t.c).eq("id", t.r).maybeSingle(),
+  ]);
+  if (!company.data || !report.data) throw new HttpError(404, "That report isn't sent anymore: it was deleted.");
+  return { t, admin, company: company.data, report: report.data };
+}
+
+publicRoutes.get("/public/report-stop/:token", async (c) => {
+  const { t, admin, company, report } = await reportStop(c);
+  const stopped = await admin.from("saved_report_optouts").select("user_id").eq("report_id", report.id).eq("user_id", t.u).maybeSingle();
+  if (stopped.error) throw dbError(stopped.error);
+  return c.json({ company: company.name, logo: logoImage("", t.c, company.settings)?.src ?? null, color: brandColor(company.settings), report: report.name, stopped: Boolean(stopped.data) });
+});
+
+publicRoutes.post("/public/report-stop/:token", async (c) => {
+  const { t, admin, report } = await reportStop(c);
+  const body = (await c.req.json().catch(() => null)) as { start?: unknown } | null;
+  const result =
+    body?.start === true
+      ? await admin.from("saved_report_optouts").delete().eq("report_id", report.id).eq("user_id", t.u)
+      : await admin.from("saved_report_optouts").upsert({ report_id: report.id, company_id: t.c, user_id: t.u }, { onConflict: "report_id,user_id", ignoreDuplicates: true });
+  if (result.error) throw dbError(result.error);
+  return c.json({ stopped: body?.start !== true });
+});
+
+/**
  * Tracked review link: records the open, which stops its reminders, then sends the client to the
  * review page. The link is the ask's short token (review_requests.link_token), or the signed token
  * links sent before had. It works with Marketing uninstalled too: the client asked for nothing.
@@ -2185,7 +2403,7 @@ publicRoutes.get("/public/o/:token", async (c) => {
   const token = c.req.param("token") ?? "";
   if (c.req.method === "GET" && TOKEN.test(token)) {
     try {
-      await adminClient(c.env).rpc("track_campaign_open", { p_token: token });
+      await noteFailedWrite(adminClient(c.env).rpc("track_campaign_open", { p_token: token }), "record a campaign email opened");
     } catch {
       // The image shows either way.
     }
@@ -2231,6 +2449,31 @@ publicRoutes.get("/public/c/:token/:n", async (c) => {
   if (expiredFor) {
     const company = (await adminClient(c.env).from("companies").select("id, name, settings").eq("id", expiredFor).maybeSingle()).data;
     return page(410, "This link has expired", `Links in emails last a year. Reply to the email${company ? `, or get in touch with ${company.name},` : ""} for a new one.`, company);
+  }
+  c.header("Referrer-Policy", "no-referrer");
+  return c.redirect(url, 302);
+});
+
+/**
+ * A campaign text's short tracked link (core textCampaignLink): records the click, as an email's
+ * tracked link does (track_campaign_text_click: not a HEAD request, a link preview, or in the first
+ * 30 seconds), then goes to the client's Client Hub stored for it, never anywhere the request says.
+ */
+publicRoutes.get("/public/t/:token", async (c) => {
+  const token = c.req.param("token") ?? "";
+  const page = (status: 404 | 410 | 503, heading: string, text: string, company?: { id: string; name: string; settings: unknown } | null) =>
+    c.html(formPage({ title: heading, heading, text, company: company ? { name: company.name, logo: logoImage(appUrl(c), company.id, company.settings) } : null, tone: "problem" }), status, {
+      "Cache-Control": "no-store",
+    });
+  const invalid = () => page(404, "This link isn't valid anymore", "It may have been copied only in part. Open the text again, or reply to it and ask for a new link.");
+  if (!TEXT_LINK_TOKEN.test(token)) return invalid();
+  const { data: url, error } = await adminClient(c.env).rpc("track_campaign_text_click", { p_token: token, p_count: c.req.method !== "HEAD" && !linkPreview(c.req.header("User-Agent")) });
+  if (error) return page(503, "This link can't be opened right now", "Try again in a minute.");
+  if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return invalid();
+  const expiredFor = expiredHubLink(url);
+  if (expiredFor) {
+    const company = (await adminClient(c.env).from("companies").select("id, name, settings").eq("id", expiredFor).maybeSingle()).data;
+    return page(410, "This link has expired", `Links in texts last a year. Reply to the text${company ? `, or get in touch with ${company.name},` : ""} for a new one.`, company);
   }
   c.header("Referrer-Policy", "no-referrer");
   return c.redirect(url, 302);

@@ -1,0 +1,15 @@
+/* Metrics → Scorecards: who the figures are for, and the callback window, above them. */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.toolbar > :global(.select) { width: auto; min-width: 220px; max-width: 100%; }
+.inlinePick { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.inlinePick :global(.select) { width: auto; height: 32px; font-size: 13px; }
+/* A person's name in a chart: a way to their card, quiet until pointed at. */
+.name { color: var(--ink); text-decoration: none; }
+.name:hover { color: var(--green-dark); text-decoration: underline; text-underline-offset: 2px; }
+/* Metrics → Saved: the save dialog's schedule on one line, its checkboxes, and who it goes to. */
+.formRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 12px; }
+.hint { margin: -6px 0 16px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; max-height: 220px; overflow-y: auto; }
+.people [data-off] { opacity: 0.5; }
+.quiet { color: var(--muted); }

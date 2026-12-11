@@ -37,6 +37,8 @@ export const DEMO_FILE_BYTES = 10 * 1024 * 1024;
 /** Background tasks that reach outside the server or look after hosting, which the demo has none of. */
 export const SKIPPED_TASKS: ReadonlySet<string> = new Set([
   "calendars", "website", "review_sync", "review_tidy", "social", "postcards", "railway", "hosting", "backups", "address", "chatgpt_plans", "pins",
+  // Webhooks send to whatever address a business gives (none can be added in the demo; this keeps them shut).
+  "webhooks",
 ]);
 
 const WRITES = ["POST", "PUT", "PATCH", "DELETE"];
@@ -78,6 +80,14 @@ const BLOCKED: ReadonlyArray<readonly [readonly string[], RegExp]> = [
   // A backup is the whole database, every visitor's business in it. Its password check already
   // stops a visitor (they never have one); this keeps it shut if that ever changes.
   [ANY, /^\/api\/backups(\/|$)/],
+  // API keys and webhooks: a key is a sign-in for scripts, and a webhook sends to any address the
+  // visitor gives. Settings' own (routes/apiSettings.ts) and the API itself (routes/apiV1.ts); the
+  // webhooks Stripe, Twilio and Quo send in (/api/webhooks/stripe...) aren't these.
+  [ANY, /^\/api\/api-keys(\/|$)/],
+  [ANY, /^\/api\/webhooks$/],
+  [ANY, /^\/api\/webhooks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\/|$)/],
+  [ANY, /^\/api\/webhook-deliveries(\/|$)/],
+  [ANY, /^\/api\/v1(\/|$)/],
 ];
 
 /** Is this request one the demo refuses? Exported for the tests. */

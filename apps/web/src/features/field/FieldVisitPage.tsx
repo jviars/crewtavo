@@ -60,8 +60,8 @@ import { GeofenceCard } from "./GeofenceCard";
 import { OfflineNote, useSignal } from "./OfflineNote";
 import { SignaturePad } from "./SignaturePad";
 import { visitChecklists, type VisitChecklist } from "./visitChecklists";
-import { AddWork, VisitInvoice } from "./FieldBilling";
-import { addsToVisit, addsWork, fieldInvoiceKind, takesMoney, takesWork } from "./fieldMoney";
+import { AddWork, CrewGetPaid, VisitInvoice } from "./FieldBilling";
+import { addsToVisit, addsWork, crewMayGetPaid, fieldInvoiceKind, takesMoney, takesWork } from "./fieldMoney";
 import { VisitExtraScope, WorkLines } from "./FieldExtras";
 import { dayOrder, useMyDay } from "./myDay";
 import { YourPrice } from "./YourPrice";
@@ -141,6 +141,15 @@ export function FieldVisitPage() {
     meta: { silent: true },
     queryFn: async () => unwrap(await supabase().rpc("visit_autopay", { p_visit: id })) === true,
   });
+  // The client's plans by name, when they're a member (docs/memberships.md): plain names from
+  // visit_membership(), never a price. Kept on the phone with the visit. Not for subs.
+  const membership = useQuery({
+    queryKey: ["field-visit", id, "membership"],
+    enabled: !sub && Boolean(v),
+    meta: { silent: true },
+    queryFn: async () => ((unwrap(await supabase().rpc("visit_membership", { p_visit: id })) as string[] | null) ?? []),
+  });
+  const plans = membership.data ?? [];
   const myTime = useQuery({
     queryKey: ["field-visit", id, "time"],
     enabled: clocks,
@@ -223,7 +232,7 @@ export function FieldVisitPage() {
       if (!anyway) return checklist.current?.showMissing();
     }
     checklist.current?.finish();
-    setStatus("completed");
+    void setStatus("completed");
   };
   const scheduled = v.status === "scheduled";
   const commit =
@@ -270,6 +279,7 @@ export function FieldVisitPage() {
             stopText && <span key="stop" className="visit-meta-stop">{stopText}</span>,
             v.series_total && v.series_total > 1 && <span key="series" className="chip">{t("Day {day} of {days}", { day: v.series_day, days: v.series_total })}</span>,
             clocks && minutes > 0 && <span key="you" className="tabular">{t("You: {time}", { time: formatDuration(minutes) })}</span>,
+            plans.length > 0 && <span key="member" className="chip chip-green" title={t("The client is on a plan with you")}><Icon name="star" size={12} />{t("Member")} · {plans.join(", ")}</span>,
             /* i18n-ignore: test/invoices.test.ts reads this chip as written, so it stays in English */
             <Fragment key="autopay">{!sub && autopay.data && <span className="chip" title={t("The client is charged automatically after the visit")}><Icon name="card" size={12} />Autopay</span>}</Fragment>,
           ]}
@@ -320,6 +330,7 @@ export function FieldVisitPage() {
         )}
         {/* Autopay bills the visit itself; with no signal, whether it does may not be on the phone. */}
         {v.status === "completed" && v.job && invoiceKind && takesMoney(session) && (autopay.isSuccess ? !autopay.data : !online) && <VisitInvoice visitId={v.id} jobId={v.job.id} kind={invoiceKind} />}
+        {v.status === "completed" && v.job && invoiceKind && crewMayGetPaid(session) && (autopay.isSuccess ? !autopay.data : !online) && <CrewGetPaid visitId={v.id} />}
         {v.job && (
           <Section title={t("The work")}>
             <ScopeLines jobId={v.job.id} />

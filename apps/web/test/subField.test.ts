@@ -49,9 +49,9 @@ describe("a sub's navigation", () => {
     expect(mobileTabs({ role: "office", company: { settings: {} } }).map((t) => t.to)).toEqual(["/", "/field", "/schedule", "/clients"]);
   });
 
-  it("doesn't count My jobs or My paperwork as part of My day when they're open", () => {
+  it("doesn't count My jobs, My paperwork or My truck as part of My day when they're open", () => {
     expect(SUB_TABS[0]).toMatchObject({ to: "/field", except: ["/field/paperwork", "/field/jobs"] });
-    expect(NAV_GROUPS.flat().find((item) => item.to === "/field")).toMatchObject({ except: ["/field/paperwork", "/field/jobs"] });
+    expect(NAV_GROUPS.flat().find((item) => item.to === "/field")).toMatchObject({ except: ["/field/paperwork", "/field/jobs", "/field/truck"] });
   });
 
   it("never has team chat, even if the business has it on", () => {

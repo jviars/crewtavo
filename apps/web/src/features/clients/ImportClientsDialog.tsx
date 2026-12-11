@@ -14,6 +14,7 @@ import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { parseCsv } from "@/lib/csv";
+import { errorMessage } from "@/lib/errors";
 import { companyCountry } from "@/lib/format";
 import { can, hasRole, useSession } from "@/lib/session";
 import { cancelTask, taskFraction, useTasks } from "@/lib/tasks";
@@ -59,6 +60,8 @@ export function ImportClientsDialog({ onClose }: { onClose: () => void }) {
     setRows(parsed);
     setMapping(guessMapping(parsed[0]!));
   };
+  /** The file couldn't be read (moved, say, or a cloud file not on this computer): said where its other problems are. */
+  const couldntRead = (error: unknown) => setParseError(errorMessage(error));
 
   const columns = useMemo(() => customColumns(headers, mapping, { client: clientFields, property: propertyFields }), [headers, mapping, clientFields, propertyFields]);
   // A date like "3/4/2026" is 3 April in a spreadsheet from where the day comes first.
@@ -102,12 +105,12 @@ export function ImportClientsDialog({ onClose }: { onClose: () => void }) {
               data-over={over || undefined}
               onDragOver={(e) => { e.preventDefault(); setOver(true); }}
               onDragLeave={() => setOver(false)}
-              onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) load(f); }}
+              onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) load(f).catch(couldntRead); }}
             >
               <Icon name="upload" size={24} />
               <strong>Drop your spreadsheet here, or click to choose</strong>
               <span className="small">A .csv file with column names in the first row.</span>
-              <input ref={fileInput} type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) load(f); }} />
+              <input ref={fileInput} type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) load(f).catch(couldntRead); }} />
             </label>
             <div className="callout">
               <Icon name="info" size={16} />

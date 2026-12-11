@@ -26,6 +26,10 @@ Read the line in its screen before writing it: the same English can need differe
 | Office | Oficina | |
 | Owner / Admin | Dueño / Administrador | |
 | Equipment | Maquinaria y herramientas | Not "Equipo", which is the team |
+| Part (Inventory) | Parte | As US trades say it; not "Refacción" |
+| Truck, van (one that carries parts) | Camioneta | |
+| Shop (where parts are kept) | Taller | |
+| Count (of a truck's parts) | Conteo; to count: Contar | |
 | Machine, a piece of equipment | Máquina | |
 | Hours (on a machine's meter) | Horas | |
 | Maintenance / service (a machine's) | Mantenimiento | |

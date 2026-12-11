@@ -285,7 +285,7 @@ export function PlanDialog({ equipment, plan, hasHistory, onClose }: { equipment
   const everyCount = toNumber(f.every_count);
   const valid = Boolean(f.name.trim()) && ((everyMeter ?? 0) > 0 || (everyCount ?? 0) >= 1);
   const presets = presetsFor(equipment.kind, equipment.meter);
-  const usePreset = (p: PlanPreset) => {
+  const applyPreset = (p: PlanPreset) => {
     const every = presetInterval(p, equipment.meter);
     setF({ ...f, name: p.name, every_meter: every.every_meter ? String(every.every_meter) : "", every_count: every.every_count ? String(every.every_count) : "", every_unit: (every.every_unit as IntervalUnit | null) ?? f.every_unit });
   };
@@ -316,7 +316,7 @@ export function PlanDialog({ equipment, plan, hasHistory, onClose }: { equipment
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         {!plan && presets.length > 0 && (
           <div className="add-chips" role="group" aria-label="Common schedules">
-            {presets.map((p) => <Button key={p.name} size="sm" icon="plus" className="add-chip" onClick={() => usePreset(p)}>{p.name}</Button>)}
+            {presets.map((p) => <Button key={p.name} size="sm" icon="plus" className="add-chip" onClick={() => applyPreset(p)}>{p.name}</Button>)}
           </div>
         )}
         <Field label="What's done"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={120} placeholder="Oil change, sharpen blades" autoFocus /></Field>

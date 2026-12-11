@@ -19,6 +19,7 @@ import type { AppEnv } from "../env";
 import { requireCompany, requireUser } from "../lib/auth";
 import { randomId } from "../lib/crypto";
 import { appUrl, dbError, HttpError, must, param, readJson, uuid } from "../lib/http";
+import { mustWrite } from "../lib/dbWrite";
 import { allow } from "../lib/limit";
 import { LINK_PAUSED, linkCanSend } from "../lib/linkBudget";
 import { shareJpeg, ShareImageError } from "../lib/shareImage";
@@ -122,7 +123,7 @@ async function removeCopies(admin: Db, showcaseId: string) {
   const { data } = await admin.from("showcase_photos").select("id, public_path").eq("showcase_id", showcaseId).not("public_path", "is", null);
   const paths = (data ?? []).map((p) => p.public_path!).filter(Boolean);
   if (paths.length) await admin.storage.from("files").remove(paths);
-  await admin.from("showcase_photos").update({ public_path: null }).eq("showcase_id", showcaseId);
+  await mustWrite(admin.from("showcase_photos").update({ public_path: null }).eq("showcase_id", showcaseId));
 }
 
 /**
@@ -160,7 +161,7 @@ showcases.post("/showcases/:id/publish", requireUser, requireCompany(OFFICE, "ma
     const photo = rows?.find((r) => r.id === p.attachment_id);
     if (!photo) throw new HttpError(400, "One of the photos isn't there anymore. Take it off and try again.");
     const path = await makeCopy(admin, c.var.companyId, id, photo, p.use_marked);
-    await admin.from("showcase_photos").update({ public_path: path }).eq("id", p.id);
+    await mustWrite(admin.from("showcase_photos").update({ public_path: path }).eq("id", p.id));
   }
   const { error: published } = await admin
     .from("showcases")

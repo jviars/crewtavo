@@ -20,6 +20,7 @@
 import { renderTemplate, type Action } from "@crewtavo/core";
 import { AUTOMATED_CAMPAIGNS, campaignKeyOf, linkButton, REENGAGE_DAILY_CAP, REENGAGE_GAP_DAYS, trackableLinks, winBackSkip, type AutomatedCampaign } from "@crewtavo/core/campaigns";
 import type { Env } from "../env";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { isEmail } from "../lib/email";
 import { emailReady } from "../lib/notify";
 import { adminClient, type Db } from "../lib/supabase";
@@ -285,10 +286,14 @@ export async function sendCampaignEmail(
       buttons: typeof forContacts.vars.link === "string" ? { [forContacts.vars.link]: linkButton(campaign.key) } : undefined,
     }),
   );
-  await admin.from("messages").insert({
-    company_id: ctx.company.id, client_id: client.id, channel: "email", direction: "out", subject: render(action.subject, kept), body: render(action.body, kept),
-    related_type: ctx.subject, related_id: ctx.id, external_id: result.id ?? null, sent_by: null,
-    recipients: recipientsColumn({ went: [own, ...copies.went], failed: copies.failed }),
-  });
+  await noteFailedWrite(
+    admin.from("messages").insert({
+      company_id: ctx.company.id, client_id: client.id, channel: "email", direction: "out", subject: render(action.subject, kept), body: render(action.body, kept),
+      related_type: ctx.subject, related_id: ctx.id, external_id: result.id ?? null, sent_by: null,
+      recipients: recipientsColumn({ went: [own, ...copies.went], failed: copies.failed }),
+    }),
+    "put a campaign email on the client's timeline",
+    { company_id: ctx.company.id },
+  );
   return `Emailed ${addressList([own, ...copies.went])}`;
 }

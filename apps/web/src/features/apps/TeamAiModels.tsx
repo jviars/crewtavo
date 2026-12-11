@@ -13,8 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
-import { supabase, unwrap } from "@/lib/api";
-import { loadSettings } from "@/lib/companySettings";
+import { mergeSettings } from "@/lib/companySettings";
 import { useSession } from "@/lib/session";
 import { assistantKeys, modelContext, modelPrice, useAllModels } from "../assistant/data";
 import { makerOf } from "../assistant/ModelBrowser";
@@ -53,10 +52,11 @@ export function TeamAiModels() {
     scope: { id: `settings:${company.id}` },
     meta: { inline: true },
     mutationFn: async () => {
-      const s = await loadSettings(company.id);
-      const { models: _models, aliases: _aliases, ...rest } = (s.assistants ?? {}) as { models?: unknown; aliases?: unknown };
-      const kept = mode === "only" ? { models: [...chosen] } : mode === "names" ? { aliases: names.map((a) => ({ ...a, name: a.name.trim(), about: a.about.trim() })) } : {};
-      unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: { ...rest, ...kept } } as never }).eq("id", company.id));
+      // Only these two, merged into the rest of settings.assistants as it's saved then. The one not
+      // used is cleared to null, which core reads as none (chatModelsAllowed, chatAliases).
+      const aliases = names.map((a) => ({ ...a, name: a.name.trim(), about: a.about.trim() }));
+      const kept = mode === "only" ? { models: [...chosen], aliases: null } : mode === "names" ? { models: null, aliases } : { models: null, aliases: null };
+      await mergeSettings(company.id, { assistants: kept });
     },
     onSuccess: async () => {
       await session.refresh();

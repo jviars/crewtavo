@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelSlug, chatRoleKey, fromEditable, matchMentions, messageParts, plainMessage, roleToken, toEditable, userToken, EVERYONE_TOKEN } from "../src/chat";
+import { channelSlug, chatBlocks, chatInline, chatPlainText, chatRoleKey, fromEditable, matchMentions, mentionsTavo, messageParts, plainMessage, roleToken, toEditable, userToken, EVERYONE_TOKEN, TAVO_TOKEN } from "../src/chat";
 
 const MARCUS = "c4a70000-0000-0000-0000-000000000004";
 const SAM = "c4a70000-0000-0000-0000-000000000007";
@@ -42,6 +42,23 @@ describe("chat mentions", () => {
     expect(editable).toBe("@Marcus Reyes loaded truck 3 @Office @everyone");
     expect(fromEditable(editable, [{ label: "Marcus Reyes", token: userToken(MARCUS) }, { label: "Office", token: roleToken("office") }])).toBe(body);
     expect(plainMessage(`  ${body}\n\nthanks `, names)).toBe("@Marcus Reyes loaded truck 3 @Office @everyone thanks");
+  });
+
+  it("reads Tavo, the AI assistant, as a mention of its own, typed or picked", () => {
+    const body = `${TAVO_TOKEN} when is ${userToken(MARCUS)} on next?`;
+    expect(messageParts(body)).toEqual([{ kind: "tavo" }, { kind: "text", text: " when is " }, { kind: "user", id: MARCUS }, { kind: "text", text: " on next?" }]);
+    expect(mentionsTavo(body)).toBe(true);
+    expect(mentionsTavo("ask @Tavo later")).toBe(false);
+    const names = () => "Marcus Reyes";
+    expect(toEditable(body, names)).toBe("@Tavo when is @Marcus Reyes on next?");
+    expect(chatPlainText(`**${TAVO_TOKEN}** hi`, names)).toBe("@Tavo hi");
+    expect(chatInline(`${TAVO_TOKEN}!`)).toEqual([{ kind: "tavo" }, { kind: "text", text: "!" }]);
+    expect(chatBlocks(`- ask ${TAVO_TOKEN}`)).toEqual([{ kind: "list", ordered: false, start: 1, items: [[{ kind: "text", text: "ask " }, { kind: "tavo" }]] }]);
+    // The composer offers Tavo with the people: typed "@tavo" becomes the token, unless a teammate picked by that name is meant.
+    const tavo = { label: "Tavo", token: TAVO_TOKEN };
+    expect(fromEditable("@tavo what's on today? @Tavos", [tavo])).toBe(`${TAVO_TOKEN} what's on today? @Tavos`);
+    expect(fromEditable("@Tavo hi", [tavo, { label: "Tavo", token: userToken(SAM) }])).toBe(`${userToken(SAM)} hi`);
+    expect(messageParts("<@tavos> <@Tavo>")).toEqual([{ kind: "text", text: "<@tavos> <@Tavo>" }]);
   });
 
   it("suggests names that start with what was typed, then ones that contain it", () => {

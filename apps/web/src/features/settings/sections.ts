@@ -9,7 +9,7 @@ import type { IconName } from "@/components/ui/Icon";
 import { msg } from "@/lib/i18n";
 import { can, hasRole, isSub, type Session } from "@/lib/session";
 
-export type SettingsTab = "profile" | "company" | "payments" | "schedule" | "address" | "hosting" | "storage" | "team" | "roles" | "crews" | "sales-areas" | "prices" | "templates" | "contracts" | "checklists" | "custom-fields" | "client-notifications" | "email" | "calendars" | "assistants" | "maps" | "data" | "license" | "weather";
+export type SettingsTab = "profile" | "company" | "payments" | "schedule" | "address" | "hosting" | "storage" | "team" | "roles" | "crews" | "zones" | "sales-areas" | "prices" | "memberships" | "templates" | "contracts" | "checklists" | "custom-fields" | "client-notifications" | "email" | "calendars" | "assistants" | "api" | "maps" | "data" | "license" | "weather";
 export type SettingsItem = { label: string; icon: IconName; keywords: string } & ({ tab: SettingsTab } | { to: string });
 
 export function settingsGroups(session: Session): Array<{ title: string; items: SettingsItem[] }> {
@@ -33,13 +33,14 @@ export function settingsGroups(session: Session): Array<{ title: string; items: 
         isAdmin && { tab: "company", label: "Company", icon: "home", keywords: "business name address phone email website brand color client hub crew photos faces sales tax time zone workday hours quotes valid invoice due jobs last visit finished mark work complete requires invoicing numbering next number invoice number quote number job number starting number" },
         // Autopay's terms, timing and cap, and the cards brought in from Stripe: for the people who look after money.
         isAdmin && can(session, "invoices") && { tab: "payments", label: "Payments", icon: "card", keywords: "payments autopay automatic charge card on file saved card bank receipts tips tip stripe limit cap terms refund" },
-        session.role === "owner" && { tab: "data", label: "Your data", icon: "download", keywords: "export download backup all data everything spreadsheet spreadsheets csv excel google sheets zip copy move switch leave another app crm jobber housecall pro" },
+        session.role === "owner" && { tab: "data", label: "Your data", icon: "download", keywords: "export download backup all data everything spreadsheet spreadsheets csv excel google sheets zip copy move switch leave another app crm jobber housecall pro usage reports error reports errors sentry anonymous analytics telemetry privacy" },
       ],
     },
     {
       title: msg("Quotes and invoices"),
       items: [
         canSell && { tab: "prices", label: "Price list", icon: "list", keywords: "services products prices rates costs catalog formulas materials import products & services" },
+        managesSettings && { tab: "memberships", label: "Memberships", icon: "star", keywords: "memberships plans service plans service agreements maintenance agreements club members member pricing member discount program subscription yearly annual monthly renew renewal lawn program tune-up" },
         // Roofing → Packages with Roofing installed, as roofing/data.ts packagesPath (not imported: it brings the presets into search).
         sellsPackages && { to: featureOn(session.company?.settings, "roofing_app") ? "/roofing/packages" : "/packages", label: "Packages", icon: "package", keywords: "packages bundles tiers good better best options choices pictures photos highlights warranty sell offer roof systems" },
         managesSettings && { tab: "templates", label: "Document style", icon: "palette", keywords: "estimate template quote proposal invoice template letterhead logo color font lettering terms warranty signature signatures license insurance insurer footer print pdf paper look" },
@@ -71,6 +72,7 @@ export function settingsGroups(session: Session): Array<{ title: string; items: 
         managesTeam && { tab: "team", label: "People", icon: "users", keywords: "team members staff employees invite users photos pictures" },
         managesTeam && { tab: "roles", label: "Roles", icon: "lock", keywords: "permissions access levels custom roles" },
         managesSettings && { tab: "crews", label: "Crews", icon: "clients", keywords: "teams groups" },
+        managesSettings && { tab: "zones", label: "Zones and skills", icon: "map", keywords: "zones territories service areas zip codes postal codes routing dispatch skills certifications licenses qualifications capacity who can do what where crews work" },
         managesSettings && { tab: "sales-areas", label: "Sales areas", icon: "pin", keywords: "sales areas territories territory zip codes postal codes assign leads requests automatically salesperson salesman estimator who gets which lead round robin" },
         managesSettings && { tab: "checklists", label: "Checklists", icon: "clipboard", keywords: "forms inspections job checklist job forms" },
       ],
@@ -80,6 +82,8 @@ export function settingsGroups(session: Session): Array<{ title: string; items: 
       items: [
         connectsApps && { tab: "calendars", label: "Calendars", icon: "calendar", keywords: "google calendar outlook apple ics calendar file import sync" },
         { tab: "assistants", label: msg("AI assistants"), icon: "sparkle", keywords: "claude chatgpt mcp connector ai assistant access permissions read only full access" },
+        // Keys and webhooks are the business's connections out, as apps are: whoever connects apps.
+        connectsApps && { tab: "api", label: msg("API and webhooks"), icon: "code", keywords: "api keys key token bearer webhooks webhook zapier zap make integromat n8n pipedream integrations developers rest http json events signing secret" },
         isOffice && can(session, "automations") && { to: "/automations", label: "Automations", icon: "bolt", keywords: "rules reminders follow ups workflows" },
       ],
     },

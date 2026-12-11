@@ -15,7 +15,7 @@ export interface NavItem {
   except?: string[]; // screens under this one that are a section of their own (not highlighted here)
   also?: string[]; // other screens that count as this section (highlighted in the sidebar)
   keywords?: string; // other words people search for it by
-  feature?: "team_chat" | "website" | "careers" | "drive" | "marketing" | "paving_app" | "roofing_app" | "snow_app"; // only while the business has this app on (Apps)
+  feature?: "team_chat" | "website" | "careers" | "drive" | "marketing" | "paving_app" | "roofing_app" | "snow_app" | "inventory_app"; // only while the business has this app on (Apps)
   countries?: string[]; // only for a business in one of these countries (companies.country, core countries.ts businessCountry)
   foot?: boolean; // kept with Settings at the sidebar's foot, in view however long the list is
   go?: string; // G then this key opens it from anywhere (shown in search beside it)
@@ -30,7 +30,8 @@ export interface NavItem {
 export const NAV_GROUPS: NavItem[][] = [
   [
     { to: "/", label: msg("Home"), icon: "home", go: "H", keywords: "dashboard today overview" },
-    { to: "/field", label: msg("My day"), icon: "clock", only: ["crew_lead", "field_crew", "subcontractor"], except: ["/field/paperwork", "/field/jobs"], go: "D", keywords: "today my visits route" },
+    { to: "/field", label: msg("My day"), icon: "clock", only: ["crew_lead", "field_crew", "subcontractor"], except: ["/field/paperwork", "/field/jobs", "/field/truck"], go: "D", keywords: "today my visits route" },
+    { to: "/field/truck", label: msg("My truck"), icon: "truck", only: ["crew_lead", "field_crew"], feature: "inventory_app", keywords: "parts stock van inventory count get parts" },
     { to: "/field/jobs", label: msg("My jobs"), icon: "job", only: ["subcontractor"], keywords: "offers accept decline take turn down price owed paid 1099 total" },
     { to: "/field/paperwork", label: msg("My paperwork"), icon: "file", only: ["subcontractor"], keywords: "w-9 w9 insurance certificate liability workers comp upload send" },
     { to: "/schedule", label: msg("Schedule"), icon: "calendar", go: "S", keywords: "calendar visits appointments dispatch route crews tasks" },
@@ -49,6 +50,7 @@ export const NAV_GROUPS: NavItem[][] = [
     { to: "/paving", label: msg("Paving"), icon: "paving", roles: ["admin", "office", "estimator"], perm: "sales", feature: "paving_app", keywords: "takeoff asphalt sealcoat striping stalls parking lot estimate proposal find paving" },
     { to: "/roofing", label: msg("Roofing"), icon: "roofing", roles: ["admin", "office", "estimator"], perm: "sales", feature: "roofing_app", keywords: "roof estimate squares pitch shingles metal tear-off measure good better best proposal" },
     { to: "/snow", label: msg("Snow"), icon: "snow", roles: ["admin", "office"], perm: "schedule", feature: "snow_app", keywords: "snow plow plowing salt trigger inches storm forecast" },
+    { to: "/inventory", label: msg("Inventory"), icon: "package", feature: "inventory_app", keywords: "stock parts truck van shop warehouse count restock transfer swap purchase orders po supplier receive" },
   ],
   [
     { to: "/marketing", label: msg("Marketing"), icon: "marketing", roles: ["admin", "office"], perm: "marketing", feature: "marketing", keywords: "campaigns email blasts automated campaigns re-engage win back close pending quotes reviews google reviews referrals social facebook instagram posts promo promos codes coupons discounts website visits" },
@@ -100,7 +102,8 @@ export const settingsItem = (session: { role: string }) => (session.role === "su
  */
 export const MOBILE_TABS: NavItem[] = [
   { to: "/", label: msg("Home"), icon: "home" },
-  { to: "/field", label: msg("My day"), icon: "clock" },
+  // My truck has its own link, in More.
+  { to: "/field", label: msg("My day"), icon: "clock", except: ["/field/truck"] },
   { to: "/schedule", label: msg("Schedule"), icon: "calendar" },
   { to: "/chat", label: msg("Chat"), icon: "chat", feature: "team_chat" },
 ];
@@ -205,7 +208,7 @@ export function navVisible(
 
 /**
  * An app the business turned on in Apps: companies.settings.team_chat.enabled, .careers.enabled,
- * .drive.enabled, .marketing.enabled, .paving_app.enabled, .roofing_app.enabled, .snow_app.enabled (not .roofing, which
+ * .drive.enabled, .marketing.enabled, .paving_app.enabled, .roofing_app.enabled, .snow_app.enabled, .inventory_app.enabled (not .roofing, which
  * holds the price ranges), or .website.enabled once its editor is added.
  */
 export function featureOn(settings: Record<string, unknown> | null | undefined, feature: NonNullable<NavItem["feature"]>): boolean {

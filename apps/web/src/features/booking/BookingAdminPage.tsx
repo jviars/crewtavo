@@ -2,6 +2,7 @@
  * Online booking: public request forms, their questions and service area, links to share or embed,
  * and for an estimate or booking form, letting clients pick a time from the schedule's openings.
  */
+import { measuredUnit, repeatWords, type DepositKind } from "@crewtavo/core/bookOnline";
 import { businessCountry } from "@crewtavo/core/countries";
 import { formSlug as slugify, isPostalCode, normalizeIntakeForm } from "@crewtavo/core/forms";
 import { privacyUrl } from "@crewtavo/core/privacyPolicy";
@@ -22,9 +23,10 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { companyCountry } from "@/lib/format";
+import { companyCountry, formatMoneyCents } from "@/lib/format";
 import { can, hasRole, useSession } from "@/lib/session";
 import { undoable } from "@/lib/undo";
+import { useAutopayStatus } from "../settings/PaymentSettings";
 import { areaWords } from "../settings/salesAreas";
 import { EmbedDialog } from "./EmbedDialog";
 import ui from "./BookingAdmin.module.css";
@@ -39,6 +41,23 @@ interface FormRow {
   id: string; slug: string; name: string; kind: string; active: boolean; questions: Question[]; service_area_zips: string[];
   // Picking a time: whether clients can, how long a visit is, how soon and how many a day, whose time it books, and whether the office confirms first.
   pick_time: boolean; slot_minutes: number | null; lead_time_days: number; max_per_day: number | null; crew_id: string | null; requires_approval: boolean;
+  // Booking priced services: whether clients pick price list items (all marked Book online, or only service_ids), and the deposit to book.
+  offers_services: boolean; service_ids: string[]; deposit_kind: DepositKind; deposit_value: number | string;
+}
+/** The business's money sign, from how an amount is written: "$", "£", "€". */
+const currencySymbol = () => formatMoneyCents(0).replace(/[\d.,\s]/g, "") || "$";
+
+/**
+ * A Book online item as a form's setup lists it: its price and unit, how often it repeats, and, for
+ * one priced by a measure, that clients book one of its unit (the form asks for no quantity).
+ */
+export function offeredWords(b: { unit: string | null; unit_price: number | string; book_every_weeks: number | null }): string {
+  const one = measuredUnit(b.unit);
+  return [
+    `${formatMoneyCents(Number(b.unit_price))}${b.unit && !["ea", "each"].includes(b.unit) ? ` / ${b.unit}` : ""}`,
+    b.book_every_weeks ? repeatWords(b.book_every_weeks)!.toLowerCase() : null,
+    one ? `booked as 1 ${one}` : null,
+  ].filter(Boolean).join(", ");
 }
 /** How long a visit booked online can be, as the form offers them. */
 const LENGTHS: Array<[number, string]> = [[30, "30 minutes"], [45, "45 minutes"], [60, "1 hour"], [90, "1 hour 30 minutes"], [120, "2 hours"], [180, "3 hours"], [240, "4 hours"]];
@@ -58,7 +77,7 @@ export function BookingAdminPage() {
   const canEdit = hasRole(session, "admin", "office") && can(session, "settings");
   const forms = useQuery({
     queryKey: ["intake-forms", company.id],
-    queryFn: async () => unwrap(await supabase().from("intake_forms").select("id, slug, name, kind, active, questions, service_area_zips, pick_time, slot_minutes, lead_time_days, max_per_day, crew_id, requires_approval").eq("company_id", company.id).order("name")) as unknown as FormRow[],
+    queryFn: async () => unwrap(await supabase().from("intake_forms").select("id, slug, name, kind, active, questions, service_area_zips, pick_time, slot_minutes, lead_time_days, max_per_day, crew_id, requires_approval, offers_services, service_ids, deposit_kind, deposit_value").eq("company_id", company.id).order("name")) as unknown as FormRow[],
   });
   const counts = useQuery({
     queryKey: ["intake-forms", company.id, "counts"],
@@ -166,6 +185,7 @@ export function BookingAdminPage() {
                     <span key="where" className="meta-break">
                       {f.service_area_zips.length ? `${f.service_area_zips.length} service area${f.service_area_zips.length === 1 ? "" : "s"}` : "Any area"}
                       {f.pick_time && f.kind !== "request" && <><span className="meta-dot" aria-hidden="true"> · </span>{f.requires_approval ? "Clients ask for a time" : "Clients book a time"}</>}
+                      {f.pick_time && f.kind !== "request" && f.offers_services && <><span className="meta-dot" aria-hidden="true"> · </span>{f.deposit_kind === "none" ? "Priced services" : "Priced services, deposit"}</>}
                     </span>,
                   ]}
                   aside={count !== undefined && <><span className="il-money">{count}</span><span className="il-sub">{count === 1 ? "request" : "requests"}<span className="hide-mobile"> · 30 days</span></span></>}
@@ -216,6 +236,22 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
   const [crewId, setCrewId] = useState(form?.crew_id ?? "");
   const [needsOk, setNeedsOk] = useState(form?.requires_approval ?? false);
   const books = kind !== "request";
+  // Booking priced services, and the deposit taken to book them on Stripe's page.
+  const [offers, setOffers] = useState(form?.offers_services ?? false);
+  const [serviceIds, setServiceIds] = useState<string[]>(form?.service_ids ?? []);
+  const [depositKind, setDepositKind] = useState<DepositKind>(form?.deposit_kind ?? "none");
+  const [depositValue, setDepositValue] = useState(form && Number(form.deposit_value) > 0 ? String(Number(form.deposit_value)) : "");
+  // Only a "Book a service" form books the job itself; an estimate's visit has no price yet.
+  const priced = kind === "booking" && pickTime && offers;
+  const bookable = useQuery({
+    queryKey: ["services", company.id, "book-online"],
+    enabled: priced,
+    queryFn: async () => unwrap(await supabase().from("services").select("id, name, unit, unit_price, book_every_weeks").eq("company_id", company.id).eq("book_online", true).eq("active", true).is("formula", null).order("sort").order("name")),
+  });
+  const stripe = useAutopayStatus(priced);
+  const canDeposit = Boolean(stripe.data?.connected);
+  const depositAmount = Number(depositValue);
+  const badDeposit = priced && canDeposit && depositKind !== "none" && !(depositAmount > 0 && (depositKind !== "percent" || depositAmount <= 100));
   const lead = Math.min(Math.max(Math.round(Number(leadDays)) || 0, 0), 30);
   const most = mostADay.trim() ? Math.min(Math.max(Math.round(Number(mostADay)) || 1, 1), 50) : null;
   const crews = useQuery({
@@ -243,7 +279,11 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
       const clean = normalizeIntakeForm({ name, slug, zips: zipList, questions }, taken.filter((s) => s !== form?.slug));
       // A request form never offers times; its other booking settings are left as they were.
       const timing = books ? { pick_time: pickTime, slot_minutes: minutes, lead_time_days: lead, max_per_day: most, crew_id: crewId || null, requires_approval: needsOk } : { pick_time: false };
-      const row = { ...clean, kind, questions: clean.questions as never, ...timing };
+      // The services and the deposit. Without Stripe the deposit stays as it was set: the form takes none until Stripe is connected.
+      const pricing = priced
+        ? { offers_services: true, service_ids: serviceIds.filter((id) => !bookable.data || bookable.data.some((b) => b.id === id)), ...(canDeposit && { deposit_kind: depositKind, deposit_value: depositKind === "none" ? 0 : Math.round(depositAmount * 100) / 100 }) }
+        : books ? { offers_services: false } : {};
+      const row = { ...clean, kind, questions: clean.questions as never, ...timing, ...pricing };
       if (form) unwrap(await supabase().from("intake_forms").update({ ...row, active }).eq("id", form.id));
       else unwrap(await supabase().from("intake_forms").insert({ ...row, company_id: company.id }));
     },
@@ -323,6 +363,63 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
             </div>
           </Section>
         )}
+        {kind === "booking" && pickTime && (
+          <Section level={3} title="Priced services">
+            <div className={ui.stack}>
+              <label className={ui.switchRow}>
+                <input type="checkbox" className="switch" checked={offers} onChange={(e) => setOffers(e.target.checked)} />
+                <span className="grow">
+                  <strong>Clients pick services and see the price</strong>
+                  <span>They choose from your price list's Book online items, see what it comes to with tax, and book the time at that price. It makes the job and its first visit{needsOk ? " once you OK it" : ""}.</span>
+                </span>
+              </label>
+              {offers && (
+                <>
+                  <fieldset className={ui.picks}>
+                    <legend className="field-label">Services offered</legend>
+                    {bookable.isPending ? (
+                      <span className="muted small">Reading your price list…</span>
+                    ) : !bookable.data?.length ? (
+                      <p className={ui.note}>Nothing in your price list is marked Book online yet. In <Link to="/settings?tab=prices">Settings → Price list</Link>, open an item's menu and turn on Book online.</p>
+                    ) : (
+                      <>
+                        <span className={ui.note}>{serviceIds.length ? "Only the ones ticked." : "None ticked offers every one."} Prices come from your price list.</span>
+                        {bookable.data.map((b) => (
+                          <label key={b.id} className="checkbox">
+                            <input type="checkbox" checked={serviceIds.includes(b.id)} onChange={(e) => setServiceIds(e.target.checked ? [...serviceIds, b.id] : serviceIds.filter((id) => id !== b.id))} />
+                            <span className="grow">{b.name}</span>
+                            <span className={ui.pickMeta}>{offeredWords(b)}</span>
+                          </label>
+                        ))}
+                      </>
+                    )}
+                  </fieldset>
+                  <div className={ui.grid2}>
+                    <Field label="Deposit to book" hint={canDeposit ? "Paid by card on Stripe's page before the time is booked. It's taken off the first visit's invoice." : undefined}>
+                      <Select className="select" value={canDeposit ? depositKind : "none"} disabled={!canDeposit} onChange={(e) => setDepositKind(e.target.value as DepositKind)}>
+                        <option value="none">No deposit</option>
+                        <option value="fixed">A set amount</option>
+                        <option value="percent">A percent of the first visit</option>
+                      </Select>
+                    </Field>
+                    {canDeposit && depositKind !== "none" && (
+                      <Field label={depositKind === "percent" ? "Percent" : "Amount"} error={badDeposit && depositValue !== "" ? (depositKind === "percent" ? "Between 1 and 100." : "More than 0.") : null}>
+                        <div className={ui.affix}>
+                          {depositKind === "fixed" && <span aria-hidden="true">{currencySymbol()}</span>}
+                          <input className="input" inputMode="decimal" value={depositValue} onChange={(e) => setDepositValue(e.target.value.replace(/[^0-9.]/g, "").slice(0, 9))} aria-invalid={(badDeposit && depositValue !== "") || undefined} />
+                          {depositKind === "percent" && <span aria-hidden="true">%</span>}
+                        </div>
+                      </Field>
+                    )}
+                  </div>
+                  {!canDeposit && !stripe.isPending && (
+                    <p className={ui.note}>To take a deposit, connect Stripe in <Link to="/settings?tab=payments">Settings → Payments</Link>. Until then, times are booked with nothing to pay.</p>
+                  )}
+                </>
+              )}
+            </div>
+          </Section>
+        )}
         <Section
           level={3}
           title="Questions"
@@ -376,7 +473,7 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
           {onDelete && <Button variant="danger" icon="trash" className={`btn-ghost ${ui.delete}`} onClick={onDelete}>Delete form</Button>}
           <FormChecks />
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={clash || badZips.length > 0}>{form ? "Save form" : "Create form"}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending} disabled={clash || badZips.length > 0 || badDeposit}>{form ? "Save form" : "Create form"}</Button>
         </div>
       </form>
     </Dialog>

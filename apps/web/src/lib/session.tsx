@@ -7,19 +7,15 @@
 import type { Permission, Role } from "@crewtavo/core/roles";
 import { AuthClient, type Session as AuthSession } from "@supabase/supabase-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Confirm";
 import { ShellSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
-import { LoginPage, SetPasswordPage, SwitchAccountPage } from "@/features/auth/LoginPage";
-import { OnboardingPage } from "@/features/auth/OnboardingPage";
-import { FirstRun, SetupGate } from "@/features/setup/SetupPage";
 import { DemoStart } from "@/features/demo/Demo";
 import { registerFieldActions } from "@/features/field/fieldActions";
-import { TermsPage } from "@/features/legal/License";
-import { RailwaySetupPage } from "@/features/setup/RailwaySetupPage";
 import { api, ApiError, companyFeatures, loadConfig, setActiveCompany, supabase, type AppConfig } from "./api";
+import { deferred, loadable } from "./deferred";
 import { readEmailLink, readHashSignIn, redeemEmailLink, type Redeemed, type SwitchQuestion } from "./emailLink";
 import { setCountry, setCurrency } from "./format";
 import { followProfile, forgetLanguageAtSignOut } from "./i18n";
@@ -30,6 +26,7 @@ import { useThemeForPage } from "./theme";
 import { setSessionExpiredHandler } from "./queryClient";
 import { toast } from "./toast";
 import { flushUndos } from "./undo";
+import { reportError, startMonitoring, type MonitoringConfig } from "./monitoring";
 import { t } from "@/lib/i18n";
 
 /**
@@ -83,6 +80,8 @@ interface Me {
   profile: { user_id: string; email: string | null; full_name: string; phone: string | null; color?: string | null; avatar_url?: string | null; locale?: string | null };
   /** False when every sign-in this person has is a sub's: they can't set up a business with it. */
   can_create_company?: boolean;
+  /** Where the web app's errors go now, or null when they aren't reported (as /api/config said at load). */
+  sentry?: MonitoringConfig | null;
   memberships: Array<{ role: Role; role_name: string; role_id?: string | null; permissions: Permission[]; company: Company; subcontractor?: SubLogin | null; email_connected?: boolean; sms_connected?: boolean; ai_connected?: boolean; chatgpt_plan?: boolean; fal_connected?: boolean; terms_accepted?: boolean; railway_needed?: boolean }>;
 }
 
@@ -116,6 +115,42 @@ function storedCompany(): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The screens before the app (signing in, setting a password, a business's first setup, the license,
+ * connecting Railway) download when one is shown, not with every page: most visits are by someone
+ * already signed in, and the pages clients open never show them. While one downloads, the shell's
+ * skeleton stays up, as it is while the session loads just before (Before).
+ */
+const signIn = loadable(() => import("@/features/auth/LoginPage"));
+const setup = loadable(() => import("@/features/setup/SetupPage"));
+// Only ever around an error that already says what to do: with no connection to download the setup
+// steps, that error shows on its own, as it does when the steps can't be checked.
+const setupGate = loadable(() => setup().catch(() => ({ SetupGate: ({ children }: { children: ReactNode }) => <>{children}</> })));
+const onboarding = loadable(() => import("@/features/auth/OnboardingPage"));
+const terms = loadable(() => import("@/features/legal/License"));
+const railway = loadable(() => import("@/features/setup/RailwaySetupPage"));
+const LoginPage = deferred(signIn, "LoginPage");
+const SetPasswordPage = deferred(signIn, "SetPasswordPage");
+const SwitchAccountPage = deferred(signIn, "SwitchAccountPage");
+const FirstRun = deferred(setup, "FirstRun");
+const SetupGate = deferred(setupGate, "SetupGate");
+const OnboardingPage = deferred(onboarding, "OnboardingPage");
+const TermsPage = deferred(terms, "TermsPage");
+const RailwaySetupPage = deferred(railway, "RailwaySetupPage");
+
+const Before = ({ children }: { children: ReactNode }) => <Suspense fallback={<ShellSkeleton />}>{children}</Suspense>;
+
+/**
+ * Someone with no sign-in kept here, or arriving with one in a link, is about to see the sign-in
+ * screens (and, on a one-business instance, its setup check first): those download alongside the
+ * settings, so they're in by the time they show. Only from a screen that needs a sign-in.
+ */
+function startSignIn() {
+  if (savedSession() && !arrivingLink) return;
+  void signIn().catch(() => undefined);
+  void setup().catch(() => undefined);
 }
 
 function Centered({ children }: { children: ReactNode }) {
@@ -190,6 +225,7 @@ const signOutElsewhere = () => supabase().auth.signOut({ scope: "others" }).then
 export function SessionProvider({ children, requireCompany = true }: { children: ReactNode; requireCompany?: boolean }) {
   // Every signed-in screen is under one: the roofing visit's homeowner screens go light as they open.
   useThemeForPage();
+  useEffect(startSignIn, []);
   const queryClient = useQueryClient();
   // Runs with no signal too: loadConfig falls back to the settings saved last time.
   const config = useQuery({ queryKey: ["config"], queryFn: loadConfig, staleTime: Infinity, retry: 2, networkMode: "always", meta: { silent: true } });
@@ -218,7 +254,7 @@ export function SessionProvider({ children, requireCompany = true }: { children:
           },
         }),
       );
-    openEmailLink(config.data, ask)
+    void openEmailLink(config.data, ask)
       .then(({ problem, kept }) => {
         openingLink.current = false;
         if (kept) {
@@ -227,6 +263,13 @@ export function SessionProvider({ children, requireCompany = true }: { children:
           if (problem) toast.error(problem);
         } else setLinkProblem(problem);
         return client.auth.getSession();
+      })
+      .catch((error: unknown) => {
+        // The sign-in couldn't be read at all (the browser's storage blocked, say): settled as one that
+        // came back with an error below, rather than left on the loading screen.
+        openingLink.current = false;
+        reportError(error, { feature: "email_link" });
+        return { data: { session: null }, error };
       })
       .then(({ data, error }) => {
         // No signal and the sign-in needs refreshing: keep going with the saved one (refreshed once
@@ -272,6 +315,9 @@ export function SessionProvider({ children, requireCompany = true }: { children:
       const key = `crewtavo.me.${auth!.user.id}`;
       try {
         const fresh = await api.get<Me>("/me");
+        // Whether errors are reported, as the server says now: an owner may have turned reports off
+        // since this page loaded. (A server older than this doesn't say, and nothing changes.)
+        if (fresh.sentry !== undefined) startMonitoring(fresh.sentry);
         try {
           localStorage.setItem(key, JSON.stringify(fresh));
         } catch {
@@ -390,31 +436,35 @@ export function SessionProvider({ children, requireCompany = true }: { children:
   // Errors before anyone can use the app are usually unfinished setup: SetupGate shows the steps instead.
   if (config.error) {
     return (
-      <SetupGate>
-        <Centered>
-          <ErrorState title={t("Can't reach Crewtavo")} error={config.error} onRetry={() => config.refetch()} />
-        </Centered>
-      </SetupGate>
+      <Before>
+        <SetupGate>
+          <Centered>
+            <ErrorState title={t("Can't reach Crewtavo")} error={config.error} onRetry={() => config.refetch()} />
+          </Centered>
+        </SetupGate>
+      </Before>
     );
   }
-  if (switching) return <SwitchAccountPage current={switching.current} link={switching.link} onAnswer={switching.answer} />;
+  if (switching) return <Before><SwitchAccountPage current={switching.current} link={switching.link} onAnswer={switching.answer} /></Before>;
   if (!config.data || auth === undefined) return <ShellSkeleton />;
   if (!auth) {
     if (config.data.demo) return <DemoStart />;
     // A one-business instance: setup steps, or the owner's first account, before the sign-in page.
-    return config.data.singleCompany ? <FirstRun><LoginPage notice={linkProblem} /></FirstRun> : <LoginPage notice={linkProblem} />;
+    return <Before>{config.data.singleCompany ? <FirstRun><LoginPage notice={linkProblem} /></FirstRun> : <LoginPage notice={linkProblem} />}</Before>;
   }
-  if (settingPassword) return <SetPasswordPage kind={settingPassword} onDone={() => setSettingPassword(null)} onSignOut={signOut} onSignOutElsewhere={signOutElsewhere} />;
+  if (settingPassword) return <Before><SetPasswordPage kind={settingPassword} onDone={() => setSettingPassword(null)} onSignOut={signOut} onSignOutElsewhere={signOutElsewhere} /></Before>;
   if (me.error) {
     return (
-      <SetupGate>
-        <Centered>
-          <ErrorState title={t("Couldn't load your account")} error={me.error} onRetry={() => me.refetch()} />
-          <div style={{ display: "flex", justifyContent: "center", paddingBottom: 24, marginTop: -12 }}>
-            <Button variant="ghost" icon="logout" onClick={() => signOut()}>{t("Sign out")}</Button>
-          </div>
-        </Centered>
-      </SetupGate>
+      <Before>
+        <SetupGate>
+          <Centered>
+            <ErrorState title={t("Couldn't load your account")} error={me.error} onRetry={() => me.refetch()} />
+            <div style={{ display: "flex", justifyContent: "center", paddingBottom: 24, marginTop: -12 }}>
+              <Button variant="ghost" icon="logout" onClick={() => signOut()}>{t("Sign out")}</Button>
+            </div>
+          </Centered>
+        </SetupGate>
+      </Before>
     );
   }
   if (!me.data) return <ShellSkeleton />;
@@ -431,16 +481,16 @@ export function SessionProvider({ children, requireCompany = true }: { children:
         </Centered>
       );
     }
-    return requireCompany ? <OnboardingPage onCreated={() => me.refetch()} onSignOut={signOut} /> : <>{children}</>;
+    return requireCompany ? <Before><OnboardingPage onCreated={() => me.refetch()} onSignOut={signOut} /></Before> : <>{children}</>;
   }
   // Only false from the server counts: an account saved for working offline may predate it.
   if (membership.terms_accepted === false && (membership.role === "owner" || membership.role === "admin")) {
-    return <TermsPage companyName={membership.company.name} onAccepted={() => me.refetch()} onSignOut={signOut} />;
+    return <Before><TermsPage companyName={membership.company.name} onAccepted={() => me.refetch()} onSignOut={signOut} /></Before>;
   }
   // On Railway the owner connects it first (required: the warnings before Railway stops Crewtavo
   // need it), then, just after setting up, may pick a web address (skippable).
   if (requireCompany && membership.role === "owner" && config.data.platform === "railway" && (membership.railway_needed || membership.company.settings?.railway_setup === "pending")) {
-    return <RailwaySetupPage companyName={membership.company.name} needed={Boolean(membership.railway_needed)} inSetup={membership.company.settings?.railway_setup === "pending"} onDone={() => me.refetch()} onSignOut={signOut} />;
+    return <Before><RailwaySetupPage companyName={membership.company.name} needed={Boolean(membership.railway_needed)} inSetup={membership.company.settings?.railway_setup === "pending"} onDone={() => me.refetch()} onSignOut={signOut} /></Before>;
   }
   if (!value) return <ShellSkeleton />;
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

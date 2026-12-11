@@ -1,7 +1,8 @@
 /**
  * Metrics (Page-Metrics.dc.html): how the business is running beyond the money (quotes and lead sources, visits and
- * requests, the team's hours, and clients won and lapsed) over one date range. Money lives on
- * Finance. Owners and office staff with "Finance and metrics".
+ * requests, the team's hours, technicians' scorecards, and clients won and lapsed) over one date range, and the views
+ * saved from it, to open again or email on a schedule (SavedReports.tsx). Money lives on Finance. Owners and office
+ * staff with "Finance and metrics".
  */
 import { breakPay, isUnpaidBreak } from "@crewtavo/core/breaks";
 import { marketingOn } from "@crewtavo/core/marketing";
@@ -20,13 +21,17 @@ import { leadSource } from "../marketing/website";
 import { Stat, StatStrip } from "@/components/ui/StatStrip";
 import { HBars, ReportCard, ReportTable, reportStyles as styles, TrendChart } from "../finance/Charts";
 import { bucketize, bucketsFor, hoursBetween, type Range } from "../finance/range";
-import { hrs, memberName, pct, plural, RangeHeader, sum, TabBody, TabPanel, timeRates, useRangeParams, useTeam } from "../finance/shared";
+import { SavedReports, SaveViewButton } from "./SavedReports";
+import { Scorecards } from "./Scorecards";
+import { both, hrs, memberName, pct, plural, RangeHeader, sum, TabBody, TabPanel, timeRates, useRangeParams, useTeam } from "../finance/shared";
 
 const TABS = [
   { key: "sales", label: "Sales" },
   { key: "work", label: "Work" },
   { key: "team", label: "Team" },
+  { key: "scorecards", label: "Scorecards" },
   { key: "clients", label: "Clients" },
+  { key: "saved", label: "Saved" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -38,12 +43,14 @@ export function MetricsPage() {
   const { range } = state;
   return (
     <>
-      <RangeHeader title="Metrics" state={state} tabs={TABS} tab={tab} />
+      <RangeHeader title="Metrics" state={state} tabs={TABS} tab={tab} extra={tab !== "saved" && <SaveViewButton view={tab} state={state} />} undated={tab === "saved" ? "Views kept with their dates and filters, to open again or email every week or month." : undefined} />
       <TabPanel tab={tab}>
         {tab === "sales" && <Sales range={range} />}
         {tab === "work" && <Work range={range} />}
         {tab === "team" && <Team range={range} />}
+        {tab === "scorecards" && <Scorecards range={range} state={state} />}
         {tab === "clients" && <Clients range={range} />}
+        {tab === "saved" && <SavedReports />}
       </TabPanel>
     </>
   );
@@ -68,10 +75,12 @@ function Sales({ range }: { range: Range }) {
     },
   });
   const buckets = bucketsFor(range);
-  const nameOf = (id: string | null) => (id ? memberName(team.data?.find((m) => m.user_id === id)) : "Unassigned");
+  // The figures wait for the team list: drawn before it had loaded, every salesperson read
+  // "Former team member", which is only for someone who really isn't on the team any more.
   return (
-    <TabBody query={query}>
-      {(d) => {
+    <TabBody query={both(query, team)}>
+      {([d, members]) => {
+        const nameOf = (id: string | null) => (id ? memberName(members.find((m) => m.user_id === id)) : "Unassigned");
         const won = d.quotes.filter((q) => ["approved", "converted"].includes(q.status));
         const lost = d.quotes.filter((q) => q.status === "lost");
         const open = d.quotes.filter((q) => ["sent", "changes_requested"].includes(q.status));
@@ -237,10 +246,11 @@ function Team({ range }: { range: Range }) {
     },
   });
   const buckets = bucketsFor(range);
+  // With the team list, as Sales waits for it: each person's name, and the pay rate their cost falls back to.
   return (
-    <TabBody query={query}>
-      {(entries) => {
-        const member = (id: string) => team.data?.find((m) => m.user_id === id);
+    <TabBody query={both(query, team)}>
+      {([entries, members]) => {
+        const member = (id: string) => members.find((m) => m.user_id === id);
         const people = new Map<string, { id: string; name: string; total: number; visit: number; drive: number; other: number; approved: number; cost: number; running: boolean }>();
         for (const e of entries) {
           const h = e.paid;

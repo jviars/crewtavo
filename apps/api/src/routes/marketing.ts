@@ -13,6 +13,9 @@ import {
   automatedRuleUpdate,
   HUB_HOME_BUTTON,
   inactiveDays,
+  plainSmsText,
+  renderCampaignText,
+  textProblems,
   withHubLink,
   linkButton,
   readAutomatedRule,
@@ -45,17 +48,19 @@ import { firstName, isEmail, renderEmail } from "../lib/email";
 import { appUrl, asJson, dbError, HttpError, must, param, readJson, uuid } from "../lib/http";
 import { clientLink } from "../lib/links";
 import { noAssistants } from "../lib/noAssistants";
+import { allowStrict } from "../lib/limit";
 import { reportError } from "../lib/monitoring";
-import { emailReady, sendEmail } from "../lib/notify";
+import { emailReady, sendEmail, sendSms } from "../lib/notify";
 import { adminClient } from "../lib/supabase";
 import { renderTemplate } from "@crewtavo/core";
 import { askerOf, complete, countAiAsk } from "../services/ai";
 import { companyAddress } from "../services/automations";
 import { logoImage } from "../services/logo";
-import { loadCampaign, requireCampaignEmail, requireCampaignsOn, requireSenderAddress, startCampaign, stopCampaign } from "../services/campaigns";
+import { companyForTexts, loadCampaign, requireCampaignEmail, requireCampaignsOn, requireCampaignTexts, requireSenderAddress, startCampaign, stopCampaign } from "../services/campaigns";
 import { senderAddressProblem } from "../services/senderAddress";
 import { ReferralAskRefused, sendReferralAsk } from "../services/referrals";
 import { rescheduleReminders, sendReviewRequest } from "../services/reviews";
+import { numberOptedOut, numberStoppedRefusal } from "../services/textsOff";
 
 export const marketing = new Hono<AppEnv>();
 
@@ -109,10 +114,13 @@ async function sendTest(c: Ctx, d: { to?: string; subject: string; body: string;
   return c.json({ sent: true, to });
 }
 
-/** Send now, or schedule (services/campaigns.ts startCampaign). */
+/**
+ * Send now, or schedule (services/campaigns.ts startCampaign). A campaign that texts carries
+ * `texts`, how many texts the office saw in the confirmation before choosing Send.
+ */
 marketing.post("/campaigns/:id/send", requireUser, requireCompany(OFFICE, "marketing"), async (c) => {
-  const body = await readJson(c, z.object({ scheduled_at: z.iso.datetime({ offset: true }).optional() }));
-  const result = await startCampaign(c.env, c.var.db, c.var.companyId, param(c, "id"), body.scheduled_at);
+  const body = await readJson(c, z.object({ scheduled_at: z.iso.datetime({ offset: true }).optional(), texts: z.number().int().min(0).max(100_000).optional() }));
+  const result = await startCampaign(c.env, c.var.db, c.var.companyId, param(c, "id"), body.scheduled_at, { texts: body.texts, baseUrl: appUrl(c) });
   if (result.status === "sending") kickCampaign(c, param(c, "id"));
   return c.json(result);
 });
@@ -126,6 +134,42 @@ marketing.post("/campaigns/:id/test", requireUser, requireCompany(OFFICE, "marke
   const body = await readJson(c, z.object({ to: z.email().optional() }));
   const campaign = await loadCampaign(c.var.db, c.var.companyId, param(c, "id"));
   return sendTest(c, { to: body.to, subject: campaign.subject, body: campaign.body, vars: {}, marketing: true, button: HUB_HOME_BUTTON });
+});
+
+/** Test texts a company may send in an hour. Each is billed, and can go to a number someone typed in. */
+const TEST_TEXTS_AN_HOUR = 20;
+
+/**
+ * Text yourself the campaign's text: your own mobile number from your profile, or `to`. It reads as
+ * the clients' will (the business's name first, "Reply STOP to opt out." last), with "[Test]" in
+ * front, and its link goes to Crewtavo, not anyone's Client Hub. Billed by the texting service as
+ * any text is.
+ *
+ * `to` can be anyone's number, so a test is held to what a real text is: a number that asked not to
+ * be texted isn't, and a company sends only so many an hour, so the test can't stand in for a
+ * campaign to people who never agreed to one.
+ */
+marketing.post("/campaigns/:id/test-text", requireUser, requireCompany(OFFICE, "marketing"), async (c) => {
+  await requireMarketing(c);
+  await requireCampaignTexts(c.env, c.var.companyId);
+  const body = await readJson(c, z.object({ to: z.string().trim().min(7).max(40).optional() }));
+  const campaign = await loadCampaign(c.var.db, c.var.companyId, param(c, "id"));
+  const problem = textProblems(campaign.sms_body)[0];
+  if (problem) throw new HttpError(400, problem);
+  const me = must(await c.var.db.from("profiles").select("phone, full_name").eq("user_id", c.var.userId).maybeSingle());
+  const to = body.to ?? me.phone;
+  if (!to || to.replace(/\D/g, "").length < 10) throw new HttpError(400, "Add your mobile number to text the test to.");
+  const admin = adminClient(c.env);
+  if (await numberOptedOut(admin, c.var.companyId, to)) throw new HttpError(400, numberStoppedRefusal(to));
+  // Counted only for a text that would go, and refused when it can't be counted: each one is billed.
+  if (!(await allowStrict(c.env, `test-text:${c.var.companyId}`, TEST_TEXTS_AN_HOUR, 60 * 60))) {
+    throw new HttpError(429, `That's ${TEST_TEXTS_AN_HOUR} test texts in an hour, which is the most Crewtavo sends. Try again in a little while.`);
+  }
+  const company = await companyForTexts(admin, c.var.companyId);
+  const text = `[Test] ${renderCampaignText(campaign.sms_body, me.full_name, company, appUrl(c))}`;
+  const result = await sendSms(c.env, { to, body: text, company: c.var.companyId });
+  if (!result.sent) throw new HttpError(502, result.reason ?? "The test text wasn't sent.");
+  return c.json({ sent: true, to });
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -263,11 +307,34 @@ marketing.post("/campaigns/automated/:key/test", requireUser, requireCompany(OFF
   return sendTest(c, { to: body.to, subject: body.subject, body: body.body, vars, marketing: campaign.marketing, button: linkButton(key) });
 });
 
-/** Draft a campaign with AI from a short goal. */
+/** Draft a campaign with AI from a short goal: its email, or with `channel: "sms"` its text. */
 marketing.post("/campaigns/draft", requireUser, requireCompany(OFFICE, "marketing"), async (c) => {
-  const body = await readJson(c, z.object({ goal: z.string().trim().min(5).max(600), tone: z.enum(["friendly", "professional", "urgent"]).default("friendly") }));
+  const body = await readJson(c, z.object({ goal: z.string().trim().min(5).max(600), tone: z.enum(["friendly", "professional", "urgent"]).default("friendly"), channel: z.enum(["email", "sms"]).default("email") }));
   await countAiAsk(c.env, c.var.companyId, c.var.userId);
   const company = must(await c.var.db.from("companies").select("name, trade_preset").eq("id", c.var.companyId).maybeSingle());
+  if (body.channel === "sms") {
+    const reply = await complete(c.env, {
+      asker: askerOf(c),
+      system:
+        "You write short marketing texts (SMS) for local service businesses (lawn care, paving, roofing and similar). " +
+        "Write plainly, like the owner would texting a client they know: one or two short sentences, under 250 characters, with a clear next step (reply, call, or book). " +
+        "No emoji, no curly quotes, no hashtags, no ALL CAPS and no placeholders other than {{client.first_name}}, {{company.phone}} and {{link}}. " +
+        "{{link}} is the client's own page, where they can ask for work; use it at most once. " +
+        "Don't add the business's name at the start or how to opt out at the end: both are added when it's sent. " +
+        'Reply with JSON only: {"text": "..."}.',
+      prompt: `Business: ${company.name} (${company.trade_preset.replace(/_/g, " ")}).\nTone: ${body.tone}.\nGoal of this text: ${body.goal}`,
+      effort: "low",
+      maxTokens: 600,
+    });
+    const match = reply.match(/\{[\s\S]*\}/);
+    try {
+      const parsed = JSON.parse(match ? match[0] : reply) as { text?: string };
+      if (!parsed.text?.trim()) throw new Error("incomplete");
+      return c.json({ sms_body: plainSmsText(parsed.text.trim()).slice(0, 600) });
+    } catch {
+      throw new HttpError(502, "The AI's draft came back in an unexpected shape. Try again.");
+    }
+  }
   const text = await complete(c.env, {
     asker: askerOf(c),
     system:

@@ -305,6 +305,11 @@ export function toolsFor(ctx: Pick<ToolContext, "role" | "permissions">): ToolDe
   return defs;
 }
 
+/** Whether the person is offered the tool: the AI is given only those, but may name another. */
+function offered(turn: Pick<Turn, "ctx">, name: string): boolean {
+  return !Object.hasOwn(TOOLS, name) || toolsFor(turn.ctx).some((d) => d.name === name);
+}
+
 /** A list of tools as a service takes it, made once for each list (toolsFor). */
 function shaped<T>(made: WeakMap<ToolDef[], T[]>, defs: ToolDef[], shape: (d: ToolDef) => T): T[] {
   let out = made.get(defs);
@@ -334,9 +339,9 @@ export function chatToolDefs(): ToolDef[] {
 
 /** A tool's label as something to do: "Scheduled a visit" as "Schedule a visit". */
 const TO_DO: Record<string, string> = {
-  Added: "Add", Answered: "Answer", Attached: "Attach", Approved: "Approve", Archived: "Archive", Asked: "Ask", Billed: "Bill", Cancelled: "Cancel", Changed: "Change", Checked: "Check", Clocked: "Clock",
+  Added: "Add", Answered: "Answer", Attached: "Attach", Approved: "Approve", Archived: "Archive", Asked: "Ask", Billed: "Bill", Cancelled: "Cancel", Changed: "Change", Checked: "Check", Clocked: "Clock", Counted: "Count",
   Created: "Create", Deleted: "Delete", Drew: "Draw", Edited: "Edit", Gave: "Give", Imported: "Import", Invited: "Invite", Invoiced: "Invoice", Logged: "Log",
-  Made: "Make", Marked: "Mark", Merged: "Merge", Moved: "Move", Organized: "Organize", Priced: "Price", Recorded: "Record", Removed: "Remove", Replied: "Reply",
+  Made: "Make", Marked: "Mark", Merged: "Merge", Moved: "Move", Organized: "Organize", Priced: "Price", Received: "Receive", Recorded: "Record", Removed: "Remove", Replied: "Reply",
   Saved: "Save", Scheduled: "Schedule", Sent: "Send", Stopped: "Stop", Took: "Take", Turned: "Turn", Undid: "Undo", Voided: "Void", Wrote: "Write",
 };
 export function changeLabel(tool: string): string {
@@ -484,6 +489,8 @@ function autoAccess(access: ChatAccess): AssistantAccess {
 const APPROVED: AssistantAccess = { level: "full", areas: [] };
 
 const LOOK_ONLY = "Look only is on in this chat, so nothing was changed. If the person wants it changed, they can choose Ask first or more in the menu beside the message box.";
+/** A tool the person's role isn't offered (toolsFor), which the AI named anyway: it doesn't run. */
+export const NOT_OFFERED = "That isn't one of the tools here: the person's role can't do that in Crewtavo, so it wasn't done.";
 const COMPANY_LOOK_ONLY = "Here the AI can only look things up, not make changes: the company keeps it to that, for everyone or for the person's role. An owner or admin can change this in Crewtavo, under Settings → AI assistants.";
 const SKIPPED = "The person chose not to make this change, so it wasn't made.";
 const STOPPED = "The person stopped the answer before this ran, so it wasn't done.";
@@ -558,6 +565,7 @@ export function appsOn(input: {
     paving: on("paving_app"),
     roofing: on("roofing_app"),
     snow: on("snow_app"),
+    inventory: on("inventory_app"),
   };
   // A Twilio key saved without its account never sent anything, so it doesn't count.
   const connected = new Set(input.rows.filter((r) => r.status !== "disconnected" && (r.provider !== "twilio" || r.external_account_id)).map((r) => r.provider));
@@ -735,6 +743,7 @@ export async function carryOn(turn: Turn): Promise<void> {
       for (const call of out.calls) {
         const t = Object.hasOwn(TOOLS, call.name) ? TOOLS[call.name] : undefined;
         if (turn.stopped?.aborted) results[call.id] = { ok: false, text: STOPPED };
+        else if (t && !offered(turn, call.name)) results[call.id] = { ok: false, text: NOT_OFFERED };
         else if (t?.area && turn.readOnly) results[call.id] = { ok: false, text: COMPANY_LOOK_ONLY };
         else if (t?.area && turn.access.level === "read") results[call.id] = { ok: false, text: LOOK_ONLY };
         else if (t?.area && (chatAlwaysAsks(turn.access.level, call.name, call.input) || !runsWithoutAsking(turn.access, t.area, t.destructive === true))) waiting.push(await changeOf(turn, call));
@@ -770,7 +779,8 @@ async function stop(turn: Turn, service: Provider, partial = "") {
 }
 
 async function step(turn: Turn, call: Call, access: AssistantAccess): Promise<ToolRun> {
-  const run = await runTool(turn, call.name, call.input, access);
+  // Checked again as it runs: an OK given after the person's role changed runs what the role offers now.
+  const run = offered(turn, call.name) ? await runTool(turn, call.name, call.input, access) : { ok: false, text: NOT_OFFERED };
   const changes = Object.hasOwn(TOOLS, call.name) && Boolean(TOOLS[call.name]!.area);
   const done: ChatStep = { tool: call.name, label: ASSISTANT_TOOL_LABELS[call.name] ?? call.name, ok: run.ok, ...(changes ? { changed: true } : {}) };
   turn.answer.steps = [...turn.answer.steps, done];

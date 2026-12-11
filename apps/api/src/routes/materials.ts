@@ -218,7 +218,7 @@ materials.get("/materials/pictures", requireUser, requireCompany(SALES), async (
 });
 
 /** Pictures made small for cards, by ABC's asset id. About 30 KB each. */
-const thumbnailsKept = new Map<string, { at: number; body: Uint8Array; type: string }>();
+const thumbnailsKept = new Map<string, { at: number; body: Uint8Array<ArrayBuffer>; type: string }>();
 const THUMBNAIL_FOR = 24 * 60 * MINUTE;
 
 /** Forgets everything kept above (for tests, which share one server). */

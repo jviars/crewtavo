@@ -21,7 +21,8 @@ import { createClient } from "@supabase/supabase-js";
 import jpeg from "jpeg-js";
 
 const vars = Object.fromEntries(
-  readFileSync(new URL("../.dev.vars", import.meta.url), "utf8")
+  // .dev.vars, or the file CREWTAVO_DEV_VARS names (npm run dev:own -- seed: that checkout's own stack).
+  readFileSync(process.env.CREWTAVO_DEV_VARS ?? new URL("../.dev.vars", import.meta.url), "utf8")
     .split("\n")
     .filter((l) => l.trim() && !l.startsWith("#") && l.includes("="))
     .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim()]),

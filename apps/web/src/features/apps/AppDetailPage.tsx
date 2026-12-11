@@ -155,7 +155,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
     // The company's own Anthropic or OpenAI key (or the person's ChatGPT plan) turns on Ask and the other AI buttons, a fal.ai key
     // Find paving on the measuring map, its Twilio account or Quo number texting (lib/session.tsx), and the
     // website's editor puts Website in the menu.
-    if (app.id === "anthropic" || app.id === "chatgpt" || app.id === "fal" || app.id === "twilio" || app.id === "quo" || app.auth === "site") session.refresh();
+    if (app.id === "anthropic" || app.id === "chatgpt" || app.id === "fal" || app.id === "twilio" || app.id === "quo" || app.auth === "site") void session.refresh();
     // The chat's model menu lists the models of the keys there are now.
     if (app.category === "AI") queryClient.invalidateQueries({ queryKey: assistantKeys.all(session.company.id) });
   };
@@ -169,7 +169,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
   const careersSwitch = useWebsiteFormsSwitch("careers");
   const driveSwitch = useDriveSwitch();
   const marketingSwitch = useMarketingSwitch();
-  const tradeSwitch = useTradeAppSwitch(app.id === "roofing" || app.id === "snow" ? app.id : "paving");
+  const tradeSwitch = useTradeAppSwitch(app.id === "roofing" || app.id === "snow" || app.id === "inventory" ? app.id : "paving");
   // Built-in apps turn on and off in the company's settings.
   const builtinSwitch =
     app.id === "website_analytics" ? analyticsSwitch
@@ -177,7 +177,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
     : app.id === "careers" ? careersSwitch
     : app.id === "drive" ? driveSwitch
     : app.id === "marketing" ? marketingSwitch
-    : app.id === "paving" || app.id === "roofing" || app.id === "snow" ? tradeSwitch
+    : app.id === "paving" || app.id === "roofing" || app.id === "snow" || app.id === "inventory" ? tradeSwitch
     : chatSwitch;
 
   // Uninstall takes this app's own calendars with it.

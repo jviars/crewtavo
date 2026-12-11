@@ -17,6 +17,7 @@ import type { Env } from "../env";
 import { companyFooter, firstName, renderEmail } from "../lib/email";
 import { buildCalendar } from "../lib/ics";
 import { clientLink, KEPT_LINK } from "../lib/links";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson, dbError, HttpError, must } from "../lib/http";
 import { emailReady, sendEmail, sendSms, smsReady } from "../lib/notify";
 import { adminClient, type Db } from "../lib/supabase";
@@ -196,7 +197,12 @@ export interface Confirmation {
 export async function confirmBooking(
   env: Env,
   admin: Db,
-  booking: { companyId: string; clientId: string; requestId: string; visitId: string | null; title: string; startsAt: string; booked: boolean; text: boolean; sentBy?: string | null; typed?: { email?: string; phone?: string } },
+  booking: {
+    companyId: string; clientId: string; requestId: string; visitId: string | null; title: string; startsAt: string; booked: boolean; text: boolean; sentBy?: string | null;
+    typed?: { email?: string; phone?: string };
+    /** A priced booking's sentence of what was paid and what's to come (services/formBookings.ts pricedWords). */
+    details?: string | null;
+  },
   baseUrl: string | null,
 ): Promise<Confirmation> {
   const result: Confirmation = { emailed: false, texted: false };
@@ -231,6 +237,7 @@ export async function confirmBooking(
           [
             `Hi ${firstName(client.display_name)},`,
             line,
+            ...(booking.details ? [booking.details] : []),
             ...(link ? [`Need to change it? You can ask to move or cancel it here:\n${link}`] : []),
             `Questions? Reply to this email${call}.`,
             co.name,
@@ -240,17 +247,21 @@ export async function confirmBooking(
         const delivery = await sendToEach(people, (person) => sendEmail(env, { to: person.to, subject, text: email.text, html: email.html, replyTo: co.email ?? undefined, fromName: co.name }, co.id));
         if (delivery.went.length) {
           result.emailed = true;
-          await admin.from("messages").insert({
-            company_id: co.id, client_id: client.id, channel: "email", direction: "out", status: "sent", subject, body: words(hub && KEPT_LINK),
-            ...about, external_id: delivery.id, sent_by: booking.sentBy ?? null, recipients: recipientsColumn(delivery),
-          });
+          await noteFailedWrite(
+            admin.from("messages").insert({
+              company_id: co.id, client_id: client.id, channel: "email", direction: "out", status: "sent", subject, body: words(hub && KEPT_LINK),
+              ...about, external_id: delivery.id, sent_by: booking.sentBy ?? null, recipients: recipientsColumn(delivery),
+            }),
+            "put a booking email on the client's timeline",
+            { company_id: co.id },
+          );
         }
       }
     }
     if (can.text) {
       const people = await recipientsFor(admin, co.id, client, "sms", co.settings);
       if (people.length) {
-        const body = `${co.name}: ${line}${co.phone ? ` Questions? Call ${co.phone}.` : ""}`;
+        const body = `${co.name}: ${line}${booking.details ? ` ${booking.details}` : ""}${co.phone ? ` Questions? Call ${co.phone}.` : ""}`;
         const delivery = await sendToEach(people, async (person) => {
           const sent = await textWithStopLine(admin, co.id, person.to, body, (text) => sendSms(env, { to: person.to, body: text, kept: true }, co.id));
           await noteRefusedText(admin, client, person.to, sent, co.id);
@@ -258,10 +269,14 @@ export async function confirmBooking(
         });
         if (delivery.went.length) {
           result.texted = true;
-          await admin.from("messages").insert({
-            company_id: co.id, client_id: client.id, channel: "sms", direction: "out", status: "sent", body,
-            ...about, external_id: delivery.id, sent_by: booking.sentBy ?? null, recipients: recipientsColumn(delivery, true),
-          });
+          await noteFailedWrite(
+            admin.from("messages").insert({
+              company_id: co.id, client_id: client.id, channel: "sms", direction: "out", status: "sent", body,
+              ...about, external_id: delivery.id, sent_by: booking.sentBy ?? null, recipients: recipientsColumn(delivery, true),
+            }),
+            "put a booking text on the client's timeline",
+            { company_id: co.id },
+          );
         }
       }
     }
@@ -324,6 +339,17 @@ export async function bookAskedTime(s: Scope, env: Env, requestId: string, force
     const to = Date.parse(request.asked_ends_at);
     if ((data ?? []).some((b) => Date.parse(b.starts_at) < to && Date.parse(b.ends_at) > from)) return { booked: false as const, taken: true as const };
   }
+  // A priced booking that waited for the office's OK: its job, as it would have been booked at once.
+  const { data: priced, error: pricedError } = await admin
+    .from("form_bookings")
+    .select("id, title, phone, deposit, total, per_visit, every_weeks, currency")
+    .eq("company_id", s.companyId)
+    .eq("request_id", request.id)
+    .eq("status", "booked")
+    .eq("makes", "request")
+    .maybeSingle();
+  if (pricedError) throw dbError(pricedError);
+  if (priced) return bookPricedRequest(s, env, admin, request, priced, baseUrl);
   const title = bookedVisitTitle(form ?? { kind: "assessment", name: request.title }, request.title);
   const made = await createVisits(s, {
     title, kind: "assessment", request_id: request.id, property_id: request.property_id, crew_id: form?.crew_id ?? null, status: "scheduled",
@@ -337,6 +363,44 @@ export async function bookAskedTime(s: Scope, env: Env, requestId: string, force
   const told = await confirmBooking(env, admin, { companyId: s.companyId, clientId: request.client_id, requestId: request.id, visitId, title, startsAt: request.asked_starts_at, booked: true, text: true, sentBy: s.userId ?? null }, baseUrl);
   await callOffBookedNotice(admin, visitId);
   return { booked: true as const, visit_id: visitId, ...told };
+}
+
+/** bookAskedTime for a priced booking: its job and first visit (public.book_form_booking_request), its later visits, and the client told. */
+async function bookPricedRequest(
+  s: Scope,
+  env: Env,
+  admin: Db,
+  request: { id: string; client_id: string; asked_starts_at: string | null },
+  priced: { id: string; title: string; phone: string | null; deposit: number; total: number; per_visit: number | null; every_weeks: number | null; currency: string | null },
+  baseUrl: string | null,
+) {
+  const { data, error } = await admin.rpc("book_form_booking_request", { p_booking: priced.id });
+  if (error) {
+    if (error.code === "55000") throw new HttpError(409, error.message);
+    throw dbError(error);
+  }
+  const made = data as { job_id: string; visit_id: string; new: boolean };
+  if (!made.new) throw new HttpError(409, "This request has been scheduled or closed since. Refresh the page.");
+  if (priced.every_weeks) {
+    try {
+      const { materializeJob, recurringJob } = await import("../tasks");
+      const job = await recurringJob(admin, made.job_id);
+      if (job) await materializeJob(admin, job);
+    } catch (problem) {
+      console.error("A booked job's later visits weren't made now; the nightly task makes them", problem);
+    }
+  }
+  const { pricedWords } = await import("./formBookings");
+  const told = await confirmBooking(
+    env, admin,
+    {
+      companyId: s.companyId, clientId: request.client_id, requestId: request.id, visitId: made.visit_id, title: priced.title, startsAt: request.asked_starts_at!,
+      booked: true, text: true, sentBy: s.userId ?? null, details: pricedWords(priced),
+    },
+    baseUrl,
+  );
+  await callOffBookedNotice(admin, made.visit_id);
+  return { booked: true as const, visit_id: made.visit_id, job_id: made.job_id, ...told };
 }
 
 /**

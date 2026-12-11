@@ -389,6 +389,8 @@ describe("hourly upkeep", () => {
       if (call.path === "rpc/add_late_fees") return 6;
       if (call.path === "rpc/tell_unpaid_deposits") return 1;
       if (call.path === "rpc/make_due_installments") return 2;
+      // A plan renewing next month, and one whose term ended today, renewed.
+      if (call.path === "rpc/membership_upkeep") return { reminded: 1, renewed: 1, lapsed: 0 };
       if (call.path === "rpc/emit_invoice_reminders") return 7;
       if (call.path === "rpc/emit_visit_reminders") return 2;
       if (call.path === "rpc/emit_equipment_alerts") return 1;
@@ -398,6 +400,7 @@ describe("hourly upkeep", () => {
       // Two certificates running out; the subs have no email or phone to remind.
       if (call.path === "rpc/emit_sub_document_alerts") return [{ remind_sub: false }, { remind_sub: false }];
       if (call.path === "rpc/emit_card_expiry_alerts") return 5;
+      if (call.path === "rpc/forget_lapsed_form_bookings") return 1;
       if (call.path === "rpc/clock_upkeep") return { reminded: 1, stopped: 0 };
       if (call.path === "rpc/tidy_sign_in_codes") return 4;
       // An upload link that ran out with its file recorded: nothing to remove.
@@ -412,6 +415,7 @@ describe("hourly upkeep", () => {
       late_fees: 6,
       deposits: 1,
       installments: 2,
+      memberships: { reminded: 1, renewed: 1, lapsed: 0 },
       invoice_reminders: 7,
       reminders: 2,
       equipment: 1,
@@ -424,13 +428,14 @@ describe("hourly upkeep", () => {
       bank_payments: 1,
       clocks: { reminded: 1, stopped: 0 },
       codes: 4,
+      lapsed_bookings: 1,
       uploads: { removed: 0, kept: 0 },
       problems: ['mark_overdue_invoices: time zone "Not/AZone" not recognized'],
     });
-    // Cards expiring next month are flagged before the clocks.
+    // Cards expiring next month are flagged before the clocks; a term renewed today is billed with the month's invoices.
     expect(calls.map((c) => c.path)).toEqual([
-      "rpc/mark_overdue_invoices", "rpc/raise_past_due_notices", "rpc/add_late_fees", "rpc/tell_unpaid_deposits", "rpc/make_due_installments", "rpc/emit_invoice_reminders", "rpc/emit_visit_reminders", "rpc/emit_equipment_alerts", "rpc/emit_equipment_document_alerts", "rpc/emit_guide_reviews", "rpc/expire_sub_offers",
-      "rpc/emit_sub_document_alerts", "rpc/emit_card_expiry_alerts", "rpc/clock_upkeep", "rpc/tidy_sign_in_codes", "rpc/expired_upload_links",
+      "rpc/mark_overdue_invoices", "rpc/raise_past_due_notices", "rpc/add_late_fees", "rpc/tell_unpaid_deposits", "rpc/make_due_installments", "rpc/membership_upkeep", "rpc/emit_invoice_reminders", "rpc/emit_visit_reminders", "rpc/emit_equipment_alerts", "rpc/emit_equipment_document_alerts", "rpc/emit_guide_reviews", "rpc/expire_sub_offers",
+      "rpc/emit_sub_document_alerts", "rpc/emit_card_expiry_alerts", "rpc/forget_lapsed_form_bookings", "rpc/clock_upkeep", "rpc/tidy_sign_in_codes", "rpc/expired_upload_links",
     ]);
     expect(autopay.reconcile).toHaveBeenCalledWith(env, expect.anything());
     expect(autopay.bank).toHaveBeenCalledWith(env, expect.anything());

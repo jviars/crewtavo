@@ -10,7 +10,7 @@ const state = vi.hoisted(() => ({
   requests: [] as Array<Record<string, any>>,
   ran: [] as Array<{ tool: string; args: unknown }>,
   used: [] as Array<Record<string, unknown>>,
-  stored: {} as Record<string, Uint8Array>,
+  stored: {} as Record<string, Uint8Array<ArrayBuffer>>,
 }));
 vi.mock("../src/assistant-tools", async () => {
   const { z } = await import("zod");

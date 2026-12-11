@@ -35,7 +35,7 @@ export function JobCostSettings({ settings }: { settings: Record<string, unknown
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["company", company.id] });
-      session.refresh();
+      void session.refresh();
     },
   });
   const done = useJustDone(save);
@@ -48,7 +48,7 @@ export function JobCostSettings({ settings }: { settings: Record<string, unknown
     onSuccess: (r) => {
       setReads(r.on);
       queryClient.invalidateQueries({ queryKey: ["company", company.id] });
-      session.refresh();
+      void session.refresh();
     },
   });
 

@@ -124,7 +124,7 @@ describe("company folders", () => {
 // ---------------------------------------------------------------------------------------------
 
 const file = (over: Partial<DriveFile> = {}): DriveFile => ({
-  id: "f1", title: "Site plan", file_name: "site-plan.pdf", content_type: "application/pdf", size_bytes: 2_500_000, path: "c/plans/f1.pdf", revision: null, notes: null,
+  id: "f1", title: "Site plan", file_name: "site-plan.pdf", content_type: "application/pdf", size_bytes: 2_500_000, path: "c/plans/f1.pdf", preview_path: null, revision: null, notes: null,
   crew_visible: true, archived: false, replaces_id: null, versions: 1, folder_id: null, folder_name: null, property_id: null, property_label: null, client_id: null, client_name: null,
   request_id: null, request_title: null, quote_id: null, quote_number: null, quote_title: null, job_id: null, job_number: null, job_title: null,
   created_by: null, created_by_name: null, created_at: "2026-10-19T15:00:00Z", updated_at: "2026-10-19T15:00:00Z", ...over,

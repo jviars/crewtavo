@@ -32,6 +32,7 @@
  */
 import { z } from "zod";
 import type { Env } from "../env";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { HttpError } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { adminClient, type Db } from "../lib/supabase";
@@ -359,10 +360,14 @@ export async function draftArrivedRequest(env: Env, companyId: string, requestId
       ? `AI drafted it from the request and your price list${drafted.check ? `. Check the quantity on ${drafted.check === 1 ? "1 line" : `${drafted.check} lines`}` : ""}. Look it over before you send it.`
       : "It was drafted from your price list. Look it over before you send it.";
     if (people?.length) {
-      await admin.from("notifications").insert(people.map((p) => ({
-        company_id: companyId, user_id: p.user_id, kind: "quote",
-        title: `A draft quote is ready for request #${request?.number ?? ""} from ${who}`.slice(0, 300), body, link: `/quotes/${drafted.id}`,
-      })));
+      await noteFailedWrite(
+        admin.from("notifications").insert(people.map((p) => ({
+          company_id: companyId, user_id: p.user_id, kind: "quote",
+          title: `A draft quote is ready for request #${request?.number ?? ""} from ${who}`.slice(0, 300), body, link: `/quotes/${drafted.id}`,
+        }))),
+        "tell the office a draft quote is ready",
+        { company_id: companyId, quote_id: drafted.id },
+      );
     }
     return drafted;
   } catch (error) {

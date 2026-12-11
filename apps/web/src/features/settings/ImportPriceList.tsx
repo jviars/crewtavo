@@ -10,6 +10,7 @@ import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { supabase, unwrap } from "@/lib/api";
+import { errorMessage } from "@/lib/errors";
 import { parseCsv } from "@/lib/csv";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -97,7 +98,7 @@ export function ImportPriceListDialog({ existing, onClose }: { existing: string[
               <Icon name="upload" size={22} />
               <strong>Choose a spreadsheet (.csv)</strong>
               <span className="small">Column names in the first row: name, description, unit, price, cost, taxable, category.</span>
-              <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) load(f); }} />
+              <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) load(f).catch((err: unknown) => setError(errorMessage(err))); }} />
             </label>
             <p className="set-note">From Jobber: Settings → Products & Services → Export, then choose that file here.</p>
           </>

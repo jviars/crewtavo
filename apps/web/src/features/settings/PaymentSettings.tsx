@@ -134,7 +134,7 @@ export function PaymentSettings() {
       // What the server kept (trimmed terms, days only with "Days after").
       setF(paymentForm(r.settings));
       queryClient.invalidateQueries({ queryKey: ["company", company.id] });
-      session.refresh();
+      void session.refresh();
     },
   });
 

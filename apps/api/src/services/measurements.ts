@@ -24,6 +24,7 @@ import {
   type MeasurementSummary,
   type Section,
 } from "@crewtavo/core";
+import { mustWrite } from "../lib/dbWrite";
 import { asJson, dbError, HttpError, must } from "../lib/http";
 import type { Db } from "../lib/supabase";
 
@@ -222,6 +223,7 @@ export async function applyMeasurement(db: Db, companyId: string, quoteId: strin
       results.push({ id: line.id, name: line.name, error: error.message });
     }
   }
-  await db.from("measurements").update({ quote_id: quoteId }).eq("id", measurementId);
+  // Applying it again gives the same lines, so a measurement that isn't kept on the quote says so.
+  await mustWrite(db.from("measurements").update({ quote_id: quoteId }).eq("id", measurementId));
   return { variables: vars, lines: results };
 }

@@ -13,6 +13,7 @@
  * price list they belong to, never next to another supplier's.
  */
 import type { Db } from "../lib/supabase";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { serviceUrl, type Env } from "../env";
 import { IntegrationError, providerTimeout } from "./registry";
 import { loadSecret, saveSecret, type StoredSecret } from "./tokens";
@@ -734,12 +735,12 @@ export async function abcConnection(env: Env, admin: Db, companyId: string, fetc
     try {
       const token = await requestToken(env, keys, fetcher);
       await saveSecret(env, admin, companyId, "abc_supply", { ...secret, ...token });
-      if (row.status === "error") await admin.from("integrations").update({ status: "connected", last_error: null }).match({ company_id: companyId, provider: "abc_supply" });
+      if (row.status === "error") await noteFailedWrite(admin.from("integrations").update({ status: "connected", last_error: null }).match({ company_id: companyId, provider: "abc_supply" }), "mark ABC Supply connected again", { company_id: companyId });
       return token.access_token;
     } catch (error) {
       // Keys ABC turned down need a person; an outage doesn't.
       if (error instanceof AbcProblem && error.status === 400) {
-        await admin.from("integrations").update({ status: "error", last_error: error.message }).match({ company_id: companyId, provider: "abc_supply" });
+        await noteFailedWrite(admin.from("integrations").update({ status: "error", last_error: error.message }).match({ company_id: companyId, provider: "abc_supply" }), "mark ABC Supply's keys turned down", { company_id: companyId });
       }
       throw error;
     }

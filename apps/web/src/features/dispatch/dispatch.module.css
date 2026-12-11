@@ -1,0 +1,31 @@
+/*
+ * Dispatch (Settings → Zones and skills, and the schedule's fit for a visit): quiet rows between
+ * hairlines, a zone's color as a dot, and the map to draw on filling the dialog's width.
+ */
+.mapWrap { display: grid; gap: 8px; }
+.mapTools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.map { position: relative; isolation: isolate; height: 340px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; }
+
+.rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.row { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: 48px; padding: 10px 0; border-bottom: 1px solid var(--row-divider); }
+.row:last-child { border-bottom: 0; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--text-3); }
+.rowMain { display: grid; gap: 2px; min-width: 0; }
+.rowTitle { overflow: hidden; font-size: var(--fs-14); font-weight: 600; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.rowSub { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: var(--fs-12); color: var(--text-3); }
+.rowSub > span:not(:last-child)::after { content: "·"; margin-left: 8px; color: var(--quiet); }
+.noDot { grid-template-columns: minmax(0, 1fr) auto; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.addRow { display: flex; gap: 8px; margin-top: 10px; }
+.addRow :global(.input) { flex: 1; min-width: 0; max-width: 320px; }
+
+/* The schedule's fit for a visit: what doesn't fit, then the crews that do. */
+.fit { display: grid; gap: 8px; }
+.fitList { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-13); color: var(--warning); }
+.fitList li { display: flex; align-items: flex-start; gap: 6px; }
+.fitList svg { flex: none; margin-top: 2px; }
+.suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-13); color: var(--text-2); }
+.suggestLoad { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.rowButton { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rowButton:hover .rowTitle { text-decoration: underline; text-underline-offset: 3px; }

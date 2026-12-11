@@ -13,6 +13,7 @@ import type { Action } from "@crewtavo/core";
 import { AUTOMATED_CAMPAIGNS, type AutomatedKey } from "@crewtavo/core/campaigns";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
+import { embedCustomRoles } from "./fixtures/customRoles";
 
 vi.mock("../src/lib/notify", async (original) => ({
   ...(await original<typeof import("../src/lib/notify")>()),
@@ -92,7 +93,7 @@ function serve(world: { tables?: Record<string, Row[]>; rpc?: Record<string, (bo
         if (!rows.some((r) => column in r)) continue;
         if (filter.startsWith("eq.")) rows = rows.filter((r) => String(r[column]) === filter.slice(3));
       }
-      return Response.json(rows);
+      return Response.json(embedCustomRoles(path, url.searchParams.get("select"), rows, tables.company_roles));
     }
     if (call.method === "POST") {
       const row = { id: "rule-new", ...(Array.isArray(call.body) ? call.body[0] : call.body) };

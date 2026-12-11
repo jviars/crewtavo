@@ -265,10 +265,12 @@ lists them all).
 | `CREWTAVO_VISITOR_IP` | Only when something other than Railway's edge or one web server is in front of Crewtavo: where visitors' addresses come from (see [Visitors' addresses](#visitors-addresses)). |
 | `CREWTAVO_SMTP_PRIVATE_HOSTS` | Self-hosting only, when the business sends email through a mail server on your own network (an office relay at `192.168.1.10`, a mail container beside Crewtavo): its name or address, exactly as the business types it in **Settings → Email**, separated by commas, e.g. `192.168.1.10,mail.office.lan`. Without it, Settings → Email only connects to mail servers on the internet, so nobody can use it to look around the network Crewtavo runs on; only the servers listed here are let through. |
 | `CREWTAVO_OLLAMA_PRIVATE_HOSTS` | Self-hosting only, when the business runs [Ollama](https://ollama.com/) on a computer of its own for the Assistant (**Apps → Ollama**): that computer's name or address, exactly as typed there without the port, separated by commas, e.g. `192.168.1.20,host.docker.internal`. Without it, Apps → Ollama only connects to Ollama Cloud and to servers on the internet, so nobody can use it to look around the network Crewtavo runs on. A model there is asked to hold a conversation of 16K tokens or more, and is given the Assistant's tools as a short list, with each one's details as it needs them. |
+| `CREWTAVO_WEBHOOK_PRIVATE_HOSTS` | Self-hosting only, when a business sends webhooks (**Settings → API and webhooks**) to a server on your own network, such as [n8n](https://n8n.io/) beside Crewtavo: its name or address as it appears in the webhook's address, separated by commas, e.g. `n8n,192.168.1.20`. Without it, webhooks only go to https addresses on the internet, never to this server, its network or a cloud's metadata service, so nobody can use them to look around the network Crewtavo runs on ([webhooks](webhooks.md#where-webhooks-can-go)). Those listed may use http too. A development build sends anywhere. |
 | `CREWTAVO_BIND` | Docker only: the address port 8080 answers on. Defaults to `127.0.0.1`, the computer itself, which is all a web server there needs; read [Visitors' addresses](#visitors-addresses) before changing it. |
-| `CREWTAVO_SENTRY_DSN` | Error tracking for the API and the web app (see below). Unset turns it off. |
+| `CREWTAVO_SENTRY_DSN` | Send errors from the API and the web app to your own Sentry or GlitchTip (see below), instead of Crewtavo's anonymous error reports. |
 | `CREWTAVO_SENTRY_WEB_DSN` | Optional: send the web app's errors to a separate project. Defaults to `CREWTAVO_SENTRY_DSN`. |
 | `CREWTAVO_SENTRY_ENVIRONMENT` | Optional: the environment shown on each report, such as `staging`. Defaults to `production`. |
+| `CREWTAVO_USAGE_REPORTS` | Set to `off` to stop the anonymous daily usage reports to crewtavo.com, and the anonymous error reports to Crewtavo's error tracker, for every business here ([what's in them](https://crewtavo.com/docs/hosting/usage-reports/)). Owners can turn them off in Settings → Your data. The demo and development copies never send any. |
 
 ### Visitors' addresses
 
@@ -313,10 +315,18 @@ replaces the `X-Forwarded-For` of anyone outside `trusted_proxies`; nginx adds t
 
 ### Error tracking
 
-Set `CREWTAVO_SENTRY_DSN` to a project's DSN from [Sentry](https://sentry.io) (Project Settings >
-Client Keys). The API reports crashes and unexpected database errors, background tasks report when
-they fail, and the web app reports screen crashes and code errors. Nothing is collected until the
-variable is set, and the browser only downloads the reporting code when it is.
+The API reports crashes and unexpected database errors, background tasks report when they fail,
+and the web app reports screen crashes and code errors.
+
+A released Crewtavo sends them to Crewtavo's own error tracker, anonymously, so the next version can
+fix them: with the personal data below removed, and the server's web address and name taken out too.
+They go under the same choice as the usage reports: not while any business's owner has turned them
+off in Settings → Your data or is still in the week after being told of them, not with
+`CREWTAVO_USAGE_REPORTS=off`, and never from the demo or a development copy.
+
+To keep your errors to yourself, set `CREWTAVO_SENTRY_DSN` to a project's DSN from your own
+[Sentry](https://sentry.io) (Project Settings > Client Keys): then they go there, and none to
+Crewtavo. The browser only downloads the reporting code when errors go somewhere.
 
 A self-hosted [GlitchTip](https://glitchtip.com) works the same way: it accepts the Sentry SDK, so
 paste its DSN (Project > Settings > DSN) into `CREWTAVO_SENTRY_DSN`. Any other Sentry-compatible
@@ -328,7 +338,10 @@ removed before anything leaves the server or the browser (`packages/core/src/pri
 - request bodies, cookies, query strings and headers (except the browser's User-Agent) are never sent;
 - no user is attached: no email, IP address or account id;
 - email addresses, phone numbers, sign-in tokens and client links (`/hub/...`, `/u/...`) are masked
-  in error messages, breadcrumbs and extra data.
+  in error messages, breadcrumbs and extra data;
+- from the browser, what happened on the page before an error is kept by kind only: the tag and role
+  of an element clicked (never its label or text), a screen as its route (`/jobs/:id`,
+  `/book/:company/:form`) and a request as its area (`/api/quotes/…`), never an address as it was.
 
 The SDK leaves IP addresses out, but you can also turn on **Prevent Storing of IP Addresses** in
 the Sentry project's security settings so the server never infers them.

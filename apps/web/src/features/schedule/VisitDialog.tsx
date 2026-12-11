@@ -32,6 +32,7 @@ import { useSubSignIns } from "../subs/subsData";
 import { ChangeRequestPanel, usePendingChanges } from "./changeRequests";
 import { useSchedulingRights } from "./myCrews";
 import { doubleBookings } from "./people";
+import { CrewFitNote } from "../dispatch/CrewFit";
 import type { GridVisit } from "./TimeGrid";
 
 export interface VisitInput {
@@ -415,6 +416,21 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
             </Select>
           </Field>
         </div>
+        {!unscheduled && options.data && (
+          <CrewFitNote
+            visitId={visit.id}
+            jobId={visit.job_id ?? (kind === "job" ? job?.id ?? null : null)}
+            propertyId={visit.property_id ?? (kind === "job" ? job?.property_id ?? null : null)}
+            date={validDate ? date : ""}
+            crewId={crewId}
+            people={onIt}
+            membersOf={(id) => onCrews.get(id) ?? []}
+            minutes={anytime ? null : duration}
+            crews={crewChoices}
+            canPick={canDispatch}
+            onPick={chooseCrew}
+          />
+        )}
 
         {canDispatch && (
           <div className="field">

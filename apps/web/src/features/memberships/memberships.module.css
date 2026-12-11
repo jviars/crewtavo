@@ -1,0 +1,38 @@
+/* Memberships: Settings → Memberships (PlanSettings.tsx) and the client page's plan (MembershipCard.tsx). */
+.members { font-size: var(--fs-13); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.form { display: grid; gap: 16px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.priceInput { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 8.5rem); gap: 8px; }
+:global(.set-suffix) > :global(.input).unit { padding-right: 64px; }
+
+.items { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.items > legend { padding: 0; margin-bottom: 4px; font-size: var(--fs-13); font-weight: 600; color: var(--ink); }
+.items > :global(.set-note) { margin: 0 0 4px; }
+.itemHead, .item { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 8.5rem 32px; gap: 8px; align-items: center; }
+.itemHead { font-size: var(--fs-12); font-weight: 500; color: var(--quiet); }
+.addItem { justify-self: start; }
+
+@media (max-width: 640px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .itemHead { display: none; }
+  .item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px; padding-bottom: 8px; border-bottom: 1px solid var(--row-divider); }
+  .item > :first-child { grid-column: 1 / -1; }
+}
+
+/* The client page's Membership section: each plan as plain text (its name links to its job), its visits as thin steps. */
+.loading { display: grid; gap: 6px; }
+.none { margin: 0; font-size: var(--fs-13); color: var(--text-3); }
+.plan { display: grid; gap: 8px; padding: 4px 0 12px; }
+.plan + .plan { padding-top: 12px; border-top: 1px solid var(--row-divider); }
+.planHead { display: flex; align-items: flex-start; gap: 8px; }
+.planName { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.planName > :is(a, strong) { font-size: var(--fs-14); font-weight: 600; color: var(--ink); text-decoration: none; }
+.planName > a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.planWhen { font-size: var(--fs-12); color: var(--text-3); }
+.usage { display: grid; gap: 6px; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 3px; max-width: 220px; }
+.steps li { flex: 1; height: 4px; border-radius: 2px; background: var(--fill-3); }
+.steps li[data-done] { background: var(--job-text); }
+.usageLine { font-size: var(--fs-12); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.past { margin-top: 4px; }

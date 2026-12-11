@@ -1,3 +1,4 @@
+import { LEVEL_PERMISSIONS } from "@crewtavo/core";
 import { chatAliases, type ChatEvent } from "@crewtavo/core/assistantChat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
@@ -37,7 +38,7 @@ function turn(events: ChatEvent[], fields: Partial<Turn> = {}): Turn {
   return {
     env: {} as Env,
     admin: admin as unknown as Turn["admin"],
-    ctx: { userId: "u1", companyId: "co1", access: null } as unknown as Turn["ctx"],
+    ctx: { userId: "u1", companyId: "co1", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] } as unknown as Turn["ctx"],
     access: { level: "ask", areas: [] },
     readOnly: false,
     model: { id: "acme/quick-1", service: "openrouter", name: "Quick 1", about: "" },

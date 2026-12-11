@@ -53,7 +53,7 @@ export function ScheduleSettings() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["company", company.id] });
-      session.refresh();
+      void session.refresh();
     },
   });
 

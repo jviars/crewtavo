@@ -126,6 +126,9 @@
 /* A lane's booked hours after its count: "3 · 6.5 h". */
 .sched-count + .sched-hours { margin-left: -2px; }
 .sched-count + .sched-hours::before { content: "·"; margin-right: 6px; }
+/* A crew's day over what it holds (Settings → Crews). */
+.sched-over { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-12); font-weight: 600; color: var(--warning); white-space: nowrap; }
+.sched-over svg { flex: none; }
 /* A person in a menu or on the People week's row: their face, or a dashed ring for nobody. A crew: its color. */
 .sched-face { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; overflow: hidden; border-radius: var(--radius-pill); background: var(--p, var(--avatar)); color: #fff; font-size: 9px; font-weight: 700; letter-spacing: 0.02em; }
 .sched-face[data-none] { box-sizing: border-box; border: 1px dashed var(--border-strong); background: none; }
@@ -549,6 +552,24 @@
 .thumb-adding { display: grid; place-items: center; color: var(--text-3); }
 .visit-invoice-total { font-size: var(--fs-22); font-weight: 700; letter-spacing: var(--tracking-display); }
 .visit-invoice-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+.visit-invoice-acts + .visit-invoice-acts { margin-top: 8px; }
+/* Save their card for autopay: a quiet row under the money, asked once rather than every visit. */
+.visit-save-card { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 14px; padding: 12px 2px 2px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--ink); font: inherit; font-size: var(--fs-15); font-weight: 500; text-align: left; cursor: pointer; }
+.visit-save-card > svg { flex: none; color: var(--text-3); }
+.visit-save-card:disabled { opacity: 0.5; cursor: default; }
+/* The code a client scans to pay or save a card (field/PayCode.tsx): the amount large enough to read across a porch, then the code on white. */
+.pay-code-body, .pay-code-done { display: grid; justify-items: center; gap: 10px; padding-block: 4px 8px; text-align: center; }
+.pay-code-amount { font-size: var(--fs-32); font-weight: 700; letter-spacing: var(--tracking-display); line-height: 1.1; }
+.pay-code-for { margin-top: -6px; color: var(--text-3); font-size: var(--fs-14); }
+.pay-code-qr { width: min(100%, 300px); height: auto; aspect-ratio: 1; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px var(--border); }
+.pay-code-how { max-width: 34ch; margin: 4px 0 0; color: var(--text-2); font-size: var(--fs-14); line-height: 1.45; }
+.pay-code-wait { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-14); font-weight: 500; }
+.pay-code-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pay-code-wait 1.4s ease-in-out infinite; }
+@keyframes pay-code-wait { 50% { opacity: 0.35; transform: scale(0.8); } }
+@media (prefers-reduced-motion: reduce) { .pay-code-dot { animation: none; } }
+.pay-code-check { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--green-tint); color: var(--green-dark); }
+.pay-code-done strong { font-size: var(--fs-22); letter-spacing: var(--tracking-display); }
+.pay-code-done p { margin: 0 0 8px; color: var(--text-2); }
 /* Lists inside a crew section: hairline rows that draw their own padding. */
 .work-lines, .visit-bring, .price-lines { display: grid; margin: 0; padding: 0; list-style: none; }
 .work-lines > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--row-divider); font-size: var(--fs-14); }
@@ -2179,6 +2200,9 @@ button.material-result:focus-visible { outline: 2px solid var(--green); outline-
 .set-save .form-checks { order: 3; }
 /* A section's main action, where there's no Settings header to hold it. */
 .set-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* Settings → Your data → Usage reports (features/settings/UsageReports.tsx). */
+.usage-report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.usage-report-preview { margin: 0; padding: 12px 14px; max-height: min(60vh, 520px); overflow: auto; border-radius: var(--radius-control); background: var(--fill); color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-12); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Brand and schedule colors: round swatches, the chosen one ringed in ink. */
 .set-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -2800,6 +2824,27 @@ button:where(.address-link) { display: inline; margin: 0; padding: 0; border: 0;
 .hub-autopay[data-tone]:has(.hub-autopay-state) .hub-title { color: var(--ink); }
 .hub-autopay[data-tone="warning"] .hub-autopay-state { font-weight: 600; color: var(--warning); }
 .hub-autopay[data-tone="danger"] .hub-autopay-state { font-weight: 600; color: var(--danger); }
+/* The client's plan (HubPlan.tsx): name, renews or ends and the price; visits done as steps (a
+   6-step program shows six); what's included as a quiet checked list; Cancel as words. */
+.hub-plan { display: grid; gap: 16px; padding: 18px; }
+.hub-plan-head { display: flex; align-items: center; gap: 12px; }
+.hub-plan-mark { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--brand-tint); color: var(--brand-text); }
+.hub-plan-name { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.hub-plan-head > .hub-tag { flex: none; align-self: flex-start; }
+.hub-tag[data-tone="brand"] { background: var(--brand-tint); color: var(--brand-text); }
+.hub-plan-use { display: grid; gap: 8px; }
+.hub-plan-count { display: flex; align-items: baseline; gap: 8px; }
+.hub-plan-count > strong { font-size: var(--fs-20); font-weight: 700; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
+.hub-plan-count > span { font-size: var(--fs-14); color: var(--text-3); }
+.hub-plan-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; }
+.hub-plan-steps li { flex: 1; height: 6px; border-radius: 3px; background: var(--fill-3); }
+.hub-plan-steps li[data-done] { background: var(--brand); }
+.hub-plan-bar { height: 6px; border-radius: 3px; background: var(--fill-3); overflow: hidden; }
+.hub-plan-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
+.hub-plan-perks { list-style: none; margin: 0; padding: 14px 0 0; border-top: 1px solid var(--row-divider); display: grid; gap: 8px; font-size: var(--fs-15); color: var(--text-2); }
+.hub-plan-perks li { display: flex; align-items: flex-start; gap: 10px; }
+.hub-plan-perks li > svg { flex: none; margin-top: 3px; color: var(--brand-text); }
+.hub-plan-about { margin: 0; font-size: var(--fs-14); line-height: 1.45; color: var(--text-3); white-space: pre-wrap; }
 .hub-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .hub-acts[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
 .hub-acts > .hub-btn { padding: 0 10px; font-size: var(--fs-14); }

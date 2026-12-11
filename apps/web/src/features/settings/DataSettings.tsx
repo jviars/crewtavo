@@ -1,7 +1,8 @@
 /**
  * Settings → Your data: the nightly database backups (BackupsCard), everything the business keeps here
  * as one .zip of spreadsheets, to keep or to take to another
- * app (exportData.ts), and the open work brought over from Jobber (ImportJobberDialog). Owners only.
+ * app (exportData.ts), the open work brought over from Jobber (ImportJobberDialog), and the anonymous
+ * daily usage report (UsageReports). Owners only.
  */
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
@@ -14,6 +15,7 @@ import { startTask } from "@/lib/tasks";
 import { BackupsCard } from "./BackupsCard";
 import { exportEverything } from "./exportData";
 import { ImportJobberDialog } from "./ImportJobberDialog";
+import { UsageReports } from "./UsageReports";
 
 export function DataSettings() {
   const session = useSession();
@@ -78,6 +80,7 @@ export function DataSettings() {
           </p>
         </div>
       </Section>
+      <UsageReports />
     </>
   );
 }

@@ -113,7 +113,7 @@ begin;
 set local role authenticated;
 select trl.check(trl.hook(:'ola', :'claude', 'POST', '/clients') = 'none', 'Make changes: Ola''s assistant adds a client');
 select trl.check(trl.hook(:'ola', :'claude', 'PATCH', '/invoices')
-  = 'PT403: For your role, Delta Drives lets assistants make changes, but not to money (prices, quotes, invoices, payments, pay or promo codes) and not delete things. An owner or admin can change this in Crewtavo, under Settings → AI assistants.',
+  = 'PT403: For your role, Delta Drives lets assistants make changes, but not to money (prices, quotes, invoices, payments, pay, promo codes or parts orders) and not delete things. An owner or admin can change this in Crewtavo, under Settings → AI assistants.',
   'but not an invoice, and is told why');
 select trl.check(trl.hook(:'ola', :'claude', 'DELETE', '/clients') like 'PT403: For your role, Delta Drives lets assistants make changes, but not to money%', 'nor deletes a client');
 select trl.check(private.assistant_may_change('clients', false) and not private.assistant_may_change('quotes', false) and not private.assistant_may_change('clients', true), 'the guards on tables say the same');

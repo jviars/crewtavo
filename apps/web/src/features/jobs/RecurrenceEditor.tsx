@@ -32,7 +32,11 @@ const MAX_VISITS = 500;
 
 export { parseSimpleRule };
 
-export function RecurrenceEditor({ value, onChange }: { value: Recurrence; onChange: (v: Recurrence) => void }) {
+/**
+ * `startLabel`: the first date's name ("First visit"). `endsWith`: the visits end with something
+ * else (a membership's term), said in its place, so there's no Ends to pick.
+ */
+export function RecurrenceEditor({ value, onChange, startLabel = "First visit", endsWith }: { value: Recurrence; onChange: (v: Recurrence) => void; startLabel?: string; endsWith?: string }) {
   const { company } = useSession();
   const parsed = parseSimpleRule(value.rule);
   // A rule that ends after a number of visits has no end date of its own: the server works it out.
@@ -85,9 +89,15 @@ export function RecurrenceEditor({ value, onChange }: { value: Recurrence; onCha
           </div>
         </div>
         <label className="field">
-          <span>First visit</span>
+          <span>{startLabel}</span>
           <input className="input" type="date" value={value.starts_on} onChange={(e) => emit({ ...value, starts_on: e.target.value })} required />
         </label>
+        {endsWith ? (
+          <div className="field">
+            <span>Ends</span>
+            <span className={styles.endsWith}>{endsWith}</span>
+          </div>
+        ) : (
         <label className="field">
           <span>Ends</span>
           <Select
@@ -104,6 +114,7 @@ export function RecurrenceEditor({ value, onChange }: { value: Recurrence; onCha
             <option value="count">After a number of visits</option>
           </Select>
         </label>
+        )}
         {ends === "date" && (
           <label className="field">
             <span>Last day</span>

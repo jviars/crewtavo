@@ -22,8 +22,8 @@ import { chatKeys, markThreadRead, setFollowing, setViewingThread, useJobCards, 
 import { chatPlainText } from "@crewtavo/core/chat";
 import { MessageItem, type MessageContext } from "./MessageItem";
 import { useSignedLinks } from "./signedLinks";
-import { channelLabel, isNewDay, listTime, startsGroup, dayLabel } from "./ui";
-import { WaitingMessages } from "./Outbox";
+import { channelLabel, isNewDay, listTime, senderName, startsGroup, dayLabel } from "./ui";
+import { WaitingMessages } from "./WaitingMessages";
 import s from "./chat.module.css";
 import th from "./threads.module.css";
 import { t } from "@/lib/i18n";
@@ -183,7 +183,7 @@ export function ThreadPanel({ channel, rootId, ctx, options, insert, onInserted,
               </div>
             );
           })}
-          {/* Its replies waiting on this phone for signal (Outbox.tsx). */}
+          {/* Its replies waiting on this phone for signal (WaitingMessages.tsx). */}
           <WaitingMessages me={session.userId} companyId={company} channelId={channel.id} threadRoot={rootId}
             name={(p) => (p.kind === "user" ? ctx.personName(p.id) : p.kind === "role" ? ctx.role(p.key)?.label ?? "role" : "everyone")} />
         </div>
@@ -282,7 +282,7 @@ export function ThreadsView({ state }: { state: ChatState | undefined }) {
                 <time className={th.itemTime} dateTime={item.last_reply_at}>{listTime(item.last_reply_at)}</time>
               </span>
               <span className={th.itemBody}>
-                <strong>{root.author?.name ?? "Crewtavo"}</strong>{" "}
+                <strong>{senderName(root)}</strong>{" "}
                 {root.deleted_at ? <em>{t("This message was deleted.")}</em> : chatPlainText(root.body, nameFor) || t("Photo")}
               </span>
               <span className={th.itemFoot}>{t.plural(item.replies, { one: "{count} reply", other: "{count} replies" })}</span>

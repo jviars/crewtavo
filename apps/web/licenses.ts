@@ -32,7 +32,14 @@ export function licenses(): Plugin {
         // them from its root.
         else files.push(...(output.originalFileNames ?? []).map((name) => resolve(root, name)));
       }
-      this.emitFile({ type: "asset", fileName: "licenses.txt", source: licensesText(INTRO, packagesIn(files)) });
+      const packages = packagesIn(files);
+      // zxing-wasm's .wasm (Inventory's code reader) is zxing-cpp built to WebAssembly, under the
+      // Apache License 2.0, and isn't a package of its own to find.
+      const zxing = packages.find((p) => p.name === "zxing-wasm");
+      const apache = packages.find((p) => p.license === "Apache-2.0" && p.text?.trim());
+      const terms = apache ? `, whose full text is the same as in the section for ${apache.name}@${apache.version} in this file.` : ": https://www.apache.org/licenses/LICENSE-2.0";
+      if (zxing) packages.push({ name: "zxing-cpp (in zxing-wasm)", version: zxing.version, license: "Apache-2.0", url: "https://github.com/zxing-cpp/zxing-cpp", author: null, text: `zxing-wasm's zxing_reader.wasm is zxing-cpp built to WebAssembly. zxing-cpp is under the Apache License, Version 2.0${terms}` });
+      this.emitFile({ type: "asset", fileName: "licenses.txt", source: licensesText(INTRO, packages) });
     },
   };
 }

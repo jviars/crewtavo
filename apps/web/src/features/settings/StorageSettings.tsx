@@ -559,7 +559,7 @@ export function AllowanceDialog({ target, name, current, roleLimit = null, onClo
       await setAllowance(session.company.id, target, limited && "bytes" in parsed ? parsed.bytes : null);
     },
     onSuccess: () => {
-      refreshStorage(queryClient);
+      void refreshStorage(queryClient);
       onClose();
     },
   });

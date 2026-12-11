@@ -14,7 +14,7 @@ export interface MemoryDb {
   /** Every function called, in order. */
   rpcs: Array<{ fn: string; args: Row }>;
   /** Files in storage, by path. */
-  files: Record<string, Uint8Array>;
+  files: Record<string, Uint8Array<ArrayBuffer>>;
 }
 
 export const memoryDb = (tables: Record<string, Row[]> = {}, keys: Record<string, string[]> = {}): MemoryDb => ({ tables, keys, rpc: {}, rpcs: [], files: {} });
@@ -43,10 +43,11 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
       let options: { onConflict?: string; ignoreDuplicates?: boolean } = {};
       let returning = false;
       let limit = Infinity;
+      let offset = 0;
       const rows = () => (world().tables[table] ??= []);
       const run = (): Row[] => {
         const db = world();
-        if (op === "select") return rows().filter((row) => filters.every((keep) => keep(row))).slice(0, limit).map((row) => ({ ...row }));
+        if (op === "select") return rows().filter((row) => filters.every((keep) => keep(row))).slice(offset, offset + limit).map((row) => ({ ...row }));
         if (op === "insert") {
           const added = (Array.isArray(payload) ? payload : [payload]).map((row) => ({ ...row }));
           rows().push(...added);
@@ -70,14 +71,18 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
         select: () => ((returning = true), builder),
         order: () => builder,
         limit: (n: number) => ((limit = n), builder),
+        // A page of rows, as PostgREST's range: from and to, both counted.
+        range: (from: number, to: number) => ((offset = from), (limit = to - from + 1), builder),
         eq: (column: string, value: unknown) => (filters.push((row) => row[column] === value), builder),
         neq: (column: string, value: unknown) => (filters.push((row) => row[column] !== value), builder),
         in: (column: string, values: unknown[]) => (filters.push((row) => values.includes(row[column])), builder),
         is: (column: string, value: unknown) => (filters.push((row) => (row[column] ?? null) === value), builder),
         gt: (column: string, value: any) => (filters.push((row) => row[column] > value), builder),
+        gte: (column: string, value: any) => (filters.push((row) => row[column] != null && row[column] >= value), builder),
         lt: (column: string, value: any) => (filters.push((row) => row[column] != null && row[column] < value), builder),
-        // not(column, "in", "(a,b)"), as PostgREST spells it.
-        not: (column: string, _op: string, list: string) => (filters.push((row) => !list.replace(/^\(|\)$/g, "").split(",").includes(String(row[column]))), builder),
+        // not(column, "in", "(a,b)") and not(column, "is", null), as PostgREST spells them.
+        not: (column: string, op: string, list: string | null) =>
+          (filters.push((row) => (op === "is" ? (row[column] ?? null) !== list : !String(list).replace(/^\(|\)$/g, "").split(",").includes(String(row[column])))), builder),
         match: (want: Row) => (filters.push((row) => Object.entries(want).every(([k, v]) => row[k] === v)), builder),
         insert: (value: Row | Row[]) => ((op = "insert"), (payload = value), builder),
         upsert: (value: Row | Row[], o: typeof options = {}) => ((op = "upsert"), (payload = value), (options = o), builder),

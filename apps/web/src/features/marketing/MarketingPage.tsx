@@ -59,7 +59,7 @@ export function MarketingPage() {
     meta: { silent: true },
     queryFn: async () =>
       unwrap(await supabase().rpc("marketing_summary", { p_company_id: session.company.id })) as {
-        campaigns_sent: number; emails_sent_30d: number; automated_sent_30d: number; reviews_requested_30d: number; reviews_clicked_30d: number; referrals_total: number; referrals_won: number;
+        campaigns_sent: number; emails_sent_30d: number; texts_sent_30d?: number; automated_sent_30d: number; reviews_requested_30d: number; reviews_clicked_30d: number; referrals_total: number; referrals_won: number;
         credits_owed: number; referral_revenue: number | null; campaign_revenue: number | null; opted_out: number;
       },
   });
@@ -72,6 +72,7 @@ export function MarketingPage() {
   const strip = summary.isPending ? <StatsSkeleton count={5} /> : s && (
     <StatStrip label="Marketing" className={styles.stats}>
       <Stat label="Emails sent" value={s.emails_sent_30d.toLocaleString("en-US")} note={`Past 30 days · ${emailsSentHint(s)}`} />
+      {Boolean(s.texts_sent_30d) && <Stat label="Texts sent" value={s.texts_sent_30d!.toLocaleString("en-US")} note="Past 30 days · campaign texts" />}
       {/* Someone without the Invoices area has no revenue to see. */}
       {s.campaign_revenue !== null && <Stat label="Revenue from campaigns" value={formatMoneyCents(s.campaign_revenue)} note="Paid work after a click, before tax" />}
       <Stat label="Review requests" value={s.reviews_requested_30d.toLocaleString("en-US")} note={`Past 30 days · ${s.reviews_requested_30d ? `${Math.round((s.reviews_clicked_30d / s.reviews_requested_30d) * 100)}% opened the link` : "None sent yet"}`} onClick={() => setTab("reviews")} />

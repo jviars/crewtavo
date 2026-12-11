@@ -23,9 +23,11 @@ import { dateLocale, formatTime, todayIn } from "@/lib/format";
 import { visitPlace } from "@/lib/maps";
 import { hasRole, isSub, keepsTime, useSession } from "@/lib/session";
 import { CrewEquipmentCard } from "../equipment/CrewEquipmentCard";
+import { TruckStockCard } from "./MyTruckPage";
 import { dayRoute } from "../schedule/dayRoute";
 import { useSchedulingRights } from "../schedule/myCrews";
 import { ClockCard } from "./ClockCard";
+import { TripsCard } from "../timesheets/Mileage";
 import { visitContact } from "./contact";
 import { CrewClockCard } from "./CrewClockCard";
 import { showVisitStatus, statusSaved, type VisitStatusChange } from "./fieldActions";
@@ -184,7 +186,9 @@ export function FieldTodayPage() {
             </Section>
           )}
 
+          {!isSub(session) && <TripsCard />}
           {!isSub(session) && <CrewEquipmentCard />}
+          {!isSub(session) && featureOn(session.company.settings, "inventory_app") && <TruckStockCard />}
         </div>
 
         {clocks && (

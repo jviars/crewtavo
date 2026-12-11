@@ -144,7 +144,7 @@ export const PANEL_ID = "report-panel";
  * The page title with the range in words under it and its menu beside it, then the sections as
  * underline tabs (chips on a phone). Arrow keys, Home and End move between the tabs.
  */
-export function RangeHeader<K extends string>({ title, state, tabs, tab }: { title: string; state: RangeParams; tabs: ReadonlyArray<{ key: K; label: string }>; tab: K }) {
+export function RangeHeader<K extends string>({ title, state, tabs, tab, extra, undated }: { title: string; state: RangeParams; tabs: ReadonlyArray<{ key: K; label: string }>; tab: K; /** Shown before the range picker (Metrics' Save view). */ extra?: ReactNode; /** A tab with no dates of its own (Metrics → Saved) shows this line instead of the range and its picker. */ undated?: string }) {
   const { range, today, update } = state;
   const first = tabs[0]?.key;
   const open = (key: K) => update({ tab: key === first ? null : key });
@@ -158,8 +158,8 @@ export function RangeHeader<K extends string>({ title, state, tabs, tab }: { tit
   };
   return (
     <>
-      <PageHeader title={title} lede={rangeWords(range, today)} actions={<RangePicker state={state} dates={false} />}>
-        {showDates(state) && <CustomRange state={state} />}
+      <PageHeader title={title} lede={undated ?? rangeWords(range, today)} actions={undated === undefined && <>{extra}<RangePicker state={state} dates={false} /></>}>
+        {undated === undefined && showDates(state) && <CustomRange state={state} />}
       </PageHeader>
       <div className={cx("underline-tabs", styles.tabs)} role="tablist" aria-label={title} onKeyDown={keys}>
         {tabs.map((t) => (

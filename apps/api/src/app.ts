@@ -4,21 +4,27 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
+import { routePath } from "hono/route";
 import type { AppEnv } from "./env";
 import { bearerToken } from "./lib/auth";
 import { demoGuard } from "./lib/demoMode";
 import { safeEqual } from "./lib/crypto";
 import { HttpError } from "./lib/http";
 import { reportError } from "./lib/monitoring";
+import { noteServerProblem } from "./lib/problemCounts";
 import { mcp } from "./mcp";
 import { account } from "./routes/account";
 import { analytics, pageViews } from "./routes/analytics";
 import { address, addressWellKnown } from "./routes/address";
+import { apiSettings } from "./routes/apiSettings";
+import { apiV1 } from "./routes/apiV1";
 import { apps } from "./routes/apps";
 import { chatgpt } from "./routes/chatgpt";
 import { automations } from "./routes/automations";
 import { autopay } from "./routes/autopay";
+import { memberships } from "./routes/memberships";
 import { backups } from "./routes/backups";
+import { usageReports } from "./routes/usageReports";
 import { calendar } from "./routes/calendar";
 import { assistant } from "./routes/assistant";
 import { chat } from "./routes/chat";
@@ -29,6 +35,7 @@ import { chatSeen } from "./routes/chatSeen";
 import { chatField } from "./routes/chatField";
 import { chatLinks } from "./routes/chatLinks";
 import { chatSaved } from "./routes/chatSaved";
+import { chatTavo } from "./routes/chatTavo";
 import { chatSearch } from "./routes/chatSearch";
 import { documentPdfRoutes } from "./routes/documentPdf";
 import { drive } from "./routes/drive";
@@ -39,6 +46,7 @@ import { marketing } from "./routes/marketing";
 import { materials } from "./routes/materials";
 import { receipts } from "./routes/receipts";
 import { messages } from "./routes/messages";
+import { metrics } from "./routes/metrics";
 import { quo } from "./routes/quo";
 import { packages } from "./routes/packages";
 import { pay } from "./routes/pay";
@@ -49,6 +57,8 @@ import { push } from "./routes/push";
 import { railway } from "./routes/railway";
 import { roofing } from "./routes/roofing";
 import { snow } from "./routes/snow";
+import { inventory } from "./routes/inventory";
+import { fieldPay } from "./routes/fieldPay";
 import { sales } from "./routes/sales";
 import { schedule } from "./routes/schedule";
 import { recovery } from "./routes/recovery";
@@ -96,6 +106,12 @@ app.use(async (c, next) => {
   // before any of it is read: by the size limit here, or by the form's own route.
   return (await formVisitorLimit(c)) ?? formPost(c, next);
 });
+// Where people run into problems, counted for the usage report (lib/problemCounts.ts): the route as
+// written and the status, never the address asked for or anything sent.
+app.use(async (c, next) => {
+  await next();
+  if (c.res.status >= 400) noteServerProblem((c.var as { companyId?: string }).companyId, c.req.method, routePath(c, -1), c.res.status);
+});
 // MCP clients may run in a browser (for example the MCP Inspector).
 app.use(
   "/mcp",
@@ -105,6 +121,9 @@ app.use("/.well-known/*", cors({ origin: "*" }));
 // The public demo refuses what would reach outside it (lib/demoMode.ts); elsewhere this does nothing.
 app.use(demoGuard);
 
+// Crewtavo's API for a business's own tools, with its own keys and errors (routes/apiV1.ts): first,
+// so nothing else under /api answers for it.
+app.route("/api", apiV1);
 app.route("/api", account);
 app.route("/api", setup);
 app.route("/api", recovery);
@@ -112,9 +131,11 @@ app.route("/api", signInCodes);
 app.route("/api", schedule);
 app.route("/api", sales);
 app.route("/api", apps);
+app.route("/api", apiSettings);
 app.route("/api", chatgpt);
 app.route("/api", automations);
 app.route("/api", autopay);
+app.route("/api", memberships);
 app.route("/api", marketing);
 app.route("/api", googleReviews);
 app.route("/api", social);
@@ -125,10 +146,13 @@ app.route("/api", reviewCompare);
 app.route("/api", messages);
 app.route("/api", quo);
 app.route("/api", pay);
+app.route("/api", metrics);
 app.route("/api", jobPay);
 app.route("/api", paving);
 app.route("/api", roofing);
 app.route("/api", snow);
+app.route("/api", inventory);
+app.route("/api", fieldPay);
 app.route("/api", packages);
 app.route("/api", materials);
 app.route("/api", receipts);
@@ -148,6 +172,7 @@ app.route("/api", chatField);
 app.route("/api", chatSearch);
 app.route("/api", chatLinks);
 app.route("/api", chatSaved);
+app.route("/api", chatTavo);
 app.route("/api", email);
 app.route("/api", push);
 app.route("/api", address);
@@ -158,6 +183,7 @@ app.route("/api", drive);
 app.route("/api", storage);
 app.route("/api", backups);
 app.route("/api", demo);
+app.route("/api", usageReports);
 app.route("/", addressWellKnown);
 app.route("/", mcp);
 // Website analytics: the script for the business's website, and its page views (routes/analytics.ts).

@@ -21,12 +21,13 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Env } from "../env";
 import { abcConnection, AbcProblem } from "../integrations/abcSupply";
 import { isEmail } from "../lib/email";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { asJson, dbError, HttpError, must } from "../lib/http";
 import { keptSettings } from "../lib/keptSettings";
 import { adminClient, type Db } from "../lib/supabase";
 import { formulaValue, MEASUREMENT_VALUE_FIELDS, measurementVariables, type MeasurementValues, type MeasurementVariables } from "./measurements";
 import { addMissingCustomFields, addMissingServices } from "./presetServices";
-import { deliver, rangeMessage, type SalesScope, type SendBody } from "./sales";
+import { deliver, rangeMessage, saveAfterSend, type SalesScope, type SendBody } from "./sales";
 import { settingsAs } from "../lib/companySettings";
 
 /** Quotes whose lines can still change. */
@@ -492,7 +493,7 @@ async function saveRange(db: Db, companyId: string, quote: RangeQuote, range: { 
 
 /** The range is with the client now, so a draft (or a quote they'd asked about) counts as sent. */
 async function markSent(db: Db, companyId: string, quoteId: string) {
-  await db.from("quotes").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", quoteId).eq("company_id", companyId).in("status", ["draft", "changes_requested"]);
+  await mustWrite(db.from("quotes").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", quoteId).eq("company_id", companyId).in("status", ["draft", "changes_requested"]));
 }
 
 /** Send the homeowner a price range instead of the exact price (rangeOf), by email or text, or just make their link. */
@@ -503,6 +504,13 @@ export async function sendRange(s: SalesScope, quoteId: string, body: SendBody &
     keptSettings(s.db, s.companyId),
   ]);
   const { range, options } = rangeOf(quote, rangeSettings(kept));
+  // A payment schedule with a day still to set, or one already gone: the database won't mark the
+  // quote sent (20261113001640_schedule_dates.sql), so the range doesn't go to the client for it
+  // either, as the ordinary send checks (services/sales.ts sendQuote). Before anything is sent: a
+  // refusal after the email would have the office send it twice.
+  const { data: problem, error: problemError } = await s.db.rpc("quote_send_problem", { p_quote: quoteId });
+  if (problemError) throw dbError(problemError);
+  if (typeof problem === "string" && problem) throw new HttpError(400, problem);
   // Check where it's going before the quote changes, so a missing email doesn't leave it half sent.
   if (body.channel === "email" && !isEmail(body.to || quote.client?.email)) throw new HttpError(400, "Add a valid email address for this client first.");
   if (body.channel === "sms" && !(body.to || quote.client?.phone)) throw new HttpError(400, "This client has no phone number.");
@@ -527,8 +535,11 @@ export async function sendRange(s: SalesScope, quoteId: string, body: SendBody &
   // that didn't go out (a number that texted STOP, the provider down) changes nothing: the range
   // they were sent before, and their answer to it, stay as they are.
   if (result.sent || body.channel === "link") {
-    await saveRange(s.db, s.companyId, quote, range);
-    await markSent(s.db, s.companyId, quoteId);
+    // After an email or text that can't be taken back: a fault here never asks for a second one (saveAfterSend).
+    await saveAfterSend(result, "estimate", { company_id: s.companyId, quote_id: quoteId }, async () => {
+      await saveRange(s.db, s.companyId, quote, range);
+      await markSent(s.db, s.companyId, quoteId);
+    });
   }
   return { ...result, range };
 }
@@ -667,7 +678,7 @@ export async function setSitePrice(db: Db, companyId: string, quoteId: string, b
   const { data: saved, error } = await (shown === null ? priced.is("option_id", null) : priced.eq("option_id", shown)).select("id");
   if (error) throw dbError(error);
   if (!saved?.length) {
-    if (adjustments.length) await db.from("quote_line_items").delete().in("id", adjustments).eq("quote_id", quoteId);
+    if (adjustments.length) await noteFailedWrite(db.from("quote_line_items").delete().in("id", adjustments).eq("quote_id", quoteId), "take off a site price's adjustment lines", { company_id: companyId, quote_id: quoteId });
     throw new HttpError(409, "The option changed. Check it again.");
   }
   if (note) {

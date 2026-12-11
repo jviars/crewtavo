@@ -142,7 +142,7 @@ export function StripeCards({ enabled, termsVersion }: { enabled: boolean; terms
     onSuccess: (r) => {
       setPicked(new Set());
       toast.success(`Recorded ${plural(r.recorded, "agreement")}`, r.recorded < r.asked ? { description: `${plural(r.asked - r.recorded, "client was", "clients were")} left out: their card on file isn't the one from Stripe, or they turned autopay off.` } : undefined);
-      refresh();
+      void refresh();
       // Their client pages' Autopay cards (["client", id, "autopay"]) now show the agreement.
       queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "client" && q.queryKey[2] === "autopay" });
       // The Clients list's Card not set up tab and its count.

@@ -72,7 +72,7 @@ export function QuoteSettings() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["company", company.id] });
-      session.refresh();
+      void session.refresh();
     },
   });
   const saved = useJustDone(save);
@@ -82,7 +82,7 @@ export function QuoteSettings() {
     mutationFn: (on: boolean) => api.put<{ on: boolean }>("/quotes/drafting", { ai: on }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["company", company.id] });
-      session.refresh();
+      void session.refresh();
     },
   });
   const aiOn = ((details.data?.settings ?? {}) as { quote_ai?: { on?: boolean } }).quote_ai?.on === true;

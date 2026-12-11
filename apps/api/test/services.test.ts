@@ -85,6 +85,8 @@ describe("campaign sending", () => {
       }
       if (call.path === "rpc/claim_campaign_recipients") return state.claims++ ? [] : recipients;
       if (call.path === "rpc/renew_campaign_recipient") return !(options.claimedSince ?? []).includes(call.body.p_id);
+      // Noting that an email is about to go answers with the row it noted it on (the run still holds it).
+      if (call.method === "PATCH" && call.path === "campaign_recipients" && call.body.email_attempted_at) return [{ id: Number(call.url.searchParams.get("id")!.slice(3)) }];
       if (call.method === "GET" && call.path === "campaigns") return call.url.searchParams.get("select") === "status" ? [{ status: state.status }] : [{ ...campaign, body: options.body ?? campaign.body }];
       if (call.method === "GET" && call.path === "clients") return [{ marketing_opt_out: (options.optedOut ?? []).includes(call.url.searchParams.get("id")!.slice(3)) }];
       if (call.method === "HEAD") return counted(0);
@@ -99,7 +101,7 @@ describe("campaign sending", () => {
   it("claims its batch instead of reading pending recipients, so overlapping runs don't send twice", async () => {
     const { calls, settled, done } = run();
     expect(await done).toMatchObject({ sent: 3 });
-    expect(calls.find((c) => c.path === "rpc/claim_campaign_recipients")?.body).toEqual({ p_campaign: "camp-1", p_limit: 25 });
+    expect(calls.find((c) => c.path === "rpc/claim_campaign_recipients")?.body).toEqual({ p_campaign: "camp-1", p_limit: 25, p_channel: "email" });
     expect(calls.some((c) => c.method === "GET" && c.path === "campaign_recipients")).toBe(false);
     expect(settled()).toEqual([1, 2, 3].map((id) => ({ fn: "finish_campaign_recipients", p_token: "claim-1", p_ids: [id], p_status: "sent" })));
   });

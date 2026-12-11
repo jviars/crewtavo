@@ -23,7 +23,9 @@
  *   Campaign draft "Draft" · scheduled "Scheduled" · sending "Sending" · sent "Sent" · cancelled "Stopped" ·
  *            automated "Automated" (one that sends by itself, Marketing → Campaigns)
  *   Recipient pending "Queued" · sending "Sending" · sent "Sent" · failed "Failed" · skipped "Skipped" ·
- *            opened "Opened" · clicked "Clicked" (a campaign email, and what was done with it)
+ *            opened "Opened" · clicked "Clicked" (a campaign email, and what was done with it) ·
+ *            delivered "Delivered" · undelivered "Not delivered" · replied "Replied" · opted_out "Opted out"
+ *            (a campaign text: whether it arrived, and what they did)
  *   Review   needs_reply "Needs a reply" · replied "Replied" (a Google review, Marketing → Reviews)
  *   Post     draft "Draft" · scheduled "Scheduled" · posting "Posting" · posted "Posted" ·
  *            partly_posted "Partly posted" · check "Unconfirmed" · failed "Failed" · cancelled "Cancelled"
@@ -78,7 +80,7 @@ const STATUS_TEXT = {
   referral: { new: "New lead", quoted: "Quoted", won: "Won", lost: "Lost" },
   credit: { pending: "Pending", earned: "Earned", applied: "Applied", issued: "Given", none: "No credit" }, // i18n-ignore
   campaign: { draft: "Draft", scheduled: "Scheduled", sending: "Sending", sent: "Sent", cancelled: "Stopped", automated: "Automated" },
-  recipient: { pending: "Queued", sending: "Sending", sent: "Sent", failed: "Failed", skipped: "Skipped", opened: "Opened", clicked: "Clicked" },
+  recipient: { pending: "Queued", sending: "Sending", sent: "Sent", failed: "Failed", skipped: "Skipped", opened: "Opened", clicked: "Clicked", delivered: "Delivered", undelivered: "Not delivered", replied: "Replied", opted_out: "Opted out" }, // i18n-ignore
   // i18n-ignore
   review: { needs_reply: "Needs a reply", replied: "Replied" },
   post: { draft: "Draft", scheduled: "Scheduled", posting: "Posting", posted: "Posted", partly_posted: "Partly posted", check: "Unconfirmed", failed: "Failed", cancelled: "Cancelled" }, // i18n-ignore
@@ -120,7 +122,7 @@ const ENTITY_TONES: Record<StatusKind, Record<string, Tone>> = {
   credit: { pending: "muted", earned: "pending", applied: "good", issued: "good", none: "muted" },
   campaign: { draft: "muted", scheduled: "info", sending: "info", sent: "good", cancelled: "danger", automated: "info" },
   // Each step further reads stronger: sent, then opened, then clicked.
-  recipient: { pending: "muted", sending: "info", sent: "muted", failed: "danger", skipped: "muted", opened: "info", clicked: "good" },
+  recipient: { pending: "muted", sending: "info", sent: "muted", failed: "danger", skipped: "muted", opened: "info", clicked: "good", delivered: "muted", undelivered: "danger", replied: "good", opted_out: "warning" },
   review: { needs_reply: "warning", replied: "good" },
   post: { draft: "muted", scheduled: "info", posting: "info", posted: "good", partly_posted: "warning", check: "warning", failed: "danger", cancelled: "muted" },
   network: { waiting: "muted", sending: "info", posted: "good", retry: "warning", failed: "danger", unknown: "warning", skipped: "muted" },

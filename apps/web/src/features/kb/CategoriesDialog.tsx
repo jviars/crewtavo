@@ -49,7 +49,7 @@ export function CategoriesDialog({ onClose, counts }: { onClose: () => void; cou
       if (list.some((c) => c.name.toLowerCase() === value.toLowerCase())) throw new Error("There's already a category with that name.");
       unwrap(await supabase().from("sop_categories").insert({ company_id: company.id, name: value, sort: (list.at(-1)?.sort ?? 0) + 1 }));
     },
-    onSuccess: () => { setName(""); refresh(); },
+    onSuccess: () => { setName(""); void refresh(); },
   });
   const rename = useMutation({
     meta: { success: "Category renamed" },

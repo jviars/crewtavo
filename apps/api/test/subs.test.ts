@@ -94,8 +94,11 @@ function serve(world: World = {}) {
         return !world.full?.test(call.body.p_key);
       case "rpc/rate_limit_spend":
         return !world.dayUsed;
-      case "memberships":
-        return world.member ? [world.member] : [{ role: "office", role_id: null }];
+      case "memberships": {
+        // With its custom role's areas, as requireCompany reads it (lib/auth.ts MEMBERSHIP_ROLE).
+        const member = world.member ?? { role: "office", role_id: null };
+        return [{ ...member, custom_role: member.role_id ? { permissions: world.custom ?? [] } : null }];
+      }
       case "company_roles":
         return [{ permissions: world.custom ?? [] }];
       case "subcontractors": {

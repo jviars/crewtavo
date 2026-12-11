@@ -66,6 +66,14 @@ update public.campaign_recipients set locked_until = now() - interval '1 second'
 select array_agg(id order by id) = (select array_agg(id order by id) from tcamp.claims where claimer = 'other') as retried from public.claim_campaign_recipients(:'camp', 25) \gset
 select tcamp.check(:'retried', 'a crashed run''s claims are retried once they run out');
 select tcamp.check((select count(*) from public.claim_campaign_recipients(:'camp', 25)) = 0, 'and then held by the run that took them');
+
+-- An email handed to the mail service is noted on its recipient before it goes. A run that stops
+-- then, or can't record how it went, leaves the note, and it comes back with the recipient once
+-- the claim runs out, so the next run can tell not to email them a second time (services/campaigns.ts).
+update public.campaign_recipients set email_attempted_at = now(), locked_until = now() - interval '1 second'
+ where id = (select min(id) from tcamp.claims where claimer = 'other');
+select tcamp.check((select count(*) = 1 and bool_and(email_attempted_at is not null) from public.claim_campaign_recipients(:'camp', 25)),
+  'a recipient whose email had been handed over comes back saying so');
 select tcamp.check((select count(*) from public.campaign_recipients where campaign_id = :'camp' and status = 'sent') = 10, 'sent recipients are never claimed again');
 
 -- Only the server claims.

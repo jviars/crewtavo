@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { answersTone, clearText, progressOf, standingOf, todayGroup, triggersText } from "../src/features/snow/storm";
 
 // Plows at 2 in and again every 2, salts from half an inch.
-const site = { paused: false, located: true, rules: { trigger_in: 2, salt_trigger_in: 0.5, repeat_in: 2 }, told: false };
+const site: Parameters<typeof standingOf>[0] = { paused: false, located: true, rules: { trigger_in: 2, salt_trigger_in: 0.5, repeat_in: 2 }, told: false };
 const stand = (snow: number | null, visits = 0, over: Partial<typeof site> = {}) => {
   const { group, label, tone, note } = standingOf({ ...site, ...over }, snow, visits);
   return [group, label, tone, note];

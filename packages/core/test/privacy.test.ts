@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scrubEvent, scrubText, scrubUrl } from "../src/privacy";
+import { anonymizeEvent, scrubEvent, scrubText, scrubUrl } from "../src/privacy";
 
 const LINK = "eyJjIjoiY28iLCJ0IjoicXVvdGUiLCJpZCI6InEifQ.c2lnbmF0dXJlLWJ5dGVz";
 
@@ -137,5 +137,22 @@ describe("scrubEvent", () => {
       property: { lockbox_code: "[redacted]", alarm_code: "[redacted]", door_code: "[redacted]", entryCode: "[redacted]", postal_code: "[redacted]", notes: "side gate" },
       error: { code: "23505", status_code: 409, statusCode: 409, error_code: "PGRST116", country_code: "US" },
     });
+  });
+});
+
+describe("anonymizeEvent", () => {
+  it("takes the server's web address out wherever it is, and its name", () => {
+    const event = {
+      server_name: "box-1",
+      request: { url: "https://Ops.Example.com/jobs/1042" },
+      exception: { values: [{ value: "Load failed", stacktrace: { frames: [{ filename: "https://ops.example.com/assets/index-a1.js", lineno: 3 }] } }] },
+      breadcrumbs: [{ category: "fetch", data: { url: "https://ops.example.com/api/jobs" } }, { message: "https://api.stripe.com stays" }],
+    };
+    const out = anonymizeEvent(event, ["ops.example.com", null]);
+    expect(out.server_name).toBeUndefined();
+    expect(out.request.url).toBe("https://crewtavo.server/jobs/1042");
+    expect(out.exception.values[0]!.stacktrace.frames[0]).toEqual({ filename: "https://crewtavo.server/assets/index-a1.js", lineno: 3 });
+    expect(out.breadcrumbs[0]!.data!.url).toBe("https://crewtavo.server/api/jobs");
+    expect(out.breadcrumbs[1]!.message).toBe("https://api.stripe.com stays");
   });
 });

@@ -3039,3 +3039,23 @@ it("takes Lookalyke's lk_secret_ key only while LOOKALYKE_URL is set, and asks L
   await connect("lk_secret_0123456789", { ...env, LOOKALYKE_URL: "http://127.0.0.1:4100" }).catch(() => null);
   expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toContain("http://127.0.0.1:4100/stripe/v1/account");
 });
+
+it("adds the webhook at a local address only while Lookalyke stands in for Stripe, which can reach it", async () => {
+  const local = { companyId: CO, userId: USER, key: "lk_secret_0123456789", baseUrl: "http://localhost:5173" };
+  const webhookCalls = () => vi.mocked(fetch).mock.calls.filter(([url, init]) => String(url).endsWith("/v1/webhook_endpoints") && init?.method === "POST");
+  // Lookalyke's Stripe, as much of it as connecting reads.
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (!url.startsWith("http://127.0.0.1:4100/stripe/")) return fakeServices(url, init);
+    if (url.endsWith("/v1/account")) return Response.json({ id: "acct_lookalyke", object: "account" });
+    if (url.includes("/v1/webhook_endpoints") && init?.method === "POST") return Response.json({ id: "we_lookalyke", secret: "whsec_lookalyke" });
+    if (url.includes("/v1/webhook_endpoints")) return Response.json({ object: "list", data: [], has_more: false });
+    return Response.json({ error: { type: "invalid_request_error", code: "resource_missing", message: "No such thing" } }, { status: 404 });
+  });
+  const done = await connectStripe({ ...env, LOOKALYKE_URL: "http://127.0.0.1:4100" }, db.db, local);
+  expect(done.webhook).toBe(true);
+  expect(webhookCalls().map(([url]) => String(url))).toEqual(["http://127.0.0.1:4100/stripe/v1/webhook_endpoints"]);
+  vi.mocked(fetch).mockClear();
+  await connectStripe(env, db.db, { ...local, key: "sk_test_local" }).catch(() => null);
+  expect(webhookCalls()).toEqual([]);
+});

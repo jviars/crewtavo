@@ -2,7 +2,8 @@
  * A campaign email's tracking image and tracked links (routes/public.ts): no sign-in, a random
  * token each. The image is the same whatever the token; a link goes only where the database says
  * this recipient's link goes, never anywhere the request says; a HEAD request counts nothing; and
- * neither reads a company's settings, so both keep working while Marketing is uninstalled.
+ * neither reads a company's settings, so both keep working while Marketing is uninstalled. A text
+ * campaign's short link (/public/t/) is the same, counted once a phone's link preview is past.
  * PostgREST is a stand-in answering over fetch. What the database records is in
  * supabase/tests/automated_campaigns_test.sql.
  */
@@ -147,5 +148,43 @@ describe("a tracked link", () => {
     serve({ track_campaign_click: () => Response.json({ code: "57014", message: "canceling statement due to statement timeout" }, { status: 500 }) });
     const res = await request(`/public/c/${TOKEN}/0`);
     expect(res.status).toBe(503);
+  });
+});
+
+describe("a text's short link", () => {
+  const SHORT = "Ab3dE6gH9jK2";
+  const preview = (path: string, agent: string) => app.request(`/api${path}`, { redirect: "manual", headers: { "User-Agent": agent } }, env);
+
+  it("counts the tap and goes to the Client Hub link stored for it", async () => {
+    const calls = serve({ track_campaign_text_click: () => "https://ops.example.com/hub/abc.def" });
+    const res = await request(`/public/t/${SHORT}`);
+    expect([res.status, res.headers.get("Location"), res.headers.get("Referrer-Policy")]).toEqual([302, "https://ops.example.com/hub/abc.def", "no-referrer"]);
+    expect(calls).toEqual([{ method: "POST", path: "rpc/track_campaign_text_click", body: { p_token: SHORT, p_count: true } }]);
+  });
+
+  it("counts nothing for the phone's link preview or a HEAD request, but still goes there", async () => {
+    let calls = serve({ track_campaign_text_click: () => "https://ops.example.com/hub/abc.def" });
+    const res = await preview(`/public/t/${SHORT}`, "WhatsApp/2.23.20.0");
+    expect(res.status).toBe(302);
+    expect(calls[0]!.body).toEqual({ p_token: SHORT, p_count: false });
+    calls = serve({ track_campaign_text_click: () => "https://ops.example.com/hub/abc.def" });
+    await request(`/public/t/${SHORT}`, "HEAD");
+    expect(calls[0]!.body).toEqual({ p_token: SHORT, p_count: false });
+  });
+
+  it("doesn't ask the database about what isn't a short link, and says one it doesn't have isn't valid", async () => {
+    const calls = serve({ track_campaign_text_click: () => null });
+    for (const path of ["/public/t/short", "/public/t/Ab3dE6gH9jK2x", "/public/t/Ab3dE6gH9jK-"]) expect((await request(path)).status, path).toBe(404);
+    expect(calls).toEqual([]);
+    const res = await request(`/public/t/${SHORT}`);
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("This link isn't valid anymore");
+    serve({ track_campaign_text_click: () => "javascript:alert(1)" });
+    expect((await request(`/public/t/${SHORT}`)).status).toBe(404);
+  });
+
+  it("says to try again when the database doesn't answer", async () => {
+    serve({ track_campaign_text_click: () => Response.json({ code: "57014", message: "canceling statement due to statement timeout" }, { status: 500 }) });
+    expect((await request(`/public/t/${SHORT}`)).status).toBe(503);
   });
 });

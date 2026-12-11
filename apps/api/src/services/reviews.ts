@@ -44,6 +44,7 @@ import {
 } from "@crewtavo/core/marketing";
 import type { Env } from "../env";
 import { companyFooter, firstName } from "../lib/email";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { clientLink, reviewLink } from "../lib/links";
 import { reportError } from "../lib/monitoring";
 import { emailReady, sendSms, smsReady, type SendResult } from "../lib/notify";
@@ -192,10 +193,14 @@ async function deliver(
       continue;
     }
     sent.push(channel);
-    await admin.from("messages").insert({
-      company_id: d.companyId, client_id: d.client.id, channel, direction: "out", subject: channel === "email" ? d.record : null, body,
-      related_type: "review", related_id: d.requestId, external_id: result.id ?? null, sent_by: d.sentBy,
-    });
+    await noteFailedWrite(
+      admin.from("messages").insert({
+        company_id: d.companyId, client_id: d.client.id, channel, direction: "out", subject: channel === "email" ? d.record : null, body,
+        related_type: "review", related_id: d.requestId, external_id: result.id ?? null, sent_by: d.sentBy,
+      }),
+      "put a review request on the client's timeline",
+      { company_id: d.companyId, review_request: d.requestId },
+    );
   }
   return { sent, errors: failures.map((f) => f.reason), failures };
 }
@@ -297,25 +302,34 @@ export async function sendReviewRequest(env: Env, admin: Db, args: ReviewArgs): 
     requestId: id, sentBy: args.createdBy, baseUrl: args.baseUrl,
   });
   if (!outcome.sent.length) {
-    await admin.from("review_requests").update({ status: "failed", error: outcome.errors[0] ?? null }).eq("id", id);
+    await noteFailedWrite(admin.from("review_requests").update({ status: "failed", error: outcome.errors[0] ?? null }).eq("id", id), "mark a review request failed", { company_id: args.companyId, review_request: id });
     const first = outcome.failures[0];
     // Someone asking by text alone, for a client whose texts Twilio says are off: email is the way.
     throw new Error(first?.textsOff && !automatic && !channels.includes("email") ? `${first.reason} Ask by email instead.` : (first?.reason ?? "The review request wasn't sent."));
   }
   // By the channels that worked (one that didn't says why), with the first reminder's time.
+  // Not thrown from here on: the ask went, and an error would only have it asked again.
   const next = nextReminder(now, 0, reviewSettings(settings).reminderDays, timeZone, now);
-  await admin
-    .from("review_requests")
-    .update({ channel: outcome.sent.length === 2 ? "both" : outcome.sent[0]!, error: outcome.errors[0] ?? null, next_reminder_at: next?.toISOString() ?? null })
-    .eq("id", id);
+  await noteFailedWrite(
+    admin
+      .from("review_requests")
+      .update({ channel: outcome.sent.length === 2 ? "both" : outcome.sent[0]!, error: outcome.errors[0] ?? null, next_reminder_at: next?.toISOString() ?? null })
+      .eq("id", id),
+    "note how a review request went",
+    { company_id: args.companyId, review_request: id },
+  );
   // One series of reminders at a time: a newer ask stops the older ones'.
-  await admin
-    .from("review_requests")
-    .update({ next_reminder_at: null, reminder_note: "A newer ask replaced it" })
-    .eq("company_id", args.companyId)
-    .eq("client_id", client.id)
-    .neq("id", id)
-    .not("next_reminder_at", "is", null);
+  await noteFailedWrite(
+    admin
+      .from("review_requests")
+      .update({ next_reminder_at: null, reminder_note: "A newer ask replaced it" })
+      .eq("company_id", args.companyId)
+      .eq("client_id", client.id)
+      .neq("id", id)
+      .not("next_reminder_at", "is", null),
+    "stop an older review request's reminders",
+    { company_id: args.companyId, review_request: id },
+  );
   const emailForText = quiet && args.channel !== "email" && outcome.sent.length === 1 && outcome.sent[0] === "email" && !outcome.failures.length;
   if (emailForText) return { sent: true, link, detail: "Asked for a review by email: it's quiet hours (9pm to 9am), so no text", id };
   return { sent: true, link, id, ...askOutcome(outcome.sent, outcome.failures) };

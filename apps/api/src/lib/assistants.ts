@@ -86,7 +86,7 @@ export const assistantsLookOnly = (company: string | null, role?: string | null)
     : `Assistants can only look things up for ${company || "this business"}, not make changes. An owner or admin can change this in Crewtavo, under Settings → AI assistants.`;
 /** And while it lets them make changes for the person's role, but not with money or deleting. */
 export const assistantsNoMoney = (company: string | null) =>
-  `For your role, ${company || "this business"} lets assistants make changes, but not to money (prices, quotes, invoices, payments, pay or promo codes) and not delete things. An owner or admin can change this in Crewtavo, under Settings → AI assistants.`;
+  `For your role, ${company || "this business"} lets assistants make changes, but not to money (prices, quotes, invoices, payments, pay, promo codes or parts orders) and not delete things. An owner or admin can change this in Crewtavo, under Settings → AI assistants.`;
 
 /**
  * The switch for the person whose token `db` carries. On when it can't be asked (the token isn't

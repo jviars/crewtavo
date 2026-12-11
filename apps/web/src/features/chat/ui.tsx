@@ -5,7 +5,7 @@ import { browserOrSpanish, t } from "@/lib/i18n";
 /** Spanish where chat is in Spanish (browserOrSpanish), otherwise dates and times as the business's country writes them. */
 const chatLocale = () => browserOrSpanish() ?? dateLocale();
 import type { CSSProperties } from "react";
-import type { ChatColor } from "@crewtavo/core/chat";
+import { TAVO_NAME, type ChatColor, type ChatTavo } from "@crewtavo/core/chat";
 import { Icon } from "@/components/ui/Icon";
 import { Face } from "@/components/ui/Avatar";
 import type { ChatChannel } from "./data";
@@ -62,10 +62,13 @@ export function listTime(iso: string, now = new Date()): string {
 }
 export const shortTime = (iso: string) => timeLabel(iso).replace(/\s?([AP]M|[ap]\.\s?m\.)$/i, "");
 
-/** When a message shows its sender again: a new person, a new day, or five minutes later. */
-export function startsGroup(prev: { author_id: string | null; created_at: string } | undefined, next: { author_id: string | null; created_at: string }): boolean {
+/** Who sent a message, by name: a person, Tavo (TavoReply.tsx), or Crewtavo itself. */
+export const senderName = (message: { author: { name: string } | null; tavo?: ChatTavo | null }) => message.author?.name ?? (message.tavo ? TAVO_NAME : "Crewtavo");
+
+/** When a message shows its sender again: a new person, a new day, or five minutes later. Each of Tavo's replies answers someone of its own, so shows its name. */
+export function startsGroup(prev: { author_id: string | null; created_at: string; tavo?: unknown } | undefined, next: { author_id: string | null; created_at: string; tavo?: unknown }): boolean {
   if (!prev) return true;
-  if (prev.author_id !== next.author_id) return true;
+  if (prev.author_id !== next.author_id || prev.tavo || next.tavo) return true;
   if (!sameDay(new Date(prev.created_at), new Date(next.created_at))) return true;
   return Date.parse(next.created_at) - Date.parse(prev.created_at) > 5 * 60_000;
 }

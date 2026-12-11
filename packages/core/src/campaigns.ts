@@ -12,8 +12,8 @@
  * Every send is a recipient row on an automated campaign for its template key, so one results view
  * reads both kinds (supabase/migrations/20261031000200_automated_campaigns.sql).
  */
-import type { Action, Condition } from "./automations";
-import { sameConditions } from "./marketing";
+import { greetingName, renderTemplate, type Action, type Condition } from "./automations";
+import { addStopLine, sameConditions, smsSegments } from "./marketing";
 import { localDate } from "./time";
 
 export type AutomatedKey = "reengage" | "win_back" | "close_quotes";
@@ -360,6 +360,15 @@ export interface CampaignResults {
   bookings: number;
   /** Paid invoices before tax; null for someone without the Invoices area. */
   revenue: number | null;
+  /** How a one-off campaign goes: ["email"], ["sms"] or both. */
+  channels?: CampaignChannel[];
+  /** Its texts that went, were delivered, failed (to send, or to arrive), were replied to, stopped texts, and whose link was opened. */
+  texted?: number;
+  delivered?: number;
+  text_failed?: number;
+  replies?: number;
+  opt_outs?: number;
+  text_clicked?: number;
 }
 
 const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
@@ -484,3 +493,99 @@ export function withRecurringChoice(audience: CampaignAudience, choice: Recurrin
   if (choice === "ending") return { ...rest, recurring_ending: true };
   return rest;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Text campaigns (supabase/migrations/20261211130000_text_campaigns.sql)
+// ---------------------------------------------------------------------------------------------
+
+export type CampaignChannel = "email" | "sms";
+
+/** How many a campaign texts unless the office says otherwise, and the most it may (campaigns.sms_limit). */
+export const TEXT_LIMIT_DEFAULT = 500;
+export const TEXT_LIMIT_MAX = 5000;
+
+/** A campaign text's short tracked link token (campaign_recipients.link_token). */
+export const TEXT_LINK_TOKEN = /^[0-9A-Za-z]{12}$/;
+
+/** A campaign text's tracked link, short so the text takes fewer segments: it goes to the client's Client Hub. */
+export const textCampaignLink = (baseUrl: string, token: string) => `${baseUrl.replace(/\/$/, "")}/api/public/t/${token}`;
+
+/** A stand-in for a text's link, as long as the real one, so a preview counts the segments the text will take. */
+export const textLinkSample = (baseUrl: string) => textCampaignLink(baseUrl, "Ab3dE6gH9jK2");
+
+/**
+ * What a campaign's text says when it goes: the business's name first, so the client knows who it's
+ * from (unless the text says it already), and "Reply STOP to opt out." at the end, as every text
+ * that promotes something does (core addStopLine).
+ */
+export function campaignText(text: string, companyName: string): string {
+  const body = text.replace(/\r\n?/g, "\n").trim();
+  const name = companyName.trim();
+  const named = !name || body.toLowerCase().includes(name.toLowerCase());
+  return addStopLine(named ? body : `${name}: ${body}`);
+}
+
+/** The merge fields a campaign's text fills in for one client, as its email's are. */
+export function textCampaignVars(name: string | null | undefined, company: { name: string; phone?: string | null }, link: string) {
+  return {
+    client: { first_name: greetingName(name), name: name ?? "" },
+    company: { name: company.name, phone: company.phone ?? "" },
+    link,
+  };
+}
+
+/** One client's text, as it goes. */
+export const renderCampaignText = (template: string, name: string | null | undefined, company: { name: string; phone?: string | null }, link: string) =>
+  campaignText(renderTemplate(template, textCampaignVars(name, company, link)), company.name);
+
+/** Where a text's writing can go wrong, said before it's sent. */
+export function textProblems(template: string): string[] {
+  const text = template.trim();
+  const problems: string[] = [];
+  if (text.length < 5) problems.push("Write the text.");
+  if (/\{\{\s*(?!client\.first_name|client\.name|company\.name|company\.phone|link)[^}]*\}\}/i.test(text)) problems.push("The text has a merge field texts don't fill in.");
+  return problems;
+}
+
+export interface TextEstimate {
+  /** How many texts go. */
+  texts: number;
+  /** The segments they come to in all, each rendered for its client: what the texting service bills. */
+  segments: number;
+  /** The most segments one of them takes. */
+  most: number;
+}
+
+/** How many segments a campaign's texts come to, each with its client's name. */
+export function textCampaignEstimate(template: string, people: ReadonlyArray<{ display_name: string | null }>, company: { name: string; phone?: string | null }, link: string): TextEstimate {
+  let segments = 0;
+  let most = 0;
+  for (const person of people) {
+    const n = smsSegments(renderCampaignText(template, person.display_name, company, link));
+    segments += n;
+    most = Math.max(most, n);
+  }
+  return { texts: people.length, segments, most };
+}
+
+/** Straight quotes and dashes for a text: a curly quote makes every segment 70 characters instead of 160. */
+export const plainSmsText = (text: string) =>
+  text.replace(/[\u2018\u2019\u201A\u2032]/g, "'").replace(/[\u201C\u201D\u201E\u2033]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\u2026/g, "...").replace(/\u00A0/g, " ");
+
+/** "40 texted · 38 delivered · 5 replies", or nothing when no text went. */
+export function textResultsLine(r: Pick<CampaignResults, "texted" | "delivered" | "replies"> | null | undefined): string {
+  if (!r?.texted) return "";
+  const replies = r.replies ? ` · ${r.replies.toLocaleString("en-US")} ${r.replies === 1 ? "reply" : "replies"}` : "";
+  return `${r.texted.toLocaleString("en-US")} texted · ${(r.delivered ?? 0).toLocaleString("en-US")} delivered${replies}`;
+}
+
+/** How a client agreed in writing to marketing texts (clients.marketing_texts_how), as the office records it. */
+export const MARKETING_TEXTS_HOWS = ["signed", "email", "text", "form", "other"] as const;
+export type MarketingTextsHow = (typeof MARKETING_TEXTS_HOWS)[number];
+export const MARKETING_TEXTS_HOW_LABELS: Record<MarketingTextsHow, string> = {
+  signed: "A signed agreement",
+  email: "By email",
+  text: "By text",
+  form: "On a form",
+  other: "Another way",
+};

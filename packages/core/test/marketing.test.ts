@@ -38,6 +38,9 @@ import {
   textConsentLine,
   textDisclosure,
   addStopLine,
+  saysHowToStop,
+  withStopLine,
+  smsPlain,
   smsSegments,
   textsOffWhy,
   twilioHasStop,
@@ -66,6 +69,7 @@ import {
   type ReminderClient,
   type ReminderRequest,
 } from "../src/marketing";
+import { campaignText } from "../src/campaigns";
 
 const NY = "America/New_York";
 const at = (iso: string) => new Date(iso);
@@ -529,6 +533,7 @@ describe("the line that says how to stop texts", () => {
     expect(smsSegments(`${"a".repeat(69)}’`)).toBe(1);
     expect(smsSegments(`${"a".repeat(70)}’`)).toBe(2);
     expect(smsSegments("See you soon 👍")).toBe(1);
+    expect([smsPlain("Book now [10% off] €5"), smsPlain("Don’t miss it"), smsPlain("See you soon 👍")]).toEqual([true, false, false]);
   });
 
   it("goes on a line of its own, or straight after when that keeps the text to fewer segments", () => {
@@ -543,9 +548,44 @@ describe("the line that says how to stop texts", () => {
     expect(addStopLine("See you at 9.  \n")).toBe("See you at 9.\n\nReply STOP to opt out.");
   });
 
-  it("is left off when the business's own words already say STOP in capitals", () => {
-    expect(addStopLine("See you at 9. Text STOP to end.")).toBe("See you at 9. Text STOP to end.");
-    expect(addStopLine("We'll stop by at 9.")).toBe("We'll stop by at 9.\n\nReply STOP to opt out.");
+  it("is left off when the business's own words already say how to stop texts", () => {
+    for (const said of [
+      "See you at 9. Text STOP to end.",
+      "Spring spots are open. Reply STOP to unsubscribe.",
+      "Spring spots are open. reply STOP",
+      "Spring spots are open. Reply with the word \u201cSTOP\u201d and we won't text again.",
+      "Spring spots are open. Txt UNSUBSCRIBE to opt out",
+      "Spring spots are open. Msg & data rates may apply. STOP to opt out, HELP for help.",
+      "Spring spots are open. Text HELP for help or STOP to end",
+    ]) {
+      expect(addStopLine(said), said).toBe(said);
+      expect(withStopLine(said), said).toBe(said);
+    }
+  });
+
+  it("is added when STOP is there but doesn't tell anyone how to opt out", () => {
+    for (const promo of [
+      "Your ONE-STOP shop for spring sealcoating. Book this week.",
+      "We'll stop by at 9.",
+      "STOP by Saturday for 10% off.",
+      "Don't STOP now: book your fall cleanup.",
+      "NON-STOP to end of season: mowing every week.",
+      "We never STOP to end the day early.",
+      // Lower case isn't the keyword as carriers' wording has it, and CANCEL here is about the visit.
+      "Reply stop if you'd rather not.",
+      "Reply CANCEL to cancel your visit.",
+      "Reply to this text and we'll STOP by.",
+    ]) {
+      expect(addStopLine(promo), promo).toBe(`${promo}\n\nReply STOP to opt out.`);
+      expect(withStopLine(promo), promo).toBe(`${promo}\n\nReply STOP to opt out.`);
+    }
+    expect(saysHowToStop("Your ONE-STOP shop. Reply STOP to opt out.")).toBe(true);
+  });
+
+  it("goes on a campaign's text that says STOP without saying how", () => {
+    expect(campaignText("Your ONE-STOP shop for spring sealcoating. Book this week.", "Acme Paving")).toBe(
+      "Acme Paving: Your ONE-STOP shop for spring sealcoating. Book this week.\n\nReply STOP to opt out.",
+    );
   });
 });
 

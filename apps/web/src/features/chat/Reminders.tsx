@@ -22,7 +22,7 @@ import { toast } from "@/lib/toast";
 import { chatOn, type ChatMessage, type ChatState } from "./data";
 import { useChatPeople, useNames } from "./panels";
 import { laterLabel, PickTimeDialog } from "./Schedule";
-import { channelLabel } from "./ui";
+import { channelLabel, senderName } from "./ui";
 import f from "./field.module.css";
 
 interface Reminder {
@@ -109,12 +109,12 @@ function RemindersDialog({ open, onClose, reminders, state }: { open: boolean; o
         <ul className={f.laterList}>
           {reminders.map((r) => {
             const channel = channels.find((c) => c.id === r.channel_id);
-            const words = chatPlainText(r.message.body, names) || t("Photos or files");
+            const words = r.message.tavo ? t("Tavo's answer") : chatPlainText(r.message.body, names) || t("Photos or files");
             return (
               <li key={r.id} className={f.laterRow}>
                 <span className={f.laterWhen}><Icon name="alarm" size={12} />{laterLabel(r.remind_at, company.timezone)}</span>
                 <span className={f.laterText}>
-                  <strong>{r.message.author?.name ?? "Crewtavo"}</strong>
+                  <strong>{senderName(r.message)}</strong>
                   {channel && <> · {channelLabel(channel)}</>}
                   {" — "}
                   {words}

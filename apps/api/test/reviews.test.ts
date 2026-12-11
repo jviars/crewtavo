@@ -10,6 +10,7 @@
 import { ASK_CONDITIONS, REVIEW_GAP_DAYS } from "@crewtavo/core/marketing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
+import { embedCustomRoles } from "./fixtures/customRoles";
 
 vi.mock("../src/lib/notify", async (original) => ({
   ...(await original<typeof import("../src/lib/notify")>()),
@@ -97,7 +98,7 @@ function serve(world: { tables?: Record<string, Row[]>; rpc?: Record<string, (bo
         if (filter.startsWith("eq.")) rows = rows.filter((r) => String(r[column]) === filter.slice(3));
         else if (filter.startsWith("in.(")) rows = rows.filter((r) => filter.slice(4, -1).split(",").includes(String(r[column])));
       }
-      return Response.json(rows);
+      return Response.json(embedCustomRoles(path, url.searchParams.get("select"), rows, tables.company_roles));
     }
     return Response.json([]);
   });
