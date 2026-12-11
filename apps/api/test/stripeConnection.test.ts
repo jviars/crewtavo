@@ -3046,7 +3046,7 @@ it("adds the webhook at a local address only while Lookalyke stands in for Strip
   // Lookalyke's Stripe, as much of it as connecting reads.
   vi.mocked(fetch).mockImplementation(async (input, init) => {
     const url = String(input);
-    if (!url.startsWith("http://127.0.0.1:4100/stripe/")) return fakeServices(input, init);
+    if (!url.startsWith("http://127.0.0.1:4100/stripe/")) return fakeServices(url, init);
     if (url.endsWith("/v1/account")) return Response.json({ id: "acct_lookalyke", object: "account" });
     if (url.includes("/v1/webhook_endpoints") && init?.method === "POST") return Response.json({ id: "we_lookalyke", secret: "whsec_lookalyke" });
     if (url.includes("/v1/webhook_endpoints")) return Response.json({ object: "list", data: [], has_more: false });
