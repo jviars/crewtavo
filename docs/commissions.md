@@ -16,7 +16,12 @@ finished visits the invoice bills, or, when it doesn't name any, the job's finis
 weren't billed on an invoice of their own. Each person's share is the visits they were on, out of
 all the people on all those visits. Someone on two visits gets twice the share of someone on one.
 
-Both are worked out before tax, and never on tips: tips go to the crew as they are.
+Money that comes in before any of those visits is finished, like a deposit or a month paid ahead,
+waits: it's earned on the day the first visit is finished, at the rates of that day, by the people
+on it. Whatever was refunded in the meantime isn't earned on.
+
+Both are worked out before tax, and never on tips: tips go to the crew as they are. A tip is on top
+of what a payment puts toward the invoice, so it changes nothing here.
 
 ## When sold work is earned
 
@@ -55,12 +60,18 @@ Only an owner can set a rate that covers themselves, as with any pay.
 Commission is written down when it's earned, at the rates of the day, and never changed after.
 When something takes it back, that's a line of its own, for minus:
 
-- **A refund** takes back the commission on what it returns, from the crew and from the sale, but
-  never more than they earned on it: a refund of work paid for before anyone had a rate takes
-  nothing back.
+- **A refund** takes back the commission on what it returns, from the crew and from the sale, at
+  the rate it was earned at: a refund of a quarter of what's been paid on an invoice takes back a
+  quarter of what each person earned from it, whatever their rate is now and whether or not
+  they're still on the visits. Never more than they earned on it: a refund of work paid for before
+  anyone had a rate takes nothing back. If the client pays that money again, the sale gets back
+  what the refund took (the crew earn on the new payment as on any other).
 - **A write-off** takes back the sale's commission on what was written off, when sold work is
-  earned as the quote is won. If the client pays after all, or the write-off is undone, it's given
-  back. (When it's earned as the client pays, nothing was earned on that money to begin with.)
+  earned as the quote is won. Money a refund already took the commission on isn't taken twice: a
+  refund followed by writing off what it left owed takes it back once. If the client pays after
+  all, in part or in full, the commission on what came in is given back, and all of it when the
+  write-off is undone. (When it's earned as the client pays, nothing was earned on that money to
+  begin with.)
 - **A payment changed or removed** is taken back, and a changed one is earned again at its new amount.
 - **A won quote going back** to draft, sent or lost takes back all its commission.
 

@@ -745,7 +745,7 @@ select t1070.check(array(
   'job_visits_to_remove(uuid)',
   -- Jobs with finished visits to invoice: runs as the caller, so a sub gets no more than the jobs of their own visits.
   'jobs_with_visits_to_invoice(uuid)', 'last_referral_ask(uuid, uuid)', 'last_review_ask(uuid, uuid)',
-  'marketing_set_enabled(uuid, boolean)', 'marketing_summary(uuid)', 'material_choices(uuid)', 'merge_clients(uuid, uuid, uuid)',
+  'marketing_set_enabled(uuid, boolean)', 'marketing_summary(uuid)', 'material_choices(uuid, boolean)', 'merge_clients(uuid, uuid, uuid)',
   -- Saving a screen's own settings: owners and admins only (it checks), never a sub.
   'merge_company_settings(uuid, jsonb)', 'move_stock(uuid, uuid, jsonb, text)', 'my_crew_ids(uuid)', 'my_stock_location(uuid)', 'my_sub_offers(boolean, uuid)',
   'my_sub_pay_totals(uuid)',
@@ -884,7 +884,7 @@ select t1070.check((select row(name, timezone, currency, phone, logo)::text = ro
     and array(select jsonb_object_keys(settings) order by 1) = '{branding,clock,working_hours}' from public.company_basics(:'co')),
   'company_basics: the name, time zone, currency, phone and logo, and only the clock, branding and working hours settings');
 select t1070.check(not exists (select 1 from public.company_basics(:'other')), 'and nothing about another company');
-select t1070.check(public.my_crew_ids(:'co') = '{}' and not exists (select 1 from public.material_choices(:'co')) and not exists (select 1 from public.job_material_costs(:'j1')) and not exists (select 1 from public.job_estimated_materials(:'j1'))
+select t1070.check(public.my_crew_ids(:'co') = '{}' and not exists (select 1 from public.material_choices(:'co')) and not exists (select 1 from public.material_choices(:'co', true)) and not exists (select 1 from public.job_material_costs(:'j1')) and not exists (select 1 from public.job_estimated_materials(:'j1'))
   and not exists (select 1 from public.time_entry_places(:'co', array[:'cy_entry']::uuid[])) and not exists (select 1 from public.chat_overview(:'co'))
   and not exists (select 1 from public.chat_members(:'general')) and not exists (select 1 from public.chat_statuses(:'co')),
   'no crews, price list, material costs, what a job''s materials are estimated as, clock places, chat or anyone''s status in it');

@@ -22,14 +22,17 @@
 .note > svg { flex: none; color: var(--quiet); }
 .note > :global(.btn) { height: 28px; margin-left: 2px; }
 
-/* A visit: its day on the left ("Wed" over "Nov 4"), the title, a quiet line, its status and quick actions. */
+/* A visit: its day on the left ("Wed" over "Nov 4", and the year under them when it isn't this one),
+   the title, a quiet line, its status and quick actions. The day's column is as wide as a day
+   usually is and grows for one that's longer (another language's month), so it never runs over the
+   words beside it. */
 .visit { align-items: flex-start; }
 .visit > :global(.rel-end) { align-self: center; }
 .visit > :global(.rel-actions) { align-self: center; justify-content: flex-end; min-width: 132px; }
 .visit > :global(.rel-actions:empty) { visibility: hidden; }
 /* Complete: only its check on a desktop, where its title says it; the word too on a phone. */
 .phoneWord { display: none; }
-.visitDay { display: grid; justify-items: start; flex: none; width: 52px; min-width: 52px; padding-top: 1px; line-height: 1.25; color: var(--quiet); }
+.visitDay { display: grid; justify-items: start; flex: none; min-width: 52px; padding-top: 1px; line-height: 1.25; color: var(--quiet); }
 .visitDay > span { font-size: var(--fs-11); }
 .visitDay > b { font-size: var(--fs-13); font-weight: 600; color: var(--text-2); white-space: nowrap; }
 .visitDay[data-tone="danger"] > b { color: var(--danger); }
@@ -71,8 +74,8 @@
   .note { font-size: var(--fs-14); }
   /* A visit on a phone: the day, the title and its line, the status on the right, and its quick
      actions on a row of their own under the words. */
-  .visit { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: start; }
-  .visitDay { width: 48px; min-width: 48px; grid-row: 1 / span 2; }
+  .visit { display: grid; grid-template-columns: minmax(48px, max-content) minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: start; }
+  .visitDay { min-width: 48px; grid-row: 1 / span 2; }
   .visit > :global(.rel-body) { grid-column: 2; grid-row: 1; }
   .visit > :global(.rel-end) { grid-column: 3; grid-row: 1; align-self: start; padding-top: 1px; }
   .visit > :global(.rel-actions) { grid-column: 2 / -1; grid-row: 2; align-self: start; justify-content: flex-start; min-width: 0; margin-left: -8px; }

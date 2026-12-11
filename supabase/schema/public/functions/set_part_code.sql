@@ -19,14 +19,15 @@ begin
   if length(v_code) > 200 then
     raise exception 'That code is too long to be a part''s.' using errcode = '22023';
   end if;
-  if s.barcode is not distinct from v_code then
+  if private.part_code_key(s.barcode) is not distinct from private.part_code_key(v_code) then
     return;
   end if;
   if s.barcode is not null and not private.has_role(s.company_id, '{owner,admin,office,estimator}') then
     raise exception '% has a code already. Ask the office to change it.', s.name using errcode = '42501';
   end if;
   if v_code is not null then
-    select x.name into v_other from public.services x where x.company_id = s.company_id and x.barcode = v_code and x.id <> s.id;
+    select x.name into v_other from public.services x
+     where x.company_id = s.company_id and x.barcode is not null and private.part_code_key(x.barcode) = private.part_code_key(v_code) and x.id <> s.id;
     if found then
       raise exception 'That code is on % already.', v_other using errcode = '23505';
     end if;

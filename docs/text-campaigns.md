@@ -34,7 +34,8 @@ Crewtavo can't tell a mobile number from a landline before sending. A text to a 
 ## Writing the text
 
 - Your business name is added to the start (unless the text already says it), and
-  "Reply STOP to opt out." to the end. The counter under the text includes both.
+  "Reply STOP to opt out." to the end, unless your own words already say how ("Reply STOP", "Text
+  STOP to end"). The counter under the text includes both.
 - Merge fields: **First name**, **Full name**, **Your phone** and **Client Hub link** (`{{link}}`). The
   link is a short link to the client's own Client Hub, where they can ask for work; taps on it are
   counted.
@@ -49,7 +50,8 @@ Crewtavo can't tell a mobile number from a landline before sending. A text to a 
 ## Testing and sending
 
 - **Text a test** sends the text to your own mobile number from your profile (or one you type), with
-  [Test] in front. It's billed like any text.
+  [Test] in front. It's billed like any text, a number that asked not to be texted isn't sent one,
+  and a business sends at most 20 tests an hour.
 - **Send** shows how many clients get the email and the text, and about how many segments, before
   anything goes. If the audience changes before you press it, Crewtavo says so and counts again.
 - **Quiet hours.** No campaign text goes between 9pm and 8am in your business's time zone. Texts
@@ -64,4 +66,6 @@ On the campaign's page: **Texted**, **Delivered** (as the phone company reports 
 whether their text arrived, and why not when it didn't.
 
 Replies land in **Messages** like any text, and STOP works as it always does: texts to that number
-stop for every kind of text.
+stop for every kind of text. STOP also ends their agreement to marketing texts: if they text START
+later, texts about their visits come back, and campaigns text them again only once they've agreed
+in writing again and you've turned **Marketing texts** back on for them.

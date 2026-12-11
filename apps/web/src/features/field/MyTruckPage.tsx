@@ -38,6 +38,16 @@ export function MyTruckPage() {
   useDocumentTitle(t("My truck"));
 
   if (!on) return <NoAccess title={t("My truck")} />;
+  // No signal, and not loaded since the app was opened: what's on the truck isn't kept on the phone
+  // (lib/offline.ts), so it can't come until there's signal. Said, rather than loading forever.
+  if ([mine, locations, onHand, targets, parts].some((q) => q.isPending && q.isPaused)) {
+    return (
+      <>
+        <FieldHeader title={t("My truck")} />
+        <EmptyState icon="wifiOff" title={t("No signal")}>{t("What's on your truck shows here once this phone has signal again.")}</EmptyState>
+      </>
+    );
+  }
   if (mine.isPending || locations.isPending) return <SectionSkeleton />;
   if (mine.error) return <ErrorState error={mine.error} onRetry={() => mine.refetch()} />;
   const truck = locations.data?.find((l) => l.id === mine.data);

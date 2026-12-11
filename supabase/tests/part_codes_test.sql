@@ -67,6 +67,12 @@ select t_pc.check(true, 'putting on the code it has already is fine');
 select t_pc.expect_error(format('select public.set_part_code(%L, ''999'')', :'rotor'), 'but not a different one on a part that has one', '%Rotor head has a code already%');
 select t_pc.expect_error(format('select public.set_part_code(%L, null)', :'valve'), 'nor taking a code off', '%Valve has a code already%');
 select t_pc.expect_error(format('select public.set_part_code(%L, ''0123456789012'')', :'nozzle'), 'a code on another part is refused, naming it', '%That code is on Valve already%');
+-- A UPC-A (12 digits) and the EAN-13 it also is (a 0 in front) are one code, whichever a phone reads.
+select t_pc.expect_error(format('select public.set_part_code(%L, ''123456789012'')', :'nozzle'), 'the same barcode read without its leading 0 is the same code', '%That code is on Valve already%');
+select public.set_part_code(:'rotor', '712345678911');
+select t_pc.check(t_pc.code(:'rotor') = '0712345678911', 'and a part''s own code read the other way is the code it has');
+select public.set_part_code(:'nozzle', '0BV-100');
+select t_pc.check(t_pc.code(:'nozzle') = '0BV-100', 'a code that isn''t a product number is kept as written');
 select t_pc.expect_error(format('select public.set_part_code(%L, %L)', :'nozzle', repeat('x', 201)), 'a code too long is refused', '%too long%');
 select t_pc.expect_error(format('select public.set_part_code(%L, ''1'')', :'their_valve'), 'another business''s part can''t be found', '%That part wasn''t found.%');
 commit;
@@ -87,6 +93,7 @@ select t_pc.check(t_pc.code(:'rotor') = '0712345678928', 'the office changes a p
 select public.set_part_code(:'valve', '');
 select t_pc.check(t_pc.code(:'valve') is null, 'and takes one off');
 select t_pc.expect_error(format('update public.services set barcode = ''0712345678928'' where id = %L', :'nozzle'), 'the price list can''t give two parts one code either', '%services_barcode_idx%');
+select t_pc.expect_error(format('update public.services set barcode = ''712345678928'' where id = %L', :'nozzle'), 'in either reading', '%services_barcode_idx%');
 select t_pc.expect_error(format('update public.services set barcode = '' 12 '' where id = %L', :'nozzle'), 'nor keep spaces around one', '%services_barcode_check%');
 commit;
 

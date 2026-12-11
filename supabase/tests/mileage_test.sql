@@ -1,6 +1,7 @@
 -- Database tests for Mileage (20261211150000_mileage.sql): trips each person logs, a truck's
 -- odometer kept in step, who sees and changes whose, and paying business trips back with a pay
--- period. Run with scripts/test-db.sh.
+-- period; and a trip logged for a day already paid, paid back with the next pay
+-- (20261211191000_late_trips.sql). Run with scripts/test-db.sh.
 \set ON_ERROR_STOP on
 \set QUIET on
 \o /dev/null
@@ -175,6 +176,74 @@ update public.pay_period_lines set paid_at = now(), paid_amount = 18.24, method 
 select t_mi.check((t_mi.trip(:'own_trip')).pay_period_id = :'period'::uuid, 'marked again, paid back again');
 delete from public.pay_periods where id = :'period';
 select t_mi.check((t_mi.trip(:'own_trip')).pay_period_id is null, 'the period deleted, the trip is free');
+commit;
+
+-- ---------------------------------------------------------------------------------------------
+-- A trip logged for a day they've already been paid for
+-- ---------------------------------------------------------------------------------------------
+
+-- Ted drives 10.0 on Dec 15 and is marked paid for Dec 14–20 with it: 10.0 at $0.76 is $7.60.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1f00000-0000-0000-0000-000000000005", "role": "authenticated"}', true);
+insert into public.trips (company_id, trip_on, method, distance) values (:'co', '2026-12-15', 'typed', 10) returning id as in_time \gset
+select t_mi.check((t_mi.trip(:'in_time')).pay_on is null, 'a trip logged in time is paid back by its own day');
+commit;
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1f00000-0000-0000-0000-000000000001", "role": "authenticated"}', true);
+insert into public.pay_periods (company_id, starts_on, ends_on) values (:'co', '2026-12-14', '2026-12-20') returning id as week1 \gset
+insert into public.pay_periods (company_id, starts_on, ends_on) values (:'co', '2026-12-21', '2026-12-27') returning id as week2 \gset
+insert into public.pay_period_lines (company_id, period_id, user_id, mileage_distance, mileage_rate, mileage_amount, paid_at, paid_amount, method)
+values (:'co', :'week1', 'd1f00000-0000-0000-0000-000000000005', 10, 0.76, 7.60, now(), 7.60, 'check');
+select t_mi.check((t_mi.trip(:'in_time')).pay_period_id = :'week1'::uuid, 'and is paid back with its week');
+commit;
+
+-- After that he logs 12.5 he drove on Dec 16, and a personal errand on Dec 17: days he's already
+-- been paid for. The business trip is paid back from the first day he isn't paid for, Dec 21 (Dec
+-- 17 to 20 are in the paid week too). It keeps its own day: that's when he drove.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1f00000-0000-0000-0000-000000000005", "role": "authenticated"}', true);
+insert into public.trips (company_id, trip_on, method, distance) values (:'co', '2026-12-16', 'typed', 12.5) returning id as late \gset
+insert into public.trips (company_id, trip_on, purpose, method, distance) values (:'co', '2026-12-17', 'personal', 'typed', 3) returning id as errand \gset
+insert into public.trips (company_id, trip_on, method, distance) values (:'co', '2026-12-22', 'typed', 4) returning id as next_week \gset
+select t_mi.check((t_mi.trip(:'late')).pay_on = '2026-12-21' and (t_mi.trip(:'late')).trip_on = '2026-12-16', 'a trip logged for a day already paid is paid back from the next day that isn''t: ' || coalesce((t_mi.trip(:'late')).pay_on::text, 'none'));
+select t_mi.check((t_mi.trip(:'errand')).pay_on is null and (t_mi.trip(:'next_week')).pay_on is null, 'a personal trip and one for a day not paid yet have no other day');
+select t_mi.expect_error(format('update public.trips set pay_on = ''2026-12-28'' where id = %L', :'late'), 'he can''t choose the day himself');
+update public.trips set note = 'Supplier run' where id = :'late';
+select t_mi.check((t_mi.trip(:'late')).pay_on = '2026-12-21', 'a note added leaves it there');
+commit;
+
+-- The paid week doesn't change. The next one pays back its own 4.0 and the late 12.5: 16.5 at $0.76
+-- is $12.54. Marked with only its own 4.0, it's refused: the late trip would be left out.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1f00000-0000-0000-0000-000000000001", "role": "authenticated"}', true);
+select t_mi.check((select mileage_distance = 10 and mileage_amount = 7.60 from public.pay_period_lines where period_id = :'week1'), 'the week already paid is left as it was');
+select t_mi.expect_error(format('insert into public.pay_period_lines (company_id, period_id, user_id, mileage_distance, mileage_rate, mileage_amount, paid_at, paid_amount, method) values (%L, %L, ''d1f00000-0000-0000-0000-000000000005'', 4, 0.76, 3.04, now(), 3.04, ''check'')', :'co', :'week2'),
+  'the next week can''t be marked paid without the late trip', '%(16.5 now)%');
+insert into public.pay_period_lines (company_id, period_id, user_id, mileage_distance, mileage_rate, mileage_amount, paid_at, paid_amount, method)
+values (:'co', :'week2', 'd1f00000-0000-0000-0000-000000000005', 16.5, 0.76, 12.54, now(), 12.54, 'check') returning id as line2 \gset
+select t_mi.check((t_mi.trip(:'late')).pay_period_id = :'week2'::uuid and (t_mi.trip(:'next_week')).pay_period_id = :'week2'::uuid, 'marked paid, the late trip is paid back with the next week');
+select t_mi.check((t_mi.trip(:'errand')).pay_period_id is null, 'the personal one isn''t');
+update public.pay_period_lines set paid_at = null, paid_amount = null, method = null, mileage_distance = 0, mileage_rate = null, mileage_amount = 0 where id = :'line2';
+select t_mi.check((t_mi.trip(:'late')).pay_period_id is null and (t_mi.trip(:'late')).pay_on = '2026-12-21', 'taking that mark back leaves it to be paid back with that week still');
+commit;
+
+-- The errand turns out to have been for work: a business trip now, for a day already paid, so it's
+-- paid back from Dec 21 too. The week then pays back 4.0 + 12.5 + 3.0 = 19.5.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1f00000-0000-0000-0000-000000000005", "role": "authenticated"}', true);
+update public.trips set purpose = 'business' where id = :'errand';
+select t_mi.check((t_mi.trip(:'errand')).pay_on = '2026-12-21', 'a trip made a business one after its day was paid is paid back from the next day that isn''t');
+commit;
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1f00000-0000-0000-0000-000000000001", "role": "authenticated"}', true);
+update public.pay_period_lines set paid_at = now(), paid_amount = 14.82, method = 'check', mileage_distance = 19.5, mileage_rate = 0.76, mileage_amount = 14.82 where id = :'line2';
+select t_mi.check((select count(*) = 3 from public.trips where pay_period_id = :'week2'), 'and all three are paid back with it');
 commit;
 
 drop schema t_mi cascade;

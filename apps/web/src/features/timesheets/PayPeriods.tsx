@@ -32,13 +32,13 @@ import { addDaysIso, englishDateLocale, formatMoney, formatMoneyCents, todayIn }
 import { useSession } from "@/lib/session";
 import { distanceLabel } from "./mileageData";
 import { owedFor, PAY_COLUMNS, payRows, pieceJobs, totalOf, waitingFor, type PayPerson } from "./payCsv";
-import { inEnglish } from "@/lib/i18n";
+import { inEnglish, t } from "@/lib/i18n";
 import styles from "./Timesheets.module.css";
 import { Select } from "@/components/ui/Select";
 import { CommissionRates, CommissionStatement } from "./Commissions";
 
 type PersonPay = PayPerson;
-interface Summary { from: string; to: string; period_id: string | null; status: string; people: PersonPay[]; hours: number; hourly_amount: number; piece_amount: number; commission_amount?: number; amount: number; mileage_distance?: number; mileage_amount?: number; mileage_rate?: number | null; total?: number; overtime_hours: number; overtime_note: string | null; unapproved_hours: number; running_clocks: number }
+interface Summary { from: string; to: string; period_id: string | null; status: string; people: PersonPay[]; hours: number; hourly_amount: number; piece_amount: number; commission_amount?: number; amount: number; mileage_distance?: number; mileage_amount?: number; mileage_rate?: number | null; mileage_carried?: number; total?: number; overtime_hours: number; overtime_note: string | null; unapproved_hours: number; running_clocks: number }
 interface Period { id: string; starts_on: string; ends_on: string; status: string; paid_total: number; lines: Array<{ user_id: string; name: string }> }
 
 /** How the company pays breaks (Settings → Company), as the note under a period says it. */
@@ -212,6 +212,7 @@ export function PayPeriods({ header }: { header: (actions: ReactNode) => ReactNo
                 {STATE_OVERTIME_NOTE}
                 {d.people.some((p) => (p.already_paid_hours ?? 0) > 0) && " Hours already paid with another period aren't counted again."}
                 {d.mileage_rate != null && ` Business trips in their own cars are paid back on top, at ${perUnit(d.mileage_rate)} a${unit === "mi" ? " mile" : " kilometre"}; trips in a company truck aren't.`}
+                {(d.mileage_carried ?? 0) > 0 && ` ${t("{distance} of the mileage is from trips logged for days that had already been paid, so this period pays them back.", { distance: distanceLabel(d.mileage_carried!, unit) })}`}
               </p>
             </Section>
           </>

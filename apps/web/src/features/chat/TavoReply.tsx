@@ -46,10 +46,21 @@ export function TavoPrivate({ asker }: { asker: string }) {
 /** Still working this long after it began: the server stopped partway (a restart), so it shows as stopped. */
 const STALE_MS = 15 * 60_000;
 
+/**
+ * Whether a reply still marked as working was left partway. It began as the reply was posted, or,
+ * carrying on after its changes were OK'd, when that OK came (tavo.since): someone may take an hour
+ * to answer, and the work that follows isn't late for it. One waiting for an OK is never stopped.
+ */
+export function tavoStopped(tavo: Pick<ChatTavo, "state" | "since">, postedAt: string, now = Date.now()): boolean {
+  if (tavo.state !== "working") return false;
+  const began = Date.parse(tavo.since ?? "");
+  return now - (Number.isNaN(began) ? Date.parse(postedAt) : began) > STALE_MS;
+}
+
 export function TavoStatus({ message, tavo, asker, said }: { message: ChatMessage; tavo: ChatTavo; asker: string; said: boolean }) {
   const { userId } = useSession();
   const mine = tavo.for === userId;
-  const stale = tavo.state === "working" && Date.now() - Date.parse(message.created_at) > STALE_MS;
+  const stale = tavoStopped(tavo, message.created_at);
   const stop = useMutation({ mutationFn: () => api.post(`/chat/tavo/${message.id}/stop`, {}) });
 
   if (stale) return <p className={s.tavoNote}>{t("Tavo stopped before it finished.")}</p>;

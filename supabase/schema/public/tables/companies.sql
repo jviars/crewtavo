@@ -64,6 +64,8 @@ CREATE TRIGGER storage_settings_guard BEFORE UPDATE OF settings ON public.compan
 
 CREATE TRIGGER touch_updated_at BEFORE UPDATE ON public.companies FOR EACH ROW EXECUTE FUNCTION private.touch_updated_at();
 
+CREATE TRIGGER usage_reports_guard BEFORE UPDATE OF settings ON public.companies FOR EACH ROW EXECUTE FUNCTION private.usage_reports_guard();
+
 CREATE TRIGGER visit_notices_guard BEFORE UPDATE OF settings ON public.companies FOR EACH ROW EXECUTE FUNCTION private.visit_notices_guard();
 
 ALTER TABLE public.companies ENABLE ROW LEVEL SECURITY;

@@ -4,19 +4,22 @@
  *
  * The database queues the events (private.webhook_on_change, 20261211120000_api_keys_and_webhooks.sql)
  * and the "webhooks" task sends them every minute (tasks.ts), as the outbox is drained: claimed a few
- * at a time for each endpoint, each sent as JSON with the record as the API shows it
- * (services/apiObjects.ts), signed with the endpoint's own secret. A 2xx is delivered; anything else
- * is tried again later (1, 4, 16, 64 minutes, then hours: webhook_delivery_result), eight tries in all.
- * An endpoint that fails every try for a day, or answers 410 Gone, is turned off and its owners and
- * admins are told.
+ * at a time for each endpoint, round after round while they're getting through (deliverWebhooks), each
+ * sent as JSON with the record as the API shows it (services/apiObjects.ts), signed with the
+ * endpoint's own secret. A 2xx is delivered; anything else is tried again later (1, 4, 16, 64 minutes,
+ * then hours: webhook_delivery_result), eight tries in all, whether or not each try's result could be
+ * kept (claim_webhook_deliveries). An endpoint that fails every try for a day, or answers 410 Gone, is
+ * turned off and its owners and admins are told.
  *
  * The signature is HMAC-SHA256 over "<timestamp>.<body>" in the Crewtavo-Signature header, as
  * t=<unix seconds>,v1=<hex>, so a receiver can check both who sent it and that it's fresh (docs/webhooks.md).
  *
- * A production build sends only to https addresses on the internet: never this server, its network or
- * a cloud's metadata service (lib/publicHttp.ts checks the address it connects to), unless whoever
- * runs Crewtavo names the host in CREWTAVO_WEBHOOK_PRIVATE_HOSTS (n8n beside it, say). Redirects aren't
- * followed. A development build sends anywhere, so a receiver on localhost can be tried.
+ * Crewtavo sends only to https addresses on the internet: never this server, its network or a cloud's
+ * metadata service (lib/publicHttp.ts checks the address it connects to), unless whoever runs
+ * Crewtavo names the host in CREWTAVO_WEBHOOK_PRIVATE_HOSTS (n8n beside it, say). Redirects aren't
+ * followed. Only a development or test build (NODE_ENV says so, as `npm run dev:api` sets it) sends
+ * anywhere, so a receiver on localhost can be tried: a server started any other way is held to the
+ * internet, NODE_ENV set or not.
  */
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -37,6 +40,13 @@ export const WEBHOOK_TIMEOUT_MS = 10_000;
 export const WEBHOOK_KEPT_CHARS = 1000;
 /** Endpoints sent to at once in a run; each one's deliveries go one after another. */
 const AT_ONCE = 8;
+/**
+ * How long a run goes on claiming more (deliverWebhooks): with endpoints that answer promptly it's
+ * over before the next minute's run, and inside the 25 seconds a server asked to stop waits for its
+ * tasks (server.ts). Each round's claim is its own, good for two minutes, and a round is at most
+ * five deliveries for an endpoint, 50 seconds at its slowest, so no claim runs out mid-round.
+ */
+export const WEBHOOK_RUN_MS = 20_000;
 
 /** A new signing secret: whsec_ and 64 hex characters. */
 export function newWebhookSecret(): string {
@@ -52,14 +62,19 @@ export async function signWebhook(secret: string, timestamp: number, body: strin
   return `t=${timestamp},v1=${await hmacSha256Hex(secret, `${timestamp}.${body}`)}`;
 }
 
-const isProduction = (env: Pick<Env, "NODE_ENV">) => env.NODE_ENV === "production";
+/**
+ * A development or test build, the only kind that sends webhooks anywhere. It has to say so: with
+ * NODE_ENV unset (a server started by hand, outside the Docker image) or anything else, webhooks are
+ * held to the internet, so a setting left out never opens the server's own network.
+ */
+const isDevelopment = (env: Pick<Env, "NODE_ENV">) => env.NODE_ENV === "development" || env.NODE_ENV === "test";
 
 /** Private hosts whoever runs Crewtavo lets webhooks reach: exact names and addresses, as CREWTAVO_SMTP_PRIVATE_HOSTS. */
 const allowedPrivate = (env: Pick<Env, "CREWTAVO_WEBHOOK_PRIVATE_HOSTS">, url: URL) =>
   (env.CREWTAVO_WEBHOOK_PRIVATE_HOSTS ?? "").split(/[\s,]+/).map(hostKey).filter(Boolean).includes(hostKey(url.hostname));
 
 /** Whether a delivery to `url` may go anywhere (a development build, or a host that's allowed), not just the public internet. */
-const reachesAnywhere = (env: Pick<Env, "NODE_ENV" | "CREWTAVO_WEBHOOK_PRIVATE_HOSTS">, url: URL) => !isProduction(env) || allowedPrivate(env, url);
+const reachesAnywhere = (env: Pick<Env, "NODE_ENV" | "CREWTAVO_WEBHOOK_PRIVATE_HOSTS">, url: URL) => isDevelopment(env) || allowedPrivate(env, url);
 
 /** Why an address can't be an endpoint, in words for the person adding it; null when it can. */
 export function webhookUrlProblem(env: Pick<Env, "NODE_ENV" | "CREWTAVO_WEBHOOK_PRIVATE_HOSTS">, raw: string): string | null {
@@ -97,6 +112,17 @@ function plainPost(url: URL, headers: Record<string, string>, body: Uint8Array, 
   });
 }
 
+/**
+ * Text as the delivery log can keep it. Postgres takes no NUL character in text, and refuses JSON
+ * with half of a character that's sent as a pair (an emoji cut in two by the log's length), so
+ * the NULs are dropped and a lone half becomes the replacement character. Without this the result
+ * couldn't be saved, and a delivery with no result is sent again.
+ */
+export function logText(text: string | null): string | null {
+  if (text === null) return null;
+  return text.replace(/\0/g, "").replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "\ufffd");
+}
+
 /** The start of an answer's body, as text: only what the log keeps is read. */
 async function answerStart(response: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -112,7 +138,7 @@ async function answerStart(response: IncomingMessage): Promise<string> {
   } finally {
     response.destroy();
   }
-  return new TextDecoder().decode(Buffer.concat(chunks)).slice(0, WEBHOOK_KEPT_CHARS);
+  return logText(new TextDecoder().decode(Buffer.concat(chunks)).slice(0, WEBHOOK_KEPT_CHARS)) ?? "";
 }
 
 /** Sends one delivery's body with its headers, and says what came back. Never throws. */
@@ -194,7 +220,7 @@ export async function sendDelivery(env: Env, admin: Db, delivery: { id: string; 
     result = secret
       ? await postWebhook(env, endpoint.url, body, {
           "Content-Type": "application/json",
-          "User-Agent": "Crewtavo-Webhooks/1 (+https://crewtavo.com/docs/webhooks)",
+          "User-Agent": "Crewtavo-Webhooks/1 (+https://crewtavo.com/docs/connections/webhooks/)",
           "Crewtavo-Event": event.type,
           "Crewtavo-Event-Id": event.id,
           "Crewtavo-Delivery-Id": delivery.id,
@@ -206,8 +232,8 @@ export async function sendDelivery(env: Env, admin: Db, delivery: { id: string; 
     p_delivery: delivery.id,
     p_ok: result.ok,
     p_status: result.status as number,
-    p_body: (result.body ?? null) as string,
-    p_error: (result.error ?? null) as string,
+    p_body: logText(result.body ?? null) as string,
+    p_error: logText(result.error ?? null) as string,
     p_ms: result.ms,
   });
   if (error) throw new Error(error.message);
@@ -218,9 +244,26 @@ export async function sendDelivery(env: Env, admin: Db, delivery: { id: string; 
 /**
  * Sends what's due: the "webhooks" task, every minute, and just after the API adds something for a
  * business (`companyId`). Endpoints are sent to side by side, each one's deliveries in turn.
+ *
+ * A round claims at most five deliveries for an endpoint, and a run goes round again while the
+ * last round got something through and there's time (WEBHOOK_RUN_MS). So a few hundred events at
+ * once (an import, a morning's invoices) reach an endpoint that's answering in a few minutes, not
+ * at five a minute, while one that's failing or slow is still tried a few at a time: a round where
+ * nothing got through ends the run.
  */
 export async function deliverWebhooks(env: Env, options: { companyId?: string; limit?: number } = {}): Promise<{ claimed: number; delivered: number; failed: number; turned_off: number }> {
   const admin = adminClient(env);
+  const started = Date.now();
+  const totals = { claimed: 0, delivered: 0, failed: 0, turned_off: 0 };
+  for (;;) {
+    const round = await deliverRound(env, admin, options);
+    for (const key of Object.keys(totals) as Array<keyof typeof totals>) totals[key] += round[key];
+    if (!round.delivered || Date.now() - started >= WEBHOOK_RUN_MS) return totals;
+  }
+}
+
+/** One round of a run: what's claimed now is sent, and its results recorded. */
+async function deliverRound(env: Env, admin: Db, options: { companyId?: string; limit?: number }): Promise<{ claimed: number; delivered: number; failed: number; turned_off: number }> {
   const { data: claimed, error } = await admin.rpc("claim_webhook_deliveries", {
     p_limit: options.limit ?? 50,
     ...(options.companyId ? { p_company: options.companyId } : {}),

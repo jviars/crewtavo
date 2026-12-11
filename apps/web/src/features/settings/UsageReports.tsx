@@ -45,7 +45,11 @@ export function UsageReports() {
   const change = useMutation({
     meta: { inline: true, success: (_: unknown, on: boolean) => (on ? "Usage and error reports are on" : "Usage and error reports are off") },
     mutationFn: (on: boolean) => api.post<{ on: boolean }>("/usage-reports", { on }),
-    onSuccess: (next) => queryClient.setQueryData<UsageReportsState>(KEY, (old) => (old ? { ...old, on: next.on } : old)),
+    onSuccess: (next) => {
+      queryClient.setQueryData<UsageReportsState>(KEY, (old) => (old ? { ...old, on: next.on } : old));
+      // This page reads again whether its own errors are reported (lib/session.tsx), so it stops now.
+      void queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
   });
 
   const s = state.data;

@@ -7,33 +7,37 @@ CREATE OR REPLACE FUNCTION private.commission_invoices() RETURNS trigger
 declare
   v_sale public.commission_sales;
   v_tz text;
-  v_base numeric;
-  v_amount numeric;
-  v_rows public.commission_entries[];
+  v_want numeric := 0;
+  v_held numeric;
+  v_refunds numeric;
+  v_change numeric;
 begin
-  if new.status = old.status then return null; end if;
+  if new.status <> 'written_off' and old.status <> 'written_off' then return null; end if;
+  select s.* into v_sale from public.commission_sales s where s.quote_id = private.invoice_quote(new.id);
+  if not found or v_sale.earned <> 'sold' or v_sale.base <= 0 or v_sale.amount = 0 then return null; end if;
+  -- What this invoice's write-off holds back so far, and what refunds on it took (and payments
+  -- after them gave back): the sale's entries for it without a payment, and with one.
+  select coalesce(-sum(e.amount) filter (where e.payment_id is null), 0), coalesce(-sum(e.amount) filter (where e.payment_id is not null), 0)
+    into v_held, v_refunds
+  from public.commission_entries e
+  where e.quote_id = v_sale.quote_id and e.invoice_id = new.id and e.basis = 'sold';
   if new.status = 'written_off' then
-    select s.* into v_sale from public.commission_sales s where s.quote_id = private.invoice_quote(new.id);
-    if not found or v_sale.earned <> 'sold' or v_sale.base <= 0 or v_sale.amount = 0 then return null; end if;
-    select coalesce(timezone, 'UTC') into v_tz from public.companies where id = new.company_id;
-    v_base := -round(greatest(new.total - coalesce(new.amount_paid, 0), 0) * private.invoice_pretax(new.id), 2);
-    v_amount := round(v_base * v_sale.amount / v_sale.base, 2);
-    -- Never more than the sale still has (refunds may have taken some back already).
-    if v_amount < -private.commission_sale_left(v_sale.quote_id) then
-      v_amount := -private.commission_sale_left(v_sale.quote_id);
-      v_base := round(v_amount * v_sale.base / v_sale.amount, 2);
-    end if;
-    if v_amount = 0 then return null; end if;
-    insert into public.commission_entries (company_id, user_id, basis, event, quote_id, invoice_id, label, base, percent, amount, earned_on)
-    values (new.company_id, v_sale.user_id, 'sold', 'written_off', v_sale.quote_id, new.id, private.commission_label('Invoice', new.number, new.client_id),
-            v_base, round(v_sale.amount / v_sale.base * 100, 3), v_amount,
-            private.commission_day(new.company_id, v_sale.user_id, (coalesce(new.written_off_at, now()) at time zone v_tz)::date));
-  elsif old.status = 'written_off' then
-    select array_agg(e) into v_rows from public.commission_entries e where e.invoice_id = new.id and e.event in ('written_off', 'write_off_undone');
-    if v_rows is not null then
-      perform private.commission_take_back(v_rows, 'write_off_undone', private.company_today(new.company_id));
-    end if;
+    v_want := greatest(
+      round(round(greatest(new.total - coalesce(new.amount_paid, 0), 0) * private.invoice_pretax(new.id), 2) * v_sale.amount / v_sale.base, 2) - greatest(v_refunds, 0),
+      0);
   end if;
+  v_change := v_want - v_held;
+  if v_change > 0 then
+    v_change := least(v_change, private.commission_sale_left(v_sale.quote_id));
+  end if;
+  if v_change = 0 then return null; end if;
+  select coalesce(timezone, 'UTC') into v_tz from public.companies where id = new.company_id;
+  insert into public.commission_entries (company_id, user_id, basis, event, quote_id, invoice_id, label, base, percent, amount, earned_on)
+  values (new.company_id, v_sale.user_id, 'sold', case when v_change > 0 then 'written_off' else 'write_off_undone' end, v_sale.quote_id, new.id,
+          private.commission_label('Invoice', new.number, new.client_id),
+          -round(v_change * v_sale.base / v_sale.amount, 2), round(v_sale.amount / v_sale.base * 100, 3), -v_change,
+          private.commission_day(new.company_id, v_sale.user_id,
+            case when old.status <> 'written_off' then (coalesce(new.written_off_at, now()) at time zone v_tz)::date else private.company_today(new.company_id) end));
   return null;
 end $$;
 

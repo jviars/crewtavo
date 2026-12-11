@@ -28,8 +28,8 @@ import { PASSWORD_HINT } from "../apps/catalog";
 import { CodeRow, dotted, Fold, kit, Row, RowsSkeleton, SwitchLine } from "../apps/PanelKit";
 import styles from "./ApiSettings.module.css";
 
-const API_DOCS = "https://crewtavo.com/docs/api/";
-const WEBHOOK_DOCS = "https://crewtavo.com/docs/webhooks/";
+const API_DOCS = "https://crewtavo.com/docs/connections/api/";
+const WEBHOOK_DOCS = "https://crewtavo.com/docs/connections/webhooks/";
 
 interface ApiKey {
   id: string;

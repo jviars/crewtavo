@@ -27,6 +27,7 @@ CREATE TABLE public.campaign_recipients (
     link_token text,
     message_id uuid,
     text_attempted_at timestamp with time zone,
+    email_attempted_at timestamp with time zone,
     CONSTRAINT campaign_recipients_address_check CHECK (
 CASE channel
     WHEN 'email'::text THEN ((email IS NOT NULL) AND (phone IS NULL))

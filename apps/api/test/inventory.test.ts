@@ -306,6 +306,23 @@ describe("the assistant's inventory tools", () => {
     expect(shop.places[0]!.parts).toHaveLength(1);
   });
 
+  it("name, move and count a part hidden on the price list that a truck still has", async () => {
+    const GASKET = "00000000-0000-4000-8000-0000000000f9";
+    const listed = [{ id: ELBOW, name: "Copper elbow 3/4\"", unit: "ea", category: "Parts", active: true }];
+    // As the database answers: the hidden ones come only when what's in stock is asked for.
+    world.db.rpc.material_choices = (args) => (args.p_stocked ? [...listed, { id: GASKET, name: "Old gasket", unit: "ea", category: "Parts", active: false }] : listed);
+    world.db.tables.stock_on_hand = [{ company_id: world.company, location_id: VAN, service_id: GASKET, quantity: 6 }];
+    world.db.tables.stock_targets = [];
+    const out = (await inventoryTools.list_stock.run(ctx("field_crew", []), { location: "Van 2" })) as { places: Array<{ parts: unknown[] }> };
+    expect(out.places[0]!.parts).toEqual([{ service_id: GASKET, name: "Old gasket", unit: "ea", quantity: 6, min: null, max: null, low: false }]);
+    world.db.rpc.move_stock = () => 1;
+    await inventoryTools.move_stock.run(ctx("field_crew", []), { from: "Van 2", to: "Shop", parts: [{ part: "old gasket", quantity: 6 }] });
+    expect(world.db.rpcs.at(-1)!.args.p_items).toEqual([{ service_id: GASKET, quantity: 6 }]);
+    world.db.rpc.count_stock = (_args, db) => (db.tables.stock_counts = [{ id: "count-2", company_id: world.company, parts: 1, parts_off: 1 }], "count-2");
+    await inventoryTools.count_stock.run(ctx("field_crew", []), { location: "Van 2", parts: [{ part: "gasket", quantity: 0 }] });
+    expect(world.db.rpcs.at(-1)!.args.p_items).toEqual([{ service_id: GASKET, quantity: 0 }]);
+  });
+
   it("move parts between trucks by their names, through the database's function", async () => {
     world.db.rpc.move_stock = () => 2;
     const out = await inventoryTools.move_stock.run(ctx("field_crew", []), { from: "shop", to: "Van 2", parts: [{ part: "elbow", quantity: 4 }, { part: VALVE, quantity: 1.0004 }], note: "for the Ruiz job" });

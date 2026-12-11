@@ -48,6 +48,7 @@ import { firstName, isEmail, renderEmail } from "../lib/email";
 import { appUrl, asJson, dbError, HttpError, must, param, readJson, uuid } from "../lib/http";
 import { clientLink } from "../lib/links";
 import { noAssistants } from "../lib/noAssistants";
+import { allowStrict } from "../lib/limit";
 import { reportError } from "../lib/monitoring";
 import { emailReady, sendEmail, sendSms } from "../lib/notify";
 import { adminClient } from "../lib/supabase";
@@ -59,6 +60,7 @@ import { companyForTexts, loadCampaign, requireCampaignEmail, requireCampaignsOn
 import { senderAddressProblem } from "../services/senderAddress";
 import { ReferralAskRefused, sendReferralAsk } from "../services/referrals";
 import { rescheduleReminders, sendReviewRequest } from "../services/reviews";
+import { numberOptedOut, numberStoppedRefusal } from "../services/textsOff";
 
 export const marketing = new Hono<AppEnv>();
 
@@ -134,11 +136,18 @@ marketing.post("/campaigns/:id/test", requireUser, requireCompany(OFFICE, "marke
   return sendTest(c, { to: body.to, subject: campaign.subject, body: campaign.body, vars: {}, marketing: true, button: HUB_HOME_BUTTON });
 });
 
+/** Test texts a company may send in an hour. Each is billed, and can go to a number someone typed in. */
+const TEST_TEXTS_AN_HOUR = 20;
+
 /**
  * Text yourself the campaign's text: your own mobile number from your profile, or `to`. It reads as
  * the clients' will (the business's name first, "Reply STOP to opt out." last), with "[Test]" in
  * front, and its link goes to Crewtavo, not anyone's Client Hub. Billed by the texting service as
  * any text is.
+ *
+ * `to` can be anyone's number, so a test is held to what a real text is: a number that asked not to
+ * be texted isn't, and a company sends only so many an hour, so the test can't stand in for a
+ * campaign to people who never agreed to one.
  */
 marketing.post("/campaigns/:id/test-text", requireUser, requireCompany(OFFICE, "marketing"), async (c) => {
   await requireMarketing(c);
@@ -150,7 +159,13 @@ marketing.post("/campaigns/:id/test-text", requireUser, requireCompany(OFFICE, "
   const me = must(await c.var.db.from("profiles").select("phone, full_name").eq("user_id", c.var.userId).maybeSingle());
   const to = body.to ?? me.phone;
   if (!to || to.replace(/\D/g, "").length < 10) throw new HttpError(400, "Add your mobile number to text the test to.");
-  const company = await companyForTexts(adminClient(c.env), c.var.companyId);
+  const admin = adminClient(c.env);
+  if (await numberOptedOut(admin, c.var.companyId, to)) throw new HttpError(400, numberStoppedRefusal(to));
+  // Counted only for a text that would go, and refused when it can't be counted: each one is billed.
+  if (!(await allowStrict(c.env, `test-text:${c.var.companyId}`, TEST_TEXTS_AN_HOUR, 60 * 60))) {
+    throw new HttpError(429, `That's ${TEST_TEXTS_AN_HOUR} test texts in an hour, which is the most Crewtavo sends. Try again in a little while.`);
+  }
+  const company = await companyForTexts(admin, c.var.companyId);
   const text = `[Test] ${renderCampaignText(campaign.sms_body, me.full_name, company, appUrl(c))}`;
   const result = await sendSms(c.env, { to, body: text, company: c.var.companyId });
   if (!result.sent) throw new HttpError(502, result.reason ?? "The test text wasn't sent.");

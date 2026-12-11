@@ -4,7 +4,7 @@
  * Stripe's. Prices are worked out here as the API books them (core bookOnline.ts). Card details are
  * only ever typed on Stripe's own page, never on this one.
  */
-import { bookingPrice, repeatWords, type BookableItem, type BookingPrice, type DepositKind } from "@crewtavo/core/bookOnline";
+import { bookingPrice, measuredUnit, repeatWords, type BookableItem, type BookingPrice, type DepositKind } from "@crewtavo/core/bookOnline";
 import type { OpenSlot } from "@crewtavo/core/slots";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
@@ -129,12 +129,16 @@ export function PriceSummary({ menu, total }: { menu: Menu; total: BookingPrice 
     <section className={k.part} aria-labelledby={id}>
       <h2 id={id} className={k.legend}>{every ? "Your first visit" : "Your booking"}</h2>
       <dl className={k.receipt}>
-        {total.lines.map((l) => (
-          <div key={l.service_id}>
-            <dt>{l.name}</dt>
-            <dd>{formatMoneyCents(l.unit_price)}</dd>
-          </div>
-        ))}
+        {total.lines.map((l) => {
+          // Priced by a measure: one of its unit is what's booked, so the line says how much that is.
+          const one = measuredUnit(l.unit);
+          return (
+            <div key={l.service_id}>
+              <dt>{l.name}{one && ` (1 ${one})`}</dt>
+              <dd>{formatMoneyCents(l.unit_price)}</dd>
+            </div>
+          );
+        })}
         {total.minimum > 0 && <div><dt>Minimum charge</dt><dd>{formatMoneyCents(total.minimum)}</dd></div>}
         {total.tax > 0 && <div><dt>{menu.tax.name} ({percent(menu.tax.rate)})</dt><dd>{formatMoneyCents(total.tax)}</dd></div>}
         <div className={k.sum}><dt>Total</dt><dd>{formatMoneyCents(total.total)}</dd></div>

@@ -101,9 +101,11 @@
 }
 
 /* Timesheets → Pay: the period, then its figures, the people and the periods paid before. */
-.periodBar { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* The periods and the dates share a line while both fit, the dates at its end; on a narrower window
+   the dates go under the periods (at the start, as on a phone) so no period's name is cut off. */
+.periodBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; min-width: 0; }
 .periodBar > :global(.tabs) { flex: 0 1 auto; min-width: 0; }
-.dates { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; font-size: var(--fs-13); }
+.dates { display: flex; flex: none; align-items: center; gap: 6px; font-size: var(--fs-13); }
 .dates :global(.input) { width: 148px; height: var(--control-sm); }
 .note { margin: 12px 0 0; font-size: var(--fs-12); line-height: 1.5; color: var(--text-3); }
 .minus { color: var(--danger); }

@@ -6,7 +6,10 @@ CREATE OR REPLACE FUNCTION private.every_job_items_job() RETURNS trigger
     AS $$
 begin
   begin
-    if exists (select 1 from public.jobs where id = new.id and quote_id is null and status not in ('completed', 'archived')) then
+    -- A membership's job is billed at the plan's price, so nothing is added to it. The trigger runs
+    -- as the transaction ends, by when enrolment (public.enroll_membership) has made the membership.
+    if exists (select 1 from public.jobs where id = new.id and quote_id is null and status not in ('completed', 'archived'))
+       and not exists (select 1 from public.client_memberships m where m.job_id = new.id) then
       perform private.add_every_job_items(null, new.id);
     end if;
   exception when others then

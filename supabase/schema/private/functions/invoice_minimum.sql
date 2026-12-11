@@ -5,7 +5,9 @@ CREATE OR REPLACE FUNCTION private.invoice_minimum() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
-  if new.kind in ('standard', 'visits') and new.minimum_charge is null and (new.job_id is not null or (select auth.uid()) is not null) then
+  if new.kind in ('standard', 'visits') and new.minimum_charge is null and (new.job_id is not null or (select auth.uid()) is not null)
+     -- A plan's month or term is billed at the plan's price, however small.
+     and not exists (select 1 from public.client_memberships m where m.job_id = new.job_id) then
     select case when jsonb_typeof(c.settings -> 'minimum_charge') = 'number' and (c.settings ->> 'minimum_charge')::numeric > 0
                 then round((c.settings ->> 'minimum_charge')::numeric, 2) end
       into new.minimum_charge

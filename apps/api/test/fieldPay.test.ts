@@ -15,7 +15,7 @@ vi.mock("../src/services/autopay", async (importOriginal) => ({
 }));
 const { app } = await import("../src/app");
 const autopay = await import("../src/services/autopay");
-const { OFF_FOR_YOU, NOT_YOUR_VISIT } = await import("../src/routes/fieldPay");
+const { OFF_FOR_YOU, NOT_YOUR_VISIT, ON_A_SCHEDULE } = await import("../src/routes/fieldPay");
 
 const env: Env = {
   SUPABASE_URL: "https://example.supabase.co",
@@ -209,6 +209,82 @@ describe("Get paid", () => {
     expect((await (await as(CREW, "", { what: "pay" })).json()).error).toMatch(/fixed price/);
     radford({ setting: "crew", invoices: [invoice({ status: "paid", balance_due: 0 })] });
     expect((await (await as(CREW, "", { what: "pay" })).json()).error).toMatch(/already paid/);
+  });
+});
+
+describe("Get paid on a job with a payment schedule", () => {
+  const PROGRESS = "00000000-0000-4000-8000-0000000000e3";
+  const FINAL = "00000000-0000-4000-8000-0000000000e4";
+  const oneOff = { id: JOB, kind: "one_off", pricing: null, client_id: CLIENT };
+  const payment = (extra: Row): Row => ({ id: `00000000-0000-4000-8000-0000000000${extra.position}0`, company_id: CO, job_id: JOB, count: 3, due_on: null, invoice_id: null, ...extra });
+
+  /**
+   * A $1,000 job: $300 at approval (paid), $400 when the work is done, $300 the office invoices by
+   * hand. The database's Create invoice, as create_invoice_for_job answers it: the payment due when
+   * the work is done gets a progress invoice while a later payment is still to come, and only once
+   * that's billed does it make the final invoice for what's left.
+   */
+  function scheduled() {
+    const world = radford({ setting: "crew", invoices: [], visit: { job: oneOff } });
+    world.tables.job_installments = [
+      payment({ position: 1, due: "approval", amount: 300, invoice_id: "00000000-0000-4000-8000-0000000000e9" }),
+      payment({ position: 2, due: "work_done", amount: 400 }),
+      payment({ position: 3, due: "by_hand", amount: 300 }),
+    ];
+    world.rpc!.invoice_visit_on_site = () => {
+      const workDone = world.tables.job_installments![1]!;
+      if (!workDone.invoice_id) {
+        world.tables.invoices!.push(invoice({ id: PROGRESS, kind: "progress", number: 1043, status: "draft", total: 400, balance_due: 400 }));
+        workDone.invoice_id = PROGRESS;
+        return PROGRESS;
+      }
+      world.tables.invoices!.push(invoice({ id: FINAL, kind: "standard", number: 1044, status: "draft", total: 300, balance_due: 300 }));
+      return FINAL;
+    };
+    return world;
+  }
+
+  it("collects the payment due when the work is done, and doesn't go on to the final invoice", async () => {
+    const world = scheduled();
+    const { rpcCalls } = serve(world);
+    const first = await as(CREW, "", { what: "invoice" });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ invoice: { number: 1043, total: 400, balance_due: 400, status: "sent" } });
+    expect(rpcCalls("invoice_visit_on_site")).toEqual([{ p_visit: VISIT, p_kind: "standard" }]);
+    // The card, and a second tap: the same invoice, and nothing more is made.
+    expect((await (await as(CREW, "")).json()).invoice).toEqual({ number: 1043, total: 400, balance_due: 400, status: "sent" });
+    const code = await (await as(CREW, "", { what: "pay" })).json();
+    expect(code.invoice.number).toBe(1043);
+    expect(await readClientLink(env, code.link.split("/hub/")[1])).toMatchObject({ t: "invoice", id: PROGRESS, site: 1 });
+    // Cash goes on it too.
+    expect((await as(CREW, "/cash", { id: PAYMENT, amount: 400, method: "cash" })).status).toBe(200);
+    expect(world.tables.payments).toEqual([expect.objectContaining({ invoice_id: PROGRESS, amount: 400 })]);
+    // Paid: the card says so, and another tap doesn't bill the payment that isn't due yet.
+    Object.assign(world.tables.invoices![0]!, { status: "paid", balance_due: 0 });
+    expect((await (await as(CREW, "")).json()).invoice).toEqual({ number: 1043, total: 400, balance_due: 0, status: "paid" });
+    expect((await (await as(CREW, "", { what: "pay" })).json()).error).toBe("Invoice #1043 is already paid.");
+    expect(rpcCalls("invoice_visit_on_site")).toHaveLength(1);
+    expect(world.tables.invoices!.map((i) => i.id)).toEqual([PROGRESS]);
+  });
+
+  it("collects the final invoice once the office has made it", async () => {
+    const world = scheduled();
+    world.tables.job_installments![1]!.invoice_id = PROGRESS;
+    world.tables.invoices!.push(invoice({ id: PROGRESS, kind: "progress", number: 1043, status: "paid", total: 400, balance_due: 0 }), invoice({ id: FINAL, kind: "standard", number: 1044, status: "sent", total: 300, balance_due: 300 }));
+    expect((await (await as(CREW, "")).json()).invoice).toEqual({ number: 1044, total: 300, balance_due: 300, status: "sent" });
+  });
+
+  it("tells a crew plainly when no payment is due to collect, and the office the database's reason", async () => {
+    const world = scheduled();
+    const reason = "Payment 3 of 3 ($300.00) is due on Jan 5, 2027 and is invoiced by itself that day. To bill it sooner, use Invoice now on the job's payment schedule";
+    world.rpc!.invoice_visit_on_site = () => ({ error: { code: "22023", message: reason } });
+    const crew = await as(CREW, "", { what: "invoice" });
+    expect(crew.status).toBe(409);
+    expect((await crew.json()).error).toBe(ON_A_SCHEDULE);
+    expect((await (await as(OWNER, "", { what: "invoice" })).json()).error).toBe(reason);
+    // A job without a schedule: the database's reason, as before.
+    world.tables.job_installments = [];
+    expect((await (await as(CREW, "", { what: "invoice" })).json()).error).toBe(reason);
   });
 });
 

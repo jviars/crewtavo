@@ -9,7 +9,7 @@ declare
   v_need jsonb;
   v_order uuid;
 begin
-  select * into l from public.stock_locations where id = p_location;
+  select * into l from public.stock_locations where id = p_location for no key update;
   if not found or not (private.has_role(l.company_id, '{owner,admin,office}') and private.has_perm(l.company_id, 'job_costs')) then
     raise exception 'Location not found' using errcode = 'P0002';
   end if;

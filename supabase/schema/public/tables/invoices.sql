@@ -127,7 +127,7 @@ CREATE TRIGGER client_billing BEFORE INSERT OR UPDATE ON public.invoices FOR EAC
 
 CREATE TRIGGER client_guard BEFORE UPDATE OF client_id ON public.invoices FOR EACH ROW EXECUTE FUNCTION private.invoice_client_guard();
 
-CREATE TRIGGER commissions AFTER UPDATE OF status ON public.invoices FOR EACH ROW EXECUTE FUNCTION private.commission_invoices();
+CREATE TRIGGER commissions AFTER UPDATE ON public.invoices FOR EACH ROW WHEN (((old.status IS DISTINCT FROM new.status) OR (old.amount_paid IS DISTINCT FROM new.amount_paid) OR (old.total IS DISTINCT FROM new.total))) EXECUTE FUNCTION private.commission_invoices();
 
 CREATE TRIGGER delete_guard BEFORE DELETE ON public.invoices FOR EACH ROW EXECUTE FUNCTION private.invoice_delete_guard();
 

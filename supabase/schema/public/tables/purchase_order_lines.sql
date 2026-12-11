@@ -38,6 +38,8 @@ ALTER TABLE ONLY public.purchase_order_lines
 
 CREATE TRIGGER inventory_history_guard BEFORE DELETE ON public.purchase_order_lines FOR EACH ROW EXECUTE FUNCTION private.inventory_history_guard();
 
+CREATE TRIGGER purchase_order_line_changed AFTER INSERT OR DELETE OR UPDATE OF quantity, order_id ON public.purchase_order_lines FOR EACH ROW EXECUTE FUNCTION private.purchase_order_line_changed();
+
 CREATE TRIGGER purchase_order_line_guard BEFORE UPDATE OF service_id ON public.purchase_order_lines FOR EACH ROW EXECUTE FUNCTION private.purchase_order_line_guard();
 
 CREATE TRIGGER touch_updated_at BEFORE UPDATE ON public.purchase_order_lines FOR EACH ROW EXECUTE FUNCTION private.touch_updated_at();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingPrice, bookingProblem, depositFor, repeatWords, type BookableItem } from "../src/bookOnline";
+import { bookingPrice, bookingProblem, depositFor, measuredUnit, repeatWords, type BookableItem } from "../src/bookOnline";
 
 const mowing: BookableItem = { id: "s-mow", name: "Weekly mowing", description: "Mow, trim and blow off", unit: "visit", unit_price: 45, taxable: true, every_weeks: 1 };
 const cleanup: BookableItem = { id: "s-clean", name: "Spring cleanup", unit: "ea", unit_price: "120.00", taxable: true, every_weeks: null };
@@ -52,5 +52,20 @@ describe("booking a priced service online", () => {
     expect(repeatWords(1)).toBe("Every week");
     expect(repeatWords(2)).toBe("Every 2 weeks");
     expect(repeatWords(null)).toBeNull();
+  });
+});
+
+describe("an item priced by a measure", () => {
+  it("is known by its unit: one of a thing or a visit isn't one", () => {
+    for (const unit of ["sq ft", "hr", "yd", "ton", "linear ft"]) expect(measuredUnit(unit)).toBe(unit);
+    for (const unit of ["ea", "Each", "item", "job", "visit", "", " ", null, undefined]) expect(measuredUnit(unit)).toBeNull();
+    expect(measuredUnit(" sq ft ")).toBe("sq ft");
+  });
+
+  it("is booked as one of its unit, at that price: the form asks for no quantity", () => {
+    const tarAndChip: BookableItem = { id: "s-tar", name: "Tar and chip surface", unit: "sq ft", unit_price: 2.75, taxable: false };
+    const price = bookingPrice([tarAndChip], { taxRate: 0 });
+    expect(price.total).toBe(2.75);
+    expect(price.lines[0]).toMatchObject({ unit: "sq ft", unit_price: 2.75 });
   });
 });

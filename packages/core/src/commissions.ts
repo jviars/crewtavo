@@ -9,7 +9,7 @@ import type { Role } from "./roles";
 
 export const COMMISSION_BASES = [
   { key: "sold", label: "Sold work", hint: "Quotes won, credited to the salesperson on the quote (else whoever made it)." },
-  { key: "paid", label: "Paid work", hint: "Invoice payments, split among the people on the visits they paid for." },
+  { key: "paid", label: "Paid work", hint: "Invoice payments, split among the people on the visits they paid for. Money paid before a visit is finished, like a deposit, is earned when the first one is." },
 ] as const;
 export type CommissionBasis = (typeof COMMISSION_BASES)[number]["key"];
 export const commissionBasisLabel = (basis: string) => COMMISSION_BASES.find((b) => b.key === basis)?.label ?? basis;

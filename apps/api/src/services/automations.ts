@@ -122,6 +122,8 @@ export interface RunContext {
   propertyId: string | null;
   /** A visit as it is now, for the rules about it being booked, moved or cancelled; `gone` when it was deleted. */
   visit?: { status: string; scheduled_on: string | null; starts_at: string | null; gone?: true };
+  /** An invoice as it is now, for the rules about one waiting to be paid (settledSkip). */
+  invoice?: { status: string; balance_due: number };
   /** Where a moved or cancelled visit was, as the client last knew it (the event's own: private.visit_notice). */
   was?: { scheduled_on: string | null; starts_at: string | null };
   /** A request whose client picked a time on a booking form: the office's notice of it says when, and whether it's booked. */
@@ -263,6 +265,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
   let jobId: string | null = null;
   let propertyId: string | null = null;
   let visit: RunContext["visit"];
+  let invoice: RunContext["invoice"];
   let asked: RunContext["asked"];
 
   switch (subject) {
@@ -393,6 +396,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
         line_items: (data.lines as Array<{ name: string }>).map((l) => l.name), autopay: await invoiceOnAutopay(admin, companyId, subjectId),
       };
       vars = { number: data.number, title: data.subject || `Invoice #${data.number}`, total: fmt(data.total), balance: fmt(data.balance_due) };
+      invoice = { status: data.status, balance_due: Number(data.balance_due) };
       label = `Invoice #${data.number}`;
       appPath = `/invoices/${subjectId}`;
       break;
@@ -437,6 +441,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
     jobId,
     propertyId,
     ...(visit && { visit }),
+    ...(invoice && { invoice }),
     ...(asked?.asked_starts_at && { asked }),
   };
 }
@@ -545,6 +550,38 @@ export function reminderSkip(ctx: Pick<RunContext, "visit">, day: string | null)
   if (!ctx.visit) return null;
   if (ctx.visit.status !== "scheduled") return "The visit has started or is off the schedule";
   if (day && ctx.visit.scheduled_on !== day) return "The visit moved to another day, and is reminded the day before that one";
+  return null;
+}
+
+/**
+ * Why a rule about a quote waiting for an answer, or an invoice waiting to be paid, has nothing left
+ * to say by the time it runs; null when it goes ahead. A run is queued when the quote is sent or
+ * opened, the invoice is sent or goes past due, or its autopay charge fails, and it can run much
+ * later: after the rule's wait, a busy mail service, a text held for the morning, a server that
+ * was down. By then the client may have said yes or paid, and "your invoice is past due, with a
+ * balance of $0.00" is worse than nothing. The record is read again each time the run is taken up,
+ * so this goes by what's true now.
+ */
+export function settledSkip(ctx: Pick<RunContext, "subject" | "facts" | "invoice">, trigger: string): string | null {
+  if (ctx.subject === "invoice" && ctx.invoice && (trigger === "invoice.sent" || trigger === "invoice.overdue" || trigger === "autopay.failed")) {
+    const { status, balance_due } = ctx.invoice;
+    if (status === "void") return "The invoice was voided";
+    if (status === "written_off") return "The invoice was written off";
+    if (status === "paid") return "The invoice is paid";
+    // A charge that failed may leave the draft autopay made, so the rest is for the reminders alone.
+    if (trigger === "autopay.failed") return null;
+    if (status === "draft") return "The invoice is back in drafts";
+    if (balance_due <= 0) return "Nothing is owed on the invoice";
+    // Its due date was moved: it's owed, but not late.
+    if (trigger === "invoice.overdue" && status !== "overdue") return "The invoice isn't past due any more";
+  }
+  if (ctx.subject === "quote" && (trigger === "quote.sent" || trigger === "quote.viewed")) {
+    const status = ctx.facts.status;
+    if (status === "approved" || status === "converted") return "The client approved the quote";
+    if (status === "lost") return "The quote was marked lost";
+    if (status === "archived") return "The quote was archived";
+    if (status === "draft") return "The quote is back in drafts";
+  }
   return null;
 }
 
@@ -1031,6 +1068,10 @@ export async function executeRun(env: Env, admin: Db, run: RunRow, baseUrl: stri
       const why = reminderSkip(ctx, await reminderDay(admin, run.company_id, run.activity_id));
       if (why) return finish(admin, run, "skipped", [], why);
     }
+    // Nor is a follow-up on a quote the client has answered, or a reminder about an invoice that's
+    // been paid or cancelled, since the run was queued.
+    const settled = settledSkip(ctx, rule.trigger);
+    if (settled) return finish(admin, run, "skipped", [], settled);
     // The actions this trigger takes (a sub's offer: notices to the office and tasks), whatever the
     // rule says: a rule written straight to the database doesn't get to text the client a sub's price.
     // A status change is checked by the action itself, as the rule screen checks it.

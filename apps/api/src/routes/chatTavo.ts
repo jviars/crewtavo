@@ -172,6 +172,9 @@ class Reply {
     reply.origin = origin;
     reply.from(messageOf(answer));
     reply.tavo.state = "working";
+    // From now, not from when the reply was posted: the OK may come hours later, and the chat takes
+    // a reply that has been working too long for one the server left partway.
+    reply.tavo.since = new Date().toISOString();
     return reply;
   }
 

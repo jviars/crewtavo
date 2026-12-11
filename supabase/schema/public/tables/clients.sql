@@ -72,7 +72,7 @@ COMMENT ON COLUMN public.clients.sms_consent_source IS 'Where the client''s phon
 
 COMMENT ON COLUMN public.clients.contact_from_assistant IS 'The email and phone are as an AI assistant added or last changed them: an assistant''s own sends leave them out. Set by the database (private.assistant_contact_mark).';
 
-COMMENT ON COLUMN public.clients.marketing_texts_at IS 'When the office recorded that the client agreed in writing to marketing texts (text campaigns); null when they haven''t';
+COMMENT ON COLUMN public.clients.marketing_texts_at IS 'When the office recorded that the client agreed in writing to marketing texts (text campaigns); null when they haven''t, or have asked for texts to stop since';
 
 COMMENT ON COLUMN public.clients.marketing_texts_how IS 'How they agreed in writing to marketing texts: signed, email, text, form or other';
 
@@ -126,6 +126,8 @@ CREATE TRIGGER client_sms_consent BEFORE INSERT OR UPDATE OF phone, sms_consent_
 CREATE TRIGGER client_sms_opt_out_guard BEFORE INSERT OR UPDATE OF sms_opt_out_at ON public.clients FOR EACH ROW EXECUTE FUNCTION private.client_sms_opt_out_guard();
 
 CREATE TRIGGER client_stops_review_reminders AFTER UPDATE OF review_opt_out, marketing_opt_out, status, sms_opt_out_at, reviewed_at ON public.clients FOR EACH ROW EXECUTE FUNCTION private.client_stops_review_reminders();
+
+CREATE TRIGGER client_texts_off_ends_marketing_texts BEFORE INSERT OR UPDATE OF sms_opt_out_at ON public.clients FOR EACH ROW EXECUTE FUNCTION private.texts_off_ends_marketing_texts();
 
 CREATE TRIGGER delete_guard BEFORE DELETE ON public.clients FOR EACH ROW EXECUTE FUNCTION private.client_delete_guard();
 

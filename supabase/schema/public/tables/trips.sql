@@ -18,6 +18,7 @@ CREATE TABLE public.trips (
     created_by uuid DEFAULT auth.uid(),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    pay_on date,
     CONSTRAINT trips_check CHECK (((method <> 'odometer'::text) OR ((start_odometer IS NOT NULL) AND (end_odometer IS NOT NULL)))),
     CONSTRAINT trips_check1 CHECK (((end_odometer IS NULL) OR (start_odometer IS NULL) OR (end_odometer > start_odometer))),
     CONSTRAINT trips_distance_check CHECK (((distance > (0)::numeric) AND (distance <= (2000)::numeric))),
@@ -30,6 +31,8 @@ CREATE TABLE public.trips (
 );
 
 COMMENT ON TABLE public.trips IS 'Drives for work, each person''s own (Timesheets → Mileage). Business trips in their own car are paid back with their pay (settings.mileage).';
+
+COMMENT ON COLUMN public.trips.pay_on IS 'The day its pay-back counts on when that isn''t its own: the first day after it the person wasn''t marked paid for, when it was logged (or became a business trip in their own car) for a day already paid. Kept by the database. Null: its own day.';
 
 ALTER TABLE ONLY public.trips
     ADD CONSTRAINT trips_company_id_id_key UNIQUE (company_id, id);

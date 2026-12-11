@@ -164,6 +164,30 @@ describe("problems counted for the report", () => {
     expect((await send("/problems/screen", { screen: "/field/jobs/1042" })).status).toBe(204);
     expect(takeProblems(COMPANY, false).screens).toEqual([{ screen: "/field/jobs/:id", kind: "crash", count: 1 }]);
   });
+
+  it("take a crashed screen only as an address inside the app", async () => {
+    business();
+    const refused = [
+      "helen-miller",
+      "Helen Miller",
+      "https://evil.example/jobs",
+      "//evil.example/jobs",
+      "javascript:alert(1)",
+      "/jobs\\evil.example",
+      "/jobs?client=helen",
+      "/jobs#helen",
+      "/jobs/\u0000",
+      "/jobs\n/quotes",
+      "/jobs/helen miller",
+      "",
+      `/${"a".repeat(200)}`,
+    ];
+    for (const screen of refused) expect((await send("/problems/screen", { screen })).status, JSON.stringify(screen)).toBe(400);
+    expect((await send("/problems/screen", { screen: 5 })).status).toBe(400);
+    expect(takeProblems(COMPANY, false).screens).toEqual([]);
+    for (const screen of ["/", "/jobs/:id", "/field/visits/:id"]) expect((await send("/problems/screen", { screen })).status, screen).toBe(204);
+    expect(takeProblems(COMPANY, false).screens.map((p) => p.screen).sort()).toEqual(["/", "/field/visits/:id", "/jobs/:id"]);
+  });
 });
 
 describe("the daily usage report", () => {
@@ -269,6 +293,43 @@ describe("the daily usage report", () => {
     };
     await sendUsageReports(env, racing as never, new Date("2026-12-20T00:50:00Z"));
     expect(world.db.tables.companies![0]!.settings.usage_reports.enabled).toBe(false);
+  });
+
+  it("keeps whatever was saved just before it saves the business's id: it saves only what it adds", async () => {
+    business({ payment_terms_days: 30 });
+    const company = world.db.tables.companies![0]!;
+    // The office changes the payment terms and the owner turns reports off, a moment before the task's save lands.
+    const meanwhile = () => {
+      company.settings = { ...company.settings, payment_terms_days: 15, usage_reports: { ...company.settings.usage_reports, enabled: false } };
+    };
+    const original = memoryClient(() => world.db);
+    const racing = {
+      ...original,
+      rpc: (fn: string, args: Record<string, unknown>) => {
+        if (fn === "merge_company_settings") meanwhile();
+        return original.rpc(fn, args);
+      },
+      from: (table: string) => {
+        const builder = original.from(table);
+        if (table !== "companies") return builder;
+        const update = builder.update;
+        builder.update = (value: Record<string, unknown>) => {
+          meanwhile();
+          return update(value);
+        };
+        return builder;
+      },
+    };
+    await sendUsageReports(env, racing as never, new Date("2026-12-20T00:50:00Z"));
+    const saved = world.db.tables.companies![0]!.settings;
+    expect(saved.payment_terms_days).toBe(15);
+    expect(saved.usage_reports.enabled).toBe(false);
+    expect(saved.usage_reports.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(saved.usage_reports.notice_at).toBe("2026-12-20T00:50:00.000Z");
+    // Only its id and when the owners were told: never the settings it read.
+    expect(world.db.rpcs.filter((r) => r.fn === "merge_company_settings").map((r) => r.args)).toEqual([
+      { p_company: COMPANY, p_settings: { usage_reports: { id: saved.usage_reports.id, notice_at: "2026-12-20T00:50:00.000Z" } } },
+    ]);
   });
 });
 

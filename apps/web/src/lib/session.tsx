@@ -25,7 +25,7 @@ import { useThemeForPage } from "./theme";
 import { setSessionExpiredHandler } from "./queryClient";
 import { toast } from "./toast";
 import { flushUndos } from "./undo";
-import { reportError } from "./monitoring";
+import { reportError, startMonitoring, type MonitoringConfig } from "./monitoring";
 import { t } from "@/lib/i18n";
 
 /**
@@ -79,6 +79,8 @@ interface Me {
   profile: { user_id: string; email: string | null; full_name: string; phone: string | null; color?: string | null; avatar_url?: string | null; locale?: string | null };
   /** False when every sign-in this person has is a sub's: they can't set up a business with it. */
   can_create_company?: boolean;
+  /** Where the web app's errors go now, or null when they aren't reported (as /api/config said at load). */
+  sentry?: MonitoringConfig | null;
   memberships: Array<{ role: Role; role_name: string; role_id?: string | null; permissions: Permission[]; company: Company; subcontractor?: SubLogin | null; email_connected?: boolean; sms_connected?: boolean; ai_connected?: boolean; chatgpt_plan?: boolean; fal_connected?: boolean; terms_accepted?: boolean; railway_needed?: boolean }>;
 }
 
@@ -312,6 +314,9 @@ export function SessionProvider({ children, requireCompany = true }: { children:
       const key = `crewtavo.me.${auth!.user.id}`;
       try {
         const fresh = await api.get<Me>("/me");
+        // Whether errors are reported, as the server says now: an owner may have turned reports off
+        // since this page loaded. (A server older than this doesn't say, and nothing changes.)
+        if (fresh.sentry !== undefined) startMonitoring(fresh.sentry);
         try {
           localStorage.setItem(key, JSON.stringify(fresh));
         } catch {

@@ -24,6 +24,8 @@ interface State {
   notices: Array<{ company_id: string; title: string; body: string; link: string }>;
   /** The companies each read of clients and contacts was kept to (null: every company). */
   scopes: Array<string[] | null>;
+  /** The companies whose messages the database won't take just now. */
+  down?: string[];
 }
 
 const fresh = (): State => ({ companies: ["co-1"], clients: [], contacts: [], unknown: [], stops: new Set(), kept: new Map(), changes: [], messages: [], notices: [], scopes: [] });
@@ -46,6 +48,7 @@ function fakeDb(state: State): Db {
       if (table === "client_contacts") return { data: found(state.contacts) };
       if (table === "companies") return { data: state.companies.slice(0, limit).map((id) => ({ id })) };
       if (table === "memberships") return { data: [{ user_id: "owner-1" }] };
+      if (table === "messages" && state.down?.includes(row.company_id)) return { data: null, error: { message: "The database didn't answer." } };
       if (table === "messages") return (state.messages.push(row), { data: null });
       if (table === "notifications") return (state.notices.push(...row), { data: null });
       if (table === "sms_stops") {
@@ -146,6 +149,27 @@ describe("a text from a contact's phone", () => {
     await receiveText(fakeDb(state), text("START"), null);
     expect([...state.stops]).toEqual([]);
     expect(state.notices.map((n) => n.title)).toEqual(["Mo Manager turned texts back on"]);
+  });
+});
+
+describe("a text that can't be filed for one company", () => {
+  it("is still filed for the others it's for, and the failure isn't swallowed", async () => {
+    const state = fresh();
+    // The same number is a client's own at three companies that share the server's number, and a
+    // contact's at two more.
+    state.clients = ["co-1", "co-2", "co-3"].map((company) => ({ id: `client-${company}`, company_id: company, phone: "540-555-0163", display_name: "Mo Manager" }));
+    state.contacts = ["co-4", "co-5", "co-6"].map((company) => ({ id: `contact-${company}`, company_id: company, client_id: `client-${company}`, name: "Mo", phone: "540-555-0163" }));
+    state.down = ["co-1", "co-4"];
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(receiveText(fakeDb(state), text("Running late"), null)).rejects.toThrow("Couldn't file a text from a client: The database didn't answer.");
+    expect(state.messages.map((m) => m.company_id)).toEqual(["co-2", "co-3", "co-5", "co-6"]);
+    expect(state.notices.map((n) => n.company_id)).toEqual(["co-2", "co-3", "co-5", "co-6"]);
+    // Both failures are in the log.
+    expect(logged.mock.calls.map((call) => String(call[1]))).toEqual([
+      "Error: Couldn't file a text from a client: The database didn't answer.",
+      "Error: Couldn't file a text from a contact: The database didn't answer.",
+    ]);
+    logged.mockRestore();
   });
 });
 

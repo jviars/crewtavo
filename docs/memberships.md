@@ -38,7 +38,9 @@ which wins over the percent.
 and its **job**: one recurring job made at enrolment, which is both how it's billed and how the
 included visits get done:
 
-- `kind recurring`, `pricing fixed`, one line ("6-Step Fertilizer Program") at the plan's price;
+- `kind recurring`, `pricing fixed`, one line ("6-Step Fertilizer Program") at the plan's price, and
+  nothing else: the price list's "Add to every job" items aren't put on it, and its invoices take no
+  minimum charge (`20261211160000_membership_price_is_the_plans.sql`);
 - billed `monthly` on the day before the start day (so a plan starting the 15th bills on the 14th
   for the month just served, 12 invoices a year, as every monthly plan does), or `as_needed` for a
   plan paid by the term, whose invoice the server makes at the start of each term;
@@ -84,7 +86,8 @@ and the invoice's page, PDF and Hub page strike the regular price through as the
   told to send or charge it). One that doesn't renew lapses; its job already ended with the term.
 
 The office can turn renewal off or on, or end a membership now (its job ends today, its waiting
-visits come off). A client may cancel from the Hub when the plan allows it: it then doesn't renew,
+visits come off, and a month already started is still billed; ended before its start day, its job
+ends the day before that, so nothing is billed). A client may cancel from the Hub when the plan allows it: it then doesn't renew,
 and runs to the end of the term already started.
 
 ## Screens

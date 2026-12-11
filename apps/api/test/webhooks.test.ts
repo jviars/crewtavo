@@ -18,7 +18,7 @@ import { parseWebhookSignature, WEBHOOK_SIGNATURE_HEADER } from "@crewtavo/core"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
-import { deliverWebhooks, newWebhookSecret, openSecret, postWebhook, sealSecret, signWebhook, WEBHOOK_KEPT_CHARS, webhookUrlProblem } from "../src/services/webhooks";
+import { deliverWebhooks, logText, newWebhookSecret, openSecret, postWebhook, sealSecret, signWebhook, WEBHOOK_KEPT_CHARS, WEBHOOK_RUN_MS, webhookUrlProblem } from "../src/services/webhooks";
 import { apiDb, type ApiDb } from "./fixtures/apiDb";
 
 type Row = Record<string, any>;
@@ -30,7 +30,9 @@ vi.mock("../src/lib/supabase", async (original) => ({
   userClient: () => current.db,
 }));
 
+// A development build, as `npm run dev:api` starts one: the receiver below is on this machine.
 const env = {
+  NODE_ENV: "development",
   SUPABASE_URL: "http://127.0.0.1:8080",
   SUPABASE_ANON_KEY: "anon",
   SUPABASE_SERVICE_ROLE_KEY: "service",
@@ -38,6 +40,8 @@ const env = {
   JWT_SECRET: "x".repeat(64),
 } as unknown as Env;
 const production = { ...env, NODE_ENV: "production" } as Env;
+/** A server started with NODE_ENV left out, or set to something of its own. */
+const unnamed = [{ ...env, NODE_ENV: undefined } as Env, { ...env, NODE_ENV: "staging" } as Env];
 
 const CO = "0d000000-0000-4000-8000-000000000001";
 const OWNER = "00000000-0000-4000-8000-0000000000aa";
@@ -61,6 +65,8 @@ beforeAll(async () => {
       if (req.url === "/ok") return void res.writeHead(200, { "Content-Type": "application/json" }).end('{"status":"success"}');
       if (req.url === "/moved") return void res.writeHead(302, { Location: "https://hooks.example.com/new" }).end();
       if (req.url === "/gone") return void res.writeHead(410).end("Gone");
+      // An answer Postgres won't keep as it is: a NUL character, and an emoji the log's length cuts in two.
+      if (req.url === "/odd") return void res.writeHead(200, { "Content-Type": "text/plain" }).end(`a\0b${"x".repeat(WEBHOOK_KEPT_CHARS - 4)}😀 and more`);
       res.writeHead(500, { "Content-Type": "text/plain" }).end(`Something broke. ${"x".repeat(5000)}`);
     });
   });
@@ -139,6 +145,17 @@ describe("addresses", () => {
 
   it("may be anything in a development build, so a receiver on this machine can be tried", () => {
     expect(webhookUrlProblem(env, "http://localhost:5678/webhook/1")).toBeNull();
+    expect(webhookUrlProblem({ ...env, NODE_ENV: "test" } as Env, "http://localhost:5678/webhook/1")).toBeNull();
+  });
+
+  it("are held to the internet unless the build says it's a development one", () => {
+    for (const server of unnamed) {
+      expect(webhookUrlProblem(server, "https://hooks.zapier.com/hooks/catch/123/abc/")).toBeNull();
+      expect(webhookUrlProblem(server, "http://localhost:5678/webhook/1")).toMatch(/private network/);
+      expect(webhookUrlProblem(server, "https://169.254.169.254/latest")).toMatch(/private network/);
+      expect(webhookUrlProblem(server, "http://hooks.zapier.com/hooks/catch/123/abc/")).toMatch(/https/);
+      expect(webhookUrlProblem({ ...server, CREWTAVO_WEBHOOK_PRIVATE_HOSTS: "localhost" } as Env, "http://localhost:5678/webhook/1")).toBeNull();
+    }
   });
 });
 
@@ -176,6 +193,25 @@ describe("sending", () => {
     expect(allowed).toMatchObject({ ok: true, status: 200 });
   });
 
+  it("never reaches this server or its network from one that doesn't say it's a development build", async () => {
+    for (const server of unnamed) {
+      expect(await postWebhook(server, `${base}/ok`, "{}", headers)).toMatchObject({ ok: false, status: null, error: expect.stringMatching(/only to https/) });
+      expect(await postWebhook(server, `${base.replace("http:", "https:")}/ok`, "{}", headers)).toMatchObject({ ok: false, status: null, error: "Not sent: 127.0.0.1 is on a private network." });
+    }
+    expect(received).toHaveLength(0);
+  });
+
+  it("keeps an answer as text the log can take: no NUL, no half of an emoji", async () => {
+    const sent = await postWebhook(env, `${base}/odd`, "{}", headers);
+    expect(sent).toMatchObject({ ok: true, status: 200 });
+    expect(sent.body).toBe(`ab${"x".repeat(WEBHOOK_KEPT_CHARS - 4)}\ufffd`);
+    expect(logText("a\0b\0")).toBe("ab");
+    expect(logText("😀".slice(0, 1))).toBe("\ufffd");
+    expect(logText("😀".slice(1))).toBe("\ufffd");
+    expect(logText("Done 😀 ok")).toBe("Done 😀 ok");
+    expect(logText(null)).toBeNull();
+  });
+
   it("says so when nothing answers", async () => {
     const closed = createServer();
     await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
@@ -194,19 +230,31 @@ describe("deliveries", () => {
   const SECRET = newWebhookSecret();
   const E_OK = id(201);
   const E_FAIL = id(202);
+  const E_ODD = id(203);
   let db: ApiDb;
   let results: Row[];
   let turnOff: boolean;
+  /** What each claim of a run hands out, in turn; nothing once they're gone. */
+  let rounds: Row[][];
+  const due = () => [
+    { id: id(401), endpoint_id: E_OK, event_id: id(301) },
+    { id: id(402), endpoint_id: E_FAIL, event_id: id(301) },
+    { id: id(403), endpoint_id: E_FAIL, event_id: id(302) },
+  ];
+  /** Postgres takes no NUL in text, and no JSON with half of a surrogate pair. */
+  const unstorable = (text: unknown) => typeof text === "string" && /\0|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(text);
 
   beforeEach(async () => {
     results = [];
     turnOff = false;
+    rounds = [due()];
     const sealed = await sealSecret(env, SECRET);
     db = apiDb(
       {
         webhook_endpoints: [
           { id: E_OK, company_id: CO, url: `${base}/ok`, secret: sealed },
           { id: E_FAIL, company_id: CO, url: `${base}/fail`, secret: sealed },
+          { id: E_ODD, company_id: CO, url: `${base}/odd`, secret: sealed },
         ],
         webhook_events: [
           { id: id(301), company_id: CO, type: "client.created", object_type: "client", object_id: id(1), data: null, created_at: "2026-12-10T15:00:00Z" },
@@ -217,14 +265,9 @@ describe("deliveries", () => {
         ],
       },
       {
-        claim_webhook_deliveries: () => ({
-          data: [
-            { id: id(401), endpoint_id: E_OK, event_id: id(301) },
-            { id: id(402), endpoint_id: E_FAIL, event_id: id(301) },
-            { id: id(403), endpoint_id: E_FAIL, event_id: id(302) },
-          ],
-        }),
+        claim_webhook_deliveries: () => ({ data: rounds.shift() ?? [] }),
         webhook_delivery_result: (args) => {
+          if (unstorable(args.p_body) || unstorable(args.p_error)) return { error: { message: "unsupported Unicode escape sequence" } };
           results.push(args);
           return { data: { status: args.p_ok ? "delivered" : "pending", turned_off: !args.p_ok && turnOff } };
         },
@@ -263,6 +306,7 @@ describe("deliveries", () => {
     expect(db.tables.webhook_events![0]!.data).toMatchObject({ name: "Ann Lee" });
     db.tables.clients![0]!.display_name = "Ann Lee-Park";
     received.length = 0;
+    rounds = [due()];
     await deliverWebhooks(env);
     expect(JSON.parse(received.find((r) => r.path === "/ok")!.body).data.name).toBe("Ann Lee");
   });
@@ -273,6 +317,46 @@ describe("deliveries", () => {
     expect(totals).toMatchObject({ turned_off: 1 });
     // Its second delivery was dropped with it, not sent.
     expect(received.filter((r) => r.path === "/fail")).toHaveLength(1);
+  });
+
+  it("are recorded when the answer has a NUL or half an emoji in it, so they aren't sent again", async () => {
+    rounds = [[{ id: id(404), endpoint_id: E_ODD, event_id: id(301) }]];
+    const totals = await deliverWebhooks(env);
+    expect(totals).toEqual({ claimed: 1, delivered: 1, failed: 0, turned_off: 0 });
+    expect(results).toEqual([expect.objectContaining({ p_delivery: id(404), p_ok: true, p_status: 200, p_body: `ab${"x".repeat(WEBHOOK_KEPT_CHARS - 4)}\ufffd` })]);
+  });
+
+  it("go round again while they're getting through, so hundreds at once aren't held to five a minute", async () => {
+    const more = (n: number) => ({ id: id(410 + n), endpoint_id: E_OK, event_id: id(301) });
+    rounds = [[more(1), more(2)], [more(3), more(4)], [more(5)]];
+    const totals = await deliverWebhooks(env);
+    expect(totals).toEqual({ claimed: 5, delivered: 5, failed: 0, turned_off: 0 });
+    expect(received.map((r) => r.headers["crewtavo-delivery-id"])).toEqual([1, 2, 3, 4, 5].map((n) => id(410 + n)));
+    // The last claim found nothing left.
+    expect(db.calls.filter((c) => c.fn === "claim_webhook_deliveries")).toHaveLength(4);
+  });
+
+  it("leave an endpoint that's failing for the next run: a round where nothing gets through is the last", async () => {
+    rounds = [[{ id: id(402), endpoint_id: E_FAIL, event_id: id(301) }], [{ id: id(403), endpoint_id: E_FAIL, event_id: id(302) }]];
+    const totals = await deliverWebhooks(env);
+    expect(totals).toEqual({ claimed: 1, delivered: 0, failed: 1, turned_off: 0 });
+    expect(rounds).toHaveLength(1);
+  });
+
+  it("stop claiming more once a run has had its time, so no claim runs out while its delivery waits", async () => {
+    const more = (n: number) => ({ id: id(420 + n), endpoint_id: E_OK, event_id: id(301) });
+    rounds = [[more(1)], [more(2)], [more(3)]];
+    const now = vi.spyOn(Date, "now");
+    try {
+      const real = now.getMockImplementation() ?? (() => new Date().getTime());
+      // The run's time is up during its second round.
+      now.mockImplementation(() => real() + (rounds.length <= 1 ? WEBHOOK_RUN_MS : 0));
+      const totals = await deliverWebhooks(env);
+      expect(totals).toMatchObject({ claimed: 2, delivered: 2 });
+      expect(rounds).toHaveLength(1);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("aren't sent with a secret the server can no longer open", async () => {

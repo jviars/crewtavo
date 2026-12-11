@@ -69,6 +69,21 @@ export interface BookingPrice {
   later: number;
 }
 
+/** Units that say one of a thing, or one visit: the price is what booking it costs. */
+const ONE_OF = new Set(["", "ea", "each", "item", "job", "visit"]);
+
+/**
+ * The unit of an item priced by a measure ("sq ft", "hr", "yd"), or null for one of a thing or a
+ * visit. A booking takes one of each item picked and asks for no quantity, so an item priced by a
+ * measure is booked as one of its unit: 1 sq ft at $2.75, not a driveway's worth. The price list
+ * and a booking form's setup say so before the business offers it, and the booking page shows the
+ * unit with the price.
+ */
+export function measuredUnit(unit: string | null | undefined): string | null {
+  const text = (unit ?? "").trim();
+  return ONE_OF.has(text.toLowerCase()) ? null : text;
+}
+
 /** "Every week", "Every 2 weeks"; null for one visit. */
 export function repeatWords(weeks: number | null | undefined): string | null {
   if (!weeks) return null;

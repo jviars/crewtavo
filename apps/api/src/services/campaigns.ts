@@ -29,6 +29,7 @@ import { firstName, renderEmail } from "../lib/email";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { dbError, HttpError, must } from "../lib/http";
 import { clientLink, KEPT_LINK } from "../lib/links";
+import { reportError } from "../lib/monitoring";
 import { emailReady, sendEmail, sendSms, smsReady } from "../lib/notify";
 import { adminClient, type Db } from "../lib/supabase";
 import { CAMPAIGN_LINK_DAYS, trackedLinks } from "./automatedCampaigns";
@@ -75,7 +76,12 @@ async function release(admin: Db, token: string, ids: number[]) {
   if (ids.length) await noteFailedWrite(admin.rpc("release_campaign_recipients", { p_token: token, p_ids: ids }), "let go of campaign recipients", { recipients: ids.length });
 }
 
-/** What became of recipients. Thrown when it isn't saved: one left claimed is sent to again once its claim runs out, so the batch goes no further. */
+/**
+ * What became of recipients. Thrown when it isn't saved, so the batch goes no further while the
+ * database isn't taking writes. One whose email or text had been handed over stays claimed with
+ * that noted (email_attempted_at, text_attempted_at), so the run that picks it up once its claim
+ * runs out doesn't send it a second time.
+ */
 async function record(admin: Db, token: string, ids: number[], status: "sent" | "failed" | "skipped", reason?: string) {
   if (ids.length) await mustWrite(admin.rpc("finish_campaign_recipients", { p_token: token, p_ids: ids, p_status: status, p_error: reason }));
 }
@@ -133,20 +139,34 @@ export async function processCampaigns(env: Env, options: { campaignId?: string;
   if (error) throw new Error(error.message);
 
   const tally: Tally = { sent: 0, failed: 0, skipped: 0, lost: 0, waiting: 0 };
+  // One campaign that goes wrong doesn't hold up the others in this run (they're other
+  // companies', as often as not): each is tried, and the run then fails with the first error, as
+  // it did, so the task's log and error monitoring still hear of it.
+  let failure: { error: unknown } | null = null;
   for (const row of campaigns ?? []) {
     const campaign = row as unknown as SendingCampaign;
-    await sendEmails(env, admin, campaign, baseUrl, tally);
-    if (campaign.channels?.includes("sms")) await sendTexts(env, admin, campaign, baseUrl, tally);
+    try {
+      await sendEmails(env, admin, campaign, baseUrl, tally);
+      if (campaign.channels?.includes("sms")) await sendTexts(env, admin, campaign, baseUrl, tally);
 
-    // The counts whatever its status (stopped meanwhile, it keeps what went); only one still sending is finished.
-    const counts = await writeCampaignCounts(admin, campaign.id);
-    if (counts.unsent === 0) {
-      await noteFailedWrite(admin.from("campaigns").update({ status: "sent", finished_at: new Date().toISOString() }).eq("id", campaign.id).eq("status", "sending"), "mark a campaign sent", { campaign_id: campaign.id });
+      // The counts whatever its status (stopped meanwhile, it keeps what went); only one still sending is finished.
+      const counts = await writeCampaignCounts(admin, campaign.id);
+      if (counts.unsent === 0) {
+        await noteFailedWrite(admin.from("campaigns").update({ status: "sent", finished_at: new Date().toISOString() }).eq("id", campaign.id).eq("status", "sending"), "mark a campaign sent", { campaign_id: campaign.id });
+      }
+    } catch (error) {
+      console.error(`A campaign's batch stopped partway (${campaign.id})`, error);
+      if (failure) reportError(error, { task: "campaigns", campaign_id: campaign.id });
+      else failure = { error };
     }
   }
+  if (failure) throw failure.error;
   const { waiting, ...rest } = tally;
   return { campaigns: campaigns?.length ?? 0, ...rest, ...(waiting ? { waiting } : {}) };
 }
+
+/** What's recorded for an email handed to the mail service by a run that never recorded how it went. */
+const EMAIL_UNKNOWN = "It may have gone, but how it went wasn't recorded, so it isn't emailed again.";
 
 /** A batch of a campaign's emails. */
 async function sendEmails(env: Env, admin: Db, campaign: SendingCampaign, baseUrl: string | null, tally: Tally) {
@@ -168,6 +188,13 @@ async function sendEmails(env: Env, admin: Db, campaign: SendingCampaign, baseUr
     if (noAddress) await tellAddressNeeded(admin, campaign.company_id);
     for (const [index, r] of claimed.entries()) {
       next = index;
+      // Handed to the mail service by a run that stopped before recording how it went, or that
+      // couldn't record it: it may have gone, so it isn't emailed again.
+      if (r.email_attempted_at) {
+        await record(admin, token, [r.id], "failed", EMAIL_UNKNOWN);
+        tally.failed++;
+        continue;
+      }
       if (!canSend || !baseUrl || noAddress) {
         await record(admin, token, [r.id], "failed", !baseUrl ? "APP_URL isn't set." : !canSend ? "Email isn't set up." : noAddress!);
         tally.failed++;
@@ -224,6 +251,23 @@ async function sendEmails(env: Env, admin: Db, campaign: SendingCampaign, baseUr
         tally.lost++;
         continue;
       }
+      // Noted before it goes, so a run that stops after this, or can't record how it went, never
+      // emails them twice: without it, the claim running out would hand them to the next run.
+      const { data: marked, error: markError } = await admin
+        .from("campaign_recipients")
+        .update({ email_attempted_at: new Date().toISOString() })
+        .eq("id", r.id)
+        .eq("claim_token", token)
+        .eq("status", "sending")
+        .select("id");
+      if (markError) {
+        await release(admin, token, rest(index));
+        break;
+      }
+      if (!marked?.length) {
+        tally.lost++;
+        continue;
+      }
       next = index + 1; // whatever happens to this email now, it isn't put back to go again
       const result = await sendEmail(env, {
         to: email,
@@ -235,7 +279,9 @@ async function sendEmails(env: Env, admin: Db, campaign: SendingCampaign, baseUr
         headers: { "List-Unsubscribe": `<${unsubscribe.replace("/u/", "/api/public/unsubscribe/")}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
       }, campaign.company_id);
       if (!result.sent && result.status === 429) {
-        await release(admin, token, rest(index)); // rate limited: the rest go next run
+        // Rate limited: this one (it didn't go) and the rest go next run.
+        await noteFailedWrite(admin.from("campaign_recipients").update({ email_attempted_at: null }).eq("id", r.id).eq("claim_token", token), "put back a campaign email that didn't go", { campaign_id: campaign.id });
+        await release(admin, token, rest(index));
         break;
       }
       await record(admin, token, [r.id], result.sent ? "sent" : "failed", result.sent ? undefined : (result.reason ?? "Not sent"));

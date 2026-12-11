@@ -602,13 +602,13 @@ export function JobPage() {
                 const title = (
                   <>
                     <span className="rel-title">{v.title}</span>
-                    {day && <span className="sr-only">, {day.weekday} {day.date}</span>}
+                    {day && <span className="sr-only">, {day.weekday} {day.date}{day.year && ` ${day.year}`}</span>}
                   </>
                 );
                 return (
                   <li key={v.id} className={cx("rel-row", canDispatch && "rel-row-link", styles.visit)} data-done={!open || undefined}>
                     <span className={cx("rel-lead", styles.visitDay)} data-tone={overdue ? "danger" : undefined} aria-hidden="true">
-                      {day ? <><span>{day.weekday}</span><b>{day.date}</b></> : <Icon name="calendar" size={15} />}
+                      {day ? <><span>{day.weekday}</span><b>{day.date}</b>{day.year && <span>{day.year}</span>}</> : <Icon name="calendar" size={15} />}
                     </span>
                     <div className="rel-body">
                       {canDispatch ? <button type="button" className="rel-link" onClick={() => openVisit(v)}>{title}</button> : <span className="rel-head">{title}</span>}
@@ -731,7 +731,10 @@ function visitDay(date: string, today: string) {
   const at = new Date(`${date}T12:00:00`);
   return {
     weekday: date === today ? "Today" : at.toLocaleDateString(dateLocale(), { weekday: "short" }),
-    date: at.toLocaleDateString(dateLocale(), { month: "short", day: "numeric", year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" }),
+    date: at.toLocaleDateString(dateLocale(), { month: "short", day: "numeric" }),
+    // Another year's visit (a membership's, next January) says which on a line of its own: on the
+    // day's line, "Jan 11, 2027" ran out of its column and over the words beside it.
+    year: date.slice(0, 4) === today.slice(0, 4) ? null : date.slice(0, 4),
   };
 }
 

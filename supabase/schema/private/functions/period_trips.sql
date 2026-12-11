@@ -11,7 +11,7 @@ CREATE OR REPLACE FUNCTION private.period_trips(p_period uuid, p_user uuid) RETU
   where pp.id = p_period
     and (tr.pay_period_id = p_period
       or (tr.pay_period_id is null and tr.purpose = 'business' and tr.equipment_id is null
-          and tr.trip_on between pp.starts_on and pp.ends_on
+          and coalesce(tr.pay_on, tr.trip_on) between pp.starts_on and pp.ends_on
           and coalesce(c.settings -> 'mileage' ->> 'reimburse', 'false') = 'true'))
 $$;
 

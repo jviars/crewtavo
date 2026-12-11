@@ -2,7 +2,7 @@
  * Online booking: public request forms, their questions and service area, links to share or embed,
  * and for an estimate or booking form, letting clients pick a time from the schedule's openings.
  */
-import { repeatWords, type DepositKind } from "@crewtavo/core/bookOnline";
+import { measuredUnit, repeatWords, type DepositKind } from "@crewtavo/core/bookOnline";
 import { businessCountry } from "@crewtavo/core/countries";
 import { formSlug as slugify, isPostalCode, normalizeIntakeForm } from "@crewtavo/core/forms";
 import { privacyUrl } from "@crewtavo/core/privacyPolicy";
@@ -46,6 +46,19 @@ interface FormRow {
 }
 /** The business's money sign, from how an amount is written: "$", "£", "€". */
 const currencySymbol = () => formatMoneyCents(0).replace(/[\d.,\s]/g, "") || "$";
+
+/**
+ * A Book online item as a form's setup lists it: its price and unit, how often it repeats, and, for
+ * one priced by a measure, that clients book one of its unit (the form asks for no quantity).
+ */
+export function offeredWords(b: { unit: string | null; unit_price: number | string; book_every_weeks: number | null }): string {
+  const one = measuredUnit(b.unit);
+  return [
+    `${formatMoneyCents(Number(b.unit_price))}${b.unit && !["ea", "each"].includes(b.unit) ? ` / ${b.unit}` : ""}`,
+    b.book_every_weeks ? repeatWords(b.book_every_weeks)!.toLowerCase() : null,
+    one ? `booked as 1 ${one}` : null,
+  ].filter(Boolean).join(", ");
+}
 /** How long a visit booked online can be, as the form offers them. */
 const LENGTHS: Array<[number, string]> = [[30, "30 minutes"], [45, "45 minutes"], [60, "1 hour"], [90, "1 hour 30 minutes"], [120, "2 hours"], [180, "3 hours"], [240, "4 hours"]];
 // Files and Photos: what people send go in Plans and files on the request (and on to its quote and job).
@@ -375,7 +388,7 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
                           <label key={b.id} className="checkbox">
                             <input type="checkbox" checked={serviceIds.includes(b.id)} onChange={(e) => setServiceIds(e.target.checked ? [...serviceIds, b.id] : serviceIds.filter((id) => id !== b.id))} />
                             <span className="grow">{b.name}</span>
-                            <span className={ui.pickMeta}>{formatMoneyCents(Number(b.unit_price))}{b.unit && !["ea", "each"].includes(b.unit) ? ` / ${b.unit}` : ""}{b.book_every_weeks ? `, ${repeatWords(b.book_every_weeks)!.toLowerCase()}` : ""}</span>
+                            <span className={ui.pickMeta}>{offeredWords(b)}</span>
                           </label>
                         ))}
                       </>

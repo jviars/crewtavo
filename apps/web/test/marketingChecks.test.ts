@@ -69,7 +69,7 @@ describe("review asks", () => {
   });
 
   it("say under the message that texts end with how to opt out", () => {
-    expect(source("../src/features/marketing/Reviews.tsx")).toContain("Texts end with “${STOP_LINE}” unless yours says STOP.");
+    expect(source("../src/features/marketing/Reviews.tsx")).toContain("Texts end with “${STOP_LINE}” unless yours already says how, like “Reply STOP”.");
   });
 
   it("show a client's tracked links in the office as a short label, so opening one there isn't the client's open", () => {

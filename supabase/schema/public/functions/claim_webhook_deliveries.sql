@@ -4,11 +4,19 @@ CREATE OR REPLACE FUNCTION public.claim_webhook_deliveries(p_limit integer DEFAU
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  with ranked as (
+  with spent as (
+    update public.webhook_deliveries x
+       set status = 'failed', locked_until = null,
+           error = coalesce(x.error, 'Given up after 8 tries: what the endpoint answered couldn''t be saved.')
+     where x.status = 'pending' and not x.manual and x.attempts >= 8
+       and (x.locked_until is null or x.locked_until < now())
+       and (p_company is null or x.company_id = p_company)
+  ), ranked as (
     select x.id, row_number() over (partition by x.endpoint_id order by x.run_after, x.created_at) as n
     from public.webhook_deliveries x
     join public.webhook_endpoints e on e.id = x.endpoint_id and e.enabled
     where x.status = 'pending' and not x.manual and x.run_after <= now()
+      and x.attempts < 8
       and (x.locked_until is null or x.locked_until < now())
       and (p_company is null or x.company_id = p_company)
   ), picked as (

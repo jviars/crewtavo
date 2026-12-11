@@ -112,6 +112,8 @@ CREATE TRIGGER client_notice_changed AFTER UPDATE ON public.visits FOR EACH ROW 
 
 CREATE TRIGGER client_notice_deleted AFTER DELETE ON public.visits FOR EACH ROW WHEN (((old.status = 'scheduled'::text) AND (old.kind = ANY (ARRAY['job'::text, 'assessment'::text])))) EXECUTE FUNCTION private.visit_notice();
 
+CREATE TRIGGER commissions AFTER INSERT OR UPDATE ON public.visits FOR EACH ROW WHEN ((new.status = 'completed'::text)) EXECUTE FUNCTION private.commission_visit_done();
+
 CREATE TRIGGER crew_people AFTER UPDATE OF crew_id ON public.visits FOR EACH ROW WHEN ((old.crew_id IS DISTINCT FROM new.crew_id)) EXECUTE FUNCTION private.visit_crew_people();
 
 CREATE TRIGGER crew_told AFTER INSERT ON public.visits FOR EACH ROW WHEN (((new.crew_id IS NOT NULL) AND (new.recurrence_key IS NULL))) EXECUTE FUNCTION private.visit_crew_told();

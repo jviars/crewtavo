@@ -48,6 +48,8 @@ export interface Part {
   category: string | null;
   /** Its barcode or QR code, as scanned (scan.ts). */
   barcode: string | null;
+  /** False once it's hidden on the price list: still here while some is in stock, so it can be moved, counted and used up. */
+  active: boolean;
 }
 export interface StockMove {
   id: string;
@@ -111,12 +113,19 @@ export function useTargets(companyId: string, locationId?: string, enabled = tru
   });
 }
 
-/** Every part by name, unit and code, no prices (the same list materials are logged from). */
+/** Under the list materials are logged from, so a change to the price list refreshes both, and the phone keeps both for no signal. */
+export const partsKey = (companyId: string) => ["material-choices", companyId, "stocked"];
+
+/**
+ * Every part by name, unit and code, no prices: the list materials are logged from, and with it the
+ * parts hidden on the price list that still have stock or a restock level, so what's left of them
+ * can be named, moved, counted and scanned.
+ */
 export function useParts(companyId: string) {
   return useQuery({
-    queryKey: ["material-choices", companyId],
+    queryKey: partsKey(companyId),
     staleTime: 5 * 60_000,
-    queryFn: async () => unwrap(await supabase().rpc("material_choices", { p_company: companyId })) as Part[],
+    queryFn: async () => unwrap(await supabase().rpc("material_choices", { p_company: companyId, p_stocked: true })) as Part[],
   });
 }
 
@@ -138,6 +147,27 @@ export function useMyLocation(companyId: string, enabled = true) {
     staleTime: 5 * 60_000,
     queryFn: async () => (unwrap(await supabase().rpc("my_stock_location", { p_company: companyId })) as string | null) ?? null,
   });
+}
+
+/** A query as a save can wait on it: what it has, whether it's on its way, and the way to wait for it. */
+interface Arriving<T> {
+  data: T | undefined;
+  isFetching: boolean;
+  refetch: (options: { cancelRefetch: boolean }) => Promise<{ data: T | undefined }>;
+}
+/** What a query has, waiting for it when it's on its way. Not when it's stopped for no signal: that would wait forever. */
+const arrived = async <T>(query: Arriving<T>) => (query.data === undefined && query.isFetching ? (await query.refetch({ cancelRefetch: false })).data : query.data);
+
+/**
+ * The truck or shelf a part logged on a job comes off: the one picked ("" for not from stock), else
+ * the person's own truck. Saved while the trucks are still loading (a slow connection), it waits
+ * for them: logged as from nowhere, the part would stay on the truck's count. Null when it comes
+ * off none.
+ */
+export async function materialSource(picked: string | null, places: Arriving<readonly unknown[]>, mine: Arriving<string | null>): Promise<string | null> {
+  const [all, own] = await Promise.all([arrived(places), arrived(mine)]);
+  if (!all?.length) return null;
+  return (picked ?? own ?? "") || null;
 }
 
 /** The last count of each location. */

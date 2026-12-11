@@ -402,6 +402,18 @@ describe("a change waiting for an OK", () => {
     expect(turn.access.level).toBe("ask");
   });
 
+  it("says when it began working again, so an OK given long after it asked isn't taken for a reply left partway", async () => {
+    const id = await waiting();
+    expect(replies()[0]!.tavo).toMatchObject({ state: "waiting" });
+    expect(replies()[0]!.tavo.since).toBeUndefined();
+    const okAt = Date.now();
+    expect((await decide("owner", id)).status).toBe(200);
+    await settle();
+    // The reply was posted long before (the stand-in database dates it 10 December 2026).
+    expect(Date.parse(replies()[0]!.tavo.since!)).toBeGreaterThanOrEqual(okAt);
+    expect(Date.parse(replies()[0]!.created_at as string)).toBeLessThan(okAt);
+  });
+
   it("isn't made once AI is turned off for the business, even by the person who asked", async () => {
     const id = await waiting();
     state.tables.companies = [company({ assistants: { enabled: false } })];

@@ -43,6 +43,7 @@ vi.mock("../src/lib/auth", async (original) => {
 });
 
 const { metrics } = await import("../src/routes/metrics");
+const { every, TOO_MUCH } = await import("../src/services/scorecards");
 const app = new Hono<AppEnv>().route("/api", metrics);
 app.onError((error, c) => (error instanceof HTTPException ? c.json({ error: error.message }, error.status) : c.json({ error: String(error) }, 500)));
 const env = {} as Env;
@@ -129,6 +130,23 @@ describe("scorecards", () => {
   it("gives an empty card for someone with nothing in the range", async () => {
     const body = (await (await get(`from=2026-11-01&to=2026-11-30&user_id=${BEN}`)).json()) as any;
     expect(body.people).toEqual([expect.objectContaining({ user_id: BEN, visits: 0, quotes_sent: 0 })]);
+  });
+
+  it("adds up every row of a long range, not only the first 25,000", async () => {
+    // Ben clocks an hour 25,500 more times in the month: with his 5 hours on the patio, 25,505.
+    const more = Array.from({ length: 25_500 }, (_, i) => ({ id: `x${i}`, company_id: co, user_id: BEN, visit_id: null, category: "shop", started_at: "2026-10-07T13:00:00Z", ended_at: "2026-10-07T14:00:00Z" }));
+    world.db.tables.time_entries!.push(...more);
+    const body = (await (await get("from=2026-10-01&to=2026-10-31")).json()) as any;
+    expect(body.people.find((p: any) => p.user_id === BEN).hours).toBe(25_505);
+    expect(body.team.hours).toBe(25_517);
+  });
+
+  it("refuses a range with more than can be added up, saying so, rather than adding up a part of it", async () => {
+    const rows = (n: number) => (from: number, to: number) => Promise.resolve({ data: Array.from({ length: Math.max(0, Math.min(to + 1, n) - from) }, (_, i) => from + i), error: null });
+    // As many as the most allowed are all read; one more is refused.
+    expect(await every(rows(2000), 2000)).toHaveLength(2000);
+    await expect(every(rows(2001), 2000)).rejects.toThrow(TOO_MUCH);
+    await expect(every(rows(5000), 2000)).rejects.toMatchObject({ status: 400 });
   });
 
   it("leaves money out for those who don't see invoices", async () => {

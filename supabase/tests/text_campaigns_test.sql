@@ -243,4 +243,59 @@ select t_txc.expect_error(format($$update public.campaigns set sms_body = 'chang
 commit;
 
 \o
+\echo 'A STOP ends the agreement'
+\o /dev/null
+
+-- Kit and a second record with Kit's number, Lu and Mo all agreed. Then Kit texts STOP (the server
+-- keeps the number as stopped and turns the client's texts off), and Lu's texts go off on the client
+-- alone, as when Twilio says they had texted STOP.
+select t_txc.client('Kit Kudzu', '540-555-0121', true, '{vines}') as kit \gset
+select t_txc.client('Kit Twin', '(540) 555-0121', true, '{vines}') as kit2 \gset
+select t_txc.client('Lu Laurel', '540-555-0122', true, '{vines}') as lu \gset
+select t_txc.client('Mo Moss', '540-555-0123', true, '{vines}') as mo \gset
+begin;
+set local role service_role;
+insert into public.sms_stops (company_id, phone_key, phone, source) values (:'co', '5405550121', '+15405550121', 'keyword');
+update public.clients set sms_opt_out_at = now() where id = :'kit';
+update public.clients set sms_opt_out_at = now() where id = :'lu';
+commit;
+select t_txc.check((select bool_and(marketing_texts_at is null and marketing_texts_how is null and marketing_texts_note is null and marketing_texts_by is null)
+                      from public.clients where id in (:'kit', :'kit2', :'lu')),
+  'a STOP ends the agreement to marketing texts, for every record with the number, and so do texts turned off on the client');
+select t_txc.check((select marketing_texts_how = 'signed' from public.clients where id = :'mo'), 'someone else''s agreement is as it was');
+
+-- They text START: texts about their visits are back on, and that's all.
+begin;
+set local role service_role;
+delete from public.sms_stops where company_id = :'co' and phone_key = '5405550121';
+update public.clients set sms_opt_out_at = null where id in (:'kit', :'lu');
+commit;
+begin;
+set local role authenticated;
+select t_txc.as_user(:'odile');
+select t_txc.check((select bool_and(marketing_texts_at is null) from public.clients where id in (:'kit', :'kit2', :'lu')), 'START doesn''t bring the agreement back');
+select t_txc.check((select array_agg(display_name order by display_name) = '{"Mo Moss"}' from public.campaign_text_audience(:'co', '{"tags_any": ["vines"]}')),
+  'so a campaign doesn''t text them after START');
+update public.clients set marketing_texts_how = 'text', marketing_texts_note = 'Texted YES to offers' where id = :'kit';
+select t_txc.check((select marketing_texts_at > now() - interval '1 minute' and marketing_texts_by = :'odile'::uuid from public.clients where id = :'kit'), 'until the office records that they agreed again');
+select t_txc.check((select array_agg(display_name order by display_name) = '{"Kit Kudzu","Mo Moss"}' from public.campaign_text_audience(:'co', '{"tags_any": ["vines"]}')),
+  'then a campaign texts them');
+commit;
+
+-- An agreement recorded while texts are off was given after the stop: it's kept, and waits for texts to be on.
+begin;
+set local role service_role;
+update public.clients set sms_opt_out_at = now() where id = :'mo';
+commit;
+begin;
+set local role authenticated;
+select t_txc.as_user(:'odile');
+update public.clients set marketing_texts_how = 'email' where id = :'mo';
+update public.clients set notes = 'Prefers mornings', sms_opt_out_at = now() where id = :'mo';
+select t_txc.check((select marketing_texts_how = 'email' and sms_opt_out_at is not null from public.clients where id = :'mo'), 'an agreement recorded while texts are off is kept, through later edits');
+select t_txc.check((select array_agg(display_name order by display_name) = '{"Kit Kudzu"}' from public.campaign_text_audience(:'co', '{"tags_any": ["vines"]}')),
+  'and they aren''t texted while texts are off');
+commit;
+
+\o
 \echo 'text_campaigns_test: all checks passed'

@@ -41,6 +41,11 @@ export function mileageSettings(settings: unknown, country?: unknown): MileageSe
 export interface TripLike {
   user_id: string;
   trip_on: string;
+  /**
+   * The day its pay-back counts on when that isn't its own: a trip logged for a day the person had
+   * already been paid for goes on the first day after it they hadn't (trips.pay_on, kept by the database).
+   */
+  pay_on?: string | null;
   purpose: "business" | "personal";
   distance: number | string;
   equipment_id: string | null;
@@ -59,18 +64,32 @@ export const mileageAmount = (distance: number, rate: number | null) => Math.rou
 /** A distance to a tenth, as it's kept. */
 export const roundDistance = (n: number) => Math.round(n * 10) / 10;
 
+/** The day a trip's pay-back counts on: its own, or the later one it was put on when logged for a day already paid. */
+export const payDay = (trip: Pick<TripLike, "trip_on" | "pay_on">) => trip.pay_on ?? trip.trip_on;
+
+/** Whether a period (`from` to `to`, or the one it's already paid back with) pays this trip back. */
+const inPeriod = (t: TripLike, from: string, to: string, periodId: string | null) =>
+  periodId && t.pay_period_id === periodId ? true : !t.pay_period_id && paidBack(t) && payDay(t) >= from && payDay(t) <= to;
+
 /**
  * Each person's trips a pay period pays back (`from` to `to`, local dates): business trips in their
- * own car on a day in it not already paid back with another period, or paid back with this one
- * (`periodId`). The same rule the database holds a line to (private.period_trips).
+ * own car whose day (payDay) is in it, not already paid back with another period, or paid back with
+ * this one (`periodId`). The same rule the database holds a line to (private.period_trips).
  */
 export function periodMileage(trips: readonly TripLike[], from: string, to: string, periodId: string | null): Map<string, number> {
   const byPerson = new Map<string, number>();
   for (const t of trips) {
-    const counts = periodId && t.pay_period_id === periodId ? true : !t.pay_period_id && paidBack(t) && t.trip_on >= from && t.trip_on <= to;
-    if (counts) byPerson.set(t.user_id, roundDistance((byPerson.get(t.user_id) ?? 0) + Number(t.distance)));
+    if (inPeriod(t, from, to, periodId)) byPerson.set(t.user_id, roundDistance((byPerson.get(t.user_id) ?? 0) + Number(t.distance)));
   }
   return byPerson;
+}
+
+/**
+ * How much of what a period pays back was driven before it: trips logged for days already paid,
+ * which the period after pays back. For the note that says so under the period.
+ */
+export function carriedMileage(trips: readonly TripLike[], from: string, to: string, periodId: string | null): number {
+  return roundDistance(trips.filter((t) => inPeriod(t, from, to, periodId) && t.trip_on < from).reduce((sum, t) => sum + Number(t.distance), 0));
 }
 
 export interface StopPoint {

@@ -9,8 +9,11 @@ CREATE TABLE public.stock_counts (
     parts integer DEFAULT 0 NOT NULL,
     parts_off integer DEFAULT 0 NOT NULL,
     note text,
+    service_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
     CONSTRAINT stock_counts_note_check CHECK ((length(note) <= 1000))
 );
+
+COMMENT ON COLUMN public.stock_counts.service_ids IS 'The parts this count covered, matched or off, so changing something from before it leaves what it found standing.';
 
 ALTER TABLE ONLY public.stock_counts
     ADD CONSTRAINT stock_counts_company_id_id_key UNIQUE (company_id, id);

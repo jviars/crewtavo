@@ -152,6 +152,9 @@ account.get("/me", requireUser, async (c) => {
   return c.json({
     profile: must(profile, "Profile not found."),
     can_create_company: !isSubLogin(c.var.appMetadata) || all.some((m) => m.role !== "subcontractor"),
+    // Where the web app's errors go now, as /api/config said when the page loaded: a page left open
+    // reads this again, and stops reporting once an owner has turned reports off (lib/monitoring.ts).
+    sentry: webSentry(c.env),
     memberships: rows.flatMap((m) => {
       const custom = m.role_id ? byId.get(m.role_id) : undefined;
       const sub = m.role === "subcontractor" ? subRecords.find((x) => x.id === m.subcontractor_id) : undefined;

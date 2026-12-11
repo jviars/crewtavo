@@ -35,6 +35,8 @@ ALTER TABLE ONLY public.sms_stops
 ALTER TABLE ONLY public.sms_stops
     ADD CONSTRAINT sms_stops_set_by_fkey FOREIGN KEY (set_by) REFERENCES auth.users(id) ON DELETE SET NULL;
 
+CREATE TRIGGER stop_ends_marketing_texts AFTER INSERT ON public.sms_stops FOR EACH ROW EXECUTE FUNCTION private.stop_ends_marketing_texts();
+
 ALTER TABLE public.sms_stops ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY sms_stops_read ON public.sms_stops FOR SELECT TO authenticated USING ((company_id = ANY (( SELECT private.role_companies('{owner,admin,office,estimator}'::public.member_role[]) AS role_companies)::uuid[])));

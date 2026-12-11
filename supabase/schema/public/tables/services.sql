@@ -54,7 +54,7 @@ ALTER TABLE ONLY public.services
 ALTER TABLE ONLY public.services
     ADD CONSTRAINT services_pkey PRIMARY KEY (id);
 
-CREATE UNIQUE INDEX services_barcode_idx ON public.services USING btree (company_id, barcode) WHERE (barcode IS NOT NULL);
+CREATE UNIQUE INDEX services_barcode_idx ON public.services USING btree (company_id, private.part_code_key(barcode)) WHERE (barcode IS NOT NULL);
 
 CREATE INDEX services_picture_idx ON public.services USING btree (picture) WHERE (picture IS NOT NULL);
 

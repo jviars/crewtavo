@@ -620,17 +620,49 @@ describe("piece pay in pay periods", () => {
         pay_period_lines: [],
       });
       tables.companies![0]!.country = "US";
-      const { calls } = serve({ tables, rpc: paying({ reimburse: true, rate: 0.5 }) });
+      serve({ tables, rpc: paying({ reimburse: true, rate: 0.5 }) });
       const summary = await (await as(PAYROLL, "/pay/summary?from=2026-10-12&to=2026-10-18")).json();
       expect(summary.people.map((p: Record<string, unknown>) => [p.name, p.hours, p.mileage_distance, p.total])).toEqual([
         ["Cy Crew", 0, 23.4, 11.7],
         ["Dee Crew", 0, 10, 5],
       ]);
-      const query = calls.find((c) => c.path === "trips")!;
-      expect(query.url.searchParams.get("or")).toBe("(and(pay_period_id.is.null,purpose.eq.business,equipment_id.is.null,trip_on.gte.2026-10-12,trip_on.lte.2026-10-18))");
+      expect(summary.mileage_carried).toBe(0);
       const res = await as(PAYROLL, "/pay/mark-paid", { method: "POST", body: { from: "2026-10-12", to: "2026-10-18", method: "cash" } });
       expect(res.status).toBe(200);
       expect((await res.json()).paid.map((p: Record<string, unknown>) => [p.name, p.mileage_amount, p.paid_amount])).toEqual([["Cy Crew", 11.7, 11.7], ["Dee Crew", 5, 5]]);
+    });
+
+    it("pays a trip logged for a day already paid back with the next period, and not with the one it was driven in", async () => {
+      // Cy drove 12.5 on Oct 7 and logged it after Oct 5–11 was paid: the database put its pay-back
+      // on Oct 12. Dee drove 8 on Oct 14, logged after she was paid for this week: put on Oct 19.
+      const tables = period({
+        trips: trips([
+          { id: "late", company_id: CO, user_id: CREW, trip_on: "2026-10-07", pay_on: "2026-10-12", purpose: "business", distance: 12.5, equipment_id: null, pay_period_id: null },
+          { id: "next", company_id: CO, user_id: DEE, trip_on: "2026-10-14", pay_on: "2026-10-19", purpose: "business", distance: 8, equipment_id: null, pay_period_id: null },
+        ]),
+        time_entries: [],
+        job_pay: [],
+        pay_periods: [],
+        pay_period_lines: [],
+      });
+      tables.companies![0]!.country = "US";
+      const { calls } = serve({ tables, rpc: paying({ reimburse: true, rate: 0.5 }) });
+      // This week: Cy's own 23.4 and the late 12.5, 35.9 at $0.50 is $17.95. Dee's own 10, without the 8.
+      const summary = await (await as(PAYROLL, "/pay/summary?from=2026-10-12&to=2026-10-18")).json();
+      expect(summary.people.map((p: Record<string, unknown>) => [p.name, p.mileage_distance, p.mileage_amount])).toEqual([
+        ["Cy Crew", 35.9, 17.95],
+        ["Dee Crew", 10, 5],
+      ]);
+      expect(summary.mileage_carried).toBe(12.5);
+      expect((await as(PAYROLL, "/pay/mark-paid", { method: "POST", body: { from: "2026-10-12", to: "2026-10-18", method: "cash" } })).status).toBe(200);
+      const lines = calls.find((c) => c.path === "pay_period_lines" && c.method === "POST")!.body as Row[];
+      expect(lines.map((l) => [l.user_id, l.mileage_distance, l.mileage_amount])).toEqual([[CREW, 35.9, 17.95], [DEE, 10, 5]]);
+      // The week it was driven in doesn't count the late trip; the week after counts Dee's 8 with her 99.
+      const before = await (await as(PAYROLL, "/pay/summary?from=2026-10-05&to=2026-10-11")).json();
+      expect(before.mileage_distance).toBe(0);
+      const after = await (await as(PAYROLL, "/pay/summary?from=2026-10-19&to=2026-10-25")).json();
+      expect(after.people.map((p: Record<string, unknown>) => [p.name, p.mileage_distance])).toEqual([["Dee Crew", 107]]);
+      expect(after.mileage_carried).toBe(8);
     });
   });
 });

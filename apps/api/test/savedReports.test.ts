@@ -176,6 +176,16 @@ describe("each person's copy", () => {
     expect(doc.tables[2]!.rows).toEqual([{ reason: "Price", quotes: 1 }]);
   });
 
+  it("counts every row of a busy range, not only the first 25,000", async () => {
+    // 25,400 visits finished in the week.
+    world.db.tables.visits = Array.from({ length: 25_400 }, (_, i) => ({ id: `v${i}`, company_id: co, status: "completed", completed_at: "2026-12-02T15:00:00Z" }));
+    world.db.tables.requests = [];
+    world.db.tables.jobs = [];
+    const doc = await buildReport(scope("owner", ["reports"]), "work", nov30);
+    expect(doc.stats.find((s) => s.label === "Visits completed")?.value).toBe("25,400");
+    expect(doc.tables[0]!.rows.reduce((n, r) => n + Number(r.visits), 0)).toBe(25_400);
+  });
+
   it("shows labor cost only to those who see job costs", async () => {
     const office = await buildReport(scope("office", ["reports"]), "team", nov30);
     expect(office.stats.map((s) => s.label)).toEqual(["Paid hours", "On visits", "Awaiting approval"]);
@@ -235,6 +245,23 @@ describe("sending", () => {
     const result = await sendSavedReport(env, admin(), job(9));
     expect(result.sent.map((p) => p.name)).toEqual(["Pat Owner", "Ada Admin"]);
     expect(result.skipped.find((s) => s.user_id === OLI)?.reason).toBe("Only owners and admins compare the whole team's scorecards.");
+  });
+
+  it("keeps a report whose read failed to be tried again, and then sends it once", async () => {
+    // The database doesn't answer when the report is read: that isn't the report being deleted.
+    const working = admin() as unknown as { from: (table: string) => Record<string, unknown> };
+    const down: Record<string, unknown> = {};
+    for (const step of ["select", "eq"]) down[step] = () => down;
+    down.maybeSingle = async () => ({ data: null, error: { message: "connection reset" } });
+    const failing = { ...working, from: (table: string) => (table === "saved_reports" ? down : working.from(table)) } as never;
+    await expect(runReportJob(env, failing, job(11))).rejects.toThrow("The saved report couldn't be read: connection reset");
+    expect(world.emails).toHaveLength(0);
+    expect(world.db.tables.saved_report_recipients!.every((r) => r.last_sent_job === null)).toBe(true);
+    // The outbox tries the job again (a throw leaves it queued): it goes out, to each person once.
+    await runReportJob(env, admin(), job(11));
+    expect(world.emails.map((m) => m.to)).toEqual(["pat@acme.test", "oli@acme.test"]);
+    await runReportJob(env, admin(), job(11));
+    expect(world.emails).toHaveLength(2);
   });
 
   it("sends nothing for a report deleted since it was queued", async () => {
@@ -344,6 +371,21 @@ describe("routes", () => {
     expect(await res.json()).toEqual({ error: "The report couldn't be made just now. It'll be tried again in a few minutes." });
     expect(world.emails).toEqual([]);
     expect(world.db.tables.outbox![0]).toMatchObject({ locked_until: null, last_error: "The PDF's template is missing.", run_after: expect.any(String) });
+    expect(world.db.tables.outbox![0]!.done_at).toBeUndefined();
+  });
+
+  it("says so when there's more in the report's dates than can be added up, and sends no part of it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T15:00:00Z"));
+    // 100,001 more quotes sent in the week: one past the most that's read at once.
+    const quote = world.db.tables.quotes![2]!;
+    world.db.tables.quotes!.push(...Array.from({ length: 100_001 }, (_, i) => ({ ...quote, id: `many${i}` })));
+    const res = await call("POST", `/metrics/reports/${REPORT}/send`);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "There's too much in these dates to add up at once. Choose a shorter range." });
+    expect(world.emails).toEqual([]);
+    // Another try would find the same: the job is closed, not left to be tried again.
+    expect(world.db.tables.outbox![0]).toMatchObject({ dead_at: expect.any(String), locked_until: null, last_error: "There's too much in these dates to add up at once. Choose a shorter range." });
     expect(world.db.tables.outbox![0]!.done_at).toBeUndefined();
   });
 

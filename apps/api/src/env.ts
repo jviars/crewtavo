@@ -63,11 +63,15 @@ export interface Env {
   CREWTAVO_OLLAMA_PRIVATE_HOSTS?: string;
   /**
    * Webhook endpoints on a private network a business may add (services/webhooks.ts): exact names or
-   * addresses, separated by commas, e.g. "n8n,192.168.1.30" for n8n beside Crewtavo. In a production
-   * build, unset, webhooks only go to https addresses on the internet.
+   * addresses, separated by commas, e.g. "n8n,192.168.1.30" for n8n beside Crewtavo. Unset,
+   * webhooks only go to https addresses on the internet (a development build aside).
    */
   CREWTAVO_WEBHOOK_PRIVATE_HOSTS?: string;
-  /** "production" in the Docker image: stand-ins are ignored, and webhooks reach only the internet. */
+  /**
+   * "production" in the Docker image: stand-ins are ignored. "development" (as `npm run dev:api` sets
+   * it) or "test": webhooks may be sent anywhere, this machine included. Unset or anything else, they
+   * reach only the internet (services/webhooks.ts).
+   */
   NODE_ENV?: string;
 
   /**

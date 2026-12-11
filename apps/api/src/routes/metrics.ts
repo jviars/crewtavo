@@ -174,6 +174,12 @@ metrics.post("/metrics/reports/:id/send", requireUser, requireCompany(OFFICE, "r
   try {
     result = await sendSavedReport(c.env, admin, { id: queued.id, company_id: c.var.companyId, payload: { report_id: report.id, from: range.from, to: range.to } });
   } catch (error) {
+    // More in its dates than can be added up (services/scorecards.ts every): another try would find
+    // the same, so the job is closed and the person is told why, as the page would tell them.
+    if (error instanceof HttpError && error.status === 400) {
+      await noteFailedWrite(admin.from("outbox").update({ locked_until: null, last_error: error.message.slice(0, 1000), dead_at: new Date().toISOString() }).eq("id", queued.id), "close a report that can't be made", { company_id: c.var.companyId });
+      throw error;
+    }
     // It couldn't be built (or the list couldn't be read): the outbox tries again shortly, as for a scheduled one.
     // Kept locked, the outbox still takes it once the lock runs out.
     await noteFailedWrite(admin.from("outbox").update({ locked_until: null, last_error: String((error as Error)?.message ?? error).slice(0, 1000), run_after: retry() }).eq("id", queued.id), "leave a report to the outbox", { company_id: c.var.companyId });

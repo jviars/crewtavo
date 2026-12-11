@@ -35,9 +35,10 @@ const items = (lines: Line[]) => lines.filter((l) => l.service_id && Number(l.qu
 /**
  * The parts to pick from, in groups: the ones at the place first (`first`), then the ones kept in
  * stock anywhere, then the rest of the price list under its own categories, so the services on it
- * (a service call, labor) sit apart from the parts.
+ * (a service call, labor) sit apart from the parts. A part hidden on the price list is offered only
+ * where some of it is, to move it or use it up, never with the rest of the list.
  */
-function partGroups(parts: readonly Part[], first: { label: string; ids: readonly string[] } | undefined, stocked: readonly string[]) {
+export function partGroups(parts: readonly Part[], first: { label: string; ids: readonly string[] } | undefined, stocked: readonly string[]) {
   const byId = new Map(parts.map((p) => [p.id, p]));
   const shown = new Set<string>();
   const groups: Array<{ label: string; parts: Part[] }> = [];
@@ -50,7 +51,7 @@ function partGroups(parts: readonly Part[], first: { label: string; ids: readonl
   take(t("Kept in stock"), [...new Set(stocked)].sort((a, b) => byId.get(a)?.name.localeCompare(byId.get(b)?.name ?? "") ?? 0));
   const byCategory = new Map<string, Part[]>();
   for (const p of parts) {
-    if (shown.has(p.id)) continue;
+    if (shown.has(p.id) || !p.active) continue;
     const category = p.category?.trim() || t("Other");
     byCategory.set(category, [...(byCategory.get(category) ?? []), p]);
   }
@@ -92,6 +93,8 @@ function PartLines({ lines, onChange, parts, first, have, where, scan = true }: 
               {groups.map((g) => (
                 <optgroup key={g.label} label={g.label}>{g.parts.map(option)}</optgroup>
               ))}
+              {/* A hidden part scanned here with none in stock anywhere: in no group, but this row's. */}
+              {part && !groups.some((g) => g.parts.includes(part)) && option(part)}
             </Select>
             <span className="input-group">
               <DecimalInput className="input" inputMode="decimal" value={l.quantity} onChange={(e) => set(l.key, { quantity: decimal(e.target.value) })} aria-label={t("How many")} placeholder="0" />

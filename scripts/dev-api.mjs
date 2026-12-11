@@ -64,7 +64,9 @@ await build.watch();
 const api = spawn(process.execPath, ["--watch-path", outfile, "--enable-source-maps", outfile], {
   cwd: root,
   stdio: "inherit",
-  env: { ...process.env, ...vars, PORT: process.env.CREWTAVO_DEV_API_PORT ?? "8787", CREWTAVO_STATIC_DIR: join(out, "no-web-app") },
+  // A development build says so, unless the shell or the settings file says otherwise: it's what lets
+  // webhooks go to a receiver on this machine (apps/api/src/services/webhooks.ts).
+  env: { NODE_ENV: "development", ...process.env, ...vars, PORT: process.env.CREWTAVO_DEV_API_PORT ?? "8787", CREWTAVO_STATIC_DIR: join(out, "no-web-app") },
 });
 const stop = async () => {
   api.kill("SIGTERM");

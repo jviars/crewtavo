@@ -27,17 +27,27 @@ export function scorecardAccess(role: Role, permissions: readonly Permission[]):
 
 export const TEAM_ONLY = "Comparing the whole team is for owners and admins. Choose one person.";
 
-/** A page of up to 1,000 rows at a time, in a set order, until there are no more (25,000 at most). */
-async function every<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+/** The most rows one read takes in: what the server can hold at once and still add up. */
+export const MOST_ROWS = 100_000;
+
+/** Said when a range holds more than that: figures from a part of the rows would be wrong, and nobody could tell. */
+export const TOO_MUCH = "There's too much in these dates to add up at once. Choose a shorter range.";
+
+/**
+ * Every row, a page of 1,000 at a time in a set order, until there are no more. A read that would
+ * pass `most` rows is refused (TOO_MUCH) rather than stopped short: these rows are added up into
+ * figures, and a figure from the first part of them would look as right as a whole one.
+ */
+export async function every<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, most = MOST_ROWS): Promise<T[]> {
   const out: T[] = [];
-  for (let i = 0; i < 25; i++) {
-    const { data, error } = await page(i * 1000, i * 1000 + 999);
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999);
     if (error) throw new Error(error.message);
     const batch = data ?? [];
     out.push(...batch);
-    if (batch.length < 1000) break;
+    if (out.length > most) throw new HttpError(400, TOO_MUCH);
+    if (batch.length < 1000) return out;
   }
-  return out;
 }
 
 /** The ids 200 at a time, so a request's address stays short. */

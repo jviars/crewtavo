@@ -6,10 +6,12 @@ CREATE OR REPLACE FUNCTION private.commission_payments() RETURNS trigger
     AS $$
 declare v_rows public.commission_entries[];
 begin
-  if tg_op = 'UPDATE' and new.amount = old.amount and new.tip_amount = old.tip_amount and new.invoice_id is not distinct from old.invoice_id then
+  -- A tip changed is no change to what commission is worked out on.
+  if tg_op = 'UPDATE' and new.amount = old.amount and new.invoice_id is not distinct from old.invoice_id then
     return null;
   end if;
   if tg_op <> 'INSERT' then
+    delete from public.commission_waiting where payment_id = old.id;
     select array_agg(e) into v_rows from public.commission_entries e where e.payment_id = old.id;
     if v_rows is not null then
       perform private.commission_take_back(v_rows, 'payment_removed', private.company_today(old.company_id));

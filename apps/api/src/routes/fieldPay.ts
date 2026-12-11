@@ -34,6 +34,7 @@ const NO_JOB = "This visit isn't on a job, so there's nothing to bill.";
 const FIXED_PRICE = "This job is a fixed price the office bills by the month, so there's nothing to pay on site.";
 const ON_AUTOPAY = "This client is on autopay: their card is charged after the visit.";
 const NOT_DONE = "Complete the visit first.";
+export const ON_A_SCHEDULE = "This job is paid on a payment schedule, and none of its payments is due to collect now. Ask the office.";
 
 const INVOICE = "id, number, status, total, balance_due, client_id";
 type Invoice = { id: string; number: number; status: string; total: number; balance_due: number; client_id: string };
@@ -64,20 +65,47 @@ async function payable(c: Context<AppEnv>) {
   return { admin, visit: found, currency: settings.currency as string | null };
 }
 
+/** An invoice of the company's by its id, unless it's void. */
+async function invoiceById(admin: Db, companyId: string, id: string): Promise<Invoice | null> {
+  const { data, error } = await admin.from("invoices").select(INVOICE).eq("company_id", companyId).eq("id", id).neq("status", "void").maybeSingle();
+  if (error) throw dbError(error);
+  return data as Invoice | null;
+}
+
 /**
  * The invoice that bills this visit, as the visit's own Invoice card finds it: a per-visit job's for
  * the visit (visits.invoice_id), a one-off job's final one. Null until it's made.
+ *
+ * A one-off job with a payment schedule isn't always paid on its final invoice: when later payments
+ * follow the one due "when the work is done", that payment gets an invoice of its own (a progress
+ * invoice, create_invoice_for_job) and the final comes later. So the payment's invoice counts too.
+ * The one still owed is the one to collect, the earlier first; with nothing owed, the latest, so the
+ * card says it's paid rather than making the next invoice before its time.
  */
 async function visitInvoice(admin: Db, companyId: string, visit: Pick<Visit, "invoice_id">, job: Job, kind: "standard" | "visits"): Promise<Invoice | null> {
-  if (kind === "visits") {
-    if (!visit.invoice_id) return null;
-    const { data, error } = await admin.from("invoices").select(INVOICE).eq("company_id", companyId).eq("id", visit.invoice_id).neq("status", "void").maybeSingle();
+  if (kind === "visits") return visit.invoice_id ? invoiceById(admin, companyId, visit.invoice_id) : null;
+  const [finals, payments] = await Promise.all([
+    admin.from("invoices").select(INVOICE).eq("company_id", companyId).eq("job_id", job.id).eq("kind", "standard").neq("status", "void").order("number").limit(1),
+    admin.from("job_installments").select("invoice_id").eq("company_id", companyId).eq("job_id", job.id).eq("due", "work_done").not("invoice_id", "is", null),
+  ]);
+  if (finals.error) throw dbError(finals.error);
+  if (payments.error) throw dbError(payments.error);
+  const found = new Map<string, Invoice>(((finals.data ?? []) as Invoice[]).map((i) => [i.id, i]));
+  const ids = [...new Set((payments.data ?? []).map((p) => p.invoice_id).filter((id): id is string => Boolean(id) && !found.has(id as string)))];
+  if (ids.length) {
+    const { data, error } = await admin.from("invoices").select(INVOICE).eq("company_id", companyId).eq("job_id", job.id).in("id", ids).neq("status", "void");
     if (error) throw dbError(error);
-    return data as Invoice | null;
+    for (const i of (data ?? []) as Invoice[]) found.set(i.id, i);
   }
-  const { data, error } = await admin.from("invoices").select(INVOICE).eq("company_id", companyId).eq("job_id", job.id).eq("kind", "standard").neq("status", "void").order("number").limit(1);
+  const all = [...found.values()].sort((a, b) => a.number - b.number);
+  return all.find((i) => Number(i.balance_due) > 0 && i.status !== "written_off") ?? all.at(-1) ?? null;
+}
+
+/** Whether the job has a payment schedule (job_installments, from the quote it came from). */
+async function hasPaymentSchedule(admin: Db, companyId: string, jobId: string): Promise<boolean> {
+  const { data, error } = await admin.from("job_installments").select("id").eq("company_id", companyId).eq("job_id", jobId).limit(1);
   if (error) throw dbError(error);
-  return (data?.[0] as Invoice | undefined) ?? null;
+  return Boolean(data?.length);
 }
 
 /**
@@ -109,10 +137,16 @@ async function billed(c: Context<AppEnv>, admin: Db, visit: Visit, options: { st
   const companyId = c.var.companyId;
   let invoice = await visitInvoice(admin, companyId, visit, job, kind);
   if (!invoice) {
-    const { error } = await admin.rpc("invoice_visit_on_site", { p_visit: visit.id, p_kind: kind });
-    if (error) throw dbError(error);
-    const fresh = must(await admin.from("visits").select("invoice_id").eq("company_id", companyId).eq("id", visit.id).maybeSingle());
-    invoice = await visitInvoice(admin, companyId, fresh, job, kind);
+    const made = await admin.rpc("invoice_visit_on_site", { p_visit: visit.id, p_kind: kind });
+    if (made.error) {
+      // The office reads the database's own reason (which payment waits for which day). A crew is
+      // told only that the job's payment schedule leaves nothing to collect now.
+      if (made.error.code === "22023" && !(OFFICE as readonly string[]).includes(c.var.role) && (await hasPaymentSchedule(admin, companyId, job.id))) throw new HttpError(409, ON_A_SCHEDULE);
+      throw dbError(made.error);
+    }
+    // The invoice the database made, whatever kind it chose: on a job with a payment schedule that
+    // can be the payment due when the work is done rather than the job's final invoice.
+    invoice = made.data ? await invoiceById(admin, companyId, made.data) : null;
     if (!invoice) throw new HttpError(409, "There's nothing on this visit to invoice yet. Ask the office.");
   }
   if (invoice.status === "draft") {
@@ -193,6 +227,10 @@ fieldPay.post("/visits/:id/get-paid", requireUser, noAssistants, requireCompany(
  * Cash or a check taken on site, as the office's Record payment keeps it: up to what's owed, a check
  * with its number, and who took it (recorded_by). `id` is made by the form when it opens, so a second
  * tap, or a try again after the answer was lost, is still one payment.
+ *
+ * The balance is checked here for a message in the business's currency, and again by the database
+ * as the payment is saved (private.payment_balance_guard, for a payment that names who took it), so
+ * two phones recording the same cash at the same moment pay the invoice once.
  */
 fieldPay.post("/visits/:id/get-paid/cash", requireUser, requireCompany(STAFF), async (c) => {
   const body = await readJson(

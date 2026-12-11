@@ -85,6 +85,8 @@ describe("campaign sending", () => {
       }
       if (call.path === "rpc/claim_campaign_recipients") return state.claims++ ? [] : recipients;
       if (call.path === "rpc/renew_campaign_recipient") return !(options.claimedSince ?? []).includes(call.body.p_id);
+      // Noting that an email is about to go answers with the row it noted it on (the run still holds it).
+      if (call.method === "PATCH" && call.path === "campaign_recipients" && call.body.email_attempted_at) return [{ id: Number(call.url.searchParams.get("id")!.slice(3)) }];
       if (call.method === "GET" && call.path === "campaigns") return call.url.searchParams.get("select") === "status" ? [{ status: state.status }] : [{ ...campaign, body: options.body ?? campaign.body }];
       if (call.method === "GET" && call.path === "clients") return [{ marketing_opt_out: (options.optedOut ?? []).includes(call.url.searchParams.get("id")!.slice(3)) }];
       if (call.method === "HEAD") return counted(0);

@@ -47,7 +47,7 @@ import type { Db } from "../lib/supabase";
 import type { ReportPdfView } from "../pdf/report";
 import { reportPdf } from "./documentPdf";
 import { timeRates } from "./payRates";
-import { scorecardReport } from "./scorecards";
+import { every, scorecardReport } from "./scorecards";
 
 /* ------------------------------------------------------------------ What a report holds */
 
@@ -96,19 +96,6 @@ export function reportFilters(view: string, filters: unknown): SavedReportFilter
 }
 
 /* ------------------------------------------------------------------ Reading */
-
-/** A page of up to 1,000 rows at a time, in a set order, until there are no more (25,000 at most). */
-async function every<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let i = 0; i < 25; i++) {
-    const { data, error } = await page(i * 1000, i * 1000 + 999);
-    if (error) throw new Error(error.message);
-    const batch = data ?? [];
-    out.push(...batch);
-    if (batch.length < 1000) break;
-  }
-  return out;
-}
 
 async function inChunks<T>(ids: readonly string[], read: (ids: string[]) => PromiseLike<T[]>): Promise<T[]> {
   const out: T[] = [];
@@ -627,7 +614,11 @@ export async function sendSavedReport(env: Env, admin: Db, job: ReportJob): Prom
   const result: SendResult = { sent: [], skipped: [], failed: [] };
   const reportId = job.payload.report_id;
   if (!reportId) return result;
-  const report = (await admin.from("saved_reports").select(REPORT_FIELDS).eq("company_id", job.company_id).eq("id", reportId).maybeSingle()).data as SavedReportRow | null;
+  const read = await admin.from("saved_reports").select(REPORT_FIELDS).eq("company_id", job.company_id).eq("id", reportId).maybeSingle();
+  // The read failing isn't the report being gone: thrown, the outbox keeps the job and tries again
+  // (and whoever it has already gone to under this job isn't sent it twice).
+  if (read.error) throw new Error(`The saved report couldn't be read: ${read.error.message}`);
+  const report = read.data as SavedReportRow | null;
   // Deleted since it was queued: nothing to send.
   if (!report) return result;
   const view = report.view as SavedReportView;

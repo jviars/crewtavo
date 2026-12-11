@@ -15,6 +15,11 @@ app.post("/api/test/crash", async (c) => {
   throw new Error(`Couldn't text ${body.phone} or email ${body.email}`);
 });
 
+// And one on a page a business's clients open, whose address names the business.
+app.get("/api/test/public/:company/:form/crash", () => {
+  throw new Error("Couldn't list the openings");
+});
+
 describe("error reporting", () => {
   it("is off unless CREWTAVO_SENTRY_DSN is set", async () => {
     expect(sentryOptions(env)).toBeUndefined();
@@ -56,6 +61,16 @@ describe("error reporting", () => {
     expect(event!.extra).toEqual({ route: "/api/test/crash", method: "POST" });
     expect(event!.user).toBeUndefined();
     expect(JSON.stringify(event)).not.toMatch(/dana@example\.com|555-0199|eyJ|sb=1/);
+
+    // A client's browser asking for a business's page: the route as it's written, never the address asked for.
+    const open = await app.request("/api/test/public/helens-plumbing/drain-cleaning/crash?day=2026-12-12#top", { headers: { Referer: "https://ops.example.com/book/helens-plumbing/drain-cleaning" } }, env);
+    expect(open.status).toBe(500);
+    await Sentry.flush(1000);
+    expect(events).toHaveLength(2);
+    expect(events[1]!.extra).toEqual({ route: "/api/test/public/:company/:form/crash", method: "GET" });
+    expect(events[1]!.request).toBeUndefined();
+    expect(events[1]!.transaction).toBeUndefined();
+    expect(JSON.stringify(events[1])).not.toMatch(/helens-plumbing|drain-cleaning|2026-12-12|ops\.example\.com/);
     await Sentry.close();
   });
 });

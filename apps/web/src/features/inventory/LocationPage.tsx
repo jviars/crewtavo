@@ -25,6 +25,7 @@ import { PlaceDialog, RestockDialog, TargetDialog } from "./OrderDialogs";
 import { ORDER_TONES, orderStatusLabel, useOrders } from "./ordersData";
 import { ChangeDialog, CountDialog, MoveDialog } from "./StockDialogs";
 import styles from "./Inventory.module.css";
+import { T, t } from "@/lib/i18n";
 
 type Dialog = null | "count" | "edit" | "restock" | { move: { service_id: string }[] | null; from?: string; to?: string } | { change: "received" | "removed" } | { target: StockLine };
 type Logged = StockMove & { job: { id: string; number: number | null; title: string } | null; po_line: { order: { id: string; number: number } | null } | null };
@@ -47,7 +48,7 @@ export function LocationPage() {
   const costs = usePartCosts(session.company.id, office);
   const orders = useOrders(session.company.id, {}, office);
   const place = locations.data?.find((l) => l.id === id);
-  useDocumentTitle(place?.name ?? "Inventory");
+  useDocumentTitle(place?.name ?? t("Inventory"));
 
   const history = useQuery({
     queryKey: ["inventory", session.company.id, "moves", id],
@@ -72,17 +73,17 @@ export function LocationPage() {
   });
 
   const takeBack = useMutation({
-    meta: { inline: true, success: "Taken back" },
+    meta: { inline: true, success: t("Taken back") },
     mutationFn: async (moveId: string) => unwrap(await supabase().from("stock_moves").delete().eq("id", moveId)),
     onSuccess: () => refreshInventory(queryClient),
   });
   const setActive = useMutation({
-    meta: { success: (_: unknown, active: boolean) => (active ? "Turned back on" : "Turned off") },
+    meta: { success: (_: unknown, active: boolean) => (active ? t("Turned back on") : t("Turned off")) },
     mutationFn: async (active: boolean) => unwrap(await supabase().from("stock_locations").update({ active }).eq("id", id)),
     onSuccess: () => refreshInventory(queryClient),
   });
   const remove = useMutation({
-    meta: { success: "Deleted" },
+    meta: { success: t("Deleted") },
     mutationFn: async () => unwrap(await supabase().from("stock_locations").delete().eq("id", id)),
     onSuccess: () => {
       refreshInventory(queryClient);
@@ -91,7 +92,7 @@ export function LocationPage() {
   });
 
   if (locations.isPending) return <DetailSkeleton />;
-  if (locations.error || !place) return <PageError error={locations.error ?? new Error("We couldn't find that. It may have been deleted.")} onRetry={() => locations.refetch()} back={<BackLink to="/inventory">Inventory</BackLink>} />;
+  if (locations.error || !place) return <PageError error={locations.error ?? new Error(t("We couldn't find that. It may have been deleted."))} onRetry={() => locations.refetch()} back={<BackLink to="/inventory">{t("Inventory")}</BackLink>} />;
 
   const lines = onHand.data && targets.data && parts.data ? stockLines(id, onHand.data, targets.data, parts.data) : null;
   const names = new Map((locations.data ?? []).map((l) => [l.id, l.name]));
@@ -104,19 +105,19 @@ export function LocationPage() {
   const crew = place.equipment?.crew;
 
   const more: MenuEntry[] = [
-    { label: "Add parts", description: "Bought at the counter, or brought back", icon: "plus", hidden: !place.active, onSelect: () => setDialog({ change: "received" }) },
-    { label: "Take parts off", description: "Returned, damaged or lost", icon: "minus", onSelect: () => setDialog({ change: "removed" }) },
-    { label: "Order what's low", icon: "package", hidden: !office || !place.active, onSelect: () => setDialog("restock") },
+    { label: t("Add parts"), description: t("Bought at the counter, or brought back"), icon: "plus", hidden: !place.active, onSelect: () => setDialog({ change: "received" }) },
+    { label: t("Take parts off"), description: t("Returned, damaged or lost"), icon: "minus", onSelect: () => setDialog({ change: "removed" }) },
+    { label: t("Order what's low"), icon: "package", hidden: !office || !place.active, onSelect: () => setDialog("restock") },
     { separator: true, hidden: !canManage },
-    { label: "Edit", icon: "edit", hidden: !canManage, onSelect: () => setDialog("edit") },
-    { label: place.active ? "Turn off" : "Turn back on", description: place.active ? "Nothing can be moved onto it" : undefined, icon: place.active ? "pause" : "play", hidden: !canManage, onSelect: () => setActive.mutate(!place.active) },
+    { label: t("Edit"), icon: "edit", hidden: !canManage, onSelect: () => setDialog("edit") },
+    { label: place.active ? t("Turn off") : t("Turn back on"), description: place.active ? t("Nothing can be moved onto it") : undefined, icon: place.active ? "pause" : "play", hidden: !canManage, onSelect: () => setActive.mutate(!place.active) },
     {
-      label: "Delete",
+      label: t("Delete"),
       icon: "trash",
       danger: true,
       hidden: !canManage,
       onSelect: async () => {
-        if (await confirm({ title: `Delete ${place.name}?`, body: moves.length ? "It has history, so it can't be deleted. Turn it off instead." : "This can't be undone.", confirmLabel: "Delete", danger: true })) remove.mutate();
+        if (await confirm({ title: t("Delete {name}?", { name: place.name }), body: moves.length ? t("It has history, so it can't be deleted. Turn it off instead.") : t("This can't be undone."), confirmLabel: t("Delete"), danger: true })) remove.mutate();
       },
     },
   ];
@@ -124,17 +125,17 @@ export function LocationPage() {
   return (
     <>
       <DetailHeader
-        crumb={{ to: "/inventory", label: "Inventory" }}
+        crumb={{ to: "/inventory", label: t("Inventory") }}
         title={place.name}
-        status={!place.active ? <StatusPill label="Turned off" tone="muted" /> : low > 0 ? <StatusPill label={`${low} low`} tone="warning" /> : undefined}
+        status={!place.active ? <StatusPill label={t("Turned off")} tone="muted" /> : low > 0 ? <StatusPill label={t("{count} low", { count: low })} tone="warning" /> : undefined}
         meta={[
-          place.equipment_id ? (crew ? <span key="crew" className={styles.crew}><i aria-hidden="true" style={{ background: crew.color || "var(--fill-3)" }} />{crew.name}</span> : "No crew") : "Shop and storage",
-          lastCount.data ? `Counted ${timeAgo(lastCount.data.counted_at)}` : lastCount.isPending ? null : "Never counted",
+          place.equipment_id ? (crew ? <span key="crew" className={styles.crew}><i aria-hidden="true" style={{ background: crew.color || "var(--fill-3)" }} />{crew.name}</span> : t("No crew")) : t("Shop and storage"),
+          lastCount.data ? t("Counted {when}", { when: timeAgo(lastCount.data.counted_at) }) : lastCount.isPending ? null : t("Never counted"),
         ]}
         actions={
           <>
-            <Button icon="clipboard" onClick={() => setDialog("count")}>Count</Button>
-            {place.active && <Button variant="primary" icon="arrowRight" onClick={() => setDialog({ move: null, from: id })}>Move parts</Button>}
+            <Button icon="clipboard" onClick={() => setDialog("count")}>{t("Count")}</Button>
+            {place.active && <Button variant="primary" icon="arrowRight" onClick={() => setDialog({ move: null, from: id })}>{t("Move parts")}</Button>}
           </>
         }
         more={more}
@@ -143,40 +144,40 @@ export function LocationPage() {
       <DetailColumns
         grouped
         side={
-          <Section title="Details" action={canManage && <button type="button" onClick={() => setDialog("edit")}>Edit</button>}>
+          <Section title={t("Details")} action={canManage && <button type="button" onClick={() => setDialog("edit")}>{t("Edit")}</button>}>
             <Facts>
-              {place.equipment_id && <Fact label="Truck"><Link to={`/equipment/${place.equipment_id}`}>{place.name}</Link></Fact>}
-              {place.equipment_id && <Fact label="Crew">{crew?.name ?? "None. Put it on a crew in Equipment so its techs take parts from it."}</Fact>}
-              <Fact label="Last counted">{lastCount.data ? `${formatDate(lastCount.data.counted_at)}${lastCount.data.parts_off ? ` · ${lastCount.data.parts_off} off` : " · all matched"}` : null}</Fact>
-              {office && <Fact label="Parts at cost">{formatMoneyCents(value)}</Fact>}
-              <Fact label="Notes" wide>{place.notes && <span className="pre-wrap">{place.notes}</span>}</Fact>
+              {place.equipment_id && <Fact label={t("Truck")}><Link to={`/equipment/${place.equipment_id}`}>{place.name}</Link></Fact>}
+              {place.equipment_id && <Fact label={t("Crew")}>{crew?.name ?? t("None. Put it on a crew in Equipment so its techs take parts from it.")}</Fact>}
+              <Fact label={t("Last counted")}>{lastCount.data ? `${formatDate(lastCount.data.counted_at)} · ${lastCount.data.parts_off ? t("{count} off", { count: lastCount.data.parts_off }) : t("all matched")}` : null}</Fact>
+              {office && <Fact label={t("Parts at cost")}>{formatMoneyCents(value)}</Fact>}
+              <Fact label={t("Notes")} wide>{place.notes && <span className="pre-wrap">{place.notes}</span>}</Fact>
             </Facts>
           </Section>
         }
       >
-        <Section title="Parts" count={lines?.filter((l) => l.quantity !== 0).length || undefined} action={place.active && <Button icon="plus" onClick={() => setDialog({ change: "received" })}>Add parts</Button>}>
+        <Section title={t("Parts")} count={lines?.filter((l) => l.quantity !== 0).length || undefined} action={place.active && <Button icon="plus" onClick={() => setDialog({ change: "received" })}>{t("Add parts")}</Button>}>
           {!lines ? null : lines.length === 0 ? (
-            <EmptyState inline title="No parts here yet">{place.equipment_id ? "Count what's on it, or move parts over from the shop." : "Count what's here, or add parts bought at the counter."}</EmptyState>
+            <EmptyState inline title={t("No parts here yet")}>{place.equipment_id ? t("Count what's on it, or move parts over from the shop.") : t("Count what's here, or add parts bought at the counter.")}</EmptyState>
           ) : (
-            <RelatedList label="Parts">
+            <RelatedList label={t("Parts")}>
               {lines.map((l) => (
                 <RelatedRow
                   key={l.service_id}
                   title={l.name}
                   sub={[
-                    l.target ? `Keep ${qty(l.target.min_quantity)}${l.target.max_quantity != null ? ` to ${qty(l.target.max_quantity)}` : ""}` : null,
-                    l.quantity < 0 ? <span key="neg" className="text-danger">More used than it had: count it</span> : l.low ? <span key="low" className={styles.low}>Low</span> : null,
+                    l.target ? (l.target.max_quantity != null ? t("Keep {min} to {max}", { min: qty(l.target.min_quantity), max: qty(l.target.max_quantity) }) : t("Keep {min}", { min: qty(l.target.min_quantity) })) : null,
+                    l.quantity < 0 ? <span key="neg" className="text-danger">{t("More used than it had: count it")}</span> : l.low ? <span key="low" className={styles.low}>{t("Low")}</span> : null,
                   ]}
                   end={<span className={styles.count} data-tone={l.quantity < 0 ? "danger" : l.low ? "warning" : undefined}>{qty(l.quantity)}<small>{l.unit}</small></span>}
                   actions={
                     <Menu
                       triggerClassName="btn btn-sm btn-ghost btn-icon"
-                      label={`${l.name} actions`}
+                      label={t("Actions for {name}", { name: l.name })}
                       title={l.name}
                       items={[
-                        { label: "Move to another place", icon: "arrowRight", hidden: l.quantity <= 0, onSelect: () => setDialog({ move: [{ service_id: l.service_id }], from: id }) },
-                        { label: "Bring more here", icon: "arrowLeft", hidden: !place.active, onSelect: () => setDialog({ move: [{ service_id: l.service_id }], to: id }) },
-                        { label: "Restock level", icon: "gauge", hidden: !canManage, onSelect: () => setDialog({ target: l }) },
+                        { label: t("Move to another place"), icon: "arrowRight", hidden: l.quantity <= 0, onSelect: () => setDialog({ move: [{ service_id: l.service_id }], from: id }) },
+                        { label: t("Bring more here"), icon: "arrowLeft", hidden: !place.active, onSelect: () => setDialog({ move: [{ service_id: l.service_id }], to: id }) },
+                        { label: t("Restock level"), icon: "gauge", hidden: !canManage, onSelect: () => setDialog({ target: l }) },
                       ]}
                     />
                   }
@@ -185,22 +186,22 @@ export function LocationPage() {
             </RelatedList>
           )}
           {canManage && lines && lines.length > 0 && !lines.some((l) => l.target) && (
-            <p className={styles.foot}>Set a restock level on the parts it should always carry, and they show here when they run low.</p>
+            <p className={styles.foot}>{t("Set a restock level on the parts it should always carry, and they show here when they run low.")}</p>
           )}
         </Section>
 
         {office && coming.length > 0 && (
-          <Section title="On order" count={coming.length}>
-            <RelatedList label="On order">
+          <Section title={t("On order")} count={coming.length}>
+            <RelatedList label={t("On order")}>
               {coming.map((o) => (
-                <RelatedRow key={o.id} to={`/inventory/orders/${o.id}`} title={`#${o.number} · ${o.supplier?.name ?? "No supplier yet"}`} sub={[`${o.lines.length} ${o.lines.length === 1 ? "part" : "parts"}`, o.expected_on ? `Expected ${formatDate(o.expected_on)}` : null]} end={<StatusPill label={orderStatusLabel(o.status)} tone={ORDER_TONES[o.status]} />} />
+                <RelatedRow key={o.id} to={`/inventory/orders/${o.id}`} title={`#${o.number} · ${o.supplier?.name ?? t("No supplier yet")}`} sub={[t.plural(o.lines.length, { one: "{count} part", other: "{count} parts" }), o.expected_on ? t("Expected {date}", { date: formatDate(o.expected_on) }) : null]} end={<StatusPill label={orderStatusLabel(o.status)} tone={ORDER_TONES[o.status]} />} />
               ))}
             </RelatedList>
           </Section>
         )}
 
-        <Section title="History" count={moves.length || undefined}>
-          {history.data && moves.length === 0 && <EmptyState inline title="Nothing's moved yet" />}
+        <Section title={t("History")} count={moves.length || undefined}>
+          {history.data && moves.length === 0 && <EmptyState inline title={t("Nothing's moved yet")} />}
           {moves.length > 0 && (
             <ul className="rel" role="list">
               {shown.map((m) => {
@@ -208,16 +209,16 @@ export function LocationPage() {
                 const part = partName.get(m.service_id);
                 const other = into ? m.from_location_id : m.to_location_id;
                 const what =
-                  m.kind === "used" ? (m.job ? <>Used on <Link to={`/jobs/${m.job.id}`}>{m.job.number ? `#${m.job.number} ` : ""}{m.job.title}</Link></> : "Used on a job")
-                  : m.kind === "moved" ? `${into ? "From" : "To"} ${(other && names.get(other)) ?? "another place"}`
-                  : m.kind === "counted" ? (into ? "Count found more" : "Count found fewer")
-                  : m.kind === "received" ? (m.po_line?.order ? <>Received on <Link to={`/inventory/orders/${m.po_line.order.id}`}>order #{m.po_line.order.number}</Link></> : "Added")
-                  : "Taken off";
+                  m.kind === "used" ? (m.job ? <T text="Used on <job>{title}</job>" job={(s) => <Link to={`/jobs/${m.job!.id}`}>{s}</Link>} title={`${m.job.number ? `#${m.job.number} ` : ""}${m.job.title}`} /> : t("Used on a job"))
+                  : m.kind === "moved" ? (into ? t("From {place}", { place: (other && names.get(other)) ?? t("another place") }) : t("To {place}", { place: (other && names.get(other)) ?? t("another place") }))
+                  : m.kind === "counted" ? (into ? t("Count found more") : t("Count found fewer"))
+                  : m.kind === "received" ? (m.po_line?.order ? <T text="Received on <order>order #{number}</order>" order={(s) => <Link to={`/inventory/orders/${m.po_line!.order!.id}`}>{s}</Link>} number={m.po_line.order.number} /> : t("Added"))
+                  : t("Taken off");
                 return (
                   <li key={m.id} className="rel-row">
                     <span className="rel-lead"><span className="rel-icon" data-tone={into ? "good" : undefined}><Icon name={MOVE_ICONS[m.kind]} size={15} /></span></span>
                     <div className="rel-body">
-                      <span className="rel-head"><span className="rel-title">{part?.name ?? "Part"}</span></span>
+                      <span className="rel-head"><span className="rel-title">{part?.name ?? t("Part")}</span></span>
                       <MetaLine className="rel-sub" parts={[what, m.by, <span key="at" title={formatDateTime(m.moved_at)}>{timeAgo(m.moved_at)}</span>, m.note]} />
                     </div>
                     <span className="rel-end"><span className={styles.delta} data-dir={into ? "in" : "out"}>{into ? "+" : "−"}{qty(m.quantity)} {part?.unit ?? ""}</span></span>
@@ -225,14 +226,14 @@ export function LocationPage() {
                       <span className="rel-actions">
                         <Menu
                           triggerClassName="btn btn-sm btn-ghost btn-icon"
-                          label="Move actions"
-                          title={part?.name ?? "Move"}
+                          label={t("Move actions")}
+                          title={part?.name ?? t("Move")}
                           items={[
                             {
-                              label: "Take back",
-                              description: m.kind === "moved" ? "Puts it back on both" : m.po_line_id ? "The order goes back to waiting for it" : undefined,
+                              label: t("Take back"),
+                              description: m.kind === "moved" ? t("Puts it back on both") : m.po_line_id ? t("The order goes back to waiting for it") : undefined,
                               icon: "undo",
-                              onSelect: async () => (await confirm({ title: "Take this back?", body: "Use this for a move made by mistake. The counts go back to what they were before it.", confirmLabel: "Take back" })) && takeBack.mutate(m.id),
+                              onSelect: async () => (await confirm({ title: t("Take this back?"), body: t("Use this for a move made by mistake. The counts go back to what they were before it, unless the place has been counted since: what a count found stands."), confirmLabel: t("Take back") })) && takeBack.mutate(m.id),
                             },
                           ]}
                         />
@@ -245,8 +246,8 @@ export function LocationPage() {
           )}
           {moves.length > 25 && (
             <div className={styles.foot}>
-              <span>{showAll ? `All ${moves.length}` : `25 of ${moves.length}`}</span>
-              <button type="button" className="link-btn" onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : `Show all ${moves.length}`}</button>
+              <span>{showAll ? t("All {count}", { count: moves.length }) : t("25 of {count}", { count: moves.length })}</span>
+              <button type="button" className="link-btn" onClick={() => setShowAll(!showAll)}>{showAll ? t("Show less") : t("Show all {count}", { count: moves.length })}</button>
             </div>
           )}
         </Section>

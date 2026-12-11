@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distanceUnit, IRS_STANDARD_RATE, mileageAmount, mileageSettings, paidBack, periodMileage, tripFromStops, tripProblem, type TripLike } from "../src/mileage";
+import { carriedMileage, distanceUnit, IRS_STANDARD_RATE, mileageAmount, mileageSettings, paidBack, periodMileage, tripFromStops, tripProblem, type TripLike } from "../src/mileage";
 import { paySummary } from "../src/pay";
 
 describe("mileage", () => {
@@ -40,6 +40,23 @@ describe("mileage", () => {
     ];
     expect(Object.fromEntries(periodMileage(trips, "2026-12-07", "2026-12-13", "this"))).toEqual({ a: 15.3, b: 10 });
     expect(Object.fromEntries(periodMileage(trips, "2026-12-07", "2026-12-13", null))).toEqual({ a: 15.3 });
+  });
+
+  it("pays a trip logged for a day already paid back with the period its pay-back day is in", () => {
+    const trip = (extra: Partial<TripLike>): TripLike => ({ user_id: "a", trip_on: "2026-12-15", purpose: "business", distance: 10, equipment_id: null, pay_period_id: null, ...extra });
+    // Driven Dec 16, logged after Dec 14–20 was paid: the database put its pay-back on Dec 21.
+    const late = trip({ trip_on: "2026-12-16", pay_on: "2026-12-21", distance: 12.5 });
+    const trips = [trip({ pay_period_id: "week1" }), late, trip({ trip_on: "2026-12-22", distance: 4 })];
+    // The week it was driven in doesn't count it: 10 paid back with it, nothing more.
+    expect(Object.fromEntries(periodMileage(trips, "2026-12-14", "2026-12-20", "week1"))).toEqual({ a: 10 });
+    expect(carriedMileage(trips, "2026-12-14", "2026-12-20", "week1")).toBe(0);
+    // The next week does, with its own 4: 16.5, of which 12.5 was driven before it.
+    expect(Object.fromEntries(periodMileage(trips, "2026-12-21", "2026-12-27", null))).toEqual({ a: 16.5 });
+    expect(carriedMileage(trips, "2026-12-21", "2026-12-27", null)).toBe(12.5);
+    // And still once it's paid back with that week.
+    const paid = trips.map((t) => (t === trips[0] ? t : { ...t, pay_period_id: "week2" }));
+    expect(Object.fromEntries(periodMileage(paid, "2026-12-21", "2026-12-27", "week2"))).toEqual({ a: 16.5 });
+    expect(carriedMileage(paid, "2026-12-21", "2026-12-27", "week2")).toBe(12.5);
   });
 
   it("works a day's visits out from the shop, in order, and back", () => {

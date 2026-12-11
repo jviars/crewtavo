@@ -42,7 +42,11 @@ export const ERRORS: PatternTable = [
   ["This client is on autopay: their card is charged after the visit.", "Este cliente tiene pago automático: se cobra a su tarjeta después de la visita."],
   ["Complete the visit first.", "Primero termina la visita."],
   ["There's nothing on this visit to invoice yet. Ask the office.", "Todavía no hay nada que facturar en esta visita. Pregúntale a la oficina."],
+  ["This job is paid on a payment schedule, and none of its payments is due to collect now. Ask the office.", "Este trabajo se paga con un plan de pagos, y ninguno de sus pagos toca cobrarse ahora. Pregúntale a la oficina."],
   ["The office wrote off this invoice, so there's nothing to collect.", "La oficina canceló el cobro de esta factura, así que no hay nada que cobrar."],
+  // What the database says as cash or a check is saved (private.payment_balance_guard)
+  ["That's more than the {amount} still owed on this invoice. Check its payments: one may have just been recorded", "Eso es más que los {amount} que faltan por pagar de esta factura. Revisa sus pagos: puede que se acabe de registrar uno"],
+  ["Nothing is left to pay on this invoice. Check its payments: this one may already be recorded", "Ya no falta nada por pagar de esta factura. Revisa sus pagos: puede que este ya esté registrado"],
   ["Autopay isn't on. The office turns it on in Settings → Payments.", "El pago automático no está activado. La oficina lo activa en Configuración → Pagos."],
   ["This client is already on autopay.", "Este cliente ya tiene pago automático."],
   ["Card payments aren't set up. The office connects Stripe on the Apps page. You can still record cash or a check.", "Los pagos con tarjeta no están configurados. La oficina conecta Stripe en la página de Apps. Igual puedes registrar efectivo o un cheque."],

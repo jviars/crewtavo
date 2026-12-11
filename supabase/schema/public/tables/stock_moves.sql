@@ -77,6 +77,8 @@ ALTER TABLE ONLY public.stock_moves
 ALTER TABLE ONLY public.stock_moves
     ADD CONSTRAINT stock_moves_moved_by_fkey FOREIGN KEY (moved_by) REFERENCES auth.users(id) ON DELETE SET NULL;
 
+CREATE TRIGGER stock_move_keeps_count AFTER DELETE OR UPDATE OF service_id, quantity, from_location_id, to_location_id, moved_at ON public.stock_moves FOR EACH ROW EXECUTE FUNCTION private.stock_move_keeps_count();
+
 CREATE TRIGGER stock_move_removed AFTER DELETE ON public.stock_moves FOR EACH ROW EXECUTE FUNCTION private.stock_move_removed();
 
 ALTER TABLE public.stock_moves ENABLE ROW LEVEL SECURITY;

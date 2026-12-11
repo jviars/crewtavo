@@ -25,5 +25,14 @@ begin
       raise exception 'Trips are for people on the team. Subs are paid by the job.' using errcode = '22023';
     end if;
   end if;
+  -- Only the database keeps pay_on. It's worked out as the trip becomes one that's paid back, or
+  -- moves: any other change (its distance, a note, being marked paid back) leaves it as it was.
+  if tg_op = 'INSERT' or new.trip_on is distinct from old.trip_on or new.user_id is distinct from old.user_id
+     or new.purpose is distinct from old.purpose or (new.equipment_id is null) is distinct from (old.equipment_id is null) then
+    new.pay_on := case when new.purpose = 'business' and new.equipment_id is null
+      then nullif(private.commission_day(new.company_id, new.user_id, new.trip_on), new.trip_on) end;
+  else
+    new.pay_on := old.pay_on;
+  end if;
   return new;
 end $$;

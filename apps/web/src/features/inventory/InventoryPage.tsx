@@ -25,6 +25,7 @@ import { ORDER_TONES, orderAmount, orderStatusLabel, useOrders, useSuppliers, ty
 import { FindByScan } from "./Scanner";
 import { MoveDialog } from "./StockDialogs";
 import styles from "./Inventory.module.css";
+import { t } from "@/lib/i18n";
 
 type Tab = "stock" | "orders" | "suppliers";
 type DialogState = null | "move" | "place" | "order" | "restock" | "scan" | "labels" | { supplier: Supplier | null };
@@ -43,36 +44,36 @@ export function InventoryPage() {
   // empty list has the one button.
   const places = (useLocations(session.company.id, on).data ?? []).filter((p) => p.active).length;
 
-  if (isSub(session)) return <NoAccess title="Inventory" />;
+  if (isSub(session)) return <NoAccess title={t("Inventory")} />;
   if (!on) return <InventoryOff />;
 
   const actions =
     tab === "stock" ? (
       places > 0 && (
         <>
-          <Button icon="barcode" onClick={() => setDialog("scan")}>Scan</Button>
-          {managesStock(session) && <Button icon="printer" title="Print part and shelf labels" onClick={() => setDialog("labels")}>Labels</Button>}
-          {managesStock(session) && <Button variant={places < 2 ? "primary" : undefined} icon="plus" onClick={() => setDialog("place")}>Add a truck or place</Button>}
-          {places >= 2 && <Button variant="primary" icon="arrowRight" onClick={() => setDialog("move")}>Move parts</Button>}
+          <Button icon="barcode" onClick={() => setDialog("scan")}>{t("Scan")}</Button>
+          {managesStock(session) && <Button icon="printer" title={t("Print part and shelf labels")} onClick={() => setDialog("labels")}>{t("Labels")}</Button>}
+          {managesStock(session) && <Button variant={places < 2 ? "primary" : undefined} icon="plus" onClick={() => setDialog("place")}>{t("Add a truck or place")}</Button>}
+          {places >= 2 && <Button variant="primary" icon="arrowRight" onClick={() => setDialog("move")}>{t("Move parts")}</Button>}
         </>
       )
     ) : tab === "orders" ? (
       <>
-        <Button icon="package" onClick={() => setDialog("restock")}>Order what's low</Button>
-        <Button variant="primary" icon="plus" onClick={() => setDialog("order")}>New order</Button>
+        <Button icon="package" onClick={() => setDialog("restock")}>{t("Order what's low")}</Button>
+        <Button variant="primary" icon="plus" onClick={() => setDialog("order")}>{t("New order")}</Button>
       </>
     ) : (
-      <Button variant="primary" icon="plus" onClick={() => setDialog({ supplier: null })}>Add supplier</Button>
+      <Button variant="primary" icon="plus" onClick={() => setDialog({ supplier: null })}>{t("Add supplier")}</Button>
     );
 
   return (
     <>
-      <PageHeader title="Inventory" actions={actions} />
+      <PageHeader title={t("Inventory")} actions={actions} />
       {office && (
-        <div ref={tabs} className="underline-tabs underline-tabs-compact" role="tablist" aria-label="Inventory sections">
-          <button type="button" role="tab" aria-selected={tab === "stock"} onClick={() => setTab("stock")}>Stock</button>
-          <button type="button" role="tab" aria-selected={tab === "orders"} onClick={() => setTab("orders")}>Orders</button>
-          <button type="button" role="tab" aria-selected={tab === "suppliers"} onClick={() => setTab("suppliers")}>Suppliers</button>
+        <div ref={tabs} className="underline-tabs underline-tabs-compact" role="tablist" aria-label={t("Inventory sections")}>
+          <button type="button" role="tab" aria-selected={tab === "stock"} onClick={() => setTab("stock")}>{t("Stock")}</button>
+          <button type="button" role="tab" aria-selected={tab === "orders"} onClick={() => setTab("orders")}>{t("Orders")}</button>
+          <button type="button" role="tab" aria-selected={tab === "suppliers"} onClick={() => setTab("suppliers")}>{t("Suppliers")}</button>
         </div>
       )}
       {tab === "stock" && <StockTab onAddPlace={() => setDialog("place")} />}
@@ -96,11 +97,11 @@ function InventoryOff() {
   const canTurnOn = hasRole(session, "admin") && can(session, "apps");
   return (
     <>
-      <PageHeader title="Inventory" />
-      <EmptyState icon="package" title="Inventory is off" action={canTurnOn && <Link className="btn btn-primary" to="/apps/inventory">Install Inventory</Link>}>
+      <PageHeader title={t("Inventory")} />
+      <EmptyState icon="package" title={t("Inventory is off")} action={canTurnOn && <Link className="btn btn-primary" to="/apps/inventory">{t("Install Inventory")}</Link>}>
         {canTurnOn
-          ? "Keep count of the parts on each truck and in the shop, move them between trucks, take them off as they're used on jobs, and order more from your suppliers."
-          : "Ask an owner or admin to install Inventory from Apps."}
+          ? t("Keep count of the parts on each truck and in the shop, move them between trucks, take them off as they're used on jobs, and order more from your suppliers.")
+          : t("Ask an owner or admin to install Inventory from Apps.")}
       </EmptyState>
     </>
   );
@@ -158,8 +159,8 @@ function StockTab({ onAddPlace }: { onAddPlace: () => void }) {
   const all = locations.data ?? [];
   if (all.length === 0) {
     return (
-      <EmptyState icon="package" title="Set up your trucks and shop" action={managesStock(session) && <Button variant="primary" icon="plus" onClick={onAddPlace}>Add a truck or place</Button>}>
-        Add each truck from Equipment and the shop, then count what's on them. Parts a tech logs on a visit come off their truck, and a part taken from another van moves in one step, so both counts stay right.
+      <EmptyState icon="package" title={t("Set up your trucks and shop")} action={managesStock(session) && <Button variant="primary" icon="plus" onClick={onAddPlace}>{t("Add a truck or place")}</Button>}>
+        {t("Add each truck from Equipment and the shop, then count what's on them. Parts a tech logs on a visit come off their truck, and a part taken from another van moves in one step, so both counts stay right.")}
       </EmptyState>
     );
   }
@@ -176,13 +177,13 @@ function StockTab({ onAddPlace }: { onAddPlace: () => void }) {
     const places = all.filter((l) => l.name.toLowerCase().includes(term));
     return (
       <>
-        <Toolbar search={<SearchField value={search} onChange={setSearch} placeholder="Find a part or a truck" label="Find a part or a truck" />} />
+        <Toolbar search={<SearchField value={search} onChange={setSearch} placeholder={t("Find a part or a truck")} label={t("Find a part or a truck")} />} />
         {found.length === 0 && places.length === 0 ? (
-          <EmptyState icon="search" title="Nothing matches" action={<Button onClick={() => setSearch("")}>Clear search</Button>}>A part shows here once it's on a truck or in the shop.</EmptyState>
+          <EmptyState icon="search" title={t("Nothing matches")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>}>{t("A part shows here once it's on a truck or in the shop.")}</EmptyState>
         ) : (
-          <InboxList label="Search results">
+          <InboxList label={t("Search results")}>
             {found.length > 0 && (
-              <InboxGroup label="Parts" count={found.length}>
+              <InboxGroup label={t("Parts")} count={found.length}>
                 {found.map((p) => {
                   const where = byPart.get(p.id)!.sort((a, b) => b.quantity - a.quantity);
                   const total = where.reduce((s, w) => s + w.quantity, 0);
@@ -200,7 +201,7 @@ function StockTab({ onAddPlace }: { onAddPlace: () => void }) {
                 })}
               </InboxGroup>
             )}
-            {places.length > 0 && <InboxGroup label="Trucks and places" count={places.length}>{places.map((l) => <PlaceRow key={l.id} place={l} summary={summary.get(l.id)} counted={counts.data?.get(l.id)?.counted_at} office={office} />)}</InboxGroup>}
+            {places.length > 0 && <InboxGroup label={t("Trucks and places")} count={places.length}>{places.map((l) => <PlaceRow key={l.id} place={l} summary={summary.get(l.id)} counted={counts.data?.get(l.id)?.counted_at} office={office} />)}</InboxGroup>}
           </InboxList>
         )}
       </>
@@ -209,17 +210,17 @@ function StockTab({ onAddPlace }: { onAddPlace: () => void }) {
 
   const short = (l: StockLocation) => l.active && ((summary.get(l.id)?.low ?? 0) > 0 || (summary.get(l.id)?.negative ?? 0) > 0);
   const groups: PlaceGroup[] = [
-    { key: "low", label: "Needs restocking", tone: "warning", icon: "alert", rows: all.filter(short) },
-    { key: "trucks", label: "Trucks", rows: all.filter((l) => l.active && l.equipment_id && !short(l)) },
-    { key: "places", label: "Shop and storage", rows: all.filter((l) => l.active && !l.equipment_id && !short(l)) },
-    { key: "off", label: "Turned off", rows: all.filter((l) => !l.active) },
+    { key: "low", label: t("Needs restocking"), tone: "warning", icon: "alert", rows: all.filter(short) },
+    { key: "trucks", label: t("Trucks"), rows: all.filter((l) => l.active && l.equipment_id && !short(l)) },
+    { key: "places", label: t("Shop and storage"), rows: all.filter((l) => l.active && !l.equipment_id && !short(l)) },
+    { key: "off", label: t("Turned off"), rows: all.filter((l) => !l.active) },
   ];
   const totalValue = office ? [...summary.values()].reduce((s, x) => s + x.value, 0) : 0;
 
   return (
     <>
-      <Toolbar search={<SearchField value={search} onChange={setSearch} placeholder="Find a part or a truck" label="Find a part or a truck" />} />
-      <InboxList label="Trucks and places" foot={<ListFoot>{all.length} {all.length === 1 ? "place" : "places"}{office && totalValue > 0 ? ` · ${formatMoneyCents(totalValue)} in parts at cost` : ""}</ListFoot>}>
+      <Toolbar search={<SearchField value={search} onChange={setSearch} placeholder={t("Find a part or a truck")} label={t("Find a part or a truck")} />} />
+      <InboxList label={t("Trucks and places")} foot={<ListFoot>{t.plural(all.length, { one: "{count} place", other: "{count} places" })}{office && totalValue > 0 ? ` · ${t("{amount} in parts at cost", { amount: formatMoneyCents(totalValue) })}` : ""}</ListFoot>}>
         {groups.filter((g) => g.rows.length).map((g) => (
           <InboxGroup key={g.key} label={g.label} count={g.rows.length} tone={g.tone} icon={g.icon}>
             {g.rows.map((l) => <PlaceRow key={l.id} place={l} summary={summary.get(l.id)} counted={counts.data?.get(l.id)?.counted_at} office={office} />)}
@@ -238,12 +239,12 @@ function PlaceRow({ place, summary, counted, office }: { place: StockLocation; s
       title={place.name}
       avatar={<Icon name={place.equipment_id ? "truck" : "package"} size={16} />}
       square
-      subject={place.equipment_id ? (crew ? <span className={styles.crew}><i aria-hidden="true" style={{ background: crew.color || "var(--fill-3)" }} />{crew.name}</span> : "No crew") : place.notes || undefined}
+      subject={place.equipment_id ? (crew ? <span className={styles.crew}><i aria-hidden="true" style={{ background: crew.color || "var(--fill-3)" }} />{crew.name}</span> : t("No crew")) : place.notes || undefined}
       meta={[
-        summary ? `${summary.parts} ${summary.parts === 1 ? "part" : "parts"}` : null,
-        summary?.negative ? <span key="neg" className="text-danger">{summary.negative} below zero</span> : null,
-        summary?.low ? <span key="low" className={styles.low}>{summary.low} low</span> : null,
-        counted ? `Counted ${timeAgo(counted)}` : "Never counted",
+        summary ? t.plural(summary.parts, { one: "{count} part", other: "{count} parts" }) : null,
+        summary?.negative ? <span key="neg" className="text-danger">{t("{count} below zero", { count: summary.negative })}</span> : null,
+        summary?.low ? <span key="low" className={styles.low}>{t("{count} low", { count: summary.low })}</span> : null,
+        counted ? t("Counted {when}", { when: timeAgo(counted) }) : t("Never counted"),
       ]}
       aside={office && summary && summary.value > 0 ? <span className="tabular">{formatMoneyCents(summary.value)}</span> : undefined}
     />
@@ -254,12 +255,10 @@ function PlaceRow({ place, summary, counted, office }: { place: StockLocation; s
 // Orders
 // ---------------------------------------------------------------------------------------------
 
-const ORDER_FILTERS = [
-  { value: "open", label: "Open" },
-  { value: "done", label: "Received" },
-  { value: "cancelled", label: "Cancelled" },
-] as const;
-type OrderFilter = (typeof ORDER_FILTERS)[number]["value"];
+const ORDER_FILTERS = ["open", "done", "cancelled"] as const;
+type OrderFilter = (typeof ORDER_FILTERS)[number];
+/** Open, received and cancelled as orders are (not visits or invoices, which other languages word differently). */
+const filterLabel = (filter: OrderFilter) => (filter === "open" ? t("Open", { context: "orders" }) : filter === "done" ? t("Received", { context: "orders" }) : t("Cancelled", { context: "orders" }));
 
 function OrdersTab({ onNew }: { onNew: () => void }) {
   const session = useSession();
@@ -274,8 +273,8 @@ function OrdersTab({ onNew }: { onNew: () => void }) {
   const all = orders.data ?? [];
   if (all.length === 0) {
     return (
-      <EmptyState icon="package" title="No parts orders yet" action={<Button variant="primary" icon="plus" onClick={onNew}>New order</Button>}>
-        Order parts from a supplier for the shop, a truck or a job. Send it by email, and when it comes in, receive it onto the truck or shelf it went to. Set restock levels on a truck and Order what's low fills it back up.
+      <EmptyState icon="package" title={t("No parts orders yet")} action={<Button variant="primary" icon="plus" onClick={onNew}>{t("New order")}</Button>}>
+        {t("Order parts from a supplier for the shop, a truck or a job. Send it by email, and when it comes in, receive it onto the truck or shelf it went to. Set restock levels on a truck and Order what's low fills it back up.")}
       </EmptyState>
     );
   }
@@ -287,37 +286,37 @@ function OrdersTab({ onNew }: { onNew: () => void }) {
   const groups: Array<{ key: string; label: string; tone?: GroupTone; icon?: IconName; rows: Order[] }> =
     filter === "open"
       ? [
-          { key: "late", label: "Late", tone: "danger", icon: "alert", rows: rows.filter(late) },
-          { key: "coming", label: "To receive", rows: rows.filter((o) => isOpenOrder(o.status) && !late(o)) },
-          { key: "draft", label: "Drafts", rows: rows.filter((o) => o.status === "draft") },
+          { key: "late", label: t("Late", { context: "orders" }), tone: "danger", icon: "alert", rows: rows.filter(late) },
+          { key: "coming", label: t("To receive"), rows: rows.filter((o) => isOpenOrder(o.status) && !late(o)) },
+          { key: "draft", label: t("Drafts"), rows: rows.filter((o) => o.status === "draft") },
         ]
-      : [{ key: filter, label: filter === "done" ? "Received" : "Cancelled", rows }];
+      : [{ key: filter, label: filterLabel(filter), rows }];
 
   return (
     <>
       <Toolbar
-        filters={<FilterTabs label="Filter orders" value={filter} onChange={setFilter} options={ORDER_FILTERS.map((f) => ({ value: f.value, label: f.label, count: f.value === "open" ? count(f.value) : null }))} />}
-        search={<SearchField value={search} onChange={setSearch} placeholder="Search orders" label="Search orders" />}
+        filters={<FilterTabs label={t("Filter orders")} value={filter} onChange={setFilter} options={ORDER_FILTERS.map((value) => ({ value, label: filterLabel(value), count: value === "open" ? count(value) : null }))} />}
+        search={<SearchField value={search} onChange={setSearch} placeholder={t("Search orders")} label={t("Search orders")} />}
       />
       {rows.length === 0 ? (
-        term ? <EmptyState icon="search" title="Nothing matches" action={<Button onClick={() => setSearch("")}>Clear search</Button>} /> : <EmptyState icon="check" title={filter === "open" ? "Nothing on order" : filter === "done" ? "Nothing received yet" : "Nothing cancelled"} />
+        term ? <EmptyState icon="search" title={t("Nothing matches")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>} /> : <EmptyState icon="check" title={filter === "open" ? t("Nothing on order") : filter === "done" ? t("Nothing received yet") : t("Nothing cancelled")} />
       ) : (
-        <InboxList label="Parts orders" foot={<ListFoot>{rows.length} {rows.length === 1 ? "order" : "orders"}</ListFoot>}>
+        <InboxList label={t("Parts orders")} foot={<ListFoot>{t.plural(rows.length, { one: "{count} order", other: "{count} orders" })}</ListFoot>}>
           {groups.filter((g) => g.rows.length).map((g) => (
             <InboxGroup key={g.key} label={g.label} count={g.rows.length} tone={g.tone} icon={g.icon}>
               {g.rows.map((o) => (
                 <InboxRow
                   key={o.id}
                   to={`/inventory/orders/${o.id}`}
-                  title={o.supplier?.name ?? "No supplier yet"}
+                  title={o.supplier?.name ?? t("No supplier yet")}
                   number={o.number}
                   avatar={<Icon name="package" size={16} />}
                   square
-                  subject={[o.location ? `To ${o.location.name}` : null, o.job ? `For ${o.job.number ? `#${o.job.number} ` : ""}${o.job.title}` : null].filter(Boolean).join(" · ") || undefined}
+                  subject={[o.location ? t("To {place}", { place: o.location.name }) : null, o.job ? t("For {job}", { job: `${o.job.number ? `#${o.job.number} ` : ""}${o.job.title}` }) : null].filter(Boolean).join(" · ") || undefined}
                   meta={[
-                    `${o.lines.length} ${o.lines.length === 1 ? "part" : "parts"}`,
-                    o.expected_on && o.status !== "received" && o.status !== "cancelled" ? <span key="exp" className={late(o) ? "text-danger" : undefined}>Expected {formatDate(o.expected_on)}</span> : null,
-                    o.status === "received" && o.received_at ? `Received ${formatDate(o.received_at)}` : o.sent_at ? `Sent ${formatDate(o.sent_at)}` : null,
+                    t.plural(o.lines.length, { one: "{count} part", other: "{count} parts" }),
+                    o.expected_on && o.status !== "received" && o.status !== "cancelled" ? <span key="exp" className={late(o) ? "text-danger" : undefined}>{t("Expected {date}", { date: formatDate(o.expected_on) })}</span> : null,
+                    o.status === "received" && o.received_at ? t("Received {date}", { date: formatDate(o.received_at) }) : o.sent_at ? t("Sent {date}", { date: formatDate(o.sent_at) }) : null,
                   ]}
                   aside={
                     <span className={cx(styles.orderAside)}>
@@ -351,8 +350,8 @@ function SuppliersTab({ onOpen }: { onOpen: (supplier: Supplier | null) => void 
   const all = suppliers.data ?? [];
   if (all.length === 0) {
     return (
-      <EmptyState icon="users" title="No suppliers yet" action={<Button variant="primary" icon="plus" onClick={() => onOpen(null)}>Add supplier</Button>}>
-        The supply houses you buy parts from, with the email orders go to and your account number with them.
+      <EmptyState icon="users" title={t("No suppliers yet")} action={<Button variant="primary" icon="plus" onClick={() => onOpen(null)}>{t("Add supplier")}</Button>}>
+        {t("The supply houses you buy parts from, with the email orders go to and your account number with them.")}
       </EmptyState>
     );
   }
@@ -360,15 +359,15 @@ function SuppliersTab({ onOpen }: { onOpen: (supplier: Supplier | null) => void 
   const open = (id: string) => (orders.data ?? []).filter((o) => o.supplier_id === id && isOpenOrder(o.status)).length;
   const groups = [
     { key: "active", label: undefined as string | undefined, rows: rows.filter((s) => s.active) },
-    { key: "off", label: "Turned off", rows: rows.filter((s) => !s.active) },
+    { key: "off", label: t("Turned off"), rows: rows.filter((s) => !s.active) },
   ];
   return (
     <>
-      <Toolbar search={<SearchField value={search} onChange={setSearch} placeholder="Search suppliers" label="Search suppliers" />} />
+      <Toolbar search={<SearchField value={search} onChange={setSearch} placeholder={t("Search suppliers")} label={t("Search suppliers")} />} />
       {rows.length === 0 ? (
-        <EmptyState icon="search" title="Nothing matches" action={<Button onClick={() => setSearch("")}>Clear search</Button>} />
+        <EmptyState icon="search" title={t("Nothing matches")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>} />
       ) : (
-        <InboxList label="Suppliers" foot={<ListFoot>{rows.length} {rows.length === 1 ? "supplier" : "suppliers"}</ListFoot>}>
+        <InboxList label={t("Suppliers")} foot={<ListFoot>{t.plural(rows.length, { one: "{count} supplier", other: "{count} suppliers" })}</ListFoot>}>
           {groups.filter((g) => g.rows.length).map((g) => (
             <InboxGroup key={g.key} label={g.label} count={g.label ? g.rows.length : undefined}>
               {g.rows.map((s) => {
@@ -380,17 +379,17 @@ function SuppliersTab({ onOpen }: { onOpen: (supplier: Supplier | null) => void 
                     title={s.name}
                     avatar={s.name}
                     subject={s.contact_name ?? undefined}
-                    meta={[s.phone, s.email, s.account_number ? `Account ${s.account_number}` : null]}
-                    aside={n ? <span className="muted">{n} on order</span> : undefined}
+                    meta={[s.phone, s.email, s.account_number ? t("Account {number}", { number: s.account_number }) : null]}
+                    aside={n ? <span className="muted">{t("{count} on order", { count: n })}</span> : undefined}
                     actions={
                       <Menu
                         triggerClassName="btn btn-sm btn-ghost btn-icon"
-                        label={`${s.name} actions`}
+                        label={t("Actions for {name}", { name: s.name })}
                         title={s.name}
                         items={[
-                          { label: "Edit", icon: "edit", onSelect: () => onOpen(s) },
+                          { label: t("Edit"), icon: "edit", onSelect: () => onOpen(s) },
                           { label: "Email", icon: "mail", hidden: !s.email, onSelect: () => window.open(`mailto:${s.email}`) },
-                          { label: "Call", icon: "phone", hidden: !s.phone, onSelect: () => window.open(`tel:${s.phone}`) },
+                          { label: t("Call"), icon: "phone", hidden: !s.phone, onSelect: () => window.open(`tel:${s.phone}`) },
                         ]}
                       />
                     }

@@ -22,6 +22,8 @@ const state = vi.hoisted(() => ({
   meanwhile: null as (() => void) | null,
   /** What quote_send_problem answers: why the quote can't be sent as it is, or null. */
   sendProblem: null as string | null,
+  /** How many of the next updates to a table fail as the database being out of reach would. */
+  failUpdates: {} as Record<string, number>,
 }));
 vi.mock("../src/lib/supabase", () => {
   const embed = (table: string, row: Row): Row =>
@@ -90,6 +92,10 @@ vi.mock("../src/lib/supabase", () => {
       const run = () => {
         if (inserted) return { data: inserted, error: null };
         if (change?.kind === "update") {
+          if ((state.failUpdates[table] ?? 0) > 0) {
+            state.failUpdates[table]!--;
+            return { data: null, error: { message: "connection reset", code: "" } };
+          }
           const hit = matching();
           for (const row of hit) Object.assign(row, change.values);
           return { data: hit, error: null };
@@ -234,6 +240,8 @@ afterEach(() => {
   state.afterInsert = {};
   state.meanwhile = null;
   state.sendProblem = null;
+  state.failUpdates = {};
+  vi.restoreAllMocks();
 });
 
 describe("setting up roofing", () => {
@@ -587,6 +595,27 @@ describe("the price range", () => {
     expect(empty.status).toBe(400);
   });
 
+  it("sends nothing while the payment schedule has a day to set or one already gone, and says which", async () => {
+    // The database won't mark this quote sent, so the range must not reach the client first: the
+    // office would see an error, try again, and the client would get it twice.
+    roofer({ lines });
+    state.sendProblem = "Payment 2 is due on Mar 1, 2026, which has already passed. Give it a new date.";
+    env.MAILPIT_URL = "http://mailpit.local";
+    try {
+      for (const channel of ["email", "link"]) {
+        const res = await send(`/roofing/${QUOTE}/send-range`, { channel });
+        expect(res.status, channel).toBe(400);
+        expect((await res.json()).error, channel).toBe("Payment 2 is due on Mar 1, 2026, which has already passed. Give it a new date.");
+      }
+    } finally {
+      delete env.MAILPIT_URL;
+    }
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("mailpit"))).toBe(false);
+    expect(rows("messages")).toEqual([]);
+    expect(quote().status).toBe("draft");
+    expect(quote().range_low).toBeUndefined();
+  });
+
   // The range the homeowner was sent, and what they said to it.
   const out = (patch: Row = {}) => {
     roofer({ lines, status: "sent" });
@@ -806,6 +835,73 @@ describe("sending a roof estimate the usual way", () => {
     expect(state.rpcs.filter((r) => r.name === "quote_send_problem").map((r) => r.args)).toEqual([{ p_quote: QUOTE }, { p_quote: QUOTE }]);
     expect(fetcher.mock.calls.some(([url]) => String(url).includes("mailpit"))).toBe(false);
     expect(rows("messages")).toEqual([]);
+    expect(quote().status).toBe("draft");
+  });
+
+  // The email can't be taken back, so a database fault after it never answers "try again".
+  const mails = () => fetcher.mock.calls.filter(([url]) => String(url).includes("mailpit")).length;
+  const WENT = "It went to dana@example.com, but the quote couldn't be marked sent, so its link doesn't show it yet. Don't send it again: choose Copy link, which marks it sent and sends nothing.";
+
+  it("marks the quote sent on a second try when the first fails after the email went", async () => {
+    roofer({ lines, status: "draft" });
+    state.failUpdates = { quotes: 1 };
+    await emailed();
+    expect(mails()).toBe(1);
+    expect(quote().status).toBe("sent");
+  });
+
+  it("says the email went, and how to finish without another, when the quote can't be marked sent", async () => {
+    roofer({ lines, status: "draft" });
+    state.failUpdates = { quotes: 2 };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    env.MAILPIT_URL = "http://mailpit.local";
+    try {
+      const res = await send(`/quotes/${QUOTE}/send`, { channel: "email" });
+      expect(res.status).toBe(500);
+      expect((await res.json()).error).toBe(WENT);
+      expect(mails()).toBe(1);
+      expect(quote().status).toBe("draft");
+      // What it says to do: the link marks it sent, and nothing more goes to the client.
+      expect((await send(`/quotes/${QUOTE}/send`, { channel: "link" })).status).toBe(200);
+    } finally {
+      delete env.MAILPIT_URL;
+    }
+    expect(mails()).toBe(1);
+    expect(quote().status).toBe("sent");
+  });
+
+  it("sends a quote they can already open again whether or not it's marked", async () => {
+    roofer({ lines, status: "changes_requested" });
+    state.failUpdates = { quotes: 5 };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await emailed();
+    expect(mails()).toBe(1);
+  });
+
+  it("fails plainly when only the link was taken and it couldn't be marked sent: nothing went", async () => {
+    roofer({ lines, status: "draft" });
+    state.failUpdates = { quotes: 1 };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await send(`/quotes/${QUOTE}/send`, { channel: "link" });
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("Something went wrong. Try again.");
+    expect(quote().status).toBe("draft");
+  });
+
+  it("says the same after a price range's email, and never sends it twice", async () => {
+    roofer({ lines, status: "draft" });
+    // Both tries fail at their first write (the range).
+    state.failUpdates = { quotes: 2 };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    env.MAILPIT_URL = "http://mailpit.local";
+    try {
+      const res = await send(`/roofing/${QUOTE}/send-range`, { channel: "email" });
+      expect(res.status).toBe(500);
+      expect((await res.json()).error).toBe(WENT.replace("the quote", "the estimate"));
+    } finally {
+      delete env.MAILPIT_URL;
+    }
+    expect(mails()).toBe(1);
     expect(quote().status).toBe("draft");
   });
 

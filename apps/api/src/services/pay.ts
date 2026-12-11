@@ -14,7 +14,7 @@
  * assistants' pay tools both use these. Pay rates are read with the server's key, so who may ask (office and up
  * with job costs) is checked here.
  */
-import { addDays, breakPay, localDate, mileageSettings, mondayOf, OFFICE, paySummary, periodMileage, zonedTimeToUtc, type CommissionEntry, type PayEntry, type Permission, type Role, type TripLike } from "@crewtavo/core";
+import { addDays, breakPay, carriedMileage, localDate, mileageSettings, mondayOf, OFFICE, paySummary, periodMileage, zonedTimeToUtc, type CommissionEntry, type PayEntry, type Permission, type Role, type TripLike } from "@crewtavo/core";
 import type { Env } from "../env";
 import { HttpError, must } from "../lib/http";
 import { adminClient, type Db } from "../lib/supabase";
@@ -157,16 +157,19 @@ async function mileageRule(s: PayScope, settings: Record<string, unknown>) {
 /**
  * The trips a period pays back (core periodMileage, as the database's private.period_trips): the
  * team's business trips in their own cars on its days, not paid back with another period, and any
- * already paid back with this one.
+ * already paid back with this one. A trip logged for a day the person had already been paid for
+ * counts on the day the database put it on instead (pay_on, the first day after it they hadn't
+ * been), so the period after pays it back.
  */
 async function periodTrips(s: PayScope, from: string, to: string, periodId: string | null): Promise<TripLike[]> {
-  const own = `and(pay_period_id.is.null,purpose.eq.business,equipment_id.is.null,trip_on.gte.${from},trip_on.lte.${to})`;
+  const owed = "pay_period_id.is.null,purpose.eq.business,equipment_id.is.null";
+  const own = `and(${owed},pay_on.is.null,trip_on.gte.${from},trip_on.lte.${to}),and(${owed},pay_on.gte.${from},pay_on.lte.${to})`;
   const found: TripLike[] = [];
   for (let page = 0; page < 25; page++) {
     const batch = must(
       await s.db
         .from("trips")
-        .select("id, user_id, trip_on, purpose, distance, equipment_id, pay_period_id")
+        .select("id, user_id, trip_on, pay_on, purpose, distance, equipment_id, pay_period_id")
         .eq("company_id", s.companyId)
         .or(periodId ? `${own},pay_period_id.eq.${periodId}` : own)
         .order("id")
@@ -228,8 +231,8 @@ export async function payPeriodSummary(s: PayScope, from: string, to: string) {
   for (const e of counted) commissionBy.set(e.user_id, (commissionBy.get(e.user_id) ?? 0) + Number(e.amount));
   // Trips paid back with this period still show, as the line recorded them, if the business has since stopped.
   const trips = mileageRate != null || period ? await periodTrips(s, from, to, period?.id ?? null) : [];
-  const mileage = periodMileage(mileageRate != null ? trips : trips.filter((t) => t.pay_period_id), from, to, period?.id ?? null);
-  for (const id of subs) mileage.delete(id);
+  const tripsCounted = (mileageRate != null ? trips : trips.filter((t) => t.pay_period_id)).filter((t) => !subs.has(t.user_id));
+  const mileage = periodMileage(tripsCounted, from, to, period?.id ?? null);
   const summary = paySummary(entries, (e) => rates[e.id] ?? 0, nameOf, tz, breakPay(settings), piece, {
     alreadyPaid,
     paidLines: [...paid.values()],
@@ -246,6 +249,8 @@ export async function payPeriodSummary(s: PayScope, from: string, to: string) {
     status: period?.status ?? "open",
     /** The rate business trips in people's own cars are paid back at, while the business pays mileage back. */
     mileage_rate: mileageRate,
+    /** How much of the mileage was driven before the period: trips logged for days already paid. */
+    mileage_carried: carriedMileage(tripsCounted, from, to, period?.id ?? null),
     ...summary,
     people: summary.people.map((p) => ({ ...p, piece: piece.filter((x) => x.user_id === p.user_id), commission: counted.filter((x) => x.user_id === p.user_id), paid: paid.get(p.user_id) ?? null })),
   };

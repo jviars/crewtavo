@@ -29,7 +29,7 @@ import { LOGGED_MATERIALS_RULE } from "./jobCosts";
 import styles from "./jobMoney.module.css";
 import { intlLocale, t } from "@/lib/i18n";
 import { Select } from "@/components/ui/Select";
-import { inventoryOn, refreshInventory, useLocations, useMyLocation, useOnHand } from "../inventory/inventoryData";
+import { inventoryOn, materialSource, refreshInventory, useLocations, useMyLocation, useOnHand } from "../inventory/inventoryData";
 
 const UNITS = ["ton", "yd³", "gal", "load", "bag", "ea", "lf", "sq yd"];
 const qty = (n: number) => new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 3 }).format(n);
@@ -307,7 +307,8 @@ export function MaterialDialog({ jobId, visitId, onClose, onSaved }: { jobId: st
       unwrap(
         await supabase().from("job_materials").insert({
           company_id: session.company.id, job_id: jobId, visit_id: visitId, service_id: serviceId || null,
-          from_location_id: stockable && fromId ? fromId : null,
+          // Waits for the trucks when they're still loading, so a part saved early still comes off one.
+          from_location_id: stocked && serviceId ? await materialSource(from, places, mine) : null,
           name: name.trim(), quantity: amount, unit, ticket: ticket.trim() || null, supplier: supplier.trim() || null, photo_path,
           logged_by: session.userId,
         }),

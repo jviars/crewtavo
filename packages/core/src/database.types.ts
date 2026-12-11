@@ -440,14 +440,14 @@ isOneToOne: false
                   ]
                 },"campaign_recipients": {
                   Row: {
-                    "campaign_id": string,"channel": string,"claim_token": string | null,"claimed_at": string | null,"click_count": number,"clicked_at": string | null,"client_id": string | null,"company_id": string,"email": string | null,"error": string | null,"id": number,"last_clicked_at": string | null,"link_token": string | null,"links": (string)[],"locked_until": string | null,"message_id": string | null,"name": string | null,"open_count": number,"opened_at": string | null,"phone": string | null,"send_key": string,"sent_at": string | null,"status": string,"subject_id": string | null,"text_attempted_at": string | null,"track_token": string
+                    "campaign_id": string,"channel": string,"claim_token": string | null,"claimed_at": string | null,"click_count": number,"clicked_at": string | null,"client_id": string | null,"company_id": string,"email": string | null,"email_attempted_at": string | null,"error": string | null,"id": number,"last_clicked_at": string | null,"link_token": string | null,"links": (string)[],"locked_until": string | null,"message_id": string | null,"name": string | null,"open_count": number,"opened_at": string | null,"phone": string | null,"send_key": string,"sent_at": string | null,"status": string,"subject_id": string | null,"text_attempted_at": string | null,"track_token": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "campaign_id": string,"channel"?: string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id": string,"email"?: string | null,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"link_token"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"message_id"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"phone"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"text_attempted_at"?: string | null,"track_token"?: string
+                    "campaign_id": string,"channel"?: string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id": string,"email"?: string | null,"email_attempted_at"?: string | null,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"link_token"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"message_id"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"phone"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"text_attempted_at"?: string | null,"track_token"?: string
                   }
                   Update: {
-                    "campaign_id"?: string,"channel"?: string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id"?: string,"email"?: string | null,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"link_token"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"message_id"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"phone"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"text_attempted_at"?: string | null,"track_token"?: string
+                    "campaign_id"?: string,"channel"?: string,"claim_token"?: string | null,"claimed_at"?: string | null,"click_count"?: number,"clicked_at"?: string | null,"client_id"?: string | null,"company_id"?: string,"email"?: string | null,"email_attempted_at"?: string | null,"error"?: string | null,"id"?: never,"last_clicked_at"?: string | null,"link_token"?: string | null,"links"?: (string)[],"locked_until"?: string | null,"message_id"?: string | null,"name"?: string | null,"open_count"?: number,"opened_at"?: string | null,"phone"?: string | null,"send_key"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"text_attempted_at"?: string | null,"track_token"?: string
                   }
                   Relationships: [
                     {
@@ -1283,6 +1283,38 @@ isOneToOne: true
       columns: ["company_id"]
 isOneToOne: true
       referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"commission_waiting": {
+                  Row: {
+                    "company_id": string,"created_at": string,"invoice_id": string,"payment_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"invoice_id": string,"payment_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"invoice_id"?: string,"payment_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "commission_waiting_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "commission_waiting_company_id_invoice_id_fkey"
+      columns: ["company_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "commission_waiting_payment_id_fkey"
+      columns: ["payment_id"]
+isOneToOne: true
+      referencedRelation: "payments"
       referencedColumns: ["id"]
     }
                   ]
@@ -4524,14 +4556,14 @@ isOneToOne: false
                   ]
                 },"stock_counts": {
                   Row: {
-                    "company_id": string,"counted_at": string,"counted_by": string | null,"id": string,"location_id": string,"note": string | null,"parts": number,"parts_off": number
+                    "company_id": string,"counted_at": string,"counted_by": string | null,"id": string,"location_id": string,"note": string | null,"parts": number,"parts_off": number,"service_ids": (string)[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"counted_at"?: string,"counted_by"?: string | null,"id"?: string,"location_id": string,"note"?: string | null,"parts"?: number,"parts_off"?: number
+                    "company_id": string,"counted_at"?: string,"counted_by"?: string | null,"id"?: string,"location_id": string,"note"?: string | null,"parts"?: number,"parts_off"?: number,"service_ids"?: (string)[]
                   }
                   Update: {
-                    "company_id"?: string,"counted_at"?: string,"counted_by"?: string | null,"id"?: string,"location_id"?: string,"note"?: string | null,"parts"?: number,"parts_off"?: number
+                    "company_id"?: string,"counted_at"?: string,"counted_by"?: string | null,"id"?: string,"location_id"?: string,"note"?: string | null,"parts"?: number,"parts_off"?: number,"service_ids"?: (string)[]
                   }
                   Relationships: [
                     {
@@ -4902,14 +4934,14 @@ isOneToOne: false
                   ]
                 },"trips": {
                   Row: {
-                    "company_id": string,"created_at": string,"created_by": string | null,"distance": number,"end_odometer": number | null,"equipment_id": string | null,"equipment_log_id": string | null,"id": string,"method": string,"note": string | null,"pay_period_id": string | null,"purpose": string,"start_odometer": number | null,"stops": Json | null,"trip_on": string,"updated_at": string,"user_id": string
+                    "company_id": string,"created_at": string,"created_by": string | null,"distance": number,"end_odometer": number | null,"equipment_id": string | null,"equipment_log_id": string | null,"id": string,"method": string,"note": string | null,"pay_on": string | null,"pay_period_id": string | null,"purpose": string,"start_odometer": number | null,"stops": Json | null,"trip_on": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"created_at"?: string,"created_by"?: string | null,"distance": number,"end_odometer"?: number | null,"equipment_id"?: string | null,"equipment_log_id"?: string | null,"id"?: string,"method"?: string,"note"?: string | null,"pay_period_id"?: string | null,"purpose"?: string,"start_odometer"?: number | null,"stops"?: Json | null,"trip_on": string,"updated_at"?: string,"user_id"?: string
+                    "company_id": string,"created_at"?: string,"created_by"?: string | null,"distance": number,"end_odometer"?: number | null,"equipment_id"?: string | null,"equipment_log_id"?: string | null,"id"?: string,"method"?: string,"note"?: string | null,"pay_on"?: string | null,"pay_period_id"?: string | null,"purpose"?: string,"start_odometer"?: number | null,"stops"?: Json | null,"trip_on": string,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "company_id"?: string,"created_at"?: string,"created_by"?: string | null,"distance"?: number,"end_odometer"?: number | null,"equipment_id"?: string | null,"equipment_log_id"?: string | null,"id"?: string,"method"?: string,"note"?: string | null,"pay_period_id"?: string | null,"purpose"?: string,"start_odometer"?: number | null,"stops"?: Json | null,"trip_on"?: string,"updated_at"?: string,"user_id"?: string
+                    "company_id"?: string,"created_at"?: string,"created_by"?: string | null,"distance"?: number,"end_odometer"?: number | null,"equipment_id"?: string | null,"equipment_log_id"?: string | null,"id"?: string,"method"?: string,"note"?: string | null,"pay_on"?: string | null,"pay_period_id"?: string | null,"purpose"?: string,"start_odometer"?: number | null,"stops"?: Json | null,"trip_on"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -5928,6 +5960,7 @@ isOneToOne: false
 "client_id": string | null,
 "company_id": string,
 "email": string | null,
+"email_attempted_at": string | null,
 "error": string | null,
 "id": number,
 "last_clicked_at": string | null,
@@ -6690,8 +6723,8 @@ isOneToOne: false
 { Args: { "p_company_id": string }; Returns: Json
                            },
 "material_choices":
-{ Args: { "p_company": string }; Returns: {
-              "barcode": string,"category": string,"id": string,"name": string,"unit": string
+{ Args: { "p_company": string,"p_stocked"?: boolean }; Returns: {
+              "active": boolean,"barcode": string,"category": string,"id": string,"name": string,"unit": string
             }[]
                            },
 "membership_upkeep":

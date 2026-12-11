@@ -119,6 +119,8 @@ export interface ChatTavo {
   note: string | null;
   /** Counts each time its words are saved, so a page reads them again. */
   rev?: number;
+  /** When it began working again after an OK, which can come long after the reply was posted. Not set until then. */
+  since?: string;
 }
 
 /** Message text with @names put back in, for editing it. */

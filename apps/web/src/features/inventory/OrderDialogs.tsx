@@ -20,6 +20,7 @@ import { useSession } from "@/lib/session";
 import { qty, refreshInventory, useLocations, type StockLocation, type Target } from "./inventoryData";
 import { useSuppliers, type Order, type OrderLine, type Supplier } from "./ordersData";
 import styles from "./Inventory.module.css";
+import { t } from "@/lib/i18n";
 
 const decimal = (value: string) => value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
 const toNumber = (value: string) => (value.trim() === "" ? null : Number(value));
@@ -49,10 +50,10 @@ export function PlaceDialog({ place, onClose }: { place?: StockLocation | null; 
   const truck = place ? equipmentId : picked ? equipmentId : choices[0]?.id ?? "";
 
   const save = useMutation({
-    meta: { inline: true, success: place ? "Saved" : "Added" },
+    meta: { inline: true, success: place ? t("Saved") : t("Added") },
     mutationFn: async () => {
       const chosen = choices.find((e) => e.id === truck);
-      if (!truck && !name.trim()) throw new Error("Name the place, like Shop or Warehouse.");
+      if (!truck && !name.trim()) throw new Error(t("Name the place, like Shop or Warehouse."));
       const row = { equipment_id: truck || null, name: chosen?.name ?? (truck ? place?.name ?? "" : name.trim()), notes: notes.trim() || null };
       if (place) {
         unwrap(await supabase().from("stock_locations").update(place.equipment_id ? { notes: row.notes } : row).eq("id", place.id));
@@ -68,30 +69,30 @@ export function PlaceDialog({ place, onClose }: { place?: StockLocation | null; 
   });
 
   return (
-    <Dialog open onClose={onClose} title={place ? `Edit ${place.name}` : "Add a truck or place"} description={place ? undefined : "Each truck from Equipment keeps its own parts, and so can the shop or a warehouse."}>
+    <Dialog open onClose={onClose} title={place ? t("Edit {name}", { name: place.name }) : t("Add a truck or place")} description={place ? undefined : t("Each truck from Equipment keeps its own parts, and so can the shop or a warehouse.")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         {!place && (
-          <Field label="Where the parts are">
+          <Field label={t("Where the parts are")}>
             <Select className="select" value={truck} onChange={(e) => { setPicked(true); setEquipmentId(e.target.value); }}>
               {choices.length > 0 && (
-                <optgroup label="Trucks and trailers">
+                <optgroup label={t("Trucks and trailers")}>
                   {choices.map((e) => <option key={e.id} value={e.id}>{e.name}{e.crew ? ` (${(e.crew as { name: string }).name})` : ""}</option>)}
                 </optgroup>
               )}
-              <option value="">Somewhere else: the shop, a warehouse</option>
+              <option value="">{t("Somewhere else: the shop, a warehouse")}</option>
             </Select>
           </Field>
         )}
         {!truck && !place?.equipment_id && (
-          <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required placeholder="Shop" autoFocus /></Field>
+          <Field label={t("Name")}><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required placeholder={t("Shop")} autoFocus /></Field>
         )}
-        {(truck || place?.equipment_id) && <p className="muted">Its name follows the truck's in Equipment, and its crew's techs take parts from it.</p>}
-        <Field label="Notes" optional><textarea className="textarea" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} /></Field>
+        {(truck || place?.equipment_id) && <p className="muted">{t("Its name follows the truck's in Equipment, and its crew's techs take parts from it.")}</p>}
+        <Field label={t("Notes")} optional><textarea className="textarea" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} /></Field>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>{place ? "Save" : "Add"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{place ? t("Save") : t("Add")}</Button>
         </div>
       </form>
     </Dialog>
@@ -105,12 +106,12 @@ export function TargetDialog({ location, part, target, onClose }: { location: Pi
   const [min, setMin] = useState(target ? String(target.min_quantity) : "");
   const [max, setMax] = useState(target?.max_quantity != null ? String(target.max_quantity) : "");
   const save = useMutation({
-    meta: { inline: true, success: "Restock level saved" },
+    meta: { inline: true, success: t("Restock level saved") },
     mutationFn: async () => {
       const least = toNumber(min);
       const most = toNumber(max);
-      if (least == null || least < 0) throw new Error("Enter the fewest to keep on hand.");
-      if (most != null && most < least) throw new Error("Restock up to at least the fewest to keep.");
+      if (least == null || least < 0) throw new Error(t("Enter the fewest to keep on hand."));
+      if (most != null && most < least) throw new Error(t("Restock up to at least the fewest to keep."));
       unwrap(await supabase().from("stock_targets").upsert({ company_id: session.company.id, location_id: location.id, service_id: part.service_id, min_quantity: least, max_quantity: most }, { onConflict: "location_id,service_id" }));
     },
     onSuccess: () => {
@@ -119,7 +120,7 @@ export function TargetDialog({ location, part, target, onClose }: { location: Pi
     },
   });
   const remove = useMutation({
-    meta: { inline: true, success: "Restock level removed" },
+    meta: { inline: true, success: t("Restock level removed") },
     mutationFn: async () => unwrap(await supabase().from("stock_targets").delete().eq("location_id", location.id).eq("service_id", part.service_id)),
     onSuccess: () => {
       refreshInventory(queryClient);
@@ -127,23 +128,23 @@ export function TargetDialog({ location, part, target, onClose }: { location: Pi
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Restock level" description={`${part.name} on ${location.name}`} size="sm">
+    <Dialog open onClose={onClose} title={t("Restock level")} description={t("{part} on {place}", { part: part.name, place: location.name })} size="sm">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <div className="form-grid">
-          <Field label="Keep at least" hint="It shows as low below this.">
+          <Field label={t("Keep at least")} hint={t("It shows as low below this.")}>
             <span className="input-group"><DecimalInput className="input" inputMode="decimal" value={min} onChange={(e) => setMin(decimal(e.target.value))} required autoFocus /><span className="addon addon-right addon-unit">{part.unit}</span></span>
           </Field>
-          <Field label="Restock up to" optional hint="Order what's low fills it to this.">
+          <Field label={t("Restock up to")} optional hint={t("Order what's low fills it to this.")}>
             <span className="input-group"><DecimalInput className="input" inputMode="decimal" value={max} onChange={(e) => setMax(decimal(e.target.value))} /><span className="addon addon-right addon-unit">{part.unit}</span></span>
           </Field>
         </div>
         <FormError error={save.error ?? remove.error} />
         <div className="form-actions">
-          {target && <Button variant="ghost" onClick={() => remove.mutate()} loading={remove.isPending}>Remove level</Button>}
+          {target && <Button variant="ghost" onClick={() => remove.mutate()} loading={remove.isPending}>{t("Remove level")}</Button>}
           {target && <span className="spacer" />}
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>

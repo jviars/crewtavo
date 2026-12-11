@@ -42,9 +42,12 @@ type Part = { id: string; name: string; unit: string };
 /** The business's trucks and shop, by name. */
 const places = (ctx: ToolContext) => rows<Place>(ctx.db.from("stock_locations").select("id, name, active").eq("company_id", ctx.companyId).order("name"));
 
-/** The price list's parts, as anyone on the team may see them (names and units, no prices). */
+/**
+ * The price list's parts, as anyone on the team may see them (names and units, no prices), and the
+ * ones hidden there that a truck still has, so what's left of them can be named, moved and counted.
+ */
 async function parts(ctx: ToolContext): Promise<Part[]> {
-  const { data, error } = await ctx.db.rpc("material_choices", { p_company: ctx.companyId });
+  const { data, error } = await ctx.db.rpc("material_choices", { p_company: ctx.companyId, p_stocked: true });
   if (error) throw new Error(friendly(error.message));
   return ((data ?? []) as Part[]).map((p) => ({ id: p.id, name: p.name, unit: p.unit }));
 }

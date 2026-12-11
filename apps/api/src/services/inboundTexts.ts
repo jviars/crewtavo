@@ -30,6 +30,7 @@
 import { phoneMatchKey } from "@crewtavo/core/recipients";
 import type { Db } from "../lib/supabase";
 import { noteFailedWrite } from "../lib/dbWrite";
+import { reportError } from "../lib/monitoring";
 import { clearStop, lastDigits, noteStop, phoneKey, type StopDetails } from "./textsOff";
 
 export interface InboundText {
@@ -87,35 +88,49 @@ export async function receiveText(admin: Db, text: InboundText, companies: reado
   const clients = (candidates ?? []).filter((cl) => phoneKey(cl.phone) === from);
   const contacts = (others ?? []).filter((contact) => phoneKey(contact.phone) === from);
   const touched = new Set<string>();
+  // A text that can't be filed for one client doesn't stop it being filed for the rest: on a number
+  // companies share, they're other companies' clients. Each is tried, every failure is logged, and
+  // the first is thrown once all are done, so the delivery still fails (error monitoring hears, and
+  // a service that tries again does); any others are reported here.
+  const failures: unknown[] = [];
+  const failed = (error: unknown, companyId: string) => {
+    console.error("Couldn't file a text that came in", error);
+    if (failures.length) reportError(error, { feature: "inbound-texts", company_id: companyId });
+    failures.push(error);
+  };
 
   for (const client of clients) {
     touched.add(client.company_id);
-    // Texts off from now, or back on: only a change is news (a YES that's an ordinary reply isn't).
-    let changed = false;
-    if (keyword === "stop") {
-      const { data } = await admin.from("clients").update({ sms_opt_out_at: new Date().toISOString() }).eq("id", client.id).is("sms_opt_out_at", null).select("id");
-      changed = Boolean(data?.length);
-      // The number itself, too: a contact kept under it isn't texted either (sms_stops).
-      await noteStop(admin, client.company_id, text.from, stopped);
-    } else if (keyword === "start") {
-      const { data } = await admin.from("clients").update({ sms_opt_out_at: null }).eq("id", client.id).not("sms_opt_out_at", "is", null).select("id");
-      changed = Boolean(data?.length);
-      await clearStop(admin, client.company_id, text.from);
+    try {
+      // Texts off from now, or back on: only a change is news (a YES that's an ordinary reply isn't).
+      let changed = false;
+      if (keyword === "stop") {
+        const { data } = await admin.from("clients").update({ sms_opt_out_at: new Date().toISOString() }).eq("id", client.id).is("sms_opt_out_at", null).select("id");
+        changed = Boolean(data?.length);
+        // The number itself, too: a contact kept under it isn't texted either (sms_stops).
+        await noteStop(admin, client.company_id, text.from, stopped);
+      } else if (keyword === "start") {
+        const { data } = await admin.from("clients").update({ sms_opt_out_at: null }).eq("id", client.id).not("sms_opt_out_at", "is", null).select("id");
+        changed = Boolean(data?.length);
+        await clearStop(admin, client.company_id, text.from);
+      }
+      // Filed after the STOP or START is done: a delivery that fails partway leaves no text, so its retry does it all again.
+      const { error: fileError } = await admin.from("messages").insert({
+        company_id: client.company_id, client_id: client.id, channel: "sms", direction: "in", status: "received",
+        body, external_id: text.sid, sent_by: null, from_phone: text.from,
+      });
+      if (fileError) throw new Error(`Couldn't file a text from a client: ${fileError.message}`);
+      const notice = changed && phrase
+        ? { title: `${client.display_name} asked to stop texts`, body: `They texted ${theirWords}, so Crewtavo won't text them. If that isn't what they meant, you can turn texts back on from their page, only if they ask.` }
+        : changed && keyword === "stop"
+        ? { title: `${client.display_name} turned off texts`, body: "They texted STOP. Crewtavo won't text them until they text START." }
+        : changed
+          ? { title: `${client.display_name} turned texts back on`, body: `They texted ${body.trim().slice(0, 20).toUpperCase()}, so Crewtavo can text them again.` }
+          : { title: "New text from a client", body: body.slice(0, 200) };
+      await tellOffice(admin, client.company_id, { ...notice, link: `/messages?client=${client.id}` });
+    } catch (error) {
+      failed(error, client.company_id);
     }
-    // Filed after the STOP or START is done: a delivery that fails partway leaves no text, so its retry does it all again.
-    const { error: fileError } = await admin.from("messages").insert({
-      company_id: client.company_id, client_id: client.id, channel: "sms", direction: "in", status: "received",
-      body, external_id: text.sid, sent_by: null, from_phone: text.from,
-    });
-    if (fileError) throw new Error(`Couldn't file a text from a client: ${fileError.message}`);
-    const notice = changed && phrase
-      ? { title: `${client.display_name} asked to stop texts`, body: `They texted ${theirWords}, so Crewtavo won't text them. If that isn't what they meant, you can turn texts back on from their page, only if they ask.` }
-      : changed && keyword === "stop"
-      ? { title: `${client.display_name} turned off texts`, body: "They texted STOP. Crewtavo won't text them until they text START." }
-      : changed
-        ? { title: `${client.display_name} turned texts back on`, body: `They texted ${body.trim().slice(0, 20).toUpperCase()}, so Crewtavo can text them again.` }
-        : { title: "New text from a client", body: body.slice(0, 200) };
-    await tellOffice(admin, client.company_id, { ...notice, link: `/messages?client=${client.id}` });
   }
 
   // A contact's phone, in a company where it isn't also a client's own: on each of those clients'
@@ -132,26 +147,31 @@ export async function receiveText(admin: Db, text: InboundText, companies: reado
     const first = under.size === 0;
     under.add(contact.client_id);
     touched.add(contact.company_id);
-    // STOP or START is about the number, once for the company; the office hears once too. Filed
-    // after it's done, as a client's text is.
-    let changed = false;
-    if (first && keyword === "stop") changed = await noteStop(admin, contact.company_id, text.from, stopped);
-    else if (first && keyword === "start") changed = await clearStop(admin, contact.company_id, text.from);
-    const { error: fileError } = await admin.from("messages").insert({
-      company_id: contact.company_id, client_id: contact.client_id, channel: "sms", direction: "in", status: "received",
-      body, external_id: text.sid, sent_by: null, from_phone: text.from, from_name: contact.name.slice(0, 200),
-    });
-    if (fileError) throw new Error(`Couldn't file a text from a contact: ${fileError.message}`);
-    if (keyword && !first) continue;
-    const notice = changed && phrase
-      ? { title: `${contact.name} asked to stop texts`, body: `They texted ${theirWords} from ${text.from}, so Crewtavo won't text that number. If that isn't what they meant, you can turn its texts back on from the client's page, only if they ask.` }
-      : changed && keyword === "stop"
-      ? { title: `${contact.name} turned off texts`, body: `They texted STOP from ${text.from}. Crewtavo won't text that number until they text START.` }
-      : changed
-        ? { title: `${contact.name} turned texts back on`, body: `They texted ${body.trim().slice(0, 20).toUpperCase()} from ${text.from}, so Crewtavo can text that number again.` }
-        : { title: `New text from ${contact.name}`, body: body.slice(0, 200) };
-    await tellOffice(admin, contact.company_id, { ...notice, link: `/messages?client=${contact.client_id}` });
+    try {
+      // STOP or START is about the number, once for the company; the office hears once too. Filed
+      // after it's done, as a client's text is.
+      let changed = false;
+      if (first && keyword === "stop") changed = await noteStop(admin, contact.company_id, text.from, stopped);
+      else if (first && keyword === "start") changed = await clearStop(admin, contact.company_id, text.from);
+      const { error: fileError } = await admin.from("messages").insert({
+        company_id: contact.company_id, client_id: contact.client_id, channel: "sms", direction: "in", status: "received",
+        body, external_id: text.sid, sent_by: null, from_phone: text.from, from_name: contact.name.slice(0, 200),
+      });
+      if (fileError) throw new Error(`Couldn't file a text from a contact: ${fileError.message}`);
+      if (keyword && !first) continue;
+      const notice = changed && phrase
+        ? { title: `${contact.name} asked to stop texts`, body: `They texted ${theirWords} from ${text.from}, so Crewtavo won't text that number. If that isn't what they meant, you can turn its texts back on from the client's page, only if they ask.` }
+        : changed && keyword === "stop"
+        ? { title: `${contact.name} turned off texts`, body: `They texted STOP from ${text.from}. Crewtavo won't text that number until they text START.` }
+        : changed
+          ? { title: `${contact.name} turned texts back on`, body: `They texted ${body.trim().slice(0, 20).toUpperCase()} from ${text.from}, so Crewtavo can text that number again.` }
+          : { title: `New text from ${contact.name}`, body: body.slice(0, 200) };
+      await tellOffice(admin, contact.company_id, { ...notice, link: `/messages?client=${contact.client_id}` });
+    } catch (error) {
+      failed(error, contact.company_id);
+    }
   }
+  if (failures.length) throw failures[0];
   if (touched.size) return [...touched];
 
   // Nobody's number.

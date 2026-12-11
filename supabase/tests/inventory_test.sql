@@ -191,6 +191,101 @@ select t_inv.expect_error(format('select public.receive_purchase_order(%L, %L)',
 select t_inv.expect_error(format('select public.restock_order(%L)', :'van1'), 'or order parts');
 commit;
 
+-- An order's status follows its lines (20261211200000_inventory_fixes.sql). The capacitors all came
+-- and the valves' receipt was taken back, so it's partly received.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1e00000-0000-0000-0000-000000000002", "role": "authenticated"}', true);
+delete from public.purchase_order_lines where id = :'line_valve';
+select t_inv.check((select status = 'received' and received_at is not null from public.purchase_orders where id = :'po'), 'an order whose line still to come is removed has all come');
+insert into public.purchase_order_lines (company_id, order_id, service_id, name, quantity, unit_cost) values
+  (:'co', :'po', :'valve', 'Ball valve 3/4"', 2, 8.40) returning id as line_more \gset
+select t_inv.check((select status = 'partial' and received_at is null from public.purchase_orders where id = :'po'), 'a part added to it is waited for');
+select t_inv.check(public.receive_purchase_order(:'po', jsonb_build_array(jsonb_build_object('line_id', :'line_more', 'quantity', 1))) = 'partial', 'one of the two comes');
+update public.purchase_order_lines set quantity = 1 where id = :'line_more';
+select t_inv.check((select status = 'received' from public.purchase_orders where id = :'po'), 'ordering only as many as came is all of it');
+-- Ordering what's low holds the truck until it's done, so two at once can't each make a draft: the
+-- second waits, then sees the first's draft as on order.
+select public.restock_order(:'van1', :'supplier') as again \gset
+select t_inv.check((select xmax::text = pg_current_xact_id()::xid::text from public.stock_locations where id = :'van1'), 'ordering what''s low holds the truck while it works');
+commit;
+
+-- A count is the truth as of when it was made: taking away or fixing something from before it
+-- doesn't change what's there now. Van 2 gets fittings and elbows; some are used on two jobs.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1e00000-0000-0000-0000-000000000001", "role": "authenticated"}', true);
+insert into public.services (company_id, name, unit, unit_price) values (:'co', 'Fitting 1/2"', 'ea', 6) returning id as fitting \gset
+insert into public.services (company_id, name, unit, unit_price) values (:'co', 'Elbow 1/2"', 'ea', 5) returning id as elbow \gset
+select public.change_stock(:'van2', 'received', jsonb_build_array(jsonb_build_object('service_id', :'fitting', 'quantity', 10), jsonb_build_object('service_id', :'elbow', 'quantity', 5))) \gset
+insert into public.quotes (company_id, client_id, title) values (:'co', :'client', 'Old leak') returning id as quote2 \gset
+insert into public.quote_line_items (company_id, quote_id, name, quantity, unit, unit_price, service_id) values (:'co', :'quote2', 'Fitting 1/2"', 3, 'ea', 6, :'fitting');
+select public.convert_quote_to_job(:'quote2') as job2 \gset
+insert into public.job_materials (company_id, job_id, service_id, name, quantity, unit, from_location_id) values (:'co', :'job2', :'fitting', 'Fitting 1/2"', 3, 'ea', :'van2');
+commit;
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1e00000-0000-0000-0000-000000000005", "role": "authenticated"}', true);
+insert into public.job_materials (company_id, job_id, visit_id, service_id, name, quantity, unit, from_location_id)
+values (:'co', :'job', :'visit', :'fitting', 'Fitting 1/2"', 2, 'ea', :'van2') returning id as old_used \gset
+insert into public.job_materials (company_id, job_id, visit_id, service_id, name, quantity, unit, from_location_id)
+values (:'co', :'job', :'visit', :'fitting', 'Fitting 1/2"', 1, 'ea', :'van2') returning id as old_fixed \gset
+insert into public.job_materials (company_id, job_id, visit_id, service_id, name, quantity, unit, from_location_id)
+values (:'co', :'job', :'visit', :'elbow', 'Elbow 1/2"', 1, 'ea', :'van2') returning id as old_elbow \gset
+select t_inv.check(t_inv.on_hand(:'van2', :'fitting') = 4 and t_inv.on_hand(:'van2', :'elbow') = 4, 'ten fittings less six used, five elbows less one');
+commit;
+-- Later, the fittings are counted (not the elbows): four, as the moves said.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1e00000-0000-0000-0000-000000000005", "role": "authenticated"}', true);
+select public.count_stock(:'van2', jsonb_build_array(jsonb_build_object('service_id', :'fitting', 'quantity', 4))) as count2 \gset
+select t_inv.check((select parts = 1 and parts_off = 0 from public.stock_counts where id = :'count2'), 'a count that matches is off by none');
+commit;
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1e00000-0000-0000-0000-000000000005", "role": "authenticated"}', true);
+delete from public.job_materials where id = :'old_used';
+select t_inv.check(t_inv.on_hand(:'van2', :'fitting') = 4, 'removing a material logged before the count leaves what the count found');
+select t_inv.check((select count(*) = 1 and sum(quantity) = 2 and bool_and(from_location_id = :'van2') from public.stock_moves where count_id = :'count2'),
+  'the count is what was off instead: two fewer than the moves now say');
+select t_inv.check((select parts_off = 1 from public.stock_counts where id = :'count2'), 'and says a part was off');
+update public.job_materials set quantity = 4 where id = :'old_fixed';
+select t_inv.check(t_inv.on_hand(:'van2', :'fitting') = 4, 'fixing how many were used before the count leaves it too');
+delete from public.job_materials where id = :'old_elbow';
+select t_inv.check(t_inv.on_hand(:'van2', :'elbow') = 5, 'a part the count didn''t cover goes back as before');
+insert into public.job_materials (company_id, job_id, visit_id, service_id, name, quantity, unit, from_location_id)
+values (:'co', :'job', :'visit', :'fitting', 'Fitting 1/2"', 1, 'ea', :'van2') returning id as new_used \gset
+select t_inv.check(t_inv.on_hand(:'van2', :'fitting') = 3, 'a part used since the count comes off');
+delete from public.job_materials where id = :'new_used';
+select t_inv.check(t_inv.on_hand(:'van2', :'fitting') = 4, 'and removing that one puts it back');
+commit;
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1e00000-0000-0000-0000-000000000001", "role": "authenticated"}', true);
+delete from public.jobs where id = :'job2';
+select t_inv.check(not exists (select 1 from public.job_materials where job_id = :'job2'), 'an old job is deleted with its materials');
+select t_inv.check(t_inv.on_hand(:'van2', :'fitting') = 4, 'and the truck still has what the count found');
+commit;
+
+-- A part hidden on the price list while some is still in stock: Inventory still names it, so
+-- what's left can be moved, counted and scanned. Logging material still doesn't offer it.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1e00000-0000-0000-0000-000000000001", "role": "authenticated"}', true);
+update public.services set active = false where id = :'valve';
+insert into public.services (company_id, name, unit, unit_price, active) values (:'co', 'Discontinued gasket', 'ea', 2, false) returning id as gasket \gset
+commit;
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "d1e00000-0000-0000-0000-000000000004", "role": "authenticated"}', true);
+select t_inv.check(t_inv.on_hand(:'shop', :'valve') > 0, 'the hidden valves are still on the shop''s shelf');
+select t_inv.check(not exists (select 1 from public.material_choices(:'co') where id = :'valve'), 'a hidden part isn''t offered when logging material');
+select t_inv.check((select not active and name = 'Ball valve 3/4"' from public.material_choices(:'co', true) where id = :'valve'), 'but Inventory still gets it by name, marked hidden, while it has stock');
+select t_inv.check(not exists (select 1 from public.material_choices(:'co', true) where id = :'gasket'), 'a hidden part that was never stocked stays out');
+select t_inv.check((select active from public.material_choices(:'co', true) where id = :'cap'), 'and the rest of the price list comes as before');
+select t_inv.check(public.move_stock(:'shop', :'van1', jsonb_build_array(jsonb_build_object('service_id', :'valve', 'quantity', 1))) = 1, 'so what''s left of it can be moved');
+commit;
+
 -- Deleting the whole business takes its inventory with it.
 delete from public.companies where id = :'co';
 select t_inv.check(not exists (select 1 from public.stock_moves where company_id = :'co') and not exists (select 1 from public.services where company_id = :'co'),

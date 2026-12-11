@@ -489,6 +489,24 @@ describe("the API, for a sub", () => {
     expect(me.memberships[0].subcontractor).toMatchObject({ own_sign_in: false, has_phone: false, has_email: false, phone_on_file: false });
   });
 
+  it("is told whether the web app's errors are reported now, so a page left open stops once an owner turns reports off", async () => {
+    const { setOwnersAllowErrorReports } = await import("../src/lib/monitoring");
+    const { ERROR_REPORTS } = await import("@crewtavo/core/usageReport");
+    const released = { ...env, CREWTAVO_VERSION: "0.5.76" } as Env;
+    serve(withAl());
+    try {
+      setOwnersAllowErrorReports(true);
+      expect((await (await as(AL, "/me", {}, released)).json()).sentry).toEqual({ dsn: ERROR_REPORTS.web, environment: "production", release: "crewtavo@0.5.76", anonymous: true });
+      // An owner turns reports off (POST /api/usage-reports does this): the next read says so.
+      setOwnersAllowErrorReports(false);
+      expect((await (await as(AL, "/me", {}, released)).json()).sentry).toBeNull();
+      // A server with its own tracker keeps reporting there, whatever the owners chose.
+      expect((await (await as(AL, "/me", {}, { ...released, CREWTAVO_SENTRY_DSN: "https://public@errors.example.com/1" } as Env)).json()).sentry).toMatchObject({ dsn: "https://public@errors.example.com/1", anonymous: false });
+    } finally {
+      setOwnersAllowErrorReports(null);
+    }
+  });
+
   it("doesn't keep someone with their own account, whom an office gave sub access, from setting up a business", async () => {
     const world = withAl();
     // Al's own account: no mark, though his only membership is Oscar's sub access.

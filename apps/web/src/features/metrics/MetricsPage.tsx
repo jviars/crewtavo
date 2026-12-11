@@ -23,7 +23,7 @@ import { HBars, ReportCard, ReportTable, reportStyles as styles, TrendChart } fr
 import { bucketize, bucketsFor, hoursBetween, type Range } from "../finance/range";
 import { SavedReports, SaveViewButton } from "./SavedReports";
 import { Scorecards } from "./Scorecards";
-import { hrs, memberName, pct, plural, RangeHeader, sum, TabBody, TabPanel, timeRates, useRangeParams, useTeam } from "../finance/shared";
+import { both, hrs, memberName, pct, plural, RangeHeader, sum, TabBody, TabPanel, timeRates, useRangeParams, useTeam } from "../finance/shared";
 
 const TABS = [
   { key: "sales", label: "Sales" },
@@ -75,10 +75,12 @@ function Sales({ range }: { range: Range }) {
     },
   });
   const buckets = bucketsFor(range);
-  const nameOf = (id: string | null) => (id ? memberName(team.data?.find((m) => m.user_id === id)) : "Unassigned");
+  // The figures wait for the team list: drawn before it had loaded, every salesperson read
+  // "Former team member", which is only for someone who really isn't on the team any more.
   return (
-    <TabBody query={query}>
-      {(d) => {
+    <TabBody query={both(query, team)}>
+      {([d, members]) => {
+        const nameOf = (id: string | null) => (id ? memberName(members.find((m) => m.user_id === id)) : "Unassigned");
         const won = d.quotes.filter((q) => ["approved", "converted"].includes(q.status));
         const lost = d.quotes.filter((q) => q.status === "lost");
         const open = d.quotes.filter((q) => ["sent", "changes_requested"].includes(q.status));
@@ -244,10 +246,11 @@ function Team({ range }: { range: Range }) {
     },
   });
   const buckets = bucketsFor(range);
+  // With the team list, as Sales waits for it: each person's name, and the pay rate their cost falls back to.
   return (
-    <TabBody query={query}>
-      {(entries) => {
-        const member = (id: string) => team.data?.find((m) => m.user_id === id);
+    <TabBody query={both(query, team)}>
+      {([entries, members]) => {
+        const member = (id: string) => members.find((m) => m.user_id === id);
         const people = new Map<string, { id: string; name: string; total: number; visit: number; drive: number; other: number; approved: number; cost: number; running: boolean }>();
         for (const e of entries) {
           const h = e.paid;

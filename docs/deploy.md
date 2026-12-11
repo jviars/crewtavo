@@ -338,7 +338,10 @@ removed before anything leaves the server or the browser (`packages/core/src/pri
 - request bodies, cookies, query strings and headers (except the browser's User-Agent) are never sent;
 - no user is attached: no email, IP address or account id;
 - email addresses, phone numbers, sign-in tokens and client links (`/hub/...`, `/u/...`) are masked
-  in error messages, breadcrumbs and extra data.
+  in error messages, breadcrumbs and extra data;
+- from the browser, what happened on the page before an error is kept by kind only: the tag and role
+  of an element clicked (never its label or text), a screen as its route (`/jobs/:id`,
+  `/book/:company/:form`) and a request as its area (`/api/quotes/…`), never an address as it was.
 
 The SDK leaves IP addresses out, but you can also turn on **Prevent Storing of IP Addresses** in
 the Sentry project's security settings so the server never infers them.

@@ -1040,4 +1040,6 @@ export default {
   "kilometre": "kilómetro",
   "Business trips in someone's own car are paid back with their pay, at {rate} a {unit}. Trips in a company truck keep the truck's odometer up to date.": "Los viajes de trabajo en el carro propio de alguien se reembolsan con su pago, a {rate} por {unit}. Los viajes en una camioneta de la empresa mantienen al día su odómetro.",
   "Trips in a company truck keep the truck's odometer up to date.": "Los viajes en una camioneta de la empresa mantienen al día su odómetro.",
+  // Timesheets → Pay, under a period that pays back trips logged for days already paid (PayPeriods.tsx)
+  "{distance} of the mileage is from trips logged for days that had already been paid, so this period pays them back.": "{distance} del millaje son de viajes registrados para días que ya se habían pagado, así que este período los reembolsa.",
 } satisfies Catalog;

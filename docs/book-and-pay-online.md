@@ -14,6 +14,8 @@ A **Book a service** form that lets clients pick a time can also show your price
 2. Open an item's **⋯** menu and turn on **Book online**: "Clients can book it at this price on a booking form." Its row says **Booked online**.
 3. For work that repeats, like weekly mowing, choose **Booked online, it repeats** and pick **Every week**, **Every 2 weeks**, **Every 3 weeks** or **Every 4 weeks**. Leave it on **Once** for a one-time job, like a spring cleanup.
 
+A booking form asks for no quantity: each item is booked once, at its price. So an item priced by a measure, like $2.75 per sq ft or $85 per hr, is booked as one of its unit, and the switch says so in the item's own numbers: "The booking form asks for no quantity: clients book 1 sq ft, for $2.75 in all." Its row says **Booked online as 1 sq ft**. For work priced by its size, leave Book online off and send it through a quote, or add an item with a flat price for the size you book.
+
 An item whose price comes from a formula can't be booked online: "Its price comes from a formula, so it can't be booked online." Its price needs a measurement first, so send those through a quote.
 
 Items you set to **Add to every job**, like a trip charge, are added to every booking too, and the form says so: "Every visit includes Trip charge ($5.00)." Your **minimum charge** (Settings → Company) tops a small booking up, the same way it does an invoice.

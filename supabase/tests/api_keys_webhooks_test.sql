@@ -23,6 +23,17 @@ begin
 exception when others then
   return sqlstate || ': ' || sqlerrm;
 end $$;
+-- How many of p_runs runs claim a delivery whose tries are never recorded: before each, its claim
+-- has run out with nothing kept, and it's first in line again.
+create function tapi.unrecorded_claims(p_company uuid, p_delivery uuid, p_runs integer) returns integer language plpgsql as $$
+declare v_claims integer := 0;
+begin
+  for i in 1..p_runs loop
+    update public.webhook_deliveries set locked_until = now() - interval '1 second', run_after = now() - interval '1 day' where id = p_delivery and status = 'pending';
+    v_claims := v_claims + (select count(*) from public.claim_webhook_deliveries(50, p_company) c where c.id = p_delivery);
+  end loop;
+  return v_claims;
+end $$;
 grant execute on all functions in schema tapi to anon, authenticated, service_role;
 
 insert into auth.users (id, email) values
@@ -236,6 +247,22 @@ select tapi.check((select count(*) = 0 from public.claim_webhook_deliveries(50, 
 select public.webhook_delivery_result(:'manual', false, 404, 'Not found', 'The server answered 404', 15);
 select tapi.check((select status = 'failed' from public.webhook_deliveries where id = :'manual'), 'a test that fails has failed, with no retries');
 select tapi.check((select consecutive_failures = 0 and failing_since is null from public.webhook_endpoints where id = :'clients_only'), 'and doesn''t count against the endpoint');
+
+-- A delivery whose tries are never recorded (the result couldn't be saved, or the server stopped
+-- mid-send) isn't sent without end: eight tries, then it has failed.
+select (public.api_create_client(:'co', '{"name": "Never Recorded"}') ->> 'id') as stuck_client \gset
+select d.id as stuck from public.webhook_deliveries d join public.webhook_events ev on ev.id = d.event_id where ev.object_id = :'stuck_client' and d.endpoint_id = :'clients_only' \gset
+select tapi.check(tapi.unrecorded_claims(:'co', :'stuck', 12) = 8, 'a delivery whose results are never recorded is tried eight times, not for ever');
+select tapi.check((select status = 'failed' and attempts = 8 and locked_until is null and error like 'Given up after 8 tries%' from public.webhook_deliveries where id = :'stuck'),
+  'then it has failed, and says why');
+select (public.api_create_client(:'co', '{"name": "Eighth Try"}') ->> 'id') as eighth_client \gset
+select d.id as eighth from public.webhook_deliveries d join public.webhook_events ev on ev.id = d.event_id where ev.object_id = :'eighth_client' and d.endpoint_id = :'clients_only' \gset
+update public.webhook_deliveries set attempts = 7, run_after = now() - interval '1 day' where id = :'eighth';
+select tapi.check((select count(*) = 1 and bool_and(attempts = 8) from public.claim_webhook_deliveries(50, :'co') c where c.id = :'eighth'), 'the eighth try is still made');
+select tapi.check((select count(*) = 0 from public.claim_webhook_deliveries(50, :'co') c where c.id = :'eighth')
+  and (select status = 'pending' from public.webhook_deliveries where id = :'eighth'), 'and while it''s being sent it''s left alone');
+select public.webhook_delivery_result(:'eighth', true, 200, 'ok', null, 80);
+select tapi.check((select status = 'delivered' from public.webhook_deliveries where id = :'eighth'), 'an eighth try that gets through is delivered');
 
 -- The log keeps 30 days.
 insert into public.webhook_events (company_id, type, object_type, created_at) values (:'co', 'client.created', 'client', now() - interval '31 days') returning id as old_event \gset

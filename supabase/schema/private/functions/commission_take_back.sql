@@ -7,9 +7,9 @@ CREATE OR REPLACE FUNCTION private.commission_take_back(p_rows public.commission
 begin
   insert into public.commission_entries (company_id, user_id, basis, event, quote_id, invoice_id, payment_id, label, category, base, share, percent, amount, earned_on)
   select e.company_id, e.user_id, e.basis, p_event, e.quote_id, e.invoice_id, e.payment_id, e.label, e.category,
-         -sum(e.base), min(e.share), e.percent, -sum(e.amount), private.commission_day(e.company_id, e.user_id, p_day)
+         -sum(e.base), e.share, e.percent, -sum(e.amount), private.commission_day(e.company_id, e.user_id, p_day)
   from unnest(p_rows) e
-  group by e.company_id, e.user_id, e.basis, e.quote_id, e.invoice_id, e.payment_id, e.label, e.category, e.percent
+  group by e.company_id, e.user_id, e.basis, e.quote_id, e.invoice_id, e.payment_id, e.label, e.category, e.share, e.percent
   having sum(e.amount) <> 0;
 end $$;
 

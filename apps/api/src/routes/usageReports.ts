@@ -57,8 +57,15 @@ usageReports.post("/usage-reports", requireUser, requireCompany(OWNERS), async (
   return c.json({ on: body.on });
 });
 
+/**
+ * A screen's address inside the web app, as the app sends it ("/jobs/:id"): one slash, then only what
+ * a path is written with. So never another site's address ("https://…", "//host"), a query, spaces
+ * or anything unprintable, and never long: whatever is sent here ends up counted in the report.
+ */
+const appPath = z.string().max(200).regex(/^\/(?!\/)[A-Za-z0-9\-._~%!$&'()*+,;=:@/]*$/);
+
 usageReports.post("/problems/screen", requireUser, requireCompany(ROLES), async (c) => {
-  const body = await readJson(c, z.object({ screen: z.string().max(500) }));
+  const body = await readJson(c, z.object({ screen: appPath }));
   noteScreenProblem(c.var.companyId, body.screen);
   return c.body(null, 204);
 });

@@ -112,7 +112,7 @@ function memoryDb(tables: Record<string, Row[]>, failRpc: (fn: string, args: Row
       const matching = rows.filter((r) => filters.every((f) => f(r))).slice(0, limit);
       if (op.kind === "update") {
         for (const r of matching) Object.assign(r, op.values);
-        return { data: null, error: null };
+        return { data: matching.map((r) => ({ ...r })), error: null };
       }
       if (op.head) return { data: null, error: null, count: matching.length };
       const data = matching.map((r) => ({ ...r }));
@@ -159,7 +159,10 @@ function slowMailer(ms: number) {
 const count = (items: string[]) => items.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>());
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: new Date("2026-10-19T15:00:00Z") }));
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("campaign emails with a slow mail server", () => {
   const company = { name: "Acme Lawn Care", email: null, phone: null, address: { line1: "1 Main St", city: "Radford", region: "VA", postal_code: "24141" }, settings: { marketing: { enabled: true } } };
@@ -169,7 +172,7 @@ describe("campaign emails with a slow mail server", () => {
       clients: Array.from({ length: people }, (_, i) => ({ id: `client-${i + 1}`, marketing_opt_out: false })),
       campaign_recipients: Array.from({ length: people }, (_, i) => ({
         id: i + 1, campaign_id: "camp-1", company_id: "co-1", client_id: `client-${i + 1}`, email: `person${i + 1}@example.com`, name: `Person ${i + 1}`,
-        status: "pending", error: null, sent_at: null, locked_until: null, claim_token: null,
+        status: "pending", error: null, sent_at: null, locked_until: null, claim_token: null, email_attempted_at: null,
       })),
     };
   }
@@ -220,6 +223,59 @@ describe("campaign emails with a slow mail server", () => {
     await vi.runAllTimersAsync();
     expect(await next).toMatchObject({ sent: 3 });
     expect(sent).toEqual([1, 2, 4, 5, 6].map((n) => `person${n}@example.com · Fall cleanup`));
+
+    // Once person 3's claim runs out they aren't emailed again: it may have gone, and it says so.
+    await vi.advanceTimersByTimeAsync(CLAIM_MS + MINUTE);
+    const later = processCampaigns(env);
+    await vi.runAllTimersAsync();
+    expect(await later).toMatchObject({ sent: 0, failed: 1 });
+    expect(sent).toHaveLength(5);
+    expect(byId(3)).toMatchObject({ status: "failed", error: "It may have gone, but how it went wasn't recorded, so it isn't emailed again." });
+    expect(tables.campaigns[0]).toMatchObject({ status: "sent", sent_count: 5, failed_count: 1 });
+  });
+
+  it("never emails someone twice when recording that their email went fails", async () => {
+    const tables = campaignTables(3);
+    // The database doesn't answer as person 2's email is recorded, once.
+    let failures = 1;
+    memoryDb(tables, (fn, args) => fn === "finish_campaign_recipients" && args.p_ids[0] === 2 && failures-- > 0);
+    const sent = slowMailer(1_000);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const first = processCampaigns(env).catch((error: Error) => error);
+    await vi.runAllTimersAsync();
+    expect(await first).toBeInstanceOf(Error);
+    expect(sent).toEqual([1, 2].map((n) => `person${n}@example.com · Fall cleanup`));
+
+    // Every run after it, until the claim has run out and past it: person 2 gets nothing more.
+    for (let minute = 0; minute < 8; minute++) {
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      const run = processCampaigns(env);
+      await vi.runAllTimersAsync();
+      await run;
+    }
+    expect([...count(sent).entries()]).toEqual([1, 2, 3].map((n) => [`person${n}@example.com · Fall cleanup`, 1]));
+    expect(tables.campaign_recipients.map((r) => r.status)).toEqual(["sent", "failed", "sent"]);
+    expect(tables.campaigns[0]).toMatchObject({ status: "sent" });
+  });
+
+  it("sends the other companies' campaigns in a run where one campaign goes wrong", async () => {
+    const tables = campaignTables(2);
+    tables.campaigns.push({ ...tables.campaigns[0]!, id: "camp-2", company_id: "co-2", subject: "Aeration" });
+    tables.clients.push({ id: "client-9", marketing_opt_out: false });
+    tables.campaign_recipients.push({ ...tables.campaign_recipients[0]!, id: 9, campaign_id: "camp-2", company_id: "co-2", client_id: "client-9", email: "person9@example.com", name: "Person 9" });
+    // The first company's campaign can't record anything this run.
+    memoryDb(tables, (fn, args) => fn === "finish_campaign_recipients" && args.p_ids[0] !== 9);
+    const sent = slowMailer(1_000);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const run = processCampaigns(env).catch((error: Error) => error);
+    await vi.runAllTimersAsync();
+    // The run still fails, so the task's log and error monitoring hear of it.
+    expect(await run).toBeInstanceOf(Error);
+    expect(sent).toContain("person9@example.com · Aeration");
+    expect(tables.campaign_recipients.find((r) => r.id === 9)).toMatchObject({ status: "sent" });
+    expect(tables.campaigns.find((c) => c.id === "camp-2")).toMatchObject({ status: "sent", sent_count: 1 });
   });
 });
 

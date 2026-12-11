@@ -81,7 +81,7 @@ And these headers:
 | `Crewtavo-Event` | The event's type, `invoice.paid` |
 | `Crewtavo-Event-Id` | The event's `id`. The same on every try: use it to skip one you've had |
 | `Crewtavo-Delivery-Id` | This try's own id, as the delivery log shows it |
-| `User-Agent` | `Crewtavo-Webhooks/1 (+https://crewtavo.com/docs/webhooks)` |
+| `User-Agent` | `Crewtavo-Webhooks/1 (+https://crewtavo.com/docs/connections/webhooks/)` |
 
 **Send test event** sends `webhook.test`, whose `data` is `{"object": "test", "message": "..."}`.
 
@@ -188,7 +188,7 @@ endpoint from using Crewtavo to look around the network it runs on.
 
 Self-hosting with a receiver on your own network, such as n8n beside Crewtavo? Whoever runs
 Crewtavo can list its name or address in `CREWTAVO_WEBHOOK_PRIVATE_HOSTS` ([Running Crewtavo](deploy.md#optional-settings)),
-e.g. `n8n,192.168.1.20`; those may use http too. A development build sends anywhere, so a receiver
+e.g. `n8n,192.168.1.20`; those may use http too. Only a development build (`npm run dev:api`) sends anywhere, so a receiver
 on your own computer can be tried.
 
 ---

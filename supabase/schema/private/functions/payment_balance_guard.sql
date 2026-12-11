@@ -8,7 +8,11 @@ declare
   v_balance numeric;
   v_more numeric;
 begin
-  if (select auth.uid()) is null or new.invoice_id is null or new.amount <= 0 then
+  if new.invoice_id is null or new.amount <= 0 then
+    return new;
+  end if;
+  -- Not by hand: the server, recording money that has already moved.
+  if (select auth.uid()) is null and not (tg_op = 'INSERT' and new.recorded_by is not null) then
     return new;
   end if;
   -- A change that doesn't add to what its invoice has been paid.

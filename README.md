@@ -553,7 +553,7 @@ send, how error reports are scrubbed).
 
 ## Develop
 
-You need Node 20+ and Docker. The quick loop runs the API and the web app on your machine against
+You need Node 22.13 or newer (CI and the Docker image run Node 22) and Docker. The quick loop runs the API and the web app on your machine against
 a local Supabase:
 
 ```bash

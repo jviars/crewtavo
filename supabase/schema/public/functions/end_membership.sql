@@ -7,6 +7,7 @@ CREATE OR REPLACE FUNCTION public.end_membership(p_membership uuid) RETURNS uuid
 declare
   m public.client_memberships;
   v_today date;
+  v_last date;
 begin
   select * into m from public.client_memberships where id = p_membership for update;
   if not found or not private.is_member(m.company_id) then
@@ -19,10 +20,12 @@ begin
     raise exception 'This membership has ended already' using errcode = '22023';
   end if;
   v_today := private.company_today(m.company_id);
+  -- The job's last day: today, or the day before the start day when that's still to come.
+  v_last := case when v_today < m.starts_on then m.starts_on - 1 else v_today end;
   update public.client_memberships set status = 'cancelled', renews = false, ended_on = greatest(v_today, starts_on),
     end_reason = 'office', ended_by = (select auth.uid())
   where id = m.id;
-  update public.jobs set ends_on = greatest(v_today, starts_on) where id = m.job_id and (ends_on is null or ends_on > v_today);
+  update public.jobs set ends_on = v_last where id = m.job_id and (ends_on is null or ends_on > v_last);
   perform private.emit(m.company_id, 'membership.ended', 'client', m.client_id,
     format('%s''s %s was ended', private.client_name(m.client_id), (select name from public.membership_plans where id = m.plan_id)),
     jsonb_build_object('membership_id', m.id, 'reason', 'office'));

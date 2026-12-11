@@ -17,7 +17,7 @@ import { Select } from "@/components/ui/Select";
 import { supabase, unwrap } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { hasRole, useSession } from "@/lib/session";
-import { qty, useLocations, useOnHand, useParts, type Part } from "./inventoryData";
+import { partsKey, qty, useLocations, useOnHand, useParts, type Part } from "./inventoryData";
 import { codeReader, partFor, readScan, type CodeReader } from "./scan";
 import styles from "./Inventory.module.css";
 
@@ -173,7 +173,7 @@ export function Scanner({ hint, onPart, onPlace, onStop }: {
       return { ...part, barcode: unknown };
     },
     onSuccess: (part) => {
-      queryClient.setQueryData<Part[]>(["material-choices", session.company.id], (list) => list?.map((p) => (p.id === part.id ? part : p)));
+      queryClient.setQueryData<Part[]>(partsKey(session.company.id), (list) => list?.map((p) => (p.id === part.id ? part : p)));
       void queryClient.invalidateQueries({ queryKey: ["material-choices", session.company.id] });
       setUnknown(null);
       navigator.vibrate?.(30);

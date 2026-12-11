@@ -16,6 +16,7 @@ import { stripeAccess, syncStripeInvoice } from "../integrations/stripe";
 import { firstName, isEmail, renderEmail } from "../lib/email";
 import { asJson, dbError, HttpError, must } from "../lib/http";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
+import { reportError } from "../lib/monitoring";
 import { clientLinks, sentToClient } from "../lib/links";
 import { NO_LINKS_FOR_ASSISTANTS } from "../lib/noAssistants";
 import { sendEmail, sendSms } from "../lib/notify";
@@ -316,6 +317,39 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
 }
 
 /**
+ * What a send must save once its message has gone, for a draft the client can't open until it's
+ * marked sent. The message can't be taken back, so a fault here mustn't answer "Something went
+ * wrong. Try again.": the office would send it again and the client would get it twice. Everything
+ * that can refuse the send is checked before it goes (sendQuote, sendInvoice, roofPackages.ts
+ * sendRange), which leaves the database itself failing: the save gets a second try, and if that
+ * fails too the error says who the message went to and how to finish without another one (Copy
+ * link marks it sent and sends nothing). When only the link was taken nothing went, so the plain
+ * error stands and trying again is safe.
+ */
+export async function saveAfterSend(result: Delivered, what: "quote" | "invoice" | "estimate", context: Record<string, unknown>, save: () => Promise<unknown>): Promise<void> {
+  if (!result.sent) {
+    await save();
+    return;
+  }
+  try {
+    await save();
+    return;
+  } catch {
+    // Once more below: most faults between the send and this are over in a moment.
+  }
+  try {
+    await save();
+  } catch (error) {
+    console.error(`Couldn't mark the ${what} sent after its message went`, error);
+    reportError(error, context);
+    // What the database said, when it's something a person can act on (dbError).
+    const why = error instanceof HttpError && error.status < 500 ? ` (${error.message.replace(/\.$/, "")})` : "";
+    const to = result.sent_to?.length ? ` to ${result.sent_to.join(", ")}` : "";
+    throw new HttpError(500, `It went${to}, but the ${what} couldn't be marked sent${why}, so its link doesn't show it yet. Don't send it again: choose Copy link, which marks it sent and sends nothing.`);
+  }
+}
+
+/**
  * A draft going out is new to the client, or going out again after it was moved back to draft and
  * changed. When they opened the earlier version (hub_opens) is forgotten, so "Opened" is about what
  * they're sent now and their next open is a first one again: the line in its history, and the rules
@@ -453,8 +487,12 @@ export async function sendQuote(s: SalesScope, id: string, body: SendBody) {
   const result = await deliver(s, "quote", quote, body, defaults);
   // Sent, or the office took the link to share themselves: the quote is now with the client.
   if (result.sent || body.channel === "link") {
-    // Left a draft, the client couldn't say yes to it: the office hears it didn't take.
-    await mustWrite(s.db.from("quotes").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", id).in("status", ["draft", "changes_requested"]));
+    const markSent = () => s.db.from("quotes").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", id).in("status", ["draft", "changes_requested"]);
+    // Left a draft, the client couldn't open it or say yes to it: the office hears it didn't take,
+    // in words that don't have them send it twice (saveAfterSend). One they could already open
+    // (they'd asked for changes) went either way, so there it's only noted.
+    if (quote.status === "draft") await saveAfterSend(result, "quote", { company_id: s.companyId, quote_id: id }, () => mustWrite(markSent()));
+    else await noteFailedWrite(markSent(), "mark a quote sent again", { company_id: s.companyId, quote_id: id });
     // The exact price after their yes to the range (or one set on site): the follow-up that yes stopped starts again.
     if (quote.status === "sent" && !inRangeMode(quote) && (quote.range_accepted_at || quote.priced_on_site_at)) {
       const { error } = await s.db.rpc("quote_exact_sent", { p_quote: id });
@@ -523,7 +561,9 @@ export async function sendInvoice(s: SalesScope, id: string, body: SendBody, def
   if (!invoice.lines.length) throw new HttpError(400, "Add at least one line item before sending.");
   const result = await deliver(s, "invoice", invoice, body, defaults);
   if (invoice.status === "draft" && (result.sent || body.channel === "link")) {
-    await mustWrite(s.db.from("invoices").update({ status: "sent" }).eq("id", id));
+    // A draft's link shows the client nothing, so the office hears when it didn't take, in words
+    // that don't have them send it twice (saveAfterSend).
+    await saveAfterSend(result, "invoice", { company_id: s.companyId, invoice_id: id }, () => mustWrite(s.db.from("invoices").update({ status: "sent" }).eq("id", id)));
     // Put it in Stripe now rather than at the next outbox run, so the client's Pay button is ready.
     void syncStripeInvoice(s.env, adminClient(s.env), s.companyId, id).catch((error) => console.error("Stripe sync failed", error));
   }

@@ -25,3 +25,4 @@ end $$;
 
 REVOKE ALL ON FUNCTION public.merge_company_settings(p_company uuid, p_settings jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.merge_company_settings(p_company uuid, p_settings jsonb) TO authenticated;
+GRANT ALL ON FUNCTION public.merge_company_settings(p_company uuid, p_settings jsonb) TO service_role;

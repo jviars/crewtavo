@@ -50,6 +50,10 @@ beside their pay, with the amount, and **Mark paid** records it with their pay. 
 truck are never paid back. Once a period is marked paid, its trips are locked; take back the paid
 mark to change them.
 
+A trip logged for a day someone has already been paid for isn't lost: it's paid back with their
+next pay, and the note under that period says how much of its mileage came from earlier days. The
+trip keeps the day it was driven. A period that's been paid never changes.
+
 ## Download
 
 **Timesheets → Mileage → ⋯ → Download as spreadsheet** gives the week's trips: who, the day,

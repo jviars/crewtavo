@@ -2,7 +2,7 @@
  * Products and services: prices and costs that fill quotes, with optional measurement formulas, and
  * a picture of each for the iPad's site visit (the business's own photo, else a drawing of it).
  */
-import { repeatWords } from "@crewtavo/core/bookOnline";
+import { measuredUnit, repeatWords } from "@crewtavo/core/bookOnline";
 import { usesDepth } from "@crewtavo/core/formulas";
 import { LAWN_SAMPLE, LAWN_VARIABLE_NAMES, LAWN_VARIABLES } from "@crewtavo/core/lawn";
 import { PAVING_SAMPLE, PAVING_VARIABLE_NAMES, PAVING_VARIABLES } from "@crewtavo/core/paving";
@@ -234,6 +234,27 @@ type ServiceRowData = {
 };
 
 /** The items under their categories, in the order the first of each comes; those with none last. */
+type Bookable = { formula: string | null; unit: string; unit_price: number | string; book_online: boolean; book_every_weeks: number | null };
+
+/**
+ * What the Book online switch says before it's turned on. A booking form asks for no quantity, so
+ * an item priced by a measure (per sq ft, per hour) is booked as one of its unit, at that price:
+ * said here in the item's own numbers, so nobody finds a driveway booked for $2.75.
+ */
+export function bookOnlineNote(s: Pick<Bookable, "formula" | "unit" | "unit_price">): string {
+  if (s.formula) return "Its price comes from a formula, so it can't be booked online.";
+  const unit = measuredUnit(s.unit);
+  if (unit) return `The booking form asks for no quantity: clients book 1 ${unit}, for ${formatMoneyCents(Number(s.unit_price))} in all.`;
+  return "Clients can book it at this price on a booking form.";
+}
+
+/** The row's words for an item clients can book: "Booked online", how much of it when it's priced by a measure, and how often when it repeats. */
+export function bookedOnlineFlag(s: Bookable): string | null {
+  if (!s.book_online || s.formula) return null;
+  const unit = measuredUnit(s.unit);
+  return ["Booked online", unit && ` as 1 ${unit}`, s.book_every_weeks && `, ${repeatWords(s.book_every_weeks)!.toLowerCase()}`].filter(Boolean).join("");
+}
+
 export function byCategory<T extends { category: string | null }>(rows: T[]): Array<{ label: string; rows: T[] }> {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
@@ -278,7 +299,7 @@ function ServiceRow({ service: s, canEdit, needs, onChange, onFormula, onNeeds, 
   const picture = usePicture(s);
   const margin = Number(s.unit_price) > 0 && s.unit_cost != null ? Math.round(((Number(s.unit_price) - Number(s.unit_cost)) / Number(s.unit_price)) * 100) : null;
   const online = s.book_online && !s.formula;
-  const flags = [!s.active && "Hidden", !s.taxable && "Not taxed", s.add_to_every_job && "On every job", online && (s.book_every_weeks ? `Booked online, ${repeatWords(s.book_every_weeks)!.toLowerCase()}` : "Booked online"), needs && `Needs ${needs}`].filter(Boolean) as string[];
+  const flags = [!s.active && "Hidden", !s.taxable && "Not taxed", s.add_to_every_job && "On every job", bookedOnlineFlag(s), needs && `Needs ${needs}`].filter(Boolean) as string[];
   return (
     <li className={styles.row} data-hidden={!s.active || undefined}>
       <div className={styles.cellThumb}>
@@ -365,7 +386,7 @@ function ServiceRow({ service: s, canEdit, needs, onChange, onFormula, onNeeds, 
               // Booking forms that offer services list it at this price (services/formBookings.ts); a price worked out by a formula needs a measurement first.
               {
                 label: "Book online",
-                description: s.formula ? "Its price comes from a formula, so it can't be booked online." : "Clients can book it at this price on a booking form.",
+                description: bookOnlineNote(s),
                 checkbox: true,
                 checked: online,
                 disabled: Boolean(s.formula),

@@ -9,6 +9,7 @@ declare
   v_count uuid;
   v_parts integer;
   v_off integer;
+  v_ids uuid[];
 begin
   select * into l from public.stock_locations where id = p_location for update;
   if not found or not private.is_member(l.company_id) then
@@ -27,8 +28,9 @@ begin
     from off o where o.diff <> 0
     returning 1
   )
-  select (select count(*) from counted), (select count(*) from made) into v_parts, v_off;
-  update public.stock_counts set parts = v_parts, parts_off = v_off where id = v_count;
+  select (select count(*) from counted), (select count(*) from made), (select coalesce(array_agg(c.service_id), '{}') from counted c)
+    into v_parts, v_off, v_ids;
+  update public.stock_counts set parts = v_parts, parts_off = v_off, service_ids = v_ids where id = v_count;
   return v_count;
 end $$;
 

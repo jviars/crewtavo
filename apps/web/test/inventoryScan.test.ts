@@ -9,9 +9,9 @@ import { labelsPdf, paperFor, perSheet, type Label } from "../src/features/inven
 const PLACE = "0d4f6c3e-2b1a-4c5d-9e8f-7a6b5c4d3e2f";
 const PART = "8a7b6c5d-4e3f-4a1b-8c9d-0e1f2a3b4c5d";
 const parts = [
-  { id: PART, name: "Copper pipe ½″", unit: "ft", category: null, barcode: "012345678905" },
-  { id: "11111111-2222-4333-8444-555555555555", name: "Ball valve", unit: "ea", category: null, barcode: "BV-100" },
-  { id: "66666666-7777-4888-9999-000000000000", name: "Teflon tape", unit: "roll", category: null, barcode: null },
+  { id: PART, name: "Copper pipe ½″", unit: "ft", category: null, barcode: "012345678905", active: true },
+  { id: "11111111-2222-4333-8444-555555555555", name: "Ball valve", unit: "ea", category: null, barcode: "BV-100", active: true },
+  { id: "66666666-7777-4888-9999-000000000000", name: "Teflon tape", unit: "roll", category: null, barcode: null, active: true },
 ];
 
 describe("readScan", () => {

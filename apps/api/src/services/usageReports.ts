@@ -28,7 +28,6 @@ import {
 } from "@crewtavo/core/usageReport";
 import type { Env } from "../env";
 import { platformOf } from "../lib/address";
-import { asJson } from "../lib/http";
 import { emailConfigured, smsConfigured } from "../lib/notify";
 import { dropProblems, takeProblems } from "../lib/problemCounts";
 import { setOwnersAllowErrorReports } from "../lib/monitoring";
@@ -111,14 +110,13 @@ export async function collectUsageReport(env: Env, admin: Db, company: CompanyRo
   });
 }
 
-/** Keeps a business's report settings, read fresh so a setting changed meanwhile isn't undone. */
-async function saveSettings(admin: Db, companyId: string, next: UsageReportSettings) {
-  const { data } = await admin.from("companies").select("settings").eq("id", companyId).maybeSingle();
-  const settings = (data?.settings ?? {}) as Record<string, unknown>;
-  const kept = usageReportSettings(settings);
-  // The owner's choice made meanwhile wins.
-  const merged = { ...next, ...(kept.enabled === false ? { enabled: false } : {}) };
-  const { error } = await admin.from("companies").update({ settings: asJson({ ...settings, usage_reports: merged }) }).eq("id", companyId);
+/**
+ * Keeps what a business's report settings gained here (its id, when its owners were told) and
+ * nothing else, merged in the database into the settings as they are then (merge_company_settings):
+ * the owner's choice, or any other setting saved meanwhile, isn't undone.
+ */
+async function saveSettings(admin: Db, companyId: string, gained: Pick<UsageReportSettings, "id" | "notice_at">) {
+  const { error } = await admin.rpc("merge_company_settings", { p_company: companyId, p_settings: { usage_reports: gained } });
   if (error) throw new Error(error.message);
 }
 
@@ -155,9 +153,10 @@ export async function sendUsageReports(env: Env, admin: Db, now = new Date()): P
       continue;
     }
     if (!settings.id) {
-      settings = { ...settings, id: randomUUID(), ...(settings.asked ? {} : { notice_at: now.toISOString() }) };
+      const gained = { id: randomUUID(), ...(settings.asked ? {} : { notice_at: now.toISOString() }) };
       if (!settings.asked) await tellOwners(admin, company.id);
-      await saveSettings(admin, company.id, settings);
+      await saveSettings(admin, company.id, gained);
+      settings = { ...settings, ...gained };
     }
     const id = settings.id as string;
     if (!noticeWaitOver(settings, now) || reportHour(id) !== now.getUTCHours()) continue;
