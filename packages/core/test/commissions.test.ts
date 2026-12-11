@@ -95,4 +95,25 @@ describe("commission in a pay period", () => {
     });
     expect(s.people[0]).toMatchObject({ hourly_amount: 160, commission_amount: 50, amount: 210 });
   });
+
+  it("is pay, with mileage paid back on top of it, not in it", () => {
+    const s = paySummary([entry(ANN, 8)], () => 20, nameOf, "America/New_York", "paid", [{ user_id: ANN, total: 100 }], {
+      commission: [{ user_id: ANN, total: 26.66 }, { user_id: SAM, total: 42.5 }],
+      mileage: new Map([[ANN, 23.4], [SAM, 10]]),
+      mileageRate: 0.76,
+    });
+    expect(s.people.map((p) => [p.name, p.commission_amount, p.amount, p.mileage_amount, p.total])).toEqual([
+      ["Ann Crew", 26.66, 286.66, 17.78, 304.44],
+      ["Sam Sales", 42.5, 42.5, 7.6, 50.1],
+    ]);
+    expect(s).toMatchObject({ commission_amount: 69.16, amount: 329.16, mileage_amount: 25.38, total: 354.54 });
+    // Marked paid: what the line recorded, both of them.
+    const paid = paySummary([entry(ANN, 8)], () => 20, nameOf, "America/New_York", "paid", [], {
+      commission: [{ user_id: ANN, total: 99 }],
+      mileage: new Map([[ANN, 50]]),
+      mileageRate: 0.76,
+      paidLines: [{ user_id: ANN, hours: 8, overtime_hours: 0, break_hours: 0, amount: 210, piece_amount: 0, commission_amount: 50, mileage_distance: 23.4, mileage_amount: 17.78 }],
+    });
+    expect(paid.people[0]).toMatchObject({ hourly_amount: 160, commission_amount: 50, amount: 210, mileage_distance: 23.4, mileage_amount: 17.78, total: 227.78 });
+  });
 });
