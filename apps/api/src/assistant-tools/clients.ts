@@ -347,7 +347,7 @@ export const clientTools = {
         const made = await rows(ctx.db.from("properties").insert(chunk.map((p) => p.row)).select("id"));
         made.forEach((p, j) => propertyIds.set(chunk[j].key, [...(propertyIds.get(chunk[j].key) ?? []), p.id]));
       }
-      geocodeLater(ctx.db, ctx.env, ctx.companyId, [...propertyIds.values()].flat());
+      void geocodeLater(ctx.db, ctx.env, ctx.companyId, [...propertyIds.values()].flat());
       return {
         mode: "commit",
         totals: plan.totals,

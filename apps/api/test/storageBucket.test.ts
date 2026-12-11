@@ -25,7 +25,7 @@ interface Row {
   changed: number;
 }
 interface Stored {
-  body: Uint8Array;
+  body: Uint8Array<ArrayBuffer>;
   type: string;
   cache: string;
 }
@@ -34,9 +34,9 @@ interface Stored {
 const world = vi.hoisted(() => ({
   rows: [] as Row[],
   /** The volume, by `${folder}/${key}`. */
-  volume: new Map<string, { body: Uint8Array; type: string; cache: string }>(),
+  volume: new Map<string, { body: Uint8Array<ArrayBuffer>; type: string; cache: string }>(),
   /** The bucket, by key. */
-  s3: new Map<string, { body: Uint8Array; type: string; cache: string }>(),
+  s3: new Map<string, { body: Uint8Array<ArrayBuffer>; type: string; cache: string }>(),
   /** Database time, in ms. */
   now: Date.parse("2026-10-28T12:00:00Z"),
   versions: 0,

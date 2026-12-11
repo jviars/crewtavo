@@ -1,5 +1,6 @@
 import { lineTotal, taxLineLabel, taxName, toCents } from "@crewtavo/core";
 import type { Db } from "../lib/supabase";
+import { noteFailedWrite } from "../lib/dbWrite";
 /**
  * Accounting sync: push clients, invoices and payments to QuickBooks Online or Zoho Books.
  * Called from the outbox task with the admin client; every query filters by company_id. An invoice
@@ -524,10 +525,12 @@ export async function runAccountingJob(env: Env, admin: Db, row: { company_id: s
 
   // last_error stays: it's about a change that never went through (see drainOutbox in tasks.ts),
   // which this one going through doesn't fix. Reconnecting or disconnecting clears it.
-  await admin
-    .from("integrations")
-    .update({ last_sync_at: new Date().toISOString(), status: "connected" })
-    .match({ company_id: row.company_id, provider: integration.provider });
+  // The change is in the books by now, so this one failing doesn't send it again.
+  await noteFailedWrite(
+    admin.from("integrations").update({ last_sync_at: new Date().toISOString(), status: "connected" }).match({ company_id: row.company_id, provider: integration.provider }),
+    "note an accounting sync",
+    { company_id: row.company_id, provider: integration.provider },
+  );
 }
 
 /**

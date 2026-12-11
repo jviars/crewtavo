@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { requireCompany, requireUser } from "../lib/auth";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { appUrl, dbError, HttpError, must, readJson } from "../lib/http";
 import { adminClient } from "../lib/supabase";
 import { privateHost } from "../lib/publicHttp";
@@ -31,7 +32,7 @@ const subscription = z.object({
 push.post("/push/subscriptions", requireUser, async (c) => {
   const body = await readJson(c, subscription);
   // The same phone signed in as someone else before: it's this person's now.
-  await adminClient(c.env).from("push_subscriptions").delete().eq("endpoint", body.endpoint).neq("user_id", c.var.userId);
+  await mustWrite(adminClient(c.env).from("push_subscriptions").delete().eq("endpoint", body.endpoint).neq("user_id", c.var.userId));
   const { error } = await c.var.db
     .from("push_subscriptions")
     .upsert({ user_id: c.var.userId, endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, device: body.device ?? null }, { onConflict: "endpoint" });
@@ -55,7 +56,7 @@ push.post("/push/test", requireUser, requireCompany(WITH_SUBS), async (c) => {
   let sent = 0;
   for (const device of devices) {
     const result = await sendPush(c.env, device, { title: "Notifications are on", body: `You'll get ${company.name} updates here.`, link: "/", tag: "test" }, base.startsWith("https://") ? base : `mailto:${company.email || "notifications@crewtavo.invalid"}`);
-    if (result.gone) await adminClient(c.env).from("push_subscriptions").delete().eq("id", device.id);
+    if (result.gone) await noteFailedWrite(adminClient(c.env).from("push_subscriptions").delete().eq("id", device.id), "forget a phone that turned notifications off", { user_id: c.var.userId });
     if (result.ok) sent++;
   }
   if (!sent) throw new HttpError(502, "The phone's push service didn't take it. Turn notifications off and on again.");

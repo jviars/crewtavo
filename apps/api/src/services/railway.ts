@@ -13,6 +13,7 @@
 import type { AddressOverview } from "@crewtavo/core";
 import type { Env } from "../env";
 import { railwayLinks } from "../lib/address";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { asJson, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { deleteClient, projectAccess, railwayIds, RailwayError, redeploy, refreshAccess, registerClient, SCOPE, serviceIdByName, serviceVariables, setServiceVariable, type RailwayAccess, type RailwayClient } from "../integrations/railway";
@@ -80,8 +81,8 @@ export async function connectRailwayLater(admin: Db, companyId: string): Promise
 /** Keeps why a Railway sign-in failed, for the screen to show (never taken from the address bar). */
 export async function noteRailwayError(admin: Db, companyId: string, message: string): Promise<void> {
   const { data: row } = await admin.from("integrations").select("status").match({ company_id: companyId, provider: "railway" }).maybeSingle();
-  if (row) await admin.from("integrations").update({ last_error: message }).match({ company_id: companyId, provider: "railway" });
-  else await admin.from("integrations").insert({ company_id: companyId, provider: "railway", status: "disconnected", last_error: message });
+  if (row) await noteFailedWrite(admin.from("integrations").update({ last_error: message }).match({ company_id: companyId, provider: "railway" }), "keep why a Railway sign-in failed", { company_id: companyId });
+  else await noteFailedWrite(admin.from("integrations").insert({ company_id: companyId, provider: "railway", status: "disconnected", last_error: message }), "keep why a Railway sign-in failed", { company_id: companyId });
 }
 
 /**
@@ -91,15 +92,17 @@ export async function noteRailwayError(admin: Db, companyId: string, message: st
  */
 export async function forgetRefusedClient(admin: Db, companyId: string, error: unknown): Promise<void> {
   if (!(error instanceof RailwayError) || !/invalid_client|unauthorized_client/.test(error.message)) return;
-  await admin.from("integration_secrets").delete().match({ company_id: companyId, provider: "railway" });
+  // Kept, the next sign-in is refused the same way and this runs again.
+  await noteFailedWrite(admin.from("integration_secrets").delete().match({ company_id: companyId, provider: "railway" }), "forget a Railway client Railway refused", { company_id: companyId });
 }
 
 /** Railway stopped taking the sign-in (removed there, or it ran out): Settings offers to connect again. */
 async function lapsed(admin: Db, companyId: string, error: unknown) {
-  await admin
-    .from("integrations")
-    .update({ status: "error", last_error: `Railway stopped accepting Crewtavo's sign-in (${failure(error)}). Connect Railway again.` })
-    .match({ company_id: companyId, provider: "railway" });
+  await noteFailedWrite(
+    admin.from("integrations").update({ status: "error", last_error: `Railway stopped accepting Crewtavo's sign-in (${failure(error)}). Connect Railway again.` }).match({ company_id: companyId, provider: "railway" }),
+    "mark Railway's sign-in lapsed",
+    { company_id: companyId },
+  );
 }
 
 async function refreshAndSave(env: Env, admin: Db, companyId: string, secret: StoredSecret, access: RailwayAccess): Promise<RailwayAccess> {
@@ -182,12 +185,12 @@ export async function railwayClient(env: Env, admin: Db, companyId: string, redi
     // Railway turned the registration down: the screen offers a project token instead from now on.
     const refused = { settings: asJson({ oauth_refused: true }), last_error: failure(error) };
     const { data: row } = await admin.from("integrations").select("status").match({ company_id: companyId, provider: "railway" }).maybeSingle();
-    if (row) await admin.from("integrations").update(refused).match({ company_id: companyId, provider: "railway" });
-    else await admin.from("integrations").insert({ company_id: companyId, provider: "railway", status: "disconnected", ...refused });
+    if (row) await noteFailedWrite(admin.from("integrations").update(refused).match({ company_id: companyId, provider: "railway" }), "note that Railway turned the registration down", { company_id: companyId });
+    else await noteFailedWrite(admin.from("integrations").insert({ company_id: companyId, provider: "railway", status: "disconnected", ...refused }), "note that Railway turned the registration down", { company_id: companyId });
     throw error;
   }
   if (known) await deleteClient(known);
-  await admin.from("integrations").upsert({ company_id: companyId, provider: "railway", status: "disconnected", settings: asJson({}), last_error: null });
+  await mustWrite(admin.from("integrations").upsert({ company_id: companyId, provider: "railway", status: "disconnected", settings: asJson({}), last_error: null }));
   const { client_id, client_secret, redirect_uri, registration_access_token, registration_client_uri } = client;
   await saveSecret(env, admin, companyId, "railway", {
     extra: { method: "oauth", client_id, client_secret, redirect_uri, scope: SCOPE, ...(registration_access_token ? { registration_access_token } : {}), ...(registration_client_uri ? { registration_client_uri } : {}) },
@@ -226,7 +229,7 @@ export async function saveRailwayAccess(env: Env, admin: Db, companyId: string, 
 export async function forgetRailway(env: Env, admin: Db, companyId: string): Promise<void> {
   const client = clientOf(await loadSecret(env, admin, companyId, "railway").catch(() => null));
   if (client) await deleteClient(client);
-  await admin.from("integrations").delete().match({ company_id: companyId, provider: "railway" });
+  await mustWrite(admin.from("integrations").delete().match({ company_id: companyId, provider: "railway" }));
 }
 
 /** The daily "railway" task: refreshes sign-ins that haven't rotated in a month, so they don't run out. */

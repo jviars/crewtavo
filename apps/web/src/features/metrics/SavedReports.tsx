@@ -206,7 +206,7 @@ export function SavedReports() {
   const send = useMutation({
     mutationFn: (r: SavedReport) => api.post<SendResult>(`/metrics/reports/${r.id}/send`),
     onSuccess: (res) => {
-      refresh();
+      void refresh();
       const parts = [
         res.sent.length ? `Sent to ${names(res.sent.map((p) => p.name))}.` : "Nobody was sent it.",
         ...res.skipped.map((s) => `Not ${s.name}: ${s.reason.charAt(0).toLowerCase()}${s.reason.slice(1)}`),
@@ -219,7 +219,7 @@ export function SavedReports() {
   const remove = useMutation({ mutationFn: (r: SavedReport) => api.delete(`/metrics/reports/${r.id}`), onSuccess: refresh, onError: (e) => toast.error((e as Error).message) });
   const mine = useMutation({
     mutationFn: ({ r, stopped }: { r: SavedReport; stopped: boolean }) => api.put(`/metrics/reports/${r.id}/mine`, { stopped }),
-    onSuccess: (_, v) => { refresh(); toast.success(v.stopped ? "You won't get it by email anymore" : "It'll be emailed to you again"); },
+    onSuccess: (_, v) => { void refresh(); toast.success(v.stopped ? "You won't get it by email anymore" : "It'll be emailed to you again"); },
   });
 
   if (saved.isPending) return <Skeleton width="60%" />;

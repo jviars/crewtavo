@@ -43,7 +43,12 @@ vi.mock("../src/lib/supabase", () => {
       const result = () => {
         if (table === "memberships") {
           if (kind === "admin") return state.elsewhere;
-          if (calls.some((c) => c[0] === "maybeSingle")) return about() === "viewer" ? state.viewer : state.target;
+          if (calls.some((c) => c[0] === "maybeSingle")) {
+            if (about() !== "viewer") return state.target;
+            // With its custom role's areas, as requireCompany reads it (lib/auth.ts MEMBERSHIP_ROLE).
+            const permissions = state.viewer.role_id ? state.roles[state.viewer.role_id] : undefined;
+            return { ...state.viewer, custom_role: permissions ? { permissions } : null };
+          }
           return state.team;
         }
         if (table === "company_roles") {

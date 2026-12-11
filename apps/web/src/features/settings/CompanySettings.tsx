@@ -186,7 +186,7 @@ export function CompanySettings() {
       // What's on screen is what's saved now.
       setLoaded(f);
       queryClient.invalidateQueries({ queryKey: ["company", company.id] });
-      session.refresh();
+      void session.refresh();
     },
   });
 

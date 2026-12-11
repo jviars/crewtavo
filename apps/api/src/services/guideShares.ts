@@ -15,7 +15,7 @@ const ICC = "ICC_PROFILE\0";
  * colour marker stay, since it would look different without them. Null when it isn't a JPEG that
  * reads cleanly from start to end, which is then not served at all.
  */
-export function withoutMetadata(bytes: Uint8Array): Uint8Array | null {
+export function withoutMetadata(bytes: Uint8Array): Uint8Array<ArrayBuffer> | null {
   if (!isJpeg(bytes)) return null;
   const kept: Array<[number, number]> = [[0, 2]];
   const u16 = (at: number) => (bytes[at]! << 8) | bytes[at + 1]!;
@@ -70,7 +70,7 @@ function isMetadata(bytes: Uint8Array, marker: number, start: number, end: numbe
   return true;
 }
 
-function joined(bytes: Uint8Array, parts: Array<[number, number]>): Uint8Array {
+function joined(bytes: Uint8Array, parts: Array<[number, number]>): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((n, [from, to]) => n + (to - from), 0));
   let at = 0;
   for (const [from, to] of parts) {

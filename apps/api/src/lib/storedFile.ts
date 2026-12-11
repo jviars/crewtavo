@@ -6,7 +6,7 @@ import type { Db } from "./supabase";
  * a member uploads straight to Storage (up to its 200 MB limit), so a request never makes the server
  * hold more than a picture's worth. Posting reads photos the same way.
  */
-export async function storedFile(admin: Db, path: string, max: number): Promise<Uint8Array | null> {
+export async function storedFile(admin: Db, path: string, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
   const { data, error } = await admin.storage.from("files").download(path).asStream();
   if (error || !data) return null;
   const reader = data.getReader();

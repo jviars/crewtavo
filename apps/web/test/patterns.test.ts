@@ -5,7 +5,7 @@
  * by what needs doing first.
  */
 import { readFileSync } from "node:fs";
-import { createElement as h } from "react";
+import { createElement as h, type ElementType, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
@@ -16,14 +16,14 @@ import { DetailHeader } from "../src/components/ui/DetailPage";
 import { SelectionBar, useSelection } from "../src/components/ui/Selection";
 import { groupRequests } from "../src/features/requests/RequestsPage";
 
-const render = (node: Parameters<typeof h>[0], props: Record<string, unknown> | null, ...children: unknown[]) =>
-  renderToStaticMarkup(h(MemoryRouter, null, h(node as never, props as never, ...(children as never[]))));
+const render = (node: ElementType, props: Record<string, unknown> | null, ...children: ReactNode[]) =>
+  renderToStaticMarkup(h(MemoryRouter, null, h(node, props, ...children)));
 const css = readFileSync(new URL("../src/styles/components.css", import.meta.url), "utf8");
 
 describe("an inbox row", () => {
   const html = render(InboxList, { label: "Requests" },
-    h(InboxGroup, { label: "Waiting over 2 days", count: 1, tone: "warning", icon: "clock" },
-      h(InboxRow, { to: "/requests/1", title: "Corbin Dental", number: 5, subject: "Snow removal", unread: "New", meta: ["Website form", null, "", false, "88 Main St"], aside: "1w" })));
+    h(InboxGroup, { label: "Waiting over 2 days", count: 1, tone: "warning", icon: "clock",
+      children: h(InboxRow, { to: "/requests/1", title: "Corbin Dental", number: 5, subject: "Snow removal", unread: "New", meta: ["Website form", null, "", false, "88 Main St"], aside: "1w" }) }));
 
   it("is one link to the record, holding the name, number and subject, under a group heading", () => {
     expect(html.match(/<a /g)).toHaveLength(1);
@@ -45,7 +45,7 @@ describe("an inbox row", () => {
 
 describe("an inbox row that opens something on its page", () => {
   const html = render(InboxList, { label: "Messages" },
-    h(InboxGroup, {}, h(InboxRow, { onClick: () => {}, current: true, className: "msg-row", title: "Priya Shah", subject: "Could we skip the crack fill?" })));
+    h(InboxGroup, { children: h(InboxRow, { onClick: () => {}, current: true, className: "msg-row", title: "Priya Shah", subject: "Could we skip the crack fill?" }) }));
 
   it("is one button in place of the link, looking and focusing the same", () => {
     expect(html).not.toContain("<a ");
@@ -83,8 +83,8 @@ describe("picking rows on a phone", () => {
   function Picker() {
     const selection = useSelection(["q1", "q2"], "open");
     return h("div", null,
-      h(SelectionBar, { selection, noun: "quotes", always: true }, null),
-      h(InboxList, { label: "Quotes" }, h(InboxGroup, {}, h(InboxRow, { to: "/quotes/q1", title: "Priya Shah", id: "q1", selection, selectLabel: "Select quote 8" }))));
+      h(SelectionBar, { selection, noun: "quotes", always: true, children: null }),
+      h(InboxList, { label: "Quotes", children: h(InboxGroup, { children: h(InboxRow, { to: "/quotes/q1", title: "Priya Shah", id: "q1", selection, selectLabel: "Select quote 8" }) }) }));
   }
   const html = render(Picker, null);
 

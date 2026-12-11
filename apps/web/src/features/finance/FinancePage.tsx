@@ -36,7 +36,7 @@ import styles from "./Finance.module.css";
 import { byJobs, jobRates, loadProfit } from "./jobCosts";
 import { bucketize, bucketizeShifted, bucketsFor, dayWords, resolveRange, type Range } from "./range";
 import { both, datesWords, pct, plural, RangeHeader, rangeQuery, sum, TabBody, TabPanel, useRangeParams } from "./shared";
-import { loadSettings } from "@/lib/companySettings";
+import { mergeSettings } from "@/lib/companySettings";
 
 const TABS = [
   { key: "overview", label: "Overview" },
@@ -491,9 +491,8 @@ function GoalDialog({ settings, onClose }: { settings: Record<string, unknown>; 
       const g = goal.trim() ? Number(decimalPoint(goal)) : null;
       if (g !== null && !(g >= 0 && g < 1e10)) throw new Error(`Enter a revenue goal of ${currencySymbol()}0 or more.`);
       if (m !== null && !(m >= 0 && m < 100)) throw new Error("Target margin must be between 0 and 99%.");
-      // Re-read settings so a concurrent change elsewhere isn't overwritten.
-      const current = await loadSettings(company.id);
-      unwrap(await supabase().from("companies").update({ settings: { ...current, revenue_goal: g || null, margin_target: m } as never }).eq("id", company.id));
+      // Only these two, so a change made elsewhere meanwhile isn't overwritten.
+      await mergeSettings(company.id, { revenue_goal: g || null, margin_target: m });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["finance", company.id] });

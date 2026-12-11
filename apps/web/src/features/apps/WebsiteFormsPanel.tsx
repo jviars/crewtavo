@@ -207,7 +207,7 @@ function FormCard({ form, first, kind, promoBox, siteKey, keysUnreadable }: { fo
       setSites(saved.allowed_sites.join(", "));
       setRedirect(saved.redirect_url ?? "");
       setOwnPage(Boolean(saved.redirect_url));
-      refresh();
+      void refresh();
     },
   });
   const newAddress = useMutation({
@@ -216,7 +216,7 @@ function FormCard({ form, first, kind, promoBox, siteKey, keysUnreadable }: { fo
       toast.success("New address made", {
         description: savedCheck === "script" ? "Put it in your form's action, and swap the check's line for the new one: it has the address in it." : savedCheck === "turnstile" ? "Put it in your form's action. The check refuses nothing until you say so again." : "Put it in your form's action.",
       });
-      refresh();
+      void refresh();
     },
   });
   const remove = useMutation({

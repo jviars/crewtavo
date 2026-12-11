@@ -1,8 +1,11 @@
-/** Settings for the browser tests: .dev.vars (what the local API uses), overridden by the environment. */
+/**
+ * Settings for the browser tests: .dev.vars (what the local API uses), or the file CREWTAVO_DEV_VARS
+ * names (npm run dev:own -- run), overridden by the environment.
+ */
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const file = fileURLToPath(new URL("../../.dev.vars", import.meta.url));
+const file = process.env.CREWTAVO_DEV_VARS ?? fileURLToPath(new URL("../../.dev.vars", import.meta.url));
 const vars: Record<string, string> = existsSync(file)
   ? Object.fromEntries(
       readFileSync(file, "utf8")

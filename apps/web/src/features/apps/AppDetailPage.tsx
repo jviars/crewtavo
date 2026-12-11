@@ -155,7 +155,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
     // The company's own Anthropic or OpenAI key (or the person's ChatGPT plan) turns on Ask and the other AI buttons, a fal.ai key
     // Find paving on the measuring map, its Twilio account or Quo number texting (lib/session.tsx), and the
     // website's editor puts Website in the menu.
-    if (app.id === "anthropic" || app.id === "chatgpt" || app.id === "fal" || app.id === "twilio" || app.id === "quo" || app.auth === "site") session.refresh();
+    if (app.id === "anthropic" || app.id === "chatgpt" || app.id === "fal" || app.id === "twilio" || app.id === "quo" || app.auth === "site") void session.refresh();
     // The chat's model menu lists the models of the keys there are now.
     if (app.category === "AI") queryClient.invalidateQueries({ queryKey: assistantKeys.all(session.company.id) });
   };

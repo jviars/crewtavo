@@ -1,4 +1,5 @@
 import type { Db } from "../lib/supabase";
+import { noteFailedWrite } from "../lib/dbWrite";
 /**
  * OAuth code exchange, refresh and revocation, plus encrypted storage of the results.
  * Everything here uses the admin client: integration_secrets is unreadable to users by design.
@@ -170,11 +171,11 @@ async function readAccessToken(env: Env, admin: Db, companyId: string, provider:
       // the old refresh token, not the sign-in.
       const latest = await loadSecret(env, admin, companyId, provider).catch(() => null);
       if (latest?.access_token && latest.access_token !== secret.access_token && stillGood(latest)) return { token: latest.access_token, secret: latest };
-      await admin
-        .from("integrations")
-        .update({ status: "error", last_error: "Sign-in expired. Reconnect on the Apps page." })
-        .eq("company_id", companyId)
-        .eq("provider", provider);
+      await noteFailedWrite(
+        admin.from("integrations").update({ status: "error", last_error: "Sign-in expired. Reconnect on the Apps page." }).eq("company_id", companyId).eq("provider", provider),
+        "mark a sign-in expired",
+        { company_id: companyId, provider },
+      );
     }
     throw error;
   }

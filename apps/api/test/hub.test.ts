@@ -20,7 +20,7 @@ import { drawnPng } from "./fixtures/drawn";
 type Row = Record<string, unknown>;
 const state = vi.hoisted(() => ({
   tables: {} as Record<string, Row[]>,
-  files: {} as Record<string, Uint8Array>,
+  files: {} as Record<string, Uint8Array<ArrayBuffer>>,
   streamed: {} as Record<string, number>,
   rpcs: {} as Record<string, (args: Record<string, unknown>) => { data: unknown; error: { message: string; code?: string } | null }>,
   calls: [] as Array<{ name: string; args: Record<string, unknown> }>,

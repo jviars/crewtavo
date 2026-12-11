@@ -551,7 +551,7 @@ function AskNow() {
   const ask = useMutation({
     mutationFn: () => api.post<AskResult>("/reviews/request", { client_id: client!.id, channel }),
     onSuccess: (r) => {
-      if (channel === "link") copyText(r.link, "Review link copied");
+      if (channel === "link") void copyText(r.link, "Review link copied");
       // One way went and the other didn't: a warning that says why, so it isn't missed.
       else toast[askToastKind(r)](r.detail);
       setClient(null);

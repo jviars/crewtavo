@@ -120,7 +120,7 @@ export function SopPage() {
     onSuccess: () => {
       // Its cover photo goes to the Trash by itself (the database moves it).
       toast.success(t("Guide deleted"), page.data?.cover_path ? { description: t("Its cover photo is in the Trash for {days} days.", { days: TRASH_DAYS }) } : undefined);
-      refresh();
+      void refresh();
       navigate("/kb", { replace: true });
     },
   });

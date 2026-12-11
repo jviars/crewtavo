@@ -91,7 +91,7 @@ import {
   type RoofPackageItem,
 } from "./packages";
 import styles from "./RoofPackagesPage.module.css";
-import { loadSettings } from "@/lib/companySettings";
+import { mergeSettings } from "@/lib/companySettings";
 import { Select } from "@/components/ui/Select";
 import { NumberInput } from "@/components/ui/NumberInput";
 
@@ -215,7 +215,7 @@ function PackagesScreen({ roofing }: { roofing: boolean }) {
     return (
       <>
         {header}
-        <ErrorState error={packages.error ?? services.error} onRetry={() => { packages.refetch(); services.refetch(); }} />
+        <ErrorState error={packages.error ?? services.error} onRetry={() => { void packages.refetch(); void services.refetch(); }} />
       </>
     );
   }
@@ -356,12 +356,8 @@ function useSaveRoofingSettings() {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { inline: true },
-    mutationFn: async (patch: RoofingSettingsPatch) => {
-      // Read the settings fresh, so a change someone made meanwhile isn't undone.
-      const current = await loadSettings(company.id);
-      const roofing = { ...((current.roofing ?? {}) as Record<string, unknown>), ...patch };
-      unwrap(await supabase().from("companies").update({ settings: { ...current, roofing } as never }).eq("id", company.id));
-    },
+    // Merged into settings.roofing as it's saved then, so a change someone made meanwhile isn't undone.
+    mutationFn: (patch: RoofingSettingsPatch) => mergeSettings(company.id, { roofing: patch }),
     onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ["company", company.id] });
       await session.refresh();

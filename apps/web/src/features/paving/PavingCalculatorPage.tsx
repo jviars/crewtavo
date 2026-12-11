@@ -70,7 +70,7 @@ import { EDITABLE } from "./ProjectFlow";
 import { quoteOptionsKey } from "../quotes/options";
 import styles from "./paving.module.css";
 import { worksheetsKey } from "./WorksheetsCard";
-import { loadSettings } from "@/lib/companySettings";
+import { mergeSettings } from "@/lib/companySettings";
 import { Select } from "@/components/ui/Select";
 
 const UNIT_WORDS: Record<string, string> = { gal: "gal", ton: "tons", "sq yd": "sq yd", "sq ft": "sq ft", ft: "ft", day: "days", ea: "each" };
@@ -203,13 +203,11 @@ function Calculator() {
 
   // Owner or admin: the business's setup, read fresh so a change someone made meanwhile isn't undone.
   const saveSetup = async (change: (current: CalcSetup) => CalcSetup) => {
-    const [current, kept] = await Promise.all([
-      loadSettings(company.id),
-      // The setup itself is kept apart from the settings crews read (company_private_settings); saving it through the company moves it there.
-      supabase().from("company_private_settings").select("settings").eq("company_id", company.id).maybeSingle().then((r) => (unwrap(r)?.settings ?? {}) as Record<string, unknown>),
-    ]);
+    // The setup itself is kept apart from the settings crews read (company_private_settings); saving it through the company moves it there.
+    const kept = (unwrap(await supabase().from("company_private_settings").select("settings").eq("company_id", company.id).maybeSingle())?.settings ?? {}) as Record<string, unknown>;
     const next = change(parseSetup(kept.paving_calculator));
-    unwrap(await supabase().from("companies").update({ settings: { ...current, paving_calculator: next } as never }).eq("id", company.id));
+    // Only the setup: the rest of the settings stay as they're saved then.
+    await mergeSettings(company.id, { paving_calculator: next });
     await session.refresh();
     return next;
   };

@@ -21,7 +21,7 @@ import { timeAgo } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { Fold, kit, Row, RowsSkeleton, SwitchLine } from "./PanelKit";
 import { disconnect, endTeamConnection, loadConnections, loadTeamConnections, setAccess, type AssistantConnection, type TeamConnection } from "./assistantConnections";
-import { loadSettings } from "@/lib/companySettings";
+import { mergeSettings } from "@/lib/companySettings";
 import { TEAM_LIMITS_NOTE, TeamAiLimits } from "./TeamAiLimits";
 import { TeamAiModels } from "./TeamAiModels";
 import { AiBudgets } from "./AiBudgets";
@@ -43,10 +43,9 @@ export function AssistantAccess() {
   // The switches change in place, which says it worked.
   const save = useMutation({
     scope: { id: `settings:${company.id}` },
-    mutationFn: async (patch: { enabled?: boolean; read_only?: boolean }) => {
-      const s = await loadSettings(company.id);
-      unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: { enabled, read_only: readOnly, ...(s.assistants as object), ...patch } } as never }).eq("id", company.id));
-    },
+    // Only the switch changed, merged into settings.assistants as it's saved then. One never saved
+    // reads as on, and not look-only, everywhere (here, the API and the database).
+    mutationFn: (patch: { enabled?: boolean; read_only?: boolean }) => mergeSettings(company.id, { assistants: patch }),
     onSuccess: async () => {
       await session.refresh();
       // The Assistant's link and the chat's menu follow the switches.
@@ -113,11 +112,8 @@ function TavoNotes() {
   const [text, setText] = useState(saved);
   const save = useMutation({
     scope: { id: `settings:${company.id}` },
-    mutationFn: async (notes: string) => {
-      const s = await loadSettings(company.id);
-      const was = (s.assistants ?? {}) as Record<string, unknown>;
-      unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: { ...was, notes: notes || undefined } } as never }).eq("id", company.id));
-    },
+    // Cleared, the notes are saved as null, which the API reads as none (routes/assistant.ts businessOf).
+    mutationFn: (notes: string) => mergeSettings(company.id, { assistants: { notes: notes || null } }),
     onSuccess: () => session.refresh(),
   });
   const left = TAVO_NOTES_CHARS - text.length;

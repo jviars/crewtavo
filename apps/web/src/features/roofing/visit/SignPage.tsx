@@ -235,7 +235,7 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
   leaveTextNow.current = leaveText;
   useEffect(() => {
     if (leaving.state !== "blocked") return;
-    confirm({ title: "Leave without signing?", body: leaveTextNow.current, confirmLabel: "Leave", cancelLabel: "Stay here" }).then((ok) => (ok ? leaving.proceed() : leaving.reset()));
+    void confirm({ title: "Leave without signing?", body: leaveTextNow.current, confirmLabel: "Leave", cancelLabel: "Stay here" }).then((ok) => (ok ? leaving.proceed() : leaving.reset()));
   }, [leaving]);
   useEffect(() => {
     if (!dirty) return;

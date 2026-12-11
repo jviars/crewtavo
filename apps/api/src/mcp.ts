@@ -16,7 +16,7 @@
  * or texts clients, and gives no one more than crew lead access: what it reads may have been written
  * by anyone.
  */
-import { aiLimitFor, assistantRefusal, isMoneyArea, isStaff, mayChange, memberPermissions, READ_ONLY_ACCESS, underLimit, type AssistantAccess } from "@crewtavo/core";
+import { aiLimitFor, assistantRefusal, isMoneyArea, isStaff, mayChange, READ_ONLY_ACCESS, underLimit, type AssistantAccess } from "@crewtavo/core";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -25,7 +25,7 @@ import type { AppEnv, Env } from "./env";
 import { ownOrigin } from "./lib/address";
 import { ASSISTANT_INSTRUCTIONS, assistantsLookOnly, assistantsNoMoney, summarizeCall, assistantsOff, companySwitch, connectionAccess, NO_ASSISTANTS_FOR_SUBS } from "./lib/assistants";
 import { authMetadata } from "./lib/authMetadata";
-import { bearerToken } from "./lib/auth";
+import { bearerToken, MEMBERSHIP_ROLE, membershipPermissions } from "./lib/auth";
 import { appUrl } from "./lib/http";
 import { allow } from "./lib/limit";
 import { reportError } from "./lib/monitoring";
@@ -193,15 +193,13 @@ mcp.post("/mcp", async (c) => {
 async function toolContext(env: Env, db: Db, userId: string, origin: string, access: AssistantAccess | null, companyId?: string): Promise<ToolContext> {
   // Many-to-one embeds come back as a single object at runtime.
   const all = (await rows(
-    db.from("memberships").select("company_id, role, role_id, company:companies(timezone, country)").eq("user_id", userId).eq("active", true),
-  )) as unknown as Array<{ company_id: string; role: string; role_id: string | null; company: { timezone: string; country?: string | null } | null }>;
+    db.from("memberships").select(`company_id, ${MEMBERSHIP_ROLE}, company:companies(timezone, country)`).eq("user_id", userId).eq("active", true),
+  )) as unknown as Array<{ company_id: string; role: string; role_id: string | null; custom_role: { permissions: string[] } | null; company: { timezone: string; country?: string | null } | null }>;
   // A sub's sign-in is never an assistant's to use (the database gives an assistant none of it too).
   const memberships = all.filter((m) => isStaff(m.role));
   if (!memberships.length) throw new Error(all.length ? NO_ASSISTANTS_FOR_SUBS : "You aren't a member of any company in Crewtavo yet.");
   const chosen = companyId ? memberships.find((m) => m.company_id === companyId) : memberships[0];
   if (!chosen || !isStaff(chosen.role)) throw new Error(companyId && all.some((m) => m.company_id === companyId) ? NO_ASSISTANTS_FOR_SUBS : "You aren't a member of that company.");
-  // The areas their role gives them, as requireCompany works them out (lib/auth.ts).
-  const custom = chosen.role_id ? ((await rows(db.from("company_roles").select("permissions").eq("id", chosen.role_id)))[0]?.permissions ?? []) : null;
   // How the company has assistants set up, read with the server's key (the browser's role doesn't read companies.settings).
   const company = await adminClient(env).from("companies").select("settings").eq("id", chosen.company_id).maybeSingle();
   if (company.error) throw new Error(company.error.message);
@@ -217,7 +215,8 @@ async function toolContext(env: Env, db: Db, userId: string, origin: string, acc
     timezone: chosen.company?.timezone ?? "UTC",
     country: chosen.company?.country ?? null,
     role: chosen.role,
-    permissions: memberPermissions(chosen.role, custom),
+    // The areas their role gives them, as requireCompany works them out.
+    permissions: membershipPermissions({ ...chosen, role: chosen.role }),
     access,
     assistants: { enabled: settings.enabled !== false && limit !== "off", read_only: settings.read_only === true || limit === "read" || limit === "ask", no_money: limit === "changes" },
   };

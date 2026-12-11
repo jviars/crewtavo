@@ -21,6 +21,7 @@ import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import { requireCompany, requireUser } from "../lib/auth";
 import { kickAutomations, runInBackground } from "../lib/background";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { appUrl, asJson, dbError, HttpError, isoDate, readJson } from "../lib/http";
 import { sendingWorks } from "../lib/notify";
 import { reportError } from "../lib/monitoring";
@@ -126,8 +127,9 @@ quo.post("/webhooks/quo/:company", async (c) => {
     for (const company of touched) kickAutomations(c, company);
     await finish();
   } catch (error) {
-    // Not handled: Quo tries it again later, and it isn't taken for one already done.
-    await admin.from("quo_events").delete().match({ company_id: companyId, event_id: eventId });
+    // Not handled: Quo tries it again later, and it isn't taken for one already done. Kept by a
+    // failed delete, it's taken over once HANDLING_MS has passed.
+    await noteFailedWrite(admin.from("quo_events").delete().match({ company_id: companyId, event_id: eventId }), "let a Quo delivery be tried again", { company_id: companyId });
     throw error;
   }
   runInBackground(c, noteHeard(admin, companyId, account.settings));
@@ -140,9 +142,9 @@ async function noteHeard(admin: Db, companyId: string, settings: QuoSettings) {
   const now = new Date().toISOString();
   settings.heard_at = now;
   const { data } = await admin.from("integrations").select("settings").match({ company_id: companyId, provider: "quo" }).maybeSingle();
-  if (data) await admin.from("integrations").update({ settings: asJson({ ...((data.settings ?? {}) as Record<string, unknown>), heard_at: now }) }).match({ company_id: companyId, provider: "quo" });
-  await admin.from("quo_events").delete().eq("company_id", companyId).lt("received_at", new Date(Date.now() - EVENTS_KEPT_MS).toISOString());
-  await admin.from("quo_sent").delete().eq("company_id", companyId).lt("sent_at", new Date(Date.now() - SENT_KEPT_MS).toISOString());
+  if (data) await noteFailedWrite(admin.from("integrations").update({ settings: asJson({ ...((data.settings ?? {}) as Record<string, unknown>), heard_at: now }) }).match({ company_id: companyId, provider: "quo" }), "note that Quo's deliveries get through", { company_id: companyId });
+  await noteFailedWrite(admin.from("quo_events").delete().eq("company_id", companyId).lt("received_at", new Date(Date.now() - EVENTS_KEPT_MS).toISOString()), "let old Quo deliveries go", { company_id: companyId });
+  await noteFailedWrite(admin.from("quo_sent").delete().eq("company_id", companyId).lt("sent_at", new Date(Date.now() - SENT_KEPT_MS).toISOString()), "let old Quo sends go", { company_id: companyId });
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -21,7 +21,7 @@ export function CompanyLogo({ path }: { path: string | null }) {
   // session's copy has it too, for the top bar.
   const changed = () => {
     queryClient.invalidateQueries({ queryKey: ["company", company.id] });
-    session.refresh();
+    void session.refresh();
   };
   // The logo changing in place says it worked.
   const set = useMutation({

@@ -39,7 +39,7 @@ function supabase(member: { role: string; role_id?: string | null; areas?: strin
       case "/rest/v1/rpc/assistant_switch":
         return Response.json({ state: "on" });
       case "/rest/v1/memberships":
-        return Response.json([{ role: member.role, role_id: member.role_id ?? null, subcontractor_id: null }]);
+        return Response.json([{ role: member.role, role_id: member.role_id ?? null, subcontractor_id: null, custom_role: member.role_id ? { permissions: member.areas ?? [] } : null }]);
       case "/rest/v1/company_roles":
         return Response.json([{ permissions: member.areas ?? [] }]);
       case "/rest/v1/clients":

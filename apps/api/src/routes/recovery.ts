@@ -14,6 +14,7 @@ import { confirmAdminGrant, confirmPassword, emailAuthLink, passwordIn, requireC
 import { safeEqual } from "../lib/crypto";
 import { renderEmail } from "../lib/email";
 import { appUrl, HttpError, must, readJson, signInHome, uuid } from "../lib/http";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { allow } from "../lib/limit";
 import { emailReady, sendEmail } from "../lib/notify";
 import { accountCanEmail, accountForEmail, recoverySetting, replaceSpareKeys, spareKeyHash, usedCodeName } from "../lib/recovery";
@@ -74,15 +75,16 @@ recovery.post("/team/:userId/password-link", requireUser, requireCompany(ADMINS,
 
   const link = await resetLink(c.env, appUrl(c), email, targetId);
 
-  // On record for the team, and the person hears about it, so a link nobody asked for gets noticed.
-  await admin.from("activity").insert({ company_id: companyId, actor_id: userId, verb: "member.password_link", subject_type: "member", subject_id: targetId, summary: `${requesterName} made a password reset link for ${targetName}` });
-  await admin.from("notifications").insert({
+  // On record for the team, and the person hears about it, so a link nobody asked for gets noticed:
+  // without both, the link isn't handed over.
+  await mustWrite(admin.from("activity").insert({ company_id: companyId, actor_id: userId, verb: "member.password_link", subject_type: "member", subject_id: targetId, summary: `${requesterName} made a password reset link for ${targetName}` }));
+  await mustWrite(admin.from("notifications").insert({
     company_id: companyId,
     user_id: targetId,
     kind: "security",
     title: "A password reset link was made for your account",
     body: `${requesterName} made it. If you didn't ask for one, tell ${companyName}'s owner.`,
-  });
+  }));
 
   if (await emailReady(c.env, companyId)) {
     const text = `${requesterName} made a link for you to choose a new password for ${companyName} on Crewtavo. It works once:\n\n${link}\n\nIf you didn't ask for this, tell ${requesterName} or the owner.`;
@@ -102,7 +104,8 @@ async function recordRecovery(env: Env, userId: string, summary: string) {
   const admin = adminClient(env);
   const { data: memberships } = await admin.from("memberships").select("company_id").eq("user_id", userId).eq("active", true);
   for (const m of memberships ?? []) {
-    await admin.from("activity").insert({ company_id: m.company_id, actor_id: userId, verb: "member.recovered", subject_type: "member", subject_id: userId, summary });
+    // The password is changed by now, so a record that isn't saved doesn't undo it.
+    await noteFailedWrite(admin.from("activity").insert({ company_id: m.company_id, actor_id: userId, verb: "member.recovered", subject_type: "member", subject_id: userId, summary }), "record an account recovery", { company_id: m.company_id });
   }
 }
 
@@ -190,7 +193,8 @@ recovery.post("/account/spare-keys", requireUser, async (c) => {
 
   const keys = await replaceSpareKeys(c.env, userId);
   for (const m of owner) {
-    await admin.from("activity").insert({ company_id: m.company_id, actor_id: userId, verb: "member.spare_keys", subject_type: "member", subject_id: userId, summary: `${profile.full_name || profile.email} made new spare keys` });
+    // The new keys replaced the old ones already: they're shown whether or not this is saved.
+    await noteFailedWrite(admin.from("activity").insert({ company_id: m.company_id, actor_id: userId, verb: "member.spare_keys", subject_type: "member", subject_id: userId, summary: `${profile.full_name || profile.email} made new spare keys` }), "record new spare keys", { company_id: m.company_id });
   }
   return c.json({ keys });
 });

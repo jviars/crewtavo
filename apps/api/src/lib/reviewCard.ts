@@ -156,7 +156,7 @@ export function reviewCardSvg(input: CardInput): string {
 }
 
 /** The card as a JPEG. */
-export async function renderReviewCard(input: CardInput): Promise<Uint8Array> {
+export async function renderReviewCard(input: CardInput): Promise<Uint8Array<ArrayBuffer>> {
   const fontBuffers = await prepare();
   const resvg = new Resvg(reviewCardSvg(input), { font: { fontBuffers, defaultFontFamily: "Figtree", sansSerifFamily: "Figtree" }, fitTo: { mode: "original" } });
   try {

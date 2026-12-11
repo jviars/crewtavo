@@ -105,7 +105,7 @@ function checkPhoto(bytes: Uint8Array): void {
 }
 
 export interface SharedJpeg {
-  body: Uint8Array;
+  body: Uint8Array<ArrayBuffer>;
   width: number;
   height: number;
 }

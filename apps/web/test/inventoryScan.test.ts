@@ -52,7 +52,7 @@ const labels = (count: number): Label[] =>
 /** The PDF as a reader sees it: its pages and the words on each. */
 async function read(bytes: Uint8Array) {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const doc = await pdfjs.getDocument({ data: bytes.slice(), useSystemFonts: false, isEvalSupported: false }).promise;
+  const doc = await pdfjs.getDocument({ data: bytes.slice(), useSystemFonts: false }).promise;
   const pages: Array<{ width: number; height: number; words: string }> = [];
   for (let i = 1; i <= doc.numPages; i++) {
     const page = await doc.getPage(i);

@@ -1,6 +1,6 @@
 import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { licenses } from "./licenses";
 
 // In development the API runs separately (`npm run dev:api` on :8787) and Vite proxies to it. In
@@ -25,9 +25,46 @@ function vendorChunk(id: string): string | undefined {
   return Object.keys(VENDOR_CHUNKS).find((chunk) => VENDOR_CHUNKS[chunk]!.test(name));
 }
 
+/**
+ * The stylesheets src/routes.tsx imports for their styles alone, so they stay in the first
+ * stylesheet, ahead of the app's own, as they were before their screens downloaded on their own.
+ * Vite drops a CSS module nothing reads from, so these are marked as kept; a build that doesn't come
+ * across one of them (renamed, say) stops and says so.
+ */
+const FIRST_STYLES = [
+  "features/auth/auth.module.css",
+  "features/legal/legal.module.css",
+  "features/settings/WebAddressSettings.module.css",
+  "features/home/Home.module.css",
+  "features/settings/Prefs.module.css",
+  "features/home/WorkflowStrip.module.css",
+];
+
+function firstStyles(): Plugin {
+  const seen = new Set<string>();
+  const kept = (id: string) => FIRST_STYLES.find((file) => id.split("?")[0]!.endsWith(`/src/${file}`));
+  return {
+    name: "crewtavo:first-styles",
+    apply: "build",
+    transform: {
+      order: "post",
+      handler(code, id) {
+        const file = kept(id);
+        if (!file) return null;
+        seen.add(file);
+        return { code, map: null, moduleSideEffects: "no-treeshake" };
+      },
+    },
+    buildEnd(error) {
+      const missing = FIRST_STYLES.filter((file) => !seen.has(file));
+      if (!error && missing.length) this.error(`Not found to keep in the first stylesheet: ${missing.join(", ")} (vite.config.ts FIRST_STYLES)`);
+    },
+  };
+}
+
 export default defineConfig({
   // licenses.txt: the open-source packages in the build and their licenses, which the minified files don't carry.
-  plugins: [react(), licenses()],
+  plugins: [react(), licenses(), firstStyles()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },

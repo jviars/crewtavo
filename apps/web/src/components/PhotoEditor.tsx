@@ -155,7 +155,7 @@ export function PhotoEditor({
 
   useEffect(() => {
     let gone = false;
-    (async () => {
+    void (async () => {
       try {
         const from: PictureToDrawOn = typeof source === "function" ? await source() : { picture: source, original: true };
         const opened = await openPicture(from.picture);

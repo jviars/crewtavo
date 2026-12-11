@@ -15,6 +15,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { apiKeyPrefix, hashApiKey, newApiKey } from "../lib/apiKeys";
 import { confirmPassword, requireCompany, requireUser } from "../lib/auth";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { dbError, HttpError, param, readJson, readQuery } from "../lib/http";
 import { noAssistants } from "../lib/noAssistants";
 import { adminClient } from "../lib/supabase";
@@ -216,7 +217,8 @@ apiSettings.patch("/webhooks/:id", ...manage, async (c) => {
   if (error) throw dbError(error);
   // Turned off by a person: what was waiting for it isn't sent.
   if (patch.enabled === false) {
-    await admin.from("webhook_deliveries").update({ status: "failed", error: "Not sent: the endpoint was turned off." }).eq("endpoint_id", endpoint.id).eq("status", "pending").eq("manual", false);
+    // Nothing goes to an endpoint that's off meanwhile (claim_webhook_deliveries), so this isn't thrown.
+    await noteFailedWrite(admin.from("webhook_deliveries").update({ status: "failed", error: "Not sent: the endpoint was turned off." }).eq("endpoint_id", endpoint.id).eq("status", "pending").eq("manual", false), "drop deliveries waiting for an endpoint turned off", { company_id: c.var.companyId });
   }
   return c.json({ endpoint: endpointOut(data) });
 });

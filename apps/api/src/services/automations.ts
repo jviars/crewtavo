@@ -54,6 +54,7 @@ import { dateTag } from "@crewtavo/core/regional";
 import { countsOn } from "@crewtavo/core/money";
 import type { Env } from "../env";
 import { companyAddress, companyFooter, firstName, isEmail, renderEmail } from "../lib/email";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { clientLink, KEPT_LINK } from "../lib/links";
 import { peopleOnVisits } from "./visitPeople";
 import { sendBusy, sendEmail, sendProblem, sendSms } from "../lib/notify";
@@ -793,10 +794,15 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
         return sendEmail(env, { to: person.to, subject: render(action.subject, from), text: email.text, html: email.html, replyTo: ctx.company.email ?? undefined, fromName: ctx.company.name }, ctx.company.id);
       }, "The email wasn't sent.");
       if (!delivery.went.length) throw sendFailure(delivery);
-      await admin.from("messages").insert({
-        company_id: ctx.company.id, client_id: client.id, channel: "email", direction: "out", subject: render(action.subject, kept), body: render(action.body, kept),
-        ...messageAbout(ctx, client.id), external_id: delivery.id, sent_by: null, recipients: recipientsColumn(delivery),
-      });
+      // It went either way: a timeline entry that isn't saved doesn't make the action fail and go again.
+      await noteFailedWrite(
+        admin.from("messages").insert({
+          company_id: ctx.company.id, client_id: client.id, channel: "email", direction: "out", subject: render(action.subject, kept), body: render(action.body, kept),
+          ...messageAbout(ctx, client.id), external_id: delivery.id, sent_by: null, recipients: recipientsColumn(delivery),
+        }),
+        "put an automation's email on the client's timeline",
+        { company_id: ctx.company.id },
+      );
       return `Emailed ${addressList(delivery.went)}${missed(delivery)}`;
     }
     case "send_sms": {
@@ -840,10 +846,14 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
         return result;
       }, "The text wasn't sent.");
       if (!delivery.went.length) throw sendFailure(delivery);
-      await admin.from("messages").insert({
-        company_id: ctx.company.id, client_id: client.id, channel: "sms", direction: "out", body: render(action.body, kept),
-        ...messageAbout(ctx, client.id), external_id: delivery.id, sent_by: null, recipients: recipientsColumn(delivery, true),
-      });
+      await noteFailedWrite(
+        admin.from("messages").insert({
+          company_id: ctx.company.id, client_id: client.id, channel: "sms", direction: "out", body: render(action.body, kept),
+          ...messageAbout(ctx, client.id), external_id: delivery.id, sent_by: null, recipients: recipientsColumn(delivery, true),
+        }),
+        "put an automation's text on the client's timeline",
+        { company_id: ctx.company.id },
+      );
       return `Texted ${addressList(delivery.went)}${late}${missed(delivery)}`;
     }
     case "add_tag":
@@ -1082,7 +1092,7 @@ export async function executeRun(env: Env, admin: Db, run: RunRow, baseUrl: stri
     const status = failure ? "failed" : results.length && results.every((r) => r.skipped) ? "skipped" : "done";
     const outcome = await finish(admin, run, status, results, failure ? failure.detail : null);
     // Counted by the worker that finished the run, not by one whose claim had gone.
-    if (outcome !== "lost" && outcome !== "skipped") await admin.from("automation_rules").update({ run_count: (rule.run_count ?? 0) + 1, last_run_at: new Date().toISOString() }).eq("id", rule.id);
+    if (outcome !== "lost" && outcome !== "skipped") await noteFailedWrite(admin.from("automation_rules").update({ run_count: (rule.run_count ?? 0) + 1, last_run_at: new Date().toISOString() }).eq("id", rule.id), "count an automation's run", { rule_id: rule.id });
     return outcome;
   } catch (error) {
     if (error instanceof ClaimUnchecked) throw error;
@@ -1102,7 +1112,8 @@ async function postpone(admin: Db, run: RunRow, wait: WaitUntil, results: Action
 
 /** Runs this worker claimed but never started go back to waiting, without using an attempt. */
 async function release(admin: Db, runs: RunRow[]) {
-  if (runs.length) await admin.rpc("release_automation_runs", { p_token: runs[0]!.claim_token!, p_ids: runs.map((r) => r.id) });
+  // Kept, a claim runs out on its own.
+  if (runs.length) await noteFailedWrite(admin.rpc("release_automation_runs", { p_token: runs[0]!.claim_token!, p_ids: runs.map((r) => r.id) }), "let go of automation runs", { runs: runs.length });
 }
 
 export async function processAutomations(env: Env, options: { companyId?: string; limit?: number; baseUrl?: string | null } = {}) {

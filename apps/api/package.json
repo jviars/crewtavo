@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Crewtavo API (Hono), served by apps/api/src/server.ts on Railway and locally.",
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ../../scripts/typecheck.mjs api",
     "test": "vitest run"
   },
   "dependencies": {

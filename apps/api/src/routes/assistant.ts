@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { ownOrigin } from "../lib/address";
 import { requireCompany, requireUser } from "../lib/auth";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { dbError, HttpError, readJson, uuid } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { adminClient, aiChatClient, type Db } from "../lib/supabase";
@@ -347,7 +348,7 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
     if (question.error) throw dbError(question.error);
     const answer = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "assistant", reply_to: question.data.id, state: "working", model: p.model.id }).select("*").single();
     if (answer.error) throw dbError(answer.error);
-    await p.admin.from("assistant_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId);
+    await noteFailedWrite(p.admin.from("assistant_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId), "move a chat to the top", { company_id: c.var.companyId });
     const q = question.data as unknown as MessageRow;
     const a = answer.data as unknown as MessageRow;
     const id = chatId;

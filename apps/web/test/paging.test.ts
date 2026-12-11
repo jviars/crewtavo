@@ -8,7 +8,7 @@ import { ApiError } from "../src/lib/errors";
 import { everyRow, firstRows, MOST_ROWS, PAGE_ROWS, TooManyRows, type PagedQuery } from "../src/lib/paging";
 import { FakeDb, MAX_ROWS, type Row } from "./fakeDb";
 
-interface Entry { id: string; company_id: string; day: string; hours: number }
+type Entry = { id: string; company_id: string; day: string; hours: number };
 const id = (n: number) => `e${String(n).padStart(5, "0")}`;
 /** `count` time entries over ten days, so a day has hundreds that tie. */
 const entries = (count: number): Entry[] => Array.from({ length: count }, (_, i) => ({ id: id(i), company_id: "c1", day: `2026-11-${String(1 + (i % 10)).padStart(2, "0")}`, hours: 1 + (i % 8) }));

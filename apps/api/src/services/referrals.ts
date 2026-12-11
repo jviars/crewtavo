@@ -16,6 +16,7 @@ import type { Env } from "../env";
 import { companyFooter, firstName } from "../lib/email";
 import { clientLink } from "../lib/links";
 import { emailReady } from "../lib/notify";
+import { noteFailedWrite } from "../lib/dbWrite";
 import type { Db } from "../lib/supabase";
 import { emailClient } from "./marketingEmail";
 import { WaitUntil } from "./reviews";
@@ -144,12 +145,16 @@ export async function sendReferralAsk(env: Env, admin: Db, args: ReferralAskArgs
   });
   if (!result.sent) {
     const reason = result.reason ?? "The email wasn't sent.";
-    await admin.from("referral_asks").update({ status: "failed", error: reason.slice(0, 500) }).eq("id", id);
+    await noteFailedWrite(admin.from("referral_asks").update({ status: "failed", error: reason.slice(0, 500) }).eq("id", id), "mark a referral ask failed", { company_id: args.companyId, referral_ask: id });
     throw new Error(reason);
   }
-  await admin.from("messages").insert({
-    company_id: args.companyId, client_id: client.id, channel: "email", direction: "out", subject: "Referral ask", body: text,
-    related_type: "referral_ask", related_id: id, external_id: result.id ?? null, sent_by: args.createdBy,
-  });
+  await noteFailedWrite(
+    admin.from("messages").insert({
+      company_id: args.companyId, client_id: client.id, channel: "email", direction: "out", subject: "Referral ask", body: text,
+      related_type: "referral_ask", related_id: id, external_id: result.id ?? null, sent_by: args.createdBy,
+    }),
+    "put a referral ask on the client's timeline",
+    { company_id: args.companyId, referral_ask: id },
+  );
   return { sent: true, detail: "Asked for referrals by email", id };
 }

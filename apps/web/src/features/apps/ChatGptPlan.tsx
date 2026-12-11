@@ -101,7 +101,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
     // Its models come and go in Tavo's menu.
     queryClient.invalidateQueries({ queryKey: assistantKeys.all(session.company.id) });
     // AI turns on, or off, for this person across the app (lib/session.tsx).
-    session.refresh();
+    void session.refresh();
   };
   const start = useMutation({
     mutationFn: (options: { fresh: boolean; tab: Window | null }) => api.post<{ authorization_url: string }>("/ai/chatgpt/sign-in", { fresh: options.fresh }),
@@ -399,7 +399,7 @@ export function TeamPlansSwitch() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: planKey(session.userId, session.company.id) });
       queryClient.invalidateQueries({ queryKey: ["apps"] });
-      session.refresh();
+      void session.refresh();
     },
   });
   if (!query.data) return null;

@@ -23,6 +23,7 @@
 import { textsOff, textsOffReason, twilioHasStop, type StopHow } from "@crewtavo/core/marketing";
 import { phoneMatchKey } from "@crewtavo/core/recipients";
 import type { SendResult } from "../lib/notify";
+import { noteFailedWrite } from "../lib/dbWrite";
 import type { Db } from "../lib/supabase";
 
 /** Twilio's error for a number that texted STOP. */
@@ -137,7 +138,9 @@ export async function noteRefusedText(admin: Db, client: { id: string; phone?: s
   if (result.sent || result.code !== TWILIO_OPTED_OUT) return;
   if (companyId) await noteStop(admin, companyId, to, { source: "carrier" }).catch((error) => console.error(error instanceof Error ? error.message : error));
   if (!isClientPhone(to, client)) return;
-  await admin.from("clients").update({ sms_opt_out_at: new Date().toISOString() }).eq("id", client.id).is("sms_opt_out_at", null);
+  // Not thrown, as the STOP above isn't: the text's own outcome is still to be saved, and Twilio
+  // refuses the number either way (the next text tries this again).
+  await noteFailedWrite(admin.from("clients").update({ sms_opt_out_at: new Date().toISOString() }).eq("id", client.id).is("sms_opt_out_at", null), "turn off texts for a client who texted STOP", { client_id: client.id });
 }
 
 /** Why a text to a client whose texts are off isn't sent, when someone sends it by hand. */

@@ -251,7 +251,7 @@ export default forwardRef<FileEditor, PdfViewProps>(function PdfView({ file, edi
           viewer.annotationEditorMode = { mode: NONE };
         });
       }
-      let bytes: Uint8Array;
+      let bytes: Uint8Array<ArrayBuffer>;
       try {
         bytes = await doc.saveDocument();
       } catch {

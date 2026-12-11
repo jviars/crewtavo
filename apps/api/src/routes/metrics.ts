@@ -8,6 +8,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { requireCompany, requireUser } from "../lib/auth";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { dbError, HttpError, isoDate, must, param, readJson, uuid } from "../lib/http";
 import { adminClient } from "../lib/supabase";
 import { REPORT_FIELDS, reportFilters, sendNowRange, sendSavedReport, teamAccess, type SavedReportRow } from "../services/savedReports";
@@ -174,15 +175,21 @@ metrics.post("/metrics/reports/:id/send", requireUser, requireCompany(OFFICE, "r
     result = await sendSavedReport(c.env, admin, { id: queued.id, company_id: c.var.companyId, payload: { report_id: report.id, from: range.from, to: range.to } });
   } catch (error) {
     // It couldn't be built (or the list couldn't be read): the outbox tries again shortly, as for a scheduled one.
-    await admin.from("outbox").update({ locked_until: null, last_error: String((error as Error)?.message ?? error).slice(0, 1000), run_after: retry() }).eq("id", queued.id);
+    // Kept locked, the outbox still takes it once the lock runs out.
+    await noteFailedWrite(admin.from("outbox").update({ locked_until: null, last_error: String((error as Error)?.message ?? error).slice(0, 1000), run_after: retry() }).eq("id", queued.id), "leave a report to the outbox", { company_id: c.var.companyId });
     console.error(error);
     throw new HttpError(502, "The report couldn't be made just now. It'll be tried again in a few minutes.");
   }
   const failed = result.failed.length > 0;
-  await admin
-    .from("outbox")
-    .update(failed ? { locked_until: null, last_error: result.failed.map((f) => `${f.name}: ${f.reason}`).join("; ").slice(0, 1000), run_after: retry() } : { done_at: new Date().toISOString(), locked_until: null })
-    .eq("id", queued.id);
+  // It went to whoever it went to either way, so that's what's answered.
+  await noteFailedWrite(
+    admin
+      .from("outbox")
+      .update(failed ? { locked_until: null, last_error: result.failed.map((f) => `${f.name}: ${f.reason}`).join("; ").slice(0, 1000), run_after: retry() } : { done_at: new Date().toISOString(), locked_until: null })
+      .eq("id", queued.id),
+    "note how a report's sending went",
+    { company_id: c.var.companyId },
+  );
   return c.json({ ...result, from: range.from, to: range.to, retrying: failed });
 });
 

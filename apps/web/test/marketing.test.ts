@@ -1061,7 +1061,7 @@ describe("Marketing → Social", () => {
     expect(markedWords(3, 0)).toBe("3 photos marked OK to share");
     expect(markedWords(3, 1)).toBe("3 photos marked OK to share. 1 photo can't be posted, so it was left as it is");
     expect(markedWords(1, 2)).toBe("1 photo marked OK to share. 2 photos can't be posted, so they were left as they are");
-    const p = { id: "a", path: "x", file_name: "a.jpg", content_type: "image/jpeg", created_at: "2026-10-30T12:00:00Z", shareable: false, owner_type: "visit", job_id: "j1", job_number: 1, job_title: null, visit_id: "v1", visit_on: "2026-10-30", can_share: true, cant_share: null, url: null };
+    const p = { id: "a", path: "x", file_name: "a.jpg", content_type: "image/jpeg", created_at: "2026-10-30T12:00:00Z", shareable: false, owner_type: "visit", job_id: "j1", job_number: 1, job_title: null, visit_id: "v1", visit_on: "2026-10-30", can_share: true, cant_share: null, marked_path: null, created_by: null, url: null, originalUrl: null };
     expect(groupPhotos([p])[0]!.title).toBe("Visit on Oct 30, 2026 · Job #1");
     expect(groupPhotos([p], false)[0]!.title).toBe("Visit on Oct 30, 2026");
     const card = source("../src/features/files/PhotosCard.tsx");
@@ -1081,7 +1081,7 @@ describe("Marketing → Social", () => {
   });
 
   it("shows OK to share only while Marketing is installed, never to subs, and not on photos that can't be posted", () => {
-    const office = { role: "office", company: { settings: ON } };
+    const office: Parameters<typeof shareToggleState>[0] = { role: "office", company: { settings: ON } };
     expect(shareToggleState(office, { content_type: "image/jpeg" })).toBe("ready");
     expect(shareToggleState(office, { content_type: "image/heic" })).toBe("unsupported");
     expect(shareToggleState(office, { content_type: "image/png" }, true)).toBe("opted_out");

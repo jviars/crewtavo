@@ -20,7 +20,7 @@ import { isStorageFull, type ApiError } from "@/lib/errors";
 import { isAbort } from "@/lib/resumable";
 import { can, hasRole, isSub, useSession, type Session } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { loadSettings } from "@/lib/companySettings";
+import { loadSettings, mergeSettings } from "@/lib/companySettings";
 
 /** Where a person's limit comes from: their own, their role's, or none. */
 export type LimitSource = "person" | "role" | null;
@@ -157,14 +157,12 @@ export function filesPatch(change: Partial<FileSettings>): Record<string, unknow
 }
 
 /**
- * Saves a change to settings.files, reading the settings fresh first so a change someone made
- * meanwhile isn't undone. The database keeps settings.files as it was for anyone without the
- * settings area.
+ * Saves a change to settings.files, merged into them as they're saved then (mergeSettings), so a
+ * change someone made meanwhile isn't undone. The database keeps settings.files as it was for anyone
+ * without the settings area.
  */
 export async function saveFileSettings(companyId: string, change: Partial<FileSettings>) {
-  const current = await loadSettings(companyId);
-  const files = current.files && typeof current.files === "object" && !Array.isArray(current.files) ? (current.files as Record<string, unknown>) : {};
-  unwrap(await supabase().from("companies").update({ settings: { ...current, files: { ...files, ...filesPatch(change) } } as never }).eq("id", companyId));
+  await mergeSettings(companyId, { files: filesPatch(change) });
 }
 
 /** After saving: the page's own copy and the session's (which the uploads read). */
@@ -403,9 +401,7 @@ export function useStorageFull() {
 export const bucketTipDismissed = (settings: Record<string, unknown> | null | undefined) =>
   Boolean((settings?.bucket_tip as { dismissed_at?: unknown } | null | undefined)?.dismissed_at);
 
-/** Puts the bucket suggestion aside, reading the settings fresh so every other setting stays as it is now. */
+/** Puts the bucket suggestion aside, saving only that, so every other setting stays as it is now. */
 export async function dismissBucketTip(session: Pick<Session, "company" | "userId">) {
-  const current = await loadSettings(session.company.id);
-  const next = { ...current, bucket_tip: { dismissed_at: new Date().toISOString(), dismissed_by: session.userId } };
-  unwrap(await supabase().from("companies").update({ settings: next as never }).eq("id", session.company.id));
+  await mergeSettings(session.company.id, { bucket_tip: { dismissed_at: new Date().toISOString(), dismissed_by: session.userId } });
 }

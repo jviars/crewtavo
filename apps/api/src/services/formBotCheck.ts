@@ -109,7 +109,7 @@ interface Siteverify {
 const NOT_THE_VISITOR = ["missing-input-secret", "invalid-input-secret", "internal-error"];
 
 /** Ask Cloudflare about an answer. Null when it can't be reached or doesn't say. */
-async function siteverify(secret: string, response: string, ip?: string): Promise<Siteverify | null> {
+export async function siteverify(secret: string, response: string, ip?: string): Promise<Siteverify | null> {
   try {
     const body = new URLSearchParams({ secret, response });
     if (ip && ip !== "unknown") body.set("remoteip", ip);

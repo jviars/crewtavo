@@ -24,6 +24,7 @@ import { signOutNote, subCodeWays } from "@/features/auth/textCode";
 import { inkOn } from "@/features/documents/words";
 import { createItems, foldedGroups, mobileTabs, NAV_GROUP_LABELS, NAV_GROUPS, navVisible, saveFoldedGroups, settingsItem, subCanOpen, type NavItem } from "./nav";
 import { flipSidebar, iconsOnly, sidebarClosed, startsClosed } from "./sidebar";
+import { reachablePaths } from "./reach";
 import { HelpButton, openHelp } from "./Help";
 import { NotificationsButton } from "./Notifications";
 import { BrandLockup } from "./BrandMark";
@@ -267,13 +268,16 @@ export function AppShell() {
   const myName = session.profile.full_name || shownEmail || t("Account");
 
   useEffect(() => {
-    prefetchScreens();
     try {
       sessionStorage.removeItem("crewtavo.chunk-reload");
     } catch {
       // ignore
     }
   }, []);
+  // The screens this person's navigation leads to, fetched ahead; again when that changes (another
+  // business, an app installed), for what's new.
+  const reach = reachablePaths(session).join(" ");
+  useEffect(() => prefetchScreens(reach.split(" ")), [reach]);
 
   // Where this history entry is scrolled to, kept for coming Back to it.
   const entry = useRef(location.key);

@@ -1,0 +1,38 @@
+# One worktree's own development stack (npm run dev:own, scripts/dev-own.mjs), laid over
+# docker-compose.yml so its services are an instance's own: the same images and settings.
+#
+#   docker compose -p crewtavo-dev-<folder> -f docker-compose.yml -f docker-compose.dev.yml ...
+#
+# The script names the project after the worktree's folder and picks its ports (.env.dev-own), so
+# each worktree has its own database and nothing collides. What's different from an instance:
+#  - db, auth, rest and storage are published on this computer alone (127.0.0.1), on the worktree's
+#    ports: the API runs outside Docker with live reload (scripts/dev-api.mjs) and is their gateway;
+#  - a Mailpit inbox (mail) takes the emails and texts the API sends;
+#  - the crewtavo container isn't started (it's behind a profile dev:own never turns on);
+#  - nothing restarts by itself when Docker does: npm run dev:own starts it again.
+
+services:
+  db:
+    restart: "no"
+    ports: ["127.0.0.1:${DEV_DB_PORT:?run npm run dev:own}:5432"]
+
+  auth:
+    restart: "no"
+    ports: ["127.0.0.1:${DEV_AUTH_PORT:?run npm run dev:own}:9999"]
+
+  rest:
+    restart: "no"
+    ports: ["127.0.0.1:${DEV_REST_PORT:?run npm run dev:own}:3000"]
+
+  storage:
+    restart: "no"
+    ports: ["127.0.0.1:${DEV_STORAGE_PORT:?run npm run dev:own}:5000"]
+
+  # The Mailpit the Supabase CLI runs (npx supabase start), so it's usually here already.
+  mail:
+    image: ${DEV_MAIL_IMAGE:-public.ecr.aws/supabase/mailpit:v1.31.3}
+    restart: "no"
+    ports: ["127.0.0.1:${DEV_MAIL_PORT:?run npm run dev:own}:8025"]
+
+  crewtavo:
+    profiles: ["instance"]

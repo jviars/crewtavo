@@ -393,7 +393,7 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
   useEffect(() => {
     let cancelled = false;
     let map: MapLibreMap | null = null;
-    (async () => {
+    void (async () => {
       const streets = await streetMap();
       if (cancelled || !el.current) return;
       const style: StyleSpecification = {
@@ -474,7 +474,7 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
         google.moved();
       });
 
-      map.once("load", () => {
+      void map.once("load", () => {
         if (cancelled) return;
         // The tools don't wait for the imagery server.
         void applyImagery(live.current.imagery).then(() => applyStreetNames(live.current.showStreetNames));
@@ -1061,7 +1061,7 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
       map.fitBounds(b, { padding: 60, maxZoom: 20, animate: false });
       await new Promise<void>((resolve) => {
         const done = setTimeout(resolve, 8000); // a slow tile shouldn't hold up saving
-        map.once("idle", () => {
+        void map.once("idle", () => {
           clearTimeout(done);
           resolve();
         });
@@ -1100,7 +1100,7 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
         if (swap) await applyImagery(swap);
         await new Promise<void>((resolve) => {
           const done = setTimeout(resolve, 10_000);
-          map.once("idle", () => {
+          void map.once("idle", () => {
             clearTimeout(done);
             resolve();
           });

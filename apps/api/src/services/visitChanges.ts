@@ -14,6 +14,7 @@ import { endWithStop } from "@crewtavo/core/regional";
 import { arrivalWindowMin, localTime, slotLabel, zonedTimeToUtc } from "@crewtavo/core";
 import type { Env } from "../env";
 import { companyFooter, firstName, renderEmail } from "../lib/email";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { dbError, HttpError, must } from "../lib/http";
 import { emailReady, sendEmail } from "../lib/notify";
 import { adminClient } from "../lib/supabase";
@@ -81,7 +82,7 @@ export async function answerVisitChange(s: Scope, env: Env, id: string, answer: 
     } catch (failed) {
       // The visit didn't change, so the request waits again. Only the server can put it back; a newer
       // request from the client since takes its place instead.
-      await adminClient(env).from("visit_change_requests").update({ status: "pending", note: null }).eq("id", id).eq("status", status);
+      await noteFailedWrite(adminClient(env).from("visit_change_requests").update({ status: "pending", note: null }).eq("id", id).eq("status", status), "put a visit change request back", { company_id: s.companyId, request_id: id });
       throw failed;
     }
   }
@@ -120,9 +121,13 @@ async function tellClient(env: Env, s: Scope, requestId: string, note: string | 
   const email = renderEmail({ companyName: co.name, logo: baseUrl ? logoImage(baseUrl, co.id, co.settings) : null, text, footer: companyFooter(co) });
   const delivery = await sendToEach(people, (person) => sendEmail(env, { to: person.to, subject, text: email.text, html: email.html, replyTo: co.email ?? undefined, fromName: co.name }, co.id));
   if (!delivery.went.length) return false;
-  await admin.from("messages").insert({
-    company_id: co.id, client_id: client.id, channel: "email", direction: "out", status: "sent", subject, body: text,
-    related_type: "visit", related_id: visit.id, external_id: delivery.id, sent_by: s.userId ?? null, recipients: recipientsColumn(delivery),
-  });
+  await noteFailedWrite(
+    admin.from("messages").insert({
+      company_id: co.id, client_id: client.id, channel: "email", direction: "out", status: "sent", subject, body: text,
+      related_type: "visit", related_id: visit.id, external_id: delivery.id, sent_by: s.userId ?? null, recipients: recipientsColumn(delivery),
+    }),
+    "put a visit change email on the client's timeline",
+    { company_id: co.id, visit_id: visit.id },
+  );
   return true;
 }

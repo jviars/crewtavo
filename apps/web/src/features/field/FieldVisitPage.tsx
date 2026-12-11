@@ -232,7 +232,7 @@ export function FieldVisitPage() {
       if (!anyway) return checklist.current?.showMissing();
     }
     checklist.current?.finish();
-    setStatus("completed");
+    void setStatus("completed");
   };
   const scheduled = v.status === "scheduled";
   const commit =

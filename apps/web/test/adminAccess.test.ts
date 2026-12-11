@@ -27,10 +27,10 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
 }));
 
 const ROLES: CompanyRole[] = [
-  { id: "role-manager", name: "Manager", base_role: "admin", permissions: ["team", "apps", "settings"] },
-  { id: "role-foreman", name: "Foreman", base_role: "crew_lead", permissions: ["schedule"] },
-  { id: "role-mower", name: "Mower", base_role: "field_crew", permissions: [] },
-  { id: "role-books", name: "Bookkeeper", base_role: "admin", permissions: ["invoices", "reports"] },
+  { id: "role-manager", name: "Manager", base_role: "admin", permissions: ["team", "apps", "settings"], guide_id: null },
+  { id: "role-foreman", name: "Foreman", base_role: "crew_lead", permissions: ["schedule"], guide_id: null },
+  { id: "role-mower", name: "Mower", base_role: "field_crew", permissions: [], guide_id: null },
+  { id: "role-books", name: "Bookkeeper", base_role: "admin", permissions: ["invoices", "reports"], guide_id: null },
 ];
 const member = (role: Member["role"], role_id: string | null = null): Member =>
   ({ user_id: "u-sam", role, role_id, active: true, labor_rate: null, profile: { full_name: "Sam Hill", email: "sam@example.com", color: null, avatar_url: null } });

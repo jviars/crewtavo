@@ -8,7 +8,7 @@ import { ShareImageError, shareJpeg } from "../src/lib/shareImage";
 import { thumbnail } from "../src/lib/thumbnail";
 
 /** A progressive grayscale JPEG, 2828 px square, of `scans` tiny scans that each pass over every block. */
-function manyScans(scans: number): Uint8Array {
+function manyScans(scans: number): Uint8Array<ArrayBuffer> {
   const side = 2828;
   const parts: number[][] = [[0xff, 0xd8], [0xff, 0xdb, 0x00, 0x43, 0x00, ...new Array(64).fill(1)], [0xff, 0xc2, 0x00, 0x0b, 0x08, side >> 8, side & 255, side >> 8, side & 255, 0x01, 0x01, 0x11, 0x00]];
   const table = (cls: number, symbol: number) => {

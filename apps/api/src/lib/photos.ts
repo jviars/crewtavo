@@ -22,7 +22,7 @@ interface Exports {
 
 /** Why there's no JPEG: small enough already, not a JPEG or PNG, more pixels than allowed, or one that doesn't decode. */
 export type PhotoProblem = "unchanged" | "format" | "too_large" | "broken";
-export type PhotoResult = { body: Uint8Array; width: number; height: number; problem?: undefined } | { problem: PhotoProblem };
+export type PhotoResult = { body: Uint8Array<ArrayBuffer>; width: number; height: number; problem?: undefined } | { problem: PhotoProblem };
 
 const PROBLEMS: Record<number, PhotoProblem> = { 1: "unchanged", 2: "format", 3: "too_large", 4: "broken" };
 

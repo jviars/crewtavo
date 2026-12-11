@@ -28,6 +28,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { requireCompany, requireUser } from "../lib/auth";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { runInBackground } from "../lib/background";
 import { decryptJson, encryptJson, randomId } from "../lib/crypto";
 import { appUrl, asJson, dbError, HttpError, must, param, readJson, uuid } from "../lib/http";
@@ -219,7 +220,7 @@ calendar.get("/calendar/:file", async (c) => {
   });
 
   if (!feed.last_used_at || Date.now() - Date.parse(feed.last_used_at) > 3_600_000) {
-    await admin.from("calendar_feeds").update({ last_used_at: new Date().toISOString() }).eq("id", feed.id);
+    await noteFailedWrite(admin.from("calendar_feeds").update({ last_used_at: new Date().toISOString() }).eq("id", feed.id), "note a calendar feed's use", { company_id: feed.company_id });
   }
   return ics(c, everything ? `${company.name} schedule` : `${company.name}: my visits`, events);
 });
@@ -372,7 +373,7 @@ calendar.post("/calendars/file", ...manage, async (c) => {
     await storeCalendarFile(admin, source.id, file.events, tz);
   } catch (problem) {
     // Nothing half-made: without its events, the calendar goes too.
-    await admin.from("calendar_sources").delete().eq("id", source.id);
+    await noteFailedWrite(admin.from("calendar_sources").delete().eq("id", source.id), "remove a calendar whose events weren't saved", { company_id: c.var.companyId, source_id: source.id });
     throw problem;
   }
   return c.json({ ...must(await admin.from("calendar_sources").select(SOURCE_FIELDS).eq("id", source.id).single()), truncated: file.truncated }, 201);
@@ -414,7 +415,7 @@ calendar.patch("/calendars/:id", ...manage, async (c) => {
   const { error } = await admin.from("calendar_sources").update(body.enabled === false ? { ...body, event_count: 0 } : body).eq("id", id);
   if (error) throw dbError(error);
   if (body.enabled === false) {
-    await admin.from("calendar_events").delete().eq("source_id", id);
+    await mustWrite(admin.from("calendar_events").delete().eq("source_id", id));
   } else {
     // Off: the names, places and notes kept so far go now, whether or not the calendar can be read again.
     if (body.show_details === false) await hideDetails(admin, id);
@@ -511,7 +512,8 @@ calendar.put("/calendars/google/visits", ...manage, async (c) => {
     delete settings.visits_through;
     const { error } = await admin.from("integrations").update({ settings: asJson(settings) }).eq("company_id", c.var.companyId).eq("provider", "google_calendar");
     if (error) throw dbError(error);
-    await admin.from("outbox").update({ done_at: new Date().toISOString() }).match({ company_id: c.var.companyId, topic: "calendar.visit" }).is("done_at", null);
+    // The calendar is gone and the setting saved by now, so this isn't thrown: trying again wouldn't reach it.
+    await noteFailedWrite(admin.from("outbox").update({ done_at: new Date().toISOString() }).match({ company_id: c.var.companyId, topic: "calendar.visit" }).is("done_at", null), "drop visits waiting for a calendar that's gone", { company_id: c.var.companyId });
   }
   return c.json({ google: publicGoogle(await googleState(c)) });
 });

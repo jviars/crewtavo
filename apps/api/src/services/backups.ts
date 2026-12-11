@@ -31,6 +31,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { backupNight, backupsToKeep, backupWarning, BACKUP_STALE_HOURS, BACKUP_WARN_AGAIN_HOURS, type BackupEntry, type BackupStatus } from "@crewtavo/core";
 import { dateTag } from "@crewtavo/core/regional";
 import type { Env } from "../env";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { HttpError } from "../lib/http";
 import { apiKey, stackServices } from "../lib/stack";
 import type { Db } from "../lib/supabase";
@@ -157,7 +158,7 @@ class BackupStore {
   }
 
   /** Stores one piece, trying again when Storage is busy or restarting. Writing over a piece of the same name makes another try safe. */
-  async write(name: string, body: Uint8Array): Promise<void> {
+  async write(name: string, body: Uint8Array<ArrayBuffer>): Promise<void> {
     let last = "";
     for (let attempt = 0; attempt < 4; attempt++) {
       if (attempt) await backupTools.wait(attempt * 5_000);
@@ -303,7 +304,7 @@ async function runBackup(admin: Db, instance: Instance, id: string): Promise<boo
     const why = error instanceof BackupFailed ? error.message : `Something went wrong while making the backup (${error instanceof Error ? error.message : String(error)}).`;
     if (!(error instanceof BackupFailed)) console.error("Backup failed", error);
     // Only a run still open is closed here; one another server closed keeps that server's reason.
-    await admin.from("backups").update({ status: "failed", finished_at: new Date().toISOString(), error: why.slice(0, 500) }).match({ id, status: "running" });
+    await noteFailedWrite(admin.from("backups").update({ status: "failed", finished_at: new Date().toISOString(), error: why.slice(0, 500) }).match({ id, status: "running" }), "record a backup that failed", { backup_id: id });
     // Its pieces go now; if Storage can't be reached, the next tidy-up takes them (no "ok" row names them).
     await store.removeAll(id).catch(() => undefined);
     return false;

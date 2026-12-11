@@ -153,7 +153,7 @@ function drawLabel(label: Label, x: number, y: number, sheet: Sheet) {
  * The labels as a PDF, filling each sheet left to right and top to bottom. `skip`: labels already
  * used on the first sheet, left blank.
  */
-export function labelsPdf(labels: readonly Label[], paper: Paper, skip = 0): Uint8Array {
+export function labelsPdf(labels: readonly Label[], paper: Paper, skip = 0): Uint8Array<ArrayBuffer> {
   const sheet = SHEETS[paper];
   const each = sheet.cols * sheet.rows;
   const spots: Array<Label | null> = [...Array<null>(Math.max(0, Math.min(Math.floor(skip), each - 1))).fill(null), ...labels];

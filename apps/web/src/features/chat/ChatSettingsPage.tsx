@@ -374,15 +374,20 @@ function ChannelsTab({ data, adding, onAdding: setAdding }: { data: SettingsData
   const archived = data.channels.filter((c) => c.archived);
   const categories = [...new Map(active.map((c) => [c.category, c])).keys()];
 
+  // The channels in their new order, every changed place saved: a failure is a toast, as update's is,
+  // and the list is read again however it went.
+  const reorder = useMutation({
+    mutationFn: (ordered: SettingsChannel[]) => Promise.all(ordered.map((c, n) => (c.position !== n * 10 ? api.patch(`/chat/settings/channels/${c.id}`, { position: n * 10 }) : null))),
+    onSettled: refresh,
+  });
   /** Move a channel one place up or down within its category. */
-  const move = async (channel: SettingsChannel, step: -1 | 1) => {
+  const move = (channel: SettingsChannel, step: -1 | 1) => {
     const ordered = [...active].sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
     const i = ordered.findIndex((c) => c.id === channel.id);
     const j = i + step;
     if (j < 0 || j >= ordered.length) return;
     [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
-    await Promise.all(ordered.map((c, n) => (c.position !== n * 10 ? api.patch(`/chat/settings/channels/${c.id}`, { position: n * 10 }) : null)));
-    refresh();
+    reorder.mutate(ordered);
   };
 
   return (
@@ -410,8 +415,8 @@ function ChannelsTab({ data, adding, onAdding: setAdding }: { data: SettingsData
                       items={[
                         { label: "Edit", icon: "edit", kbd: "E", onSelect: () => setEditing(c) },
                         { label: "Move", icon: "sort", items: [
-                          { label: "Move up", icon: "chevronUp", onSelect: () => void move(c, -1) },
-                          { label: "Move down", icon: "chevronDown", onSelect: () => void move(c, 1) },
+                          { label: "Move up", icon: "chevronUp", onSelect: () => move(c, -1) },
+                          { label: "Move down", icon: "chevronDown", onSelect: () => move(c, 1) },
                         ] },
                         { separator: true },
                         { label: "Archive", icon: "archive", onSelect: () => update.mutate({ id: c.id, archived: true }) },

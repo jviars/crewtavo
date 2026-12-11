@@ -12,6 +12,7 @@
  */
 import { isSiteAdjustment, siteAdjustmentLines } from "@crewtavo/core/estimates";
 import { optionBaseTotal, optionTierLabels, optionTierOrder, quoteTotals, toCents, type OptionLine } from "@crewtavo/core/money";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson, dbError, HttpError, must } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { measurementVariables } from "./measurements";
@@ -378,7 +379,7 @@ export async function duplicateQuote(db: Db, companyId: string, quoteId: string)
   const found = (takeoffs.data ?? []) as unknown as Array<Record<string, unknown>>;
   if (found.length) {
     const rows = found.map((m) => ({ ...Object.fromEntries(TAKEOFF_COPIED.map((k) => [k, m[k]])), company_id: companyId, quote_id: data }));
-    await db.from("measurements").insert(rows as never);
+    await noteFailedWrite(db.from("measurements").insert(rows as never), "copy a quote's takeoffs", { company_id: companyId, quote_id: data });
   }
   return { id: data };
 }

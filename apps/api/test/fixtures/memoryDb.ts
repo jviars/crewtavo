@@ -14,7 +14,7 @@ export interface MemoryDb {
   /** Every function called, in order. */
   rpcs: Array<{ fn: string; args: Row }>;
   /** Files in storage, by path. */
-  files: Record<string, Uint8Array>;
+  files: Record<string, Uint8Array<ArrayBuffer>>;
 }
 
 export const memoryDb = (tables: Record<string, Row[]> = {}, keys: Record<string, string[]> = {}): MemoryDb => ({ tables, keys, rpc: {}, rpcs: [], files: {} });

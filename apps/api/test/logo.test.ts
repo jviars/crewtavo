@@ -8,7 +8,7 @@ const VIEWER = vi.hoisted(() => "00000000-0000-4000-8000-0000000000a1");
 const state = vi.hoisted(() => ({
   role: "admin",
   settings: {} as Record<string, any>,
-  files: {} as Record<string, Uint8Array>,
+  files: {} as Record<string, Uint8Array<ArrayBuffer>>,
   uploads: [] as Array<{ path: string; contentType?: string }>,
   removed: [] as string[],
 }));
@@ -18,7 +18,7 @@ vi.mock("../src/lib/supabase", () => {
     rpc: async () => ({ data: true, error: null }),
     storage: {
       from: () => ({
-        upload: async (path: string, body: Uint8Array, options: { contentType?: string }) => ((state.files[path] = body), state.uploads.push({ path, contentType: options.contentType }), { data: { path }, error: null }),
+        upload: async (path: string, body: Uint8Array<ArrayBuffer>, options: { contentType?: string }) => ((state.files[path] = body), state.uploads.push({ path, contentType: options.contentType }), { data: { path }, error: null }),
         remove: async (paths: string[]) => (paths.forEach((p) => delete state.files[p]), state.removed.push(...paths), { data: [], error: null }),
         // Whole, or as a stream (the public routes read it that way, up to a picture's size).
         download: (path: string) => {

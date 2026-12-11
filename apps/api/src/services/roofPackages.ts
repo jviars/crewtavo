@@ -21,6 +21,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Env } from "../env";
 import { abcConnection, AbcProblem } from "../integrations/abcSupply";
 import { isEmail } from "../lib/email";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { asJson, dbError, HttpError, must } from "../lib/http";
 import { keptSettings } from "../lib/keptSettings";
 import { adminClient, type Db } from "../lib/supabase";
@@ -492,7 +493,7 @@ async function saveRange(db: Db, companyId: string, quote: RangeQuote, range: { 
 
 /** The range is with the client now, so a draft (or a quote they'd asked about) counts as sent. */
 async function markSent(db: Db, companyId: string, quoteId: string) {
-  await db.from("quotes").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", quoteId).eq("company_id", companyId).in("status", ["draft", "changes_requested"]);
+  await mustWrite(db.from("quotes").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", quoteId).eq("company_id", companyId).in("status", ["draft", "changes_requested"]));
 }
 
 /** Send the homeowner a price range instead of the exact price (rangeOf), by email or text, or just make their link. */
@@ -667,7 +668,7 @@ export async function setSitePrice(db: Db, companyId: string, quoteId: string, b
   const { data: saved, error } = await (shown === null ? priced.is("option_id", null) : priced.eq("option_id", shown)).select("id");
   if (error) throw dbError(error);
   if (!saved?.length) {
-    if (adjustments.length) await db.from("quote_line_items").delete().in("id", adjustments).eq("quote_id", quoteId);
+    if (adjustments.length) await noteFailedWrite(db.from("quote_line_items").delete().in("id", adjustments).eq("quote_id", quoteId), "take off a site price's adjustment lines", { company_id: companyId, quote_id: quoteId });
     throw new HttpError(409, "The option changed. Check it again.");
   }
   if (note) {

@@ -424,7 +424,7 @@ describe("plan files", () => {
 
   it("knows a Word document made here without a type, and says what the database said when it turns the version down", async () => {
     state.refuse = { message: "A newer version of Site plan was already added. Refresh and try again.", code: "23505" };
-    const saving = plans.addVersion("co-1", { ...previous, file_name: "Letter.docx", content_type: null }, new Blob([new Uint8Array(10)]), "Letter.docx");
+    const saving = plans.addVersion("co-1", { ...previous, content_type: null }, new Blob([new Uint8Array(10)]), "Letter.docx");
     const tus = await started();
     expect(tus.options.metadata.contentType).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     expect(tus.options.metadata.objectName).toMatch(/\.docx$/);

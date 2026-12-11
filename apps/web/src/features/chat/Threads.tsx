@@ -23,7 +23,7 @@ import { chatPlainText } from "@crewtavo/core/chat";
 import { MessageItem, type MessageContext } from "./MessageItem";
 import { useSignedLinks } from "./signedLinks";
 import { channelLabel, isNewDay, listTime, senderName, startsGroup, dayLabel } from "./ui";
-import { WaitingMessages } from "./Outbox";
+import { WaitingMessages } from "./WaitingMessages";
 import s from "./chat.module.css";
 import th from "./threads.module.css";
 import { t } from "@/lib/i18n";
@@ -183,7 +183,7 @@ export function ThreadPanel({ channel, rootId, ctx, options, insert, onInserted,
               </div>
             );
           })}
-          {/* Its replies waiting on this phone for signal (Outbox.tsx). */}
+          {/* Its replies waiting on this phone for signal (WaitingMessages.tsx). */}
           <WaitingMessages me={session.userId} companyId={company} channelId={channel.id} threadRoot={rootId}
             name={(p) => (p.kind === "user" ? ctx.personName(p.id) : p.kind === "role" ? ctx.role(p.key)?.label ?? "role" : "everyone")} />
         </div>

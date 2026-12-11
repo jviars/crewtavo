@@ -8,8 +8,7 @@ import { AI_LIMITED_ROLES, AI_LIMITS, aiLimitFor, type AiLimit } from "@crewtavo
 import { ROLE_LABELS, type Role } from "@crewtavo/core/roles";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Select } from "@/components/ui/Select";
-import { supabase, unwrap } from "@/lib/api";
-import { loadSettings } from "@/lib/companySettings";
+import { loadSettings, mergeSettings } from "@/lib/companySettings";
 import { useSession } from "@/lib/session";
 import { kit, Row } from "./PanelKit";
 
@@ -32,9 +31,10 @@ export function TeamAiLimits() {
   const save = useMutation({
     scope: { id: `settings:${company.id}` },
     mutationFn: async ({ role, limit }: { role: Role; limit: AiLimit }) => {
-      const s = await loadSettings(company.id);
-      const was = (s.assistants ?? {}) as Assistants;
-      unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: { ...was, roles: { ...was.roles, [role]: limit } } } as never }).eq("id", company.id));
+      // Every role's limit is saved together (the merge goes one level into settings.assistants), so
+      // the others are read fresh; the rest of settings stays as it's saved then.
+      const was = ((await loadSettings(company.id)).assistants ?? {}) as Assistants;
+      await mergeSettings(company.id, { assistants: { roles: { ...was.roles, [role]: limit } } });
     },
     onSuccess: async () => {
       await session.refresh();

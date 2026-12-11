@@ -43,14 +43,14 @@ import { Section } from "@/components/ui/Section";
 import { Loading, SectionSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { api, supabase, unwrap } from "@/lib/api";
+import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { useSession, type Session } from "@/lib/session";
 import { RailwayConnect } from "./RailwayConnect";
 import { bucketTipDismissed, dismissBucketTip, managesStorage, STORAGE_SETTINGS } from "./storage";
 import { ExternalButton, RailwayAccess, useRailwayReturn, WEB_ADDRESS_KEY } from "./WebAddressSettings";
 import styles from "./HostingSettings.module.css";
-import { loadSettings } from "@/lib/companySettings";
+import { mergeSettings } from "@/lib/companySettings";
 
 export const HOSTING_KEY = ["hosting"];
 export const FILES_STORAGE_KEY = ["hosting", "files-storage"];
@@ -174,11 +174,9 @@ export function suggestedLimit(o: Pick<HostingOverview, "plan" | "project">): nu
   return Math.max(10, Math.ceil((usual * 2) / 5) * 5);
 }
 
-/** Notes that the owner set Railway's hard limit, reading the settings fresh so every other setting stays as it is now. */
+/** Notes that the owner set Railway's hard limit, saving only that, so every other setting stays as it is now. */
 async function noteUsageLimit(session: Pick<Session, "company" | "userId">) {
-  const current = await loadSettings(session.company.id);
-  const next = { ...current, railway_usage_limit: { set_at: new Date().toISOString(), set_by: session.userId } };
-  unwrap(await supabase().from("companies").update({ settings: next as never }).eq("id", session.company.id));
+  await mergeSettings(session.company.id, { railway_usage_limit: { set_at: new Date().toISOString(), set_by: session.userId } });
 }
 
 /**

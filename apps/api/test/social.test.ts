@@ -62,7 +62,7 @@ interface Call {
 }
 interface World {
   tables: Record<string, Row[]>;
-  files: Map<string, Uint8Array>;
+  files: Map<string, Uint8Array<ArrayBuffer>>;
   rpc: Record<string, (body: any, world: World) => unknown>;
   outside: (call: Call) => unknown;
   calls: Call[];
@@ -414,7 +414,7 @@ const request = (path: string, init: { method?: string; body?: unknown } = {}) =
   }, env);
 
 /** A JPEG straight from a phone: EXIF with GPS. */
-function phoneJpeg(): Uint8Array {
+function phoneJpeg(): Uint8Array<ArrayBuffer> {
   const data = new Uint8Array(40 * 30 * 4).fill(180);
   const plain = new Uint8Array(encode({ data, width: 40, height: 30 }, 90).data);
   const exif = [0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, ...[..."GPSLatitude37.12N"].map((c) => c.charCodeAt(0))];
@@ -432,7 +432,7 @@ const photo = (id: string, over: Row = {}) => ({ id, company_id: CO, owner_type:
 /** A business connected to Facebook & Instagram (and Google, with `google`), with photos OK to share. */
 async function connected(over: { company?: Row; meta?: Row; metaStatus?: string; extra?: Row; google?: boolean | string; tables?: Record<string, Row[]> } = {}) {
   const ids = ["1", "2", "3"].map((n) => `00000000-0000-4000-8000-00000000aa0${n}`);
-  const files = new Map<string, Uint8Array>(ids.map((id) => [`${CO}/visit/v1/${id}.jpg`, phoneJpeg()]));
+  const files = new Map<string, Uint8Array<ArrayBuffer>>(ids.map((id) => [`${CO}/visit/v1/${id}.jpg`, phoneJpeg()]));
   return {
     files,
     ids,

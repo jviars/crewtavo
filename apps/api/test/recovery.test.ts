@@ -289,7 +289,7 @@ describe("the team's record of reset links and new spare keys", () => {
       if (url.includes("/rpc/rate_limit_hit")) return Response.json(true);
       if (url.includes("/rpc/spare_keys_replace")) return Response.json(8);
       if (url.includes("/rest/v1/memberships") && url.includes(`user_id=eq.${SAM}`)) return Response.json([{ company_id: CO, role: sam, role_id: null, active: true }]);
-      if (url.includes("/rest/v1/memberships")) return Response.json([{ company_id: CO, ...pat, subcontractor_id: null }]);
+      if (url.includes("/rest/v1/memberships")) return Response.json([{ company_id: CO, ...pat, subcontractor_id: null, custom_role: pat.role_id === PEOPLE_ONLY ? { permissions: ["team"] } : null }]);
       if (url.includes(`/rest/v1/company_roles`) && url.includes(`id=eq.${PEOPLE_ONLY}`)) return Response.json([{ permissions: ["team"] }]);
       if (url.includes("/rest/v1/profiles") && url.includes(`user_id=eq.${SAM}`)) return Response.json([{ email: "sam@example.com", full_name: "Sam Crew" }]);
       if (url.includes("/rest/v1/profiles")) return Response.json([{ email: "pat@example.com", full_name: "Pat Owner" }]);

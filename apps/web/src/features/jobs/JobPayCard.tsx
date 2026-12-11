@@ -515,7 +515,7 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
       if (a === "delete") return deletePay(pay.id);
     },
     onSuccess: (_r, a) => {
-      refresh();
+      void refresh();
       if (a === "delete") onClose();
     },
   });

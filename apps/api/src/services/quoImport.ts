@@ -14,6 +14,7 @@
  * a second for a key; this asks one page at a time, well under it.
  */
 import type { Env } from "../env";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson } from "../lib/http";
 import { companyQuo, forgetQuo, quoRequest, type QuoAccount, type QuoImportState } from "../lib/quo";
 import type { Db } from "../lib/supabase";
@@ -53,7 +54,7 @@ async function saveState(admin: Db, companyId: string, state: QuoImportState, nu
   const settings = (data.settings ?? {}) as Record<string, unknown>;
   if (number && (data.status === "disconnected" || settings.phone_number_id !== number)) throw new ImportStopped();
   const next = { ...settings, import: { ...state, updated_at: new Date().toISOString() } };
-  await admin.from("integrations").update({ settings: asJson(next) }).match({ company_id: companyId, provider: "quo" });
+  await noteFailedWrite(admin.from("integrations").update({ settings: asJson(next) }).match({ company_id: companyId, provider: "quo" }), "save how the Quo import is going", { company_id: companyId });
 }
 
 /** Companies whose history is coming in on this server now. */

@@ -77,10 +77,12 @@ import { isRoofWork, quoteMeasurement, roofingOn, sitePriceSet, workKind } from 
 import { optionsFrom } from "../services/sales";
 import { signatureImage } from "../services/signing";
 import { formPage } from "../services/websiteForms";
+import { siteverify } from "../services/formBotCheck";
 import { firstName } from "../lib/email";
 import { smsReady } from "../lib/notify";
 import { noteTextConsent } from "../services/textsOff";
 import { fromBase64Url, signToken, verifyToken } from "../lib/crypto";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { appUrl, asJson, dbError, HttpError, isoDate, must, param, readJson, uuid } from "../lib/http";
 import { allow } from "../lib/limit";
 import { LINK_PAUSED, linkCanSend } from "../lib/linkBudget";
@@ -238,14 +240,11 @@ async function limitSubmissions(c: Parameters<typeof appUrl>[0], kind: "form" | 
   }
 }
 
+/** This server's own Turnstile check: unlike a website form's, a check that can't be made doesn't let the request through. */
 async function verifyTurnstile(c: Parameters<typeof appUrl>[0], token: string | undefined) {
   if (!c.env.TURNSTILE_SECRET_KEY) return;
-  const verify = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    body: new URLSearchParams({ secret: c.env.TURNSTILE_SECRET_KEY, response: token ?? "" }),
-  }).catch(() => null);
-  const result = verify ? ((await verify.json()) as { success?: boolean }) : { success: false };
-  if (!result.success) throw new HttpError(400, "Please complete the verification and try again.");
+  const result = await siteverify(c.env.TURNSTILE_SECRET_KEY, token ?? "");
+  if (!result?.success) throw new HttpError(400, "Please complete the verification and try again.");
 }
 
 // The range settings (company_private_settings' roofing), whether Roofing is installed, the autopay settings and the
@@ -943,10 +942,15 @@ publicRoutes.post("/hub/:token/request-changes", async (c) => {
   const moved = await admin.from("quotes").update({ status: "changes_requested" }).eq("company_id", l.c).eq("id", l.id).eq("status", "sent").select("id");
   if (moved.error) throw dbError(moved.error);
   if (!moved.data?.length) throw new HttpError(409, "This quote isn't waiting for a response.");
-  await admin.from("messages").insert({
-    company_id: l.c, client_id: quote.client_id, channel: "note", direction: "in", status: "received",
-    subject: "Changes requested", body: body.message, related_type: "quote", related_id: l.id, sent_by: null,
-  });
+  // Not thrown: the quote has moved already, so trying again would only be told it isn't waiting.
+  await noteFailedWrite(
+    admin.from("messages").insert({
+      company_id: l.c, client_id: quote.client_id, channel: "note", direction: "in", status: "received",
+      subject: "Changes requested", body: body.message, related_type: "quote", related_id: l.id, sent_by: null,
+    }),
+    "keep the changes a client asked for",
+    { company_id: l.c, quote_id: l.id },
+  );
   kickAutomations(c, l.c);
   return c.json({ status: "changes_requested" });
 });
@@ -1548,7 +1552,8 @@ async function stripeWebhook(c: Context<AppEnv>, route: WebhookRoute, secret: st
   const companyId = await handleStripeEvent(c.env, admin, route, JSON.parse(payload) as StripeEvent, { baseUrl: appUrl(c) });
   if (companyId) kickAutomations(c, companyId);
   if (route.companyId) {
-    await admin.from("integrations").update({ last_sync_at: new Date().toISOString(), last_error: null }).match({ company_id: route.companyId, provider: "stripe" });
+    // Not thrown: the event is handled, and Stripe would only send it again.
+    await noteFailedWrite(admin.from("integrations").update({ last_sync_at: new Date().toISOString(), last_error: null }).match({ company_id: route.companyId, provider: "stripe" }), "note a Stripe event", { company_id: route.companyId });
   }
   return c.json({ received: true });
 }
@@ -2398,7 +2403,7 @@ publicRoutes.get("/public/o/:token", async (c) => {
   const token = c.req.param("token") ?? "";
   if (c.req.method === "GET" && TOKEN.test(token)) {
     try {
-      await adminClient(c.env).rpc("track_campaign_open", { p_token: token });
+      await noteFailedWrite(adminClient(c.env).rpc("track_campaign_open", { p_token: token }), "record a campaign email opened");
     } catch {
       // The image shows either way.
     }

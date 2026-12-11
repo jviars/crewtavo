@@ -136,7 +136,7 @@ export function NotificationsButton() {
       setOpen(isOpen);
       if (!isOpen) setFresh(new Set());
       if (!isOpen) return;
-      notifications.refetch();
+      void notifications.refetch();
       // On a phone it's a screen of its own over the page, above the tab bar (base.css).
       if (phoneLayout() || !button.current) {
         p.style.top = p.style.left = "";

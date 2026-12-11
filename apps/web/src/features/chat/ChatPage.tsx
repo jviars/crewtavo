@@ -33,7 +33,7 @@ import { ChannelNotifyMenu, PauseMenu } from "./Notify";
 import { useSeenLines } from "./Seen";
 import n from "./notify.module.css";
 import { MessageItem, MessageText, type MessageContext } from "./MessageItem";
-import { useWaitingByChannel, WaitingCount, WaitingMessages } from "./Outbox";
+import { useWaitingByChannel, WaitingCount, WaitingMessages } from "./WaitingMessages";
 import { useStatuses } from "./Status";
 import { RemindersButton } from "./Reminders";
 import { SavedPanel, useSaved } from "./SavedPanel";

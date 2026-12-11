@@ -16,6 +16,7 @@ import { servicePictureSrc } from "@crewtavo/core/presets";
 import { localDate } from "@crewtavo/core/time";
 import type { Env } from "../env";
 import { bookingCheckout, bookingCheckoutPaid, expireBookingCheckout, stripeAccess } from "../integrations/stripe";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson, dbError, HttpError } from "../lib/http";
 import { emailReady, smsReady } from "../lib/notify";
 import type { Db } from "../lib/supabase";
@@ -348,7 +349,7 @@ export async function bookPricedTime(
     }, returnUrls(page.baseUrl, page.companySlug, page.formSlug, bookingId));
   } catch (problem) {
     // Nothing to pay on: the time goes back at once.
-    await admin.from("form_bookings").update({ status: "released" }).eq("id", bookingId).eq("status", "held");
+    await noteFailedWrite(admin.from("form_bookings").update({ status: "released" }).eq("id", bookingId).eq("status", "held"), "give back a booking's time", { company_id: company.id, booking_id: bookingId });
     console.error("A booking's payment page couldn't be opened", problem);
     throw new HttpError(502, `We couldn't open the payment page just now. Try again in a moment${company.phone ? `, or call us at ${company.phone}` : ""}.`);
   }

@@ -4,7 +4,7 @@
  * report sections on a hairline, tables whose heads sort by keyboard, and a phone's grouped cards.
  */
 import { readFileSync } from "node:fs";
-import { createElement as h } from "react";
+import { createElement as h, type ElementType, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
@@ -13,8 +13,8 @@ import { axisDates, Change, changeDelta, HBars, Lines, ReportCard, ReportTable }
 import { bucketsFor, dayWords, resolveRange } from "../src/features/finance/range";
 import { datesWords } from "../src/features/finance/shared";
 
-const render = (node: Parameters<typeof h>[0], props: Record<string, unknown> | null, ...children: unknown[]) =>
-  renderToStaticMarkup(h(MemoryRouter, null, h(node as never, props as never, ...(children as never[]))));
+const render = (node: ElementType, props: Record<string, unknown> | null, ...children: ReactNode[]) =>
+  renderToStaticMarkup(h(MemoryRouter, null, h(node, props, ...children)));
 const module = readFileSync(new URL("../src/features/finance/Finance.module.css", import.meta.url), "utf8");
 const features = readFileSync(new URL("../src/styles/features.css", import.meta.url), "utf8");
 

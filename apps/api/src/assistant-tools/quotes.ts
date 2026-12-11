@@ -10,6 +10,7 @@
  */
 import { addDays, localDate, optionTotals, regularPrice, SALES, seesInvoices, taxRateFromPercent } from "@crewtavo/core";
 import { z } from "zod";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson } from "../lib/http";
 import { isPriced, manualApproval, OPTION_FIELDS, type ManualApproval, type OptionRow } from "../services/contracts";
 import { assistantSendSchema, convertQuote, keepDepositInCap, quoteFromRequest, sendQuote } from "../services/sales";
@@ -190,7 +191,10 @@ export const quoteTools = {
       } else if (a.request_id) {
         quote = await quoteFromRequest(salesScope(ctx), a.request_id);
         const fields = await customFieldsPatch(ctx, "quote", { id: quote.id }, a.custom_fields);
-        if (a.title || a.message || fields.custom_fields) await ctx.db.from("quotes").update({ ...(a.title && { title: a.title }), ...(a.message && { message: a.message }), ...fields }).eq("id", quote.id);
+        if (a.title || a.message || fields.custom_fields) {
+          const { error } = await ctx.db.from("quotes").update({ ...(a.title && { title: a.title }), ...(a.message && { message: a.message }), ...fields }).eq("id", quote.id);
+          if (error) throw new Error(`The quote was made (number ${quote.number}), but its title, message and custom fields weren't saved: ${friendly(error.message)}`);
+        }
       } else {
         if (!a.client_id || !a.title) throw new Error("Give a request_id, or a client_id and a title.");
         const settings = (await settingsAs(ctx.db, ctx.companyId)) as { default_tax_rate?: number; quote_valid_days?: number };
@@ -300,6 +304,8 @@ export const quoteTools = {
       if (a.status === "approved") {
         const quote = await optionsOf(ctx, a.quote_id);
         if (quote.status === "approved" || quote.status === "converted") throw new Error(`${ALREADY_ANSWERED}: it's ${quote.status === "converted" ? "a job" : "approved"} already.`);
+        // As the quote's page does: a lost or archived quote is opened again before it's approved.
+        if (quote.status === "lost" || quote.status === "archived") throw new Error(`This quote is ${quote.status === "lost" ? "marked lost" : "archived"}, so it isn't open to approve. Mark it back to draft first (mark_quote with status draft), then approve it.`);
         if (quote.options.length) {
           if (!a.option_id) throw new Error(`This quote offers options (${quote.options.map((o) => o.name).join(", ")}). Say which one the client chose with option_id, from get_quote.`);
           const chosen = quote.options.find((o) => o.id === a.option_id);
@@ -333,7 +339,7 @@ export const quoteTools = {
         if (!saved.length) throw new Error(approval ? `${ALREADY_ANSWERED}: they signed it meanwhile, so it keeps their signature.` : "That quote not found (or you can't change it).");
       } catch (error) {
         // Not approved after all: the option shown goes back to the one before.
-        if (before) await ctx.db.from("quotes").update({ option_id: before }).eq("id", a.quote_id).eq("company_id", ctx.companyId);
+        if (before) await noteFailedWrite(ctx.db.from("quotes").update({ option_id: before }).eq("id", a.quote_id).eq("company_id", ctx.companyId), "put back the option a quote showed", { company_id: ctx.companyId, quote_id: a.quote_id });
         throw error;
       }
       return { saved: true };

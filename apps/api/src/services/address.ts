@@ -31,6 +31,7 @@ import type { Env } from "../env";
 import { forgetAddressHistory, originOf, platformOf, railwayLinks, reachesThisInstance } from "../lib/address";
 import { checkRecord, currentTarget, findZone, publicLookup, type Lookup, type WantedRecord } from "../lib/dns";
 import { renderEmail } from "../lib/email";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { asJson, HttpError } from "../lib/http";
 import { sendEmail } from "../lib/notify";
 import type { Db } from "../lib/supabase";
@@ -245,7 +246,8 @@ export async function cancelChange(env: Env, admin: Db, companyId: string): Prom
         from_url: row.previous_urls.at(-1) ?? null, previous_urls: row.previous_urls,
       });
     } else {
-      await admin.from("web_address").delete().eq("company_id", companyId);
+      // As update() above: left behind, the change called off could still go through.
+      await mustWrite(admin.from("web_address").delete().eq("company_id", companyId));
       forgetAddressHistory();
     }
   }
@@ -274,8 +276,12 @@ async function announce(env: Env, admin: Db, row: Row) {
   const { data: company } = await admin.from("companies").select("name").eq("id", row.company_id).maybeSingle();
   const { data: admins } = await admin.from("memberships").select("user_id").eq("company_id", row.company_id).eq("active", true).in("role", [...ADMINS]);
   if (admins?.length) {
-    await admin.from("notifications").insert(
-      admins.map((m) => ({ company_id: row.company_id, user_id: m.user_id, kind: "info", title: `Crewtavo is now at ${row.domain}`, body: `Links in emails, quotes and invoices use ${url} from now on.`, link: "/settings?tab=address" })),
+    await noteFailedWrite(
+      admin.from("notifications").insert(
+        admins.map((m) => ({ company_id: row.company_id, user_id: m.user_id, kind: "info", title: `Crewtavo is now at ${row.domain}`, body: `Links in emails, quotes and invoices use ${url} from now on.`, link: "/settings?tab=address" })),
+      ),
+      "tell admins about the new address",
+      { company_id: row.company_id },
     );
   }
   if (!row.started_by) return;

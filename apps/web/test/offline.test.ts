@@ -45,10 +45,10 @@ function newClient() {
   return qc;
 }
 /** A field action made on a screen, as useMutation would (onMutate is the screen's optimistic change). */
-function tap(qc: QueryClient, key: string, variables: object, onMutate?: (v: never) => void) {
+function tap<V extends object>(qc: QueryClient, key: string, variables: V, onMutate?: (v: V) => unknown) {
   return qc
     .getMutationCache()
-    .build(qc, { mutationKey: [key], scope: FIELD_SCOPE, onMutate })
+    .build<unknown, Error, V, unknown>(qc, { mutationKey: [key], scope: FIELD_SCOPE, onMutate })
     .execute(variables)
     .then(
       () => "sent",

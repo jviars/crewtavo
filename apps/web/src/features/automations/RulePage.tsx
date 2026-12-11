@@ -134,7 +134,7 @@ function RulePageScreen() {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (blocker.state !== "blocked") return;
-    confirm({ title: "Leave without saving?", body: "Your changes to this rule will be lost.", confirmLabel: "Leave", danger: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
+    void confirm({ title: "Leave without saving?", body: "Your changes to this rule will be lost.", confirmLabel: "Leave", danger: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
   }, [blocker]);
   useEffect(() => {
     const onUnload = (e: BeforeUnloadEvent) => {

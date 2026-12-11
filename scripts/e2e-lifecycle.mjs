@@ -24,7 +24,8 @@ import { createClient } from "@supabase/supabase-js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const vars = Object.fromEntries(
-  readFileSync(join(root, ".dev.vars"), "utf8")
+  // .dev.vars, or the file CREWTAVO_DEV_VARS names (npm run dev:own -- run: that checkout's own stack).
+  readFileSync(process.env.CREWTAVO_DEV_VARS ?? join(root, ".dev.vars"), "utf8")
     .split("\n")
     .filter((l) => /^[A-Z_]+=/.test(l))
     .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]),

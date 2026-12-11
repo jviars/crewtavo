@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { readAmount } from "@/components/ui/MoneyInput";
 import type { Member } from "@/features/settings/TeamSettings";
 import { api, supabase, unwrap } from "@/lib/api";
-import { loadSettings } from "@/lib/companySettings";
+import { loadSettings, mergeSettings } from "@/lib/companySettings";
 import { useSession } from "@/lib/session";
 import { dotted, Fold, kit, Row, RowsSkeleton } from "./PanelKit";
 
@@ -34,10 +34,10 @@ export function AiBudgets() {
     // One at a time with the other saves of these settings: each merges into what the last one left.
     scope: { id: `settings:${company.id}` },
     mutationFn: async (change: { roles?: Partial<Record<Role, number | null>>; people?: Record<string, number | null> }) => {
-      const s = await loadSettings(company.id);
-      const was = (s.assistants ?? {}) as Assistants & Record<string, unknown>;
+      const was = ((await loadSettings(company.id)).assistants ?? {}) as Assistants;
       const next = { roles: kept({ ...was.budgets?.roles, ...change.roles }), people: kept({ ...was.budgets?.people, ...change.people }) };
-      unwrap(await supabase().from("companies").update({ settings: { ...s, assistants: { ...was, budgets: next } } as never }).eq("id", company.id));
+      // The budgets whole; the rest of settings stays as it's saved then.
+      await mergeSettings(company.id, { assistants: { budgets: next } });
     },
     onSuccess: () => session.refresh(),
   });

@@ -73,6 +73,7 @@ import {
 } from "../integrations/meta";
 import { appKeysOf, loadSecret, type StoredSecret } from "../integrations/tokens";
 import { randomId } from "../lib/crypto";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { HttpError, uuid } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { privateHost } from "../lib/publicHttp";
@@ -320,7 +321,7 @@ export async function postReview(admin: Db, post: Pick<Post, "id" | "company_id"
   const key = /^(locations\/[^/]+)\/(.+)$/.exec(post.review_key ?? "");
   if (!key) return null;
   const { data } = await admin.from("reviews").select("*").eq("company_id", post.company_id).eq("location_id", key[1]!).eq("review_id", key[2]!).gt("seen_at", reviewsFreshSince()).maybeSingle();
-  if (data && !post.review_id) await admin.from("social_posts").update({ review_id: data.id }).eq("id", post.id).is("review_id", null);
+  if (data && !post.review_id) await noteFailedWrite(admin.from("social_posts").update({ review_id: data.id }).eq("id", post.id).is("review_id", null), "link a post to its review again", { company_id: post.company_id, post_id: post.id });
   return data ?? null;
 }
 
@@ -349,7 +350,7 @@ async function loadContent(admin: Db, post: Post): Promise<Content> {
       .map((f) => ({ id: f.id, path: f.path, client_id: f.client_id }));
     if (!out.photos.length) return { ...out, failure: { error: "The photos aren't OK to share anymore.", kind: "removed" } };
     const left = post.attachment_ids.length - out.photos.length;
-    if (left) await admin.from("social_posts").update({ note: `${left === 1 ? "1 photo was" : `${left} photos were`} left out: not OK to share anymore.` }).eq("id", post.id);
+    if (left) await noteFailedWrite(admin.from("social_posts").update({ note: `${left === 1 ? "1 photo was" : `${left} photos were`} left out: not OK to share anymore.` }).eq("id", post.id), "note photos left out of a post", { company_id: post.company_id, post_id: post.id });
   }
   if (post.source === "review") {
     const data = await postReview(admin, post);
@@ -451,7 +452,9 @@ export async function ensureImages(env: Env, admin: Db, post: Post, content: Con
       used.add(path);
       const token = randomId(24);
       if (kept) {
-        await admin.from("social_post_images").delete().eq("id", kept.id);
+        // Gone before its new one, or its link would go on serving the picture it had.
+        const { error: old } = await admin.from("social_post_images").delete().eq("id", kept.id);
+        if (old) throw new Error(old.message);
         replaced.add(kept.id);
       }
       const { error: insert } = await admin.from("social_post_images").insert({
@@ -485,7 +488,8 @@ export async function tidySocialImages(admin: Db, now = new Date()): Promise<num
     if (!data?.length) break;
     const { error: gone } = await admin.storage.from("files").remove(data.map((r) => r.path));
     if (gone) throw new Error(gone.message);
-    await admin.from("social_post_images").delete().in("id", data.map((r) => r.id));
+    const { error: rows } = await admin.from("social_post_images").delete().in("id", data.map((r) => r.id));
+    if (rows) throw new Error(rows.message);
     removed += data.length;
     if (data.length < 100) break;
   }
@@ -554,11 +558,15 @@ function waitOrFail(row: NetworkRow, minutes: number, error: string, giveUp: str
 /** The Page's sign-in stopped working: the app needs reconnecting, and owners and admins who connect apps hear once. */
 async function metaSignedOut(ctx: Ctx) {
   ctx.signedOut = true;
-  await ctx.admin.from("integrations").update({ status: "error", last_error: SIGNIN_LOST }).match({ company_id: ctx.post.company_id, provider: "meta" });
-  await ctx.admin.rpc("note_meta_access", {
-    p_company: ctx.post.company_id, p_kind: "signin", p_title: "Facebook & Instagram needs signing in again",
-    p_body: "Posts to your Page and Instagram stop until someone reconnects it in Apps.",
-  });
+  await noteFailedWrite(ctx.admin.from("integrations").update({ status: "error", last_error: SIGNIN_LOST }).match({ company_id: ctx.post.company_id, provider: "meta" }), "mark Facebook & Instagram signed out", { company_id: ctx.post.company_id });
+  await noteFailedWrite(
+    ctx.admin.rpc("note_meta_access", {
+      p_company: ctx.post.company_id, p_kind: "signin", p_title: "Facebook & Instagram needs signing in again",
+      p_body: "Posts to your Page and Instagram stop until someone reconnects it in Apps.",
+    }),
+    "tell the office Facebook & Instagram signed out",
+    { company_id: ctx.post.company_id },
+  );
 }
 
 /** A failure from Meta or Google, as how the network ends. */
@@ -822,7 +830,8 @@ export async function postOne(env: Env, admin: Db, claimed: Claimed): Promise<vo
       if ((await end(ctx, network, ending)) !== "posting") return;
     }
   } finally {
-    await admin.rpc("release_social_post", { p_post: claimed.id, p_claim: claimed.claim });
+    // Kept, the claim runs out on its own.
+    await noteFailedWrite(admin.rpc("release_social_post", { p_post: claimed.id, p_claim: claimed.claim }), "let go of a social post", { post_id: claimed.id });
   }
 }
 
@@ -875,15 +884,19 @@ export async function checkMetaAccess(env: Env, admin: Db): Promise<{ checked: n
       out.checked++;
       const info = await tokenInfo(env, meta.keys, meta.pageToken);
       if (!info.is_valid) {
-        await admin.from("integrations").update({ status: "error", last_error: SIGNIN_LOST }).match({ company_id: row.company_id, provider: "meta" });
-        await admin.rpc("note_meta_access", { p_company: row.company_id, p_kind: "signin", p_title: "Facebook & Instagram needs signing in again", p_body: "Posts to your Page and Instagram stop until someone reconnects it in Apps." });
+        await noteFailedWrite(admin.from("integrations").update({ status: "error", last_error: SIGNIN_LOST }).match({ company_id: row.company_id, provider: "meta" }), "mark Facebook & Instagram signed out", { company_id: row.company_id });
+        await noteFailedWrite(
+          admin.rpc("note_meta_access", { p_company: row.company_id, p_kind: "signin", p_title: "Facebook & Instagram needs signing in again", p_body: "Posts to your Page and Instagram stop until someone reconnects it in Apps." }),
+          "tell the office Facebook & Instagram signed out",
+          { company_id: row.company_id },
+        );
         out.signin++;
         continue;
       }
       const settings = (row.settings ?? {}) as MetaSettings;
       const expires = info.data_access_expires_at;
       if (expires && expires !== settings.data_access_expires_at) {
-        await admin.from("integrations").update({ settings: { ...settings, data_access_expires_at: expires } as never }).match({ company_id: row.company_id, provider: "meta" });
+        await noteFailedWrite(admin.from("integrations").update({ settings: { ...settings, data_access_expires_at: expires } as never }).match({ company_id: row.company_id, provider: "meta" }), "note when Meta's access runs out", { company_id: row.company_id });
       }
       if (expires && expires * 1000 < Date.now() + 7 * 86_400_000) {
         const { data: company } = await admin.from("companies").select("country").eq("id", row.company_id).maybeSingle();

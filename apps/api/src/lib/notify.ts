@@ -15,6 +15,7 @@ import { isPersonalMailDomain, isPlaceholderEmail } from "@crewtavo/core/email";
 import { phoneE164, textedNumber } from "@crewtavo/core/phone";
 import { serviceUrl, type Env } from "../env";
 import { decryptJson } from "./crypto";
+import { noteFailedWrite } from "./dbWrite";
 import { reportError } from "./monitoring";
 import { attachmentName, smtpReach, smtpSend, SmtpError, type EmailAttachment, type SmtpReach, type SmtpSettings } from "./smtp";
 import { companyQuo, forgetQuo, postQuoText, quoKeptMark, quoUserFor, type QuoAccount } from "./quo";
@@ -344,11 +345,15 @@ async function noteMailboxHealth(env: Env, companyId: string, mailbox: Mailbox, 
   const next = result.sent ? "connected" : failedSignIn ? "error" : mailbox.status;
   if (next === mailbox.status) return;
   mailbox.status = next;
-  await adminClient(env)
-    .from("integrations")
-    .update({ status: next, last_error: result.sent ? null : (result.reason ?? "").slice(0, 500) })
-    .eq("company_id", companyId)
-    .eq("provider", "email");
+  await noteFailedWrite(
+    adminClient(env)
+      .from("integrations")
+      .update({ status: next, last_error: result.sent ? null : (result.reason ?? "").slice(0, 500) })
+      .eq("company_id", companyId)
+      .eq("provider", "email"),
+    "note whether the mailbox works",
+    { company_id: companyId, status: next },
+  );
 }
 
 async function resendSend(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string, from: string, message: EmailMessage): Promise<SendResult> {
@@ -580,12 +585,16 @@ async function noteQuoHealth(env: Env, account: QuoAccount, result: SendResult) 
   if (next === account.status) return;
   account.status = next;
   // Never over a disconnect that happened while the text was on its way.
-  await adminClient(env)
-    .from("integrations")
-    .update({ status: next, last_error: result.sent ? null : (result.reason ?? "").slice(0, 500) })
-    .eq("company_id", account.companyId)
-    .eq("provider", "quo")
-    .neq("status", "disconnected");
+  await noteFailedWrite(
+    adminClient(env)
+      .from("integrations")
+      .update({ status: next, last_error: result.sent ? null : (result.reason ?? "").slice(0, 500) })
+      .eq("company_id", account.companyId)
+      .eq("provider", "quo")
+      .neq("status", "disconnected"),
+    "note whether the Quo key works",
+    { company_id: account.companyId, status: next },
+  );
   forgetQuo(account.companyId);
 }
 
@@ -610,11 +619,15 @@ async function noteTwilioHealth(env: Env, companyId: string, account: TwilioAcco
   const next = result.sent ? "connected" : refused ? "error" : account.status;
   if (!next || next === account.status) return;
   account.status = next;
-  await adminClient(env)
-    .from("integrations")
-    .update({ status: next, last_error: result.sent ? null : (result.reason ?? "").slice(0, 500) })
-    .eq("company_id", companyId)
-    .eq("provider", "twilio");
+  await noteFailedWrite(
+    adminClient(env)
+      .from("integrations")
+      .update({ status: next, last_error: result.sent ? null : (result.reason ?? "").slice(0, 500) })
+      .eq("company_id", companyId)
+      .eq("provider", "twilio"),
+    "note whether the Twilio account works",
+    { company_id: companyId, status: next },
+  );
 }
 
 async function textOut(env: Env, account: TwilioAccount | null, message: { to: string; body: string; statusCallback?: string | null }): Promise<SendResult> {

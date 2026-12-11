@@ -16,6 +16,7 @@ import {
   VISIT_HORIZON_DAYS, zonedTimeToUtc, type PriceChange, type PriceChangePreview,
 } from "@crewtavo/core";
 import { z } from "zod";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { createVisits, generateVisits } from "../services/schedule";
 import { customFieldsArg, customFieldsPatch } from "./customFields";
 import { areaAllows, changed, companyArg, friendly, one, requireArea, rows, scopeOf, tool, type ToolContext } from "./tool";
@@ -635,7 +636,7 @@ async function createJob(ctx: ToolContext, a: JobInput) {
     });
     scheduled = { visits_created: made.ids.length };
   }
-  await ctx.db.from("clients").update({ status: "active" }).eq("id", a.client_id).eq("status", "lead");
+  await noteFailedWrite(ctx.db.from("clients").update({ status: "active" }).eq("id", a.client_id).eq("status", "lead"), "make a lead with a job active", { company_id: ctx.companyId, client_id: a.client_id });
   return {
     job_id: job.id,
     number: job.number,

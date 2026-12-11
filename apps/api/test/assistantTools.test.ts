@@ -602,6 +602,23 @@ describe("quotes that offer options", () => {
     expect(writes(sent)).toEqual([]);
   });
 
+  it("approve only an open quote, as its page does: a lost or archived one is opened again first", async () => {
+    const { db, sent } = supabase();
+    offering(db, { option_id: null, options: [], status: "lost" });
+    expect((await call("full", "mark_quote", { quote_id: QUOTE, status: "approved" })).error).toBe(
+      "This quote is marked lost, so it isn't open to approve. Mark it back to draft first (mark_quote with status draft), then approve it.",
+    );
+    db.quotes![0]!.status = "archived";
+    expect((await call("full", "mark_quote", { quote_id: QUOTE, status: "approved" })).error).toBe(
+      "This quote is archived, so it isn't open to approve. Mark it back to draft first (mark_quote with status draft), then approve it.",
+    );
+    expect(writes(sent)).toEqual([]);
+    // Back to draft, it's approved as any open quote is.
+    expect(await call("full", "mark_quote", { quote_id: QUOTE, status: "draft" })).toEqual({ saved: true });
+    expect(await call("full", "mark_quote", { quote_id: QUOTE, status: "approved" })).toEqual({ saved: true });
+    expect(db.quotes![0]!.status).toBe("approved");
+  });
+
   it("become a job straight from sent with the contract they were sent, approved by the assistant", async () => {
     const { db, sent } = supabase();
     offering(db, { option_id: null, options: [] });

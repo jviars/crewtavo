@@ -45,6 +45,20 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
 });
 
 /**
+ * A membership's role, with its custom role's areas in the same read: the business's own role
+ * (memberships_role_fkey, by company_id and role_id), as the person's RLS lets them see it.
+ */
+export const MEMBERSHIP_ROLE = "role, role_id, custom_role:company_roles!memberships_role_fkey(permissions)";
+
+/**
+ * The areas a membership's role includes (core memberPermissions): with a custom role, only those it
+ * lists too, and none when its row can't be read; without one, all of the role's.
+ */
+export function membershipPermissions(membership: { role: Role; role_id: string | null; custom_role: { permissions: string[] } | null }): Permission[] {
+  return memberPermissions(membership.role, membership.role_id ? (membership.custom_role?.permissions ?? []) : null);
+}
+
+/**
  * Requires membership in the company named by the X-Company-Id header, with one of `roles` (the
  * team, STAFF, when none are given) and a role that includes `permission`. Postgres RLS enforces
  * the same rules; this gives clear errors before any work starts. Closed to subs by default: a
@@ -56,20 +70,14 @@ export function requireCompany(roles: readonly Role[] = STAFF, permission?: Perm
     if (!companyId || !uuid.safeParse(companyId).success) throw new HttpError(400, "Choose a company first.");
     const { data, error } = await c.var.db
       .from("memberships")
-      .select("role, role_id, subcontractor_id")
+      .select(`${MEMBERSHIP_ROLE}, subcontractor_id`)
       .eq("company_id", companyId)
       .eq("user_id", c.var.userId)
       .eq("active", true)
       .maybeSingle();
     if (error) throw dbError(error);
     if (!data || !isRole(data.role)) throw new HttpError(403, "You're not a member of this company.");
-    let custom: string[] | null = null;
-    if (data.role_id) {
-      const role = await c.var.db.from("company_roles").select("permissions").eq("id", data.role_id).maybeSingle();
-      if (role.error) throw dbError(role.error);
-      custom = role.data?.permissions ?? [];
-    }
-    const permissions = memberPermissions(data.role, custom);
+    const permissions = membershipPermissions({ ...data, role: data.role });
     if (!roles.includes(data.role) || (permission && !permissions.includes(permission))) {
       throw new HttpError(403, "You don't have permission to do that. Ask an admin if you need it.");
     }

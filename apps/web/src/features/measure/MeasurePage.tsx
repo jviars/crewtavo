@@ -528,7 +528,7 @@ export function MeasurePage() {
     if (!result) {
       result = probeImagery(id, keys, lng, lat);
       probes.current.set(cell, result);
-      result.then((r) => r === "down" && probes.current.delete(cell)); // ask again later
+      void result.then((r) => r === "down" && probes.current.delete(cell)); // ask again later
     }
     return result;
   }, [keys]);
@@ -910,7 +910,7 @@ export function MeasurePage() {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (dirty || plan.viewerDirty) && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (blocker.state !== "blocked") return;
-    confirm({ title: "Leave without saving?", body: leaveBody.current, confirmLabel: "Leave", danger: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
+    void confirm({ title: "Leave without saving?", body: leaveBody.current, confirmLabel: "Leave", danger: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
   }, [blocker]);
   useEffect(() => {
     const onUnload = (e: BeforeUnloadEvent) => dirty && e.preventDefault();
@@ -1114,6 +1114,10 @@ export function MeasurePage() {
     },
   });
 
+  // The phone sheet's pull (sheetPull, below): before the early return, so every render calls the same hooks.
+  const pull = useRef<{ pointer: number; y: number; from: number; moved: boolean } | null>(null);
+  const pulled = useRef(false);
+
   // ----- Render ---------------------------------------------------------------------------------
   if (context.error) {
     return (
@@ -1180,8 +1184,6 @@ export function MeasurePage() {
   // A phone's Measure is the map, full screen: its own bar over the top, the panel as a sheet.
   const phone = !wide && extend.extended;
   // The sheet follows a finger on its head: up for the whole panel, down for the totals. A tap on the handle still switches.
-  const pull = useRef<{ pointer: number; y: number; from: number; moved: boolean } | null>(null);
-  const pulled = useRef(false);
   const sheetPull = {
     onPointerDown(e: React.PointerEvent<HTMLElement>) {
       if (e.button !== 0 || (e.target as Element).closest("button:not(.measure-sheet-grab), a, input, select, textarea")) return;

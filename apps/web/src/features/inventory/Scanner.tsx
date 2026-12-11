@@ -55,7 +55,7 @@ export function Scanner({ hint, onPart, onPlace, onStop }: {
   useEffect(() => {
     let stream: MediaStream | null = null;
     let closed = false;
-    (async () => {
+    void (async () => {
       if (!navigator.mediaDevices?.getUserMedia) return setCamera("none");
       try {
         const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });

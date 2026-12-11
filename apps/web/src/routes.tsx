@@ -1,15 +1,29 @@
+import { Suspense, useEffect, type ComponentType } from "react";
 import { Navigate, Outlet, useLocation, type RouteObject } from "react-router-dom";
-import { AppShell } from "@/components/shell/AppShell";
+// The styles of the screens that download when shown here (signing in, the license, Railway's web
+// address, Home) stay in the first stylesheet, before the app's own (styles/), where they've always
+// been. Loaded with their screens they'd come after it, and win where a rule of theirs and one of
+// the app's set the same thing on the same element.
+import "@/features/auth/auth.module.css";
+import "@/features/legal/legal.module.css";
+import "@/features/settings/WebAddressSettings.module.css";
+import "@/features/home/Home.module.css";
+import "@/features/settings/Prefs.module.css";
+import "@/features/home/WorkflowStrip.module.css";
 import { RouteError } from "@/components/shell/RouteError";
-import { OAuthConsentPage } from "@/features/auth/OAuthConsentPage";
-import { HomePage } from "@/features/home/HomePage";
+import { InboxSkeleton, Loading, SectionSkeleton, ShellSkeleton, Skeleton, StatsSkeleton } from "@/components/ui/Skeleton";
 import { NotFound } from "@/features/placeholder/ScreenPlaceholder";
+import { deferred, loadable, type ComponentName } from "@/lib/deferred";
 import { isSub, SessionProvider, useSession } from "@/lib/session";
 
 type Loader = () => Promise<Record<string, unknown>>;
 
-/** Screens download when first opened; after sign-in they're fetched in the background (prefetchScreens). */
+/**
+ * Screens download when first opened; after sign-in the ones a person's navigation leads to are
+ * fetched in the background (prefetchScreens). Home too: the pages clients open never need it.
+ */
 const screens = {
+  home: loadable(() => import("@/features/home/HomePage")),
   schedule: () => import("@/features/schedule/SchedulePage"),
   settings: () => import("@/features/settings/SettingsPage"),
   booking: () => import("@/features/booking/BookingAdminPage"),
@@ -80,6 +94,112 @@ const screens = {
 /** The measuring tool pulls in map libraries, so it's only fetched when opened. */
 const measure = () => import("@/features/measure/MeasurePage");
 
+/**
+ * The links that lead to each screen: the sidebar's and the phone's (components/shell/nav.ts), the
+ * screens that open from another one (OTHER_SCREENS), and Settings' own (Online booking,
+ * Automations, Packages), as reachablePaths (components/shell/reach.ts) gives them. A screen with
+ * no link of its own opens from its list (a job from Jobs, a visit from My day).
+ */
+const reachedFrom = {
+  home: ["/"],
+  schedule: ["/schedule"],
+  settings: ["/settings"],
+  booking: ["/booking"],
+  pipeline: ["/pipeline"],
+  messages: ["/messages"],
+  chat: ["/chat"],
+  chatSettings: ["/chat/settings"],
+  assistant: ["/assistant"],
+  website: ["/website"],
+  timesheets: ["/timesheets"],
+  finance: ["/finance"],
+  metrics: ["/metrics"],
+  field: ["/field"],
+  fieldVisit: ["/field"],
+  myPaperwork: ["/field/paperwork"],
+  myJobs: ["/field/jobs"],
+  kb: ["/kb"],
+  sop: ["/kb"],
+  sopEditor: ["/kb"],
+  kbInsights: ["/kb"],
+  apps: ["/apps"],
+  app: ["/apps"],
+  clients: ["/clients"],
+  clientDuplicates: ["/clients/duplicates"],
+  client: ["/clients"],
+  requests: ["/requests"],
+  request: ["/requests"],
+  quotes: ["/quotes"],
+  paving: ["/paving"],
+  pavingProject: ["/paving"],
+  pavingCalculator: ["/paving"],
+  pavingCalculatorSetup: ["/paving"],
+  pavingWorksheet: ["/paving"],
+  roofing: ["/roofing"],
+  roofingProject: ["/roofing"],
+  roofPackages: ["/roofing", "/roofing/packages", "/packages"],
+  roofCatalog: ["/roofing/catalog"],
+  snow: ["/snow"],
+  snowReport: ["/snow"],
+  inventory: ["/inventory"],
+  stockLocation: ["/inventory"],
+  purchaseOrder: ["/inventory"],
+  myTruck: ["/field/truck"],
+  roofVisit: ["/roofing"],
+  quote: ["/quotes"],
+  jobs: ["/jobs"],
+  job: ["/jobs"],
+  invoices: ["/invoices"],
+  invoice: ["/invoices"],
+  payouts: ["/payouts"],
+  marketing: ["/marketing"],
+  campaign: ["/marketing"],
+  postcard: ["/marketing"],
+  automations: ["/automations"],
+  rule: ["/automations"],
+  equipment: ["/equipment"],
+  equipmentItem: ["/equipment"],
+  applicants: ["/applicants"],
+  applicant: ["/applicants"],
+  subs: ["/subs"],
+  sub: ["/subs"],
+  subReports: ["/subs/1099", "/subs/workers-comp"],
+  drive: ["/drive", "/drive/trash"],
+} satisfies Record<keyof typeof screens, readonly string[]>;
+
+type Screen = keyof typeof screens;
+
+/** The screens the links given lead to, in the order they're listed above. */
+export function screensReached(paths: Iterable<string>): Screen[] {
+  const reach = new Set(paths);
+  return (Object.keys(reachedFrom) as Screen[]).filter((screen) => reachedFrom[screen].some((path) => reach.has(path)));
+}
+
+/**
+ * Save-Data on, or a 2G connection: nothing is fetched ahead, so a crew on a thin plan downloads only
+ * the screens they open (which the phone then keeps for no signal, as it keeps every screen it loads).
+ */
+function savingData(): boolean {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return connection?.saveData === true || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g";
+}
+
+const prefetched = new Set<Screen>();
+/**
+ * Warms the browser's cache with the screens a person's navigation leads to (reachablePaths), so
+ * opening one is instant, and the phone keeps them for when there's no signal. Each once: called
+ * again (another business, an app installed), it fetches only what's new.
+ */
+export function prefetchScreens(paths: Iterable<string>) {
+  if (savingData()) return;
+  const next = screensReached(paths).filter((screen) => !prefetched.has(screen));
+  if (!next.length) return;
+  next.forEach((screen) => prefetched.add(screen));
+  const run = () => next.forEach((screen, i) => setTimeout(() => screens[screen]().catch(() => undefined), i * 60));
+  if ("requestIdleCallback" in window) window.requestIdleCallback(run, { timeout: 4000 });
+  else setTimeout(run, 1500);
+}
+
 /** An address that moved: keeps the query string (tab, date range) so old links and bookmarks still land. */
 function Moved({ to }: { to: string }) {
   const { search, hash } = useLocation();
@@ -92,35 +212,84 @@ function TeamOnly() {
   return isSub(session) ? <Navigate to="/field" replace /> : <Outlet />;
 }
 
-const page = (load: Loader, name: string): Pick<RouteObject, "lazy"> => ({
-  lazy: async () => ({ Component: (await load())[name] as React.ComponentType }),
+/** A screen named wrong (ComponentName) fails the type check. */
+const page = <M,>(load: () => Promise<M>, name: ComponentName<M>): Pick<RouteObject, "lazy"> => ({
+  lazy: async () => ({ Component: (await load())[name] as ComponentType }),
 });
 
-let prefetched = false;
-/** Warm the browser cache with every screen so navigation is instant. */
-export function prefetchScreens() {
-  if (prefetched) return;
-  prefetched = true;
-  const run = () => Object.values(screens).forEach((load, i) => setTimeout(() => load().catch(() => undefined), i * 60));
-  if ("requestIdleCallback" in window) window.requestIdleCallback(run, { timeout: 4000 });
-  else setTimeout(run, 1500);
+/**
+ * The app's frame, and Home under it, aren't `page` routes: React Router shows nothing at all until
+ * a screen opened first is in, and these show the shell's skeleton meanwhile, as when they came with
+ * every page (lib/deferred.tsx). Opened at Home, the frame waits for Home too, so it's the skeleton
+ * and then both together.
+ */
+const shell = loadable(() =>
+  Promise.all([import("@/components/shell/AppShell"), window.location.pathname === "/" ? screens.home() : undefined]).then(([module]) => module),
+);
+const AppShell = deferred(shell, "AppShell");
+const HomePage = deferred(screens.home, "HomePage");
+const consent = loadable(() => import("@/features/auth/OAuthConsentPage"));
+const OAuthConsentPage = deferred(consent, "OAuthConsentPage");
+
+/**
+ * The staff screens, with sign-in before them. The frame's code downloads alongside the session's
+ * first requests, never with the pages clients open.
+ */
+function Staff() {
+  useEffect(() => void shell().catch(() => undefined), []);
+  return (
+    <SessionProvider>
+      <Suspense fallback={<ShellSkeleton />}>
+        <AppShell />
+      </Suspense>
+    </SessionProvider>
+  );
+}
+
+/** Home opened before its code is in (from another screen early on, or with Save-Data on): its shape, as the shell's skeleton draws it, until it is. */
+function Home() {
+  return (
+    <Suspense
+      fallback={
+        <Loading className="stack">
+          <Skeleton width={160} height={14} />
+          <Skeleton width={340} height={38} />
+          <StatsSkeleton count={4} />
+          <div className="detail-cols">
+            <div className="detail-main"><InboxSkeleton rows={4} /></div>
+            <div className="detail-side"><SectionSkeleton rows={4} /></div>
+          </div>
+        </Loading>
+      }
+    >
+      <HomePage />
+    </Suspense>
+  );
+}
+
+/** Connecting Claude or ChatGPT: signed in, but no business needed. */
+function Consent() {
+  useEffect(() => void consent().catch(() => undefined), []);
+  return (
+    <SessionProvider requireCompany={false}>
+      <Suspense fallback={<ShellSkeleton />}>
+        <OAuthConsentPage />
+      </Suspense>
+    </SessionProvider>
+  );
 }
 
 export const routes: RouteObject[] = [
   {
     // Staff screens: sign-in, then onboarding if the user has no company yet.
-    element: (
-      <SessionProvider>
-        <AppShell />
-      </SessionProvider>
-    ),
+    element: <Staff />,
     errorElement: <RouteError fullPage />,
     children: [
       {
         // Errors inside a screen keep the navigation around them.
         errorElement: <RouteError />,
         children: [
-          { index: true, element: <HomePage /> },
+          { index: true, element: <Home /> },
           { path: "schedule", ...page(screens.schedule, "SchedulePage") },
           { path: "settings", ...page(screens.settings, "SettingsPage") },
           { path: "booking", ...page(screens.booking, "BookingAdminPage") },
@@ -221,11 +390,7 @@ export const routes: RouteObject[] = [
   {
     path: "oauth/consent",
     errorElement: <RouteError fullPage />,
-    element: (
-      <SessionProvider requireCompany={false}>
-        <OAuthConsentPage />
-      </SessionProvider>
-    ),
+    element: <Consent />,
   },
   // Client-facing pages work without an account.
   { path: "hub/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/hub/HubPage"), "HubPage") },

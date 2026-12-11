@@ -8,12 +8,27 @@ import { deliverWebhooks } from "../services/webhooks";
 import { appUrl } from "./http";
 import { reportError } from "./monitoring";
 
+/** Work started after a response and not finished yet: stopping the server waits for it (server.ts). */
+const underWay = new Set<Promise<void>>();
+
 export function runInBackground(c: Context<AppEnv>, work: Promise<unknown>) {
-  void work.catch((error) => {
-    console.error("Background task failed", error);
-    reportError(error, { background: true });
-  });
+  const running: Promise<void> = work
+    .then(
+      () => undefined,
+      (error: unknown) => {
+        console.error("Background task failed", error);
+        reportError(error, { background: true });
+      },
+    )
+    .finally(() => underWay.delete(running));
+  underWay.add(running);
 }
+
+/** How much work started after a response is still running. */
+export const backgroundUnderWay = () => underWay.size;
+
+/** Resolves once the work running now has finished, however it ends (for tests). */
+export const backgroundSettled = () => Promise.all([...underWay]);
 
 const lastKick = new Map<string, number>();
 

@@ -134,7 +134,7 @@ async function answer(c: Context<AppEnv>, asked: ChatMessageOut, settings: TavoS
     await reply.finish(a, place, userId, stopped.aborted);
   } catch (error) {
     if (chatId) letGo(chatId);
-    reply.end(error instanceof HttpError ? error.message : NO_ANSWER, error);
+    await reply.end(error instanceof HttpError ? error.message : NO_ANSWER, error);
   }
 }
 

@@ -18,6 +18,7 @@ import { memberPermissions, OFFICE, taxName, taxNumber, taxNumberLabel, type Rol
 import { methodExpiry, methodLabel, tipsAllowed } from "@crewtavo/core/autopay";
 import { dateTag } from "@crewtavo/core/regional";
 import type { Env } from "../env";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import {
@@ -469,7 +470,7 @@ async function linkedTo(ctx: Ctx, invoiceId: string): Promise<{ linked: Linked[]
     if (live.stripe_id) {
       await stripeApi(ctx.env, ctx.key, "DELETE", `/v1/invoices/${live.stripe_id}`).catch(() => stripeApi(ctx.env, ctx.key, "POST", `/v1/invoices/${live.stripe_id}/void`).catch(() => undefined));
     }
-    await ctx.admin.from("stripe_invoices").delete().eq("id", live.id).eq("status", "creating");
+    fail((await ctx.admin.from("stripe_invoices").delete().eq("id", live.id).eq("status", "creating")).error);
     return { linked: linked.filter((row) => row.id !== live.id), live: undefined };
   }
   return { linked, live };
@@ -582,7 +583,8 @@ async function createStripeInvoice(
     if (stripeId) {
       await stripeApi(ctx.env, ctx.key, "DELETE", `/v1/invoices/${stripeId}`).catch(() => stripeApi(ctx.env, ctx.key, "POST", `/v1/invoices/${stripeId}/void`).catch(() => undefined));
     }
-    await ctx.admin.from("stripe_invoices").delete().eq("id", row.id);
+    // Left behind, it's cleared as stale "creating" the next time (linkedTo); the failure itself is what's thrown.
+    await noteFailedWrite(ctx.admin.from("stripe_invoices").delete().eq("id", row.id), "remove a Stripe invoice that wasn't made", { company_id: ctx.companyId, stripe_invoice: row.id });
     throw error;
   }
   const made: Linked = { ...row, ...done, stripe_id: final.id };
@@ -824,7 +826,7 @@ async function settleOwnInvoice(ctx: Ctx, invoice: StripeInvoice) {
   let { data: row } = await ctx.admin.from("stripe_invoices").select(columns).eq("stripe_id", invoice.id).maybeSingle();
   if (!row && meta.crewtavo_row) {
     row = (await ctx.admin.from("stripe_invoices").select(columns).eq("company_id", ctx.companyId).eq("id", meta.crewtavo_row).maybeSingle()).data;
-    if (row && !row.stripe_id) await ctx.admin.from("stripe_invoices").update({ stripe_id: invoice.id }).eq("id", row.id);
+    if (row && !row.stripe_id) fail((await ctx.admin.from("stripe_invoices").update({ stripe_id: invoice.id }).eq("id", row.id)).error);
   }
 
   if (invoice.status === "paid") {
@@ -856,7 +858,7 @@ async function settleOwnInvoice(ctx: Ctx, invoice: StripeInvoice) {
     );
   }
   const status = invoice.status === "paid" || invoice.status === "void" || invoice.status === "uncollectible" ? invoice.status : null;
-  if (row && status && row.status !== status) await ctx.admin.from("stripe_invoices").update({ status }).eq("id", row.id);
+  if (row && status && row.status !== status) fail((await ctx.admin.from("stripe_invoices").update({ status }).eq("id", row.id)).error);
 }
 
 /** The card or bank account paying one of our Stripe invoices (its PaymentIntent's), or null for none (marked paid in Stripe). */
@@ -1002,7 +1004,7 @@ async function bankPaymentFailed(env: Env, ctx: Ctx, invoice: StripeInvoice) {
     .maybeSingle();
   if (row?.status !== "processing" && row?.status !== "open") return;
   if (row.status === "processing") {
-    await ctx.admin.from("stripe_invoices").update({ status: "open" }).eq("id", row.id);
+    fail((await ctx.admin.from("stripe_invoices").update({ status: "open" }).eq("id", row.id)).error);
     const { data: target } = row.invoice_id
       ? await ctx.admin.from("invoices").select("id, number, client_id, status, balance_due").eq("company_id", ctx.companyId).eq("id", row.invoice_id).maybeSingle()
       : { data: null };
@@ -1155,10 +1157,16 @@ async function companyFor(env: Env, admin: Db, route: WebhookRoute, fromMetadata
 async function noteOnClient(admin: Db, note: { company_id: string; client_id: string; invoice_id: string | null; key: string; subject: string; body: string }) {
   const { data: noted } = await admin.from("messages").select("id").eq("company_id", note.company_id).eq("external_id", note.key).limit(1);
   if (noted?.length) return;
-  await admin.from("messages").insert({
-    company_id: note.company_id, client_id: note.client_id, channel: "note", direction: "internal", status: "received", subject: note.subject, body: note.body,
-    related_type: note.invoice_id ? "invoice" : null, related_id: note.invoice_id, sent_by: null, external_id: note.key,
-  });
+  // Not thrown: a bank payment's failure is noted after its row is open again, so Stripe sending the
+  // event again wouldn't note it either, and would skip what follows the note.
+  await noteFailedWrite(
+    admin.from("messages").insert({
+      company_id: note.company_id, client_id: note.client_id, channel: "note", direction: "internal", status: "received", subject: note.subject, body: note.body,
+      related_type: note.invoice_id ? "invoice" : null, related_id: note.invoice_id, sent_by: null, external_id: note.key,
+    }),
+    "note a Stripe payment on the client",
+    { company_id: note.company_id, key: note.key },
+  );
 }
 
 /**
@@ -1169,7 +1177,7 @@ async function bankPaymentStarted(admin: Db, route: WebhookRoute, stripeInvoiceI
   if (!stripeInvoiceId) return null;
   const { data: row } = await admin.from("stripe_invoices").select("id, company_id").eq("stripe_id", stripeInvoiceId).maybeSingle();
   if (!row || (route.companyId && row.company_id !== route.companyId)) return null;
-  await admin.from("stripe_invoices").update({ status: "processing", processing_at: isoAt(at) }).eq("id", row.id).eq("status", "open");
+  fail((await admin.from("stripe_invoices").update({ status: "processing", processing_at: isoAt(at) }).eq("id", row.id).eq("status", "open")).error);
   return null;
 }
 
@@ -1475,13 +1483,14 @@ async function itemizePayout(ctx: Ctx, payoutRowId: string, payoutId: string) {
       refunds.add(source.payment_intent);
     }
   }
+  // Each one saved, or the deposit isn't marked itemized and the next event does it again.
   for (const [ref, fee] of charges) {
-    await ctx.admin.from("payments").update({ fee_amount: fee / 100, payout_id: payoutRowId }).eq("company_id", ctx.companyId).eq("processor_ref", ref);
+    fail((await ctx.admin.from("payments").update({ fee_amount: fee / 100, payout_id: payoutRowId }).eq("company_id", ctx.companyId).eq("processor_ref", ref)).error);
     // What the client owed from before came in the same charge (see recordPayment).
-    await ctx.admin.from("payments").update({ payout_id: payoutRowId }).eq("company_id", ctx.companyId).eq("processor_ref", `${ref}:before`);
+    fail((await ctx.admin.from("payments").update({ payout_id: payoutRowId }).eq("company_id", ctx.companyId).eq("processor_ref", `${ref}:before`)).error);
   }
   for (const intent of refunds) {
-    await ctx.admin.from("payments").update({ payout_id: payoutRowId }).eq("company_id", ctx.companyId).like("processor_ref", `${intent}:refund:%`);
+    fail((await ctx.admin.from("payments").update({ payout_id: payoutRowId }).eq("company_id", ctx.companyId).like("processor_ref", `${intent}:refund:%`)).error);
   }
   fail((await ctx.admin.from("payouts").update({ gross_amount: gross / 100, fee_amount: fees / 100, itemized_at: new Date().toISOString() }).eq("id", payoutRowId)).error);
 }
@@ -1504,7 +1513,11 @@ export interface ImportState {
 
 async function saveImportState(admin: Db, companyId: string, state: ImportState) {
   const { data } = await admin.from("integrations").select("settings").match({ company_id: companyId, provider: "stripe" }).maybeSingle();
-  await admin.from("integrations").update({ settings: asJson({ ...((data?.settings ?? {}) as Record<string, unknown>), import: state }) }).match({ company_id: companyId, provider: "stripe" });
+  await noteFailedWrite(
+    admin.from("integrations").update({ settings: asJson({ ...((data?.settings ?? {}) as Record<string, unknown>), import: state }) }).match({ company_id: companyId, provider: "stripe" }),
+    "save how the Stripe import is going",
+    { company_id: companyId },
+  );
 }
 
 /** An import that hasn't reported in this long died with its server. */
@@ -2586,7 +2599,7 @@ export async function chargeTip(
       const id = stripeId;
       await stripeApi(ctx.env, ctx.key, "DELETE", `/v1/invoices/${id}`).catch(() => stripeApi(ctx.env, ctx.key, "POST", `/v1/invoices/${id}/void`)).catch(() => undefined);
     }
-    await admin.from("stripe_invoices").delete().eq("id", row.id);
+    await noteFailedWrite(admin.from("stripe_invoices").delete().eq("id", row.id), "remove a tip's Stripe invoice", { company_id: ctx.companyId, stripe_invoice: row.id });
   };
   const key = `crewtavo-tip-${row.id}`;
   const customer = method.stripe_customer_id;

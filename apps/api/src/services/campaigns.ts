@@ -26,6 +26,7 @@ import { inTextQuietHours, marketingOn, textQuietHoursEnd } from "@crewtavo/core
 import { phoneMatchKey } from "@crewtavo/core/recipients";
 import type { Env } from "../env";
 import { firstName, renderEmail } from "../lib/email";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { dbError, HttpError, must } from "../lib/http";
 import { clientLink, KEPT_LINK } from "../lib/links";
 import { emailReady, sendEmail, sendSms, smsReady } from "../lib/notify";
@@ -62,20 +63,21 @@ const COUNTS_EVERY = 5;
  */
 export async function writeCampaignCounts(admin: Db, campaignId: string) {
   const counts = await refreshCounts(admin, campaignId);
-  await admin.from("campaigns").update({ sent_count: counts.sent, failed_count: counts.failed }).eq("id", campaignId);
+  await noteFailedWrite(admin.from("campaigns").update({ sent_count: counts.sent, failed_count: counts.failed }).eq("id", campaignId), "write a campaign's counts", { campaign_id: campaignId });
   return counts;
 }
 
 // These change only recipients this run still holds (its claim's token): one another run has
 // claimed since is that run's to email and record.
 
-/** Put claimed recipients back for the next run (rate limited, or the run stopped before them). */
+/** Put claimed recipients back for the next run (rate limited, or the run stopped before them). Kept, a claim runs out on its own. */
 async function release(admin: Db, token: string, ids: number[]) {
-  if (ids.length) await admin.rpc("release_campaign_recipients", { p_token: token, p_ids: ids });
+  if (ids.length) await noteFailedWrite(admin.rpc("release_campaign_recipients", { p_token: token, p_ids: ids }), "let go of campaign recipients", { recipients: ids.length });
 }
 
+/** What became of recipients. Thrown when it isn't saved: one left claimed is sent to again once its claim runs out, so the batch goes no further. */
 async function record(admin: Db, token: string, ids: number[], status: "sent" | "failed" | "skipped", reason?: string) {
-  if (ids.length) await admin.rpc("finish_campaign_recipients", { p_token: token, p_ids: ids, p_status: status, p_error: reason });
+  if (ids.length) await mustWrite(admin.rpc("finish_campaign_recipients", { p_token: token, p_ids: ids, p_status: status, p_error: reason }));
 }
 
 interface CampaignCompany {
@@ -115,7 +117,8 @@ export async function processCampaigns(env: Env, options: { campaignId?: string;
   const { data: starting, error: dueError } = await due;
   if (dueError) throw new Error(dueError.message);
   if (starting?.length) {
-    await admin.from("campaigns").update({ status: "sending", started_at: now }).in("id", starting.map((c) => c.id)).eq("status", "scheduled");
+    // Still scheduled, they start on the next run.
+    await noteFailedWrite(admin.from("campaigns").update({ status: "sending", started_at: now }).in("id", starting.map((c) => c.id)).eq("status", "scheduled"), "start scheduled campaigns");
   }
 
   // Filtered in the query, so companies with Marketing uninstalled don't fill the batch.
@@ -138,7 +141,7 @@ export async function processCampaigns(env: Env, options: { campaignId?: string;
     // The counts whatever its status (stopped meanwhile, it keeps what went); only one still sending is finished.
     const counts = await writeCampaignCounts(admin, campaign.id);
     if (counts.unsent === 0) {
-      await admin.from("campaigns").update({ status: "sent", finished_at: new Date().toISOString() }).eq("id", campaign.id).eq("status", "sending");
+      await noteFailedWrite(admin.from("campaigns").update({ status: "sent", finished_at: new Date().toISOString() }).eq("id", campaign.id).eq("status", "sending"), "mark a campaign sent", { campaign_id: campaign.id });
     }
   }
   const { waiting, ...rest } = tally;
@@ -359,7 +362,7 @@ async function sendTexts(env: Env, admin: Db, campaign: SendingCampaign, baseUrl
       await noteRefusedText(admin, { id: r.client_id!, phone: client.data!.phone }, phone, result, campaign.company_id);
       if (!result.sent && result.status === 429) {
         // Too many at once: this one (it didn't go) and the rest go next run.
-        await admin.from("campaign_recipients").update({ text_attempted_at: null }).eq("id", r.id).eq("claim_token", token);
+        await noteFailedWrite(admin.from("campaign_recipients").update({ text_attempted_at: null }).eq("id", r.id).eq("claim_token", token), "put back a campaign text that didn't go", { campaign_id: campaign.id });
         await release(admin, token, rest(index));
         break;
       }
@@ -378,7 +381,7 @@ async function sendTexts(env: Env, admin: Db, campaign: SendingCampaign, baseUrl
           .select("id")
           .single();
         if (keptError) console.error("A campaign text wasn't kept on the timeline", r.id, keptError.message);
-        else await admin.from("campaign_recipients").update({ message_id: kept.id }).eq("id", r.id);
+        else await noteFailedWrite(admin.from("campaign_recipients").update({ message_id: kept.id }).eq("id", r.id), "link a campaign text to the timeline", { campaign_id: campaign.id });
       }
       await record(admin, token, [r.id], result.sent ? "sent" : "failed", result.sent ? undefined : (result.reason ?? "The text wasn't sent."));
       if (result.sent) tally.sent++;
@@ -568,13 +571,15 @@ export async function stopCampaign(env: Env, db: Db, companyId: string, id: stri
   if (!["scheduled", "sending"].includes(campaign.status)) throw new HttpError(409, "Only scheduled or sending campaigns can be stopped.");
   const admin = adminClient(env);
   if (campaign.status === "scheduled") {
-    await admin.from("campaign_recipients").delete().eq("campaign_id", campaign.id);
-    await admin.from("campaigns").update({ status: "draft", scheduled_at: null, recipients_count: 0 }).eq("id", campaign.id);
+    // Left scheduled, it would go out at its time after all.
+    await mustWrite(admin.from("campaign_recipients").delete().eq("campaign_id", campaign.id));
+    await mustWrite(admin.from("campaigns").update({ status: "draft", scheduled_at: null, recipients_count: 0 }).eq("id", campaign.id));
     return { status: "draft" as const };
   }
   // Stopped first: a run partway through its batch checks this before each email.
-  await admin.from("campaigns").update({ status: "cancelled", finished_at: new Date().toISOString() }).eq("id", campaign.id);
-  await admin.from("campaign_recipients").update({ status: "skipped", error: "Campaign stopped" }).eq("campaign_id", campaign.id).in("status", ["pending", "sending"]);
+  await mustWrite(admin.from("campaigns").update({ status: "cancelled", finished_at: new Date().toISOString() }).eq("id", campaign.id));
+  // Stopped either way: only sending campaigns are sent, and a run checks before each email.
+  await noteFailedWrite(admin.from("campaign_recipients").update({ status: "skipped", error: "Campaign stopped" }).eq("campaign_id", campaign.id).in("status", ["pending", "sending"]), "skip a stopped campaign's recipients", { campaign_id: campaign.id });
   // Its counts say what went before it stopped: "Stopped · 3 of 10 sent".
   await writeCampaignCounts(admin, campaign.id);
   return { status: "cancelled" as const };

@@ -1,0 +1,8 @@
+{
+  // The tests, checked with the app (npm run typecheck): they run on Node, so they also get Node's types.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"]
+  },
+  "include": ["src", "test"]
+}

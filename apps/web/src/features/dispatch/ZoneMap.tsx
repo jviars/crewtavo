@@ -63,7 +63,7 @@ export default function ZoneMap({ area, color, others, center, onChange }: {
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     const fit = boundsOf([area, ...others.map((o) => o.area)]);
     if (fit) map.fitBounds(fit, { padding: 40, maxZoom: 13, duration: 0 });
-    map.once("load", () => {
+    void map.once("load", () => {
       map.addSource("other-zones", {
         type: "geojson",
         data: { type: "FeatureCollection", features: others.filter((o) => o.area).map((o) => ({ type: "Feature", properties: { name: o.name, color: o.color ?? "#57534e" }, geometry: o.area as Polygon | MultiPolygon })) },

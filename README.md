@@ -570,6 +570,34 @@ your own account. Email goes to Mailpit at http://localhost:56324; set
 `MAILPIT_URL=http://localhost:56324` in `.dev.vars` and the app's own emails and texts land there
 too. Supabase Studio is at http://localhost:56323.
 
+### A stack of your own for each worktree
+
+The loop above shares one local Supabase, and the ports 5173 and 8787, with every checkout on your
+machine. A branch with new migrations would change the database under all the others. With several
+git worktrees (or several coding agents) at once, give each its own stack instead:
+
+```bash
+npm run dev:own                    # this worktree's own database, Auth, REST, Storage and Mailpit in
+                                   # Docker; its migrations; the API (live reload) and the web app
+npm run dev:own -- --seed          # the same, then the demo company
+npm run dev:own -- status          # its addresses, containers and migrations
+npm run dev:own -- migrate         # apply a migration you've just added
+npm run dev:own -- run <command>   # run a script or test against it (.dev.vars reads as its settings)
+npm run dev:own -- stop            # stop it; the data stays
+npm run dev:own -- down            # remove its containers (add --volumes to remove its data too)
+```
+
+The services are an instance's own ([`docker-compose.yml`](docker-compose.yml) with
+[`docker-compose.dev.yml`](docker-compose.dev.yml)), in a compose project named after the worktree's
+folder (`crewtavo-dev-<folder>`). The API is their gateway, as in an instance, so the web app reaches
+`/auth/v1`, `/rest/v1` and `/storage/v1` through it. Each worktree gets its own block of ports
+between 21000 and 23999, picked from its folder's name past ports in use or kept by another worktree,
+and saved with its secrets in `.env.dev-own` (git-ignored; add optional settings there as in
+`.dev.vars.example`). The shared Supabase, `npm run instance` and other compose projects are left
+alone. Background tasks are off (`CREWTAVO_SCHEDULER=off` in `.env.dev-own`), and the stack is
+single-business like an instance: open the web app to set it up, or load the demo and sign in as
+`demo@crewtavo.test`.
+
 ```bash
 npm run typecheck      # every package
 npm test               # core, API and web unit tests

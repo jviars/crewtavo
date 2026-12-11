@@ -17,6 +17,7 @@ import type { Env } from "../env";
 import { companyFooter, firstName, renderEmail } from "../lib/email";
 import { buildCalendar } from "../lib/ics";
 import { clientLink, KEPT_LINK } from "../lib/links";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson, dbError, HttpError, must } from "../lib/http";
 import { emailReady, sendEmail, sendSms, smsReady } from "../lib/notify";
 import { adminClient, type Db } from "../lib/supabase";
@@ -246,10 +247,14 @@ export async function confirmBooking(
         const delivery = await sendToEach(people, (person) => sendEmail(env, { to: person.to, subject, text: email.text, html: email.html, replyTo: co.email ?? undefined, fromName: co.name }, co.id));
         if (delivery.went.length) {
           result.emailed = true;
-          await admin.from("messages").insert({
-            company_id: co.id, client_id: client.id, channel: "email", direction: "out", status: "sent", subject, body: words(hub && KEPT_LINK),
-            ...about, external_id: delivery.id, sent_by: booking.sentBy ?? null, recipients: recipientsColumn(delivery),
-          });
+          await noteFailedWrite(
+            admin.from("messages").insert({
+              company_id: co.id, client_id: client.id, channel: "email", direction: "out", status: "sent", subject, body: words(hub && KEPT_LINK),
+              ...about, external_id: delivery.id, sent_by: booking.sentBy ?? null, recipients: recipientsColumn(delivery),
+            }),
+            "put a booking email on the client's timeline",
+            { company_id: co.id },
+          );
         }
       }
     }
@@ -264,10 +269,14 @@ export async function confirmBooking(
         });
         if (delivery.went.length) {
           result.texted = true;
-          await admin.from("messages").insert({
-            company_id: co.id, client_id: client.id, channel: "sms", direction: "out", status: "sent", body,
-            ...about, external_id: delivery.id, sent_by: booking.sentBy ?? null, recipients: recipientsColumn(delivery, true),
-          });
+          await noteFailedWrite(
+            admin.from("messages").insert({
+              company_id: co.id, client_id: client.id, channel: "sms", direction: "out", status: "sent", body,
+              ...about, external_id: delivery.id, sent_by: booking.sentBy ?? null, recipients: recipientsColumn(delivery, true),
+            }),
+            "put a booking text on the client's timeline",
+            { company_id: co.id },
+          );
         }
       }
     }

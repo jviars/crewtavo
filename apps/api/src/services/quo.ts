@@ -387,7 +387,7 @@ export function callDetails(call: CallInfo, before: CallDetails | null = null): 
   const steps = call.summary?.steps.length ? call.summary.steps : (before?.next_steps ?? []);
   return {
     outcome,
-    seconds: (outcome === "voicemail" ? (voicemail?.seconds ?? null) : null) ?? call.seconds ?? before?.seconds ?? null,
+    seconds: (outcome === "voicemail" ? voicemail?.seconds : null) ?? call.seconds ?? before?.seconds ?? null,
     ...(summary.length ? { summary } : {}),
     ...(steps.length ? { next_steps: steps } : {}),
     ...(voicemail?.words || before?.voicemail ? { voicemail: voicemail?.words || before?.voicemail || null } : {}),

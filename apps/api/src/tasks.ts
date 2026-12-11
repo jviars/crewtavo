@@ -7,6 +7,7 @@ import type { Env } from "./env";
 import { OtherBooks, runAccountingJob, SentButUnrecorded } from "./integrations/accounting";
 import { pushNewlyUpcomingVisits, runCalendarJob, syncDueCalendars } from "./integrations/calendars";
 import { reconcileAutopayProcessing, reconcileBankPayments, syncStripeInvoice } from "./integrations/stripe";
+import { noteFailedWrite } from "./lib/dbWrite";
 import { reportError } from "./lib/monitoring";
 import { emailConfigured, smsConfigured } from "./lib/notify";
 import { adminClient, type Db } from "./lib/supabase";
@@ -203,6 +204,56 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
   }
 }
 
+/** At most this many of a run's problems go to error monitoring, each cut to PROBLEM_CHARS. */
+const REPORTED_PROBLEMS = 10;
+const PROBLEM_CHARS = 300;
+/** Tasks that report each problem as it happens, with its step (hourlyUpkeep). */
+const REPORT_THEIR_OWN = new Set<TaskName>(["followups"]);
+
+/**
+ * A task whose runs keep going wrong reports once in this long, not on every run: some run every
+ * minute, and a report a minute would use up the error monitoring's quota, so other errors went
+ * unseen. Every run is still in the log (server.ts).
+ */
+const REPORT_EVERY_MS = 60 * 60_000;
+const lastReport = new Map<string, { at: number; heldBack: number }>();
+
+/** Whether this report goes out: the first, then one an hour, saying how many were held back since. */
+function reportDue(key: string, now: number): { heldBack: number } | null {
+  const last = lastReport.get(key);
+  if (last && now - last.at < REPORT_EVERY_MS) {
+    last.heldBack += 1;
+    return null;
+  }
+  lastReport.set(key, { at: now, heldBack: 0 });
+  return { heldBack: last?.heldBack ?? 0 };
+}
+
+/**
+ * The problems a run carried on past (`problems` in its result: a job, a company or a step it
+ * couldn't do, by id, and why), as one report to error monitoring, however many there were: the
+ * first few, cut short, and how many in all. Otherwise they'd be in the log, which nobody may read.
+ * At most one an hour for each task (REPORT_EVERY_MS).
+ */
+export function reportTaskProblems(task: TaskName, result: Record<string, unknown>, now = Date.now()) {
+  const problems = Array.isArray(result.problems) ? result.problems.filter((p): p is string => typeof p === "string") : [];
+  if (!problems.length || REPORT_THEIR_OWN.has(task)) return;
+  const due = reportDue(`${task}:problems`, now);
+  if (!due) return;
+  reportError(new Error(`Task ${task} couldn't do everything`), {
+    task,
+    count: problems.length,
+    problems: problems.slice(0, REPORTED_PROBLEMS).map((p) => p.slice(0, PROBLEM_CHARS)),
+    ...(due.heldBack ? { runs_held_back: due.heldBack } : {}),
+  });
+}
+
+/** A run that failed outright, to error monitoring: at most one an hour for each task (REPORT_EVERY_MS). */
+export function reportTaskFailure(task: TaskName, error: unknown, now = Date.now()) {
+  const due = reportDue(`${task}:failed`, now);
+  if (due) reportError(error, { task, ...(due.heldBack ? { runs_held_back: due.heldBack } : {}) });
+}
+
 /**
  * Push queued accounting changes and visit changes for Google Calendar, keep Stripe invoices in
  * step, and send autopay's receipts, notices and copies of agreements (services/autopay.ts);
@@ -226,7 +277,16 @@ async function drainOutbox(env: Env) {
       else if (autopay) await runAutopayJob(env, admin, { company_id: row.company_id, topic: row.topic, payload: job.payload });
       else if (report) await runReportJob(env, admin, { id: row.id, company_id: row.company_id, payload: job.payload });
       else await (calendar ? runCalendarJob(env, admin, job) : runAccountingJob(env, admin, job));
-      await admin.from("outbox").update({ done_at: new Date().toISOString(), locked_until: null, last_error: null }).eq("id", row.id);
+      // The job went through, so a failure to mark it done isn't one of its tries: the catch below
+      // would hold it back, and after 8 mark it dead with an error on the Apps page, for work that
+      // was done. Left unmarked, it runs again once its 5-minute lock runs out (claim_outbox): the
+      // same change pushed again, or a second copy of a receipt or report. So a blip is tried once
+      // more, a moment later, and only then reported and left to run again.
+      const markDone = () => admin.from("outbox").update({ done_at: new Date().toISOString(), locked_until: null, last_error: null }).eq("id", row.id);
+      if ((await markDone()).error) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        await noteFailedWrite(markDone(), "mark an outbox job done, so it will run again", { task: "outbox", outbox: row.id, topic: row.topic });
+      }
       done++;
     } catch (err) {
       failed++;
@@ -235,21 +295,30 @@ async function drainOutbox(env: Env) {
       const elsewhere = err instanceof OtherBooks;
       // Sent but not recorded: another try would put a second copy in the books.
       const giveUp = row.attempts >= 8 || err instanceof SentButUnrecorded || elsewhere;
-      await admin
-        .from("outbox")
-        .update({
-          locked_until: null,
-          last_error: message.slice(0, 1000),
-          run_after: new Date(Date.now() + 2 ** row.attempts * 60_000).toISOString(),
-          dead_at: giveUp ? new Date().toISOString() : null,
-        })
-        .eq("id", row.id);
+      // Not saved, the job is tried again once its lock runs out, as one whose server stopped is.
+      await noteFailedWrite(
+        admin
+          .from("outbox")
+          .update({
+            locked_until: null,
+            last_error: message.slice(0, 1000),
+            run_after: new Date(Date.now() + 2 ** row.attempts * 60_000).toISOString(),
+            dead_at: giveUp ? new Date().toISOString() : null,
+          })
+          .eq("id", row.id),
+        "note an outbox job's failure",
+        { task: "outbox", outbox: row.id, topic: row.topic },
+      );
       // One record that never goes through shows on the Apps page, but the app stays connected so
       // everything else keeps syncing (a refused sign-in marks it in integrations/tokens.ts). A change
       // left behind with other books isn't a problem with the ones connected, so it doesn't show.
       if (giveUp && !elsewhere && !report) {
         const providers = calendar ? ["google_calendar"] : stripe || autopay ? ["stripe"] : ["quickbooks", "zoho_books"];
-        await admin.from("integrations").update({ last_error: message.slice(0, 500) }).eq("company_id", row.company_id).in("provider", providers).eq("status", "connected");
+        await noteFailedWrite(
+          admin.from("integrations").update({ last_error: message.slice(0, 500) }).eq("company_id", row.company_id).in("provider", providers).eq("status", "connected"),
+          "show an outbox job's failure on the Apps page",
+          { task: "outbox", outbox: row.id, company_id: row.company_id },
+        );
       }
     }
   }
@@ -614,6 +683,7 @@ async function weatherHolds(env: Env) {
   const forecasters = new Map<string, Forecaster>();
   let flagged = 0;
   let unknown = 0;
+  const problems: string[] = [];
   for (const v of visits) {
     const services = (v.job?.lines ?? []).flatMap((l) => [l.name, l.service?.name ?? ""]);
     // The job's price list items by id, as they're called now: a rule follows its item when it's renamed.
@@ -635,11 +705,13 @@ async function weatherHolds(env: Env) {
     const reasons = weatherRisks(rules, v.scheduled_on, outlook);
     const holdReason = reasons.length ? reasons.join("; ") : null;
     if (holdReason !== v.hold_reason) {
-      await admin.from("visits").update({ hold_reason: holdReason }).eq("id", v.id);
-      if (holdReason) flagged++;
+      // One visit that can't be saved doesn't hold up the rest; the next run tries it again.
+      const saved = await admin.from("visits").update({ hold_reason: holdReason }).eq("id", v.id);
+      if (saved.error) problems.push(`${v.id}: ${saved.error.message}`);
+      else if (holdReason) flagged++;
     }
   }
-  return { checked: visits.length, flagged, unknown };
+  return { checked: visits.length, flagged, unknown, ...(problems.length ? { problems } : {}) };
 }
 
 const SNOW_SITE_FIELDS =
@@ -771,7 +843,12 @@ async function snowWatch(env: Env) {
           await tell(mine, today, "today");
         } catch (err) {
           // Nobody told: the new rows go, so the next hour tries again. A storm that grew keeps its count, as its people knew of it.
-          await admin.from("snow_events").delete().eq("company_id", company.id).eq("snow_date", today).in("job_id", (made?.data ?? []).map((r) => r.job_id));
+          // Rows that won't go leave those customers looking told today, so that's reported.
+          await noteFailedWrite(
+            admin.from("snow_events").delete().eq("company_id", company.id).eq("snow_date", today).in("job_id", (made?.data ?? []).map((r) => r.job_id)),
+            "take back today's storm rows nobody was told of",
+            { task: "snow", company: company.id },
+          );
           throw err;
         }
         tally.today += mine.length;
@@ -814,7 +891,7 @@ async function snowWatch(env: Env) {
         try {
           await tell(mine, tomorrow, "tomorrow");
         } catch (err) {
-          await admin.from("snow_sites").update({ alerted_on: null, alerted_pushes: null }).in("job_id", marked);
+          await noteFailedWrite(admin.from("snow_sites").update({ alerted_on: null, alerted_pushes: null }).in("job_id", marked), "unmark snow customers nobody was told about", { task: "snow", company: company.id });
           throw err;
         }
         // The storm in the log. Not worth untelling everyone for: scheduling the storm logs it too.
@@ -843,7 +920,7 @@ async function snowWatch(env: Env) {
         );
         const sent = recipients.error ? recipients : await admin.from("notifications").insert(notices.map((n) => ({ company_id: company.id, user_id: n.user_id, kind: "snow", title: n.title, body: n.body, link: n.office ? "/snow" : "/field" })));
         if (sent.error) {
-          await admin.from("snow_sites").update({ ice_alerted_on: null }).in("job_id", marked);
+          await noteFailedWrite(admin.from("snow_sites").update({ ice_alerted_on: null }).in("job_id", marked), "unmark ice warnings nobody was sent", { task: "snow", company: company.id });
           throw new Error(sent.error.message);
         }
         tally.iced += mine.length;

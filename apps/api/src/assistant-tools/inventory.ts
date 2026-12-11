@@ -10,6 +10,7 @@
  */
 import { OFFICE, ORDER_STATUSES, orderTotal, roundQuantity, stillToCome } from "@crewtavo/core";
 import { z } from "zod";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { companyArg, friendly, one, requireRole, rows, tool, type ToolContext } from "./tool";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -310,7 +311,7 @@ export const inventoryTools = {
       );
       if (error) {
         // An order without its parts is no use: it goes again, when it may.
-        await ctx.db.from("purchase_orders").delete().eq("company_id", ctx.companyId).eq("id", order.id);
+        await noteFailedWrite(ctx.db.from("purchase_orders").delete().eq("company_id", ctx.companyId).eq("id", order.id), "remove an order whose parts weren't saved", { company_id: ctx.companyId, order_id: order.id });
         throw new Error(friendly(error.message));
       }
       const { order: made, got } = await orderById(ctx, order.id);

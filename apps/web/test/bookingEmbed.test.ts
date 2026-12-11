@@ -29,7 +29,11 @@ function website(frameCount: number, script = EMBED_SCRIPT, search = "") {
   return {
     frames, scrolls, location,
     post: (source: unknown, data: unknown) => listener!({ source, data }),
-    add: (src?: string) => frames.push(frame(src)) && frames[frames.length - 1]!,
+    add: (src?: string) => {
+      const added = frame(src);
+      frames.push(added);
+      return added;
+    },
   };
 }
 

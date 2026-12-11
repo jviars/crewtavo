@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
   rpcs: [] as Array<{ fn: string; args: Record<string, unknown> }>,
   updates: [] as Array<{ table: string; patch: Row }>,
   role: "owner",
-  file: null as Uint8Array | null,
+  file: null as Uint8Array<ArrayBuffer> | null,
   /** The rate limit keys that are past their allowance (matched by how they start, before hashing isn't known: by call order instead). */
   refuse: null as ((call: number) => boolean) | null,
   hits: 0,

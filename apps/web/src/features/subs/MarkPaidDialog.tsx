@@ -37,7 +37,7 @@ export function MarkPaidDialog({ pays, onClose, onPaid }: { pays: readonly ToPay
       return markPaid({ ids: pays.map((p) => p.id), method, paid_on: paidOn, reference: reference.trim() || null, amount: one && value !== total ? value : null });
     },
     onSuccess: () => {
-      refreshPay(queryClient);
+      void refreshPay(queryClient);
       onPaid?.();
       onClose();
     },

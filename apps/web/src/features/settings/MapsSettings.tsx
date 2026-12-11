@@ -21,14 +21,13 @@ import { Section } from "@/components/ui/Section";
 import { SectionSkeleton } from "@/components/ui/Skeleton";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { ErrorState } from "@/components/ui/States";
-import { supabase, unwrap } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
 import { checkGoogleElevation } from "../measure/googleElevation";
 import { checkGooglePlaces } from "../measure/googlePlaces";
 import { SwitchRow } from "./SettingsKit";
 import { AUTO_NAME, checkEsriKey, checkGoogleKey, choiceName, DEFAULT_CHOICES, googleFirst, imageryUsable, mapKeys, teamDefault, type ImageryChoice } from "../measure/imagery";
-import { loadSettings } from "@/lib/companySettings";
+import { loadSettings, mergeSettings } from "@/lib/companySettings";
 import { Select } from "@/components/ui/Select";
 
 type Provider = "esri" | "google";
@@ -44,15 +43,11 @@ export function MapsSettings() {
   });
   const maps = ((settings.data ?? {}).maps ?? {}) as MapSettings;
 
-  const writeMaps = async (patch: MapSettings) => {
-    // Read the settings fresh, so a change someone made meanwhile isn't undone.
-    const current = await loadSettings(company.id);
-    const maps = { ...((current.maps ?? {}) as MapSettings), ...patch };
-    unwrap(await supabase().from("companies").update({ settings: { ...current, maps } as never }).eq("id", company.id));
-  };
+  // Merged into settings.maps as it's saved then, so a change someone made meanwhile isn't undone.
+  const writeMaps = (patch: MapSettings) => mergeSettings(company.id, { maps: patch });
   const saved = () => {
     queryClient.invalidateQueries({ queryKey: ["company", company.id] });
-    session.refresh();
+    void session.refresh();
   };
   const save = useMutation({
     meta: { inline: true },

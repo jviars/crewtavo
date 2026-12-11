@@ -423,7 +423,7 @@ export async function deleteQuoWebhook(env: Pick<Env, "QUO_API_URL">, key: strin
 // Webhook signatures
 // ---------------------------------------------------------------------------------------------
 
-const base64Bytes = (value: string): Uint8Array | null => {
+const base64Bytes = (value: string): Uint8Array<ArrayBuffer> | null => {
   try {
     const binary = atob(value);
     return Uint8Array.from(binary, (ch) => ch.charCodeAt(0));

@@ -13,7 +13,7 @@ const decoder = new TextDecoder();
 export const toBase64Url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-export function fromBase64Url(text: string): Uint8Array {
+export function fromBase64Url(text: string): Uint8Array<ArrayBuffer> {
   const b64 = text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4);
   return Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
 }
@@ -26,7 +26,7 @@ const keyCache = new Map<string, Promise<CryptoKey>>();
  * the server and already unlocks all the data, so it adds no new exposure. Rotating it then has the
  * same effect as changing ENCRYPTION_KEY: apps must be reconnected and old client links stop working.
  */
-function keyMaterial(env: Env): { raw: Uint8Array; salt: string } {
+function keyMaterial(env: Env): { raw: Uint8Array<ArrayBuffer>; salt: string } {
   const explicit = env.ENCRYPTION_KEY?.trim();
   if (explicit) {
     try {
@@ -96,7 +96,7 @@ export async function verifyToken<T extends { exp: number }>(env: Env, token: st
   const [body, mac] = parts as [string, string];
   if (!body || !mac) return null;
   const key = await deriveKey(env, "sign");
-  let signature: Uint8Array;
+  let signature: Uint8Array<ArrayBuffer>;
   try {
     signature = fromBase64Url(mac);
   } catch {

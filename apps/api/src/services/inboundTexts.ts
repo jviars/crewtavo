@@ -29,6 +29,7 @@
  */
 import { phoneMatchKey } from "@crewtavo/core/recipients";
 import type { Db } from "../lib/supabase";
+import { noteFailedWrite } from "../lib/dbWrite";
 import { clearStop, lastDigits, noteStop, phoneKey, type StopDetails } from "./textsOff";
 
 export interface InboundText {
@@ -60,7 +61,11 @@ type Notice = { title: string; body: string; link: string };
 export async function tellOffice(admin: Db, companyId: string, notice: Notice) {
   const { data: office } = await admin.from("memberships").select("user_id").eq("company_id", companyId).eq("active", true).in("role", ["owner", "admin", "office"]);
   if (!office?.length) return;
-  await admin.from("notifications").insert(office.map((m) => ({ company_id: companyId, user_id: m.user_id, kind: "client", title: notice.title.slice(0, 300), body: notice.body, link: notice.link })));
+  await noteFailedWrite(
+    admin.from("notifications").insert(office.map((m) => ({ company_id: companyId, user_id: m.user_id, kind: "client", title: notice.title.slice(0, 300), body: notice.body, link: notice.link }))),
+    "tell the office about a text",
+    { company_id: companyId },
+  );
 }
 
 /** Files the text, and returns the companies whose automations should look at it. */
@@ -127,15 +132,17 @@ export async function receiveText(admin: Db, text: InboundText, companies: reado
     const first = under.size === 0;
     under.add(contact.client_id);
     touched.add(contact.company_id);
-    await admin.from("messages").insert({
-      company_id: contact.company_id, client_id: contact.client_id, channel: "sms", direction: "in", status: "received",
-      body, external_id: text.sid, sent_by: null, from_phone: text.from, from_name: contact.name.slice(0, 200),
-    });
-    // STOP or START is about the number, once for the company; the office hears once too.
+    // STOP or START is about the number, once for the company; the office hears once too. Filed
+    // after it's done, as a client's text is.
     let changed = false;
     if (first && keyword === "stop") changed = await noteStop(admin, contact.company_id, text.from, stopped);
     else if (first && keyword === "start") changed = await clearStop(admin, contact.company_id, text.from);
-    else if (keyword) continue;
+    const { error: fileError } = await admin.from("messages").insert({
+      company_id: contact.company_id, client_id: contact.client_id, channel: "sms", direction: "in", status: "received",
+      body, external_id: text.sid, sent_by: null, from_phone: text.from, from_name: contact.name.slice(0, 200),
+    });
+    if (fileError) throw new Error(`Couldn't file a text from a contact: ${fileError.message}`);
+    if (keyword && !first) continue;
     const notice = changed && phrase
       ? { title: `${contact.name} asked to stop texts`, body: `They texted ${theirWords} from ${text.from}, so Crewtavo won't text that number. If that isn't what they meant, you can turn its texts back on from the client's page, only if they ask.` }
       : changed && keyword === "stop"

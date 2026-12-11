@@ -22,7 +22,7 @@ export async function roofSegments(apiKey: string, lat: number, lng: number): Pr
     requiredQuality: "MEDIUM",
     key: apiKey,
   });
-  const response = await fetch(`https://solar.googleapis.com/v1/buildingInsights:findClosest?${params}`);
+  const response = await fetch(`https://solar.googleapis.com/v1/buildingInsights:findClosest?${params}`, { signal: AbortSignal.timeout(20_000) });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Solar API returned ${response.status}`);
   const body = (await response.json()) as {

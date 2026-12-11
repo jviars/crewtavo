@@ -185,7 +185,7 @@ export function RoleDialog({ role, existing, storage, onClose }: { role: Company
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["company-roles", session.company.id] });
       queryClient.invalidateQueries({ queryKey: ["team", session.company.id] });
-      if (storage) refreshStorage(queryClient);
+      if (storage) void refreshStorage(queryClient);
       onClose();
     },
   });

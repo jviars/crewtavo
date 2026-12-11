@@ -30,6 +30,7 @@ import { app } from "./app";
 import { readEnv } from "./env";
 import { forwardTo } from "./lib/address";
 import { closeAfterUnreadBodies } from "./lib/connection";
+import { backgroundUnderWay } from "./lib/background";
 import { cronMatches } from "./lib/cron";
 import { gateway } from "./lib/gateway";
 import { reportError, toCrewtavo } from "./lib/monitoring";
@@ -40,7 +41,7 @@ import { stackServices, withStack } from "./lib/stack";
 import { adminClient } from "./lib/supabase";
 import { retryStartup, setStartup, startup, whenIdle, worthRetrying, type Startup } from "./lib/startup";
 import { refreshErrorReports } from "./services/usageReports";
-import { CRON_TASKS, runTask, type TaskName } from "./tasks";
+import { CRON_TASKS, reportTaskFailure, reportTaskProblems, runTask, type TaskName } from "./tasks";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const staticDir = process.env.CREWTAVO_STATIC_DIR ?? join(here, "public");
@@ -217,25 +218,47 @@ async function migrate(again = false): Promise<void> {
 // from the last tick is skipped rather than started twice. Tasks are safe to run concurrently
 // across replicas, but CREWTAVO_SCHEDULER=off keeps extra replicas quiet.
 // ---------------------------------------------------------------------------------------------
-const running = new Set<TaskName>();
+/** The tasks running now: when each started, and whether it's been said to be slow (watch). */
+const running = new Map<TaskName, { since: number; slow: boolean }>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** Set once the server has been asked to stop (shutdown, below): nothing new starts after that. */
 let stopping = false;
 
+/**
+ * How long a task runs before it's taken to be stuck: far past what any of them takes (seconds for
+ * most, minutes for the nightly ones), and while it runs, the next ones are skipped. Backups have
+ * a limit of their own: a dump may take hours, and it's stopped at three (services/backups.ts).
+ */
+const SLOW_TASK_MS = 15 * 60_000;
+const SLOW_AFTER: Partial<Record<TaskName, number>> = { backups: 3 * 60 * 60_000 + SLOW_TASK_MS };
+
+/** A task still running far past its time is said, once, in the log and to error monitoring. It's left to finish. */
+function watch(now: number) {
+  for (const [task, run] of running) {
+    const limit = SLOW_AFTER[task] ?? SLOW_TASK_MS;
+    if (run.slow || now - run.since < limit) continue;
+    run.slow = true;
+    console.error(`Task ${task} has been running for ${Math.round((now - run.since) / 60_000)} minutes; later runs wait for it`);
+    reportError(new Error(`Task ${task} is still running after ${limit / 60_000} minutes`), { task });
+  }
+}
+
 async function tick() {
   const now = new Date();
+  watch(now.getTime());
   for (const [expression, tasks] of Object.entries(CRON_TASKS)) {
     if (!cronMatches(expression, now)) continue;
     for (const task of tasks) {
       if (running.has(task)) continue;
-      running.add(task);
+      running.set(task, { since: Date.now(), slow: false });
       runTask(task, env)
         .then((result) => {
           if (process.env.CREWTAVO_LOG_TASKS === "1" || Object.values(result).some((v) => typeof v === "number" && v > 0)) console.log(JSON.stringify({ task, ...result }));
+          reportTaskProblems(task, result);
         })
         .catch((error) => {
           console.error(`Task ${task} failed`, error);
-          reportError(error, { task });
+          reportTaskFailure(task, error);
         })
         .finally(() => running.delete(task));
     }
@@ -280,8 +303,9 @@ const DRAIN_MS = 25_000;
 
 /**
  * Asked to stop, which every update does to the version it replaces: no more background tasks are
- * started and no more connections taken, then it waits for what's under way, so a request isn't cut
- * off and a task isn't killed half-way through a charge or a send. It stops as soon as that's done.
+ * started and no more connections taken, then it waits for what's under way (requests, tasks, and
+ * the work requests left running after answering, lib/background.ts), so a request isn't cut off
+ * and a task isn't killed half-way through a charge or a send. It stops as soon as that's done.
  */
 async function shutdown(signal: string) {
   // Asked a second time (Ctrl-C again): stop now.
@@ -295,9 +319,12 @@ async function shutdown(signal: string) {
     // A connection kept open between requests (a browser's, Railway's proxy's) would hold the server
     // open until it timed out. One with a request under way is left alone until it has answered.
     (listener as HttpServer).closeIdleConnections();
-    return closed && running.size === 0;
+    return closed && running.size === 0 && backgroundUnderWay() === 0;
   }, DRAIN_MS);
-  if (!idle) console.log(`Still busy after ${DRAIN_MS / 1000} seconds (${[...running].join(", ") || "open requests"}); stopping anyway`);
+  if (!idle) {
+    const busy = [...running.keys(), ...(backgroundUnderWay() ? [`${backgroundUnderWay()} after a response`] : [])];
+    console.log(`Still busy after ${DRAIN_MS / 1000} seconds (${busy.join(", ") || "open requests"}); stopping anyway`);
+  }
   process.exit(0);
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"));

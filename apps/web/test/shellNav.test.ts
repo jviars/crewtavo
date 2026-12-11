@@ -4,6 +4,7 @@
  * its short time).
  */
 import { readFileSync } from "node:fs";
+import type { Permission, Role } from "@crewtavo/core/roles";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +14,7 @@ import { CHAT_OFF_TAB, createItems, foldedGroups, MOBILE_TABS, mobileTabs, NAV_G
 import { noticeTone, shortWhen } from "../src/components/shell/Notifications";
 
 const chatOn = { team_chat: { enabled: true } };
-const person = (role: string, permissions: string[] = [], settings: Record<string, unknown> = chatOn) => ({ role, permissions, company: { settings } });
+const person = (role: Role, permissions: Permission[] = [], settings: Record<string, unknown> = chatOn) => ({ role, permissions, company: { settings } });
 
 describe("the phone's tab bar", () => {
   it("is Home, My day, Schedule and Chat, with More after them: five in all", () => {
