@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="https://railway.com/deploy/crewtavo?referralCode=pQ_v0d"><img src="https://railway.com/button.svg" alt="Deploy on Railway" height="40"></a>
+  <a href="https://alternativeto.net/software/crewtavo/about/?utm_source=badge&utm_medium=referral"><img src="https://alternativeto.net/static/badges/badge-compact-color.svg" alt="Crewtavo on AlternativeTo" height="40"></a>
 </p>
 
 <p align="center">
