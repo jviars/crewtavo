@@ -74,7 +74,10 @@ img, svg { flex-shrink: 0; }
 /* What sits above a page: the top bar, and in the public demo its bar too (--demo-bar-height, which
    the demo bar sets). Pages as tall as the window (Measure, Team chat, the website builder) take it off. */
 :root { --page-top: calc(var(--topbar-height) + var(--demo-bar-height, 0px)); }
-.shell { min-height: 100vh; display: flex; }
+/* The part of the screen that shows, not 100vh: in an iPhone app on the home screen 100vh takes in the
+   status bar too (59px more), so a screen as tall as the window (Team chat) could still scroll, and
+   iOS scrolled it there to show the box you tapped and left it, header under the status bar. */
+.shell { min-height: 100vh; min-height: 100dvh; display: flex; }
 .sidebar {
   width: var(--sidebar-width); flex: none; background: var(--ground); border-right: 1px solid var(--ground-border);
   padding: 16px 12px; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; height: 100vh;

@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Poin
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useNavigation, useNavigationType, useViewTransitionState } from "react-router-dom";
 import { supabase } from "@/lib/api";
 import { logoUrl } from "@/lib/files";
+import { keyboardUp } from "@/lib/keyboardFit";
 import { announceTopLayer } from "@/lib/motion";
 import { isSub, useSession } from "@/lib/session";
 import { setTheme, useTheme } from "@/lib/theme";
@@ -113,21 +114,16 @@ function OfflinePill() {
 /** How far down each screen in this tab's history was scrolled, by its history entry (location.key). */
 const scrolledTo = new Map<string, number>();
 
-// Fields that don't bring up the phone's keyboard (or a picker in its place).
-const NO_KEYBOARD = new Set(["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image", "hidden"]);
-const opensKeyboard = (el: Element | null) =>
-  el instanceof HTMLInputElement ? !NO_KEYBOARD.has(el.type) && !el.readOnly : el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable);
-
 /**
- * Whether the phone's keyboard is up: something you type in has focus on a touch screen. iOS keeps
- * the bottom bar pinned to the page behind the keyboard, so it floats over the form as you scroll;
- * the bar steps aside until you're done typing.
+ * Whether the phone's keyboard is up (lib/keyboardFit.ts). iOS keeps the bottom bar pinned to the
+ * page behind the keyboard, so it floats over the form as you scroll; the bar steps aside while the
+ * keyboard shows, and comes back when it goes, even with the box still focused.
  */
 function useTyping() {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     const touch = window.matchMedia("(pointer: coarse)");
-    const check = () => setTyping(touch.matches && opensKeyboard(document.activeElement));
+    const check = () => setTyping(touch.matches && keyboardUp());
     // Moving to the next field blurs this one first, so look once focus has landed.
     const later = () => setTimeout(check);
     document.addEventListener("focusin", check);
