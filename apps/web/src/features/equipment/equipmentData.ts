@@ -1,9 +1,14 @@
-/** Shared queries and types for equipment, its maintenance schedules, paperwork and history. */
+/**
+ * Shared queries and types for equipment, its maintenance schedules, paperwork and history, and
+ * what the charts read: meter readings (how much each machine runs) and upkeep costs, each a
+ * repair or a service by the entry it was logged with (equipmentFigures.ts works them out).
+ */
 import { documentLabel, dueProgress, dueSummary, expirySummary, type DueState, type IntervalUnit, type Meter } from "@crewtavo/core/equipment";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/api";
 import { everyRow } from "@/lib/paging";
 import { can, hasRole, type Session } from "@/lib/session";
+import type { Reading, UpkeepCost } from "./equipmentFigures";
 
 export interface Equipment {
   id: string;
@@ -168,6 +173,56 @@ export function groupByEquipment<T extends { equipment_id: string }>(rows: T[] |
   const map = new Map<string, T[]>();
   for (const row of rows ?? []) map.set(row.equipment_id, [...(map.get(row.equipment_id) ?? []), row]);
   return map;
+}
+
+/** A meter reading as logged (a reading entry: by hand, or from a trip with the odometer). */
+export interface LoggedReading extends Reading {
+  equipment_id: string;
+  /** Logged from a trip (public.trips, through private.trip_truck_reading). */
+  trip: boolean;
+}
+
+/** Meter readings since a day, the company's or one machine's, oldest first. Readings only: a service entry copies the meter it was at, which may be days old. */
+export function useReadings(companyId: string, since: string, options: { equipmentId?: string; enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: ["equipment", companyId, "readings", options.equipmentId ?? "all", since],
+    enabled: options.enabled ?? true,
+    queryFn: async () => {
+      const rows = await everyRow(
+        () => {
+          const q = supabase().from("equipment_logs").select("id, equipment_id, done_on, meter_reading, notes").eq("company_id", companyId).eq("kind", "reading").not("meter_reading", "is", null).gte("done_on", since);
+          return options.equipmentId ? q.eq("equipment_id", options.equipmentId) : q;
+        },
+        { order: "done_on" },
+      );
+      return rows.map((r): LoggedReading => ({ equipment_id: r.equipment_id, on: r.done_on, value: Number(r.meter_reading), trip: /^Trip( · |$)/.test(r.notes ?? "") }));
+    },
+  });
+}
+
+/**
+ * What's been spent keeping equipment going (expenses on a machine), since a day or all of it, the
+ * company's or one machine's: for those who see costs (seesEquipmentCosts). A cost logged with a
+ * repair entry is a repair; any other (service, renewing tags) a service.
+ */
+export function useUpkeepCosts(companyId: string, options: { since?: string; equipmentId?: string; enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: ["equipment", companyId, "upkeep", options.equipmentId ?? "all", options.since ?? "all"],
+    enabled: options.enabled ?? true,
+    queryFn: async () => {
+      const rows = await everyRow(
+        () => {
+          let q = supabase().from("expenses").select("id, equipment_id, amount, incurred_on, logs:equipment_logs(kind)").eq("company_id", companyId).not("equipment_id", "is", null);
+          if (options.since) q = q.gte("incurred_on", options.since);
+          return options.equipmentId ? q.eq("equipment_id", options.equipmentId) : q;
+        },
+        { order: "incurred_on" },
+      );
+      return (rows as unknown as Array<{ equipment_id: string; amount: number; incurred_on: string; logs: Array<{ kind: string }> | null }>).map(
+        (r): UpkeepCost => ({ equipment_id: r.equipment_id, amount: Number(r.amount), incurred_on: r.incurred_on, repair: (r.logs ?? []).some((l) => l.kind === "repair") }),
+      );
+    },
+  });
 }
 
 /** After logging work or editing equipment: everything that shows equipment refreshes. */

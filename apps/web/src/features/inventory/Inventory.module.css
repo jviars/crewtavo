@@ -1,4 +1,5 @@
-/* Inventory: trucks and the shop, what's on each, parts orders and suppliers, and the dialogs that move, count and receive parts. */
+/* Inventory: trucks and the shop, what's on each, parts orders and suppliers, and the dialogs that move, count and receive parts.
+   The Stock tab (StockTab.tsx) at the end: figures, Running low, Used each week, On order, and the trucks and places. */
 
 /* A part and how many, a row each: the part takes the room, the count a fixed width, then remove. */
 .lines { display: grid; gap: 8px; }
@@ -106,3 +107,130 @@
 /* A count row just scanned, until the next one. */
 .countList li.scanned label { color: var(--green); font-weight: 600; }
 .scanStart { justify-self: start; margin-bottom: 12px; }
+
+/* ------------------------------------------------------------------------------------------------
+   The Stock tab (Inventory-Stock.dc.html). Colors of its own with dark values: amber for low, and
+   the four colors for what parts are for (the stage colors and a slate), the rest in grey.
+   ------------------------------------------------------------------------------------------------ */
+.stock {
+  --inv-amber: #e5a422;
+  --inv-amber-text: #8a5a00;
+  --inv-1: var(--quote);
+  --inv-2: var(--req);
+  --inv-3: var(--info);
+  --inv-4: #5f7d8c;
+  --inv-other: #b4b9bf;
+  display: grid;
+  gap: 40px;
+  min-width: 0;
+}
+:global(.dark) .stock {
+  --inv-amber: var(--amber-9);
+  --inv-amber-text: var(--amber-11);
+  --inv-4: #7f9aa8;
+  --inv-other: #5b6066;
+}
+.section { min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 12px; }
+.h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
+.secCount { font-size: var(--fs-15); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.headNote { margin-left: auto; font-size: 13.5px; color: var(--text-3); }
+.headAction { margin-left: auto; align-self: center; }
+.headSearch { margin-left: auto; align-self: center; }
+.headSearch :global(.search-field) { min-width: 15rem; }
+.none { margin: 0; padding: 4px 0; font-size: var(--fs-14); color: var(--text-3); }
+.note { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-3); }
+.link { padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-14); font-weight: 600; color: var(--accent-text, var(--accent)); cursor: pointer; }
+.link:hover { text-decoration: underline; }
+.pair { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+
+/* Running low: a part a row, a place a column, each count against its restock level. */
+.gridScroll { overflow-x: auto; }
+.grid { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.grid thead th { padding: 0 12px 10px; border-bottom: 1px solid var(--border); color: var(--text-3); font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
+.grid th[scope="row"] { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--row-divider); text-align: left; font-weight: 500; color: var(--ink); }
+.grid td { padding: 12px; border-bottom: 1px solid var(--row-divider); vertical-align: middle; font-variant-numeric: tabular-nums; }
+.grid :is(th, td):first-child { padding-left: 0; }
+.grid :is(th, td):last-child { padding-right: 0; }
+.grid tbody tr:last-child :is(th, td) { border-bottom: 0; }
+.grid .num { text-align: right; white-space: nowrap; color: var(--text-2); }
+.grid tr[data-quiet] :is(th, td):not(.doCell) { opacity: 0.62; }
+.lowPart { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lowPart b { display: block; font-weight: 600; color: var(--ink); }
+.lowPart small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 400; color: var(--text-3); }
+.swatch { flex: none; width: 4px; height: 30px; border-radius: 2px; }
+.na { color: var(--text-4); }
+.cell { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; gap: 3px 8px; align-items: center; max-width: 108px; min-width: 78px; }
+.cell > b { grid-row: 1 / 3; min-width: 22px; font-size: 17px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cell > small { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+.cellBar { height: 5px; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+.cellBar i { display: block; height: 100%; border-radius: 3px; background: var(--job); }
+.cell[data-state="low"] > b { color: var(--inv-amber-text); }
+.cell[data-state="low"] .cellBar i { background: var(--inv-amber); }
+.cell[data-state="out"] > b { color: var(--danger); }
+.doCell { text-align: right; white-space: nowrap; }
+.doCell > *, .lowDo > * { vertical-align: middle; }
+.doCell > * + * { margin-left: 10px; }
+.quietDo { font-size: 13.5px; color: var(--text-3); }
+.firstMove { padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--text-3); white-space: nowrap; cursor: pointer; }
+.firstMove:hover { color: var(--ink); text-decoration: underline; }
+.waiting { display: inline-flex; flex-direction: column; align-items: flex-end; font-size: 13.5px; color: var(--text-2); }
+.waiting small { font-size: 12.5px; color: var(--text-3); }
+.keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 12px; font-size: 13px; color: var(--text-3); }
+.keys > span { display: inline-flex; align-items: center; gap: 6px; }
+.keys i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
+.keysQuiet { color: var(--text-3); }
+.fine { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 14px; color: var(--text-2); }
+.fine > :global(svg) { flex: none; color: var(--text-3); }
+
+/* Running low on a phone: a part a row, its places under it. */
+.lowList { display: grid; margin: 0; padding: 0; list-style: none; }
+.lowList li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--row-divider); }
+.lowList li:first-child { padding-top: 4px; }
+.lowList li[data-quiet] > :not(.lowDo) { opacity: 0.62; }
+.lowDo { text-align: right; }
+.lowCells { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px 22px; padding-left: 14px; }
+.lowCells > span { display: grid; gap: 4px; }
+.lowPlace { font-size: 12px; color: var(--text-3); }
+
+/* Used each week: a stacked column a week. */
+.cols { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 10px; }
+.colsAxis { display: flex; flex-direction: column; justify-content: space-between; height: 220px; font-size: var(--fs-12); color: var(--text-4); text-align: right; white-space: nowrap; transform: translateY(-7px); font-variant-numeric: tabular-nums; }
+.colsPlot { height: 220px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; align-items: end; background: linear-gradient(var(--divider), var(--divider)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--divider), var(--divider)) 0 50% / 100% 1px no-repeat; border-bottom: 1px solid var(--border-strong); }
+.col { height: 100%; display: flex; flex-direction: column-reverse; gap: 2px; min-width: 0; }
+.col > i { display: block; flex: none; border-radius: 2px; }
+.col > i:last-child { border-radius: 4px 4px 2px 2px; }
+.colsDates { grid-column: 2; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; margin-top: 8px; font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; }
+.colsDates > span { text-align: center; overflow: visible; }
+
+/* On order: an order a row, its supplier and what's left to come, then the amount and when. */
+.orders { display: grid; }
+.order { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--row-divider); color: inherit; text-decoration: none; }
+.order:first-child { padding-top: 2px; }
+.order:last-child { border-bottom: 0; }
+.order:hover b { text-decoration: underline; }
+.order b { display: block; font-weight: 600; color: var(--ink); }
+.order small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-3); }
+.orderAmt { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink); }
+.orderAmt small { font-weight: 500; }
+.orderAmt small[data-late] { color: var(--danger); }
+
+/* A new order's parts, filled in from Stock. */
+.orderParts { display: grid; gap: 6px; margin: 0 0 16px; padding: 0 0 14px; border-bottom: 1px solid var(--row-divider); list-style: none; font-size: var(--fs-14); color: var(--ink); }
+.orderParts b { font-variant-numeric: tabular-nums; }
+.orderParts span { color: var(--text-3); }
+
+@media (max-width: 1100px) {
+  .pair { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+}
+@media (max-width: 900px) {
+  .stock { gap: 32px; }
+  .headSearch { flex: 1 1 100%; margin-left: 0; }
+  .headSearch :global(.search-field) { min-width: 0; width: 100%; }
+  .lowDo { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 11rem; }
+  .lowDo > * + * { margin-left: 0; }
+  .lowDo .firstMove { white-space: normal; text-align: right; }
+  .headNote { flex: 1 1 100%; margin-left: 0; }
+  .colsPlot, .colsDates { gap: 4px; }
+  .colsDates { font-size: 11px; }
+}

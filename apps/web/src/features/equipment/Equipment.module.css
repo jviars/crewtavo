@@ -1,58 +1,240 @@
-/* Equipment (Page-Equipment.dc.html; on a phone Mobile-Business.dc.html, Equipment) and one machine's page. */
+/* Equipment (Equipment-List.dc.html) and one machine's page (Equipment-Truck.dc.html); on a phone the
+   list keeps the app's inbox rows. Flat on hairlines, no cards: the figures in a strip, Coming due a
+   line from last done to due, today marked; red overdue, amber due within three weeks, teal later;
+   service teal and repairs amber wherever upkeep is split. */
 
-/* What's overdue across the list: one quiet line between hairlines, its icon red, "Show them" on the right. */
-.warnline { display: flex; align-items: center; gap: 10px; min-height: 42px; border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); font-size: var(--fs-13); color: var(--text-2); }
-.warnline > svg { flex: none; color: var(--danger); }
-.warnline :global(.link-btn) { font-size: var(--fs-13); }
+.page {
+  --eq-amber: #e5a422;
+  --eq-amber-text: #8a5a00;
+  --eq-amber-tint: #fdf4df;
+  --eq-slate: #5f7d8c;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  min-width: 0;
+}
+:global(.dark) .page {
+  --eq-amber: var(--amber-9);
+  --eq-amber-text: var(--amber-11);
+  --eq-amber-tint: var(--amber-3);
+  --eq-slate: #7f9aa8;
+}
+/* The page header and the controls sit closer than the sections under them. */
+.page > :global(.page-header) { margin-bottom: -14px; }
+.section { min-width: 0; }
+.grow { flex: 1; }
+.quiet { color: var(--text-3); }
 
-/* A row's second line: what's next, red when it's overdue and amber when it's coming due. */
-.due[data-tone="danger"] { color: var(--danger); font-weight: 600; }
-.due[data-tone="warning"] { color: var(--warning); font-weight: 600; }
+/* A section's heading: the title, a quiet count, a quiet note on the right. */
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 12px; }
+.h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
+.count { font-size: var(--fs-15); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.headNote { margin-left: auto; font-size: 13.5px; color: var(--text-3); }
+.headAction { margin-left: auto; }
+.none { margin: 0; padding: 4px 0; font-size: var(--fs-14); color: var(--text-3); }
+
+/* The filters: chips for what to show, the crew, the search. */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast), border-color var(--dur-fast); }
+.chip:hover { border-color: var(--border-strong); color: var(--ink); }
+.chip span { font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.chip[aria-pressed="true"] { border-color: var(--solid, var(--ink)); background: var(--solid, var(--ink)); color: var(--on-solid, #fff); }
+.chip[aria-pressed="true"] span { color: color-mix(in srgb, var(--on-solid, #fff) 72%, transparent); }
+.select { gap: 8px; font-weight: 500; }
+.select svg { color: var(--text-3); }
+.search :global(.search-field) { width: 220px; height: var(--control); }
+
+/* Coming due: the machine and what, the line across the weeks, the words on the right. */
+.due { display: grid; min-width: 0; }
+.dueTicks, .dueRow { display: grid; grid-template-columns: 200px minmax(0, 1fr) 150px; gap: 14px; align-items: center; }
+.dueTicks { height: 22px; }
+.dueScale { position: relative; height: 100%; }
+.dueScale b { position: absolute; top: 2px; transform: translateX(-50%); font-size: 11.5px; font-weight: 500; color: var(--text-4); white-space: nowrap; }
+.dueScale b[data-first] { transform: none; }
+.dueScale b[data-now] { color: var(--ink); font-weight: 650; }
+.dueRow { min-height: 38px; border-top: 1px solid var(--row-divider); }
+.dueLabel { display: flex; gap: 6px; min-width: 0; font-size: 13.5px; color: var(--text-2); text-decoration: none; white-space: nowrap; }
+.dueLabel b { flex: none; color: var(--ink); font-weight: 600; }
+.dueLabel span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dueLabel:hover b { text-decoration: underline; text-underline-offset: 2px; }
+.dueTrack { position: relative; height: 38px; }
+.dueTrack > i { position: absolute; top: 50%; }
+.dueSpan { height: 6px; margin-top: -3px; border-radius: 3px; background: color-mix(in srgb, var(--c) 30%, transparent); }
+.dueSpan[data-cut] { border-radius: 0 3px 3px 0; -webkit-mask: linear-gradient(90deg, transparent, #000 36px); mask: linear-gradient(90deg, transparent, #000 36px); }
+.dueSpan[data-paper] { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--c) 45%, transparent) 0 6px, transparent 6px 10px); }
+.dueLate { height: 6px; margin-top: -3px; border-radius: 0 3px 3px 0; background: repeating-linear-gradient(135deg, var(--danger) 0 3px, var(--danger-tint) 3px 6px); }
+.dueEnd { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--surface); }
+.dueTrack > s { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); opacity: 0.85; }
+.dueUndated { position: absolute; top: 50%; left: 8px; transform: translateY(-50%); font-size: 12.5px; color: var(--text-3); white-space: nowrap; }
+.dueWords { font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--text-3); }
+.dueWords[data-tone="danger"] { color: var(--danger); }
+.dueWords[data-tone="warning"] { color: var(--eq-amber-text); }
+.keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 12px; font-size: 13px; color: var(--text-3); }
+.keys > span { display: inline-flex; align-items: center; gap: 6px; }
+.keys i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
+.keys em { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.keys .keyPaper { width: 18px; height: 6px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--text-4) 0 5px, transparent 5px 8px); }
+.keysQuiet { color: var(--text-3); }
+.fold { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 0; border: 0; background: none; color: var(--info); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; justify-self: start; }
+.fold:hover { text-decoration: underline; text-underline-offset: 2px; }
+.fold svg { color: var(--text-3); }
+
+/* The list, grouped: a table on a computer. */
+.table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.table th { padding: 0 12px 10px; border-bottom: 1px solid var(--border); color: var(--text-3); font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
+.table td { padding: 12px; border-bottom: 1px solid var(--row-divider); vertical-align: middle; font-variant-numeric: tabular-nums; }
+.table :is(th, td):first-child { padding-left: 0; }
+.table :is(th, td):last-child { padding-right: 0; }
+.table .num { text-align: right; white-space: nowrap; }
+.groupHead th { padding: 22px 0 10px; border-bottom: 1px solid var(--border); color: var(--ink); font-size: 15px; font-weight: 650; }
+.table tbody tr.groupHead:first-child th { padding-top: 6px; }
+.groupHead i { display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; transform: translateY(-1px); }
+.groupHead span { margin-left: 8px; color: var(--text-3); font-weight: 500; }
+.machine { position: relative; }
+.machine:hover td { background: var(--fill); }
+.machine:has(.rowLink:focus-visible) td { background: var(--fill); }
+.rowLink { display: block; color: var(--ink); font-weight: 600; text-decoration: none; }
+.rowLink::after { content: ""; position: absolute; inset: 0; }
+.rowLink:focus-visible { outline: none; }
+.machine:has(.rowLink:focus-visible) { outline: 2px solid var(--focus, var(--green)); outline-offset: -2px; }
+.name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.name > span:last-child { min-width: 0; }
+.name small { display: block; font-size: 12.5px; color: var(--text-3); }
+.kind { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--fill-2); color: var(--text-2); }
+.next { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13.5px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; flex: none; padding: 0 9px; border-radius: 999px; background: var(--fill-2); color: var(--text-2); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+.pill[data-tone="danger"] { background: var(--danger-tint); color: var(--danger); }
+.pill[data-tone="warning"] { background: var(--eq-amber-tint); color: var(--eq-amber-text); }
+.pill[data-tone="info"] { background: var(--info-tint); color: var(--info); }
+.pill[data-tone="info"]::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill[data-tone="good"] { background: var(--green-tint); color: var(--green); }
+.upkeep { display: grid; grid-template-columns: minmax(0, 1fr) 70px; align-items: center; gap: 10px; }
+.upkeep b { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+.upBar { display: flex; gap: 2px; height: 8px; min-width: 0; }
+.upBar[data-thick] { height: 14px; }
+.upBar i { display: block; min-width: 3px; height: 100%; border-radius: 2px; }
+.upBar[data-thick] i { border-radius: 3px; }
+.foldRow td { padding-top: 14px; border-bottom: 0; }
+.foldRow .fold { margin-top: 0; }
+
+/* A row's second line on a phone: what's next, red when it's overdue and amber when it's coming due. */
+.dueText[data-tone="danger"] { color: var(--danger); font-weight: 600; }
+.dueText[data-tone="warning"] { color: var(--warning); font-weight: 600; }
 .dueNone { color: var(--text-3); }
 
-/* On a phone the group heading and the red or amber line already say where each one stands, so the
-   row gives that room to what's due (Mobile-Business, Equipment). */
-@media (max-width: 900px) {
-  .list :global(.il-aside) { display: none; }
-}
+/* The crew's colour as a small dot before its name. */
+.crew { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-2); white-space: nowrap; }
+.crew i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 
-/* The crew's colour as a small square before its name. */
-.crew { display: inline-flex; align-items: center; gap: 6px; }
-.crew i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+/* ---------- One machine ---------- */
+.columns { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+.columns[data-one] { grid-template-columns: minmax(0, 1fr); }
 
-/* A machine's page: the main photo at the top of the side column, rounded, no frame. */
-.cover { display: block; overflow: hidden; border-radius: 12px; background: var(--fill-2); }
-.cover img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+/* Miles or hours each week: a column a week, the scale on the left, service and repairs under the weeks. */
+.cols { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 10px; }
+.colsAxis { display: flex; flex-direction: column; justify-content: space-between; height: 220px; font-size: var(--fs-12); color: var(--text-4); text-align: right; white-space: nowrap; transform: translateY(-7px); font-variant-numeric: tabular-nums; }
+.colsPlot { position: relative; height: 220px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 5px; align-items: end; background: linear-gradient(var(--divider), var(--divider)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--divider), var(--divider)) 0 50% / 100% 1px no-repeat; border-bottom: 1px solid var(--border-strong); }
+.col { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.col > i { display: block; min-height: 2px; border-radius: 3px 3px 1px 1px; background: var(--eq-slate); }
+.col:hover > i { filter: brightness(1.08); }
+.col > em { position: absolute; left: 50%; bottom: -16px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: var(--job); }
+.col > em[data-kind="repair"] { background: var(--eq-amber); }
+.colsDates { grid-column: 2; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 5px; margin-top: 22px; font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; }
+.colsDates > span { overflow: visible; text-align: center; }
 
-/* A schedule's or paper's state on the right: the dot and words, the date under them. */
-.when { display: grid; justify-items: end; gap: 2px; }
-.when small { font-size: var(--fs-12); color: var(--text-3); }
+/* Cost to own by year. */
+.years { display: grid; gap: 14px; }
+.years > div { display: grid; grid-template-columns: 72px minmax(0, 1fr) 76px; gap: 12px; align-items: center; font-size: 14px; }
+.year { font-weight: 600; }
+.year small { display: block; font-size: 12px; font-weight: 500; color: var(--text-3); }
+.years b { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sentence { margin: 14px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--text-2); }
 
-/* History: who did what, with their notes in full under it. */
+/* Maintenance: the name and interval, a bar of how much is used, Log it done. */
+.plans { display: grid; }
+.plan { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, 230px) auto; gap: 18px; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--row-divider); }
+.plan:last-child { border-bottom: 0; }
+.planName b { display: block; font-size: 14.5px; font-weight: 600; }
+.planName span { display: block; font-size: 12.5px; line-height: 1.45; color: var(--text-3); }
+.prog { display: grid; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-3); }
+.prog[data-tone="danger"] { color: var(--danger); }
+.prog[data-tone="warning"] { color: var(--eq-amber-text); }
+.progBar { position: relative; height: 8px; border-radius: 4px; background: var(--fill-2); overflow: hidden; }
+.progBar i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--job); }
+.prog[data-tone="danger"] .progBar i { background: var(--danger); }
+.prog[data-tone="warning"] .progBar i { background: var(--eq-amber); }
+.rowActions { display: flex; align-items: center; gap: 4px; }
+
+/* Tags and inspection. */
+.papers { display: grid; }
+.paper { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--row-divider); font-size: 14px; }
+.paper:last-child { border-bottom: 0; }
+.paper b { font-weight: 600; }
+.paper small { display: block; font-size: 12.5px; color: var(--text-3); }
+.paperIcon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: var(--fill-2); color: var(--text-3); }
+.paperWhen { font-size: 13.5px; color: var(--text-3); white-space: nowrap; }
+.paperWhen[data-tone="danger"] { color: var(--danger); font-weight: 600; }
+.paperWhen[data-tone="warning"] { color: var(--eq-amber-text); font-weight: 600; }
+
+/* History: the day, a dot for the kind, what and who, what it cost. */
+.log { display: grid; }
+.logRow { display: grid; grid-template-columns: 92px 10px minmax(0, 1fr) auto auto; gap: 14px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--row-divider); font-size: 14px; }
+.logRow:last-child { border-bottom: 0; }
+.logDay { color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.logDot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-4); transform: translateY(-1px); }
+.logDot[data-kind="service"] { background: var(--job); }
+.logDot[data-kind="repair"] { background: var(--eq-amber); }
+.logRow b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.logRow small { display: block; font-size: 12.5px; color: var(--text-3); }
+.logAmount { font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
 .logNotes { margin: 4px 0 0; font-size: var(--fs-13); line-height: 1.45; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.logRow { align-items: flex-start; }
-.logRow :global(.rel-head) { white-space: normal; overflow-wrap: anywhere; }
-.logRow > :global(.rel-lead) { padding-top: 1px; }
-.logRow > :global(.rel-end), .logRow > :global(.rel-actions) { padding-top: 6px; }
+.logActions { align-self: center; }
+
+/* A machine's page: the main photo at the top of Details, rounded, no frame. */
+.cover { display: block; overflow: hidden; margin-bottom: 14px; border-radius: 12px; background: var(--fill-2); }
+.cover img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 
 .foot { display: flex; align-items: center; gap: 12px; padding-top: 10px; font-size: var(--fs-12); color: var(--quiet); }
 .foot :global(.link-btn) { margin-left: auto; font-size: var(--fs-12); }
 
+/* A group of choices in a dialog (Maintenance to track, Tags and inspection): labelled like the form's fields. */
+.legend { margin-bottom: 6px; padding: 0; font-size: var(--fs-13); font-weight: 600; color: var(--ink); }
+
+@media (max-width: 1100px) {
+  .dueTicks, .dueRow { grid-template-columns: 160px minmax(0, 1fr) 130px; }
+  .columns { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+}
+
 @media (max-width: 900px) {
+  .page { gap: 24px; }
+  .page > :global(.page-header) { margin-bottom: -8px; }
+  .controls { gap: 10px; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(-1 * var(--page-pad-x, 16px)); padding: 0 var(--page-pad-x, 16px); scrollbar-width: none; width: calc(100% + 2 * var(--page-pad-x, 16px)); }
+  .chips::-webkit-scrollbar { display: none; }
+  .controls .grow { display: none; }
+  .search { flex: 1; min-width: 0; }
+  .search :global(.search-field) { width: 100%; }
+  /* Coming due on a phone: the machine and words on a line, the line across under them. */
+  .dueTicks { grid-template-columns: minmax(0, 1fr); }
+  .dueTicks > span:not(.dueScale) { display: none; }
+  .dueScale b[data-minor] { display: none; }
+  .dueRow { grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding-top: 8px; }
+  .dueTrack { grid-column: 1 / -1; grid-row: 2; height: 26px; }
+  .dueWords { grid-row: 1; grid-column: 2; font-size: 12.5px; }
+  .headNote { margin-left: 0; flex-basis: 100%; }
+  .list :global(.il-aside) { display: none; }
+  .crew i { border-radius: 2px; }
+  .plan { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+  .prog { grid-column: 1 / -1; grid-row: 2; }
+  .paper { grid-template-columns: 34px minmax(0, 1fr) auto; }
+  .paper .paperWhen { grid-column: 2; grid-row: 2; }
+  .logRow { grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 4px 12px; }
+  .logDay { grid-column: 2; grid-row: 2; font-size: 12.5px; }
+  .logDot { grid-column: 1; grid-row: 1; }
+  .colsPlot, .colsDates { gap: 2px; }
+  .colsDates > span:nth-child(odd):not(:last-child) { visibility: hidden; }
   .cover { border-radius: 14px; }
-  .when small { font-size: var(--fs-13); }
   .logNotes { font-size: var(--fs-14); }
   .foot { padding: 12px 0; border-top: 1px solid var(--row-divider); font-size: var(--fs-13); }
 }
-
-/* On a phone a schedule's or paper's state and its buttons go under its name. */
-@media (max-width: 900px) {
-  .wrapRows :global(.rel-row), .wrapRows:global(.rel) > :global(.rel-row) { flex-wrap: wrap; row-gap: 6px; }
-  .wrapRows :global(.rel-body) { flex: 1 1 100%; }
-  .wrapRows :global(.rel-end) { flex: 1 1 auto; min-width: 0; justify-content: flex-start; white-space: normal; }
-  .wrapRows :global(.rel-actions) { margin-left: auto; }
-  .wrapRows .when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
-}
-
-/* A group of choices in a dialog (Maintenance to track, Tags and inspection): labelled like the form's fields. */
-.legend { margin-bottom: 6px; padding: 0; font-size: var(--fs-13); font-weight: 600; color: var(--ink); }
