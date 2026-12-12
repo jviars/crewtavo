@@ -18,7 +18,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { FilterTabs } from "@/components/ui/Toolbar";
 import { EntityStatus } from "@/components/ui/StatusPill";
 import { supabase, unwrap } from "@/lib/api";
-import { formatDateTime, formatMoneyCents } from "@/lib/format";
+import { formatDateTime, formatMoneyCents, formatMoneyCompact } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import styles from "./Marketing.module.css";
 
@@ -37,6 +37,61 @@ export function useCampaignResults() {
     meta: { silent: true },
     queryFn: async () => unwrap(await supabase().rpc("campaign_results", { p_company: session.company.id })) as unknown as Results[],
   });
+}
+
+/**
+ * An email campaign's steps as tiles (Marketing-Results.dc.html): sent, opened, clicked and booked,
+ * each with a bar of its share of those sent, and what the bookings have been paid when someone with
+ * Invoices is looking.
+ */
+export function CampaignSteps({ r }: { r: Results }) {
+  const rates = campaignRates(r);
+  const paid = r.revenue != null && r.revenue > 0;
+  const steps = [
+    { n: r.sent.toLocaleString(), label: "Sent", of: r.sent },
+    { n: r.opened.toLocaleString(), label: `Opened · ${rates.opened}%`, of: r.opened },
+    { n: r.clicked.toLocaleString(), label: `Clicked · ${rates.clicked}%`, of: r.clicked },
+    { n: paid ? formatMoneyCompact(r.revenue) : r.bookings.toLocaleString(), label: paid ? `${r.bookings.toLocaleString()} booked` : "Booked", of: r.bookings },
+  ];
+  return (
+    <ol className={styles.steps} aria-label="What it brought in">
+      {steps.map((step) => (
+        <li key={step.label} className={styles.step}>
+          <b>{step.n}</b>
+          <span>{step.label}</span>
+          <i aria-hidden="true" style={{ ["--w" as string]: r.sent ? Math.min(1, step.of / r.sent) : 0 }} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * A sent campaign's row in the one-off list (Marketing-Results.dc.html): a bar of those who opened it,
+ * the darker part those who clicked, with the rates beside it.
+ */
+export function OpenBar({ r }: { r: Results }) {
+  const rates = campaignRates(r);
+  const texted = textResultsLine(r);
+  return (
+    <span className={styles.openBar}>
+      <span className={styles.openTrack} aria-hidden="true">
+        <i style={{ width: `${rates.opened}%` }} />
+        <i style={{ width: `${rates.clicked}%` }} />
+      </span>
+      <span>{rates.opened}% opened · {rates.clicked}% clicked{texted ? ` · ${texted}` : ""}</span>
+    </span>
+  );
+}
+
+/** Beside it, what the bookings it brought have been paid (for someone with Invoices), and how many. */
+export function CampaignBooked({ r }: { r: Results }) {
+  return (
+    <span className={styles.booked}>
+      {r.revenue != null && r.revenue > 0 && <b>{formatMoneyCents(r.revenue)}</b>}
+      <span>{r.bookings ? `${r.bookings.toLocaleString()} booked` : "Nothing booked yet"}</span>
+    </span>
+  );
 }
 
 /** "120 sent · 46% opened · 9% clicked · 40 texted · 38 delivered · 3 bookings · $4,200.00", the money only for someone with Invoices. */

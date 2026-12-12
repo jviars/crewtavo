@@ -106,9 +106,10 @@ describe("referrals", () => {
   it("say what credits earned counts, as Marketing's overview does, with friends still to pay on a line of their own", () => {
     const tab = source("../src/features/marketing/Referrals.tsx");
     expect(tab).toContain('export const EARNED_HINT = "Not on an invoice yet";');
-    expect(tab).toContain("note={<>{EARNED_HINT}<span className={styles.noteLine}>{pending}</span></>}");
-    expect(source("../src/features/marketing/Marketing.module.css")).toContain(".noteLine { display: block; }");
-    expect(source("../src/features/marketing/MarketingPage.tsx")).toContain("note={EARNED_HINT} />");
+    // In the credits bar's key, with friends still to pay as a key of their own.
+    expect(tab).toContain('label: `Earned, ${EARNED_HINT.toLowerCase()}`');
+    expect(tab).toContain('label: `Once ${waiting}`');
+    expect(source("../src/features/marketing/MarketingResults.tsx")).toContain("note={EARNED_HINT} />");
   });
 
   it("say a paid invoice a referral credit covered whole is covered, not paid in full with no payments", () => {
@@ -274,7 +275,7 @@ describe("social posts", () => {
     expect(meta.highlights.find((h) => h.title === "Reviews as pictures")!.text).toContain("A 4 or 5-star review becomes a square card");
     expect(APP_INFO.marketing!.highlights.find((h) => h.title === "Social")!.text).toContain("4 and 5-star reviews");
     expect(source("../src/features/apps/MarketingPanel.tsx")).toContain("photos marked OK to share and 4 and 5-star Google reviews");
-    expect(source("../src/features/marketing/Social.tsx")).toContain('"Post job photos, a 4 or 5-star review or an update, now or later."');
+    expect(source("../src/features/marketing/Social.tsx")).toContain('"Nothing planned. Post job photos, a 4 or 5-star review or an update, now or later."');
   });
 
   it("never says only 5-star reviews post, outside automatic posts, anywhere in Marketing's words", () => {

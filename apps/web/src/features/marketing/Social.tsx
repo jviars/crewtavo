@@ -4,9 +4,10 @@
  * or words alone (SocialComposer), now or later. Scheduled posts can be changed or cancelled until
  * they start; each post says how it went on each network, with its link or what went wrong, and one
  * that may have posted is settled by a person. In the narrow column: where posts can go, and automatic
- * 5-star posts. Laid out as App-Marketing.dc.html's sections: posts are inbox rows on hairlines (a
- * draft or a scheduled post opens to edit), New post a quiet action on its section's heading; on a
- * phone each section is an inset card on the grouped screen (Mobile-Apps.dc.html › Marketing).
+ * 5-star posts. Laid out as the design canvas's Marketing-Social.dc.html: the next two weeks as a
+ * strip of days with a dot for each post set, the drafts and scheduled posts under it (or a dashed
+ * slot with when the last post went), then the posts that went, each a card with its picture, where
+ * it went by logo, and what went wrong; a draft or a scheduled post opens to edit.
  *
  * Office staff can't read Apps, so what's connected comes from GET /api/social. ?compose=photos&photos=…
  * (a job's Photos card) and ?compose=review&review=… (Marketing → Reviews) open a new post with those
@@ -23,18 +24,19 @@ import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { SourceMark } from "./SourceMark";
-import { InboxGroup, InboxList, InboxRow, ListFoot } from "@/components/ui/InboxList";
+import { ListFoot } from "@/components/ui/InboxList";
 import { Menu } from "@/components/ui/Menu";
-import { RelatedList, RelatedRow, Section } from "@/components/ui/Section";
-import { InboxSkeleton, SectionSkeleton } from "@/components/ui/Skeleton";
-import { EmptyState, ErrorState } from "@/components/ui/States";
+import { Section } from "@/components/ui/Section";
+import { SectionSkeleton } from "@/components/ui/Skeleton";
+import { ErrorState } from "@/components/ui/States";
 import { EntityStatus, StatusPill } from "@/components/ui/StatusPill";
 import { api } from "@/lib/api";
-import { clockText } from "@/lib/format";
+import { addDaysIso, clockText, dateIn, formatDate, timeAgo, todayIn, weekdayName } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { undoable } from "@/lib/undo";
 import styles from "./Presence.module.css";
+import t from "./Tabs.module.css";
 import { ShareElsewhere } from "./ShareElsewhere";
 import { SocialComposer, type ComposerStart } from "./SocialComposer";
 import { CHECK_WORDS, networkChoices, networkLine, postSummary, socialKey, sourceWords, useSocialPosts, useSocialState, whenWords, type SocialPost, type SocialState } from "./socialData";
@@ -44,6 +46,7 @@ export function Social() {
   const [params, setParams] = useSearchParams();
   const state = useSocialState();
   const done = useSocialPosts("done");
+  const upcoming = useSocialPosts("upcoming");
   const [composing, setComposing] = useState<{ post?: SocialPost | null; start?: ComposerStart | null } | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
 
@@ -75,15 +78,14 @@ export function Social() {
   if (state.isPending) {
     return (
       <div className={cx("m-grouped", styles.tab)}>
-        <DetailColumns side={<SectionSkeleton rows={3} />}><InboxSkeleton rows={3} /></DetailColumns>
+        <DetailColumns side={<SectionSkeleton rows={3} />}><SectionSkeleton rows={4} /></DetailColumns>
       </div>
     );
   }
   if (state.error) return <ErrorState error={state.error} onRetry={() => state.refetch()} />;
   const s = state.data;
   const nothing = !s.networks.facebook.connected && !s.networks.instagram.connected && !s.networks.google.ready;
-  // Null while it isn't known yet.
-  const noneDone = done.isPending ? null : done.isSuccess && !done.data.pages.some((p) => p.posts.length);
+  const onEdit = (post: SocialPost) => setComposing({ post });
 
   return (
     <div className={cx("m-grouped", styles.tab)}>
@@ -95,47 +97,89 @@ export function Social() {
           </>
         }
       >
-        <PostList list="upcoming" state={s} title="Drafts and scheduled" nothing={nothing} noneDone={noneDone} onNew={() => setComposing({})} onEdit={(post) => setComposing({ post })} highlight={highlight} />
-        <PostList list="done" state={s} title="Posts" nothing={nothing} noneDone={noneDone} onNew={() => setComposing({})} onEdit={(post) => setComposing({ post })} highlight={highlight} />
+        <NextTwoWeeks state={s} upcoming={upcoming} done={done} nothing={nothing} onNew={() => setComposing({})} onEdit={onEdit} highlight={highlight} />
+        <Posted state={s} posts={done} onEdit={onEdit} highlight={highlight} />
       </DetailColumns>
       {composing && <SocialComposer key={composing.post?.id ?? "new"} open onClose={() => setComposing(null)} state={s} post={composing.post} start={composing.start} />}
     </div>
   );
 }
 
-function PostList({ list, state, title, nothing, noneDone, onNew, onEdit, highlight }: { list: "upcoming" | "done"; state: SocialState; title: string; nothing: boolean; noneDone: boolean | null; onNew: () => void; onEdit: (post: SocialPost) => void; highlight: string | null }) {
-  const posts = useSocialPosts(list);
-  const rows = posts.data?.pages.flatMap((p) => p.posts) ?? [];
-  // New post sits on the first section's heading, as App-Marketing.dc.html's New campaign does.
-  const action = list === "upcoming" ? <Button icon="plus" onClick={onNew}>New post</Button> : undefined;
-  if (posts.isPending || (list === "upcoming" && noneDone === null && !rows.length)) return <Section title={title} action={action} flush><InboxSkeleton rows={2} /></Section>;
-  if (posts.error) return <ErrorState error={posts.error} onRetry={() => posts.refetch()} />;
-  if (!rows.length) {
-    if (list === "done") return null;
-    // The big empty state only when there's nothing at all: posts that went are listed below.
-    if (!noneDone) return <Section title={title} action={action}><p className={styles.note}>Nothing scheduled.</p></Section>;
-    return (
-      <EmptyState icon="share" title="No posts yet" action={<Button icon="plus" onClick={onNew}>New post</Button>}>
-        {nothing ? "Connect Facebook & Instagram to post here. You can still download photos and share them anywhere." : "Post job photos, a 4 or 5-star review or an update, now or later."}
-      </EmptyState>
-    );
-  }
+type Posts = ReturnType<typeof useSocialPosts>;
+const postsOf = (posts: Posts) => posts.data?.pages.flatMap((p) => p.posts) ?? [];
+const DAYS_SHOWN = 14;
+
+/**
+ * The next two weeks as a strip of days, a dot for each post set for one, then the drafts and
+ * scheduled posts as cards; with nothing planned, a dashed slot saying when the last post went and a
+ * button to plan one.
+ */
+function NextTwoWeeks({ state, upcoming, done, nothing, onNew, onEdit, highlight }: { state: SocialState; upcoming: Posts; done: Posts; nothing: boolean; onNew: () => void; onEdit: (post: SocialPost) => void; highlight: string | null }) {
+  const session = useSession();
+  const tz = session.company.timezone;
+  const today = todayIn(tz);
+  const rows = postsOf(upcoming);
+  const last = postsOf(done).find((p) => p.status === "posted" || p.status === "partly_posted");
+  const byDay = new Map<string, number>();
+  for (const p of rows) if (p.status === "scheduled" && p.scheduled_for) byDay.set(dateIn(p.scheduled_for, tz), (byDay.get(dateIn(p.scheduled_for, tz)) ?? 0) + 1);
+  const days = Array.from({ length: DAYS_SHOWN }, (_, i) => addDaysIso(today, i));
+  const lastWords = last ? `Your last post went out ${formatDate(last.finished_at ?? last.created_at)}, ${timeAgo(last.finished_at ?? last.created_at)}.` : null;
   return (
-    <Section title={title} count={posts.hasNextPage ? undefined : rows.length} action={action} flush>
-      <InboxList
-        label={title}
-        inset
-        foot={posts.hasNextPage && <ListFoot more={{ onClick: () => posts.fetchNextPage(), loading: posts.isFetchingNextPage }}>Showing {rows.length}</ListFoot>}
-      >
-        <InboxGroup>
-          {rows.map((post) => <PostRow key={post.id} post={post} state={state} onEdit={onEdit} highlight={highlight === post.id} />)}
-        </InboxGroup>
-      </InboxList>
+    <Section title="The next two weeks" action={rows.length > 0 && <Button icon="plus" onClick={onNew}>New post</Button>}>
+      <div className={t.days} role="list" aria-label={`Posts set for ${formatDate(days[0]!)} to ${formatDate(days[DAYS_SHOWN - 1]!)}`}>
+        {days.map((day) => {
+          const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
+          const n = byDay.get(day) ?? 0;
+          return (
+            <div key={day} role="listitem" className={t.day} data-today={day === today || undefined} data-weekend={weekday === 0 || weekday === 6 || undefined} aria-label={`${formatDate(day)}${n ? `, ${n === 1 ? "1 post" : `${n} posts`}` : ""}`}>
+              <span>{weekdayName(weekday, "short")}</span>
+              <b>{Number(day.slice(8))}</b>
+              <i aria-hidden>{Array.from({ length: Math.min(n, 3) }, (_, k) => <em key={k} />)}</i>
+            </div>
+          );
+        })}
+      </div>
+      {upcoming.isPending ? <SectionSkeleton rows={2} /> : upcoming.error ? <ErrorState compact error={upcoming.error} onRetry={() => upcoming.refetch()} /> : rows.length ? (
+        <>
+          <div className={t.posts} style={{ marginTop: 20 }}>
+            {rows.map((post) => <PostCard key={post.id} post={post} state={state} onEdit={onEdit} highlight={highlight === post.id} />)}
+          </div>
+          {upcoming.hasNextPage && <ListFoot more={{ onClick: () => upcoming.fetchNextPage(), loading: upcoming.isFetchingNextPage }}>Showing {rows.length}</ListFoot>}
+        </>
+      ) : (
+        <div className={t.slot}>
+          <span>
+            {nothing
+              ? "Nothing planned. Connect Facebook & Instagram to post here; you can still download photos and share them anywhere."
+              : lastWords ? `Nothing planned. ${lastWords}` : "Nothing planned. Post job photos, a 4 or 5-star review or an update, now or later."}
+          </span>
+          <Button icon="plus" onClick={onNew}>Plan a post</Button>
+        </div>
+      )}
     </Section>
   );
 }
 
-function PostRow({ post, state, onEdit, highlight }: { post: SocialPost; state: SocialState; onEdit: (post: SocialPost) => void; highlight: boolean }) {
+/** Posts that went, or tried to, as cards with their pictures, newest first. */
+function Posted({ state, posts, onEdit, highlight }: { state: SocialState; posts: Posts; onEdit: (post: SocialPost) => void; highlight: string | null }) {
+  const rows = postsOf(posts);
+  if (posts.isPending) return <Section title="Posted"><SectionSkeleton rows={2} /></Section>;
+  if (posts.error) return <ErrorState error={posts.error} onRetry={() => posts.refetch()} />;
+  if (!rows.length) return null;
+  return (
+    <Section title="Posted" count={posts.hasNextPage ? undefined : rows.length}>
+      <div className={t.posts}>
+        {rows.map((post) => <PostCard key={post.id} post={post} state={state} onEdit={onEdit} highlight={highlight === post.id} />)}
+      </div>
+      {posts.hasNextPage && <ListFoot more={{ onClick: () => posts.fetchNextPage(), loading: posts.isFetchingNextPage }}>Showing {rows.length}</ListFoot>}
+    </Section>
+  );
+}
+
+/** A network's mark: posts to "google" go on the Business Profile, so they get its logo, not the G. */
+const networkMark = (network: string) => (network === "google" ? "Google Business Profile" : network);
+
+function PostCard({ post, state, onEdit, highlight }: { post: SocialPost; state: SocialState; onEdit: (post: SocialPost) => void; highlight: boolean }) {
   const session = useSession();
   const queryClient = useQueryClient();
   const [sharing, setSharing] = useState(false);
@@ -170,45 +214,48 @@ function PostRow({ post, state, onEdit, highlight }: { post: SocialPost; state: 
   const results = NETWORKS.map((n) => post.results.find((r) => r.network === n)).filter((r): r is NonNullable<typeof r> => Boolean(r));
   const editable = (post.status === "draft" || post.status === "scheduled") && state.marketing_on;
   const retryable = ["failed", "partly_posted", "check"].includes(post.status) && results.some((r) => r.status === "failed" || r.status === "skipped");
-  // The caption, so the post a notification links to can be brought into view (the shared row takes no ref).
-  const ref = useRef<HTMLSpanElement>(null);
+  const ref = useRef<HTMLElement>(null);
   // Once, when it's the post a notification links to: never again on a refetch.
   useEffect(() => {
     if (highlight) ref.current?.scrollIntoView({ block: "center" });
   }, [highlight]);
-  // When it goes first; a review's post says whose review on a line of its own.
-  // Where it goes as each network's logo, as Buffer and Later badge a post; the words are its title and for a screen reader.
-  const networks = post.networks.length > 0 && (
-    <span className={styles.networkMarks} title={summary.networks}>
-      {post.networks.map((n) => <SourceMark key={n} name={n} size={13} />)}
-      <span className="sr-only">{summary.networks}</span>
-    </span>
-  );
-  const details = [whenWords(post, session.company.timezone), networks, post.source !== "review" && sourceWords(post), post.automatic && "Automatic"];
   // Queued says nothing the line above doesn't while a post waits its turn.
   const shownResults = post.status === "draft" || post.status === "scheduled" ? results.filter((r) => r.status !== "waiting") : results;
   const posted = shownResults.filter((r) => r.status === "posted");
   const failed = act.error ?? remove.error;
-  // A draft or a scheduled post opens to edit: the whole row is its button. One that's gone has nothing to open.
-  const target = editable ? { onClick: () => onEdit(post) } : {};
+  // Posted says itself in its date; every other state wears its pill.
+  const settled = post.status === "posted";
+  const details = [whenWords(post, session.company.timezone), post.source !== "review" && post.source !== "text" && sourceWords(post), post.source === "text" && "words alone", post.automatic && "automatic"].filter(Boolean).join(" · ");
   return (
-    <InboxRow
-      {...target}
-      className={cx(styles.post, highlight && "post-highlight")}
-      title={<span ref={ref} className={styles.caption}>{post.caption.trim() || sourceWords(post)}</span>}
-      avatar={<PostThumb post={post} />}
-      subject={post.source === "review" && (
-        <span title={post.review?.words}>
+    <article ref={ref} className={cx(t.post, highlight && "post-highlight")}>
+      {/* A draft or a scheduled post opens to edit: the whole card is its button. One that's gone has nothing to open. */}
+      {editable && <button type="button" className={t.cover} aria-label="Edit this post" onClick={() => onEdit(post)} />}
+      <PostPicture post={post} />
+      <p className={t.postWords}>{post.caption.trim() || sourceWords(post)}</p>
+      {post.source === "review" && (
+        <p className={t.postReview} title={post.review?.words}>
           {post.review ? <>{post.review.words ? `“${post.review.words}” ` : ""}— {post.review.name ?? "A Google user"}</> : "A Google review that isn't here anymore"}
-        </span>
+        </p>
       )}
-      // On a phone the status leads the quiet line, so the right edge keeps only the menu.
-      meta={[<span className={cx("mobile-only", styles.metaStatus)}><EntityStatus kind="post" status={post.status} /></span>, ...details]}
-      aside={
-        <>
-          <span className="hide-mobile"><EntityStatus kind="post" status={post.status} /></span>
+      <div className={t.postMeta}>
+        {post.networks.length > 0 && (
+          // Where it goes as each network's logo, as Buffer and Later badge a post; the words are its title and for a screen reader.
+          // Once it's up, each logo is the link to it there.
+          <span className={cx(t.logos, t.above)} title={summary.networks}>
+            {post.networks.map((n) => {
+              const link = posted.find((r) => r.network === n)?.permalink;
+              return link
+                ? <a key={n} href={link} target="_blank" rel="noreferrer" aria-label={`See it on ${NETWORK_NAMES[n]}`} title={`See it on ${NETWORK_NAMES[n]}`}><SourceMark name={networkMark(n)} size={16} /></a>
+                : <SourceMark key={n} name={networkMark(n)} size={16} />;
+            })}
+            <span className="sr-only">{summary.networks}</span>
+          </span>
+        )}
+        <span className={t.grow}>{details}</span>
+        {!settled && <EntityStatus kind="post" status={post.status} />}
+        <span className={t.above}>
           <Menu
-            triggerClassName={cx("btn btn-sm btn-ghost btn-icon", styles.asideMore)}
+            triggerClassName="btn btn-sm btn-ghost btn-icon"
             label="Post actions"
             title={post.caption.trim() ? post.caption.trim().slice(0, 60) : sourceWords(post)}
             items={[
@@ -220,76 +267,65 @@ function PostRow({ post, state, onEdit, highlight }: { post: SocialPost; state: 
               { label: "Delete", icon: "trash", danger: true, hidden: post.status !== "draft", onSelect: deleteDraft },
             ]}
           />
-          <ShareElsewhere open={sharing} onClose={() => setSharing(false)} caption={post.caption} post={post} />
-        </>
-      }
-    >
-      {(post.note || shownResults.length > 0 || failed) && (
-        <>
-          {post.note && <p className={styles.postNote}>{post.note}</p>}
-          {shownResults.length > 0 && (
-            <ul className={styles.results} aria-label="Where it went">
-              {/* Where it went, on one line with a link to each; then each place that didn't, saying why. */}
-              {posted.length > 0 && (
-                <li>
-                  <span className={styles.resultLine}>
-                    <StatusPill label="Posted to" tone="good" />
-                    {posted.map((r, i) => (
-                      <span key={r.network} className={styles.resultPlace}>
-                        {r.permalink ? <a href={r.permalink} target="_blank" rel="noreferrer" aria-label={networkLine(r).text ?? NETWORK_NAMES[r.network]}><SourceMark name={r.network} size={12} />{NETWORK_NAMES[r.network]} <Icon name="external" size={12} /></a> : <span className={styles.placeName}><SourceMark name={r.network} size={12} />{NETWORK_NAMES[r.network]}</span>}
-                        {i < posted.length - 1 && <span aria-hidden>,</span>}
-                      </span>
-                    ))}
+        </span>
+        <ShareElsewhere open={sharing} onClose={() => setSharing(false)} caption={post.caption} post={post} />
+      </div>
+      {post.note && <p className={styles.postNote}>{post.note}</p>}
+      {shownResults.some((r) => r.status !== "posted") && (
+        <ul className={cx(styles.results, t.above)} aria-label="Where it went">
+          {/* Where it went is its logos, each a link; each place that didn't is a line saying why. */}
+          {shownResults.filter((r) => r.status !== "posted").map((r) => {
+            const line = networkLine(r);
+            return (
+              <li key={r.network}>
+                <span className={styles.resultLine}>
+                  <StatusPill label={`${NETWORK_NAMES[r.network]}: ${line.label}`} tone={r.status === "failed" ? "danger" : r.status === "unknown" || r.status === "retry" ? "warning" : "muted"} />
+                  {line.text ? <span>{line.text}</span> : null}
+                </span>
+                {r.status === "unknown" && (
+                  <span className={styles.resultActions}>
+                    <Button size="sm" onClick={() => resolve(r.network, true)}>{CHECK_WORDS[r.network].there}</Button>
+                    <Button size="sm" onClick={() => resolve(r.network, false)}>It isn't there, post it</Button>
                   </span>
-                </li>
-              )}
-              {shownResults.filter((r) => r.status !== "posted").map((r) => {
-                const line = networkLine(r);
-                return (
-                  <li key={r.network}>
-                    <span className={styles.resultLine}>
-                      <StatusPill label={`${NETWORK_NAMES[r.network]}: ${line.label}`} tone={r.status === "failed" ? "danger" : r.status === "unknown" || r.status === "retry" ? "warning" : "muted"} />
-                      {line.text ? <span>{line.text}</span> : null}
-                    </span>
-                    {r.status === "unknown" && (
-                      <span className={styles.resultActions}>
-                        <Button size="sm" onClick={() => resolve(r.network, true)}>{CHECK_WORDS[r.network].there}</Button>
-                        <Button size="sm" onClick={() => resolve(r.network, false)}>It isn't there, post it</Button>
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <FormError error={failed} />
-        </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
-    </InboxRow>
+      <FormError error={failed} />
+    </article>
   );
 }
 
-/** A network's logo on the round tile a related row leads with (Where it posts). */
-function NetworkTile({ network }: { network: Network }) {
-  return <span className="rel-icon"><SourceMark name={network} size={16} /></span>;
-}
-
-/** A post's picture: its first photo, a review's card in small, or what it is. */
-function PostThumb({ post }: { post: SocialPost }) {
+/** A post's picture: its first photo, a review's card in the business's colors, or its words on a violet tile. */
+function PostPicture({ post }: { post: SocialPost }) {
   const session = useSession();
-  if (post.thumb) return <div className="post-thumb"><img src={post.thumb} alt="" /></div>;
+  const photos = post.attachment_ids.length;
+  if (post.thumb) {
+    return (
+      <div className={t.postPhoto}>
+        <img src={post.thumb} alt="" loading="lazy" />
+        {photos > 1 && <span className={t.photoCount}>{photos} photos</span>}
+      </div>
+    );
+  }
   if (post.source === "review") {
     const colors = cardColors(brandColor(session.company.settings));
     // A review that's gone has no stars to show.
     const n = Math.max(0, Math.min(5, post.review?.rating ?? 0));
     return (
-      <div className="post-thumb post-card" style={{ background: colors.background, color: colors.text }} aria-hidden>
-        {n > 0 && <span className="post-card-stars">{"★".repeat(n)}</span>}
-        {post.review?.name && <span className="post-card-name">{post.review.name}</span>}
+      <div className={t.postCard} style={{ background: colors.background, color: colors.text }} aria-hidden>
+        {n > 0 && <span className={t.postStars}>{"★".repeat(n)}</span>}
+        {post.review?.words && <q>{post.review.words}</q>}
+        {post.review?.name && <span>{post.review.name}</span>}
       </div>
     );
   }
-  return <div className="post-thumb"><Icon name={post.source === "photos" ? "camera" : "edit"} size={20} /></div>;
+  if (post.source === "photos") return <div className={t.postPhoto}><Icon name="camera" size={22} /></div>;
+  // Words alone: the first sentence, big, as the post reads at a glance.
+  const first = post.caption.trim().split(/(?<=[.!?])\s/)[0] ?? "";
+  return <div className={t.postWordsTile} aria-hidden>{first || "Words alone"}</div>;
 }
 
 /** Where to go in Apps for what's in Google Business Profile's way, without saying its name twice. */
@@ -311,11 +347,11 @@ function WherePosts({ state }: { state: SocialState }) {
   const googleWaits = google.reason === "approval" || google.reason === "not_enabled";
   return (
     <Section title="Where it posts">
-      <RelatedList label="Where posts go">
-        <RelatedRow lead={<NetworkTile network="facebook" />} title="Facebook" detail={facebook.page_name} end={pill(facebook.connected, facebook.problem, facebook.missing)} />
-        <RelatedRow lead={<NetworkTile network="instagram" />} title="Instagram" detail={instagram.username ? `@${instagram.username}` : null} end={pill(instagram.connected, instagram.problem, instagram.missing)} />
-        <RelatedRow lead={<NetworkTile network="google" />} title="Google Business Profile" end={google.ready ? <StatusPill label="Connected" tone="good" /> : <StatusPill label={googleWaits ? "Waiting on Google" : "Not connected"} tone={googleWaits ? "warning" : "muted"} />} />
-      </RelatedList>
+      <ul className={t.nets} aria-label="Where posts go">
+        <li><SourceMark name="facebook" size={20} /><span className={t.grow}>Facebook{facebook.page_name && <small>{facebook.page_name}</small>}</span>{pill(facebook.connected, facebook.problem, facebook.missing)}</li>
+        <li><SourceMark name="instagram" size={20} /><span className={t.grow}>Instagram{instagram.username && <small>@{instagram.username}</small>}</span>{pill(instagram.connected, instagram.problem, instagram.missing)}</li>
+        <li><SourceMark name="Google Business Profile" size={20} /><span className={t.grow}>Google Business Profile</span>{google.ready ? <StatusPill label="Connected" tone="good" /> : <StatusPill label={googleWaits ? "Waiting on Google" : "Not connected"} tone={googleWaits ? "warning" : "muted"} />}</li>
+      </ul>
       <div className={cx(styles.copy, styles.afterList)}>
         {!facebook.connected && (connect ? <Link className={cx("btn btn-sm", styles.connect)} to="/apps/meta">{facebook.problem === "signin" ? "Reconnect Facebook & Instagram" : facebook.problem === "pick" ? "Pick your Page" : "Connect Facebook & Instagram"}</Link> : ask(facebook.problem === "signin" ? "reconnect Facebook & Instagram" : "connect Facebook & Instagram"))}
         {facebook.connected && missing.length > 0 && (
@@ -427,7 +463,7 @@ function AutoPosts({ state, timeZone }: { state: SocialState; timeZone: string }
                 }}
               />
               <span className={styles.networkChoice}>
-                <SourceMark name={c.network} size={14} />
+                <SourceMark name={networkMark(c.network)} size={14} />
                 {NETWORK_NAMES[c.network]}
                 {state.auto.enabled && networks.includes(c.network) && !c.enabled && c.reason && <span className={styles.checkNote}>{c.reason}</span>}
               </span>

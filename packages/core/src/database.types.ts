@@ -6716,6 +6716,11 @@ isOneToOne: false
 "mark_overdue_invoices":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"marketing_by_day":
+{ Args: { "p_company": string,"p_from": string,"p_to": string }; Returns: {
+              "automated": number,"campaign_paid": number,"day": string,"emails": number,"opened": number,"referral_paid": number,"referrals": number,"referrals_won": number,"review_asks": number,"review_clicks": number,"texts": number
+            }[]
+                           },
 "marketing_set_enabled":
 { Args: { "p_company": string,"p_enabled": boolean }; Returns: boolean
                            },

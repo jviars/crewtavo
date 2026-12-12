@@ -62,6 +62,8 @@ CREATE INDEX campaign_recipients_client_click_idx ON public.campaign_recipients 
 
 CREATE INDEX campaign_recipients_client_idx ON public.campaign_recipients USING btree (campaign_id, client_id);
 
+CREATE INDEX campaign_recipients_company_sent_idx ON public.campaign_recipients USING btree (company_id, sent_at) WHERE (status = 'sent'::text);
+
 CREATE UNIQUE INDEX campaign_recipients_link_token_idx ON public.campaign_recipients USING btree (link_token) WHERE (link_token IS NOT NULL);
 
 CREATE INDEX campaign_recipients_message_idx ON public.campaign_recipients USING btree (message_id) WHERE (message_id IS NOT NULL);

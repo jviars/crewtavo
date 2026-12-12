@@ -4,9 +4,10 @@
  * the link), and Edit, Publish or Unpublish (ShowcaseDialog). Showcases are made from a finished
  * job's page, or a finished visit's (?job=…&visit=… opens a new one here).
  *
- * As inbox rows grouped by what needs a look (B-Inbox.dc.html): one that came down by itself first,
- * then the published ones, then drafts, then recent finished jobs with photos and no showcase yet,
- * each a click from being one. A row opens its showcase; its menu shares it.
+ * Laid out as the design canvas's Marketing-Showcases.dc.html: each showcase a card with its before
+ * and after side by side (the photos marked so in its dialog; else its first two), one that came
+ * down by itself first, then published, then drafts; under them recent finished jobs with photos and
+ * no showcase yet, each a click from being one. A card opens its showcase; its buttons share it.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -14,18 +15,21 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button, cx } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Confirm";
 import { DetailColumns } from "@/components/ui/DetailPage";
-import { InboxGroup, InboxList, InboxRow, ListFoot } from "@/components/ui/InboxList";
+import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
-import { InboxSkeleton } from "@/components/ui/Skeleton";
+import { Section } from "@/components/ui/Section";
+import { SectionSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
+import { StatusPill } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { formatDate } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import styles from "./Presence.module.css";
+import t from "./Tabs.module.css";
 import { ShowcaseDialog, showcaseLink, socialPostPath } from "./ShowcaseDialog";
 import { takenDownWords } from "./showcaseWords";
-import { Thumb, useThumbs } from "./Thumbs";
+import { useThumbs } from "./Thumbs";
 
 type Open = { jobId: string; visitId?: string | null; showcaseId?: string | null };
 
@@ -53,7 +57,7 @@ export function Showcases() {
       unwrap(
         await supabase()
           .from("showcases")
-          .select("id, job_id, visit_id, title, description, status, token, published_at, unpublished_reason, created_at, job:jobs(number, title), photos:showcase_photos(attachment_id, sort, use_marked)")
+          .select("id, job_id, visit_id, title, description, status, token, published_at, unpublished_reason, created_at, job:jobs(number, title), photos:showcase_photos(attachment_id, sort, use_marked, role)")
           .eq("company_id", session.company.id)
           .order("created_at", { ascending: false })
           .limit(200),
@@ -104,90 +108,108 @@ export function Showcases() {
   const drafts = rows.filter((s) => s.status !== "published" && !takenDownWords(s));
   const made = new Set(rows.map((s) => s.job_id));
   const suggestions = (ready.data ?? []).filter((j) => !made.has(j.id)).slice(0, READY_SHOWN);
-  // Each row leads with its first photo, as a social post does.
-  const firstPhoto = (s: Row) => [...(s.photos ?? [])].sort((a, b) => a.sort - b.sort)[0];
+  const sorted = (s: Row) => [...(s.photos ?? [])].sort((a, b) => a.sort - b.sort);
+  // Its before and after, as the dialog marked them; else its first two photos.
+  const pair = (s: Row) => {
+    const photos = sorted(s);
+    const before = photos.find((p) => p.role === "before");
+    const after = photos.find((p) => p.role === "after");
+    return before && after ? [{ ...before, label: "Before" }, { ...after, label: "After" }] : photos.slice(0, 2).map((p) => ({ ...p, label: p.role === "before" ? "Before" : p.role === "after" ? "After" : null }));
+  };
   const thumbs = useThumbs([
-    ...rows.map((s) => ({ key: s.id, attachmentId: firstPhoto(s)?.attachment_id, marked: firstPhoto(s)?.use_marked })),
+    ...rows.flatMap((s) => pair(s).map((p, i) => ({ key: `${s.id}:${i}`, attachmentId: p.attachment_id, marked: p.use_marked }))),
     ...suggestions.map((j) => ({ key: j.id, attachmentId: j.first })),
   ]).data ?? {};
 
-  const row = (s: Row) => {
+  const card = (s: Row) => {
     const job = s.job as { number: number; title: string } | null;
-    const photoIds = [...(s.photos ?? [])].sort((a, b) => a.sort - b.sort).map((p) => p.attachment_id);
+    const photoIds = sorted(s).map((p) => p.attachment_id);
     const live = s.status === "published";
     const down = takenDownWords(s);
+    const shown = pair(s);
+    const view = () => setOpen({ jobId: s.job_id, showcaseId: s.id });
     return (
-      // The row opens the showcase in its dialog, not a page: the shared row's button form.
-      <InboxRow
-        key={s.id}
-        className={styles.showcase}
-        onClick={() => setOpen({ jobId: s.job_id, showcaseId: s.id })}
-        title={s.title}
-        avatar={<Thumb url={thumbs[s.id]} />}
-        square
-        // It came down by itself: why, in place of what it's about, as on the bell, so nobody wonders where the page went.
-        subject={down ? <span className={styles.downLine}>{down}</span> : s.description.trim() || job?.title || "Job"}
-        meta={[
-          job && <span><Link className={styles.metaLink} to={`/jobs/${s.job_id}`}>Job #{job.number}</Link></span>,
-          `${photoIds.length} ${photoIds.length === 1 ? "photo" : "photos"}`,
-          live && s.published_at && `Published ${formatDate(s.published_at)}`,
-          !live && !down && (s.status === "unpublished" ? "Unpublished" : "Draft"),
-        ]}
-        aside={
-          <Menu
-            triggerClassName={cx("btn btn-sm btn-ghost btn-icon", styles.asideMore)}
-            label={`Actions for ${s.title}`}
-            title={s.title}
-            items={[
-              { label: live ? "View" : "Edit", icon: live ? "eye" : "edit", kbd: "E", onSelect: () => setOpen({ jobId: s.job_id, showcaseId: s.id }) },
-              { label: "Copy link", icon: "copy", kbd: "C", hidden: !live, onSelect: () => copyText(showcaseLink(s.token), "Link copied") },
-              { label: "Open page", icon: "external", hidden: !live, onSelect: () => window.open(showcaseLink(s.token), "_blank", "noopener") },
-              { label: "Post to Facebook or Instagram", icon: "share", hidden: !live || !photoIds.length, onSelect: () => navigate(socialPostPath(s, photoIds)) },
-              { separator: true },
-              { label: "Unpublish", icon: "x", hidden: !live, onSelect: () => unpublish.mutate(s.id) },
-              { label: "Delete", icon: "trash", danger: true, onSelect: async () => (await confirm({ title: "Delete this showcase?", body: live ? "Its link stops working. The job's photos aren't touched." : "The job's photos aren't touched.", confirmLabel: "Delete", danger: true })) && remove.mutate(s) },
-            ]}
-          />
-        }
-      />
+      <article key={s.id} className={t.show}>
+        <button type="button" className={t.cover} aria-label={`${live ? "View" : "Edit"} ${s.title}`} onClick={view} />
+        <div className={t.pair} data-one={shown.length < 2 || undefined}>
+          {shown.length ? shown.map((p, i) => (
+            <div key={p.attachment_id}>
+              {thumbs[`${s.id}:${i}`] ? <img src={thumbs[`${s.id}:${i}`]} alt="" loading="lazy" /> : <Icon name="image" size={22} />}
+              {p.label && <span className={t.photoLabel} data-side={i ? "after" : "before"}>{p.label}</span>}
+            </div>
+          )) : <div><Icon name="image" size={22} /></div>}
+        </div>
+        <div className={t.row}>
+          <h3 className={cx(t.showTitle, t.grow)}>{s.title}</h3>
+          {down ? <StatusPill label="Taken down" tone="warning" /> : live ? <StatusPill label="Published" tone="good" /> : <StatusPill label={s.status === "unpublished" ? "Unpublished" : "Draft"} tone="muted" />}
+        </div>
+        {/* It came down by itself: why, in place of what it's about, as on the bell, so nobody wonders where the page went. */}
+        {down ? <p className={styles.downLine}>{down}</p> : (s.description.trim() || job?.title) && <p className={t.showWords}>{s.description.trim() || job?.title}</p>}
+        <div className={t.showFoot}>
+          <span className={t.grow}>
+            {job && <Link className={cx(styles.metaLink, t.above)} to={`/jobs/${s.job_id}`}>Job #{job.number}</Link>}
+            {job && " · "}
+            {live && s.published_at ? `published ${formatDate(s.published_at)}` : `${photoIds.length} ${photoIds.length === 1 ? "photo" : "photos"}${live ? "" : " · only you can see it"}`}
+          </span>
+          <span className={cx(t.row, t.above)} style={{ gap: 8 }}>
+            {live ? (
+              <>
+                <Button size="sm" icon="link" onClick={() => copyText(showcaseLink(s.token), "Link copied")}>Copy link</Button>
+                {photoIds.length > 0 && <Button size="sm" icon="share" onClick={() => navigate(socialPostPath(s, photoIds))}>Post it</Button>}
+              </>
+            ) : (
+              // Publishing checks its photos and asks about any not marked OK to share, so it happens in the dialog.
+              <Button size="sm" variant="primary" onClick={view}>{s.status === "unpublished" ? "Publish again" : "Publish"}</Button>
+            )}
+            <Menu
+              triggerClassName="btn btn-sm btn-ghost btn-icon"
+              label={`Actions for ${s.title}`}
+              title={s.title}
+              items={[
+                { label: live ? "View" : "Edit", icon: live ? "eye" : "edit", kbd: "E", onSelect: view },
+                { label: "Open page", icon: "external", hidden: !live, onSelect: () => window.open(showcaseLink(s.token), "_blank", "noopener") },
+                { separator: true },
+                { label: "Unpublish", icon: "x", hidden: !live, onSelect: () => unpublish.mutate(s.id) },
+                { label: "Delete", icon: "trash", danger: true, onSelect: async () => (await confirm({ title: "Delete this showcase?", body: live ? "Its link stops working. The job's photos aren't touched." : "The job's photos aren't touched.", confirmLabel: "Delete", danger: true })) && remove.mutate(s) },
+              ]}
+            />
+          </span>
+        </div>
+      </article>
     );
   };
 
   const suggestion = (j: (typeof suggestions)[number]) => (
-    <InboxRow
-      key={j.id}
-      className={styles.showcase}
-      onClick={() => setOpen({ jobId: j.id })}
-      title={j.title}
-      avatar={<Thumb url={thumbs[j.id]} />}
-      square
-      subject={(j.client as { display_name: string } | null)?.display_name ?? "Job"}
-      meta={[j.number != null && `Job #${j.number}`, `${j.photos} ${j.photos === 1 ? "photo" : "photos"}`]}
-      aside={<Button size="sm" icon="image" onClick={() => setOpen({ jobId: j.id })}>Make a showcase</Button>}
-    />
+    <div key={j.id} className={t.ready}>
+      <button type="button" className={t.cover} aria-label={`Make a showcase of ${j.title}`} onClick={() => setOpen({ jobId: j.id })} />
+      <div className={t.readyPhoto}>{thumbs[j.id] ? <img src={thumbs[j.id]} alt="" loading="lazy" /> : <Icon name="image" size={20} />}</div>
+      <b>{j.title}</b>
+      <span>{[(j.client as { display_name: string } | null)?.display_name, j.number != null && `Job #${j.number}`, `${j.photos} ${j.photos === 1 ? "photo" : "photos"}`].filter(Boolean).join(" · ")}</span>
+      <Button size="sm" className={t.above} onClick={() => setOpen({ jobId: j.id })}>Make a showcase</Button>
+    </div>
   );
 
   return (
     <div className={cx("m-grouped", styles.tab)}>
       <DetailColumns>
-        <p className={styles.lede}>
-          A finished job's before and after photos and a few lines about the work, on a page you can share. Make one from a finished job's page (its menu) or a finished visit. The client's name and address are never shown.
+        <p className={t.lead}>
+          A finished job's before and after, with a few lines about the work, on a page you can share. Make one from a job below, a finished job's menu or a finished visit. Clients' names and addresses never show on it.
         </p>
-        {list.isPending ? <InboxSkeleton rows={3} /> : list.error ? (
+        {list.isPending ? <SectionSkeleton rows={3} /> : list.error ? (
           <ErrorState error={list.error} onRetry={() => list.refetch()} />
         ) : !rows.length && !suggestions.length ? (
           <EmptyState icon="image" title="No showcases yet" action={<Link className="btn" to="/jobs">Go to jobs</Link>}>Finished jobs with photos show up here, ready to make into one.</EmptyState>
         ) : (
-          <InboxList
-            label="Showcases"
-            inset
-            foot={<ListFoot>Posting to Facebook or Instagram shares the photos as taken, without their drawings.</ListFoot>}
-          >
-            {takenDown.length > 0 && <InboxGroup label="Taken down" count={takenDown.length} tone="warning" icon="alert">{takenDown.map(row)}</InboxGroup>}
-            {published.length > 0 && <InboxGroup label="Published" count={published.length}>{published.map(row)}</InboxGroup>}
-            {drafts.length > 0 && <InboxGroup label="Drafts" count={drafts.length}>{drafts.map(row)}</InboxGroup>}
-            {suggestions.length > 0 && <InboxGroup label="Ready to showcase" count={suggestions.length}>{suggestions.map(suggestion)}</InboxGroup>}
-          </InboxList>
+          <>
+            {takenDown.length > 0 && <Section title="Taken down" count={takenDown.length}><div className={t.shows}>{takenDown.map(card)}</div></Section>}
+            {published.length + drafts.length > 0 && <Section title="Your showcases" count={published.length + drafts.length}><div className={t.shows}>{[...published, ...drafts].map(card)}</div></Section>}
+            {suggestions.length > 0 && (
+              <Section title="Finished jobs with photos" count={suggestions.length}>
+                <div className={t.readies}>{suggestions.map(suggestion)}</div>
+              </Section>
+            )}
+            <p className={t.note}>Posting one to Facebook or Instagram shares the photos as taken, without the lines drawn on them.</p>
+          </>
         )}
       </DetailColumns>
       {open && <ShowcaseDialog key={open.showcaseId ?? open.jobId} jobId={open.jobId} visitId={open.visitId} showcaseId={open.showcaseId} onClose={() => { setOpen(null); refresh(); }} />}

@@ -84,6 +84,19 @@
      colors whatever the stages wear, so a pink "Sent" dot can't read as a warning. */
   --dot-good: #5ba331;  --dot-info: #3474d4;     --dot-pending: #c9852a;
 
+  /* Marketing's channels, the same in each of its charts: campaign emails violet (lighter for opened,
+     lightest for clicked), referrals teal, review asks amber, campaign texts blue, the website pink. Then where new clients
+     came from: Google, Facebook and Instagram in their own colors, a call orange, the website pink, a bid
+     slate, a mailer gold, a sign green; anything else one of three more, and the rest gray. */
+  --mk-email: #8061e8;  --mk-email-2: #b3a1f2;  --mk-email-3: #d9d0f9;  --mk-email-tint: #f1edfd;  --mk-email-text: #5d3fcc;
+  --mk-referral: #10a38c; --mk-referral-tint: #e1f5f0; --mk-referral-text: #0b7a68;
+  --mk-review: #e5a422; --mk-review-tint: #fdf4df; --mk-review-text: #8a5a00;
+  --mk-web: #d94f8e;    --mk-web-2: #eda3c5;      --mk-web-tint: #fbe9f1;    --mk-web-text: #a8306a;
+  --mk-texts: #3474d4;  --mk-texts-tint: #e8f0fb;
+  --src-google: #4285f4; --src-facebook: #0866ff; --src-instagram: #e1306c;
+  --src-phone: #ec7a2d; --src-web: #d94f8e; --src-bid: #5f7d8c; --src-mail: #c9a227; --src-sign: #5ba331;
+  --src-x1: #8c5e3c; --src-x2: #6b7fd7; --src-x3: #2f9fb8; --src-other: #c9c8c1;
+
   /* Team chat: the name color a role picks (Chat settings), and its tint behind badges and @mentions. */
   --chat-amber: #94580e;   --chat-amber-tint: #fbf1e2;
   --chat-orange: #a8471b;  --chat-orange-tint: #fcebe1;
@@ -236,6 +249,13 @@
   --job: var(--teal-9);      --job-text: var(--teal-11);     --job-tint: var(--teal-3);
   --invoice: var(--crimson-9); --invoice-text: var(--crimson-11); --invoice-tint: var(--crimson-3);
   --dot-good: var(--grass-9); --dot-info: var(--blue-9);   --dot-pending: var(--amber-9);
+  --mk-email: var(--violet-10); --mk-email-2: var(--violet-8); --mk-email-3: var(--violet-6); --mk-email-tint: var(--violet-3); --mk-email-text: var(--violet-11);
+  --mk-referral: var(--teal-9); --mk-referral-tint: var(--teal-3); --mk-referral-text: var(--teal-11);
+  --mk-review: var(--amber-9); --mk-review-tint: var(--amber-3); --mk-review-text: var(--amber-11);
+  --mk-web: var(--crimson-9); --mk-web-2: var(--crimson-7); --mk-web-tint: var(--crimson-3); --mk-web-text: var(--crimson-11);
+  --mk-texts: var(--blue-9);  --mk-texts-tint: var(--blue-3);
+  --src-bid: #7f9aa8; --src-mail: #d8b23a; --src-sign: var(--grass-9);
+  --src-x1: #b07d58; --src-x2: #8898e6; --src-x3: #3fb5cf; --src-other: var(--sand-8);
 
   --chat-amber: #ffca16;   --chat-amber-tint: rgba(255, 202, 22, 0.13);
   --chat-orange: #ffa057;  --chat-orange-tint: rgba(255, 160, 87, 0.14);

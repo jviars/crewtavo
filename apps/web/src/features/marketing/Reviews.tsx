@@ -39,14 +39,15 @@ import {
   type AskWhen,
 } from "@crewtavo/core/marketing";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Button, cx, useJustDone } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Confirm";
 import { DetailColumns } from "@/components/ui/DetailPage";
+import { Dialog } from "@/components/ui/Dialog";
 import { Field, FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
-import { RelatedList, RelatedRow, Section } from "@/components/ui/Section";
+import { Section } from "@/components/ui/Section";
 import { SectionSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -63,8 +64,9 @@ import { MessageField, renderSample, type Token } from "./EmailEditor";
 import { GoogleNumbers, GoogleReviewList, GoogleSide, useGoogleState, useReviewStats } from "./GoogleReviews";
 import { hasNumbers, hasReviews, showsList, type GoogleState } from "./googleReviewData";
 import styles from "./Presence.module.css";
+import t from "./Tabs.module.css";
+import { useStacked } from "./useStacked";
 import { ReviewCompare } from "./ReviewCompare";
-import { SetupSummary } from "./SetupSummary";
 import { useSettingsSaver } from "./useSettingsSaver";
 import { Select } from "@/components/ui/Select";
 
@@ -89,21 +91,6 @@ const REVIEW_TOKENS: Token[] = [
 ];
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
-/** Where the two columns stack (base.css .two-col), and a phone's numbers move under the forms. */
-const STACKED = "(max-width: 900px)";
-
-/** Whether the columns are stacked, following the window as it turns or resizes. */
-function useStacked() {
-  const [stacked, setStacked] = useState(() => window.matchMedia(STACKED).matches);
-  useEffect(() => {
-    const query = window.matchMedia(STACKED);
-    const change = () => setStacked(query.matches);
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, []);
-  return stacked;
-}
-
 export function Reviews() {
   const session = useSession();
   // Rules a person can't see (no Automations area) don't come back, so the form waits on knowing.
@@ -126,42 +113,42 @@ export function Reviews() {
   const stats = useReviewStats(connected);
   const stacked = useStacked();
   const numbers = hasNumbers(g) && <GoogleNumbers g={g!} stats={stats} />;
-
-  // The review link is step one, so until it's saved it comes first; after that it folds under asking.
+  // With no review link there's nothing to send, so its form leads the page until it's saved.
   const linked = Boolean((session.company.settings as { review_url?: string }).review_url);
 
-  // The lists run the full width under the rest. On a phone Ask a client now comes first: setup is
-  // set once, asking happens every day.
+  // Asking happens every day and is set up once: asking, how it's gone and the asks come first, and
+  // the setup sits in the narrow column, each part a line or two with its form in a dialog. On a phone
+  // the columns stack with asking first.
   return (
     <div className={cx("m-grouped", styles.tab)}>
       {!stacked && numbers}
       <DetailColumns
-        sideFirst
         side={
           <>
-            <AskNow />
+            {!can(session, "automations") ? (
+              <Section title="Ask automatically">
+                <p className={styles.note}>Owners and admins with the Automations area choose when clients are asked for a review.</p>
+              </Section>
+            ) : rules.isPending ? (
+              <SectionSkeleton rows={2} />
+            ) : rules.error ? (
+              <ErrorState compact error={rules.error} onRetry={() => rules.refetch()} />
+            ) : (
+              <AskAutomatically rules={rules.data} google={g} />
+            )}
+            {linked && <ReviewLink google={g} />}
             {google.error ? <ErrorState compact error={google.error} onRetry={() => google.refetch()} /> : <GoogleSide g={g} stats={stats} />}
           </>
         }
       >
         {!linked && <ReviewLink google={g} />}
-        {!can(session, "automations") ? (
-          <Section title="Ask automatically">
-            <p className={styles.note}>Owners and admins with the Automations area choose when clients are asked for a review.</p>
-          </Section>
-        ) : rules.isPending ? (
-          <SectionSkeleton rows={4} />
-        ) : rules.error ? (
-          <ErrorState compact error={rules.error} onRetry={() => rules.refetch()} />
-        ) : (
-          <AskAutomatically rules={rules.data} google={g} />
-        )}
-        {linked && <ReviewLink google={g} />}
+        <AskNow />
+        <AskFunnel google={connected} />
+        <RecentRequests />
         <ReviewCompare />
       </DetailColumns>
       {stacked && numbers}
       {showsList(g) && <GoogleReviewList g={g!} />}
-      <RecentRequests />
     </div>
   );
 }
@@ -189,10 +176,8 @@ function AskAutomatically({ rules, google }: { rules: AskRuleRow[]; google: Goog
   const canSave = hasRole(session, "admin") && can(session, "automations");
   const inOrder = daysInOrder(form);
   const [counted, setCounted] = useState<unknown>(null);
-  // Folded to a summary once the review link is saved; a rule changed in Automations stays open, as its note says how.
-  const foldable = Boolean(settings.review_url) && !afterCustom && !recurringCustom;
-  const [open, setOpen] = useState(!foldable);
-  const folded = foldable && !open;
+  // A line or two in the narrow column; Change opens the form in a dialog.
+  const [open, setOpen] = useState(false);
   const save = useMutation({
     meta: { inline: true },
     mutationFn: (f: AskForm) => api.put<{ kept: Array<{ id: string; name: string }>; reminders_dropped?: number }>("/reviews/asks", askBody(f)),
@@ -225,7 +210,7 @@ function AskAutomatically({ rules, google }: { rules: AskRuleRow[]; google: Goog
     }
     save.mutate(form);
   };
-  // Folded, the switch saves at once: there's no Save to press.
+  // The switch saves at once: there's no Save to press.
   const switchNow = (enabled: boolean) => {
     const next = { ...initial, enabled };
     setForm(next);
@@ -235,45 +220,50 @@ function AskAutomatically({ rules, google }: { rules: AskRuleRow[]; google: Goog
   const whenLabel = ASK_WHEN.find((w) => w.verb === form.when)?.label ?? "";
   // With the after-job rule changed in Automations, Send by is the recurring rule's alone.
   const channelShown = !afterCustom || !recurringCustom;
-  // Asks that can't go out as Send by says: under Send by, and under the folded summary.
+  // Asks that can't go out as Send by says: under Send by in the dialog.
   const cantSend = channelShown ? askSendProblems(form.channel, session.config.features) : { text: null, email: null };
   const sendWarnings = [cantSend.text, cantSend.email && <>{cantSend.email}<ConnectEmailHint /></>];
-  const timing = !afterCustom
-    ? askTiming("after_job", form.when, afterRule?.delay_minutes ?? 1440)
-    : channelShown && form.recurring ? askTiming("recurring", form.when, recurringRule?.delay_minutes ?? 1440) : "";
+  const timingOf = (f: AskForm) => !afterCustom
+    ? askTiming("after_job", f.when, afterRule?.delay_minutes ?? 1440)
+    : channelShown && f.recurring ? askTiming("recurring", f.when, recurringRule?.delay_minutes ?? 1440) : "";
+  const timing = timingOf(form);
+  const savedCantSend = channelShown ? askSendProblems(initial.channel, session.config.features) : { text: null, email: null };
   const disabled = !canSave;
   // A rule changed in Automations may ask on recurring work itself, so then this says only what the recurring rule does.
   const recurringHint = form.recurring
     ? afterCustom ? "Asks once for each recurring job, after this visit." : "Recurring jobs wait for this visit instead."
     : afterCustom ? "Nothing asks after a recurring job's visits." : "Recurring work isn't asked automatically.";
 
-  // Changed here and not saved yet: said by Save, since the switch in the heading saves with it.
+  // Changed in the dialog and not saved yet: said by Save.
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
-  const headSwitch = (
-    <label className={styles.headSwitch}>
-      <span>{form.enabled ? "On" : "Off"}</span>
-      <input type="checkbox" role="switch" className="switch" aria-label="Ask automatically" checked={form.enabled} disabled={disabled || (folded && save.isPending)}
-        onChange={(e) => (folded ? switchNow(e.target.checked) : set({ enabled: e.target.checked }))} />
-    </label>
-  );
-
-  if (folded) {
-    return (
-      <Section title="Ask automatically" action={headSwitch}>
-        <SetupSummary lines={[timing, askSummary(form)]} warnings={sendWarnings} onEdit={() => setOpen(true)} editLabel={canSave ? "Edit" : "View"} />
-        <FormError error={save.error} />
-      </Section>
-    );
-  }
+  const on = save.isPending && !open ? Boolean(save.variables?.enabled) : initial.enabled;
+  const close = () => { setForm(initial); setOpen(false); };
 
   return (
-    <Section title="Ask automatically" action={headSwitch}>
+    <Section
+      title="Ask automatically"
+      action={
+        <label className={styles.headSwitch}>
+          <span>{on ? "On" : "Off"}</span>
+          <input type="checkbox" role="switch" className="switch" aria-label="Ask automatically" checked={on} disabled={disabled || save.isPending} onChange={(e) => switchNow(e.target.checked)} />
+        </label>
+      }
+    >
+      <div className={t.setting}>
+        <p>{on ? timingOf(initial) : "Off. Once on, clients are asked for a Google review after their work is done."}</p>
+        <p className={t.note}>{askSummary(initial)}</p>
+        {[savedCantSend.text, savedCantSend.email && <>{savedCantSend.email}<ConnectEmailHint /></>].map((w, i) => w && <p key={i} className={styles.warnLine}>{w}</p>)}
+        {!settings.review_url && <p className={styles.warnLine}>{google?.review_link.suggested ? "Use the link Google gives, under Your review link, first." : "Add your Google review link first."} Until then there's nothing to send.</p>}
+        {(afterCustom || recurringCustom) && <p className={t.note}>Changed in Automations: only the switch turns it on and off here.</p>}
+        <button type="button" className={t.link} onClick={() => { setForm(initial); setOpen(true); }}>{canSave ? "Change when and how" : "See when and how"}</button>
+        {!open && <FormError error={save.error} />}
+      </div>
+      <Dialog open={open} onClose={close} title="Ask automatically" size="lg" description={on ? "On: these say when and how clients are asked." : "Off: these take effect once it's on."}>
       <form className={styles.form} onSubmit={(e: FormEvent) => { e.preventDefault(); if (inOrder) void submit(); }}>
-        {/* The review link is the section above until it's saved (Reviews), so this points up at it. */}
         {!settings.review_url && (
           <div className="callout callout-warning">
             <Icon name="alert" size={16} />
-            <div className="grow">{google?.review_link.suggested ? "Use the link Google gives above first." : "Add your Google review link above first."} Until then there's nothing to send.</div>
+            <div className="grow">{google?.review_link.suggested ? "Use the link Google gives under Your review link first." : "Add your Google review link first."} Until then there's nothing to send.</div>
           </div>
         )}
         {form.enabled && onlyRecurring && !afterCustom && (
@@ -351,18 +341,19 @@ function AskAutomatically({ rules, google }: { rules: AskRuleRow[]; google: Goog
         <div className={styles.saveBar}>
           {canSave ? (
             <>
-              <Button type="submit" loading={save.isPending} done={saved} disabled={!inOrder}>Save</Button>
-              {foldable && <Button onClick={() => { setForm(initial); setOpen(false); }}>Cancel</Button>}
+              <Button type="submit" variant="primary" loading={save.isPending} done={saved} disabled={!inOrder}>Save</Button>
+              <Button onClick={close}>Cancel</Button>
               {dirty && !save.isPending && <span className={styles.saveNote}>Not saved yet</span>}
             </>
           ) : (
             <>
               <span className={styles.saveNote}>Only owners and admins can change these.</span>
-              {foldable && <Button onClick={() => setOpen(false)}>Close</Button>}
+              <Button onClick={close}>Close</Button>
             </>
           )}
         </div>
       </form>
+      </Dialog>
     </Section>
   );
 }
@@ -381,9 +372,10 @@ function ReviewLink({ google }: { google: GoogleState | undefined }) {
   const saved = useJustDone(save);
   const validUrl = /^https:\/\/\S+\.\S+/.test(url.trim());
   const linked = message.includes("{{link}}") && reminder.includes("{{link}}");
-  // Saved once, it folds to the link and how the message reads; Google offering a new link opens it.
-  const foldable = Boolean(settings.review_url) && !offer;
-  const [open, setOpen] = useState(!foldable);
+  // The link and how the message reads in the column; the form opens in a dialog.
+  const [open, setOpen] = useState(false);
+  const saved_ = settings.review_url ?? "";
+  const reset = () => { setUrl(saved_); setMessage(settings.review_message ?? DEFAULT_REVIEW_MESSAGE); setReminder(reviewSettings(session.company.settings).reminderMessage); setOpen(false); };
   const vars = {
     "client.first_name": "Jordan",
     "client.name": "Jordan Rivera",
@@ -392,21 +384,34 @@ function ReviewLink({ google }: { google: GoogleState | undefined }) {
     link: url.trim() || "https://g.page/r/…/review",
   };
   const sample = renderSample(message, vars).trim();
-
-  if (foldable && !open) {
-    return (
-      <Section title="Your review link">
-        <SetupSummary
-          lines={[url.replace(/^https?:\/\//, ""), `“${sample.length > 160 ? `${sample.slice(0, 160).trimEnd()}…` : sample}”`]}
-          onEdit={() => setOpen(true)}
-          editLabel={canSave ? "Edit" : "View"}
-        />
-      </Section>
-    );
-  }
+  const savedSample = renderSample(settings.review_message ?? DEFAULT_REVIEW_MESSAGE, { ...vars, link: saved_ || vars.link }).trim();
 
   return (
     <Section title="Your review link">
+      <div className={t.setting}>
+        {/* Google's own link for the location, when it would change this one: offered here too, so it isn't missed. */}
+        {offer && !open && (
+          <ReviewLinkOffer
+            link={offer}
+            title={google?.location?.title ?? null}
+            onUse={async () => {
+              await saveLink.mutateAsync({ review_url: offer });
+              setUrl(offer);
+            }}
+          />
+        )}
+        {saved_ ? (
+          <div className={t.linkBox}>
+            <span className={t.grow} title={saved_}>{saved_.replace(/^https?:\/\//, "")}</span>
+            <Button size="sm" icon="copy" onClick={() => copyText(saved_, "Review link copied")}>Copy</Button>
+          </div>
+        ) : (
+          <p className={t.note}>The Google link clients are sent to leave a review. Asks wait for it.</p>
+        )}
+        {saved_ && savedSample && <p className={t.bubble}>{savedSample.length > 220 ? `${savedSample.slice(0, 220).trimEnd()}…` : savedSample}</p>}
+        <button type="button" className={t.link} onClick={() => setOpen(true)}>{!canSave ? "See the message" : saved_ ? "Change the link or message" : "Add your review link"}</button>
+      </div>
+      <Dialog open={open} onClose={reset} title="Your review link" size="lg">
       <form
         className={styles.form}
         onSubmit={(e: FormEvent) => {
@@ -422,7 +427,7 @@ function ReviewLink({ google }: { google: GoogleState | undefined }) {
           );
         }}
       >
-        {offer && (
+        {offer && open && (
           <ReviewLinkOffer
             link={offer}
             title={google?.location?.title ?? null}
@@ -455,10 +460,11 @@ function ReviewLink({ google }: { google: GoogleState | undefined }) {
         )}
         <FormError error={save.error} />
         <div className={styles.saveBar}>
-          {canSave ? <Button type="submit" loading={save.isPending} done={saved} disabled={!validUrl || !linked}>Save</Button> : <span className={styles.saveNote}>Only owners and admins can change these.</span>}
-          {foldable && <Button onClick={() => { setUrl(settings.review_url ?? ""); setMessage(settings.review_message ?? DEFAULT_REVIEW_MESSAGE); setReminder(reviewSettings(session.company.settings).reminderMessage); setOpen(false); }}>{canSave ? "Cancel" : "Close"}</Button>}
+          {canSave ? <Button type="submit" variant="primary" loading={save.isPending} done={saved} disabled={!validUrl || !linked}>Save</Button> : <span className={styles.saveNote}>Only owners and admins can change these.</span>}
+          <Button onClick={reset}>{canSave ? "Cancel" : "Close"}</Button>
         </div>
       </form>
+      </Dialog>
     </Section>
   );
 }
@@ -495,7 +501,7 @@ function RecentRequests() {
   const rows = requests.data ?? [];
   return (
     <Section
-      title="Recent requests"
+      title="Recent asks"
       count={rows.length || undefined}
       action={rows.length > RECENT_SHOWN && <button type="button" onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${rows.length}`}</button>}
     >
@@ -503,22 +509,30 @@ function RecentRequests() {
       {requests.error && <ErrorState compact error={requests.error} onRetry={() => requests.refetch()} />}
       {requests.data?.length === 0 && <EmptyState inline title="No review requests yet" />}
       {rows.length > 0 && (
-        <RelatedList label="Review requests">
+        <ul className={t.asks} aria-label="Review requests">
           {(all ? rows : rows.slice(0, RECENT_SHOWN)).map((r) => {
             const client = r.client as { id: string; display_name: string } | null;
-            const notes = [timeAgo(r.sent_at), askError(r), ...reminderLines(r, remindersSet, (iso) => formatDateTime(iso, timeZone))];
+            const notes = [timeAgo(r.sent_at), askError(r), ...reminderLines(r, remindersSet, (iso) => formatDateTime(iso, timeZone))].filter(Boolean);
+            const opened = Boolean(r.clicked_at) || r.status === "clicked";
             return (
-              <RelatedRow
-                key={r.id}
-                to={client ? `/clients/${client.id}` : undefined}
-                lead={<ChannelIcon channel={r.channel} />}
-                title={client?.display_name ?? "Client"}
-                sub={notes}
-                end={<StatusPill {...askStatus(r)} />}
-              />
+              <li key={r.id} className={t.ask}>
+                <ChannelIcon channel={r.channel} />
+                <div className={t.askWho}>
+                  {client ? <Link to={`/clients/${client.id}`}>{client.display_name}</Link> : <b>Client</b>}
+                  <span>{notes.join(" · ")}</span>
+                </div>
+                {/* Where it got to, as three steps; one that failed says so instead. */}
+                {r.status === "failed" ? <StatusPill {...askStatus(r)} /> : (
+                  <span className={t.steps} data-color="review" role="img" aria-label={askStatus(r).label}>
+                    <span data-on>{r.channel === "link" ? "Copied" : "Sent"}</span>
+                    <span data-on={opened || undefined}>Opened</span>
+                    <span data-on={Boolean(r.reviewed_at) || undefined}>Reviewed</span>
+                  </span>
+                )}
+              </li>
             );
           })}
-        </RelatedList>
+        </ul>
       )}
     </Section>
   );
@@ -579,41 +593,79 @@ function AskNow() {
   return (
     <Section title="Ask a client now">
       <form className={styles.form} onSubmit={(e: FormEvent) => { e.preventDefault(); if (client && !refusal && !reviewed) ask.mutate(); }}>
-        <ClientPicker value={client} onChange={setClient} allowCreate={false} />
+        <div className={t.compose}>
+          <div className={t.composePick}><ClientPicker value={client} onChange={setClient} allowCreate={false} /></div>
+          {!reviewed && (
+            <>
+              <div className="segmented" role="group" aria-label="Send by">
+                {CHANNELS.map((c) => (
+                  <button key={c.value} type="button" aria-pressed={channel === c.value} disabled={c.value === "both" ? !ready.email && !ready.sms : !ready[c.value]} onClick={() => setChannel(c.value)}>{c.label}</button>
+                ))}
+                <button type="button" aria-pressed={channel === "link"} onClick={() => setChannel("link")}>Copy link</button>
+              </div>
+              <Button type="submit" variant="primary" icon={channel === "link" ? "link" : "star"} loading={ask.isPending} disabled={!client || !settings.review_url || Boolean(refusal)}>
+                {channel === "link" ? "Copy review link" : "Ask for a review"}
+              </Button>
+            </>
+          )}
+        </div>
         {reviewed ? (
           <p className={styles.warnLine}>
             {who!.display_name} already left a Google review, so they aren't asked again. Not them?{" "}
             <Link to={`/marketing?tab=reviews&client=${client!.id}`}>See their review</Link> and undo the match.
           </p>
         ) : (
-          <>
+          <div className={styles.notes}>
             {client && picked.data && (
               <p className={styles.note}>
                 {last ? `Last asked ${timeAgo(last)}` : "Not asked yet"}
                 {waitsUntil && waitsUntil > new Date() ? `, so automatic asks wait until ${formatDate(waitsUntil)}.` : "."}
               </p>
             )}
-            <div className={cx("segmented", styles.fill)} role="group" aria-label="Send by">
-              {CHANNELS.map((c) => (
-                <button key={c.value} type="button" aria-pressed={channel === c.value} disabled={c.value === "both" ? !ready.email && !ready.sms : !ready[c.value]} onClick={() => setChannel(c.value)}>{c.label}</button>
-              ))}
-              <button type="button" aria-pressed={channel === "link"} onClick={() => setChannel("link")}>Copy link</button>
-            </div>
-            <div className={styles.notes}>
-              {!ready.sms && <p className={styles.note}>Texting isn't set up on this Crewtavo.</p>}
-              {!ready.email && <p className={styles.note}>Email isn't connected yet.<ConnectEmailHint /></p>}
-              {!settings.review_url && <p className={styles.warnLine}>Save your Google review link first.</p>}
-              {refusal && <p className={styles.warnLine}>{refusal}</p>}
-              {only && <p className={styles.note}>Goes by {only === "email" ? "email" : "text"} only. {askRefusal(who!, only === "email" ? "sms" : "email", ready)}</p>}
-              {channel === "link" && !refusal && <p className={styles.note}>Automatic asks don't count it until the link is opened.</p>}
-              {!refusal && channel !== "link" && remindersOn && <p className={styles.note}>Reminders follow if they don't open it.</p>}
-            </div>
-            <Button type="submit" variant="primary" block icon={channel === "link" ? "link" : "star"} loading={ask.isPending} disabled={!client || !settings.review_url || Boolean(refusal)}>
-              {channel === "link" ? "Copy review link" : "Ask for a review"}
-            </Button>
-          </>
+            {!ready.sms && <p className={styles.note}>Texting isn't set up on this Crewtavo.</p>}
+            {!ready.email && <p className={styles.note}>Email isn't connected yet.<ConnectEmailHint /></p>}
+            {!settings.review_url && <p className={styles.warnLine}>Save your Google review link first.</p>}
+            {refusal && <p className={styles.warnLine}>{refusal}</p>}
+            {only && <p className={styles.note}>Goes by {only === "email" ? "email" : "text"} only. {askRefusal(who!, only === "email" ? "sms" : "email", ready)}</p>}
+            {channel === "link" && !refusal && <p className={styles.note}>Automatic asks don't count it until the link is opened.</p>}
+            {!refusal && channel !== "link" && remindersOn && <p className={styles.note}>Reminders follow if they don't open it.</p>}
+          </div>
         )}
       </form>
+    </Section>
+  );
+}
+
+/** How asking has gone, every ask so far: asked, opened the link, and (with Google connected) left a review. */
+function AskFunnel({ google }: { google: boolean }) {
+  const session = useSession();
+  const counts = useQuery({
+    queryKey: ["review-requests", session.company.id, "funnel"],
+    queryFn: async () => {
+      // Asks that went: one that failed never reached anyone.
+      const went = () => supabase().from("review_requests").select("id", { count: "exact", head: true }).eq("company_id", session.company.id).neq("status", "failed");
+      const [asked, opened, reviewed] = await Promise.all([went(), went().not("clicked_at", "is", null), went().not("reviewed_at", "is", null)]);
+      for (const r of [asked, opened, reviewed]) if (r.error) throw r.error;
+      return { asked: asked.count ?? 0, opened: opened.count ?? 0, reviewed: reviewed.count ?? 0 };
+    },
+  });
+  const c = counts.data;
+  if (!c?.asked) return null;
+  const bar = (label: string, n: number, shade: number) => (
+    <div>
+      <span>{label}</span>
+      <span className={t.funnelTrack}><i style={{ width: `${Math.max((n / c.asked) * 100, n ? 2 : 0)}%`, opacity: shade }} /></span>
+      <b>{n.toLocaleString()}{label !== "Asked" && <small>{Math.round((n / c.asked) * 100)}%</small>}</b>
+    </div>
+  );
+  return (
+    <Section title="How asking has gone">
+      <div className={t.funnel} role="group" aria-label="How asking has gone">
+        {bar("Asked", c.asked, 0.4)}
+        {bar("Opened the link", c.opened, 0.7)}
+        {(google || c.reviewed > 0) && bar("Left a review", c.reviewed, 1)}
+      </div>
+      {!google && !c.reviewed && <p className={t.note} style={{ marginTop: 10 }}>With Google Business Profile connected in Apps, who left a review shows here too.</p>}
     </Section>
   );
 }
