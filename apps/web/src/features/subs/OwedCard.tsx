@@ -1,66 +1,155 @@
-/** Subs' pay for work that's done and not paid yet, across every sub: pick several and mark them paid at once. */
+/**
+ * Owed (Subs-List.dc.html): subs' pay for work that's done and not paid yet, one row a sub with its
+ * jobs, the day the oldest was done and what it comes to, and "No W-9" beside the amount for a sub
+ * with none on file (a US business's). A row opens to show its jobs. Tick a sub to pick all of
+ * theirs, or a job to pick just it, then mark them paid at once (MarkPaidDialog).
+ */
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Button } from "@/components/ui/Button";
-import { Section } from "@/components/ui/Section";
+import { Button, cx } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
 import { ErrorState } from "@/components/ui/States";
-import { formatDate, formatMoneyCents } from "@/lib/format";
-import { useSession } from "@/lib/session";
+import { formatMoney, formatMoneyCents } from "@/lib/format";
 import { MarkPaidDialog } from "./MarkPaidDialog";
 import { owedSelection } from "./pay";
-import { useOwed } from "./payData";
+import type { JobPay } from "./payData";
+import { Tile } from "./SubCharts";
+import { dayWords, shortName, type OwedGroup } from "./subFigures";
 import styles from "./Subs.module.css";
 
-export function OwedCard() {
-  const session = useSession();
-  const owed = useOwed(session.company.id, true);
+/** Whole dollars when there are no cents, as the figures above read. */
+export const money = (n: number) => (Math.round(n * 100) % 100 === 0 ? formatMoney(n) : formatMoneyCents(n));
+/** "#4131", or the job's title when it has no number. */
+const jobName = (job: JobPay["job"]) => (job?.number ? `#${job.number}` : job?.title ?? "A job");
+/** "#4131, #4122, #4118", and how many more past three. */
+const jobList = (pays: readonly JobPay[]) => {
+  const shown = pays.slice(-3).reverse().map((p) => jobName(p.job));
+  return pays.length > 3 ? `${shown.join(", ")} and ${pays.length - 3} more` : shown.join(", ");
+};
+
+/** A box that shows a dash while only some of what it stands for are picked. */
+function PickBox({ label, checked, some, onChange }: { label: string; checked: boolean; some?: boolean; onChange: (on: boolean) => void }) {
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = Boolean(some) && !checked;
+  });
+  return (
+    // The label around the box makes the square around it a target on a phone.
+    <label className={styles.pick}>
+      <input ref={box} type="checkbox" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
+}
+
+export function OwedCard({ groups, total, noW9, today, error, onRetry }: {
+  groups: ReadonlyArray<OwedGroup<JobPay>>;
+  total: number;
+  /** Subs with no W-9 on file, warned beside what they're owed (a US business's). */
+  noW9: ReadonlySet<string>;
+  today: string;
+  error?: unknown;
+  onRetry?: () => void;
+}) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const [paying, setPaying] = useState(false);
-  const allBox = useRef<HTMLInputElement>(null);
-  const rows = owed.data ?? [];
+  const rows = groups.flatMap((g) => g.pays);
   // Only what's still owed counts as picked.
   const selected = new Set([...picked].filter((id) => rows.some((r) => r.id === id)));
   const sel = owedSelection(rows, selected);
-  const all = owedSelection(rows, new Set(rows.map((r) => r.id)));
-  const toggle = (id: string, on: boolean) => setPicked((p) => { const next = new Set(p); on ? next.add(id) : next.delete(id); return next; });
-  // A dash in Pick all while only some are picked: there's no attribute for it, only the property.
-  useEffect(() => {
-    if (allBox.current) allBox.current.indeterminate = selected.size > 0 && selected.size < rows.length;
-  });
+  const pick = (ids: readonly string[], on: boolean) =>
+    setPicked((p) => {
+      const next = new Set(p);
+      for (const id of ids) on ? next.add(id) : next.delete(id);
+      return next;
+    });
+  const toggle = (subId: string) => setOpen((o) => { const next = new Set(o); if (next.has(subId)) next.delete(subId); else next.add(subId); return next; });
 
-  if (owed.error && !owed.data) return <ErrorState compact title="Couldn't load what's owed" error={owed.error} onRetry={() => owed.refetch()} />;
-  if (!rows.length) return null;
   return (
-    <Section
-      title="Owed"
-      count={formatMoneyCents(all.total)}
-      action={<Button icon="check" disabled={!sel.count} onClick={() => setPaying(true)}>{sel.count > 1 ? `Mark ${sel.count} paid` : "Mark paid"}</Button>}
-    >
-      <label className={styles.owedAll}>
-        <input ref={allBox} type="checkbox" aria-label="Pick all" checked={selected.size === rows.length} onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} />
-        <span aria-live="polite">{sel.count ? `${sel.count} picked, ${formatMoneyCents(sel.total)}` : "Work that's done and not paid yet"}</span>
-      </label>
-      <ul className={styles.owed} role="list">
-        {rows.map((p) => (
-          <li key={p.id} className={styles.owedRow} data-picked={selected.has(p.id) || undefined}>
-            {/* The label around the box makes the whole 44px square around it a target on a phone. */}
-            <label className={styles.owedCheck}>
-              <input type="checkbox" aria-label={`Pick ${p.sub?.name ?? "this"} on job #${p.job?.number ?? ""}`} checked={selected.has(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} />
-            </label>
-            {p.sub ? <Link className={styles.owedSub} to={`/subs/${p.sub.id}`}>{p.sub.name}</Link> : <span className={styles.owedSub}>Sub</span>}
-            <span className={styles.owedJob}>{p.job && <Link to={`/jobs/${p.job.id}`}>Job #{p.job.number} · {p.job.title}</Link>}</span>
-            <span className={styles.owedDone}>{p.earned_on && `Done ${formatDate(p.earned_on)}`}</span>
-            <span className={styles.owedMoney}>{formatMoneyCents(p.total)}</span>
-          </li>
-        ))}
-      </ul>
+    <section className={styles.section} aria-labelledby="subs-owed">
+      <div className={styles.head}>
+        <h2 className={styles.h2} id="subs-owed">Owed</h2>
+        <span className={styles.headFigure}>{money(total)}</span>
+        {rows.length > 0 && (
+          <span className={styles.headAction}>
+            <Button size="sm" icon="check" disabled={!sel.count} onClick={() => setPaying(true)}>
+              {sel.count ? `Mark ${sel.count} ${sel.count === 1 ? "job" : "jobs"} paid` : "Mark paid"}
+            </Button>
+          </span>
+        )}
+      </div>
+      {error && !rows.length ? (
+        <ErrorState compact title="Couldn't load what's owed" error={error} onRetry={onRetry} />
+      ) : !rows.length ? (
+        <p className={styles.none}>Nothing owed. Work marked done shows here until you mark it paid.</p>
+      ) : (
+        <>
+          <table className={styles.owed}>
+            <thead>
+              <tr>
+                <th scope="col" className={styles.pickCol}>
+                  <PickBox label="Pick all" checked={selected.size === rows.length} some={selected.size > 0} onChange={(on) => setPicked(on ? new Set(rows.map((r) => r.id)) : new Set())} />
+                </th>
+                <th scope="col">Subcontractor</th>
+                <th scope="col">Jobs done, not paid</th>
+                <th scope="col" className={styles.sinceCol}>Since</th>
+                <th scope="col" className={styles.num}>Pay</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((g) => {
+                const ids = g.pays.map((p) => p.id);
+                const all = ids.every((id) => selected.has(id));
+                const isOpen = open.has(g.subId);
+                return [
+                  <tr key={g.subId} className={styles.owedSub} data-picked={ids.some((id) => selected.has(id)) || undefined}>
+                    <td className={styles.oPick}><PickBox label={`Pick all of ${g.name}'s jobs`} checked={all} some={ids.some((id) => selected.has(id))} onChange={(on) => pick(ids, on)} /></td>
+                    <td className={styles.oName}>
+                      <span className={styles.owedName}>
+                        <Tile id={g.subId} name={g.name} small />
+                        <Link to={`/subs/${g.subId}`}>{shortName(g.name)}</Link>
+                      </span>
+                    </td>
+                    <td className={styles.oJobs}>
+                      <button type="button" className={styles.owedJobs} aria-expanded={isOpen} onClick={() => toggle(g.subId)} title={isOpen ? "Hide the jobs" : "See the jobs"}>
+                        <span>{jobList(g.pays)}</span>
+                        <Icon name={isOpen ? "chevronUp" : "chevronDown"} size={14} />
+                      </button>
+                    </td>
+                    <td className={cx(styles.quiet, styles.oSince)}>{g.since ? dayWords(g.since, today) : ""}</td>
+                    <td className={cx(styles.num, styles.oPay)}>
+                      <span className={styles.owedPay}>
+                        {noW9.has(g.subId) && <span className={styles.pill} data-tone="warning" title="Get their W-9 before you pay them">No W-9</span>}
+                        <b>{money(g.total)}</b>
+                      </span>
+                    </td>
+                  </tr>,
+                  ...(isOpen
+                    ? [...g.pays].reverse().map((p) => (
+                        <tr key={p.id} className={styles.owedLine} data-picked={selected.has(p.id) || undefined}>
+                          <td className={styles.oPick}><PickBox label={`Pick ${g.name} on ${p.job?.number ? `job #${p.job.number}` : p.job?.title ?? "this job"}`} checked={selected.has(p.id)} onChange={(on) => pick([p.id], on)} /></td>
+                          <td colSpan={2} className={styles.oName}>{p.job ? <Link to={`/jobs/${p.job.id}`}>{p.job.number ? <b>#{p.job.number}</b> : null} {p.job.title}</Link> : "A job"}</td>
+                          <td className={cx(styles.quiet, styles.oSince)}>{p.earned_on ? dayWords(p.earned_on, today) : ""}</td>
+                          <td className={cx(styles.num, styles.oPay)}>{formatMoneyCents(p.total)}</td>
+                        </tr>
+                      ))
+                    : []),
+                ];
+              })}
+            </tbody>
+          </table>
+          <p className={styles.note} aria-live="polite">
+            {sel.count ? `${sel.count} picked, ${formatMoneyCents(sel.total)}.` : "Open a row to see its jobs. Tick a sub to pay all of theirs, or one job to pay just it."}
+          </p>
+        </>
+      )}
       {paying && (
         <MarkPaidDialog
-          pays={rows.filter((r) => selected.has(r.id)).map((r) => ({ id: r.id, total: r.total, label: `${r.sub?.name ?? "Sub"}, job #${r.job?.number ?? ""}` }))}
+          pays={rows.filter((r) => selected.has(r.id)).map((r) => ({ id: r.id, total: r.total, label: `${r.sub?.name ?? "Sub"}, ${r.job?.number ? `job #${r.job.number}` : r.job?.title ?? "a job"}` }))}
           onClose={() => setPaying(false)}
           onPaid={() => setPicked(new Set())}
         />
       )}
-    </Section>
+    </section>
   );
 }

@@ -36,10 +36,10 @@ describe("the Applicants list's groups", () => {
 });
 
 describe("the Subcontractors list's groups", () => {
-  it("puts subs whose paperwork needs attention first, in red, then the rest", () => {
+  it("puts subs whose paperwork needs something first, in red, then the rest", () => {
     const groups = groupSubs(["ok-1", "late", "ok-2"], (s) => s === "late");
-    expect(groups.map((g) => [g.label, g.rows])).toEqual([["Needs attention", ["late"]], ["Paperwork OK", ["ok-1", "ok-2"]]]);
+    expect(groups.map((g) => [g.label, g.rows])).toEqual([["Needs paperwork", ["late"]], ["All in order", ["ok-1", "ok-2"]]]);
     expect(groups[0]).toMatchObject({ tone: "danger", icon: "alert" });
-    expect(groupSubs(["a"], () => false).map((g) => g.label)).toEqual(["Paperwork OK"]);
+    expect(groupSubs(["a"], () => false).map((g) => g.label)).toEqual(["All in order"]);
   });
 });

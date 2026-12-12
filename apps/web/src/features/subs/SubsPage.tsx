@@ -1,45 +1,59 @@
 /**
- * The businesses the company hires for jobs, whether their W-9 and insurance are on file and current,
- * and what they're owed. Year-end totals and the workers' comp audit are a click away.
+ * The businesses the company hires for jobs (Subs-List.dc.html): chips for the active subs, those
+ * whose paperwork needs something, those owed and those turned off, by trade and by search; four
+ * figures (paperwork to chase, owed now, paid this year with how many get a 1099, offers waiting for
+ * an answer); the subs grouped needs paperwork, then all in order, each with their contact, their
+ * W-9, liability and workers' comp as dots with the problem in words, what they were paid this year
+ * and what they're owed, and Ask for it; then what's owed by sub, to mark paid, beside what was paid
+ * to subs each month this year; and a quiet line saying how subs are reminded, which opens the
+ * reminders and sign-in codes. Year-end totals and the workers' comp audit are a click away. On a
+ * phone the list is the app's inbox rows.
  */
 import { subSettings, usesIrsForms } from "@crewtavo/core/subs";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useMemo, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button, cx } from "@/components/ui/Button";
-import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
-import { InboxGroup, InboxList, InboxRow, ListFoot } from "@/components/ui/InboxList";
-import { Menu } from "@/components/ui/Menu";
+import { InboxGroup, InboxList, InboxRow, ListFoot, type GroupTone } from "@/components/ui/InboxList";
+import { Menu, type MenuEntry } from "@/components/ui/Menu";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { Section } from "@/components/ui/Section";
 import { InboxPageSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState, NoAccess } from "@/components/ui/States";
-import { FilterTabs, SearchField, Toolbar } from "@/components/ui/Toolbar";
-import { searchTerm, supabase, unwrap } from "@/lib/api";
-import { companyCountry } from "@/lib/format";
+import { Stat, StatStrip } from "@/components/ui/StatStrip";
+import { SearchField } from "@/components/ui/Toolbar";
+import { searchTerm } from "@/lib/api";
+import { companyCountry, formatMoney, formatNumber, todayIn } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import { toast } from "@/lib/toast";
-import { OwedCard } from "./OwedCard";
-import { inOrder, needsAttention, paperworkBySub, paperworkChip, type PaperworkRow } from "./paperwork";
-import { countryLabel, readCallingCode, withCountry } from "./signInCountries";
+import { money, OwedCard } from "./OwedCard";
+import { inOrder, needsAttention, paperworkBySub, type PaperworkRow } from "./paperwork";
+import { useOffersOut, useOwed, useSubsPaid, useYearTotals } from "./payData";
+import { MonthBars, PaperDots, Tile, useNarrow } from "./SubCharts";
 import { SendLinkDialog, SubDialog } from "./SubDialogs";
+import { chaseCounts, chaseNote, dayWords, monthName, owedBySub, paidThisYear, paperworkProblem, reminderLine, waiting, waitingNote, type OwedGroup } from "./subFigures";
+import { SubSettingsDialog } from "./SubSettings";
 import styles from "./Subs.module.css";
 import { loadSubs, managesSubs, useSubPaperwork, type Sub } from "./subsData";
 
-const FILTERS = [
+type Show = "all" | "attention" | "owed" | "off";
+const SHOWS: ReadonlyArray<{ key: Show; label: string }> = [
   { key: "all", label: "Active" },
-  { key: "attention", label: "Needs attention" },
-] as const;
-type FilterKey = (typeof FILTERS)[number]["key"] | "off";
+  { key: "attention", label: "Needs paperwork" },
+  { key: "owed", label: "Owed" },
+  { key: "off", label: "Inactive" },
+];
 
-/** The list in what-needs-doing order: subs whose paperwork needs attention, then the rest. Empty groups are left out. */
+/** The list in what-needs-doing order: subs whose paperwork needs something, then the rest. Empty groups are left out. */
 export function groupSubs<T>(rows: readonly T[], needs: (row: T) => boolean) {
   return [
-    { key: "attention", label: "Needs attention", tone: "danger" as const, icon: "alert" as const, rows: rows.filter(needs) },
-    { key: "ok", label: "Paperwork OK", rows: rows.filter((r) => !needs(r)) },
+    { key: "attention", label: "Needs paperwork", tone: "danger" as GroupTone, icon: "alert" as const, dot: "var(--danger)", rows: rows.filter(needs) },
+    { key: "ok", label: "All in order", tone: undefined, icon: undefined, dot: "var(--dot-good)", rows: rows.filter((r) => !needs(r)) },
   ].filter((g) => g.rows.length > 0);
 }
+
+/** A group longer than this shows its first rows and a line to show the rest. */
+const FOLD_AT = 30;
+const FOLDED = 25;
 
 export function SubsPage() {
   const session = useSession();
@@ -52,243 +66,353 @@ function SubsList() {
   // The year-end totals are for 1099s, and the W-9 is asked for: a US business's (core usesIrsForms).
   const irs = usesIrsForms(companyCountry());
   const { company } = session;
+  const tz = company.timezone;
+  const today = todayIn(tz);
+  const year = Number(today.slice(0, 4));
+  const thisMonth = Number(today.slice(5, 7)) - 1;
   const navigate = useNavigate();
+  const narrow = useNarrow();
   const [params, setParams] = useSearchParams();
-  const show = params.get("show");
-  const filter: FilterKey = show === "attention" || show === "off" ? show : "all";
-  const setFilter = (key: FilterKey) => setParams(key === "all" ? {} : { show: key }, { replace: true });
+  const shown = params.get("show");
+  const show: Show = shown === "attention" || shown === "owed" || shown === "off" ? shown : "all";
+  const setShow = (key: Show) => setParams(key === "all" ? {} : { show: key }, { replace: true });
+  // null: every trade; "": subs with none.
+  const [trade, setTrade] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState<Sub | null>(null);
+  const [settings, setSettings] = useState(false);
+  const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
   const term = useDeferredValue(searchTerm(search).toLowerCase());
 
   const list = useQuery({
     queryKey: ["subs", company.id, "list"],
     queryFn: () => loadSubs(company.id),
   });
+  const all = useMemo(() => list.data ?? [], [list.data]);
+  const any = all.length > 0;
   const paperwork = useSubPaperwork(company.id);
+  const owed = useOwed(company.id, any);
+  const paid = useSubsPaid(company.id, year, any);
+  const offers = useOffersOut(company.id, any);
+  const paidFig = useMemo(() => paidThisYear(paid.data ?? [], year, tz), [paid.data, year, tz]);
+  const totals = useYearTotals(year, irs && paidFig.jobs > 0);
   const bySub = useMemo(() => paperworkBySub(paperwork.data ?? []), [paperwork.data]);
   const statusOf = (s: Sub): PaperworkRow[] => bySub.get(s.id) ?? inOrder([]);
-  // Chips only from statuses that loaded: a failed load isn't "missing".
-  const chipsReady = Boolean(paperwork.data);
+  // Chips and groups only from statuses that loaded: a failed load isn't "missing".
+  const ready = Boolean(paperwork.data);
+  const owedGroups = useMemo(() => owedBySub(owed.data ?? []), [owed.data]);
+  const owedOf = useMemo(() => new Map(owedGroups.map((g) => [g.subId, g])), [owedGroups]);
+  const out = waiting(offers.data ?? []);
 
-  const all = list.data ?? [];
-  const active = all.filter((s) => s.active);
-  const attention = paperwork.data ? active.filter((s) => needsAttention(statusOf(s))) : [];
-  const off = all.filter((s) => !s.active);
-  const counts = { all: active.length, attention: attention.length };
-  const rows = (filter === "off" ? off : filter === "attention" ? attention : active).filter(
-    (s) => !term || [s.name, s.contact_name, s.trade, s.phone, s.email].some((v) => v?.toLowerCase().includes(term)),
-  );
-
-  if (list.isPending) return <InboxPageSkeleton tabs={2} groups={2} />;
-
-  const addButton = <Button variant="primary" icon="plus" onClick={() => setParams({ new: "1" }, { replace: true })}>Add a sub</Button>;
-  const offButton = filter !== "off" && off.length > 0 ? <button type="button" className="link-btn" onClick={() => setFilter("off")}>{off.length} turned off</button> : null;
-  const row = (s: Sub) => {
-    const statuses = statusOf(s);
-    const needs = s.active && chipsReady && needsAttention(statuses);
-    return (
-      <InboxRow
-        key={s.id}
-        to={`/subs/${s.id}`}
-        title={s.name}
-        square
-        badge={s.trade ? <span className="tag">{s.trade}</span> : undefined}
-        subject={[s.contact_name, s.phone].filter(Boolean).join(" · ") || s.email || undefined}
-        meta={s.active && chipsReady ? <Papers statuses={statuses} /> : !s.active ? "Turned off" : undefined}
-        aside={needs ? <Button size="sm" className={styles.ask} onClick={() => setAsking(s)}>Ask for it</Button> : undefined}
-      />
-    );
+  // The trades there are, for the trade filter.
+  const trades = useMemo(() => [...new Set(all.map((s) => s.trade?.trim()).filter((t): t is string => Boolean(t)))].sort((a, b) => a.localeCompare(b)), [all]);
+  const inTrade = (s: Sub) => trade === null || (trade === "" ? !s.trade?.trim() : s.trade?.trim() === trade);
+  const mine = all.filter(inTrade);
+  const active = mine.filter((s) => s.active);
+  const needs = (s: Sub) => s.active && ready && needsAttention(statusOf(s));
+  const lists: Record<Show, Sub[]> = {
+    all: active,
+    attention: active.filter(needs),
+    owed: mine.filter((s) => owedOf.has(s.id)),
+    off: mine.filter((s) => !s.active),
   };
-  const groups = filter === "off" || !chipsReady ? [{ key: "all", rows }] : groupSubs(rows, (s) => needsAttention(statusOf(s)));
+  const rows = lists[show].filter((s) => !term || [s.name, s.contact_name, s.trade, s.phone, s.email].some((v) => v?.toLowerCase().includes(term)));
+  const groups = show === "off" || !ready ? [{ key: "all", label: null, tone: undefined, icon: undefined, dot: null, rows }] : groupSubs(rows, needs);
+  const paidMax = Math.max(0, ...rows.map((s) => paidFig.bySub.get(s.id)?.amount ?? 0));
+
+  // The figures, for every active sub whatever the filters.
+  const everyActive = all.filter((s) => s.active);
+  const chase = chaseCounts(everyActive.map(statusOf));
+  const toChase = ready ? everyActive.filter((s) => needsAttention(statusOf(s))).length : 0;
+  const owedTotal = Math.round(owedGroups.reduce((s, g) => s + g.total * 100, 0)) / 100;
+  const owedJobs = owedGroups.reduce((s, g) => s + g.pays.length, 0);
+  const subsPaid = totals.data ? totals.data.subs.filter((s) => s.payments > 0 || Number(s.total) > 0).length : paidFig.bySub.size;
+  // In January this year's 1099s are a year off; the rest of the year they go out next January.
+  const when1099 = thisMonth === 0 ? "next January" : "in January";
+  const noW9 = useMemo(() => new Set(irs && paperwork.data ? [...bySub].filter(([, r]) => r.some((p) => p.requirement === "w9" && p.state === "missing")).map(([id]) => id) : []), [irs, paperwork.data, bySub]);
+
+  if (list.isPending) return <InboxPageSkeleton tabs={4} groups={2} />;
+
+  const more: MenuEntry[] = [
+    { label: "Year-end totals", icon: "file", hidden: !irs || !narrow, onSelect: () => navigate("/subs/1099") },
+    { label: "Workers' comp audit", icon: "clipboard", onSelect: () => navigate("/subs/workers-comp") },
+    { separator: true },
+    { label: "Reminders and sign-in codes", icon: "settings", onSelect: () => setSettings(true) },
+  ];
+  const tradeLabel = trade === null ? "All trades" : trade === "" ? "No trade" : trade;
+  const emptyTitle: Record<Show, string> = { all: "No active subs", attention: "Everyone's paperwork is in order", owed: "Nobody is owed anything", off: "No subs are turned off" };
 
   return (
-    <>
+    <div className={styles.page}>
       <PageHeader
         title="Subcontractors"
         actions={
           <>
-            {all.length > 0 && irs && <Link className="btn hide-mobile" to="/subs/1099"><Icon name="file" size={16} />Year-end totals</Link>}
-            {all.length > 0 && <Link className="btn hide-mobile" to="/subs/workers-comp"><Icon name="clipboard" size={16} />Workers' comp audit</Link>}
-            {/* On a phone the two reports are one More sheet, not two round icons that look alike. */}
-            {all.length > 0 && (
-              <Menu
-                title="Subcontractors"
-                triggerClassName={cx("btn btn-icon", styles.phoneOnly)}
-                items={[
-                  ...(irs ? [{ label: "Year-end totals", icon: "file" as const, onSelect: () => navigate("/subs/1099") }] : []),
-                  { label: "Workers' comp audit", icon: "clipboard", onSelect: () => navigate("/subs/workers-comp") },
-                ]}
-              />
-            )}
-            {addButton}
+            {any && <Menu label="More" title="Subcontractors" items={more} />}
+            {any && irs && <Link className="btn hide-mobile" to="/subs/1099">Year-end totals</Link>}
+            <Button variant="primary" icon="plus" onClick={() => setParams({ new: "1" }, { replace: true })}>Add a sub</Button>
           </>
         }
       />
-      {/* On a phone the page is grouped (Mobile-Team, Subcontractors): what's owed, each group of subs and the settings as inset cards. */}
-      <div className={cx("m-grouped", styles.body)}>
-        {all.length > 0 && <OwedCard />}
-        {all.length > 0 && (
-          <Toolbar
-            filters={
-              filter === "off" ? (
-                <Button size="sm" variant="ghost" icon="arrowLeft" onClick={() => setFilter("all")}>Back to active subs</Button>
-              ) : (
-                <FilterTabs label="Filter subs" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ value: f.key, label: f.label, count: f.key === "attention" && !paperwork.data ? undefined : counts[f.key] }))} />
-              )
-            }
-            search={<SearchField value={search} onChange={setSearch} placeholder="Name, contact, trade or phone" label="Search subs" />}
+
+      {any && (
+        <div className={styles.controls}>
+          <div className={styles.chips} role="group" aria-label="Show">
+            {SHOWS.map((f) => {
+              const count = f.key === "attention" && !ready ? null : f.key === "owed" && !owed.data ? null : lists[f.key].length;
+              return (
+                <button key={f.key} type="button" className={styles.chip} aria-pressed={show === f.key} onClick={() => setShow(f.key)}>
+                  {f.label}
+                  {count != null && <span>{formatNumber(count)}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <span className={styles.grow} />
+          {trades.length > 0 && (
+            <Menu
+              label="Filter by trade"
+              title="Trade"
+              align="end"
+              triggerClassName={cx("btn", styles.select)}
+              trigger={<>{tradeLabel}<Icon name="chevronDown" size={15} /></>}
+              items={[
+                { label: "All trades", checked: trade === null, onSelect: () => setTrade(null) },
+                ...trades.map((t) => ({ label: t, checked: trade === t, onSelect: () => setTrade(t) })),
+                ...(all.some((s) => !s.trade?.trim()) ? [{ label: "No trade", checked: trade === "", onSelect: () => setTrade("") }] : []),
+              ]}
+            />
+          )}
+          <div className={styles.search}>
+            <SearchField value={search} onChange={setSearch} placeholder="Name, trade or phone" label="Search subs: name, contact, trade or phone" />
+          </div>
+        </div>
+      )}
+
+      {any && (
+        <StatStrip label="Subcontractors at a glance">
+          <Stat
+            label="Paperwork to chase"
+            value={ready ? formatNumber(toChase) : "…"}
+            tone={chase.bad ? "danger" : toChase ? "warning" : undefined}
+            note={ready ? chaseNote(chase) : paperwork.error ? "couldn't load" : undefined}
+            onClick={toChase ? () => setShow("attention") : undefined}
+            title={toChase ? "Show whose paperwork needs something" : undefined}
           />
-        )}
-        {paperwork.error && !paperwork.data && active.length > 0 && (
-          <ErrorState compact title="Couldn't load their paperwork" error={paperwork.error} onRetry={() => paperwork.refetch()} />
-        )}
-        {list.error && !list.data ? (
-          <ErrorState error={list.error} onRetry={() => list.refetch()} />
-        ) : all.length === 0 ? (
-          // Add a sub is the page header's green button, so it isn't repeated here.
-          <EmptyState icon="users" title="Keep your subs' paperwork in one place">
-            Add the crews you hire for jobs and keep their {irs ? "W-9 and insurance certificates" : "insurance certificates"} current. Up-to-date certificates can save you real money at your workers' comp audit.
-          </EmptyState>
-        ) : rows.length === 0 ? (
-          term ? (
-            <EmptyState icon="search" title="Nothing matches" action={<Button onClick={() => setSearch("")}>Clear search</Button>} />
-          ) : filter === "attention" ? (
-            <EmptyState icon="check" title="Everyone's paperwork is up to date" />
-          ) : (
-            <EmptyState icon="users" title={filter === "off" ? "No subs are turned off" : "No active subs"} action={offButton} />
-          )
+          <Stat
+            label="Owed now"
+            value={owed.data ? money(owedTotal) : "…"}
+            note={owed.data ? (owedJobs ? `${owedJobs} ${owedJobs === 1 ? "job" : "jobs"} done, not paid` : "nothing waiting to be paid") : undefined}
+            onClick={owedJobs ? () => setShow("owed") : undefined}
+            title={owedJobs ? "Show who's owed" : undefined}
+          />
+          <Stat
+            label="Paid this year"
+            value={paid.data ? formatMoney(paidFig.amount) : "…"}
+            note={
+              !paid.data ? undefined
+              : !paidFig.jobs ? "nothing paid yet"
+              : irs && totals.data ? `${totals.data.needing_1099} of ${subsPaid} get a 1099 ${when1099}`
+              : `${paidFig.jobs} ${paidFig.jobs === 1 ? "job" : "jobs"}, ${paidFig.bySub.size} ${paidFig.bySub.size === 1 ? "sub" : "subs"}`
+            }
+            to={irs ? `/subs/1099?year=${year}` : undefined}
+            title={irs ? "Year-end totals" : undefined}
+          />
+          <Stat label="Offers waiting" value={offers.data ? formatNumber(out.length) : "…"} note={offers.data ? waitingNote(out, tz, today) : undefined} />
+        </StatStrip>
+      )}
+
+      {paperwork.error && !paperwork.data && everyActive.length > 0 && (
+        <ErrorState compact title="Couldn't load their paperwork" error={paperwork.error} onRetry={() => paperwork.refetch()} />
+      )}
+
+      {list.error && !list.data ? (
+        <ErrorState error={list.error} onRetry={() => list.refetch()} />
+      ) : !any ? (
+        // Add a sub is the page header's button, so it isn't repeated here.
+        <EmptyState icon="users" title="Keep your subs' paperwork in one place">
+          Add the crews you hire for jobs and keep their {irs ? "W-9 and insurance certificates" : "insurance certificates"} current. Up-to-date certificates can save you real money at your workers' comp audit.
+        </EmptyState>
+      ) : rows.length === 0 ? (
+        term ? (
+          <EmptyState icon="search" title="Nothing matches" action={<Button onClick={() => setSearch("")}>Clear search</Button>} />
         ) : (
-          <InboxList label="Subcontractors" inset foot={<ListFoot end={offButton}>{rows.length} {rows.length === 1 ? "sub" : "subs"}</ListFoot>}>
-            {groups.map((g) => (
-              <InboxGroup key={g.key} label={"label" in g ? g.label : undefined} count={"label" in g ? g.rows.length : undefined} tone={"tone" in g ? g.tone : undefined} icon={"icon" in g ? g.icon : undefined}>
-                {g.rows.map(row)}
-              </InboxGroup>
-            ))}
-          </InboxList>
-        )}
-        {all.length > 0 && <Settings />}
-      </div>
+          <EmptyState icon={show === "attention" ? "check" : "users"} title={emptyTitle[show]} action={trade !== null ? <Button onClick={() => setTrade(null)}>Show all trades</Button> : undefined} />
+        )
+      ) : narrow ? (
+        <InboxList label="Subcontractors" foot={<ListFoot>{rows.length} {rows.length === 1 ? "sub" : "subs"}</ListFoot>}>
+          {groups.map((g) => (
+            <InboxGroup key={g.key} label={g.label ?? undefined} count={g.label ? g.rows.length : undefined} tone={g.tone} icon={g.icon}>
+              {g.rows.map((s) => {
+                const problem = s.active && ready ? paperworkProblem(statusOf(s), today) : null;
+                const owes = owedOf.get(s.id);
+                return (
+                  <InboxRow
+                    key={s.id}
+                    to={`/subs/${s.id}`}
+                    title={s.name}
+                    square
+                    avatar={<Tile id={s.id} name={s.name} />}
+                    badge={s.trade ? <span className="tag">{s.trade}</span> : undefined}
+                    subject={[s.contact_name, s.phone].filter(Boolean).join(" · ") || s.email || undefined}
+                    meta={!s.active ? "Turned off" : problem ? <span className={styles.issue} data-tone={problem.tone}>{problem.text}</span> : ready ? <PaperDots statuses={statusOf(s)} /> : null}
+                    aside={owes ? <span className={styles.asideOwed}><b>{money(owes.total)}</b>owed</span> : undefined}
+                  />
+                );
+              })}
+            </InboxGroup>
+          ))}
+        </InboxList>
+      ) : (
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th scope="col" style={{ width: "23%" }}>Subcontractor</th>
+              <th scope="col" style={{ width: "15%" }}>Contact</th>
+              <th scope="col">Paperwork</th>
+              <th scope="col" style={{ width: "18%" }}>Paid this year</th>
+              <th scope="col" className={styles.num} style={{ width: "9%" }}>Owed</th>
+              <th scope="col" className={styles.num} style={{ width: "11%" }}><span className="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((g) => {
+              const folded = g.rows.length > FOLD_AT && !unfolded.has(g.key);
+              const list = folded ? g.rows.slice(0, FOLDED) : g.rows;
+              return [
+                g.label && (
+                  <tr key={`h-${g.key}`} className={styles.groupHead}>
+                    <th colSpan={6} scope="colgroup"><i style={{ background: g.dot ?? undefined }} aria-hidden="true" />{g.label}<span>{g.rows.length}</span></th>
+                  </tr>
+                ),
+                ...list.map((s) => (
+                  <SubRow key={s.id} s={s} statuses={statusOf(s)} ready={ready} paid={paidFig.bySub.get(s.id)} paidMax={paidMax} owed={owedOf.get(s.id)} today={today} onAsk={() => setAsking(s)} />
+                )),
+                g.rows.length > FOLD_AT && (
+                  <tr key={`f-${g.key}`} className={styles.foldRow}>
+                    <td colSpan={6}>
+                      <button type="button" className={styles.fold} aria-expanded={!folded} onClick={() => setUnfolded((u) => { const n = new Set(u); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; })}>
+                        <Icon name={folded ? "chevronRight" : "chevronDown"} size={15} />
+                        {folded ? `${g.rows.length - FOLDED} more` : "Show less"}
+                      </button>
+                    </td>
+                  </tr>
+                ),
+              ];
+            })}
+          </tbody>
+        </table>
+      )}
+
+      {any && (owedJobs > 0 || paidFig.jobs > 0 || owed.error) && (
+        <div className={styles.two}>
+          <OwedCard groups={owedGroups as OwedGroup<NonNullable<typeof owed.data>[number]>[]} total={owedTotal} noW9={noW9} today={today} error={owed.error} onRetry={() => owed.refetch()} />
+          <section className={styles.section} aria-labelledby="subs-paid">
+            <div className={styles.head}>
+              <h2 className={styles.h2} id="subs-paid">Paid to subs</h2>
+              <span className={styles.headFigure}>{formatMoney(paidFig.amount)}</span>
+              <span className={styles.headNote}>by month, {year}</span>
+            </div>
+            {paid.error && !paid.data ? (
+              <ErrorState compact title="Couldn't load what was paid" error={paid.error} onRetry={() => paid.refetch()} />
+            ) : (
+              <>
+                <MonthBars months={paidFig.months.map((m, i) => (i > thisMonth ? { amount: 0, jobs: 0 } : m))} now={thisMonth} label={`Paid to subs each month of ${year}`} />
+                <p className={styles.note}>
+                  {monthName(thisMonth)} so far.
+                  {irs && <> Year-end totals for 1099s are under <Link to={`/subs/1099?year=${year}`}>Year-end totals</Link>.</>}
+                </p>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+
+      {any && (
+        <p className={styles.foot}>
+          {reminderLine(subSettings(company.settings).remind_subs, session.config.features)}
+          {" · "}
+          <button type="button" className={styles.footLink} onClick={() => setSettings(true)}>Change</button>
+        </p>
+      )}
+
       {params.get("new") === "1" && <SubDialog sub={null} onClose={() => setParams({}, { replace: true })} onSaved={(id) => navigate(`/subs/${id}`)} />}
       {asking && <SendLinkDialog sub={asking} paperwork={statusOf(asking)} onClose={() => setAsking(null)} />}
-    </>
-  );
-}
-
-const SHORT: Record<string, string> = { w9: "W-9", liability: "Liability", workers_comp: "Workers' comp" };
-
-/** A sub's three papers on one quiet line: each one's name with a dot, and its state in words (colored when it's a problem). */
-export function Papers({ statuses }: { statuses: readonly PaperworkRow[] }) {
-  return (
-    <span className={styles.papers}>
-      {statuses.map((p) => {
-        const chip = paperworkChip(p);
-        return (
-          <span key={p.requirement} className="pill" data-tone={chip.tone}>
-            <span className="pill-dot" />
-            <span className={styles.paperName}>{SHORT[p.requirement!]}</span> {chip.label}
-          </span>
-        );
-      })}
-    </span>
-  );
-}
-
-/** The subs' settings: reminders, and which countries' numbers get sign-in codes by text. */
-function Settings() {
-  return (
-    <div className={styles.settings}>
-      <Reminders />
-      <SignInCountries />
+      {settings && <SubSettingsDialog onClose={() => setSettings(false)} />}
     </div>
   );
 }
 
-/** Whether subs hear about their own certificates running out (companies.settings.subs.remind_subs). The office always does. */
-function Reminders() {
-  const session = useSession();
-  const on = subSettings(session.company.settings).remind_subs;
-  const save = useMutation({
-    meta: { inline: true },
-    mutationFn: async (value: boolean) => unwrap(await supabase().rpc("set_sub_reminders", { p_company: session.company.id, p_remind_subs: value })),
-    onSuccess: async (_r, value) => {
-      await session.refresh();
-      toast.success(value ? "Subs will get reminders" : "Subs won't get reminders");
-    },
-  });
-  const checked = save.isPending ? Boolean(save.variables) : on;
+/** One sub in the list: the whole row opens their page; Ask for it (or Check it) stays a button of its own. */
+function SubRow({ s, statuses, ready, paid, paidMax, owed, today, onAsk }: {
+  s: Sub;
+  statuses: PaperworkRow[];
+  ready: boolean;
+  paid: { amount: number; jobs: number; last: string } | undefined;
+  paidMax: number;
+  owed: OwedGroup<unknown> | undefined;
+  today: string;
+  onAsk: () => void;
+}) {
+  const problem = s.active && ready ? paperworkProblem(statuses, today) : null;
   return (
-    <Section title="Reminders">
-      <label className="switch-row">
-        <input type="checkbox" className="switch" checked={checked} disabled={save.isPending} onChange={(e) => save.mutate(e.target.checked)} />
-        Remind subs when their insurance is about to expire
-      </label>
-      <span className={styles.hint}>
-        30 days and 7 days before, and on the day it ends, we email or text them a link to send the new one. You get a notification either way.
-      </span>
-      <FormError error={save.error} />
-    </Section>
-  );
-}
-
-/**
- * Which countries' numbers get a sign-in code by text when a sub signs in on a new phone
- * (companies.settings.subs.sign_in_countries, set_sub_sign_in_countries). US and Canada always do.
- */
-function SignInCountries() {
-  const session = useSession();
-  const saved = subSettings(session.company.settings).sign_in_countries;
-  const [draft, setDraft] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
-  const save = useMutation({
-    meta: { inline: true },
-    mutationFn: async (countries: string[]) => unwrap(await supabase().rpc("set_sub_sign_in_countries", { p_company: session.company.id, p_countries: countries })),
-    onSuccess: async () => {
-      setDraft("");
-      await session.refresh();
-    },
-  });
-  const countries = save.isPending && save.variables ? save.variables : saved;
-  function add(e: FormEvent) {
-    e.preventDefault();
-    const read = readCallingCode(draft, countries);
-    if ("error" in read) return setProblem(read.error);
-    setProblem(null);
-    save.mutate(withCountry(countries, read.code));
-  }
-  return (
-    <Section title="Sign-in codes by text">
-      <form className={styles.countries} onSubmit={add}>
-        <span className={styles.hint}>
-          A sub on a new phone can sign in with a code we text them. Texts cost money, so codes only go to the countries here, which stops strangers running up your bill.
-          For a sub outside the US and Canada, save their number starting with + and the country code, like +52 55 1234 5678.
-        </span>
-        <div className="row wrap" style={{ gap: 6 }}>
-          <span className="chip">+1 US and Canada</span>
-          {countries.map((code) => (
-            <span key={code} className="chip">
-              {countryLabel(code)}
-              <button type="button" aria-label={`Stop texting codes to ${countryLabel(code)}`} disabled={save.isPending} onClick={() => save.mutate(countries.filter((c) => c !== code))}><Icon name="x" size={12} bold /></button>
-            </span>
-          ))}
-        </div>
-        <div className="row" style={{ gap: 8 }}>
-          <div className="input-group" style={{ maxWidth: 200 }}>
-            <span className="addon">+</span>
-            <input className="input" inputMode="numeric" value={draft} onChange={(e) => { setDraft(e.target.value); setProblem(null); }} placeholder="44" maxLength={8} aria-label="Country calling code" />
-          </div>
-          <Button type="submit" loading={save.isPending} disabled={!draft.trim()}>Add a country</Button>
-        </div>
-        {problem && <p role="alert" className="field-error" style={{ margin: 0 }}>{problem}</p>}
-        {!session.config.features.sms && (
-          <span className={styles.hint}>
-            {session.config.features.email
-              ? "Texting isn't set up on this Crewtavo yet, so codes go out by email instead, to subs with an email on file."
-              : "Texting isn't set up on this Crewtavo yet, so no codes go out for now."}
+    <tr className={styles.row}>
+      <td>
+        <span className={styles.name}>
+          <Tile id={s.id} name={s.name} />
+          <span>
+            <Link to={`/subs/${s.id}`} className={styles.rowLink}>{s.name}</Link>
+            {s.trade && <small>{s.trade}</small>}
           </span>
+        </span>
+      </td>
+      <td>
+        <span className={styles.who}>
+          {s.contact_name && <b>{s.contact_name}</b>}
+          {(s.phone || (!s.contact_name && s.email)) && <small>{s.phone || s.email}</small>}
+          {!s.contact_name && !s.phone && !s.email && <span className={styles.quiet}>—</span>}
+        </span>
+      </td>
+      <td>
+        {!s.active ? (
+          <span className={styles.quiet}>Turned off</span>
+        ) : ready ? (
+          <>
+            <PaperDots statuses={statuses} />
+            {problem && <span className={styles.issue} data-tone={problem.tone}>{problem.text}{problem.more ? ` · ${problem.more} more` : ""}</span>}
+          </>
+        ) : null}
+      </td>
+      <td>
+        {paid ? (
+          <>
+            <span className={styles.paidBar}>
+              <span><i style={{ width: `${paidMax ? Math.max(2, (paid.amount / paidMax) * 100) : 0}%` }} /></span>
+              <b>{formatMoney(paid.amount)}</b>
+            </span>
+            <small className={styles.jobs}>{paid.jobs} {paid.jobs === 1 ? "job" : "jobs"} · last {dayWords(paid.last, today)}</small>
+          </>
+        ) : (
+          <span className={styles.quiet}>Nothing yet</span>
         )}
-        <FormError error={save.error} />
-      </form>
-    </Section>
+      </td>
+      <td className={styles.num}>
+        {owed ? (
+          <>
+            <b>{money(owed.total)}</b>
+            <small className={styles.jobs}>{owed.pays.length} {owed.pays.length === 1 ? "job" : "jobs"}</small>
+          </>
+        ) : (
+          <span className={styles.quiet} aria-label="Nothing owed">—</span>
+        )}
+      </td>
+      <td className={styles.num}>
+        {problem && (problem.tone === "check" ? (
+          <Link className={cx("btn btn-sm", styles.ask)} to={`/subs/${s.id}`}><Icon name="check" size={15} />Check it</Link>
+        ) : (
+          <Button size="sm" icon="send" className={styles.ask} onClick={onAsk}>Ask for it</Button>
+        ))}
+      </td>
+    </tr>
   );
 }
