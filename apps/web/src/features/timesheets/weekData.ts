@@ -29,7 +29,7 @@ export interface Entry {
   visit: { title: string } | null;
   job: { title: string } | null;
 }
-export interface TeamMember { user_id: string; labor_rate: number | null; active: boolean; profile: { full_name: string; color: string | null; avatar_url?: string | null } | null; sub?: { id: string; name: string } }
+export interface TeamMember { user_id: string; role?: string; labor_rate: number | null; active: boolean; profile: { full_name: string; color: string | null; avatar_url?: string | null } | null; sub?: { id: string; name: string } }
 /** A week of time as the page loads it. */
 export interface WeekData {
   rows: Entry[];

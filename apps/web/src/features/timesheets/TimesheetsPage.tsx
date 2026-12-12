@@ -1,12 +1,20 @@
 /**
- * Time for the week: the running clock, hours per person per day, edits, and approval for payroll.
- * Every change to an entry is on record (timeChanges.ts): an edited entry says who changed it, each
- * entry has its History, and time that was deleted stays listed under the person it belonged to.
+ * Timesheets → Hours (Timesheets-Hours.dc.html), and the page around its three tabs (Hours, Mileage,
+ * Pay: ?tab=, with the week in ?week= and the person opened in ?person=). Hours shows who is on the
+ * clock right now with your own clock beside them, the week's figures beside its dates, then a grid
+ * with a row for each person, each day drawn across the working day in the colors of the kinds of
+ * work and the week against 40 hours. Under it are the chosen person's entries by day, the days all
+ * approved folded away, with edits, approval and History. Every change to an entry is on record
+ * (timeChanges.ts): an edited entry says who changed it, each entry has its History, and time that
+ * was deleted stays listed under the person it belonged to.
  */
 import { breakPay, isUnpaidBreak, SHORT_BREAK_MINUTES } from "@crewtavo/core/breaks";
-import { localDate, localTime } from "@crewtavo/core/time";
+import { mondayOf, OVERTIME_AFTER_HOURS, timeEntryProblem } from "@crewtavo/core/pay";
+import { ROLE_LABELS, type Role } from "@crewtavo/core/roles";
+import { localDate, localTime, zonedTimeToUtc } from "@crewtavo/core/time";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Button, cx } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
@@ -15,18 +23,16 @@ import { Menu } from "@/components/ui/Menu";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Loading, SectionSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
-import { StatusPill } from "@/components/ui/StatusPill";
 import { Face } from "@/components/ui/Avatar";
 import { Select } from "@/components/ui/Select";
 import { supabase, unwrap } from "@/lib/api";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { addDaysIso, dateLocale, formatMoney, formatTime, todayIn } from "@/lib/format";
+import { addDaysIso, clockText, dateLocale, formatMoney, formatTime, todayIn } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
-import { can, hasRole, useSession } from "@/lib/session";
+import { can, hasRole, keepsTime, useSession } from "@/lib/session";
 import { undoable } from "@/lib/undo";
 import { ClockCard } from "../field/ClockCard";
 import { CATEGORY_LABELS, type TimerCategory } from "../field/fieldData";
-import { timeEntryProblem } from "@crewtavo/core/pay";
 import { atPropertyNote, describePlace, type EntryPlaces, type StoredPlace } from "./clockPlace";
 import { entrySpan } from "./entrySpan";
 import { Mileage } from "./Mileage";
@@ -35,15 +41,20 @@ import { DeleteTimeDialog, TimeHistoryDialog } from "./TimeHistory";
 import { editNote, sortEdits, spanLabel, type TimeChange } from "./timeChanges";
 import { useCrewmates } from "./crewmates";
 import { loadWeek, type Entry, type TeamMember, type WeekData } from "./weekData";
+import { categoryColor, GridKey, WeekFigures, WeekGrid, type GridPerson } from "./WeekGrid";
+import { dayWindow, daySegments, daysLabel, entryHours, firstToOpen, foldedDays, personWeek, type PersonWeek } from "./weekHours";
 import { memberName } from "../subs/memberName";
 import { inEnglish, t } from "@/lib/i18n";
 import styles from "./Timesheets.module.css";
 
 const hours = (start: string, end: string | null) => ((end ? Date.parse(end) : Date.now()) - Date.parse(start)) / 3_600_000;
-const mondayOf = (date: string) => addDaysIso(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7));
 /** A week as short as a phone's header needs it: "Nov 17 – 23", "Nov 30 – Dec 6" (each language's own way). */
 const shortRange = (monday: string) =>
   new Intl.DateTimeFormat(dateLocale(), { month: "short", day: "numeric", timeZone: "UTC" }).formatRange(new Date(`${monday}T12:00:00Z`), new Date(`${addDaysIso(monday, 6)}T12:00:00Z`));
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The kinds of work in the order the grid's key lists them. */
+const CATEGORY_ORDER: TimerCategory[] = ["visit", "assessment", "drive", "shop", "other"];
+type View = "hours" | "mileage" | "pay";
 
 export function TimesheetsPage() {
   const session = useSession();
@@ -60,14 +71,33 @@ export function TimesheetsPage() {
   const seesPlaces = isOffice || isLead;
   // Breaks the company doesn't pay for (Settings → Company) are left out of paid hours.
   const pay = breakPay(session.company.settings);
-  const [week, setWeek] = useState(mondayOf(todayIn(tz)));
   // Pay (each person's pay for a period, and marking it paid) is for the office with job costs.
   const seesPay = hasRole(session, "admin", "office") && can(session, "job_costs");
-  const [view, setView] = useState<"hours" | "mileage" | "pay">("hours");
-  const [editing, setEditing] = useState<Entry | "new" | null>(null);
+  // The tab, the week and the person opened are in the address, so a link (Pay's "Open their week") lands on them.
+  const [params, setParams] = useSearchParams();
+  const thisMonday = mondayOf(todayIn(tz));
+  const askedWeek = params.get("week");
+  const week = askedWeek && ISO_DAY.test(askedWeek) ? mondayOf(askedWeek) : thisMonday;
+  const askedView = params.get("tab");
+  const view: View = askedView === "mileage" || (askedView === "pay" && seesPay) ? askedView : "hours";
+  const update = (next: Record<string, string | null>) =>
+    setParams((current) => {
+      const out = new URLSearchParams(current);
+      for (const [k, v] of Object.entries(next)) {
+        if (v == null) out.delete(k);
+        else out.set(k, v);
+      }
+      return out;
+    }, { replace: true });
+  const setWeek = (monday: string) => update({ week: monday === thisMonday ? null : monday });
+  const setView = (v: View) => update({ tab: v === "hours" ? null : v });
+  const [editing, setEditing] = useState<{ entry: Entry | null; person?: string } | null>(null);
   // The entry whose history is open (one that's deleted has only its record), and the one being deleted.
   const [history, setHistory] = useState<{ id: string; what: string } | null>(null);
   const [deleting, setDeleting] = useState<Entry | null>(null);
+  // The person whose approved days are unfolded.
+  const [unfolded, setUnfolded] = useState<string | null>(null);
+  const personHead = useRef<HTMLDivElement>(null);
   const days = Array.from({ length: 7 }, (_, i) => addDaysIso(week, i));
 
   const weekKey = ["time", session.company.id, week];
@@ -80,6 +110,7 @@ export function TimesheetsPage() {
     queryClient.invalidateQueries({ queryKey: ["running-timer"] });
     queryClient.invalidateQueries({ queryKey: ["job"] });
     queryClient.invalidateQueries({ queryKey: ["time-history"] });
+    queryClient.invalidateQueries({ queryKey: ["pay", session.company.id] });
   };
   const approve = useMutation({
     meta: { success: (n: number) => t.plural(n, { one: "Approved {count} entry", other: "Approved {count} entries" }) },
@@ -118,9 +149,14 @@ export function TimesheetsPage() {
       commit: () => remove.mutateAsync(entry.id),
     });
 
-  const name = (id: string) => memberName(data.data?.team.find((m) => m.user_id === id), t("Team member"));
-  const color = (id: string) => data.data?.team.find((m) => m.user_id === id)?.profile?.color ?? "var(--text-3)";
-  const photo = (id: string) => data.data?.team.find((m) => m.user_id === id)?.profile?.avatar_url;
+  const team = data.data?.team ?? [];
+  const member = (id: string) => team.find((m) => m.user_id === id);
+  const name = (id: string) => memberName(member(id), t("Team member"));
+  const face = (id: string, className?: string) => (
+    <span className={cx("avatar", styles.face, className)} style={{ background: member(id)?.profile?.color ?? "var(--avatar)" }} aria-hidden="true">
+      <Face name={name(id)} photo={member(id)?.profile?.avatar_url} />
+    </span>
+  );
   const rows = data.data?.rows ?? [];
   // What's on record as edited this week, by entry, and the entries deleted from it.
   const edits = sortEdits(data.data?.changes ?? []);
@@ -128,6 +164,8 @@ export function TimesheetsPage() {
   const dayOf = (iso: string) => localDate(new Date(iso), tz);
   const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz });
   const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  const monthDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone: "UTC" });
+  const weekday = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: "short", timeZone: "UTC" });
   /** Which entry a history is of: "Mon, Nov 9 · 8:00 AM – 12:00 PM · Ray Crew". */
   const whatOf = (userId: string, start: string, end: string | null) => `${dayLabel(dayOf(start))} · ${spanLabel(start, end, tz)} · ${name(userId)}`;
   const pendingAll = rows.filter((r) => r.ended_at && !r.approved_at && approvable(r.user_id)).length;
@@ -135,6 +173,7 @@ export function TimesheetsPage() {
   const placeOf = (id: string) => data.data?.places[id];
   const placeCell = (place: StoredPlace | null | undefined, entry: EntryPlaces | undefined) =>
     place ? `${describePlace(place, entry?.site ?? null).text}${place.lat != null ? ` (${place.lat}, ${place.lng})` : ""}` : "";
+  const whatOfEntry = (r: Entry) => r.visit?.title ?? r.job?.title ?? t(CATEGORY_LABELS[r.category]);
 
   // A file for payroll: its dates, times and numbers are written the English way whatever language the screen is in.
   const exportCsv = () =>
@@ -162,49 +201,72 @@ export function TimesheetsPage() {
       {seesPay && <button type="button" role="tab" aria-selected={view === "pay"} onClick={() => setView("pay")}>{t("Pay")}</button>}
     </div>
   );
-  const isThisWeek = week === mondayOf(todayIn(tz));
+  const isThisWeek = week === thisMonday;
   const weekNav = (
     <div className={styles.week} role="group" aria-label={t("Week")}>
-      <Button size="sm" className={styles.prev} icon="chevronLeft" aria-label={t("Previous week")} onClick={() => setWeek(addDaysIso(week, -7))} />
-      <Button size="sm" className={cx(styles.thisWeek, isThisWeek && "hide-mobile")} onClick={() => setWeek(mondayOf(todayIn(tz)))}>{t("This week")}</Button>
-      <Button size="sm" className={styles.next} icon="chevronRight" aria-label={t("Next week")} onClick={() => setWeek(addDaysIso(week, 7))} />
-      <span className={styles.range} aria-live="polite">
+      <span className={styles.weekButtons}>
+        <button type="button" className={styles.prev} aria-label={t("Previous week")} onClick={() => setWeek(addDaysIso(week, -7))}><Icon name="chevronLeft" size={16} /></button>
+        <button type="button" className={cx(styles.thisWeek, isThisWeek && "hide-mobile")} onClick={() => setWeek(thisMonday)}>{t("This week")}</button>
+        <button type="button" className={styles.next} aria-label={t("Next week")} onClick={() => setWeek(addDaysIso(week, 7))}><Icon name="chevronRight" size={16} /></button>
+      </span>
+      <h2 className={styles.range} aria-live="polite">
         <span className="hide-mobile">{dayLabel(week)} – {dayLabel(addDaysIso(week, 6))}</span>
         {/* A phone has room for "Nov 17 – 23" between the arrows (Mobile-Business, Timesheets). */}
         <span className={styles.rangeShort}>{shortRange(week)}</span>
-      </span>
+      </h2>
     </div>
   );
-  if (view === "mileage") {
-    return (
-      <Mileage
-        week={week}
-        weekNav={weekNav}
-        team={data.data?.team ?? []}
-        header={(actions) => (
-          <>
-            <PageHeader title={t("Timesheets")} actions={actions} />
-            {tabs}
-          </>
-        )}
-      />
-    );
-  }
-  if (view === "pay") {
-    return (
-      <PayPeriods
-        header={(actions) => (
-          <>
-            <PageHeader title={t("Timesheets")} actions={actions} />
-            {tabs}
-          </>
-        )}
-      />
-    );
-  }
+  const header = (actions: ReactNode) => (
+    <>
+      <PageHeader title={t("Timesheets")} actions={actions} />
+      {tabs}
+    </>
+  );
+  if (view === "mileage") return <Mileage week={week} weekNav={weekNav} team={team} header={header} />;
+  if (view === "pay") return <PayPeriods header={header} team={team} onOpenWeek={(userId, monday) => update({ tab: null, week: monday === thisMonday ? null : monday, person: userId })} />;
 
+  // The grid: each day's bars share one window, the working day widened for anyone's time outside it.
+  const now = Date.now();
+  const dayStarts = days.map((d) => zonedTimeToUtc(d, "00:00", tz).getTime());
+  const dayIndex = (r: Entry) => days.indexOf(dayOf(r.started_at));
+  const bars = dayWindow(rows.map((r) => entryHours(r, dayStarts[Math.max(0, dayIndex(r))]!, now)));
+  const weeks = new Map<string, PersonWeek>(people.map((id) => [id, personWeek(rows.filter((r) => r.user_id === id), dayIndex, paidHours, (r) => hours(r.started_at, r.ended_at))]));
+  const roleOf = (id: string) => {
+    const m = member(id);
+    if (!m || m.sub) return null;
+    return m.role && m.role in ROLE_LABELS ? t(ROLE_LABELS[m.role as Role]) : null;
+  };
+  const gridPeople: GridPerson[] = people.map((id) => {
+    const mine = rows.filter((r) => r.user_id === id);
+    return {
+      userId: id,
+      name: name(id),
+      role: roleOf(id),
+      face: face(id),
+      week: weeks.get(id)!,
+      segments: days.map((d, i) => daySegments(mine.filter((r) => dayOf(r.started_at) === d), dayStarts[i]!, bars, now)),
+    };
+  });
+  const askedPerson = params.get("person");
+  const selected = askedPerson && people.includes(askedPerson) ? askedPerson : firstToOpen(people, weeks);
+  const select = (userId: string) => {
+    update({ person: userId });
+    // Brought into view when it opens below the window (a long team).
+    requestAnimationFrame(() => {
+      const head = personHead.current;
+      if (head && head.getBoundingClientRect().top > window.innerHeight - 160) head.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
   const today = todayIn(tz);
-  const weekday = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: "short", timeZone: "UTC" });
+  const totals = [...weeks.values()];
+  const paidTime = totals.reduce((s, w) => s + w.total, 0);
+  const approvedTime = totals.reduce((s, w) => s + w.approved, 0);
+  const overForty = totals.filter((w) => w.total > OVERTIME_AFTER_HOURS).length;
+  const waiting = rows.filter((r) => r.ended_at && !r.approved_at).length;
+  const present = new Set(rows.map((r) => r.category));
+  const running = rows.filter((r) => !r.ended_at).sort((a, b) => a.started_at.localeCompare(b.started_at));
+  const clocks = keepsTime(session);
+
   return (
     <>
       <PageHeader
@@ -212,120 +274,204 @@ export function TimesheetsPage() {
         actions={
           <>
             {isOffice && <Menu title={t("Timesheets")} items={[{ label: t("Download as spreadsheet"), icon: "download", onSelect: exportCsv, disabled: !rows.length }]} />}
-            <Button icon="plus" onClick={() => setEditing("new")}>{t("Add time")}</Button>
-            {canApprove && pendingAll > 0 && <Button variant="primary" icon="check" loading={approve.isPending} onClick={() => approve.mutate(people.filter(approvable))}>{t("Approve all ({count})", { count: pendingAll })}</Button>}
+            <Button icon="plus" onClick={() => setEditing({ entry: null })}>{t("Add time")}</Button>
+            {canApprove && pendingAll > 0 && <Button variant="primary" icon="check" loading={approve.isPending && (approve.variables?.length ?? 0) > 1} onClick={() => approve.mutate(people.filter(approvable))}>{t("Approve all ({count})", { count: pendingAll })}</Button>}
           </>
         }
       />
       {tabs}
-      <div className={cx(styles.list, "m-grouped")}>
-        {isThisWeek && <div className={styles.clock}><ClockCard /></div>}
+      <div className={cx(styles.page, "m-grouped")}>
+        {/* Who's on the clock right now (the office and crew leads see their people), and your own clock. */}
+        {isThisWeek && (clocks || (seesPlaces && running.length > 0)) && (
+          <div className={styles.now} data-mine-only={!seesPlaces || undefined}>
+            {seesPlaces && data.data && (
+              <>
+                <span className={styles.nowLabel} data-none={!running.length || undefined}>
+                  {running.length ? t.plural(running.length, { one: "{count} on the clock", other: "{count} on the clock" }) : t("Nobody's on the clock")}
+                </span>
+                {running.length > 0 && (
+                  <div className={styles.onClock}>
+                    {running.slice(0, 3).map((r) => (
+                      <button key={r.id} type="button" className={styles.onPerson} onClick={() => select(r.user_id)}>
+                        {face(r.user_id)}
+                        <span className={styles.onText}>
+                          <b>{name(r.user_id).split(" ")[0]} <span>{t("since {time}", { time: formatTime(r.started_at, tz) })}</span></b>
+                          <small>{whatOfEntry(r)}</small>
+                        </span>
+                      </button>
+                    ))}
+                    {running.length > 3 && <span className={styles.onMore}>{t("+ {count} more", { count: running.length - 3 })}</span>}
+                  </div>
+                )}
+              </>
+            )}
+            {clocks && <div className={styles.mine}><ClockCard /></div>}
+          </div>
+        )}
 
-        {weekNav}
+        <div className={styles.weekRow}>
+          {weekNav}
+          {data.data && people.length > 0 && (
+            <WeekFigures
+              figures={[
+                { value: `${paidTime.toFixed(1)} h`, label: t("paid time") },
+                { value: `${approvedTime.toFixed(1)} h`, label: t("approved") },
+                canApprove ? { value: String(pendingAll), label: t("entries to approve") } : { value: String(waiting), label: t("waiting for approval") },
+                { value: String(overForty), label: t("over 40 hours"), tone: overForty ? "warning" : undefined },
+              ]}
+            />
+          )}
+        </div>
 
-        {data.isPending && <Loading><div className={styles.list}>{[0, 1].map((i) => <SectionSkeleton key={i} rows={3} />)}</div></Loading>}
+        {data.isPending && <Loading><div className={styles.page}>{[0, 1].map((i) => <SectionSkeleton key={i} rows={3} />)}</div></Loading>}
         {data.error && <ErrorState error={data.error} onRetry={() => data.refetch()} />}
-        {data.data && people.length === 0 && <div className={styles.empty}><EmptyState icon="clock" title={t("No time recorded this week")} action={<Button icon="plus" onClick={() => setEditing("new")}>{t("Add time")}</Button>} /></div>}
+        {data.data && people.length === 0 && <div className={styles.empty}><EmptyState icon="clock" title={t("No time recorded this week")} action={<Button icon="plus" onClick={() => setEditing({ entry: null })}>{t("Add time")}</Button>} /></div>}
 
-        {people.map((userId) => {
+        {data.data && people.length > 0 && (
+          <section className={styles.gridSection} aria-label={t("Hours each day")}>
+            <WeekGrid
+              caption={t("Hours each day, {range}", { range: `${dayLabel(week)} – ${dayLabel(addDaysIso(week, 6))}` })}
+              days={days.map((d) => ({ date: d, name: weekday(d), number: String(Number(d.slice(8))), today: d === today, label: dayLabel(d) }))}
+              people={gridPeople}
+              selected={selected}
+              onSelect={select}
+            />
+            <GridKey
+              categories={CATEGORY_ORDER.filter((c) => present.has(c)).map((c) => ({ key: c, label: t(CATEGORY_LABELS[c]) }))}
+              breaks={present.has("break")}
+              unpaidBreaks={pay === "unpaid"}
+              window={t("Each day from {from} to {to}", { from: clockText(bars.from), to: clockText(bars.to) })}
+              flagged={rows.some((r) => r.auto_stopped_at && !r.approved_at)}
+            />
+          </section>
+        )}
+
+        {selected && (() => {
+          const userId = selected;
           const mine = rows.filter((r) => r.user_id === userId);
-          const total = mine.reduce((s, r) => s + paidHours(r), 0);
-          const unpaid = mine.filter((r) => isUnpaidBreak(r, pay)).reduce((s, r) => s + hours(r.started_at, r.ended_at), 0);
-          const pending = mine.filter((r) => r.ended_at && !r.approved_at).length;
-          const rate = data.data?.team.find((m) => m.user_id === userId)?.labor_rate;
+          const w = weeks.get(userId)!;
+          const rate = member(userId)?.labor_rate;
+          const gone = edits.deleted.filter((c) => c.user_id === userId);
+          const groups = days
+            .map((d, index) => ({ date: d, index, name: weekday(d), entries: mine.filter((r) => dayOf(r.started_at) === d), gone: gone.filter((c) => dayOf(c.old_started_at!) === d) }))
+            .map((g) => ({ ...g, deleted: g.gone.length }))
+            .filter((g) => g.entries.length || g.deleted);
+          const folded = foldedDays(groups);
+          const open = unfolded === userId;
+          const foldedHours = folded.reduce((s, g) => s + g.entries.reduce((h, r) => h + paidHours(r), 0), 0);
+          const foldedCount = folded.reduce((s, g) => s + g.entries.length, 0);
+          const canAddFor = isOffice || isLead || userId === session.userId;
           return (
-            <section key={userId} className={styles.person} aria-labelledby={`ts-${userId}`}>
-              <div className={styles.head}>
-                <span className={cx("avatar", styles.face)} style={{ background: color(userId) }}><Face name={name(userId)} photo={photo(userId)} /></span>
-                <h2 className={styles.name} id={`ts-${userId}`}>{name(userId)}</h2>
-                <span className={styles.hours}><b>{total.toFixed(2)}</b> h{isOffice && rate ? ` · ${formatMoney(total * Number(rate))}` : null}</span>
-                {unpaid > 0 && <span className={styles.quiet}>{t("+ {hours} h unpaid breaks", { hours: unpaid.toFixed(2) })}</span>}
-                {total > 40 && <span className={styles.over}>{t("{hours} h over 40", { hours: (total - 40).toFixed(1) })}</span>}
-                {approvable(userId) && pending > 0 && <Button size="sm" className={styles.approve} icon="check" loading={approve.isPending && approve.variables?.length === 1 && approve.variables[0] === userId} onClick={() => approve.mutate([userId])}>{t("Approve {count}", { count: pending })}</Button>}
-              </div>
-              <div className={styles.days}>
-                {days.map((d) => {
-                  const h = mine.filter((r) => dayOf(r.started_at) === d).reduce((s, r) => s + paidHours(r), 0);
-                  return (
-                    <div key={d} className={styles.day} data-off={h ? undefined : ""} data-today={d === today ? "" : undefined} title={dayLabel(d)}>
-                      {weekday(d)}
-                      <b>{h ? h.toFixed(1) : "—"}</b>
-                    </div>
-                  );
-                })}
+            <section className={styles.person} aria-labelledby={`ts-${userId}`}>
+              <div className={styles.head} ref={personHead}>
+                {face(userId, styles.faceLarge)}
+                <div className={styles.headText}>
+                  <h2 className={styles.name} id={`ts-${userId}`}>{name(userId)}</h2>
+                  <div className={styles.meta}>
+                    <span className={styles.hours}><b>{w.total.toFixed(2)} h</b>{isOffice && rate ? ` · ${formatMoney(w.total * Number(rate))}` : null}</span>
+                    {w.unpaid > 0 && <span>{t("+ {hours} h unpaid breaks", { hours: w.unpaid.toFixed(2) })}</span>}
+                    {w.total > 40 && <span className={styles.chip} data-tone="amber">{t("{hours} h over 40", { hours: (w.total - 40).toFixed(2) })}</span>}
+                  </div>
+                </div>
+                <span className={styles.headActions}>
+                  {canAddFor && <Button size="sm" icon="plus" onClick={() => setEditing({ entry: null, person: userId })}>{t("Add time")}</Button>}
+                  {approvable(userId) && w.pending > 0 && <Button size="sm" variant="primary" className={styles.approve} icon="check" loading={approve.isPending && approve.variables?.length === 1 && approve.variables[0] === userId} onClick={() => approve.mutate([userId])}>{t("Approve {count}", { count: w.pending })}</Button>}
+                </span>
               </div>
               <EntryRows>
-                {mine.map((r) => {
-                  const canEdit = isOffice || (!r.approved_at && (r.user_id === session.userId || isLead));
-                  const lastEdit = edits.byEntry.get(r.id)?.at(-1);
-                  const openHistory = () => setHistory({ id: r.id, what: whatOf(r.user_id, r.started_at, r.ended_at) });
-                  const unpaidBreak = isUnpaidBreak(r, pay);
-                  const length = hours(r.started_at, r.ended_at).toFixed(2);
-                  const what = r.visit?.title ?? r.job?.title ?? t(CATEGORY_LABELS[r.category]);
-                  return (
-                    <div key={r.id} className={styles.entry}>
-                      <span className={styles.when}>
-                        <span className={styles.entryDay} title={dayLabel(dayOf(r.started_at))}>{weekday(dayOf(r.started_at))}</span>
-                        <span className={styles.time}>{formatTime(r.started_at, tz)} – {r.ended_at ? formatTime(r.ended_at, tz) : t("now")}</span>
-                      </span>
-                      <span className={styles.what}>
-                        <span className={styles.whatTitle}>{what}</span>
-                        {(r.notes || placeOf(r.id) || atPropertyNote(r) || unpaidBreak) && (
-                          <span className={styles.sub}>
-                            {r.notes && <span>{r.notes}</span>}
-                            {placeOf(r.id) && <ClockPlaces places={placeOf(r.id)!} userId={r.user_id} name={name} />}
-                            {atPropertyNote(r) && (
-                              <span className={styles.place} title={t("The phone did this by itself as they got to or left a visit's property, not a tap (Settings → Company → Time clock).")}>
-                                <Icon name="clock" size={12} />
-                                {atPropertyNote(r)}
+                {folded.length > 0 && (
+                  <button type="button" className={styles.fold} aria-expanded={open} onClick={() => setUnfolded(open ? null : userId)}>
+                    <Icon name={open ? "chevronDown" : "chevronRight"} size={16} />
+                    {t("{days}: {entries}, {hours} h, all approved", {
+                      days: daysLabel(folded.map((g) => ({ index: g.index, name: g.name }))),
+                      entries: t.plural(foldedCount, { one: "{count} entry", other: "{count} entries" }),
+                      hours: foldedHours.toFixed(2),
+                    })}
+                  </button>
+                )}
+                {groups.filter((g) => open || !folded.includes(g)).map((g) => (
+                  <div key={g.date} className={styles.dayGroup}>
+                    <div className={styles.dayHead}>
+                      <span>{g.name} <span>{monthDay(g.date)}</span></span>
+                      <b>{(w.days[g.index] ?? 0).toFixed(2)} h</b>
+                    </div>
+                    {g.entries.map((r) => {
+                      const canEdit = isOffice || (!r.approved_at && (r.user_id === session.userId || isLead));
+                      const lastEdit = edits.byEntry.get(r.id)?.at(-1);
+                      const openHistory = () => setHistory({ id: r.id, what: whatOf(r.user_id, r.started_at, r.ended_at) });
+                      const unpaidBreak = isUnpaidBreak(r, pay);
+                      const length = hours(r.started_at, r.ended_at).toFixed(2);
+                      const what = whatOfEntry(r);
+                      return (
+                        <div key={r.id} className={styles.entry}>
+                          <span className={styles.time}>{formatTime(r.started_at, tz)} – {r.ended_at ? formatTime(r.ended_at, tz) : t("now")}</span>
+                          <span className={styles.what}>
+                            <span className={styles.whatTitle}>
+                              <i className={styles.swatch} data-rest={r.category === "break" || undefined} style={{ background: r.category === "break" ? undefined : categoryColor(r.category) }} aria-hidden="true" />
+                              <span>{what}</span>
+                            </span>
+                            {(r.notes || placeOf(r.id) || atPropertyNote(r) || unpaidBreak) && (
+                              <span className={styles.sub}>
+                                {r.notes && <span>{r.notes}</span>}
+                                {placeOf(r.id) && <ClockPlaces places={placeOf(r.id)!} userId={r.user_id} name={name} />}
+                                {atPropertyNote(r) && (
+                                  <span className={styles.place} title={t("The phone did this by itself as they got to or left a visit's property, not a tap (Settings → Company → Time clock).")}>
+                                    <Icon name="clock" size={12} />
+                                    {atPropertyNote(r)}
+                                  </span>
+                                )}
+                                {unpaidBreak && <span>{pay === "unpaid" ? t("Breaks aren't paid time") : t("Breaks over {minutes} minutes aren't paid time", { minutes: SHORT_BREAK_MINUTES })}</span>}
                               </span>
                             )}
-                            {unpaidBreak && <span title={pay === "unpaid" ? t("Breaks aren't paid time") : t("Breaks over {minutes} minutes aren't paid time", { minutes: SHORT_BREAK_MINUTES })}>{t("{hours} h unpaid", { hours: length })}</span>}
+                            {lastEdit && (
+                              <button type="button" className={styles.edited} onClick={openHistory}>
+                                {editNote(lastEdit, session.userId, name)} · {dayLabel(dayOf(lastEdit.changed_at))} · {t("History")}
+                              </button>
+                            )}
                           </span>
-                        )}
-                        {lastEdit && (
-                          <button type="button" className={styles.edited} onClick={openHistory}>
-                            {editNote(lastEdit, session.userId, name)} · {dayLabel(dayOf(lastEdit.changed_at))}
-                          </button>
-                        )}
-                      </span>
-                      <span className={styles.entryHours} data-unpaid={unpaidBreak ? "" : undefined}>{length}<span className="sr-only"> h</span></span>
-                      <span className={styles.status}>
-                        {r.auto_stopped_at && !r.approved_at ? (
-                          <span title={t("The clock was left running, so Crewtavo stopped it. Check the end time.")}><StatusPill label={t("Check end time")} tone="danger" /></span>
-                        ) : r.approved_at ? (
-                          <StatusPill label={t("Approved")} tone="good" />
-                        ) : r.ended_at ? (
-                          <StatusPill label={t("Pending")} tone="muted" />
-                        ) : (
-                          <StatusPill label={t("Running")} tone="info" />
-                        )}
-                      </span>
-                      <span className={styles.more}>
-                        <Menu
-                          triggerClassName="btn btn-sm btn-ghost btn-icon"
-                          title={`${weekday(dayOf(r.started_at))} · ${what}`}
-                          items={[
-                            { label: t("Edit"), icon: "edit", hidden: !canEdit || !r.ended_at, onSelect: () => setEditing(r) },
-                            { label: t("History"), icon: "clock", onSelect: openHistory },
-                            { label: t("Remove approval"), icon: "undo", hidden: !canEdit || !approvable(r.user_id) || !r.approved_at, onSelect: () => unapprove.mutate(r.id) },
-                            { separator: true, hidden: !canEdit },
-                            // Their own goes at once, with Undo. Someone else's asks why first, and they're told.
-                            { label: t("Delete"), icon: "trash", danger: true, hidden: !canEdit, onSelect: () => (r.user_id === session.userId ? removeLater(r) : setDeleting(r)) },
-                          ]}
-                        />
-                      </span>
-                    </div>
-                  );
-                })}
+                          {unpaidBreak ? (
+                            <span className={styles.entryHours} data-unpaid=""><span aria-hidden="true">{length}</span><span className="sr-only">{t("{hours} h unpaid", { hours: length })}</span></span>
+                          ) : (
+                            <span className={styles.entryHours}>{length}<span className="sr-only"> h</span></span>
+                          )}
+                          <span className={styles.status}>
+                            {r.auto_stopped_at && !r.approved_at ? (
+                              <span className={styles.chip} data-tone="danger" title={t("The clock was left running, so Crewtavo stopped it. Check the end time.")}>{t("Check end time")}</span>
+                            ) : r.approved_at ? (
+                              <span className={styles.chip} data-tone="good">{t("Approved")}</span>
+                            ) : r.ended_at ? (
+                              <span className={styles.chip}>{t("Pending")}</span>
+                            ) : (
+                              <span className={styles.chip} data-tone="info" data-dot="">{t("Running")}</span>
+                            )}
+                          </span>
+                          <span className={styles.more}>
+                            <Menu
+                              triggerClassName="btn btn-sm btn-ghost btn-icon"
+                              title={`${weekday(dayOf(r.started_at))} · ${what}`}
+                              items={[
+                                { label: t("Edit"), icon: "edit", hidden: !canEdit || !r.ended_at, onSelect: () => setEditing({ entry: r }) },
+                                { label: t("History"), icon: "clock", onSelect: openHistory },
+                                { label: t("Remove approval"), icon: "undo", hidden: !canEdit || !approvable(r.user_id) || !r.approved_at, onSelect: () => unapprove.mutate(r.id) },
+                                { separator: true, hidden: !canEdit },
+                                // Their own goes at once, with Undo. Someone else's asks why first, and they're told.
+                                { label: t("Delete"), icon: "trash", danger: true, hidden: !canEdit, onSelect: () => (r.user_id === session.userId ? removeLater(r) : setDeleting(r)) },
+                              ]}
+                            />
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {g.gone.map((c) => <DeletedRow key={c.entry_id} change={c} what={whatOf(c.user_id, c.old_started_at!, c.old_ended_at)} note={`${editNote(c, session.userId, name)} · ${dayLabel(dayOf(c.changed_at))}`} onHistory={setHistory} />)}
+                  </div>
+                ))}
               </EntryRows>
-              {edits.deleted.filter((c) => c.user_id === userId).map((c) => <DeletedRow key={c.entry_id} change={c} what={whatOf(c.user_id, c.old_started_at!, c.old_ended_at)} note={`${editNote(c, session.userId, name)} · ${dayLabel(dayOf(c.changed_at))}`} onHistory={setHistory} />)}
             </section>
           );
-        })}
+        })()}
       </div>
 
-      {editing && <TimeEntryDialog entry={editing === "new" ? null : editing} team={data.data?.team ?? []} defaultDate={isThisWeek ? todayIn(tz) : week} onClose={() => setEditing(null)} onSaved={refresh} />}
+      {editing && <TimeEntryDialog entry={editing.entry} person={editing.person} team={team} defaultDate={isThisWeek ? todayIn(tz) : week} onClose={() => setEditing(null)} onSaved={refresh} />}
       {history && <TimeHistoryDialog entryId={history.id} what={history.what} name={name} onClose={() => setHistory(null)} />}
       {deleting && <DeleteTimeDialog entry={deleting} person={name(deleting.user_id)} onClose={() => setDeleting(null)} onDeleted={refresh} />}
     </>
@@ -335,23 +481,20 @@ export function TimesheetsPage() {
 /** A person's entries for the week, sliding into place as they're added, deleted or put back. */
 function EntryRows({ children }: { children: ReactNode }) {
   const ref = useListAnimation<HTMLDivElement>();
-  return <div ref={ref}>{children}</div>;
+  return <div ref={ref} className={styles.entries}>{children}</div>;
 }
 
 /** Time that was deleted: still listed under the person, struck through, with who deleted it and why. It counts for no hours. */
 function DeletedRow({ change, what, note, onHistory }: { change: TimeChange; what: string; note: string; onHistory: (entry: { id: string; what: string }) => void }) {
   const tz = useSession().company.timezone;
-  const day = what.split(" · ")[0]!;
   return (
     <div className={cx(styles.entry, styles.gone)}>
-      <span className={styles.when}>
-        <span className={styles.entryDay} title={day}>{new Date(change.old_started_at!).toLocaleDateString(dateLocale(), { weekday: "short", timeZone: tz })}</span>
-        <s className={styles.time}>{spanLabel(change.old_started_at!, change.old_ended_at, tz)}</s>
-      </span>
+      <s className={styles.time}>{spanLabel(change.old_started_at!, change.old_ended_at, tz)}</s>
       <span className={styles.what}>
         <span className={styles.sub}>{note}{change.reason ? ` · ${t("Why: {reason}", { reason: change.reason })}` : ""}</span>
       </span>
-      <span className={styles.status}><StatusPill label={t("Deleted")} tone="muted" /></span>
+      <span className={styles.entryHours} />
+      <span className={styles.status}><span className={styles.chip}>{t("Deleted")}</span></span>
       <span className={styles.more}>
         <Button size="sm" variant="ghost" icon="clock" aria-label={t("History")} title={t("History")} onClick={() => onHistory({ id: change.entry_id, what })} />
       </span>
@@ -380,13 +523,14 @@ function ClockPlaces({ places, userId, name }: { places: EntryPlaces; userId: st
   );
 }
 
-function TimeEntryDialog({ entry, team, defaultDate, onClose, onSaved }: { entry: Entry | null; team: TeamMember[]; defaultDate: string; onClose: () => void; onSaved: () => void }) {
+function TimeEntryDialog({ entry, person, team, defaultDate, onClose, onSaved }: { entry: Entry | null; person?: string; team: TeamMember[]; defaultDate: string; onClose: () => void; onSaved: () => void }) {
   const session = useSession();
   const tz = session.company.timezone;
   const isOffice = hasRole(session, "admin", "office", "crew_lead");
   const crew = useCrewmates(session.role === "crew_lead");
   const people = team.filter((m) => m.active && (session.role !== "crew_lead" || crew.has(m.user_id)));
-  const [userId, setUserId] = useState(entry?.user_id ?? session.userId);
+  // Opened from someone's week: their time, when it's time this person may add for them.
+  const [userId, setUserId] = useState(entry?.user_id ?? (isOffice && person ? person : session.userId));
   const [date, setDate] = useState(entry ? localDate(new Date(entry.started_at), tz) : defaultDate);
   const [start, setStart] = useState(entry ? localTime(new Date(entry.started_at), tz) : "08:00");
   const [end, setEnd] = useState(entry?.ended_at ? localTime(new Date(entry.ended_at), tz) : "16:30");
