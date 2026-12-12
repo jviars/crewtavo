@@ -19,7 +19,7 @@ describe("reading a page at a time", () => {
     expect(paging).toEqual(["lib/paging.ts"]);
     // And it's used: the reports, the lists, the imports and the download of everything.
     const readers = files.filter((f) => /\b(everyRow|firstRows)\(/.test(f.code) && f.name !== "lib/paging.ts").map((f) => f.name);
-    expect(readers).toEqual(expect.arrayContaining(["features/clients/importClients.ts", "features/finance/FinancePage.tsx", "features/metrics/MetricsPage.tsx", "features/settings/exportData.ts", "features/settings/importJobber.ts", "features/timesheets/weekData.ts"]));
+    expect(readers).toEqual(expect.arrayContaining(["features/clients/importClients.ts", "features/finance/FinancePage.tsx", "features/metrics/Sales.tsx", "features/settings/exportData.ts", "features/settings/importJobber.ts", "features/timesheets/weekData.ts"]));
   });
 
   it("sorts each table by a column it has: its id, or the key the read names", () => {
