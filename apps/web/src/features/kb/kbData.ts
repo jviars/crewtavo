@@ -1,8 +1,12 @@
-/** Shared knowledge base data: categories, the page index, each role's training and what the current person still has to read. */
+/**
+ * Shared knowledge base data: categories, the page index, each role's training, what the current
+ * person still has to read (and the last version they read of each), the team, who on it has read
+ * which guides, and a guide's quiz and length.
+ */
 import { ROLE_LABELS as LEVEL_LABELS, STAFF } from "@crewtavo/core/roles";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { supabase, unwrap } from "@/lib/api";
+import { api, supabase, unwrap } from "@/lib/api";
 import { everyRow } from "@/lib/paging";
 import { can, hasRole, useSession } from "@/lib/session";
 import { useCompanyRoles } from "../settings/roles";
@@ -26,6 +30,8 @@ export interface SopIndexRow {
   reviewed_at: string | null;
   /** Pinned above the categories on the knowledge base home; null when it isn't. */
   pinned_at: string | null;
+  /** Who wrote the version it's on now. */
+  updated_by: string | null;
 }
 
 /** Who a guide is for: the team's levels (a sub never reads guides). */
@@ -114,7 +120,7 @@ export const guideQuery = (companyId: string, pageId: string) => ({
 /** Every page the person can see, by title (crews only get published ones, via RLS). */
 export const loadSopPages = async (companyId: string) =>
   (await everyRow(
-    () => supabase().from("sop_pages").select("id, title, category_id, required, status, revision, updated_at, revised_at, audience, audience_roles, tags, cover_path, owner_id, review_months, reviewed_at, pinned_at").eq("company_id", companyId),
+    () => supabase().from("sop_pages").select("id, title, category_id, required, status, revision, updated_at, revised_at, audience, audience_roles, tags, cover_path, owner_id, review_months, reviewed_at, pinned_at, updated_by").eq("company_id", companyId),
     { order: "title" },
   )) as SopIndexRow[];
 
@@ -126,7 +132,7 @@ export const loadSopFeedback = (companyId: string) =>
 export const loadSearchMisses = (companyId: string, since: string) =>
   everyRow(() => supabase().from("sop_search_misses").select("query, created_at").eq("company_id", companyId).gte("created_at", since), { order: { column: "created_at", ascending: false } });
 
-/** Every page the person can see plus their read receipts. */
+/** Every page the person can see plus their read receipts: whether they've read the version a page is on, and the last version they read. */
 export function useSopIndex() {
   const { company, userId, role, roleId } = useSession();
   return useQuery({
@@ -134,15 +140,62 @@ export function useSopIndex() {
     queryFn: async () => {
       const [rows, acks] = await Promise.all([
         loadSopPages(company.id),
-        supabase().from("sop_acknowledgements").select("page_id, revision").eq("company_id", company.id).eq("user_id", userId),
+        everyRow(() => supabase().from("sop_acknowledgements").select("page_id, revision").eq("company_id", company.id).eq("user_id", userId), { key: ["page_id", "revision"] }),
       ]);
-      const read = new Set(unwrap(acks).map((a) => `${a.page_id}:${a.revision}`));
+      const read = new Set(acks.map((a) => `${a.page_id}:${a.revision}`));
+      const last = new Map<string, number>();
+      for (const a of acks) last.set(a.page_id, Math.max(a.revision, last.get(a.page_id) ?? 0));
       const isRead = (p: SopIndexRow) => read.has(`${p.id}:${p.revision}`);
+      const lastRead = (p: SopIndexRow) => last.get(p.id) ?? null;
       const toRead = rows.filter((p) => p.required && p.status === "published" && mustRead(p, { role, role_id: roleId }) && !isRead(p));
-      return { pages: rows, isRead, toRead };
+      return { pages: rows, isRead, lastRead, toRead };
     },
   });
 }
+
+export interface TeamMember { user_id: string; role: string; role_id: string | null; active: boolean; profile: { full_name: string; color: string | null; avatar_url?: string | null } | null }
+
+/** The team (not subs), as a guide's page reads it: who has to read what, and their names. */
+export function useTeam(enabled = true) {
+  const { company } = useSession();
+  return useQuery({ queryKey: ["team", company.id], staleTime: 5 * 60_000, enabled, queryFn: () => api.get<TeamMember[]>("/team") });
+}
+
+/** Everyone's reads of some guides, any version: who has read the version each is on now. */
+export function useTeamReads(pageIds: string[], enabled = true) {
+  const { company } = useSession();
+  const ids = [...new Set(pageIds)].sort();
+  return useQuery({
+    queryKey: ["kb", company.id, "team-reads", ids],
+    enabled: enabled && ids.length > 0,
+    queryFn: async () => {
+      const rows = [];
+      // A few hundred ids at a time, so the address stays short.
+      for (let i = 0; i < ids.length; i += 150) {
+        const part = ids.slice(i, i + 150);
+        rows.push(...(await everyRow(() => supabase().from("sop_acknowledgements").select("user_id, page_id, revision").eq("company_id", company.id).in("page_id", part), { key: ["page_id", "user_id", "revision"] })));
+      }
+      return rows;
+    },
+  });
+}
+
+/** Each guide's words as plain text, for how long it takes to read: only the guides asked for. */
+export function useGuideWords(pageIds: string[]) {
+  const { company } = useSession();
+  const ids = [...new Set(pageIds)].sort();
+  return useQuery({
+    queryKey: ["kb", company.id, "words", ids],
+    enabled: ids.length > 0,
+    queryFn: async () => new Map(unwrap(await supabase().from("sop_pages").select("id, body_text").in("id", ids)).map((p) => [p.id, p.body_text])),
+  });
+}
+
+/** A guide's quiz as readers get it (questions and options, no answers): null when it has none. */
+export const quizQuery = <Q>(companyId: string, pageId: string) => ({
+  queryKey: ["kb", companyId, "quiz", pageId],
+  queryFn: async () => (unwrap(await supabase().rpc("guide_quiz", { p_page: pageId })) as unknown as Q[] | null) ?? null,
+});
 
 /**
  * Each team role's training, by role id: its job description (Settings → Roles), then the published

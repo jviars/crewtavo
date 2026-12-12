@@ -27,14 +27,15 @@ const TILE_COLORS = ["#a0602a", "#4a7a32", "#5a7790", "#57546f", "#7a6a2e", "#3f
 /** A subject icon from a category's name; a book when nothing fits. */
 const SUBJECTS: Array<[RegExp, IconName]> = [
   [/safe|hazard|ppe|injur|emergenc|first aid|seguridad/, "alert"],
-  [/snow|ice|winter|plow|nieve/, "snow"],
+  // "ice" as a word: not the one inside "office", "service" or "price".
+  [/snow|\bice\b|winter|plow|nieve/, "snow"],
   [/salt/, "salt"],
   [/roof/, "roofing"],
   [/strip|layout|measur/, "ruler"],
   [/pav|asphalt|seal|concrete|drive ?way/, "paving"],
   [/truck|vehicle|fleet|equip|machine|trailer/, "truck"],
   [/tool|repair|maint|shop/, "wrench"],
-  [/role|job desc|hr|people|team|staff|train|hiring/, "users"],
+  [/role|job desc|hr|people|team|staff|train|hire|hiring/, "users"],
   [/client|customer|service|sales/, "clients"],
   [/money|financ|pric|estimat|billing|invoice|account/, "calculator"],
   [/market/, "megaphone"],

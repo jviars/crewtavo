@@ -1,7 +1,8 @@
 /*
- * The knowledge base (KB-Home, KB-Search, KB-Category, KB-Insights, KB-Phone.dc.html): flat, on
- * hairlines. The lists are the shared inbox rows (InboxList) with a guide's tile in place of the
- * initials; these rules only size the tiles and lay out what's the knowledge base's own.
+ * The knowledge base (KB-Landing, KB-Search, KB-Category, KB-Insights, KB-Phone.dc.html): flat, on
+ * hairlines. The landing's parts are its own (headings, rows, the category columns, the table of
+ * what changed, the side column); a category's guides and search results are the shared inbox rows
+ * (InboxList) with a guide's tile in place of the initials.
  */
 
 /* ---------- Guide tiles: a photo, or the category's flat color and subject icon ---------- */
@@ -21,21 +22,23 @@
 .stateTag[data-tone="info"]::before { background: var(--info); }
 .guides :global(.il-aside .pill) { font-size: var(--fs-12); }
 
-/* ---------- Search or ask: one field, its two actions inside it ---------- */
-.ask { max-width: 880px; display: flex; align-items: center; gap: 4px; height: 50px; padding: 0 6px 0 16px; border-radius: 12px; background: var(--fill-2); color: var(--quiet); transition: background var(--dur-fast), box-shadow var(--dur-fast); }
-.ask:hover { background: var(--fill-3); }
-.ask:focus-within { background: var(--page); box-shadow: inset 0 0 0 1px var(--green), var(--ring); }
-.ask :global(.search-field) { flex: 1 1 auto; width: auto; min-width: 0; height: 100%; gap: 10px; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+/* ---------- Search or ask: one large field, ↵ Search and ⌘↵ Ask as hints inside it ---------- */
+.ask { display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 8px 0 18px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--page); box-shadow: 0 1px 2px rgba(15, 42, 53, 0.05); color: var(--text-2); transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.ask:hover { border-color: color-mix(in srgb, var(--border-strong) 60%, var(--ink)); }
+.ask:focus-within { border-color: var(--green); box-shadow: var(--ring); }
+.ask :global(.search-field) { flex: 1 1 auto; width: auto; min-width: 0; height: 100%; gap: 12px; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 .ask :global(.search-field):is(:hover, :focus-within) { background: none; box-shadow: none; }
-.ask :global(.search-field) svg { width: 18px; height: 18px; }
-.ask :global(.search-field) input { font-size: var(--fs-15); }
+.ask :global(.search-field) svg { width: 20px; height: 20px; color: var(--text-2); }
+.ask :global(.search-field) input { font-size: var(--fs-16); }
+.ask :global(.search-field) input::placeholder { color: var(--text-3); }
 .ask :global(.search-field) input::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
 .clear { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--quiet); cursor: pointer; }
 .clear:hover { background: var(--fill-3); color: var(--ink); }
-.askSep { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--border); }
-.askBtn { flex: none; height: 36px; gap: 6px; color: var(--text-2); }
-.askBtn :global(.kbd) { margin-left: 2px; }
-.askHint { margin: -16px 4px 0; font-size: var(--fs-12); color: var(--text-3); }
+.askBtn.askBtn { flex: none; height: 34px; gap: 5px; padding: 0 8px; font-size: var(--fs-13); font-weight: 500; color: var(--text-3); }
+.askBtn.askBtn:hover:not(:disabled) { color: var(--ink); }
+.askBtn.askBtn:disabled { opacity: 1; color: var(--text-3); }
+.askBtn :global(.kbd), .keys :global(.kbd) { min-width: 22px; height: 22px; padding: 0 5px; display: inline-grid; place-items: center; margin: 0; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; background: var(--fill-2); color: var(--text-2); font: 600 12px/1 inherit; font-family: inherit; }
+.keys { display: inline-flex; gap: 3px; }
 
 /* ---------- The answer: no card, a reading column, its sources as small numbers ---------- */
 .answer { display: grid; gap: 10px; max-width: 640px; padding-bottom: 18px; border-bottom: 1px solid var(--divider); }
@@ -51,42 +54,147 @@ a.cite:hover { background: var(--solid); color: var(--on-solid); text-decoration
 .source .cite { margin: 0; vertical-align: 0; }
 .disclaimer { margin: 4px 0 0; font-size: var(--fs-12); color: var(--text-3); }
 
-/* ---------- Home: what's yours to read beside what the office pinned ---------- */
+/* Insights' count beside its name: what's due or waiting, in a small red pill. */
+.attention { min-width: 20px; height: 20px; margin-left: 2px; padding: 0 6px; border-radius: 999px; background: var(--danger); color: #fff; font-size: var(--fs-12); font-weight: 700; }
+
+/* ---------- The landing (KB-Landing): pinned chips, then a main column and, for the office, a 320px side ---------- */
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; min-width: 0; }
-.top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; align-items: start; }
-.topTwo { grid-template-columns: minmax(0, 1fr) 268px; }
-.mustRead :global(.sec-icon) { color: var(--warning); }
-.pinTile { width: 32px; height: 32px; border-radius: 7px; }
-.page :global(.rel-lead):has(.pinTile) { min-width: 0; }
+.landing { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+.pins { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -20px; font-size: 13.5px; }
+.pinsLabel { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; color: var(--text-3); }
+.pin { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 8px; background: var(--fill-2); color: var(--ink); font-weight: 600; text-decoration: none; }
+.pin:hover { background: var(--fill-3); color: var(--ink); text-decoration: none; }
+.pin > svg { color: var(--text-3); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 56px; align-items: start; }
+.colsSide { grid-template-columns: minmax(0, 1fr) 320px; }
+.main, .side { display: flex; flex-direction: column; gap: 40px; min-width: 0; }
+.part { min-width: 0; }
 
-/* Job training sits under the list, not in it: progress, not a guide to read. */
-.job { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; column-gap: 12px; align-items: center; margin-top: 8px; padding: 12px 4px; border-radius: 8px; color: inherit; text-decoration: none; }
-.job:hover { background: var(--fill); color: inherit; text-decoration: none; }
-.job > svg { color: var(--quiet); }
-.jobIcon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 9px; background: var(--fill-2); color: var(--text-2); }
-.jobText { display: grid; min-width: 0; }
-.jobText strong { font-size: var(--fs-14); font-weight: 600; color: var(--ink); }
-.jobMeta { margin-top: 1px; font-size: var(--fs-12); color: var(--text-3); }
-.jobMeta b { font-weight: 600; color: var(--text-2); }
-.ticks { display: flex; gap: 3px; }
-.ticks > i { display: block; width: 14px; height: 4px; border-radius: 2px; background: var(--border); }
-.ticks > i[data-on] { background: var(--green-solid); }
-.ticks > :global(.progress) { width: 120px; height: 4px; }
+/* A part's heading: 17px, a quiet count (or the role's name) after it, something quiet on the right. */
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 12px; }
+.h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.3; color: var(--ink); }
+.count { font-size: var(--fs-15); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.headAside { display: flex; align-items: center; margin-left: auto; }
+.quietNote { font-size: 13.5px; color: var(--text-3); }
+.headLink { padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.headLink:hover { color: var(--ink); }
+.quiet { color: var(--text-3); }
 
-/* Categories: a cover and two lines of words, no card around them. */
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding-top: 2px; }
-.tile { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.tileCover { display: grid; height: 64px; margin-bottom: 8px; border-radius: 10px; }
-.tileCover svg { width: 20px; height: 20px; }
-.tile:hover .tileName { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
-.tile:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
-.tileName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-13); font-weight: 600; color: var(--ink); }
-.tileMeta { font-size: var(--fs-12); color: var(--text-3); }
-.todo { font-weight: 600; color: var(--text-2); }
+/* Tiles at the landing's two sizes; the icon follows. */
+.tileLg { display: grid; flex: none; width: 40px; height: 40px; border-radius: 10px; }
+.tileLg svg { width: 20px; height: 20px; }
+.tileMd { display: grid; flex: none; width: 28px; height: 28px; border-radius: 7px; }
+.tileMd svg { width: 16px; height: 16px; }
 
-/* Recently updated's filter: a small segmented control in the section's heading. */
-.smallTabs :global(.tabs) { padding: 2px; }
-.smallTabs :global(.tab) { height: 24px; padding: 0 9px; font-size: var(--fs-12); }
+/* To read: a row each on hairlines, the whole row opens the guide; Read on the right. */
+.list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--divider); }
+.readRow { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--row-divider); color: inherit; text-decoration: none; }
+.readRow:hover { color: inherit; text-decoration: none; }
+.readRow:hover :global(.btn) { border-color: var(--border-strong); background: var(--fill-2); }
+.readRow:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 8px; }
+.rowText { display: grid; min-width: 0; }
+.rowText > b { overflow: hidden; font-size: 15.5px; font-weight: 650; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.rowText > span { font-size: 13.5px; color: var(--text-3); }
+.readMeta { display: inline-flex; align-items: center; font-size: 13.5px; color: var(--text-3); white-space: nowrap; }
+.quizSize { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
+
+/* Your training: how far through, a segment a guide, the ones still to read. */
+.train { display: grid; gap: 4px; max-width: 640px; }
+.trainFigure { display: flex; align-items: baseline; gap: 6px; }
+.trainFigure > b { font-size: 22px; font-weight: 750; letter-spacing: -0.01em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.trainFigure > span { font-size: 14px; color: var(--text-3); }
+.segments { display: flex; gap: 4px; margin: 6px 0 8px; }
+.segments > i { flex: 1; height: 6px; border-radius: 3px; background: var(--fill-3); }
+.segments > i[data-on] { background: var(--job); }
+.trainLeft { margin: 0; padding: 0; list-style: none; }
+.trainLeft a { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--row-divider); color: var(--ink); font-size: 14.5px; font-weight: 600; text-decoration: none; }
+.trainLeft a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
+.trainLeft a > svg { margin-left: auto; flex: none; color: var(--text-3); }
+.trainLeft .quietLink { font-weight: 500; color: var(--text-2); }
+
+/* Categories: columns, three across, each on its own hairline with its first three guides. */
+.cats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 36px; }
+.cat { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-top: 16px; border-top: 1px solid var(--divider); }
+.catHead { display: flex; align-items: center; gap: 12px; min-width: 0; color: inherit; text-decoration: none; }
+.catHead:hover { color: inherit; text-decoration: none; }
+.catHead:hover b { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
+.catName { display: grid; min-width: 0; }
+.catName > b { overflow: hidden; font-size: var(--fs-15); font-weight: 650; line-height: 1.25; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.catName > span { font-size: var(--fs-13); color: var(--text-3); }
+.todo { font-style: normal; font-weight: 650; color: var(--req-text); }
+.catTop { display: grid; gap: 7px; margin: 4px 0 2px; padding: 0; list-style: none; }
+.catTop a { display: block; overflow: hidden; font-size: var(--fs-14); color: var(--text-2); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.catTop a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
+.catNone { margin: 4px 0 2px; font-size: var(--fs-14); color: var(--text-3); }
+.catAll { display: inline-flex; align-items: center; gap: 2px; align-self: flex-start; margin-top: auto; padding-top: 2px; font-size: 13.5px; font-weight: 650; color: var(--ink); text-decoration: none; }
+.catAll:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Recently changed's filter: chips, the one on in ink. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast), border-color var(--dur-fast); }
+.chip:hover { border-color: var(--border-strong); color: var(--ink); }
+.chip span { font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.chip[aria-pressed="true"] { border-color: var(--solid); background: var(--solid); color: var(--on-solid); }
+.chip[aria-pressed="true"] span { color: color-mix(in srgb, var(--on-solid) 72%, transparent); }
+
+/* Recently changed: a table on hairlines. */
+.changed { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--fs-14); }
+.changed th { padding: 0 12px 10px; border-bottom: 1px solid var(--border); color: var(--text-3); font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
+.changed td { padding: 12px; border-bottom: 1px solid var(--row-divider); vertical-align: middle; font-variant-numeric: tabular-nums; }
+.changed :is(th, td):first-child { width: 44%; padding-left: 0; }
+.changed :is(th, td):nth-child(2) { width: 26%; }
+.changed :is(th, td):nth-child(3) { width: 20%; }
+.changed :is(th, td):nth-child(4) { padding-right: 0; }
+.changed tbody tr:last-child td { border-bottom: 0; }
+.changed .end { text-align: right; white-space: nowrap; }
+/* A row's menu, for the office: in the gutter past the date, so the date stays at the table's edge. */
+.changed .menuCol { position: relative; width: 0; padding: 0; border-bottom: 0; }
+.guideCell { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.guideWords { display: grid; min-width: 0; }
+.changedTitle { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.changedTitle > a { overflow: hidden; font-weight: 600; color: var(--ink); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.changedTitle > a:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
+.changedTitle > :global(.tag) { flex: none; }
+.guideWords > small { font-size: 12.5px; color: var(--text-3); }
+.by { display: flex; align-items: center; gap: 8px; color: var(--text-2); white-space: nowrap; }
+.byFace { width: 24px; height: 24px; overflow: hidden; font-size: 10px; }
+.readOf { display: grid; grid-template-columns: minmax(40px, 1fr) auto; align-items: center; gap: 10px; }
+.readOf > b { min-width: 52px; font-weight: 650; text-align: right; color: var(--ink); }
+.readLine { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: var(--fill-2); }
+.readOf > .readLine { height: 8px; border-radius: 4px; }
+.readLine > b { display: block; height: 100%; border-radius: inherit; background: var(--job); }
+.readLine[data-done] > b { background: var(--green-solid); }
+.rowMenu.rowMenu { position: absolute; top: 50%; left: 6px; width: 28px; height: 28px; border-color: transparent; color: var(--text-3); transform: translateY(-50%); }
+.rowMenu.rowMenu:hover { background: var(--fill-2); color: var(--ink); }
+@media (hover: hover) {
+  .changed tr:not(:hover, :focus-within) .rowMenu:not([aria-expanded="true"]) { opacity: 0; }
+}
+
+/* The side, for the office: the team's required reading, reviews coming due, searches that found nothing. */
+.big { display: grid; gap: 4px; margin-bottom: 16px; }
+.bigValue { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bigNote { font-size: 13.5px; line-height: 1.45; color: var(--text-3); }
+.reqList { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.reqList > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.reqTop { display: flex; align-items: baseline; gap: 10px; font-size: var(--fs-14); }
+.reqTop > a:first-child { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.reqTop > a:first-child:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
+.reqTop > b { min-width: 48px; font-weight: 650; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.whoLink { flex: none; font-size: var(--fs-13); font-weight: 650; color: var(--ink); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; white-space: nowrap; }
+.whoLink:hover { color: var(--ink); text-decoration-color: currentColor; }
+.mini { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--divider); }
+.mini > li { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--row-divider); }
+.miniText { display: grid; flex: 1; min-width: 0; }
+.miniText > :is(a, b) { overflow: hidden; font-size: var(--fs-14); font-weight: 600; color: var(--ink); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.miniText > a:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
+.miniText > span { font-size: var(--fs-13); color: var(--text-3); }
+.miniText em { font-style: normal; }
+.miniText em[data-due] { font-weight: 600; color: var(--danger); }
+.miniAction { flex: none; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-13); font-weight: 650; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.miniAction:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.miniAction:disabled { color: var(--text-3); cursor: default; }
+.moreLink { display: inline-block; margin-top: 10px; font-size: var(--fs-13); font-weight: 600; color: var(--text-2); text-decoration: none; }
+.moreLink:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- A category ---------- */
 .catTitle { display: flex; flex: 1 1 360px; align-items: center; gap: 14px; min-width: 0; }
@@ -114,26 +222,30 @@ a.cite:hover { background: var(--solid); color: var(--on-solid); text-decoration
 .noneActions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
 .noneHint { font-size: var(--fs-12); color: var(--text-3); }
 
+@media (max-width: 1240px) {
+  .colsSide { grid-template-columns: minmax(0, 1fr) 280px; gap: 40px; }
+  .colsSide .cats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 1100px) {
-  .topTwo { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .colsSide { grid-template-columns: minmax(0, 1fr); }
+  .colsSide .cats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
 }
 
 /* ---------- Phone (KB-Phone): grouped, large targets ---------- */
 @media (max-width: 900px) {
   .page { gap: 22px; }
-  .ask { height: 44px; margin-top: -8px; padding: 0 2px 0 12px; background: var(--m-card); }
+  .ask { height: 48px; margin-top: -8px; padding: 0 2px 0 16px; border: 0; border-radius: 14px; background: var(--m-card); box-shadow: 0 1px 2px rgba(15, 42, 53, 0.06); }
   .ask:hover { background: var(--m-card); }
   .ask:focus-within { background: var(--m-card); box-shadow: inset 0 0 0 1px var(--green); }
-  .ask :global(.search-field) { height: 100%; padding: 0; }
+  .ask :global(.search-field) { height: 100%; padding: 0; gap: 10px; }
   .ask :global(.search-field) input { font-size: var(--fs-16); }
-  .askSep, .ask button[type="submit"] { display: none; }
+  .ask button[type="submit"] { display: none; }
   .clear { width: 40px; height: 40px; }
   /* Ask is a round sparkle; its words stay its name. */
-  .askBtn:not([type="submit"]) { position: relative; width: 40px; height: 40px; padding: 0; gap: 0; border-radius: var(--radius-pill); font-size: 0; }
-  .askBtn :global(.kbd) { display: none; }
+  .askBtn.askBtn:not([type="submit"]) { position: relative; width: 40px; height: 40px; padding: 0; gap: 0; border-radius: var(--radius-pill); font-size: 0; color: var(--text-2); }
+  .askBtn .keys { display: none; }
   .askBtn svg { width: 19px; height: 19px; }
-  .askHint { display: none; }
   /* Insights' count, on its round button: a green dot at the corner (the count stays in the button's name). */
   .attention.attention { position: absolute; top: 6px; right: 6px; width: 9px; min-width: 0; height: 9px; padding: 0; overflow: hidden; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--m-card); font-size: 0; }
   .answer { padding: 16px; border: 0; border-radius: 14px; background: var(--m-card); }
@@ -141,18 +253,33 @@ a.cite:hover { background: var(--solid); color: var(--on-solid); text-decoration
   .cite::after { content: ""; position: absolute; inset: -12px; }
   .source { height: 36px; font-size: var(--fs-14); }
   .disclaimer { font-size: var(--fs-13); }
-  .top { gap: 22px; }
-  .job { margin-top: 6px; padding: 10px 4px; }
-  .job:hover { background: none; }
-  .jobIcon { background: var(--m-card); }
-  .jobText strong { font-size: var(--fs-16); }
-  .jobMeta { font-size: var(--fs-13); }
-  .ticks { display: none; }
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
-  .tileCover { height: 56px; margin-bottom: 6px; border-radius: 12px; }
-  .tileName { font-size: var(--fs-15); white-space: normal; }
-  .tileMeta { font-size: var(--fs-13); }
-  .pinTile { width: 40px; height: 40px; border-radius: 10px; }
+  /* The landing (KB-Phone): grouped lists on the grey ground under small grey headings. */
+  .landing { gap: 22px; }
+  .head { margin-bottom: 0; padding: 0 6px 8px; }
+  .h2 { font-size: var(--fs-14); font-weight: 650; letter-spacing: normal; color: var(--text-2); }
+  .count { font-size: var(--fs-14); font-weight: 500; }
+  .countWords { font-weight: 500; }
+  .plist { margin: 0; padding: 0; list-style: none; overflow: hidden; border-radius: 16px; background: var(--m-card); }
+  .plist > li { position: relative; }
+  .plist > li + li::before { content: ""; position: absolute; top: 0; left: 66px; right: 0; height: 1px; background: var(--row-divider); }
+  .prow { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 11px 14px; color: inherit; text-decoration: none; }
+  .prow:hover { color: inherit; text-decoration: none; }
+  .prow:active { background: var(--fill); }
+  .prow > .rowText { flex: 1; }
+  .prow > svg { flex: none; color: var(--text-3); }
+  .train { max-width: none; padding: 14px 16px 6px; border-radius: 16px; background: var(--m-card); }
+  .trainLeft a { min-height: 44px; }
+  .trainLeft li:first-child a { border-top: 0; }
+  .pinList { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pinList .pin { height: 36px; padding: 0 12px; border-radius: 10px; background: var(--m-card); font-size: var(--fs-14); }
+  .side { display: flex; }
+  .big, .reqList, .mini { padding: 14px 16px; border: 0; border-radius: 16px; background: var(--m-card); }
+  .big { margin-bottom: 8px; }
+  .mini { padding-block: 0; }
+  .mini > li:last-child { border-bottom: 0; }
+  .miniAction, .whoLink { position: relative; }
+  .miniAction::after, .whoLink::after { content: ""; position: absolute; inset: -12px -8px; }
+  .moreLink { margin-left: 6px; }
   .catTitle { flex-basis: 100%; order: 2; }
   .catTile { width: 48px; height: 48px; border-radius: 12px; }
   .catMeta { font-size: var(--fs-14); }

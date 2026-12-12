@@ -33,7 +33,7 @@ export const COVERED = [
   "apps/web/src/features/settings/Language.tsx",
   // Team chat (all of it but its settings page, an office screen: that page's voice notes and direct messages parts are files of their own, so covered), and reading guides.
   ...fs.readdirSync(path.join(ROOT, "apps/web/src/features/chat")).filter((f) => /\.tsx?$/.test(f) && f !== "ChatSettingsPage.tsx").sort().map((f) => `apps/web/src/features/chat/${f}`),
-  ...["KnowledgeBasePage.tsx", "SopPage.tsx", "GuideContents.tsx", "QuizDialog.tsx", "GuideFeedback.tsx", "PictureViewer.tsx", "GuideCover.tsx", "kbData.ts", "finder.ts", "quiz.ts"].map((f) => `apps/web/src/features/kb/${f}`),
+  ...["KnowledgeBasePage.tsx", "KbLanding.tsx", "SopPage.tsx", "GuideContents.tsx", "QuizDialog.tsx", "GuideFeedback.tsx", "PictureViewer.tsx", "GuideCover.tsx", "kbData.ts", "finder.ts", "quiz.ts"].map((f) => `apps/web/src/features/kb/${f}`),
   // The schedule as a crew sees it.
   ...["SchedulePage.tsx", "TimeGrid.tsx", "VisitDetails.tsx", "ScheduleMap.tsx"].map((f) => `apps/web/src/features/schedule/${f}`),
   // Their own profile and notifications, and timesheets.

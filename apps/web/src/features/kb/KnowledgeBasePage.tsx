@@ -1,9 +1,11 @@
 /**
- * SOP library (KB-Home, KB-Search, KB-Category, KB-Phone): one field to search or ask, required reading
- * and your job's training, pinned guides, categories as tiles and what changed lately; search as you
- * type (titles here, full text on the server) with the words that matched marked; a category's guides
- * grouped by what's yours to read; and questions answered from the SOPs, with their sources. A search
- * that finds nothing is noted for the office (Insights), so they know which guides to write.
+ * SOP library (KB-Landing, KB-Search, KB-Category, KB-Phone): one large field to search or ask, and
+ * under it the landing (KbLanding: pinned guides, what you have to read and your training, the
+ * categories as columns, what changed lately, and for the office the team's required reading, reviews
+ * due and searches that found nothing); search as you type (titles here, full text on the server)
+ * with the words that matched marked; a category's guides grouped by what's yours to read; and
+ * questions answered from the SOPs, with their sources. A search that finds nothing is noted for the
+ * office (Insights), so they know which guides to write.
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
@@ -12,11 +14,10 @@ import { Button, cx } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Confirm";
 import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
-import { InboxGroup, InboxList, InboxRow, ListFoot, MetaLine, RowAge } from "@/components/ui/InboxList";
+import { InboxGroup, InboxList, InboxRow, ListFoot, MetaLine } from "@/components/ui/InboxList";
 import { Menu, type MenuEntry } from "@/components/ui/Menu";
 import { DetailHeader } from "@/components/ui/DetailPage";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { RelatedList, RelatedRow, Section } from "@/components/ui/Section";
 import { InboxSkeleton, Loading, Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -27,6 +28,7 @@ import { can, hasRole, useSession } from "@/lib/session";
 import { CategoriesDialog } from "./CategoriesDialog";
 import { guideFinder } from "./finder";
 import { categoryLook, GuideTile, type CategoryLook } from "./GuideCover";
+import { KbLanding, usePhone } from "./KbLanding";
 import { NewGuideButton } from "./NewGuide";
 import { ShareGuideDialog } from "./ShareGuideDialog";
 import { reviewDueAt, useCategories, useIsEditor, useSharedGuides, useSopIndex, useTraining, type SopIndexRow } from "./kbData";
@@ -41,8 +43,6 @@ const missed = new Set<string>();
 
 /** A category's guides: all, yours to read, and for the office the ones due for review and the drafts. */
 type Show = "all" | "toread" | "review" | "drafts";
-/** Recently updated, for the office: everything, or only drafts or guides shared outside the team. */
-type Recent = "all" | "drafts" | "shared";
 type Order = "updated" | "title";
 
 export function KnowledgeBasePage() {
@@ -54,6 +54,7 @@ export function KnowledgeBasePage() {
   const aiEnabled = session.config.features.ai;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const phone = usePhone();
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
   const categoryId = params.get("category");
@@ -61,7 +62,6 @@ export function KnowledgeBasePage() {
   const [managing, setManaging] = useState(false);
   const [sharing, setSharing] = useState<SopIndexRow | null>(null);
   const [show, setShow] = useState<Show>("all");
-  const [recent, setRecent] = useState<Recent>("all");
   const [within, setWithin] = useState("");
   const [resultsIn, setResultsIn] = useState<string>("all");
   const order: Order = params.get("sort") === "title" ? "title" : "updated";
@@ -140,7 +140,7 @@ export function KnowledgeBasePage() {
     set({ q: null });
   };
   const category = categories.data?.find((c) => c.id === categoryId) ?? (categoryId === "none" ? { id: "none", name: t("Uncategorized"), cover_path: null } : null);
-  const pages = index.data?.pages ?? [];
+  const pages = useMemo(() => index.data?.pages ?? [], [index.data]);
   const isRead = index.data?.isRead ?? (() => false);
   // Each category's look where it has no photo: a flat color and a subject icon, by its place in the list.
   const looks = useMemo(() => new Map((categories.data ?? []).map((c, i) => [c.id, categoryLook(c.name, i)])), [categories.data]);
@@ -148,8 +148,6 @@ export function KnowledgeBasePage() {
   const nameOf = (id: string | null) => (id ? (categories.data?.find((c) => c.id === id)?.name ?? null) : null);
   // Their job's training (Settings → Roles): its description first, then the guides it links to. All of it is theirs to read.
   const myTraining = (training?.get(session.roleId ?? "") ?? []).flatMap((id) => pages.filter((p) => p.id === id));
-  const jobGuide = myTraining[0];
-  const trainingRead = myTraining.filter(isRead).length;
   const required = new Set((index.data?.toRead ?? []).map((p) => p.id));
   const toRead = [...(index.data?.toRead ?? []), ...myTraining.filter((p) => !isRead(p) && !required.has(p.id))];
   const isToRead = (p: SopIndexRow) => toRead.some((r) => r.id === p.id);
@@ -158,8 +156,6 @@ export function KnowledgeBasePage() {
   const isDue = (p: SopIndexRow) => p.status === "published" && (reviewDueAt(p) ?? now) < now;
   const attention = editor ? pages.filter(isDue).length + (suggestions.data ?? 0) : 0;
   const find = useMemo(() => guideFinder(pages, categories.data ?? []), [pages, categories.data]);
-  // Pinned by the office (a "Start here"), first pinned first, above the categories.
-  const pinned = pages.filter((p) => p.pinned_at).sort((a, b) => a.pinned_at!.localeCompare(b.pinned_at!));
   const searching = term.length > 1;
   // Title, tag and category matches straight away; matches inside guides (with a snippet) once the server answers for these words.
   const hits = useMemo(() => {
@@ -194,7 +190,19 @@ export function KnowledgeBasePage() {
     queryFn: async () => unwrap(await supabase().rpc("search_sops", { p_company: company.id, p_query: query, p_limit: 10, p_any: true })),
   });
   const countFor = (id: string | null) => pages.filter((p) => p.category_id === id).length;
-  const uncategorized = countFor(null);
+  // A category's own view, keeping the sort it was last shown in.
+  const categoryHref = (id: string) => {
+    const next = new URLSearchParams(params);
+    next.delete("q");
+    next.set("category", id);
+    return `/kb?${next}`;
+  };
+  // The field says how many guides there are to search, once it knows; a phone keeps it short.
+  const placeholder = phone || !pages.length
+    ? (aiEnabled ? t("Search or ask a question") : t("Search"))
+    : aiEnabled
+      ? t.plural(pages.length, { one: "Search {count} guide, or ask a question", other: "Search {count} guides, or ask a question" })
+      : t.plural(pages.length, { one: "Search {count} guide", other: "Search {count} guides" });
   const writeOne = `/kb/new?${new URLSearchParams({ title: term ? term[0]!.toUpperCase() + term.slice(1) : "" })}`;
 
   // A row's state on the right: what it is for you (to read, read, review due), else the guide's own (draft, shared).
@@ -279,17 +287,18 @@ export function KnowledgeBasePage() {
         {!category && (
           <>
             <form onSubmit={onSearch} onKeyDown={onFieldKey} className={s.ask} role="search" aria-label={aiEnabled ? t("Search or ask the knowledge base") : t("Search guides")}>
-              <SearchField value={draft} onChange={setDraft} placeholder={aiEnabled ? t("Search or ask a question") : t("Search")} label={t("Search guides")} />
+              <SearchField value={draft} onChange={setDraft} placeholder={placeholder} label={t("Search guides")} />
               {draft && <button type="button" className={s.clear} aria-label={t("Clear")} onClick={clear}><Icon name="x" size={15} /></button>}
-              <span className={s.askSep} aria-hidden="true" />
-              <Button type="submit" size="sm" variant="ghost" className={s.askBtn}>{t("Search")}<kbd className="kbd" aria-hidden="true">↵</kbd></Button>
+              {/* ↵ searches and ⌘↵ asks: the two are only worth saying when there's an Ask. Enter searches either way. */}
               {aiEnabled && (
-                <Button type="button" size="sm" variant="ghost" className={s.askBtn} icon="sparkle" loading={ask.isPending} disabled={!canAsk} aria-keyshortcuts="Meta+Enter Control+Enter" onClick={() => ask.mutate(term)}>
-                  {t("Ask")}<kbd className="kbd" aria-hidden="true">⌘↵</kbd>
-                </Button>
+                <>
+                  <Button type="submit" size="sm" variant="ghost" className={s.askBtn}><kbd className="kbd" aria-hidden="true">↵</kbd>{t("Search")}</Button>
+                  <Button type="button" size="sm" variant="ghost" className={s.askBtn} icon={phone ? "sparkle" : undefined} loading={ask.isPending} disabled={!canAsk} aria-keyshortcuts="Meta+Enter Control+Enter" title={t("Ask writes an answer from your guides and links the ones it used")} onClick={() => ask.mutate(term)}>
+                    <span className={s.keys} aria-hidden="true"><kbd className="kbd">⌘</kbd><kbd className="kbd">↵</kbd></span>{t("Ask")}
+                  </Button>
+                </>
               )}
             </form>
-            {aiEnabled && !searching && !ask.data && <p className={s.askHint}>{t("Ask writes an answer from your guides and links the ones it used")}</p>}
           </>
         )}
 
@@ -351,106 +360,16 @@ export function KnowledgeBasePage() {
             empty={editor ? <NewGuideButton category={category.id !== "none" ? category.id : null} label={t("Write a guide")} primary={false} /> : undefined}
           />
         ) : (
-          <>
-            {(toRead.length > 0 || jobGuide || pinned.length > 0) && (
-              <div className={cx(s.top, (toRead.length > 0 || jobGuide) && pinned.length > 0 && s.topTwo)}>
-                {(toRead.length > 0 || jobGuide) && (
-                  <Section flush title={t("Required reading")} icon="alert" count={toRead.length || undefined} className={toRead.length ? s.mustRead : undefined}>
-                    {toRead.length > 0 && (
-                      <InboxList label={t("Required reading")} inset className={s.guides}>
-                        <InboxGroup>
-                          {toRead.map((p) => (
-                            <InboxRow
-                              key={p.id}
-                              to={`/kb/${p.id}`}
-                              title={p.title}
-                              avatar={<GuideTile path={p.cover_path} look={lookOf(p.category_id)} />}
-                              square
-                              meta={[nameOf(p.category_id), required.has(p.id) ? ((p.audience?.length || p.audience_roles?.length) ? t("Required for your role") : t("Required for everyone")) : t("Training for your job")]}
-                              aside={<RowAge at={p.revised_at} />}
-                            />
-                          ))}
-                        </InboxGroup>
-                      </InboxList>
-                    )}
-                    {jobGuide && (
-                      <Link to={`/kb/${jobGuide.id}`} className={s.job} aria-label={t("Your job: {role}. {guide}", { role: session.roleName, guide: jobGuide.title })}>
-                        <span className={s.jobIcon}><Icon name="clipboard" size={18} /></span>
-                        <span className={s.jobText}>
-                          <strong>{t("Your job: {role}", { role: session.roleName })}</strong>
-                          <MetaLine className={s.jobMeta} parts={[myTraining.length > 1 && <b>{t("{read} of {count} training guides read", { read: trainingRead, count: myTraining.length })}</b>, jobGuide.title === session.roleName ? t("Your job description") : jobGuide.title]} />
-                        </span>
-                        {myTraining.length > 1 && (
-                          <span className={s.ticks} aria-hidden="true">
-                            {myTraining.length <= 12 ? myTraining.map((p) => <i key={p.id} data-on={isRead(p) || undefined} />) : <span className="progress"><span style={{ width: `${(trainingRead / myTraining.length) * 100}%` }} /></span>}
-                          </span>
-                        )}
-                        <Icon name="chevronRight" size={16} />
-                      </Link>
-                    )}
-                  </Section>
-                )}
-                {pinned.length > 0 && (
-                  <Section title={t("Pinned")} icon="pushpin" count={pinned.length}>
-                    <RelatedList label={t("Pinned")}>
-                      {pinned.map((p) => <RelatedRow key={p.id} to={`/kb/${p.id}`} lead={<GuideTile path={p.cover_path} look={lookOf(p.category_id)} className={s.pinTile} />} title={p.title} sub={nameOf(p.category_id) ?? t("Uncategorized")} />)}
-                    </RelatedList>
-                  </Section>
-                )}
-              </div>
-            )}
-
-            <Section
-              flush
-              title={t("Categories")}
-              count={categories.data?.length || undefined}
-              action={uncategorized > 0 && (categories.data?.length ?? 0) > 0 && <button type="button" onClick={() => set({ category: "none" })}>{t("{count} without a category", { count: uncategorized })}</button>}
-            >
-              {categories.error ? (
-                <ErrorState compact error={categories.error} onRetry={() => categories.refetch()} />
-              ) : categories.isPending ? (
-                <Loading label={t("Loading categories")}><div className={s.tiles}>{[0, 1, 2, 3].map((i) => <span key={i} className={s.tile}><Skeleton height={64} radius={10} /><Skeleton width="60%" /><Skeleton width="40%" height={10} /></span>)}</div></Loading>
-              ) : categories.data.length === 0 && uncategorized === 0 ? (
-                <EmptyState icon="book" title={t("Your knowledge base is empty")} action={editor && <NewGuideButton label={t("Write a guide")} primary={false} />} />
-              ) : (
-                <div className={s.tiles}>
-                  {categories.data.map((c) => {
-                    const todo = toRead.filter((p) => p.category_id === c.id).length;
-                    return (
-                      <button key={c.id} type="button" className={s.tile} onClick={() => set({ category: c.id })}>
-                        <GuideTile path={c.cover_path} look={lookOf(c.id)} className={s.tileCover} />
-                        <span className={s.tileName}>{c.name}</span>
-                        <span className={s.tileMeta}>
-                          {index.data ? t.plural(countFor(c.id), { one: "{count} guide", other: "{count} guides" }) : <Skeleton width={50} height={10} />}
-                          {todo > 0 && <> · <span className={s.todo}>{t("{count} to read", { count: todo })}</span></>}
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {categories.data.length === 0 && (
-                    <button type="button" className={s.tile} onClick={() => set({ category: "none" })}>
-                      <GuideTile path={null} look={null} className={s.tileCover} />
-                      <span className={s.tileName}>{t("Uncategorized")}</span>
-                      <span className={s.tileMeta}>{t.plural(uncategorized, { one: "{count} guide", other: "{count} guides" })}</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </Section>
-
-            {pages.length > 0 && (
-              <RecentlyUpdated
-                pages={pages}
-                editor={editor}
-                recent={recent}
-                setRecent={setRecent}
-                shared={shared}
-                nameOf={nameOf}
-                lookOf={lookOf}
-                badge={guideBadge}
-              />
-            )}
-          </>
+          <KbLanding
+            editor={editor}
+            lookOf={lookOf}
+            nameOf={nameOf}
+            badge={guideBadge}
+            menu={rowMenu}
+            onArrange={() => setManaging(true)}
+            categoryHref={categoryHref}
+            find={find}
+          />
         )}
       </div>
       {managing && <CategoriesDialog onClose={() => setManaging(false)} counts={(id) => countFor(id)} />}
@@ -464,57 +383,6 @@ function CategoryMeta({ pages, toRead }: { pages: SopIndexRow[]; toRead: SopInde
   const mine = pages.filter((p) => toRead.some((r) => r.id === p.id)).length;
   const latest = pages.reduce<string | null>((at, p) => (!at || p.revised_at > at ? p.revised_at : at), null);
   return <MetaLine className={s.catMeta} parts={[t.plural(pages.length, { one: "{count} guide", other: "{count} guides" }), mine > 0 && t("{count} to read", { count: mine }), latest && t("Updated {when}", { when: timeAgo(latest) })]} />;
-}
-
-/** What changed lately: the six newest revisions, or for the office every draft or every guide shared outside the team. */
-function RecentlyUpdated({ pages, editor, recent, setRecent, shared, nameOf, lookOf, badge }: {
-  pages: SopIndexRow[];
-  editor: boolean;
-  recent: Recent;
-  setRecent: (r: Recent) => void;
-  shared: Map<string, "anyone" | number>;
-  nameOf: (id: string | null) => string | null;
-  lookOf: (id: string | null) => CategoryLook | null;
-  badge: (p: SopIndexRow) => ReactNode;
-}) {
-  const drafts = pages.filter((p) => p.status === "draft");
-  const outside = pages.filter((p) => shared.has(p.id));
-  const list = (recent === "drafts" ? drafts : recent === "shared" ? outside : pages).slice().sort((a, b) => b.revised_at.localeCompare(a.revised_at)).slice(0, recent === "all" ? 6 : 30);
-  const filter = editor && (drafts.length > 0 || outside.length > 0) && (
-    <div className={cx(s.smallTabs, "hide-mobile")}>
-      <FilterTabs
-        label={t("Show")}
-        value={recent}
-        onChange={setRecent}
-        options={[
-          { value: "all", label: t("All") },
-          { value: "drafts", label: t("Drafts"), count: drafts.length, hidden: !drafts.length },
-          { value: "shared", label: t("Shared"), count: outside.length, hidden: !outside.length },
-        ]}
-      />
-    </div>
-  );
-  return (
-    <Section flush title={t("Recently updated")} action={filter}>
-      <InboxList label={t("Recently updated")} inset className={s.guides}>
-        <InboxGroup>
-          {list.map((p) => (
-            <InboxRow
-              key={p.id}
-              to={`/kb/${p.id}`}
-              title={p.title}
-              badge={badge(p)}
-              avatar={<GuideTile path={p.cover_path} look={lookOf(p.category_id)} />}
-              square
-              meta={[nameOf(p.category_id) ?? t("Uncategorized"), p.revision > 1 && t("Revision {number}", { number: p.revision })]}
-              aside={<RowAge at={p.revised_at} />}
-              actions={editor && <Link className="btn btn-sm" to={`/kb/${p.id}/edit`}><Icon name="edit" size={14} />{t("Edit")}</Link>}
-            />
-          ))}
-        </InboxGroup>
-      </InboxList>
-    </Section>
-  );
 }
 
 /** A category's guides: filters and a search over them, then the ones you have to read, then the rest. */
