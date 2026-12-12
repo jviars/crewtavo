@@ -51,6 +51,8 @@ ALTER TABLE ONLY public.requests
 
 CREATE INDEX requests_asked_idx ON public.requests USING btree (intake_form_id, asked_starts_at) WHERE (asked_starts_at IS NOT NULL);
 
+CREATE INDEX requests_company_created_idx ON public.requests USING btree (company_id, created_at);
+
 CREATE INDEX requests_company_status_idx ON public.requests USING btree (company_id, status, created_at DESC);
 
 CREATE INDEX requests_website_form_idx ON public.requests USING btree (website_form_id, created_at DESC) WHERE (website_form_id IS NOT NULL);

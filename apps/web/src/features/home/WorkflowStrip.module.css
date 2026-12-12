@@ -1,7 +1,8 @@
 /*
- * Home's workflow on the shared stats strip (components.css .strip): a chevron between figures, the
- * word after each figure, and each column's rows under it (Page-Home.dc.html .flow). On a phone the
- * rows give way to one short note (Mobile-Work.dc.html).
+ * Home's workflow on the shared stats strip (components.css .strip): the word after each figure, its
+ * eight weeks as a line in the stage's color over its tint, the month in words, and what someone must
+ * see to under it (Home-Trends.dc.html). On a phone all that gives way to one short note
+ * (Mobile-Work.dc.html).
  */
 /* Each column's color comes from its stage's icon (base.css sets --stage on it). */
 .flow :global(.strip-item):has(:global([data-icon="requests"])) { --c: var(--req); --c-text: var(--req-text); --c-tint: var(--req-tint); }
@@ -16,26 +17,27 @@
 .flow :global(.strip-value) { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: var(--fs-30); letter-spacing: var(--tracking-display); }
 .flow :global(.strip-note) { align-self: stretch; font-size: var(--fs-13); }
 .unit { font-size: var(--fs-14); font-weight: 500; letter-spacing: 0; color: var(--text-3); white-space: nowrap; }
-.chevron { position: absolute; left: -11px; top: calc(50% - 11px); z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--page); box-shadow: 0 0 0 1px var(--divider); color: var(--quiet); }
-.rows { display: grid; gap: 6px; margin-top: 12px; }
+.trend { display: grid; gap: 8px; margin-top: 12px; }
+.spark { display: block; width: 100%; height: 40px; overflow: visible; }
+.area { fill: var(--c-tint); }
+.line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+/* While the weeks load: the line's baseline, so the column doesn't jump when it's drawn. */
+.waiting { display: block; height: 40px; border-bottom: 2px solid var(--divider); }
+.came { line-height: 1.4; color: var(--text-3); }
+.came > b { font-weight: 600; }
+.came > b[data-tone="good"] { color: var(--green-dark); }
+.came > b[data-tone="danger"] { color: var(--danger); }
+.rows { display: grid; gap: 6px; margin-top: 10px; }
 .row { display: flex; justify-content: space-between; gap: 8px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row > b { flex: none; font-weight: 600; color: var(--ink); white-space: nowrap; }
 .row[data-tone="warning"], .row[data-tone="warning"] > b { color: var(--warning); }
 .row[data-tone="danger"], .row[data-tone="danger"] > b { color: var(--danger); }
 .note { display: none; }
-/* A computer: the stage's rule runs along the top of its column in place of the strip's hairline. */
-@media (min-width: 901px) {
-  .flow { border-top: 0; }
-  .flow :global(.strip-grid) { margin-top: 0; }
-  .flow :global(.strip-item) { border-top: 3px solid var(--c); }
-}
-/* Two by two under 1100px (components.css): no chevrons, the plain hairlines. */
-@media (max-width: 1100px) { .chevron { display: none; } }
 @media (max-width: 900px) {
   .flow :global(.strip-item) { padding: 14px 16px; }
   .flow :global(.strip-value) { display: block; }
-  .unit, .rows { display: none; }
+  .unit, .trend, .rows { display: none; }
   .note { display: block; }
   .note[data-tone="warning"] { color: var(--warning); font-weight: 600; }
   .note[data-tone="danger"] { color: var(--danger); font-weight: 600; }

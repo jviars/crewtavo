@@ -80,6 +80,8 @@ CREATE UNIQUE INDEX invoices_billing_month_idx ON public.invoices USING btree (j
 
 CREATE INDEX invoices_client_idx ON public.invoices USING btree (company_id, client_id);
 
+CREATE INDEX invoices_company_issued_idx ON public.invoices USING btree (company_id, issued_on);
+
 CREATE INDEX invoices_company_status_idx ON public.invoices USING btree (company_id, status, due_on);
 
 CREATE INDEX invoices_job_idx ON public.invoices USING btree (job_id) WHERE (job_id IS NOT NULL);

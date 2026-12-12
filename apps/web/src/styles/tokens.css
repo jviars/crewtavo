@@ -4,7 +4,10 @@
 @import "@radix-ui/colors/sand-dark.css";
 @import "@radix-ui/colors/grass-dark.css";
 @import "@radix-ui/colors/amber-dark.css";
-@import "@radix-ui/colors/ruby-dark.css";
+@import "@radix-ui/colors/orange-dark.css";
+@import "@radix-ui/colors/violet-dark.css";
+@import "@radix-ui/colors/teal-dark.css";
+@import "@radix-ui/colors/crimson-dark.css";
 @import "@radix-ui/colors/blue-dark.css";
 @import "@radix-ui/colors/red-dark.css";
 @import "@radix-ui/colors/yellow-dark.css";
@@ -71,10 +74,15 @@
   --green-solid: #3b7d23;   /* behind white text */
   --green-solid-hover: #2c611a;
 
-  --req: #c9852a;       --req-text: #94580e;     --req-tint: #fbf1e2;
-  --quote: #d2445c;     --quote-text: #a72940;   --quote-tint: #fbe9ec;
-  --job: #5ba331;       --job-text: #3c7a1f;     --job-tint: #ebf4e5;
-  --invoice: #3474d4;   --invoice-text: #2357a8; --invoice-tint: #e8f0fb;
+  /* Each stage's own color (Vivid): orange requests, violet quotes, teal jobs, pink invoices. The
+     -text shade reads at 4.5:1 or better on white and on its own tint. */
+  --req: #ec7a2d;       --req-text: #b04f0c;     --req-tint: #fdf0e5;
+  --quote: #8061e8;     --quote-text: #5d3fcc;   --quote-tint: #f1edfd;
+  --job: #10a38c;       --job-text: #0a7262;     --job-tint: #e1f5f0;
+  --invoice: #d94f8e;   --invoice-text: #b02c69; --invoice-tint: #fcebf3;
+  /* A status's dot (StatusPill): green when done, blue on its way, amber waiting. They keep these
+     colors whatever the stages wear, so a pink "Sent" dot can't read as a warning. */
+  --dot-good: #5ba331;  --dot-info: #3474d4;     --dot-pending: #c9852a;
 
   /* Team chat: the name color a role picks (Chat settings), and its tint behind badges and @mentions. */
   --chat-amber: #94580e;   --chat-amber-tint: #fbf1e2;
@@ -223,10 +231,11 @@
   --green-solid: var(--grass-8);
   --green-solid-hover: var(--grass-7);
 
-  --req: var(--amber-9);    --req-text: var(--amber-11);   --req-tint: var(--amber-3);
-  --quote: var(--ruby-9);   --quote-text: var(--ruby-11);  --quote-tint: var(--ruby-3);
-  --job: var(--grass-9);    --job-text: var(--grass-11);   --job-tint: var(--grass-3);
-  --invoice: var(--blue-9); --invoice-text: var(--blue-11); --invoice-tint: var(--blue-3);
+  --req: var(--orange-9);    --req-text: var(--orange-11);   --req-tint: var(--orange-3);
+  --quote: var(--violet-10); --quote-text: var(--violet-11); --quote-tint: var(--violet-3);
+  --job: var(--teal-9);      --job-text: var(--teal-11);     --job-tint: var(--teal-3);
+  --invoice: var(--crimson-9); --invoice-text: var(--crimson-11); --invoice-tint: var(--crimson-3);
+  --dot-good: var(--grass-9); --dot-info: var(--blue-9);   --dot-pending: var(--amber-9);
 
   --chat-amber: #ffca16;   --chat-amber-tint: rgba(255, 202, 22, 0.13);
   --chat-orange: #ffa057;  --chat-orange-tint: rgba(255, 160, 87, 0.14);

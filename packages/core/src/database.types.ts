@@ -7382,7 +7382,12 @@ isOneToOne: false
         to: "job_pay"
         isOneToOne: true
         isSetofReturn: false
-      } }
+      } },
+"workflow_by_day":
+{ Args: { "p_company": string,"p_from": string,"p_to": string }; Returns: {
+              "day": string,"invoiced": number,"jobs": number,"quoted": number,"requests": number
+            }[]
+                           }
           }
           Enums: {
             "member_role": "owner"|"admin"|"office"|"estimator"|"crew_lead"|"field_crew"|"subcontractor"

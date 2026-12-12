@@ -1,16 +1,19 @@
 /**
- * Home's workflow (Page-Home.dc.html): requests, quotes, jobs and invoices left to right as a flat
- * strip of figures between hairlines, a quiet chevron between them, each with what's under it in
- * small rows. Each stage wears its own color: a rule along its top, its icon and its name (the old
- * Home's, without the box). Words turn amber or red only when someone must act (requests waiting over
- * 2 days, past due). On a phone (Mobile-Work.dc.html) the strip is two across in a rounded block and each figure
- * keeps one short note in place of its rows. Each figure opens its list.
+ * Home's workflow (Home-Trends.dc.html): requests, quotes, jobs and invoices left to right as a flat
+ * strip of figures between hairlines. Each stage wears its own color on its icon and name, and has a
+ * line of the last eight weeks behind its figure: what came into it each week (requests that came in,
+ * quotes sent, jobs started, what was invoiced), then this month against the same days of last month
+ * in words. Under that, only what someone must see to: requests waiting over 2 days in amber, quotes
+ * approved and jobs to invoice, invoices past due in red. On a phone (Mobile-Work.dc.html) the strip
+ * is two across in a rounded block and each figure keeps one short note in place of the rest. Each
+ * figure opens its list.
  */
 import { AnimatedNumber, MONEY } from "@/components/ui/AnimatedNumber";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Stat, StatStrip } from "@/components/ui/StatStrip";
 import { statusText } from "@/components/ui/StatusPill";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, formatMoneyCompact } from "@/lib/format";
+import { cameWords, type Stage, type Trends } from "./trends";
 import type { Dashboard } from "./types";
 import styles from "./WorkflowStrip.module.css";
 
@@ -30,6 +33,9 @@ interface Column {
   value: number;
   money?: boolean;
   unit: string;
+  /** The line behind the figure: which of the stage's history it is, and the words for it. */
+  trend: { stage: Stage; verb: string; noun: string };
+  /** Under the line, only what someone must see to. */
   rows: Row[];
   /** A phone's one line under the figure, amber or red like the row it stands for. */
   note: string;
@@ -44,38 +50,33 @@ export function workflowColumns(workflow: Dashboard["workflow"], showInvoices = 
     {
       key: "requests", label: "Requests", icon: "requests", to: "/requests",
       value: requests.new + requests.assessment_complete, unit: "open",
-      rows: [
-        { label: statusText("request", "new"), value: String(requests.new) },
-        { label: statusText("request", "assessment_complete"), value: String(requests.assessment_complete) },
-        // Late work, not late money: a new request nobody has answered in two days.
-        { label: "Waiting over 2 days", value: String(requests.overdue), tone: requests.overdue > 0 ? "warning" : undefined },
-      ],
+      trend: { stage: "requests", verb: "came in", noun: "Requests that came in" },
+      // Late work, not late money: a new request nobody has answered in two days.
+      rows: requests.overdue > 0 ? [{ label: "Waiting over 2 days", value: String(requests.overdue), tone: "warning" }] : [],
       note: requests.overdue > 0 ? `${requests.overdue} waiting` : `${requests.new} new`,
       noteTone: requests.overdue > 0 ? "warning" : undefined,
     },
     {
       key: "quotes", label: "Quotes", icon: "quote", to: "/quotes",
       value: quotes.awaiting_value + (quotes.approved_value ?? 0) + quotes.draft_value, money: true, unit: `${openQuotes} open`,
-      rows: [
-        { label: `${statusText("quote", "sent")}, ${quotes.awaiting}`, value: formatMoney(quotes.awaiting_value) },
-        { label: `${statusText("quote", "approved")}, ${quotes.approved ?? 0}`, value: formatMoney(quotes.approved_value ?? 0) },
-        { label: `${statusText("quote", "draft")}, ${quotes.draft}`, value: formatMoney(quotes.draft_value) },
-      ],
+      trend: { stage: "quoted", verb: "sent", noun: "Quotes sent" },
+      // Approved and waiting to become a job.
+      rows: quotes.approved ? [{ label: `${statusText("quote", "approved")}, ${quotes.approved}`, value: formatMoney(quotes.approved_value ?? 0) }] : [],
       note: `${openQuotes} open`,
     },
     {
       key: "jobs", label: "Jobs", icon: "job", to: "/jobs",
       value: jobs.active, unit: "active",
-      rows: [{ label: `${statusText("job", "requires_invoicing")}, ${jobs.to_invoice}`, value: formatMoney(jobs.to_invoice_value) }],
+      trend: { stage: "jobs", verb: "started", noun: "Jobs started" },
+      rows: jobs.to_invoice > 0 ? [{ label: `${statusText("job", "requires_invoicing")}, ${jobs.to_invoice}`, value: formatMoney(jobs.to_invoice_value) }] : [],
       note: `${jobs.to_invoice} to invoice`,
     },
     {
       key: "invoices", label: "Invoices", icon: "invoice", to: "/invoices",
       value: invoices.awaiting_value, money: true, unit: "awaiting",
+      trend: { stage: "invoiced", verb: "invoiced", noun: "Invoiced" },
       rows: [
-        { label: statusText("invoice", "sent"), value: String(invoices.awaiting) },
-        { label: statusText("invoice", "draft"), value: String(invoices.draft) },
-        { label: `${statusText("invoice", "overdue")}, ${invoices.past_due}`, value: formatMoney(invoices.past_due_value), tone: invoices.past_due > 0 ? "danger" : undefined },
+        ...(invoices.past_due > 0 ? [{ label: `${statusText("invoice", "overdue")}, ${invoices.past_due}`, value: formatMoney(invoices.past_due_value), tone: "danger" as const }] : []),
         // Autopay's, only when there's one: charges that failed, and ones waiting for the office's OK.
         ...(invoices.autopay_failed ? [{ label: `Autopay failed, ${invoices.autopay_failed}`, value: formatMoney(invoices.autopay_failed_value ?? 0), tone: "danger" as const }] : []),
         ...(invoices.autopay_approval ? [{ label: "Needs your OK", value: String(invoices.autopay_approval) }] : []),
@@ -87,41 +88,80 @@ export function workflowColumns(workflow: Dashboard["workflow"], showInvoices = 
   return columns.filter((col) => showInvoices || col.key !== "invoices");
 }
 
-export function WorkflowStrip({ workflow, showInvoices = true }: { workflow: Dashboard["workflow"]; showInvoices?: boolean }) {
+/**
+ * `trends` is what came into each stage (undefined while it loads, null when it couldn't be read) and
+ * `vs` names the same days of last month ("Nov 1–11").
+ */
+export function WorkflowStrip({ workflow, showInvoices = true, trends, vs }: { workflow: Dashboard["workflow"]; showInvoices?: boolean; trends?: Trends | null; vs: string }) {
   return (
     <StatStrip label="Workflow" className={styles.flow}>
-      {workflowColumns(workflow, showInvoices).map((col, i) => (
-        <Stat
-          key={col.key}
-          to={col.to}
-          label={
-            <>
-              {i > 0 && <span className={styles.chevron} aria-hidden="true"><Icon name="chevronRight" size={14} /></span>}
-              <Icon name={col.icon} size={16} />
-              {col.label}
-            </>
-          }
-          value={
-            <>
-              <AnimatedNumber value={col.value} format={col.money ? MONEY : undefined} />
-              <span className={styles.unit}>{col.unit}</span>
-            </>
-          }
-          note={
-            <>
-              <span className={styles.rows}>
-                {col.rows.map((row) => (
-                  <span key={row.label} className={styles.row} data-tone={row.tone}>
-                    <span>{row.label}</span>
-                    <b>{row.value}</b>
+      {workflowColumns(workflow, showInvoices).map((col) => {
+        const trend = trends?.[col.trend.stage];
+        const words = trend && cameWords(trend, { verb: col.trend.verb, money: (n) => (col.money ? formatMoneyCompact(n) : undefined) }, vs);
+        return (
+          <Stat
+            key={col.key}
+            to={col.to}
+            label={
+              <>
+                <Icon name={col.icon} size={16} />
+                {col.label}
+              </>
+            }
+            value={
+              <>
+                <AnimatedNumber value={col.value} format={col.money ? MONEY : undefined} />
+                <span className={styles.unit}>{col.unit}</span>
+              </>
+            }
+            note={
+              <>
+                <span className={styles.trend}>
+                  {trend && trend.weeks.length > 0 ? (
+                    <TrendLine weeks={trend.weeks} label={`${col.trend.noun} each week, the last ${trend.weeks.length} weeks: ${trend.weeks.map((n) => (col.money ? formatMoney(n) : String(n))).join(", ")}`} />
+                  ) : (
+                    trends === undefined && <span className={styles.waiting} aria-hidden="true" />
+                  )}
+                  {words && (
+                    <span className={styles.came}>
+                      {words.lead}
+                      {words.change && <b data-tone={words.change.tone}>{words.change.text}</b>}
+                      {words.after}
+                    </span>
+                  )}
+                </span>
+                {col.rows.length > 0 && (
+                  <span className={styles.rows}>
+                    {col.rows.map((row) => (
+                      <span key={row.label} className={styles.row} data-tone={row.tone}>
+                        <span>{row.label}</span>
+                        <b>{row.value}</b>
+                      </span>
+                    ))}
                   </span>
-                ))}
-              </span>
-              <span className={styles.note} data-tone={col.noteTone}>{col.note}</span>
-            </>
-          }
-        />
-      ))}
+                )}
+                <span className={styles.note} data-tone={col.noteTone}>{col.note}</span>
+              </>
+            }
+          />
+        );
+      })}
     </StatStrip>
+  );
+}
+
+/**
+ * The stage's weeks as a line over its tint, the tallest week at the top. Drawn to fill its box, so
+ * the stroke keeps its width however wide the column is.
+ */
+function TrendLine({ weeks, label }: { weeks: number[]; label: string }) {
+  const max = Math.max(0, ...weeks);
+  const points = weeks.map((n, i) => `${((i / (weeks.length - 1)) * 100).toFixed(2)} ${(max > 0 ? 38 - (Math.max(0, n) / max) * 34 : 38).toFixed(2)}`);
+  const line = `M${points.join("L")}`;
+  return (
+    <svg className={styles.spark} viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label={label}>
+      <path className={styles.area} d={`${line}L100 40L0 40Z`} />
+      <path className={styles.line} d={line} vectorEffect="non-scaling-stroke" />
+    </svg>
   );
 }

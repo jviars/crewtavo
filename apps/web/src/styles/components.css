@@ -211,11 +211,11 @@ label.btn:focus-within { box-shadow: var(--ring); }
 .pill-dot, .pill:not(:has(> .pill-dot, > svg))::before { width: 7px; height: 7px; flex: none; border-radius: var(--radius-pill); background: var(--quiet); }
 .pill:not(:has(> .pill-dot, > svg))::before { content: ""; }
 .pill > svg { color: var(--quiet); }
-.pill[data-tone="good"], .pill[data-tone="success"] { --tone: var(--job); }
-.pill[data-tone="info"] { --tone: var(--invoice); }
+.pill[data-tone="good"], .pill[data-tone="success"] { --tone: var(--dot-good); }
+.pill[data-tone="info"] { --tone: var(--dot-info); }
 /* On its way, nobody has to act yet (a lead, partly paid): the amber dot only, the words plain. */
-.pill[data-tone="pending"] { --tone: var(--req); }
-.pill[data-tone="warning"] { --tone: var(--req); color: var(--warning); font-weight: 600; }
+.pill[data-tone="pending"] { --tone: var(--dot-pending); }
+.pill[data-tone="warning"] { --tone: var(--dot-pending); color: var(--warning); font-weight: 600; }
 .pill[data-tone="danger"] { --tone: var(--danger); color: var(--danger); font-weight: 600; }
 .pill[data-tone] > .pill-dot, .pill[data-tone]::before { background-color: var(--tone, var(--quiet)); }
 .pill[data-tone] > svg { color: var(--tone, var(--quiet)); }
@@ -1167,7 +1167,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); }
 .rel-lead:has(.il-person, .avatar, .rel-icon) { min-width: 0; }
 /* A round quiet icon as a row's lead (Home's Needs attention): its tone colors the icon, never a tile. */
 /*
- * A round icon on a tint: a stage's own color (a quote is ruby wherever it's listed), else its tone's;
+ * A round icon on a tint: a stage's own color (a quote is violet wherever it's listed), else its tone's;
  * red, for money that's late or something that failed, wins over both.
  */
 .rel-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-pill); background: var(--fill-2); color: var(--text-3); }

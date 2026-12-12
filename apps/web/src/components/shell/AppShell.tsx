@@ -332,7 +332,7 @@ export function AppShell() {
   }, [location.pathname]);
 
   /**
-   * The count beside a link: a quiet number; new requests in a request-amber pill; a red pill only
+   * The count beside a link: a quiet number; new requests in a pill of the requests' orange; a red pill only
    * where someone's waiting on you (a mention, an invoice past due). Team chat with something unread
    * and no mention has a small dot. Keyed on the number, so a count pops once when it changes.
    */

@@ -1,5 +1,5 @@
 /**
- * Home (features/home): the workflow strip's figures and the words that take color, what each
+ * Home (features/home): the workflow strip's figures, their weeks and the words that take color, what each
  * needs-attention row's icon says, when Home is a business's first visit, the days collected is
  * compared with, and the setup checklist's order: done first, the step up next, then the rest with
  * how long each takes.
@@ -10,6 +10,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { attentionLook, nothingYet, sameDaysLastMonth, shownAttention } from "../src/features/home/HomePage";
 import { orderSteps, SetupChecklist, type SetupStep } from "../src/features/home/SetupCard";
+import { cameWords, stageTrends, type WorkflowDay } from "../src/features/home/trends";
 import type { Dashboard } from "../src/features/home/types";
 import { workflowColumns, WorkflowStrip } from "../src/features/home/WorkflowStrip";
 
@@ -47,18 +48,72 @@ describe("Home's workflow strip", () => {
     expect(calm.map((c) => [c.note, c.noteTone])).toEqual([["4 new", undefined], ["6 open", undefined], ["1 to invoice", undefined], ["5 awaiting", undefined]]);
   });
 
+  it("puts under each line only what someone must see to: waiting requests, approved quotes, jobs to invoice, past due", () => {
+    expect(workflowColumns(workflow()).map((c) => c.rows.map((r) => r.label))).toEqual([
+      ["Waiting over 2 days"], ["Approved, 1"], ["Requires invoicing, 1"], ["Past due, 2"],
+    ]);
+    const calm = workflowColumns(workflow({ requests: { overdue: 0 }, quotes: { approved: 0, approved_value: 0 }, jobs: { to_invoice: 0, to_invoice_value: 0 }, invoices: { past_due: 0 } }));
+    expect(calm.map((c) => c.rows)).toEqual([[], [], [], []]);
+  });
+
   it("adds autopay's rows only when there are some, and leaves invoices out for people who don't see money", () => {
     const rows = workflowColumns(workflow({ invoices: { autopay_failed: 1, autopay_failed_value: 85, autopay_approval: 2 } }))[3]!.rows.map((r) => r.label);
-    expect(rows).toEqual(["Awaiting payment", "Draft", "Past due, 2", "Autopay failed, 1", "Needs your OK"]);
+    expect(rows).toEqual(["Past due, 2", "Autopay failed, 1", "Needs your OK"]);
     expect(workflowColumns(workflow(), false).map((c) => c.key)).toEqual(["requests", "quotes", "jobs"]);
   });
 
-  it("draws on the shared stats strip, each figure one link to its list, with chevrons between", () => {
-    const html = renderToStaticMarkup(h(MemoryRouter, null, h(WorkflowStrip, { workflow: workflow() })));
+  it("draws on the shared stats strip, each figure one link to its list, a line of its weeks behind it", () => {
+    const trends = stageTrends([{ day: "2026-10-20", requests: 2, quoted: 500, jobs: 1, invoiced: 300 }, { day: "2026-12-10", requests: 3, quoted: 0, jobs: 0, invoiced: 0 }], "2026-12-11");
+    const html = renderToStaticMarkup(h(MemoryRouter, null, h(WorkflowStrip, { workflow: workflow(), trends, vs: "Nov 1–11" })));
     expect(html).toMatch(/^<div class="strip [^"]+" role="group" aria-label="Workflow" data-count="4">/);
     expect(html.match(/<a /g)).toHaveLength(4);
     expect(html.match(/href="\/(requests|quotes|jobs|invoices)"/g)).toEqual(['href="/requests"', 'href="/quotes"', 'href="/jobs"', 'href="/invoices"']);
-    expect(html.match(/aria-hidden="true"><svg/g)).toHaveLength(3);
+    expect(html.match(/<svg[^>]+role="img"/g)).toHaveLength(4);
+    expect(html).toContain('aria-label="Requests that came in each week, the last 8 weeks: 2, 0, 0, 0, 0, 0, 0, 3"');
+    expect(html).toContain("3 came in this month");
+    expect(html).toContain("Nothing invoiced this month");
+  });
+
+  it("holds the line's place while the weeks load, and leaves it out when they couldn't be read", () => {
+    const loading = renderToStaticMarkup(h(MemoryRouter, null, h(WorkflowStrip, { workflow: workflow(), vs: "Nov 1–11" })));
+    expect(loading).not.toMatch(/<svg[^>]+role="img"/);
+    expect(loading.match(/waiting[^"]*" aria-hidden="true"/g)).toHaveLength(4);
+    const failed = renderToStaticMarkup(h(MemoryRouter, null, h(WorkflowStrip, { workflow: workflow(), trends: null, vs: "Nov 1–11" })));
+    expect(failed).not.toMatch(/waiting[^"]*" aria-hidden/);
+    expect(failed).not.toContain("this month");
+  });
+});
+
+describe("what came into each stage", () => {
+  const day = (d: string, n: Partial<WorkflowDay> = {}): WorkflowDay => ({ day: d, requests: 0, quoted: 0, jobs: 0, invoiced: 0, ...n });
+
+  it("adds up the seven days back from today, eight times, so the last week is a whole one", () => {
+    const t = stageTrends([day("2026-10-17", { requests: 1 }), day("2026-10-24", { requests: 2 }), day("2026-12-05", { requests: 4 }), day("2026-12-11", { requests: 5, quoted: "120.50" })], "2026-12-11");
+    expect(t.requests.weeks).toEqual([1, 2, 0, 0, 0, 0, 0, 9]);
+    expect(t.quoted.weeks).toEqual([0, 0, 0, 0, 0, 0, 0, 120.5]);
+  });
+
+  it("weighs this month so far against the same dates of last month, and nothing before or after", () => {
+    const t = stageTrends([day("2026-10-31", { jobs: 7 }), day("2026-11-03", { jobs: 2 }), day("2026-11-11", { jobs: 1 }), day("2026-11-12", { jobs: 9 }), day("2026-12-01", { jobs: 4 }), day("2026-12-12", { jobs: 6 })], "2026-12-11");
+    expect([t.jobs.month, t.jobs.lastMonth]).toEqual([4, 3]);
+  });
+
+  it("starts the line at the first week anything came in, and draws none with fewer than four weeks", () => {
+    expect(stageTrends([day("2026-11-07", { invoiced: 80 }), day("2026-12-11", { requests: 1 })], "2026-12-11").invoiced.weeks).toEqual([80, 0, 0, 0, 0]);
+    expect(stageTrends([day("2026-11-21", { invoiced: 80 })], "2026-12-11").invoiced.weeks).toEqual([]);
+    expect(stageTrends([], "2026-12-11").requests).toEqual({ weeks: [], month: 0, lastMonth: 0 });
+  });
+
+  it("says in words what came in this month and how it stands against the same days last month", () => {
+    const count = { verb: "came in", money: () => undefined };
+    const money = { verb: "invoiced", money: (n: number) => `$${n}` };
+    expect(cameWords({ month: 11, lastMonth: 8 }, count, "Nov 1–11")).toEqual({ lead: "11 came in this month, ", change: { text: "3 more", tone: "good" }, after: " than Nov 1–11" });
+    expect(cameWords({ month: 2, lastMonth: 5 }, count, "Nov 1–11")).toEqual({ lead: "2 came in this month, ", change: { text: "3 fewer", tone: "danger" }, after: " than Nov 1–11" });
+    expect(cameWords({ month: 900, lastMonth: 1000 }, money, "Nov 1–11").change).toEqual({ text: "$100 less", tone: "danger" });
+    expect(cameWords({ month: 4, lastMonth: 4 }, count, "Nov 1–11")).toEqual({ lead: "4 came in this month", after: ", the same as Nov 1–11" });
+    expect(cameWords({ month: 0, lastMonth: 0 }, money, "Nov 1–11")).toEqual({ lead: "Nothing invoiced this month" });
+    expect(cameWords({ month: 0, lastMonth: 0 }, count, "Nov 1–11")).toEqual({ lead: "None came in this month" });
+    expect(cameWords({ month: 6, lastMonth: 0 }, count, "Nov 1–11")).toEqual({ lead: "6 came in this month" });
   });
 });
 

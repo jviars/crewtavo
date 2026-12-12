@@ -238,7 +238,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
     queryClient.invalidateQueries({ queryKey: ["visit-changes"] });
   };
 
-  // Toasts about a job's visits are green like jobs; an assessment's are amber like requests.
+  // Toasts about a job's visits wear the jobs' teal; an assessment's the requests' orange.
   const tone = kind === "assessment" ? "request" : kind === "job" ? "job" : undefined;
   const save = useMutation({
     meta: { inline: true, tone, success: isNew ? (unscheduled ? "Added to unscheduled" : days > 1 ? `Scheduled ${days} days` : "Scheduled") : "Visit saved" },

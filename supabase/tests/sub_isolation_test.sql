@@ -815,7 +815,10 @@ select t1070.check(array(
   -- messages they can already read, so they tell a sub nothing new.
   'waiting_conversation_messages(uuid)', 'waiting_conversations(uuid)',
   'web_analytics_save(uuid, jsonb)', 'web_stats(uuid, date, date)',
-  'website_forms_set_enabled(uuid, boolean)', 'withdraw_sub_offer(uuid)']::text[],
+  'website_forms_set_enabled(uuid, boolean)', 'withdraw_sub_offer(uuid)',
+  -- What came into each stage a day, for Home's lines (20261211220000): runs as the caller and starts from the company's
+  -- time zone, which a sub can't read (companies is for members; company_basics is theirs), so a sub gets nothing.
+  'workflow_by_day(uuid, date, date)']::text[],
   'the functions a signed-in person can call are the known list (a new one needs a decision about subs, here)');
 -- Signing in with a code, by text or by email (20261025005001_sign_in_codes.sql,
 -- 20261025006001_email_sign_in_codes.sql), is the server's alone, which is why none of it is on the
@@ -884,6 +887,9 @@ select t1070.check((select row(name, timezone, currency, phone, logo)::text = ro
     and array(select jsonb_object_keys(settings) order by 1) = '{branding,clock,working_hours}' from public.company_basics(:'co')),
   'company_basics: the name, time zone, currency, phone and logo, and only the clock, branding and working hours settings');
 select t1070.check(not exists (select 1 from public.company_basics(:'other')), 'and nothing about another company');
+select t1070.check(not exists (select 1 from public.workflow_by_day(:'co', current_date - 900, current_date + 2))
+    and not exists (select 1 from public.workflow_by_day(:'other', current_date - 900, current_date + 2)),
+  'workflow_by_day: nothing, not even for the jobs of their own visits, and nothing of another company');
 select t1070.check(public.my_crew_ids(:'co') = '{}' and not exists (select 1 from public.material_choices(:'co')) and not exists (select 1 from public.material_choices(:'co', true)) and not exists (select 1 from public.job_material_costs(:'j1')) and not exists (select 1 from public.job_estimated_materials(:'j1'))
   and not exists (select 1 from public.time_entry_places(:'co', array[:'cy_entry']::uuid[])) and not exists (select 1 from public.chat_overview(:'co'))
   and not exists (select 1 from public.chat_members(:'general')) and not exists (select 1 from public.chat_statuses(:'co')),

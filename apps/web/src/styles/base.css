@@ -122,7 +122,7 @@ img, svg { flex-shrink: 0; }
 .nav-label svg { flex: none; }
 .nav-bottom { padding-top: 8px; border-top: 1px solid var(--ground-border); }
 /*
- * A count is a plain number; new requests sit in a request-amber pill, and a red pill only where
+ * A count is a plain number; new requests sit in a pill of the requests' orange, and a red pill only where
  * someone's waiting on you (a mention, an invoice past due). Each pops once when its number changes.
  */
 .nav-count { flex: none; margin-left: auto; font-size: var(--fs-12); font-weight: 500; color: var(--quiet); font-variant-numeric: tabular-nums; animation: count-pop 380ms var(--ease-spring); }
@@ -234,6 +234,33 @@ select.business-name:hover { background: var(--fill-2); }
 /* Main navigation cross-fades between screens (React Router's viewTransition, see AppShell). */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur); animation-timing-function: ease-out; }
 .content[data-crossfade] { animation: none; }
+
+/*
+ * A computer: the page sits in a rounded panel set in from the window on the sidebar's grey, and the
+ * sidebar loses its line. The window still does the scrolling (AppShell keeps each screen's place by
+ * it, and pages read window.scrollY), so the panel's edge is drawn over the page rather than being a
+ * box of its own that scrolls: a fixed frame of the grey with a rounded opening, the page passing
+ * under it. The top bar takes the frame's width into its own height, so whatever sticks under it (by
+ * --topbar-height) stays clear of it, and the screens as tall as the window (by --page-top) end
+ * where the panel does.
+ */
+@media (min-width: 901px) {
+  :root { --panel-inset: 8px; --topbar-height: 68px; --page-top: calc(var(--topbar-height) + var(--demo-bar-height, 0px) + var(--panel-inset)); }
+  .shell { background: var(--ground); }
+  .sidebar { z-index: 17; border-right: 0; }
+  .main { margin: 0 var(--panel-inset) var(--panel-inset) 0; min-height: calc(100vh - var(--panel-inset)); background: var(--page); }
+  /* Inside the panel the top bar is the page's own color, solid: the page scrolls under it out of sight, with
+     no frosted glass for it to show through and no line under the bar once it has. */
+  .topbar { padding-top: calc(10px + var(--panel-inset)); background: var(--page); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .topbar[data-scrolled] { border-bottom-color: transparent; }
+  .shell::after {
+    content: ""; position: fixed; z-index: 16; inset: calc(var(--panel-inset) + var(--demo-bar-height, 0px)) var(--panel-inset) var(--panel-inset) var(--sidebar-width);
+    border-radius: 14px; box-shadow: 0 0 0 100vmax var(--ground); pointer-events: none;
+    transition: left var(--dur-enter) var(--ease-enter);
+  }
+  /* The opening follows the sidebar as it closes and opens, on the sidebar's own timing. */
+  .shell[data-sidebar="closed"]::after { transition: left 260ms var(--ease-exit) 60ms; }
+}
 
 /* Thin bar at the top while a screen downloads. */
 .route-progress { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 100; pointer-events: none; }
@@ -566,6 +593,8 @@ section + .more-group { margin-top: 14px; }
 @media print {
   .sidebar, .topbar, .mobile-nav, .more-sheet, .no-print, .route-progress, .toaster { display: none !important; }
   .content { padding: 0; max-width: none; animation: none; }
+  .shell::after { display: none; }
+  .shell, .main { margin: 0; background: none; }
   .card { box-shadow: none !important; break-inside: avoid; }
   body { background: #fff; }
 }

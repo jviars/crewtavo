@@ -91,6 +91,8 @@ ALTER TABLE ONLY public.jobs
 
 CREATE INDEX jobs_client_idx ON public.jobs USING btree (client_id);
 
+CREATE INDEX jobs_company_created_idx ON public.jobs USING btree (company_id, created_at);
+
 CREATE INDEX jobs_company_status_idx ON public.jobs USING btree (company_id, status);
 
 CREATE INDEX jobs_quote_idx ON public.jobs USING btree (quote_id) WHERE (quote_id IS NOT NULL);
