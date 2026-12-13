@@ -60,7 +60,7 @@ export function CantMeasureButton({ quote, disabled }: { quote: EstimateQuote; d
   );
 }
 
-function MeasureOnSiteDialog({ quote, onClose }: { quote: EstimateQuote; onClose: () => void }) {
+export function MeasureOnSiteDialog({ quote, onClose }: { quote: EstimateQuote; onClose: () => void }) {
   const group = useId();
   const team = useTeam();
   const [choice, setChoice] = useState<string>(REASONS[0]);
@@ -108,27 +108,35 @@ function MeasureOnSiteDialog({ quote, onClose }: { quote: EstimateQuote; onClose
 }
 
 /** The first step while the roof waits to be measured on site: who's going, why, and the way back. */
-export function MeasureOnSiteCard({ quote, measureLink, canSell }: { quote: EstimateQuote; measureLink: string | null; canSell: boolean }) {
+export function MeasureOnSiteCard({ quote, measureLink, canSell, primary = true, band = false }: {
+  quote: EstimateQuote;
+  measureLink: string | null;
+  canSell: boolean;
+  /** Draw the roof is the green button (the page's band has it otherwise). */
+  primary?: boolean;
+  /** The page's band says why and has Draw the roof and From a report: this is who goes, and the way back. */
+  band?: boolean;
+}) {
   const team = useTeam();
   const unflag = useMeasureOnSite(quote.id);
   const who = personName(team.data, quote.salesperson_id);
   return (
     <div className={styles.stepBody}>
-      <div className="callout callout-warning" role="status">
+      {!band && <div className="callout callout-warning" role="status">
         <Icon name="user" size={16} />
         <div className="grow">
           <div>{who ? `${who} measures it on site` : "To be measured on site"}</div>
           {quote.measure_on_site_reason ? `Not from the air: ${quote.measure_on_site_reason.replace(/[.!?]+$/, "")}.` : "It can't be measured from the air."}
         </div>
-      </div>
+      </div>}
       <p className={styles.note}>
         {who ? "Once it's measured, draw the roof on the map with the pitch found on site, or type in the measurements, and the estimate prices from it." : "Nobody covers this address. Pick who goes out."}
       </p>
       <SalespersonSelect quoteId={quote.id} value={quote.salesperson_id} disabled={!canSell} label="Who goes out to measure" />
       <div className={styles.tools}>
         {/* The first step is the one the project is at until the roof is drawn, so its way on is the page's green button. */}
-        {measureLink && <Link className="btn btn-primary" to={measureLink}><Icon name="area" size={16} />Draw the roof</Link>}
-        {canSell && <RoofReportButton quote={quote} label="Enter measurements from a report" button />}
+        {measureLink && !band && <Link className={primary ? "btn btn-primary" : "btn"} to={measureLink}><Icon name="area" size={16} />Draw the roof</Link>}
+        {canSell && !band && <RoofReportButton quote={quote} label="Enter measurements from a report" button />}
         {canSell && (
           <button type="button" className={styles.linkBtn} disabled={unflag.isPending} onClick={() => unflag.mutate(null)}>
             Measure it from the air after all

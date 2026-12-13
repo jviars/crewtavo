@@ -40,7 +40,7 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { can, hasRole, useSession } from "@/lib/session";
 import { ConnectEmailHint } from "../settings/ConnectEmailHint";
 import { automatedBody, automatedRules, campaignTokens, dayChoices, daysError, daysWords, lowerWords, sampleVars, timingLine, turnOffWords, waitingLine, type AutomatedCard, type AutomatedRuleRow } from "./automatedForm";
-import { resultsSummary } from "./CampaignResults";
+import { CampaignSteps, resultsSummary } from "./CampaignResults";
 import { companyAddressLine, EmailPreview, MessageField, SubjectField, TestEmailDialog } from "./EmailEditor";
 import styles from "./Marketing.module.css";
 import { Select } from "@/components/ui/Select";
@@ -135,12 +135,16 @@ function ResultsLine({ templateKey, results }: { templateKey: string; results: U
     );
   }
   const mine = results.data?.find((r) => r.kind === "automated" && r.template_key === templateKey);
-  return (
-    <p className={styles.autoNote}>
-      {resultsSummary(mine)}
-      {mine?.sent ? <>{" · "}<Link to={`/marketing/campaigns/${mine.campaign_id}`}>See who got it</Link></> : null}
-    </p>
-  );
+  // Once it's sent something, its steps as tiles, with who got it under them.
+  if (mine?.sent) {
+    return (
+      <>
+        <CampaignSteps r={mine} />
+        <p className={styles.autoNote}><Link to={`/marketing/campaigns/${mine.campaign_id}`}>See who got it</Link></p>
+      </>
+    );
+  }
+  return <p className={styles.autoNote}>{resultsSummary(mine)}</p>;
 }
 
 /** Who it leaves out, folded away so the row leads with when it goes and what it brought in. */
@@ -242,6 +246,9 @@ function CampaignCard({ card, state, results }: { card: AutomatedCard; state: Au
           </p>
         )}
         {key === "reengage" && on && waiting > 0 && <BacklogLine count={waiting} />}
+        {key === "reengage" && !on && canSave && waiting > 0 && (
+          <p className={styles.autoReach}><Icon name="users" size={15} />{qualifyWords(waiting)}. Turning it on asks whether to email them too.</p>
+        )}
         {queued > 0 && <p className={styles.autoNote}>{waitingLine(queued)}</p>}
         {!on && FROM_NOW[key] && <p className={styles.autoNote}>{FROM_NOW[key]}</p>}
         {!custom && !hasTrackableLink(form.body) && NO_LINK}

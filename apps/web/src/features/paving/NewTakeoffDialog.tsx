@@ -6,6 +6,11 @@
  * roof is measured (the estimate step's POST /quotes/:id/options/fill). When the options can't be
  * made, trying again uses the quote already made (with who, where and the name as they are then),
  * and cancelling deletes it, so no empty draft is left behind.
+ *
+ * A roof estimate (Trade-Roofing-New on the design canvas): the homeowner and the roof's address
+ * side by side, how it'll be measured (from a roof report, on the aerial, or on site), and the
+ * packages to offer, with a line on what the homeowner will see. On the aerial opens the map; from a
+ * report opens the project with the report's form; on site opens it with who measures it and why.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -24,13 +29,22 @@ import { ClientPicker, PropertySelect, type PickedClient } from "../clients/Clie
 import { PropertyDialog } from "../clients/PropertyDialog";
 import { addOptions } from "../quotes/options";
 import { PackagePicker } from "../roofing/PackageCards";
+import { offerLine, type MeasureWay } from "../roofing/flow/page";
+import own from "../roofing/newEstimate.module.css";
 import styles from "./paving.module.css";
 import { canEditPackages, canSetUpRoofing, packagesKey, setUpRoofing, setupMessage, useRoofPackages } from "../roofing/packages";
 
 const WORDS = {
   paving: { title: "New takeoff", description: "Who it's for and where. The map opens next, at the property.", name: "Lot sealcoat and restripe", at: "Paving at", untitled: "Paving takeoff", start: "Start the takeoff" },
-  roofing: { title: "New roof estimate", description: "Two quick picks, then you measure the roof on the map.", name: "Full roof replacement", at: "Roof at", untitled: "Roof estimate", start: "Measure the roof" },
+  roofing: { title: "New roof estimate", description: "", name: "Full roof replacement", at: "Roof at", untitled: "Roof estimate", start: "Start the estimate" },
 } as const;
+
+/** How a new roof gets measured: from a report's numbers, drawn on the aerial, or by someone on site. */
+const WAYS: ReadonlyArray<{ id: MeasureWay; icon: "clipboard" | "map" | "ruler"; title: string; text: string }> = [
+  { id: "report", icon: "clipboard", title: "From a roof report", text: "Type in the lengths and pitch from an EagleView or Hover report" },
+  { id: "aerial", icon: "map", title: "On the aerial", text: "Draw the roof over the photo and set each pitch" },
+  { id: "onsite", icon: "ruler", title: "On site", text: "Trees or a tight lot? Someone measures it there" },
+];
 
 export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: boolean; onClose: () => void; trade?: keyof typeof WORDS }) {
   const words = WORDS[trade];
@@ -44,6 +58,7 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
   const [title, setTitle] = useState("");
   const [packageIds, setPackageIds] = useState<string[] | null>(null);
   const [addingAddress, setAddingAddress] = useState(false);
+  const [way, setWay] = useState<MeasureWay>("aerial");
   // Tried to start without saying who it's for: the picker says so until someone's picked.
   const [noClient, setNoClient] = useState(false);
   // The quote made by a try that then couldn't offer the options: trying again offers them on it.
@@ -56,6 +71,7 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
       setTitle("");
       setPackageIds(null);
       setNoClient(false);
+      setWay("aerial");
       made.current = null;
     }
   }, [open]);
@@ -115,6 +131,8 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
       made.current = null;
       queryClient.invalidateQueries({ queryKey: ["quotes", company.id] });
       queryClient.invalidateQueries({ queryKey: [`${trade}-projects`, company.id] });
+      // A roof from a report, or one measured on site, opens on its page with that form; the rest on the map.
+      if (roofing && way !== "aerial") return navigate(`/roofing/${id}?measure=${way}`);
       const at = new URLSearchParams({ quote: id, [trade]: "1", ...(propertyId ? { property: propertyId } : {}) });
       navigate(`/measure?${at}`);
     },
@@ -141,7 +159,7 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
   return (
     <>
       {/* Adding an address opens over this one: closing a native dialog would close the takeoff too. */}
-      <Dialog open={open} onClose={close} title={words.title} description={words.description} size={roofing ? "lg" : "md"}>
+      <Dialog open={open} onClose={close} title={words.title} description={words.description || undefined} size={roofing ? "lg" : "md"}>
         <form
           onSubmit={(e: FormEvent<HTMLFormElement>) => {
             e.preventDefault();
@@ -150,20 +168,54 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
             e.currentTarget.querySelector<HTMLInputElement>('[aria-label="Search clients"]')?.focus();
           }}
         >
-          <Field label={roofing ? "Who's it for?" : "Client"} error={noClient && !client ? "Pick who it's for, or type a name to add them." : null}>
-            <ClientPicker value={client} onChange={setClient} />
-          </Field>
-          {client && (
-            <Field label="Property">
-              <div className={styles.property}>
-                <PropertySelect clientId={client.id} value={propertyId} onChange={setPropertyId} />
-                <button type="button" className={styles.addLink} onClick={() => setAddingAddress(true)}><Icon name="plus" size={14} />Add an address</button>
+          {roofing ? (
+            <div className={own.pair}>
+              <Field label="Homeowner" error={noClient && !client ? "Pick who it's for, or type a name to add them." : null}>
+                <ClientPicker value={client} onChange={setClient} />
+              </Field>
+              <Field label="Roof at">
+                {client ? (
+                  <div className={styles.property}>
+                    <PropertySelect clientId={client.id} value={propertyId} onChange={setPropertyId} />
+                    <button type="button" className={styles.addLink} onClick={() => setAddingAddress(true)}><Icon name="plus" size={14} />Add an address</button>
+                  </div>
+                ) : (
+                  <span className={own.waiting}><Icon name="pin" size={16} />Pick the homeowner first</span>
+                )}
+              </Field>
+            </div>
+          ) : (
+            <>
+              <Field label="Client" error={noClient && !client ? "Pick who it's for, or type a name to add them." : null}>
+                <ClientPicker value={client} onChange={setClient} />
+              </Field>
+              {client && (
+                <Field label="Property">
+                  <div className={styles.property}>
+                    <PropertySelect clientId={client.id} value={propertyId} onChange={setPropertyId} />
+                    <button type="button" className={styles.addLink} onClick={() => setAddingAddress(true)}><Icon name="plus" size={14} />Add an address</button>
+                  </div>
+                </Field>
+              )}
+            </>
+          )}
+          {roofing && (
+            <fieldset className={own.ways}>
+              <legend className="field-label">Measure it</legend>
+              <div className={own.wayRow}>
+                {WAYS.map((w) => (
+                  <label key={w.id} className={own.way}>
+                    <input type="radio" className="sr-only" name={`${kindId}-way`} value={w.id} checked={way === w.id} onChange={() => setWay(w.id)} />
+                    <span className={own.wayTitle}><Icon name={w.icon} size={16} />{w.title}</span>
+                    <span className={own.wayText}>{w.text}</span>
+                  </label>
+                ))}
               </div>
-            </Field>
+            </fieldset>
           )}
           {roofing && (
             <div className="field" role="group" aria-labelledby={kindId} style={{ minWidth: 0 }}>
-              <span id={kindId} className="field-label">What kind of roof?</span>
+              <span id={kindId} className="field-label">Packages to offer <span className={own.labelSub}>· one, or two or three as options</span></span>
               {packages.isPending ? (
                 <div className="row" style={{ gap: 12 }} aria-hidden="true">
                   <Skeleton height={150} radius={12} style={{ flex: 1 }} />
@@ -174,11 +226,8 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
                 <ErrorState compact error={packages.error} onRetry={() => packages.refetch()} />
               ) : list.length ? (
                 <div className="stack-sm">
-                  <PackagePicker packages={list} value={chosen.map((p) => p.id)} onChange={setPackageIds} flagExamples />
-                  <span className="hint">
-                    Pick one, or offer two or three as options. You can change them later.{" "}
-                    {canEditPackages(session) && <Link to="/roofing/packages">Edit packages</Link>}
-                  </span>
+                  <PackagePicker packages={list} value={chosen.map((p) => p.id)} onChange={setPackageIds} flagExamples highlights />
+                  {canEditPackages(session) && <span className="hint">You can change them later. <Link to="/roofing/packages">Edit packages</Link></span>}
                 </div>
               ) : canSetUpRoofing(session) ? (
                 <div className="callout callout-info" style={{ fontWeight: 400 }}>
@@ -199,16 +248,9 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
           <FormError error={create.error} />
           <div className="form-actions">
             <FormChecks />
-            {roofing && (
-              <>
-                <span className="muted small row hide-mobile" style={{ gap: 6 }}>
-                  <Icon name="pin" size={16} />Next: outline the roof on the aerial photo
-                </span>
-                <span className="spacer" />
-              </>
-            )}
+            {roofing && <span className={`muted small hide-mobile ${own.footLine}`}>{offerLine(chosen, client?.display_name ?? null, way)}</span>}
             <Button onClick={close}>Cancel</Button>
-            <Button type="submit" variant="primary" icon="area" loading={create.isPending} disabled={roofing && setup.isPending}>{words.start}</Button>
+            <Button type="submit" variant="primary" icon={roofing ? undefined : "area"} loading={create.isPending} disabled={roofing && setup.isPending}>{words.start}</Button>
           </div>
         </form>
       </Dialog>

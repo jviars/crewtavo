@@ -1,6 +1,6 @@
 /**
- * What Finance and Metrics share: the date range in the address bar and its menu, the sections'
- * tabs, and the loading and error wrapper around a tab.
+ * What Finance and Metrics share: the date range in the address bar and its control (‹ the range ⌄ ›
+ * as one hairline group), the sections' tabs, and the loading and error wrapper around a tab.
  */
 import { useQuery } from "@tanstack/react-query";
 import type { KeyboardEvent, ReactNode } from "react";
@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { companyCountry, formatNumber, todayIn } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import styles from "./Finance.module.css";
+import { beforeWords } from "./figures";
 import { calendarWords, PRESETS, resolveRange, shortDate, stepRange, type PresetKey, type Range } from "./range";
 
 export interface TeamMember { user_id: string; labor_rate: number | null; active: boolean; profile: { full_name: string; color: string | null } | null; sub?: { id: string; name: string } }
@@ -119,8 +120,8 @@ export function RangePicker({ state, dates = true }: { state: RangeParams; dates
       trigger={<>{rangeButtonWords(range)}<Icon name="chevronDown" size={14} /></>}
     />
   );
-  // Siblings, not wrapped: a phone styles the page header's buttons as its own children.
-  const stepped = <><StepRange state={state} by={-1} />{menu}<StepRange state={state} by={1} /></>;
+  // One hairline group, ‹ the range ⌄ › (Finance and Metrics boards' .rng), on a phone as on a computer.
+  const stepped = <div className={styles.rng} role="group" aria-label="Date range"><StepRange state={state} by={-1} />{menu}<StepRange state={state} by={1} /></div>;
   if (!dates || !showDates(state)) return stepped;
   return <div className={styles.picker}><CustomRange state={state} />{stepped}</div>;
 }
@@ -142,9 +143,10 @@ export const PANEL_ID = "report-panel";
 
 /**
  * The page title with the range in words under it and its menu beside it, then the sections as
- * underline tabs (chips on a phone). Arrow keys, Home and End move between the tabs.
+ * underline tabs (chips on a phone). Arrow keys, Home and End move between the tabs. `compared`
+ * says what the figures are set against: "Sep 13 – Dec 11 · 90 days, compared with the 90 days before".
  */
-export function RangeHeader<K extends string>({ title, state, tabs, tab, extra, undated }: { title: string; state: RangeParams; tabs: ReadonlyArray<{ key: K; label: string }>; tab: K; /** Shown before the range picker (Metrics' Save view). */ extra?: ReactNode; /** A tab with no dates of its own (Metrics → Saved) shows this line instead of the range and its picker. */ undated?: string }) {
+export function RangeHeader<K extends string>({ title, state, tabs, tab, extra, undated, compared }: { title: string; state: RangeParams; tabs: ReadonlyArray<{ key: K; label: string }>; tab: K; /** Shown before the range picker (Metrics' Save view). */ extra?: ReactNode; /** A tab with no dates of its own (Metrics → Saved) shows this line instead of the range and its picker. */ undated?: string; /** The tabs compare each figure with the same length of time before. */ compared?: boolean }) {
   const { range, today, update } = state;
   const first = tabs[0]?.key;
   const open = (key: K) => update({ tab: key === first ? null : key });
@@ -158,7 +160,7 @@ export function RangeHeader<K extends string>({ title, state, tabs, tab, extra, 
   };
   return (
     <>
-      <PageHeader title={title} lede={undated ?? rangeWords(range, today)} actions={undated === undefined && <>{extra}<RangePicker state={state} dates={false} /></>}>
+      <PageHeader title={title} lede={undated ?? `${rangeWords(range, today)}${compared ? `, compared with ${beforeWords(range.days)}` : ""}`} actions={undated === undefined && <>{extra}<RangePicker state={state} dates={false} /></>}>
         {undated === undefined && showDates(state) && <CustomRange state={state} />}
       </PageHeader>
       <div className={cx("underline-tabs", styles.tabs)} role="tablist" aria-label={title} onKeyDown={keys}>

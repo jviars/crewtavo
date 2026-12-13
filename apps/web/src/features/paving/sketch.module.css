@@ -1,0 +1,28 @@
+/*
+ * The lot as drawn (LotSketch.tsx): grass, asphalt and paint. Its own colors, since no token is
+ * grass or asphalt; each has a dark value so the sketch sits quietly on a dark page.
+ */
+.sketch, .thumb {
+  --sk-grass: #e4ebdc;
+  --sk-grass-2: #d3e0c6;
+  --sk-asphalt: #3d4a50;
+  --sk-edge: #ffffff;
+  --sk-paint: #ffffff;
+  --sk-crack: #ec7a2d;
+  --sk-ada: #2f6fd6;
+  --sk-concrete: #c9c6bd;
+  --sk-gravel: #a89f8c;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+:global(.dark) :is(.sketch, .thumb) {
+  --sk-grass: #1f2a1e;
+  --sk-grass-2: #263424;
+  --sk-asphalt: #4a575d;
+  --sk-edge: #9aa6a0;
+  --sk-paint: #e8ece9;
+  --sk-concrete: #8d8a82;
+  --sk-gravel: #7d745f;
+}
+.caption { font-weight: 700; fill: #fff; font-family: inherit; paint-order: stroke; stroke: rgba(15, 42, 53, 0.35); stroke-width: 2px; }

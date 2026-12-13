@@ -143,8 +143,8 @@ describe("the roofing list's own look", () => {
   const css = readFileSync(fileURLToPath(new URL("../src/features/roofing/flow/projects.module.css", import.meta.url)), "utf8");
   const page = readFileSync(fileURLToPath(new URL("../src/features/roofing/RoofingPage.tsx", import.meta.url)), "utf8");
 
-  it("is the shared inbox list with its toolbar, not a table", () => {
-    expect(page).toContain("<InboxList");
+  it("is the pipeline and grouped rows with their toolbar, not a table", () => {
+    expect(page).toContain("<Pipeline");
     expect(page).toContain("<Toolbar");
     expect(page).not.toContain("<table");
   });
@@ -169,7 +169,10 @@ describe("a project's steps (paving's ProjectFlow, shared with roofing)", () => 
   it("makes Create an invoice the green button when the invoice step is the one it's at", () => {
     expect(flow).toContain('<Link className={cx("btn btn-sm", primary && "btn-primary")} to={`/jobs/${job.id}?invoice=1`}>');
     expect(flow).toContain('primary={step === "invoice"}');
-    expect(roofing).toContain('primary={step === "invoice"}');
+  });
+
+  it("makes Create an invoice the green button on a roofing project, unless an invoice is still a draft", () => {
+    expect(roofing).toContain('<Link className={draft ? "btn" : "btn btn-primary"} to={`/jobs/${job.id}?invoice=1`}>');
   });
 
   it("scrolls the strip sideways to the step it's at, without scrolling the page", () => {

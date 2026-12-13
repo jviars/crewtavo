@@ -12,7 +12,7 @@ import { KEY_FILE_NAME, keyFileText } from "@/lib/keyFile";
 import styles from "./auth.module.css";
 
 /** Prints just the keys, from a hidden frame, so the rest of the page stays out of it. */
-function printKeys(keys: string[], email: string) {
+export function printKeys(keys: string[], email: string) {
   const frame = document.createElement("iframe");
   Object.assign(frame.style, { position: "fixed", width: "0", height: "0", border: "0" });
   document.body.appendChild(frame);
@@ -31,7 +31,28 @@ h1{font-size:22px;margin:0 0 4px}p{line-height:1.5}ol{columns:2;font:600 20px/2.
   setTimeout(() => frame.remove(), 60_000);
 }
 
-function downloadKeyFile(keys: string[], email: string) {
+/**
+ * On a phone, the key file goes to the share sheet (Files, Google Drive, Notes, a password manager)
+ * rather than into Downloads, where most people never look. True once it went somewhere; false if
+ * the person closed the sheet, or this browser can't share files (then use downloadKeyFile).
+ */
+export async function shareKeyFile(keys: string[], email: string): Promise<boolean> {
+  const text = keyFileText({ email, address: window.location.origin, made: new Date(), keys });
+  const file = new File([text], KEY_FILE_NAME, { type: "text/plain" });
+  if (!navigator.canShare?.({ files: [file] })) return false;
+  try {
+    await navigator.share({ files: [file], title: "Crewtavo key file" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this is a phone or tablet that can put the key file in the share sheet. */
+export const sharesFiles = () =>
+  typeof navigator !== "undefined" && typeof navigator.canShare === "function" && window.matchMedia("(pointer: coarse)").matches;
+
+export function downloadKeyFile(keys: string[], email: string) {
   const text = keyFileText({ email, address: window.location.origin, made: new Date(), keys });
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: KEY_FILE_NAME });

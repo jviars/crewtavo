@@ -1,122 +1,325 @@
-/* Subcontractors (Page-Subs.dc.html; on a phone Mobile-Team.dc.html, Subcontractors) and one sub's page. */
+/* Subcontractors (Subs-List.dc.html) and one sub's page (Sub-Page.dc.html), with the year-end totals,
+   the workers' comp audit and the dialogs. Flat on hairlines, no cards: the figures in a strip, the
+   subs in a table grouped needs paperwork then all in order, a dot for each paper (red missing or
+   run out, amber running out, blue sent in to check), pay by month in the job color with this month
+   hatched. On a phone the list keeps the app's inbox rows and the sub's page is one column. */
 
-/* The page header's reports menu: a phone's More sheet; on a computer the two reports are ghost buttons. */
-.phoneOnly:global(.btn) { display: none; }
-@media (max-width: 900px) { .phoneOnly:global(.btn) { display: inline-flex; } }
+.page {
+  --su-amber: #e5a422;
+  --su-amber-text: #8a5a00;
+  --su-amber-tint: #fdf4df;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  min-width: 0;
+}
+:global(.dark) .page,
+:global(.dark) .cols {
+  --su-amber: var(--amber-9);
+  --su-amber-text: var(--amber-11);
+  --su-amber-tint: var(--amber-3);
+}
+/* The page header and the controls sit closer than the sections under them. */
+.page > :global(.page-header) { margin-bottom: -14px; }
+.section { min-width: 0; }
+.grow { flex: 1; }
+.quiet { color: var(--text-3); }
 
-/* Everything under the header, spaced as the page spaces its parts. On a phone it's the grouped page
-   (Mobile-Team, Subcontractors). */
-.body { display: flex; flex-direction: column; gap: inherit; min-width: 0; }
-
-/* What's owed: a line to pick them all, then a row each that lines up like a table. */
-.owedAll { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 4px 0; border-bottom: 1px solid var(--row-divider); font-size: var(--fs-12); color: var(--text-3); cursor: pointer; }
-.owed { margin: 0; padding: 0; list-style: none; }
-.owedRow { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1.4fr) 120px 96px; grid-template-areas: "check sub job done money"; gap: 12px; align-items: center; min-height: 40px; padding: 6px 0; border-bottom: 1px solid var(--row-divider); font-size: var(--fs-13); }
-.owedRow[data-picked] { background: var(--fill); box-shadow: -8px 0 0 var(--fill), 8px 0 0 var(--fill); }
-.owedCheck { display: grid; grid-area: check; place-items: center; width: 28px; height: 28px; margin: -6px; cursor: pointer; }
-.owedCheck input { margin: 0; }
-.owedSub { grid-area: sub; min-width: 0; overflow: hidden; color: var(--ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.owedSub:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
-.owedJob { grid-area: job; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.owedJob a { color: var(--text-2); }
-.owedJob a:hover { color: var(--ink); }
-.owedDone { grid-area: done; color: var(--text-3); white-space: nowrap; }
-.owedMoney { grid-area: money; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-
-/* A row's papers: each with its dot and words, red or amber only when it's a problem. */
-.papers, :global(.il-row .il-meta) > .papers { display: inline-flex; flex: 0 1 auto; flex-wrap: wrap; gap: 2px 14px; min-width: 0; overflow: visible; white-space: normal; }
-.papers :global(.pill) { font-size: var(--fs-12); }
-.papers :global(.pill:not([data-tone="warning"], [data-tone="danger"])) { color: var(--text-3); }
-.paperName { color: var(--text-3); font-weight: 400; }
-.ask:global(.btn) { height: 26px; padding: 0 9px; border-radius: 6px; font-size: var(--fs-12); }
-
-/* The settings under the list. */
-.settings { display: grid; gap: 24px; margin-top: 8px; }
-.settings :global(.switch-row) { font-size: var(--fs-13); font-weight: 500; }
+/* A section's heading: the title, a figure or count, a quiet note or an action on the right. */
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 30px; margin-bottom: 12px; }
+.h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
+.count { font-size: var(--fs-15); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.headFigure { font-size: 17px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+.headNote { margin-left: auto; font-size: 13.5px; color: var(--text-3); }
+.headAction { margin-left: auto; }
+.headLink { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.headLink:hover { text-decoration: underline; text-underline-offset: 2px; }
+.none { margin: 0; padding: 4px 0; font-size: var(--fs-14); color: var(--text-3); }
+.note { margin: 12px 0 0; font-size: 13px; color: var(--text-3); }
+.note a { color: var(--ink); font-weight: 600; text-decoration: none; }
+.note a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .hint { display: block; margin-top: 4px; font-size: var(--fs-12); line-height: 1.5; color: var(--text-3); }
-.countries { display: grid; gap: 10px; }
-.countries > .hint { margin-top: 0; max-width: 72ch; }
 
+/* The filters: chips for what to show, the trade, the search. */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast), border-color var(--dur-fast); }
+.chip[data-size="sm"] { height: 30px; padding: 0 11px; font-size: 13px; }
+.chip:hover { border-color: var(--border-strong); color: var(--ink); }
+.chip span { font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.chip[aria-pressed="true"] { border-color: var(--solid, var(--ink)); background: var(--solid, var(--ink)); color: var(--on-solid, #fff); }
+.chip[aria-pressed="true"] span { color: color-mix(in srgb, var(--on-solid, #fff) 72%, transparent); }
+.select { gap: 8px; font-weight: 500; }
+.select svg { color: var(--text-3); }
+.search :global(.search-field) { width: 220px; height: var(--control); }
+
+/* A sub's tile: their initials on their own muted color. */
+.tile { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 9px; color: #fff; font-size: 12.5px; font-weight: 700; letter-spacing: 0.01em; }
+.tileSmall { width: 24px; height: 24px; border-radius: 6px; font-size: 9.5px; }
+
+/* The list: a table on a computer, grouped. */
+.table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.table th { padding: 0 12px 10px; border-bottom: 1px solid var(--border); color: var(--text-3); font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
+.table td { padding: 14px 12px; border-bottom: 1px solid var(--row-divider); vertical-align: middle; font-variant-numeric: tabular-nums; }
+.table :is(th, td):first-child { padding-left: 0; }
+.table :is(th, td):last-child { padding-right: 0; }
+.num { text-align: right; white-space: nowrap; }
+.table .num { text-align: right; }
+.groupHead th { padding: 22px 0 10px; border-bottom: 1px solid var(--border); color: var(--ink); font-size: 15px; font-weight: 650; }
+.table tbody tr.groupHead:first-child th { padding-top: 6px; }
+.groupHead i { display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; transform: translateY(-1px); }
+.groupHead span { margin-left: 8px; color: var(--text-3); font-weight: 500; }
+.row { position: relative; }
+.row:hover td { background: var(--fill); }
+.row:has(.rowLink:focus-visible) td { background: var(--fill); }
+.rowLink { color: var(--ink); font-weight: 600; text-decoration: none; }
+.rowLink::after { content: ""; position: absolute; inset: 0; }
+.rowLink:focus-visible { outline: none; }
+.row:has(.rowLink:focus-visible) { outline: 2px solid var(--focus, var(--green)); outline-offset: -2px; }
+/* Buttons and links in a row sit over the row's own link. */
+.row :is(button, a:not(.rowLink)) { position: relative; z-index: 1; }
+.name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.name > span:last-child { min-width: 0; }
+.name small, .who small, .jobs { display: block; font-size: 12.5px; font-weight: 400; color: var(--text-3); }
+.who b { display: block; font-weight: 500; }
+.jobs { margin-top: 2px; }
+.ask:global(.btn) { height: 28px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; }
+.ask:global(.btn) svg { width: 14px; height: 14px; }
+.foldRow td { padding-top: 14px; border-bottom: 0; }
+.fold { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.fold:hover { text-decoration: underline; text-underline-offset: 2px; }
+.fold svg { color: var(--text-3); }
+
+/* A sub's papers: each one's short name after a dot, red or amber only when it's a problem; the problem in words under them. */
+.papers, :global(.il-row .il-meta) > .papers { display: inline-flex; flex: 0 1 auto; flex-wrap: wrap; gap: 4px 14px; min-width: 0; overflow: visible; font-size: 13px; color: var(--text-2); white-space: normal; }
+.paper { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.paper i { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--dot-good); }
+.paper small { color: var(--text-3); font-size: 12px; }
+.paper[data-tone="bad"] { color: var(--danger); font-weight: 650; }
+.paper[data-tone="bad"] i { background: var(--danger); }
+.paper[data-tone="soon"] { color: var(--su-amber-text); font-weight: 650; }
+.paper[data-tone="soon"] i { background: var(--su-amber); }
+.paper[data-tone="check"] { color: var(--info); font-weight: 650; }
+.paper[data-tone="check"] i { background: var(--info); }
+.issue { display: block; margin-top: 4px; font-size: 13px; }
+:global(.il-meta) .issue { display: inline; margin: 0; }
+.issue[data-tone="bad"] { color: var(--danger); }
+.issue[data-tone="soon"] { color: var(--su-amber-text); }
+.issue[data-tone="check"] { color: var(--info); }
+
+/* On a phone, what a sub is owed at the row's right. */
+.asideOwed { display: grid; justify-items: end; font-size: var(--fs-12); color: var(--text-3); }
+.asideOwed b { font-size: var(--fs-14); font-weight: 650; color: var(--ink); }
+
+/* Paid this year: a bar against the sub paid most, and the amount. */
+.paidBar { display: grid; grid-template-columns: minmax(0, 1fr) 76px; align-items: center; gap: 10px; }
+.paidBar > span { height: 6px; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+.paidBar i { display: block; height: 100%; border-radius: 3px; background: var(--job); }
+.paidBar b { font-weight: 650; text-align: right; }
+
+/* Under the list: what's owed beside what was paid each month. */
+.two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+.owed { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+.owed .num { text-align: right; }
+.owed th:nth-child(2) { width: 34%; }
+.owed th { padding: 0 10px 10px; border-bottom: 1px solid var(--border); color: var(--text-3); font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
+.owed td { padding: 10px; border-bottom: 1px solid var(--row-divider); vertical-align: middle; font-variant-numeric: tabular-nums; }
+.owed :is(th, td):first-child { padding-left: 0; }
+.owed :is(th, td):last-child { padding-right: 0; }
+.owed tr[data-picked] td { background: var(--fill); }
+.pickCol { width: 32px; }
+.pick { display: grid; place-items: center; width: 28px; height: 28px; margin: -4px 0 -4px -4px; cursor: pointer; }
+.pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--solid, var(--ink)); }
+.owedName { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.owedName a { min-width: 0; overflow: hidden; color: var(--ink); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.owedName a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.owedJobs { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; text-align: left; cursor: pointer; }
+.owedJobs span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owedJobs svg { flex: none; color: var(--text-3); }
+.owedJobs:hover { color: var(--ink); }
+.owedPay { display: inline-flex; align-items: center; gap: 8px; }
+.owedPay b { font-weight: 650; }
+.owedLine td { padding-top: 8px; padding-bottom: 8px; font-size: 13px; }
+.owedLine td:nth-child(2) { padding-left: 32px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owedLine a { color: var(--text-2); text-decoration: none; }
+.owedLine a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.owedLine a b { color: var(--ink); font-weight: 600; }
+.sinceCol { width: 64px; white-space: nowrap; }
+.owed td.quiet { white-space: nowrap; }
+.owed th:last-child { width: 132px; }
+.pill { display: inline-flex; align-items: center; height: 22px; flex: none; padding: 0 8px; border-radius: 999px; background: var(--fill-2); color: var(--text-2); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.pill[data-tone="warning"], .pill[data-tone="am"] { background: var(--su-amber-tint); color: var(--su-amber-text); }
+.pill[data-tone="ok"] { background: var(--green-tint); color: var(--green); }
+.pill[data-tone="info"] { background: var(--info-tint); color: var(--info); }
+.pill[data-tone="off"] { background: none; padding: 0; color: var(--text-3); font-weight: 500; }
+
+/* A year by month: a bar each, its amount above it, this month hatched. */
+.months { height: 190px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; align-items: end; padding-top: 6px; }
+.months[data-tall] { height: 230px; }
+.month { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; gap: 6px; min-width: 0; }
+.monthBar { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); }
+.monthBar i { display: block; width: 100%; max-width: 40px; border-radius: 4px 4px 0 0; background: var(--job); }
+.monthBar i[data-now] { background: repeating-linear-gradient(135deg, var(--job) 0 4px, var(--job-tint) 4px 7px); }
+.monthValue { font-size: 11.5px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.monthLabel { font-size: 12px; color: var(--text-3); }
+.monthLabel[data-now] { color: var(--ink); font-weight: 650; }
+.monthJobs { min-height: 16px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+
+/* The quiet line at the foot of the list. */
+.foot { margin: 0; padding-top: 16px; border-top: 1px solid var(--divider); font-size: 13.5px; color: var(--text-3); }
+.footLink { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.footLink:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* The subs' settings dialog. */
+.settings { display: grid; gap: 28px; }
+.setting { display: grid; gap: 10px; }
+.settingTitle { margin: 0; font-size: var(--fs-14); font-weight: 650; color: var(--ink); }
+.setting .hint { margin-top: 0; max-width: 72ch; }
+.settings :global(.switch-row) { font-size: var(--fs-13); font-weight: 500; }
+
+@media (max-width: 1100px) {
+  .two { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+}
 @media (max-width: 900px) {
-  .owedAll { min-height: 44px; font-size: var(--fs-14); }
-  .owedAll input, .owedCheck input { width: 20px; height: 20px; }
-  .owedCheck { width: 44px; height: 44px; margin: -10px; }
-  .owedRow { grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-areas: "check sub money" "check job done"; gap: 2px 12px; padding: 10px 0; font-size: var(--fs-15); }
-  .owedRow[data-picked] { box-shadow: -16px 0 0 var(--fill), 16px 0 0 var(--fill); }
-  /* The inset card's edge ends the list, so its last row draws no line of its own. */
-  .owedRow:last-child { border-bottom: 0; }
-  .owedJob, .owedDone { font-size: var(--fs-13); }
-  .owedDone { text-align: right; }
-  .papers { gap: 2px 12px; }
-  .papers :global(.pill) { font-size: var(--fs-13); }
-  /* The phone has no room beside the name; Send upload link is on the sub's page. */
-  .ask:global(.btn) { display: none; }
-  .settings :global(.switch-row) { font-size: var(--fs-15); }
+  .page { gap: 24px; }
+  .controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .controls .chips { grid-column: 1 / -1; flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+  .controls > .grow { display: none; }
+  .search :global(.search-field) { width: 100%; }
+  .months { gap: 4px; }
+  .monthBar i { width: 72%; }
+  .monthValue:not([data-keep]) { display: none; }
+  .monthLabel { font-size: 11px; }
+  /* No room for each month's jobs on a phone; the chart's label still says them. */
+  .monthJobs { display: none; }
+  /* What's owed: a row a sub, its jobs and the day under the name and the amount. */
+  .owed, .owed tbody { display: block; font-size: var(--fs-14); }
+  .owed thead { display: block; }
+  .owed tr { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--row-divider); }
+  .owed thead tr { padding: 0 0 8px; border-bottom-color: var(--border); }
+  .owed :is(th, td) { display: block; width: auto !important; padding: 0 !important; border: 0 !important; }
+  .owed th:nth-child(3), .owed th:nth-child(4) { display: none; }
+  .owed th:last-child { grid-column: 3; }
+  .oPick { grid-row: 1 / span 2; }
+  .oName { grid-column: 2; grid-row: 1; min-width: 0; }
+  .oPay { grid-column: 3; grid-row: 1; }
+  .oJobs { grid-column: 2; grid-row: 2; min-width: 0; font-size: var(--fs-13); }
+  .oSince { grid-column: 3; grid-row: 2; text-align: right; font-size: var(--fs-13); }
+  .owedLine { padding-left: 24px !important; }
+  .owedLine .oName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .owedLine .oSince { grid-row: 2; }
+  .pick { width: 44px; height: 44px; margin: -10px 0 -10px -12px; }
+  .pick input { width: 20px; height: 20px; }
+  .foot { font-size: var(--fs-14); }
   .hint { font-size: var(--fs-13); }
+  .settings :global(.switch-row) { font-size: var(--fs-15); }
 }
 
-/* One sub's page: each requirement's name, its state and Upload or Replace, then the documents on file. */
-.reqs { margin: 0; padding: 0; list-style: none; }
-.reqs:first-child { margin-top: -12px; }
-.req { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--row-divider); }
-.reqHead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 28px; }
-.reqName { font-size: var(--fs-13); font-weight: 600; }
-.reqAction { margin-left: auto; }
-.reqAction:global(.btn) { height: 28px; padding: 0 8px; border-color: transparent; color: var(--text-2); font-size: var(--fs-12); }
-.reqAction:global(.btn):hover { background: var(--fill-2); color: var(--ink); }
-.none { font-size: var(--fs-12); color: var(--text-3); }
-.doc { display: grid; gap: 2px; }
-.docLine { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-13); }
-.docLine > svg { flex: none; color: var(--quiet); }
-.docName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-a.docName { color: var(--ink); text-decoration: underline; text-decoration-color: var(--divider); text-underline-offset: 3px; }
-a.docName:hover { color: var(--ink); text-decoration-color: currentColor; }
-.docSize { flex: none; font-size: var(--fs-12); color: var(--quiet); }
-.docMenu { flex: none; margin-left: auto; }
-.docMenu :global(.btn) { width: 28px; height: 28px; border-color: transparent; color: var(--text-3); }
-.docMeta { padding-left: 22px; font-size: var(--fs-12); color: var(--text-3); }
-.verify { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-left: 22px; font-size: var(--fs-12); color: var(--info); }
+/* ---------- One sub ---------- */
+
+.metaLink { color: inherit; text-decoration: none; }
+.metaLink:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.cols { --su-amber: #e5a422; --su-amber-text: #8a5a00; --su-amber-tint: #fdf4df; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 56px; align-items: start; margin-top: 8px; }
+.main, .side { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
+.main > :global(.strip) { margin-top: 0; }
+
+/* Their jobs: the job, the day, the state with when to answer by, the pay. */
+.jobTable td { padding-top: 13px; padding-bottom: 13px; }
+.jobTable .rowLink { font-weight: 500; }
+.jobTable .rowLink b { font-weight: 650; }
+.dayCol { width: 84px; white-space: nowrap; }
+.jobState { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.jobState small { font-size: 12.5px; color: var(--text-3); }
+.rowButton:global(.btn) { height: 28px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; }
+.owedBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: -4px 0 8px; font-size: 13px; color: var(--text-3); }
+.owedBar :global(.btn) { margin-left: auto; }
+.jobFoot { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 14px; }
+.jobFoot:empty { display: none; }
+.jobFoot + .table { margin-top: 14px; }
+
+/* Their paperwork: a dot, the paper and when it runs out, the notes under it, what to do. */
+.docs { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--divider); }
+.docRow { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--row-divider); }
+.docRow > i { width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--dot-good); }
+.docRow[data-tone="bad"] > i { background: var(--danger); }
+.docRow[data-tone="soon"] > i { background: var(--su-amber); }
+.docRow[data-tone="check"] > i { background: var(--info); }
+.docBody { display: grid; gap: 2px; min-width: 0; }
+.docHead { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.docHead b { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 650; }
+.docHead b a { color: var(--ink); text-decoration: none; }
+.docHead b a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.docWhen { font-size: 13.5px; color: var(--text-2); white-space: nowrap; }
+.docRow[data-tone="bad"] .docWhen { color: var(--danger); font-weight: 650; }
+.docRow[data-tone="soon"] .docWhen { color: var(--su-amber-text); font-weight: 650; }
+.docRow[data-tone="check"] .docWhen { color: var(--info); font-weight: 650; }
+.docMenu:global(.btn) { align-self: center; width: 26px; height: 26px; margin: -4px -6px -4px -4px; border-color: transparent; color: var(--text-3); }
+.docBody > small { display: block; font-size: 13px; color: var(--text-3); overflow-wrap: anywhere; }
+.docFile { display: flex !important; align-items: center; gap: 5px; }
+.docFile svg { flex: none; color: var(--quiet); }
+.docExtra { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-3); }
+.docExtra :global(.btn) { width: 24px; height: 24px; border-color: transparent; }
+.docActions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.verify { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; font-size: var(--fs-12); color: var(--info); }
 .verify :global(.btn) { height: 26px; padding: 0 9px; border-radius: 6px; font-size: var(--fs-12); }
-.kept { margin: 10px 0 0; font-size: var(--fs-12); color: var(--quiet); }
+.replaced { margin-top: 12px; }
+.replacedList { margin: 8px 0 0; padding: 0; list-style: none; }
+.replacedList li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--row-divider); font-size: 13.5px; }
+.replacedList li > span { flex: 1; min-width: 0; }
+.replacedList a { color: var(--ink); text-decoration: none; }
+.replacedList a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.replacedList small { display: block; font-size: 12.5px; color: var(--text-3); }
 
-@media (max-width: 900px) {
-  .req { padding: 12px 0; }
-  .req:last-child { border-bottom: 0; }
-  .reqName { font-size: var(--fs-15); }
-  .reqAction:global(.btn) { height: 36px; padding: 0 12px; border-radius: 10px; background: var(--fill-2); color: var(--ink); font-size: var(--fs-14); }
-  /* 36px to look at, 44px to tap. */
-  .reqAction:global(.btn)::after, .verify :global(.btn)::after { content: ""; position: absolute; inset: -4px 0; }
-  .none, .docMeta, .verify, .docSize { font-size: var(--fs-13); }
-  .docLine { font-size: var(--fs-15); }
-  .docMenu :global(.btn) { width: 40px; height: 40px; }
-  .verify :global(.btn) { height: 36px; font-size: var(--fs-14); }
-  .kept { margin: 0; padding: 12px 0; border-top: 1px solid var(--row-divider); font-size: var(--fs-13); }
-}
-
-/* A sub's pay: the year's figures, then each job's pay. */
-.pay { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.pay > :global(.strip) { margin-top: -12px; border-top: 0; }
-.more { padding-top: 8px; font-size: var(--fs-12); }
+/* Their rates: what it's for, the rate, what it's per. */
+.rates { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--divider); }
+.rates li { display: flex; align-items: baseline; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--row-divider); font-size: 14px; }
+.rates li span { flex: 1; min-width: 0; color: var(--text-2); }
+.rates b { font-weight: 650; font-variant-numeric: tabular-nums; }
+.rates small { min-width: 44px; color: var(--text-3); font-size: 12.5px; }
 .off { color: var(--text-3); }
-@media (max-width: 900px) {
-  .pay > :global(.strip) { margin: 0 -16px; border-radius: 0; border-bottom: 1px solid var(--row-divider); }
-  /* The status and the money go under the job, its buttons on the right. */
-  .payRows :global(.rel-row) { flex-wrap: wrap; row-gap: 4px; }
-  .payRows :global(.rel-body) { flex: 1 1 100%; }
-  .payRows :global(.rel-end) { flex: 1 1 auto; min-width: 0; justify-content: flex-start; white-space: normal; }
-  .payRows :global(.rel-actions) { margin-left: auto; }
-  .more { padding: 12px 0; border-top: 1px solid var(--row-divider); font-size: var(--fs-14); }
-}
 
-/* A sub's sign-in, in the side column. */
-.access { display: grid; gap: 8px; }
-.accessState { display: flex; align-items: center; min-height: 20px; }
-.accessButtons { display: flex; flex-wrap: wrap; gap: 6px; }
-.switches { display: grid; gap: 4px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--row-divider); }
+/* Their sign-in: short facts with an icon each, then the buttons and switches. */
+.facts { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 14px; color: var(--text-2); }
+.facts li { display: flex; gap: 10px; }
+.facts li > svg { flex: none; margin-top: 2px; color: var(--text-3); }
+.facts li[data-tone="good"] > svg { color: var(--green); }
+.facts b { font-weight: 600; color: var(--ink); }
+.accessButtons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.accessWarning { margin-top: 12px; }
+.switches { display: grid; gap: 4px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--row-divider); }
 .switches .hint { margin: 0 0 6px; }
 .switches :global(.switch-row) { font-size: var(--fs-13); font-weight: 500; }
+
+/* Their details. */
+.detailFacts { border-top: 1px solid var(--divider); }
+
+/* Offer a job: the visits it covers and what their rates come to. */
+.offerGroup { display: grid; gap: 8px; }
+.offerLabel { display: flex; justify-content: space-between; gap: 12px; font-size: var(--fs-13); font-weight: 600; color: var(--ink); }
+.offerLabel span + span { font-weight: 500; color: var(--text-3); }
+.offerVisits { display: grid; gap: 8px; }
+.offerSmall { display: block; font-size: var(--fs-12); color: var(--text-3); }
+.offerLines { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--row-divider); }
+.offerLines li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--row-divider); font-size: var(--fs-13); }
+.offerLines b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.offerTotal { border-bottom: 0 !important; font-weight: 650; }
+
 @media (max-width: 900px) {
-  .accessButtons :global(.btn) { height: 40px; }
+  .cols { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .main, .side { gap: 32px; }
+  .jobTable thead { display: none; }
+  .jobTable, .jobTable tbody { display: block; }
+  .jobTable tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--row-divider); }
+  .jobTable td { display: block; padding: 0 !important; border: 0; }
+  .jobTable td:nth-child(1) { grid-column: 1 / -1; }
+  .jobTable td:nth-child(2) { grid-row: 3; grid-column: 1; font-size: var(--fs-13); }
+  .jobTable td:nth-child(3) { grid-row: 2; grid-column: 1; }
+  .jobTable td:nth-child(4) { grid-row: 2; grid-column: 2; }
+  .jobTable td:nth-child(5) { grid-row: 3; grid-column: 2; }
+  .jobTable td:nth-child(5):empty { display: none; }
+  .rowButton:global(.btn) { height: 36px; }
+  .docMenu:global(.btn) { width: 40px; height: 40px; margin: -10px -10px -10px 0; }
+  .docActions :global(.btn), .accessButtons :global(.btn), .verify :global(.btn) { height: 40px; }
   .switches :global(.switch-row) { min-height: 44px; font-size: var(--fs-15); }
 }
 

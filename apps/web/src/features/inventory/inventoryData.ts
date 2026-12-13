@@ -2,13 +2,16 @@
  * Inventory's data (supabase/migrations/20261210100000_inventory.sql): where parts are kept, what's
  * on each (stock_on_hand, the sum of its moves), restock levels, and the parts themselves, which are
  * price list items. Crews can't read the price list, so parts come by name and unit from
- * material_choices; the office's costs come from the price list on their own.
+ * material_choices; the office's costs come from the price list on their own. The Stock tab also reads
+ * what was used on jobs each week and, for the office, what's still to come on open orders.
  */
-import { isLow, restockNeed } from "@crewtavo/core/inventory";
+import { isLow, restockNeed, stillToCome } from "@crewtavo/core/inventory";
+import { addDays } from "@crewtavo/core/time";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { featureOn } from "@/components/shell/nav";
 import { supabase, unwrap } from "@/lib/api";
 import { everyRow } from "@/lib/paging";
+import { dateIn } from "@/lib/format";
 import { intlLocale } from "@/lib/i18n";
 import { can, hasRole, type Session } from "@/lib/session";
 
@@ -136,6 +139,80 @@ export function usePartCosts(companyId: string, enabled: boolean) {
     enabled,
     staleTime: 5 * 60_000,
     queryFn: async () => new Map((await everyRow(() => supabase().from("services").select("id, unit_cost").eq("company_id", companyId))).map((s) => [s.id, s.unit_cost == null ? null : Number(s.unit_cost)])),
+  });
+}
+
+/** A part used on a job (a stock move of kind used), on the company's day it was used. */
+export interface UsedPart {
+  service_id: string;
+  quantity: number;
+  on: string;
+}
+
+/** Parts used on jobs since a day (stock_moves kind used), everyone's, each on the day it was used in the company's time zone. */
+export function useUsedParts(companyId: string, since: string, timeZone: string, enabled = true) {
+  return useQuery({
+    queryKey: [...inventoryKey(companyId), "used", since],
+    enabled,
+    queryFn: async () => {
+      // A day early, as the database compares in UTC; the company's days are sorted out after.
+      const rows = await everyRow(() => supabase().from("stock_moves").select("id, service_id, quantity, moved_at").eq("company_id", companyId).eq("kind", "used").gte("moved_at", `${addDays(since, -1)}T00:00:00Z`), { order: "moved_at" });
+      return rows.map((r): UsedPart => ({ service_id: r.service_id, quantity: Number(r.quantity), on: dateIn(r.moved_at, timeZone) })).filter((r) => r.on >= since);
+    },
+  });
+}
+
+/** A line of an order on its way (sent, or partly received), with how many are still to come. */
+export interface OpenLine {
+  id: string;
+  order_id: string;
+  number: number | null;
+  supplier: string | null;
+  expected_on: string | null;
+  location_id: string | null;
+  service_id: string;
+  name: string;
+  unit: string;
+  unit_cost: number | null;
+  quantity: number;
+  /** Ordered less what's come in so far (never below none). */
+  toCome: number;
+}
+
+/** Every line still to come on open orders: the office's (buysParts), as orders carry costs. */
+export function useOpenOrderLines(companyId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...inventoryKey(companyId), "open-lines"],
+    enabled,
+    queryFn: async () => {
+      const lines = await everyRow(() =>
+        supabase()
+          .from("purchase_order_lines")
+          .select("id, order_id, service_id, name, unit, quantity, unit_cost, order:purchase_orders!inner(number, status, expected_on, location_id, supplier:suppliers(name))")
+          .eq("company_id", companyId)
+          .in("order.status", ["sent", "partial"]),
+      );
+      const received = new Map<string, number>();
+      for (let i = 0; i < lines.length; i += 200) {
+        const ids = lines.slice(i, i + 200).map((l) => l.id);
+        for (const m of unwrap(await supabase().from("stock_moves").select("po_line_id, quantity").in("po_line_id", ids))) received.set(m.po_line_id!, (received.get(m.po_line_id!) ?? 0) + Number(m.quantity));
+      }
+      type Row = { id: string; order_id: string; service_id: string; name: string; unit: string; quantity: number; unit_cost: number | null; order: { number: number | null; status: string; expected_on: string | null; location_id: string | null; supplier: { name: string } | null } };
+      return (lines as unknown as Row[]).map((l): OpenLine => ({
+        id: l.id,
+        order_id: l.order_id,
+        number: l.order.number,
+        supplier: l.order.supplier?.name ?? null,
+        expected_on: l.order.expected_on,
+        location_id: l.order.location_id,
+        service_id: l.service_id,
+        name: l.name,
+        unit: l.unit,
+        unit_cost: l.unit_cost == null ? null : Number(l.unit_cost),
+        quantity: Number(l.quantity),
+        toCome: stillToCome(Number(l.quantity), received.get(l.id) ?? 0),
+      }));
+    },
   });
 }
 

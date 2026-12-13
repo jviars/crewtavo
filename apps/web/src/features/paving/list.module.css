@@ -1,0 +1,67 @@
+/*
+ * The paving list (PavingPage; Trade-Paving-List on the design canvas): the money in equal columns
+ * over one bar, then the projects in groups, each a row with the lot as drawn, its name, what was
+ * measured, where it stands, its price and one quiet button. A phone keeps the lot, the name and the
+ * price, and the money as two by two.
+ */
+.strip { display: grid; gap: 14px; margin: 6px 0 26px; }
+.cols { display: grid; gap: 0; }
+.col { display: grid; align-content: start; gap: 3px; min-width: 0; padding: 0 18px; border-left: 1px solid var(--divider); }
+.col:first-child { padding-left: 0; border-left: 0; }
+.k { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-13); font-weight: 600; color: var(--text-2); }
+.k i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.v { font-size: var(--fs-24); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; color: var(--ink); font-variant-numeric: tabular-nums; }
+.n { overflow: hidden; font-size: var(--fs-13); color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; }
+.bar { order: -1; display: flex; gap: 3px; height: 12px; overflow: hidden; border-radius: 7px; background: var(--fill-2); }
+.bar i { display: block; flex-basis: 0; min-width: 4px; }
+
+.groups { display: grid; gap: 26px; margin-top: 8px; }
+.group { display: grid; gap: 2px; }
+.groupHead { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--divider); }
+.groupHead i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.groupHead h2 { margin: 0; font-size: var(--fs-15); font-weight: 700; color: var(--ink); }
+.count { font-size: var(--fs-13); font-weight: 600; color: var(--text-3); }
+.sum { margin-left: auto; font-size: var(--fs-14); font-weight: 650; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.row { position: relative; display: grid; grid-template-columns: 76px minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr) 120px 128px; align-items: center; gap: 18px; padding: 12px 0; border-bottom: 1px solid var(--row-divider); }
+.row:hover .name { text-decoration: underline; }
+.thumb { display: block; width: 76px; height: 54px; overflow: hidden; border-radius: 8px; background: #e4ebdc; }
+:global(.dark) .thumb { background: #1f2a1e; }
+.thumb svg { display: block; width: 76px; height: 54px; }
+.blank { display: grid; place-items: center; width: 100%; height: 100%; color: #8fa184; }
+.who, .what, .state, .price { display: grid; gap: 2px; min-width: 0; }
+.name { overflow: hidden; color: var(--ink); font-size: var(--fs-15); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+/* The whole row opens the project; its own button sits above that. */
+.name::after { content: ""; position: absolute; inset: 0; }
+.name:focus-visible { outline: none; }
+.name:focus-visible::after { outline: 2px solid var(--green); outline-offset: -2px; border-radius: 8px; }
+.sub { overflow: hidden; font-size: var(--fs-13); color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; }
+.what > span:first-child { overflow: hidden; font-size: var(--fs-14); font-weight: 600; color: var(--text-2); text-overflow: ellipsis; white-space: nowrap; }
+.stage { overflow: hidden; font-size: var(--fs-14); font-weight: 550; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.price { justify-items: end; text-align: right; }
+.price b { font-size: var(--fs-15); font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.go { position: relative; z-index: 1; justify-self: end; }
+.foot { margin: 2px 0 0; font-size: var(--fs-13); color: var(--text-3); }
+
+@media (max-width: 1100px) {
+  .row { grid-template-columns: 76px minmax(0, 1.5fr) minmax(0, 1fr) 110px 110px; }
+  .what { display: none; }
+}
+@media (max-width: 900px) {
+  .strip { margin: 0 0 18px; }
+  .cols { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 14px 0; }
+  .col { padding: 0 12px; }
+  .col:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .v { font-size: var(--fs-20); }
+  .bar { height: 10px; }
+  .wide { display: none !important; }
+  /* The name gets the row's width; where it stands and its price share the line under it. */
+  .row { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; }
+  .thumb, .thumb svg { width: 64px; height: 46px; }
+  .thumb { grid-row: 1 / span 2; }
+  .who { grid-column: 2 / span 2; grid-row: 1; }
+  .state { grid-column: 2; grid-row: 2; }
+  .price { grid-column: 3; grid-row: 2; }
+  .price b { font-size: var(--fs-14); }
+  .stage { font-size: var(--fs-13); font-weight: 500; color: var(--text-3); }
+}

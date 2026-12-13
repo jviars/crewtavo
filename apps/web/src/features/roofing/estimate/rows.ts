@@ -8,6 +8,7 @@
  */
 import { isSiteAdjustment, marginPct, type LineChange, type SnapshotLine } from "@crewtavo/core/estimates";
 import { countsOn, lineTotal, optionTotals, quoteTotals, toCents, type Amount, type TotalsPromo } from "@crewtavo/core/money";
+import { STEEP_RISE } from "@crewtavo/core/roofing";
 import { dateLocale, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
 import { formulaValue } from "../../paving/data";
 import { layersOf, roofServiceKind } from "../data";
@@ -699,3 +700,76 @@ export function whenText(iso: string, timeZone: string, now: Date = new Date()):
 
 /** The first name, for "Notes for Mike" and "Dana never sees these". */
 export const firstName = (name: string | null | undefined) => (name ?? "").trim().split(/\s+/)[0] ?? "";
+
+// ---------------------------------------------------------------------------------------------
+// The office's table: where each line comes from
+// ---------------------------------------------------------------------------------------------
+
+/** Where a line's amount comes from, as the office table's chip says it (Trade-Roofing-Estimate's "Comes from"). */
+export type LineSource = "roof" | "steep" | "edges" | "ridge" | "valleys" | "package" | "added" | "site";
+
+export const SOURCE_WORDS: Record<LineSource, string> = {
+  roof: "Roof",
+  steep: "Steep",
+  edges: "Edges",
+  ridge: "Ridge",
+  valleys: "Valleys",
+  package: "Package",
+  added: "Added",
+  site: "On site",
+};
+
+/**
+ * Where a line comes from: the roof's squares (the roof and the tear-off), its steep part, its
+ * eaves and rakes, its ridges and hips, its valleys; else the package it's part of (`own`, the
+ * package's own services), or added to the estimate (a quick add or the price list). The price set
+ * on site is its own.
+ */
+export function lineSource(line: KindLine, own: ReadonlySet<string>): LineSource {
+  const kind = lineKind(line);
+  if (kind === "adjustment") return "site";
+  if (kind === "roof" || kind === "layers") return "roof";
+  if (kind === "measured") {
+    const key = baseFormula(line.formula!).replace(/\s+/g, "");
+    if (key === "steep_squares") return "steep";
+    const what = measuredWhat(line.formula) ?? "";
+    if (/^(ridge|hips|ridges and hips)$/.test(what)) return "ridge";
+    if (what === "valleys") return "valleys";
+    if (/eaves|rakes/.test(what)) return "edges";
+    return "roof";
+  }
+  return line.service_id && own.has(line.service_id) ? "package" : "added";
+}
+
+/** A short amount for the table's Amount column: "29.6 sq", "219 ft", "3 ea". */
+export function amountText(quantity: number, unit: string): string {
+  const u = unitKey(unit);
+  if (/^(sq|squares?)$/.test(u)) return `${formatNumber(quantity, 1)} sq`;
+  if (/^(ft|lf|lin ft|linear ft|foot|feet)$/.test(u)) return `${formatNumber(quantity, quantity < 10 && !Number.isInteger(quantity) ? 1 : 0)} ft`;
+  if (/^(sq ?ft|sf|sqft|square f(oo|ee)t)$/.test(u)) return `${formatNumber(quantity)} sq ft`;
+  return `${countText(quantity)} ${u || "ea"}`;
+}
+
+/**
+ * The quiet line under a line's name in the table, now that the amount and price have columns of
+ * their own: what it's worked out from ("Eaves and rakes", "Roof squares with 12% waste"), its own
+ * description, or that it's part of the package.
+ */
+export function tableDetail(line: KindLine & { description?: string | null }, own: ReadonlySet<string>, wastePct?: number | null): string | null {
+  const description = line.description?.trim() || null;
+  if (description) return description;
+  const kind = lineKind(line);
+  if (kind === "adjustment") return "Set on site";
+  if (kind === "roof") return wastePct ? `Roof squares with ${formatNumber(Number(wastePct))}% waste` : "Roof squares";
+  if (kind === "layers") {
+    const layers = layersOf(line.formula);
+    return layers > 1 ? `${layers} layers of roof squares, without waste` : "Roof squares without waste";
+  }
+  if (kind === "measured") {
+    const key = baseFormula(line.formula!).replace(/\s+/g, "");
+    if (key === "steep_squares") return `Steep squares, ${STEEP_RISE}/12 and up`;
+    const what = measuredWhat(line.formula);
+    return what ? what.charAt(0).toUpperCase() + what.slice(1) : "Measured from the roof";
+  }
+  return line.service_id && own.has(line.service_id) ? "In the package" : null;
+}

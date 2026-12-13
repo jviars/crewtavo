@@ -238,7 +238,7 @@ function Row({ row, editor, onEdit, more }: { row: EstimateRow; editor?: Estimat
  * (Base UI's Combobox; the first match is ready for Enter). The results open in this box, so they
  * stay in a dialog the list is in and take the iPad's bigger rows.
  */
-function ServiceSearch({ services, onEstimate, onlyHere, onPick }: { services: readonly EstimateService[]; onEstimate: Set<string>; onlyHere: (service: EstimateService) => string | null; onPick: (service: EstimateService) => void }) {
+export function ServiceSearch({ services, onEstimate, onlyHere, onPick, placeholder = "Something else? Search your price list" }: { services: readonly EstimateService[]; onEstimate: Set<string>; onlyHere: (service: EstimateService) => string | null; onPick: (service: EstimateService) => void; placeholder?: string }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
@@ -267,7 +267,7 @@ function ServiceSearch({ services, onEstimate, onlyHere, onPick }: { services: r
         autoHighlight
       >
         <span className={styles.searchIcon} aria-hidden="true"><Icon name="search" size={16} /></span>
-        <Combobox.Input className={`input ${styles.searchInput}`} aria-label="Search your price list" autoComplete="off" enterKeyHint="search" placeholder="Something else? Search your price list" />
+        <Combobox.Input className={`input ${styles.searchInput}`} aria-label="Search your price list" autoComplete="off" enterKeyHint="search" placeholder={placeholder} />
         <ComboboxPopup container={box} className="picker-popup-fit" label="Your price list">
           <Combobox.Empty className={styles.noMatch}>{term.trim() && `Nothing in your price list matches “${term.trim()}”.`}</Combobox.Empty>
           <Combobox.List>

@@ -83,7 +83,7 @@ export function RoofReportButton({ quote, takeoff, label, button, icon }: { quot
   );
 }
 
-function RoofReportDialog({ quote, takeoff, onClose }: { quote: { id: string; property: { id: string } | null }; takeoff: TakeoffRow | null; onClose: () => void }) {
+export function RoofReportDialog({ quote, takeoff, onClose }: { quote: { id: string; property: { id: string } | null }; takeoff: TakeoffRow | null; onClose: () => void }) {
   const refresh = useRefreshProject(quote.id);
   const [draft, setDraft] = useState(() => reportDraft(takeoff ? roofReportOf(takeoff) : null));
   const report = draftReport(draft);

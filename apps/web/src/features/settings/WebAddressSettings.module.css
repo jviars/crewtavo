@@ -148,3 +148,10 @@ ol.records, .records > ol { margin: 0; padding: 0; list-style: none; display: gr
   .choice { min-height: 44px; }
   .send > .actions { padding-left: 0; }
 }
+
+/* Log in with Railway on the setup step: Railway's own dark button, with its mark. */
+/* In light mode Railway's own near-black; in dark mode the app's dark button, which turns light to stand out. */
+.railwayButton { min-height: 48px; gap: 10px; border-radius: 10px; font-size: var(--fs-16); }
+:global(:root:not(.dark)) .railwayButton { background: #13111c; border-color: #13111c; color: #fff; }
+:global(:root:not(.dark)) .railwayButton:hover:not(:disabled) { background: #2a2638; border-color: #2a2638; }
+.railwayMark { width: 18px; height: 18px; flex: none; }

@@ -146,7 +146,9 @@ export function PipelinePage() {
         ...unwrap(requests).map((x) => ({ kind: "request" as const, id: x.id, status: x.status, number: x.number, title: x.title, client: x.client?.display_name ?? "", email: x.client?.email ?? null, phone: x.client?.phone ?? null, value: null, from: false, updated: x.updated_at, options: 0, option: null })),
         ...open.map((x) => {
           const price = listPrice(x);
-          return { kind: "quote" as const, id: x.id, status: x.status, number: x.number, title: x.title, client: x.client?.display_name ?? "", email: x.client?.email ?? null, phone: x.client?.phone ?? null, value: price.amount, from: price.from, updated: x.updated_at, options: x.options.length, option: x.option };
+          // A draft with nothing priced yet shows no amount rather than $0.
+          const unpriced = x.status === "draft" && price.amount === 0;
+          return { kind: "quote" as const, id: x.id, status: x.status, number: x.number, title: x.title, client: x.client?.display_name ?? "", email: x.client?.email ?? null, phone: x.client?.phone ?? null, value: unpriced ? null : price.amount, from: price.from, updated: x.updated_at, options: x.options.length, option: x.option };
         }),
       ];
       const won = c.filter((q) => q.status === "converted");

@@ -7,6 +7,9 @@
  *   POST /api/setup/owner  creates the owner's account, once: sign-ups are closed in an instance,
  *                          so the first person to open it sets it up and invites everyone else.
  *                          Answers with the owner's spare keys (lib/recovery.ts), shown once.
+ *   POST /api/setup/railway  takes the project token crewtavo.com's guided setup made while it
+ *                          deployed this Crewtavo, so the owner isn't asked to connect Railway
+ *                          (services/railway.ts, "Connected while it deployed").
  */
 import { Hono } from "hono";
 import { z } from "zod";
@@ -14,7 +17,9 @@ import type { AppEnv, Env } from "../env";
 import { platformOf } from "../lib/address";
 import { HttpError, readJson } from "../lib/http";
 import { allow } from "../lib/limit";
+import { RailwayError } from "../integrations/railway";
 import { replaceSpareKeys } from "../lib/recovery";
+import { keepSetupToken, setupToken } from "../services/railway";
 import { startup, type MigrationProblem } from "../lib/startup";
 import { adminClient } from "../lib/supabase";
 import { clientIp } from "../lib/visitor";
@@ -51,6 +56,13 @@ setup.get("/setup", async (c) => {
       migration,
       /** No account yet: the first visitor creates the owner's (POST /api/setup/owner). */
       needsOwner: ready && singleCompany(env) ? !(await anyUser(env)) : false,
+      /**
+       * On Railway: whether this Crewtavo would take the guided setup's project token (`wanted`),
+       * holds one for the business to come (`held`), or was connected with one (`used`). The
+       * guided setup only makes a token for a Crewtavo that wants it, and setup's screens leave
+       * Connect Railway out once one is here.
+       */
+      railwayToken: ready ? await setupToken(env, adminClient(env)).catch(() => null) : null,
     },
     200,
     { "Cache-Control": "no-store" },
@@ -90,6 +102,21 @@ setup.post("/setup/owner", async (c) => {
     return null; // They can make them later in Settings → Profile.
   });
   return c.json({ ok: true, spare_keys: spareKeys }, 201);
+});
+
+setup.post("/setup/railway", async (c) => {
+  const env = c.env;
+  if (!singleCompany(env) || platformOf(env) !== "railway") throw new HttpError(404, "Not found");
+  // A Railway project token: nothing with a space or line break, which could break out of the header it's sent to Railway in.
+  const { token } = await readJson(c, z.object({ token: z.string().regex(/^[\x21-\x7e]{10,400}$/, "That isn't a Railway project token.") }));
+  if (!(await allow(env, `setup-railway:${clientIp(c)}`, 10, 3600))) throw new HttpError(429, "Too many tries. Wait a few minutes and try again.");
+  if (startup()?.state === "migrating" || (await databaseStatus(env)) !== "ok") throw new HttpError(503, "Crewtavo is still starting. Try again in a moment.");
+  await keepSetupToken(env, adminClient(env), token).catch((error) => {
+    // Railway's reasons are written for people ("That token is for a different Railway project…").
+    if (error instanceof RailwayError) throw new HttpError(400, error.message);
+    throw error;
+  });
+  return c.json({ ok: true }, 201);
 });
 
 async function anyUser(env: Env): Promise<boolean> {

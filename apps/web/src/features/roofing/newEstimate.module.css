@@ -1,0 +1,32 @@
+/*
+ * A new roof estimate's own pieces in the shared new-takeoff dialog (paving/NewTakeoffDialog.tsx;
+ * Trade-Roofing-New on the design canvas): the homeowner and address side by side, and the three
+ * ways to measure as cards to pick one of. Tokens only, so dark mode follows.
+ */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+.waiting { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px dashed var(--border); border-radius: var(--radius-md, 8px); font-size: var(--fs-14); color: var(--text-3); }
+.waiting :global(svg) { color: var(--quiet); }
+.labelSub { font-weight: 400; color: var(--text-3); }
+
+.ways { min-width: 0; margin: 0 0 var(--space-4, 16px); padding: 0; border: 0; }
+.ways legend { margin-bottom: 6px; padding: 0; font-weight: 600; color: var(--ink); }
+.wayRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.way {
+  display: grid; align-content: start; gap: 4px; min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); cursor: pointer; transition: border-color var(--dur-fast);
+}
+.way:hover { border-color: var(--border-strong); }
+.way:has(input:checked) { border: 2px solid var(--ink); padding: 13px 15px; }
+.way:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
+.wayTitle { display: flex; align-items: center; gap: 8px; font-size: var(--fs-14); font-weight: 650; color: var(--ink); }
+.wayTitle :global(svg) { flex: none; color: var(--text-2); }
+.wayText { font-size: var(--fs-13); line-height: 1.4; color: var(--text-3); }
+.footLine { flex: 1 1 0; min-width: 0; margin-right: 8px; }
+
+@media (max-width: 700px) {
+  .pair, .wayRow { grid-template-columns: minmax(0, 1fr); }
+  .wayRow { gap: 8px; }
+  .way { padding: 12px 14px; }
+  .way:has(input:checked) { padding: 11px 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .way { transition: none; } }

@@ -2,12 +2,12 @@
  * A machine's photos (public.equipment_photos): the machine, its VIN plate, the registration card,
  * damage. Anyone on the team adds them, as they log work; the person who added one or an equipment
  * manager takes it out, with Undo, and it goes to the Trash. A photo opens in the gallery with the
- * others. Mirrors a visit's photos (FieldVisitPage useVisitPhotos).
+ * others. Mirrors a visit's photos (FieldVisitPage useVisitPhotos). On the machine's page the section
+ * has the page's flat heading (Equipment-Truck.dc.html), Add photos on its right.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { forwardRef, useRef, useState, type ChangeEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/States";
 import { supabase, unwrap } from "@/lib/api";
@@ -20,6 +20,7 @@ import { undoable } from "@/lib/undo";
 import { IN_TRASH } from "../drive/trash";
 import { galleryOf, usePhotoGallery } from "../files/PhotoGallery";
 import { managesEquipment } from "./equipmentData";
+import styles from "./Equipment.module.css";
 
 interface Photo {
   id: string;
@@ -134,16 +135,17 @@ export function EquipmentPhotos({ photos, name }: { photos: EquipmentPhotoList; 
   const alt = (p: { file_name: string | null }) => (p.file_name ? `${name}: ${p.file_name}` : name);
   const shown = galleryOf(photos.photos, alt);
   return (
-    <Section
-      title="Photos"
-      count={photos.photos.length || undefined}
-      action={
-        <button type="button" onClick={() => input.current?.click()}>
-          <Icon name="camera" size={16} />
-          {photos.uploading ? "Uploading…" : "Add photos"}
-        </button>
-      }
-    >
+    <section className={styles.section} aria-labelledby="equipment-photos">
+      <div className={styles.head}>
+        <h2 className={styles.h2} id="equipment-photos">Photos</h2>
+        {photos.photos.length > 0 && <span className={styles.count}>{photos.photos.length}</span>}
+        <span className={styles.headAction}>
+          <button type="button" className="btn btn-sm" onClick={() => input.current?.click()}>
+            <Icon name="camera" size={16} />
+            {photos.uploading ? "Uploading…" : "Add photos"}
+          </button>
+        </span>
+      </div>
       {empty ? (
         <EmptyState inline title="No photos yet">The machine, its VIN plate, the registration card, damage: anything worth a picture.</EmptyState>
       ) : (
@@ -160,6 +162,6 @@ export function EquipmentPhotos({ photos, name }: { photos: EquipmentPhotoList; 
       )}
       <PhotoInput ref={input} photos={photos} />
       {gallery.dialog}
-    </Section>
+    </section>
   );
 }

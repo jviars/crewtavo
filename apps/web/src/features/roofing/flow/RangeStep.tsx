@@ -1,6 +1,6 @@
 /**
  * The range step: whether the homeowner has their price range yet, and what's next. Not sent: send
- * it (the card beside the estimate), or mark the yes they gave when the office told them on the phone. Out: when, for how much, send it again or copy their link, or
+ * it, or mark the yes they gave when the office told them on the phone. Out: when, for how much, send it again or copy their link, or
  * mark a yes they gave on the phone or in person. A yes: book the visit (the site visit step under it starts it on the iPad). After that, what happened, in a line.
  */
 import { rangeSettings } from "@crewtavo/core/estimates";
@@ -15,15 +15,6 @@ import { ACROSS_OPTIONS, capital, dayText, hasRange, homeownerName, rangeAcrossO
 import { useSiteVisitWhen } from "./data";
 import { SaidYesButton, type SendChannel, type SendMode } from "./RangeCard";
 import styles from "./flow.module.css";
-
-/** Takes the person to the range card beside the estimate, and onto its send button (a jump, with less motion). */
-function goToRangeCard() {
-  const card = document.getElementById("range-card");
-  if (!card) return;
-  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  card.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
-  card.querySelector<HTMLButtonElement>("button.btn-primary:not(:disabled)")?.focus({ preventScroll: true });
-}
 
 export function RangeStep({ quote, salesperson, canSell, refresh, onSend }: {
   quote: EstimateQuote;
@@ -61,8 +52,7 @@ export function RangeStep({ quote, salesperson, canSell, refresh, onSend }: {
         <p className={styles.stepLead}>Send {who} a price range before anyone goes out, so nobody drives out to a roof that's out of their budget. When they say yes, you book the visit.</p>
         {canSell && (
           <div className={styles.actions}>
-            {/* The green Send is on the range card itself; this takes them there. */}
-            <Button icon="send" onClick={goToRangeCard}>Send the range</Button>
+            <Button icon="send" onClick={() => onSend("range")}>Send the range</Button>
             <SaidYesButton quote={quote} />
           </div>
         )}

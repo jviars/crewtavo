@@ -29,10 +29,9 @@
 
 @media (max-width: 900px) {
   /*
-   * The phone list starts right under its title (Mobile-Apps.dc.html, Paving): no lede, no steps.
-   * A row says who it's for, what's measured and the price; the group heading says the stage.
+   * The phone list starts right under its title (Mobile-Apps.dc.html, Paving): no steps. A row
+   * says who it's for, what's measured and the price; the group heading says the stage.
    */
-  :global(.page-lede):has(> .ledeWide) { display: none; }
   .steps { display: none; }
   .wide { display: none; }
   .nudge { gap: 0 10px; padding: 12px 0 4px; font-size: var(--fs-14); }
@@ -46,6 +45,7 @@
 
 /* The measured lot: the takeoff sheet, and what's on it as hairline rows with each item's swatch. */
 .takeoff { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(220px, 1fr); gap: 20px; align-items: start; }
+.takeoffOne { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .takeoffPicture { display: block; overflow: hidden; border: 1px solid var(--divider); border-radius: 10px; background: var(--fill-2); }
 .takeoffPicture img { display: block; width: 100%; height: auto; }
 a.takeoffPicture:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
@@ -141,19 +141,15 @@ td.lineOff { padding-block: 4px; vertical-align: middle; }
 
 /* The job: picked from photo tiles (a chosen one ringed in ink), then the area. */
 .jobArea { display: grid; gap: 20px; }
-.jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 10px; }
-.job { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 0; border: 0; border-radius: 10px; background: var(--page); color: var(--text-2); font: inherit; font-size: var(--fs-13); font-weight: 600; text-align: left; cursor: pointer; transition: color var(--dur-fast); }
-.job::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--border); pointer-events: none; transition: box-shadow var(--dur-fast); }
-.job:hover { color: var(--ink); }
-.job:hover::after { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.jobs { display: flex; flex-wrap: wrap; gap: 8px; }
+.job { height: 38px; padding: 0 16px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-2); font: inherit; font-size: var(--fs-14); font-weight: 600; cursor: pointer; transition: color var(--dur-fast), border-color var(--dur-fast); }
+.job:hover { border-color: var(--border-strong); color: var(--ink); }
 .job:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-.job[aria-pressed="true"] { color: var(--ink); }
-.job[aria-pressed="true"]::after { box-shadow: inset 0 0 0 2px var(--ink); }
-.jobPicture { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; background: var(--fill-2); color: var(--quiet); }
-.jobPicture img { width: 100%; height: 100%; object-fit: cover; transition: transform var(--dur-slow) var(--ease-out); }
-.job:hover .jobPicture img { transform: scale(1.04); }
-.jobCheck { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-pill); background: var(--solid); color: var(--on-solid); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
-.jobName { padding: 8px 10px 9px; line-height: 1.3; }
+.job[aria-pressed="true"] { border-color: var(--solid); background: var(--solid); color: var(--on-solid); }
+/* Every item in one table: one heading row, then each section as a quiet group label. */
+.lineTable { display: grid; }
+.lineGroup { display: grid; }
+.groupLabel { margin: 0; padding: 18px 0 8px; border-bottom: 1px solid var(--divider); font-size: var(--fs-13); font-weight: 600; color: var(--text-3); }
 .area { display: grid; gap: 10px; }
 .areaHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .areaRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -164,7 +160,7 @@ td.lineOff { padding-block: 4px; vertical-align: middle; }
 
 /* A bid's lines: what it's worked out from, its amount, its price and its total, on hairlines. */
 .line, .lineHead { display: grid; grid-template-columns: minmax(0, 1fr) 150px 170px 96px; gap: 12px; align-items: center; }
-.lineHead { margin-top: -12px; padding: 8px 0 2px; font-size: var(--fs-12); font-weight: 500; color: var(--quiet); }
+.lineHead { padding: 0 0 10px; border-bottom: 1px solid var(--divider); font-size: var(--fs-12); font-weight: 500; color: var(--quiet); }
 .lineHead > :last-child { text-align: right; }
 .line { min-height: 56px; padding: 10px 0; border-bottom: 1px solid var(--row-divider); }
 .lineWhat { display: grid; gap: 6px; justify-items: start; min-width: 0; }
@@ -189,7 +185,7 @@ td.lineOff { padding-block: 4px; vertical-align: middle; }
 .summary { position: sticky; top: calc(var(--topbar-height) + 20px); display: grid; gap: 18px; min-width: 0; }
 .sum { display: grid; gap: 14px; }
 .sumHead { display: grid; gap: 2px; padding-bottom: 14px; border-bottom: 1px solid var(--divider); }
-.sumLabel { font-size: var(--fs-12); font-weight: 500; color: var(--quiet); }
+.sumLabel { font-size: var(--fs-13); font-weight: 500; color: var(--text-3); }
 .total { font-size: var(--fs-30); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; color: var(--ink); font-variant-numeric: tabular-nums; }
 .sumNote { font-size: var(--fs-12); color: var(--text-3); }
 .split { display: flex; gap: 2px; height: 8px; overflow: hidden; border-radius: var(--radius-pill); background: var(--fill-2); }
@@ -203,7 +199,7 @@ td.lineOff { padding-block: 4px; vertical-align: middle; }
 .sums dt { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
 .sums dt i { width: 8px; height: 8px; flex: none; border-radius: 2px; }
 .sums dd { margin: 0; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.sumPct { font-weight: 500; color: var(--text-3); }
+.sumPct { display: inline-block; min-width: 40px; margin-left: 10px; font-weight: 500; color: var(--text-3); text-align: right; }
 .summaryForm { display: grid; gap: 10px; }
 .summaryPrimary { display: grid; }
 .summaryPrimary :global(.btn) { width: 100%; height: 40px; }
@@ -246,7 +242,7 @@ td.lineOff { padding-block: 4px; vertical-align: middle; }
   .sums > div { min-height: 44px; }
   .reset, .addLink, .startOver { min-height: 44px; font-size: var(--fs-14); }
   .lineCheck { min-height: 44px; }
-  .jobName { font-size: var(--fs-14); }
+  .job { height: 44px; }
   /* The small fields (a choice, a depth) read at 16px on a phone, so the phone doesn't zoom in on them. */
   :is(.calc, .setup) :global(.input-sm) { font-size: var(--fs-16); }
 }

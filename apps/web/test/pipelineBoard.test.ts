@@ -56,6 +56,11 @@ describe("sales board look", () => {
     expect(menu.match(/danger: true/g)).toHaveLength(1);
   });
 
+  it("shows no amount on a draft with nothing priced yet, rather than $0", () => {
+    expect(page).toContain('const unpriced = x.status === "draft" && price.amount === 0;');
+    expect(page).toContain("value: unpriced ? null : price.amount");
+  });
+
   it("shows stage chips over an inbox list on a phone, and the whole board on paper", () => {
     expect(css).toContain("@media (min-width: 901px) { .pipe-phone { display: none; } }");
     expect(css).toMatch(/@media \(max-width: 900px\) \{\s*\.board, \.board-lost/);

@@ -5,6 +5,9 @@
  * Crewtavo can send them (config features), never as a button that can't. It reads everything from the
  * estimate itself, so it works after a reload too. The copy prints the option they chose and the
  * contract as they signed it (with their initials), kept with the signature.
+ * Laid out as the Trade-Roofing-iPad-Sign board's second screen: a check, "Signed for $24,703.00",
+ * who signed and when, the copy three ways as cards in a row (stacked on a phone), what the office
+ * does next, and the way back to the project.
  */
 import { shownCustomFields } from "@crewtavo/core/customFields";
 import { documentColor } from "@crewtavo/core/documents";
@@ -69,12 +72,10 @@ function SignedScreen({ quote }: { quote: EstimateQuote }) {
   const amount = typeof quote.approval?.total === "number" ? quote.approval.total : quote.total;
   const first = firstName(quote.client?.display_name);
   const them = first || "them";
-  const myFirst = firstName(session.profile.full_name);
   const email = quote.client?.email?.trim() || null;
   const phone = quote.client?.phone?.trim() || null;
   const bothSigned = Boolean(approval?.signature && approval.company);
 
-  const heading = approval?.method === "in_person" ? `Signed. Nice work${myFirst ? `, ${myFirst}` : ""}.` : approval?.method === "manual" ? "Approved." : "Signed.";
   const sentence = signedSentence({
     client: quote.client?.display_name ?? "",
     amount,
@@ -132,68 +133,62 @@ function SignedScreen({ quote }: { quote: EstimateQuote }) {
   const textProblem = textCopy.error ? errorMessage(textCopy.error) : textCopy.data && !textCopy.data.sent ? (textCopy.data.reason ?? "It didn't go out. Try again.") : null;
 
   return (
-    <VisitFrame title={quote.title} subtitle={whoAndWhere(quote)} pageTitle={`Signed · ${quote.title}`} brand={documentColor(template, session.company.settings)} step={3}>
+    <VisitFrame title={quote.title} subtitle={whoAndWhere(quote)} pageTitle={`Signed · ${quote.title}`} brand={documentColor(template, session.company.settings)} step={3} bare>
       <main className={styles.done}>
         <div className={styles.doneHead}>
-          <span className={styles.bigCheck} aria-hidden="true"><Icon name="check" size={34} bold /></span>
-          <h1>{heading}</h1>
-          <p>
-            {sentence.lead} <strong>{sentence.amount}</strong>
-            {sentence.rest}
-          </p>
+          <span className={styles.bigCheck} aria-hidden="true"><Icon name="check" size={30} bold /></span>
+          <h1>{sentence.heading}</h1>
+          <p>{sentence.text}</p>
         </div>
 
         <div className={styles.actions}>
           <ActionCard
             icon="printer"
+            label={`Print a copy for ${them}`}
             busy={printing || (copyFailed && details.isFetching)}
             disabled={!docReady && !copyFailed}
-            title={printing ? "Getting it ready…" : "Print a copy"}
-            text={`For ${them} to keep. Prints to any AirPrint printer nearby.`}
+            title={printing ? "Getting it ready…" : "Print"}
+            text="to a printer nearby"
             problem={copyFailed ? "The copy didn't load. Check the connection, then tap to try again." : null}
             onClick={() => (copyFailed ? void details.refetch() : void print())}
           />
           {features.email &&
             (emailed ? (
-              <DoneCard icon="mail" title={`Emailed to ${them}`} text={`A copy with ${bothSigned ? "both signatures" : "the signature"} went to ${email ?? "their email"}.`} />
+              <DoneCard icon="mail" title="Emailed" text={email ?? `to ${them}`} label={`Emailed to ${them}, with ${bothSigned ? "both signatures" : "the signature"}`} />
             ) : (
               <ActionCard
                 icon="mail"
+                label={email ? `Email ${them} a copy at ${email}` : `Email ${them} a copy`}
                 busy={emailCopy.isPending}
                 disabled={!email}
-                title={emailCopy.isPending ? "Sending…" : `Email ${them} a copy`}
-                text={!email ? `There's no email address for ${them}. Add one on their client page.` : `To ${email}.`}
+                title={emailCopy.isPending ? "Sending…" : "Email"}
+                text={email ?? `No email address for ${them}: add one on their client page`}
                 problem={emailProblem}
                 onClick={() => emailCopy.mutate()}
               />
             ))}
           {features.sms &&
             (texted ? (
-              <DoneCard icon="messages" title={`Texted ${them} a link`} text={`It went to ${phone ?? "their phone"}.`} />
+              <DoneCard icon="phone" title="Texted a link" text={phone ?? `to ${them}`} label={`Texted ${them} a link`} />
             ) : (
               <ActionCard
-                icon="messages"
+                icon="phone"
+                label={phone ? `Text ${them} a link at ${phone}` : `Text ${them} a link`}
                 busy={textCopy.isPending}
                 disabled={!phone}
-                title={textCopy.isPending ? "Sending…" : `Text ${them} a link`}
-                text={!phone ? `There's no phone number for ${them}. Add one on their client page.` : `To ${phone}. ${first || "They"} can open it any time.`}
+                title={textCopy.isPending ? "Sending…" : "Text"}
+                text={phone ?? `No phone number for ${them}: add one on their client page`}
                 problem={textProblem}
                 onClick={() => textCopy.mutate()}
               />
             ))}
         </div>
 
-        <div className={styles.officeKnows}>
-          <span className={styles.officeIcon} aria-hidden="true"><Icon name="bell" size={20} /></span>
-          <p><strong>The office knows.</strong> They got a note, and the project moved to Schedule.</p>
-        </div>
+        <p className={styles.officeLine}>The office got a note, and the project moved to Schedule.</p>
 
-        <div className={styles.doneButtons}>
-          <Link className={`btn ${styles.doneButton} ${styles.ghostButton}`} to={`/roofing/${quote.id}`}>Open the project</Link>
-          <Link className={`btn btn-primary ${styles.doneButton}`} to="/roofing">
-            Back to Roofing
-            <Icon name="arrowRight" size={20} bold />
-          </Link>
+        <div className={styles.doneLinks}>
+          <Link className={`btn ${styles.touch} ${styles.ghostButton}`} to={`/roofing/${quote.id}`}>Back to the project</Link>
+          <Link className={styles.textButton} to="/roofing">Back to Roofing</Link>
         </div>
       </main>
       {docReady && <PrintableDocument template={template} company={letter} data={data} />}
@@ -201,10 +196,10 @@ function SignedScreen({ quote }: { quote: EstimateQuote }) {
   );
 }
 
-function ActionCard({ icon, title, text, problem, busy, disabled, onClick }: { icon: IconName; title: string; text: ReactNode; problem?: string | null; busy?: boolean; disabled?: boolean; onClick: () => void }) {
+function ActionCard({ icon, label, title, text, problem, busy, disabled, onClick }: { icon: IconName; label: string; title: string; text: ReactNode; problem?: string | null; busy?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
     <div className={styles.actCell}>
-      <button type="button" className={styles.act} disabled={disabled || busy} aria-busy={busy || undefined} onClick={onClick}>
+      <button type="button" className={styles.act} aria-label={busy ? title : label} disabled={disabled || busy} aria-busy={busy || undefined} onClick={onClick}>
         <span className={styles.actIcon}>{busy ? <Spinner size={20} /> : <Icon name={icon} size={20} />}</span>
         <span className={styles.actBody}>
           <strong className={styles.actTitle}>{title}</strong>
@@ -217,10 +212,10 @@ function ActionCard({ icon, title, text, problem, busy, disabled, onClick }: { i
   );
 }
 
-function DoneCard({ icon, title, text }: { icon: IconName; title: string; text: string }) {
+function DoneCard({ icon, title, text, label }: { icon: IconName; title: string; text: string; label: string }) {
   return (
     <div className={styles.actCell}>
-      <div className={styles.act} data-done="" role="status">
+      <div className={styles.act} data-done="" role="status" aria-label={`${label}: ${text}`}>
         <span className={styles.actIcon}><Icon name={icon} size={20} /></span>
         <span className={styles.actBody}>
           <strong className={styles.actTitle}>{title}</strong>

@@ -145,6 +145,63 @@ export async function owedPay(companyId: string): Promise<JobPay[]> {
   return rows as unknown as JobPay[];
 }
 
+/** What the Subcontractors list adds up for a year: each sub's pay, without its lines or visits. */
+export interface PaidFigure {
+  id: string;
+  job_id: string;
+  subcontractor_id: string | null;
+  status: string;
+  total: number;
+  earned_on: string | null;
+  paid_at: string | null;
+  paid_amount: number | null;
+  method: string | null;
+}
+const PAID_FIELDS = "id, job_id, subcontractor_id, status, total, earned_on, paid_at, paid_amount, method";
+
+/**
+ * Every sub's pay paid in `year` (and the last day of the year before, which is still this year
+ * somewhere west of UTC: subFigures.paidIn keeps the company's days). All of it is read, so the
+ * year's figures add up to the whole amount.
+ */
+export async function subsPaidIn(companyId: string, year: number): Promise<PaidFigure[]> {
+  const rows = await everyRow(
+    () => supabase().from("job_pay").select(PAID_FIELDS).eq("company_id", companyId).eq("status", "paid").not("subcontractor_id", "is", null).gte("paid_at", `${year - 1}-12-31T00:00:00Z`).lt("paid_at", `${year + 1}-01-02T00:00:00Z`),
+    { order: "paid_at", most: Infinity },
+  );
+  return rows as unknown as PaidFigure[];
+}
+
+export function useSubsPaid(companyId: string, year: number, enabled = true) {
+  return useQuery({ queryKey: ["job-pay", companyId, "paid", year], enabled, queryFn: () => subsPaidIn(companyId, year) });
+}
+
+/** A sub's offer waiting for an answer: who, the job, and when it's to be answered by. */
+export interface OfferOut {
+  id: string;
+  subcontractor_id: string | null;
+  status: string;
+  total: number;
+  respond_by: string | null;
+  offered_at: string | null;
+  accepted_snapshot: { total: number } | null;
+  sub: { id: string; name: string } | null;
+  job: { id: string; number: number | null; title: string } | null;
+}
+
+/** Every offer to a sub that's still out (an hourly upkeep marks the ones that ran out). */
+export function useOffersOut(companyId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["job-pay", companyId, "offers-out"],
+    enabled,
+    queryFn: async () =>
+      (await everyRow(
+        () => supabase().from("job_pay").select("id, subcontractor_id, status, total, respond_by, offered_at, accepted_snapshot, sub:subcontractors(id, name), job:jobs(id, number, title)").eq("company_id", companyId).eq("status", "offered").not("subcontractor_id", "is", null),
+        { order: "respond_by" },
+      )) as unknown as OfferOut[],
+  });
+}
+
 /**
  * What a payee's rates suggest on a job (POST /api/job-pay/suggest), each line with where its quantity
  * came from; the visits pay covers unless others are chosen (the database's, crews included); and for
@@ -189,7 +246,7 @@ export async function deletePay(id: string) {
 
 /** Each sub's total for a year (GET /api/subs/1099). */
 export interface YearTotals { year: number; threshold: number; threshold_note: string | null; subs: SubYearTotal[]; total: number; needing_1099: number }
-export const useYearTotals = (year: number) => useQuery({ queryKey: ["job-pay", "1099", year], queryFn: () => api.get<YearTotals>(`/subs/1099?year=${year}`) });
+export const useYearTotals = (year: number, enabled = true) => useQuery({ queryKey: ["job-pay", "1099", year], enabled, queryFn: () => api.get<YearTotals>(`/subs/1099?year=${year}`) });
 
 /** The workers' comp audit (GET /api/subs/workers-comp). */
 export interface WcAudit { from: string; to: string; rows: WcAuditRow[]; totals: { amount: number; paid: number; not_paid_yet: number; covered: number; not_covered: number; subs: number; not_covered_subs: number } }

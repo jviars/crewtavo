@@ -1,6 +1,7 @@
 /**
- * Home (Page-Home.dc.html, Mobile-Work.dc.html): the date over a greeting, the workflow as a flat strip
- * of figures, then what needs someone as inbox rows and today's visits, with setup and the money in
+ * Home (Page-Home.dc.html, Home-Trends.dc.html, Mobile-Work.dc.html): the date over a greeting, the
+ * workflow as a flat strip of figures, each with its last eight weeks as a line behind it, then what
+ * needs someone as inbox rows and today's visits, with setup and the money in
  * the side column. A business's first visit, before there's any work (Setup-Flow.dc.html, Home, first
  * visit), is the setup checklist instead.
  */
@@ -32,6 +33,7 @@ import { ChangeLine } from "./ChangeLine";
 import { collectedHistory, collectedSince } from "./collected";
 import styles from "./Home.module.css";
 import { SetupChecklist, useSetup, type Setup } from "./SetupCard";
+import { stageTrends, TREND_WEEKS } from "./trends";
 import type { Dashboard } from "./types";
 import { WebsiteSection } from "./WebsiteCard";
 import type { Week } from "./weeks";
@@ -82,6 +84,7 @@ export function HomePage() {
     refetchInterval: 60_000,
   });
   const collected = useCollectedHistory(seesMoney);
+  const trends = useWorkflowTrends(isOffice);
   const setup = useSetup();
   const page = useRef<HTMLDivElement>(null);
   // Equipment overdue or coming due (maintenance, tags, inspection) joins the list for the people who look after it.
@@ -159,7 +162,9 @@ export function HomePage() {
             <FirstVisit setup={setup} />
           ) : (
             <>
-              {isOffice && <WorkflowStrip workflow={data.workflow} showInvoices={seesMoney} />}
+              {isOffice && (
+                <WorkflowStrip workflow={data.workflow} showInvoices={seesMoney} trends={trends.isError ? null : trends.data} vs={sameDaysLastMonth(todayIn(tz))} />
+              )}
               <DetailColumns
                 grouped
                 className={isOffice ? undefined : styles.narrow}
@@ -409,6 +414,23 @@ function useCollectedHistory(enabled: boolean) {
     // Each day's total comes added up from the database (collected_by_day): there can be more payments than one request hands over.
     queryFn: async () =>
       collectedHistory(unwrap(await supabase().rpc("collected_by_day", { p_company: company.id, p_from: collectedSince(today, WEEKS), p_to: today })), today, tz, WEEKS),
+  });
+}
+
+/**
+ * What came into each stage each day since the earlier of the 1st of last month and the first of the
+ * eight weeks: the line behind each workflow figure, and this month against the same days of last month.
+ */
+function useWorkflowTrends(enabled: boolean) {
+  const { company } = useSession();
+  const today = todayIn(company.timezone);
+  return useQuery({
+    queryKey: ["dashboard", company.id, "workflow", today],
+    enabled,
+    refetchInterval: 60_000,
+    meta: { silent: true },
+    queryFn: async () =>
+      stageTrends(unwrap(await supabase().rpc("workflow_by_day", { p_company: company.id, p_from: collectedSince(today, TREND_WEEKS), p_to: today })), today),
   });
 }
 

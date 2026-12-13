@@ -1,33 +1,201 @@
 /**
- * What the owner of a Crewtavo on Railway sees at sign-in until it's done (lib/session.tsx):
+ * What the owner of a Crewtavo on Railway sees at sign-in until it's done (lib/session.tsx), drawn
+ * as Onboard-6-Railway, Onboard-7-Address, Onboard-7b-Link and Onboard-8-Done on the design canvas:
  *
  *   1. Connect Railway (`needed`, from GET /me): required, since the warnings before Railway's trial
  *      runs out need it (Settings → Hosting). Owners have just deployed from Railway and are still
- *      signed in there, so it's one press of Authorize. Only "Ask me tomorrow" gets past it without
- *      connecting, for when Railway is down or someone else looks after it.
- *   2. Right after setting up the business (companies.settings.railway_setup is "pending"): the same
- *      four steps as Settings → Web address, with step 1 already done. That one can be skipped.
+ *      signed in there, so it's one press of Authorize, without their Crewtavo password again (they
+ *      signed in moments ago). A small "Can't connect Railway? Skip for now" at the foot lets them in
+ *      for a day, for when Railway is down or someone else looks after it; it asks again tomorrow.
+ *      A Crewtavo that crewtavo.com's guided setup deployed never shows this: Railway was connected
+ *      while it deployed (useRailwayHanded), and the address step says so in a line.
+ *   2. Right after setting up the business (companies.settings.railway_setup is "pending"): keep the
+ *      address Railway gave for now, or say they'd like their own domain, which Home then lists
+ *      (own_domain_later) with Settings → Web address to set it up. Then saving the link (copy,
+ *      email it to themselves, install or bookmark), and setup's last screen (SetupDone).
  *
- * The pieces come from features/settings. `onSignOut` is the session's, which leaves nothing of
- * theirs on the phone.
+ * Beside each, what's next: Railway's screen with what to press, and the client page at the
+ * address picked. The pieces come from features/settings. `onSignOut` is the session's, which
+ * leaves nothing of theirs on the phone.
  */
 import type { AddressOverview } from "@crewtavo/core/address";
+import { RAILWAY_PLANS, RAILWAY_TRIAL } from "@crewtavo/core/hosting";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { initials } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
+import { Icon } from "@/components/ui/Icon";
 import { SectionSkeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { AuthLayout } from "@/features/auth/LoginPage";
-import authStyles from "@/features/auth/auth.module.css";
-import { RailwayConnect } from "@/features/settings/RailwayConnect";
-import { AddressScreen, useRailwayReturn, WEB_ADDRESS_KEY } from "@/features/settings/WebAddressSettings";
+import { TOKEN_INTRO } from "@/features/settings/RailwayConnect";
+import { AddressScreen, ConnectRailway, RailwayTokenForm, useRailwayReturn, WEB_ADDRESS_KEY } from "@/features/settings/WebAddressSettings";
+import { InstallAppButton } from "@/features/field/InstallAppCard";
 import { api } from "@/lib/api";
-import { SetupProgress } from "./SetupProgress";
+import { useInstallHint } from "@/lib/install";
+import o from "./Onboard.module.css";
+import { BrowserWindow } from "./QuotePreview";
+import { RailwayMark } from "./RailwayMark";
+import { SetupDone } from "./SetupDone";
+import { SETUP_HELP, SetupFrame, SetupTitle } from "./SetupFrame";
+import { useRailwayHanded } from "./SetupProgress";
 
-/** `inSetup`: right after the business was made (railway_setup "pending"), so these are setup's last two steps. */
-export function RailwaySetupPage({ companyName, needed, inSetup, onDone, onSignOut }: { companyName: string; needed: boolean; inSetup?: boolean; onDone: () => void; onSignOut: () => void }) {
+/** What Railway charges, in Crewtavo's guide. */
+const COSTS_HELP = "https://crewtavo.com/docs/hosting/railway-costs/";
+/** Connecting Railway, and what to do when it won't. */
+const CONNECT_HELP = `${SETUP_HELP}#3-connect-railway`;
+type Railway = NonNullable<AddressOverview["railway"]>;
+
+/** "crewtavo-production.up.railway.app", from an address with or without its https://. */
+const host = (url: string | null | undefined) => (url ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+
+/** Railway's screen, drawn small with what to press on it, and what Crewtavo shows once it's connected. */
+function RailwayStage({ projectName }: { projectName: string | null }) {
+  return (
+    <div className={o.stack} style={{ gap: 12 }}>
+      <span className={o.lbl}><Icon name="external" size={12} />On Railway's screen</span>
+      <div className={o.mock}>
+        <header><RailwayMark className={o.rw} />Railway<span>railway.com</span></header>
+        <h4>Authorize Crewtavo</h4>
+        <p>Choose what Crewtavo can use, then authorize it.</p>
+        <label>Projects</label>
+        <div className={o.mSel}>{projectName ?? "Your Crewtavo project"}<Icon name="chevronDown" size={14} /><span className={o.call}><i>1</i>Only this project</span></div>
+        <div className={o.mBtn}>Authorize<span className={o.call}><i>2</i>Press Authorize</span></div>
+        <svg className={o.ptr} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6.5 1.5L10 19z" fill="#fff" stroke="#13111c" strokeWidth="1.5" strokeLinejoin="round" /></svg>
+      </div>
+      <span className={o.lbl} style={{ marginTop: 18 }}><Icon name="home" size={12} />Then, in Settings → Hosting<span className={o.tag} style={{ marginLeft: "auto" }}>Example</span></span>
+      <div className={o.host}>
+        <header><span><RailwayMark className={o.rw} /></span>Hosting<small>Railway, connected</small></header>
+        <div className={o.hrow}><span>This month so far</span><b>$1.08</b></div>
+        <div className={o.hrow}><span>About, by the month's end</span><b>$3.90</b></div>
+        <div className={o.hbar}><i /></div>
+        <p><Icon name="bell" size={12} />$3.92 of the $5 trial credit left. Crewtavo warns you before it runs out.</p>
+      </div>
+    </div>
+  );
+}
+
+/** Log in with Railway (or a project token when Railway won't), and where Crewtavo's access ends. */
+function ConnectPanel({ railway }: { railway: Railway }) {
+  return (
+    <>
+      {railway.error && !railway.connected && (
+        <div className={`callout callout-danger ${o.problem}`} role="alert">
+          <Icon name="alert" size={16} />
+          <div className="grow">
+            <div>Railway isn't connected</div>
+            <div>{railway.error}</div>
+          </div>
+        </div>
+      )}
+      <div className={o.rwBtn}>{railway.oauth ? <ConnectRailway railway returnTo="setup" projectName={railway.projectName} /> : <RailwayTokenForm tokensUrl={railway.tokensUrl} intro={TOKEN_INTRO} setup />}</div>
+    </>
+  );
+}
+
+/** The client page at the address picked; a new one slides into the address bar, down to the email a client gets. */
+function AddressStage({ business, trade, current, next }: { business: string; trade: string | null; current: string; next: string | null }) {
+  const shown = next ?? current;
+  return (
+    <div className={o.addr}>
+      <BrowserWindow address={current} to={next}>
+        <div className={o.hub}>
+          <div className={o.qh}>
+            <span className={o.tile}>{initials(business)}</span>
+            <div style={{ minWidth: 0 }}>
+              <div className={o.qn}>{business}</div>
+              <div className={o.qs}>{trade ?? "Client page"}</div>
+            </div>
+          </div>
+          <h5>Hi Jordan, what can we do for you?</h5>
+          <div className={o.hubActs}>
+            <span><Icon name="fileText" size={18} />Review a quote</span>
+            <span><Icon name="card" size={18} />Pay a balance</span>
+            <span><Icon name="calendar" size={18} />Your next visit</span>
+          </div>
+        </div>
+      </BrowserWindow>
+      <div className={o.mail} key={shown}>
+        <header><Icon name="mail" size={13} />To Jordan Lee <span className={o.tag}>Sample</span></header>
+        <b>Your quote from {business}</b>
+        <p>Hi Jordan, here's your quote. Review it and approve it online.</p>
+        <span><span>{shown}/hub/…</span><Icon name="external" size={12} /></span>
+      </div>
+    </div>
+  );
+}
+
+/** Copy the link, email it to themselves, and install Crewtavo or bookmark it: whichever this device does. */
+function SaveLink({ url, email, business }: { url: string; email: string | null; business: string }) {
+  const hint = useInstallHint();
+  const [copied, setCopied] = useState(false);
+  const mac = /Mac/.test(navigator.platform);
+  // A phone or tablet has no keyboard shortcut for bookmarks.
+  const touch = window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
+  // Their own mail app, to themselves: Crewtavo sends nothing, so it works before email is set up.
+  const mail = `mailto:${email ?? ""}?subject=${encodeURIComponent(`Your Crewtavo link for ${business}`)}&body=${encodeURIComponent(`Sign in to ${business}'s Crewtavo here:\n${url}\n`)}`;
+  return (
+    <>
+      <div className={o.link}>
+        <Icon name="globe" size={18} />
+        <span>{host(url)}</span>
+        <Button
+          size="sm"
+          icon={copied ? "check" : "copy"}
+          onClick={() => {
+            void navigator.clipboard?.writeText(url).then(() => setCopied(true), () => undefined);
+          }}
+        >
+          {copied ? "Copied" : "Copy"}
+        </Button>
+      </div>
+      <ul className={o.saves}>
+        <li>
+          <span className={o.getIc}><Icon name="mail" size={16} /></span>
+          <span><b>Email it to yourself</b><small>Opens your email with the link in it, ready to send.</small></span>
+          <a className="btn btn-sm" href={mail}>Email it</a>
+        </li>
+        {hint === "prompt" ? (
+          <li>
+            <span className={o.getIc}><Icon name="smartphone" size={16} /></span>
+            <span><b>Install Crewtavo</b><small>It opens like an app, from your home screen or dock.</small></span>
+            <InstallAppButton size="sm" variant="secondary" />
+          </li>
+        ) : hint === "ios" ? (
+          <li>
+            <span className={o.getIc}><Icon name="smartphone" size={16} /></span>
+            <span><b>Add it to your home screen</b><small>Tap <Icon name="share" size={12} /> Share, then Add to Home Screen.</small></span>
+          </li>
+        ) : (
+          <li>
+            <span className={o.getIc}><Icon name="bookmark" size={16} /></span>
+            <span><b>Bookmark it</b><small>{touch ? "From your browser's menu, or add it to your home screen." : <>Press <kbd>{mac ? "⌘" : "Ctrl"}</kbd> <kbd>D</kbd> in this browser.</>}</small></span>
+          </li>
+        )}
+      </ul>
+    </>
+  );
+}
+
+/** `inSetup`: right after the business was made (railway_setup "pending"), so these are setup's last steps. */
+export function RailwaySetupPage({ companyName, tradePreset, currency = "USD", ownerName = "", ownerEmail = null, needed, inSetup, onDone, onSignOut }: {
+  companyName: string;
+  tradePreset?: string;
+  currency?: string;
+  ownerName?: string;
+  ownerEmail?: string | null;
+  needed: boolean;
+  inSetup?: boolean;
+  onDone: () => void;
+  onSignOut: () => void;
+}) {
   const [choosing, setChoosing] = useState(false);
+  // The trade's name, under the business's on the client page beside the address step.
+  const presets = useQuery({ queryKey: ["presets"], queryFn: () => api.get<{ id: string; name: string }[]>("/presets"), enabled: !needed && Boolean(tradePreset), meta: { silent: true } });
+  const trade = presets.data?.find((p) => p.id === tradePreset)?.name ?? null;
+  const [own, setOwn] = useState<boolean | null>(null);
+  // The address step, then saving the link, then setup's last screen.
+  const [phase, setPhase] = useState<"pick" | "link" | "done">("pick");
   const overview = useQuery({
     queryKey: WEB_ADDRESS_KEY,
     queryFn: () => api.get<AddressOverview>("/address"),
@@ -37,11 +205,13 @@ export function RailwaySetupPage({ companyName, needed, inSetup, onDone, onSignO
   });
   const finish = useMutation({
     meta: { inline: true },
-    mutationFn: (status: "done" | "skipped") => api.post("/railway/setup", { status }),
+    mutationFn: (body: { status: "done" | "skipped"; own_domain?: boolean }) => api.post("/railway/setup", body),
     onSuccess: onDone,
   });
   const later = useMutation({ meta: { inline: true }, mutationFn: () => api.post("/railway/later"), onSuccess: onDone });
   useRailwayReturn();
+  // Connected while it deployed: the owner never saw Connect Railway, so the address step says it is.
+  const handed = useRailwayHanded();
   // Connected with a pasted token (no trip to Railway): GET /me no longer asks, so move on, once.
   const linked = Boolean(overview.data?.railway?.connected);
   const movedOn = useRef(false);
@@ -53,56 +223,138 @@ export function RailwaySetupPage({ companyName, needed, inSetup, onDone, onSignO
 
   if (needed) {
     const railway = overview.data?.railway;
+    const trial = RAILWAY_TRIAL;
+    const hobby = RAILWAY_PLANS.hobby;
     return (
-      <AuthLayout onSignOut={onSignOut} width="read" step={1} top={inSetup ? <SetupProgress at="railway" /> : undefined}>
-        <div className={authStyles.flow}>
-          <h1 className={authStyles.title}>{railway?.error ? "Connect Railway again" : "Connect Railway"}</h1>
-          <p className={authStyles.sub}>{companyName}'s Crewtavo runs on Railway. This takes a minute, and you only do it once.</p>
-          <div style={{ marginTop: 24 }}>
-            {overview.isPending ? <SectionSkeleton /> : railway ? <RailwayConnect railway={railway} returnTo="setup" /> : <ErrorState error={overview.error} onRetry={() => overview.refetch()} />}
-          </div>
-          <div style={{ marginTop: 16 }}><FormError error={later.error} /></div>
-          <div className={authStyles.acts} data-stack="">
-            <Button loading={later.isPending} onClick={() => later.mutate()}>Ask me tomorrow</Button>
-          </div>
-          <p className={authStyles.note} style={{ marginTop: 12 }}>
-            Can't right now, or someone else looks after Railway? Ask me tomorrow lets you in for today. Until Railway is connected, Crewtavo can't warn you before it stops.
+      <SetupFrame at="railway" alone={!inSetup} onSignOut={onSignOut} stage={<RailwayStage projectName={railway?.projectName ?? null} />}>
+        <span className={o.rwTile}><RailwayMark className={o.rw} label="Railway" /></span>
+        <SetupTitle>{railway?.error ? "Connect Railway again" : "Connect Railway"}</SetupTitle>
+        <p className={o.lead}>Railway is the company that runs {companyName}'s Crewtavo. Log in to it once, and Crewtavo can:</p>
+        <ul className={o.gets}>
+          <li className={o.get}><span className={o.getIc}><Icon name="metrics" size={16} /></span><span>Show what hosting costs<small>Each month, in Settings → Hosting</small></span></li>
+          <li className={o.get}><span className={o.getIc}><Icon name="bell" size={16} /></span><span>Warn you before Railway stops it<small>When the trial runs out or the bill goes over your plan</small></span></li>
+          <li className={o.get}><span className={o.getIc}><Icon name="globe" size={16} /></span><span>Set up your own web address<small>{inSetup ? "Now or later, from Home" : "In Settings → Web address, when you'd like one"}</small></span></li>
+        </ul>
+        {overview.isPending ? <SectionSkeleton /> : railway ? <ConnectPanel railway={railway} /> : <ErrorState error={overview.error} onRetry={() => overview.refetch()} />}
+        <p className={o.cost}>
+          <Icon name="card" size={15} />
+          <span>
+            Crewtavo is free. Railway's {trial.days}-day trial comes with ${trial.credit} of credit; after that its Hobby plan is ${hobby.price} a month, which covers what a Crewtavo uses.{" "}
+            <a href={COSTS_HELP} target="_blank" rel="noopener noreferrer">What Railway costs<Icon name="external" size={11} /></a>
+          </span>
+        </p>
+        <p className={o.help}>
+          <Icon name="lock" size={15} />
+          <span>Crewtavo only uses {railway?.projectName ? <strong>{railway.projectName}</strong> : "its own project"} and never sees your card or billing. You can take the access back in Settings → Hosting any time.</span>
+        </p>
+        {railway?.oauth && (
+          <details className={o.byToken}>
+            <summary>Can't log in with Railway?</summary>
+            <div>
+              <RailwayTokenForm tokensUrl={railway.tokensUrl} intro={TOKEN_INTRO} setup />
+              <a className={o.linkOut} href={CONNECT_HELP} target="_blank" rel="noopener noreferrer">Get help connecting Railway<Icon name="external" size={11} /></a>
+            </div>
+          </details>
+        )}
+        {/* Always there, and kept small: connecting is what to do, but nobody gets stuck here. */}
+        <div className={o.skip}>
+          <p>
+            Can't connect Railway?{" "}
+            <button type="button" className={o.linkish} disabled={later.isPending} onClick={() => later.mutate()}>Skip for now</button>
           </p>
+          <small>Crewtavo asks again tomorrow. Until you connect, it can't warn you before Railway stops it.</small>
+          <FormError error={later.error} />
         </div>
-      </AuthLayout>
+      </SetupFrame>
     );
   }
 
-  let body: ReactNode;
   const data = overview.data;
-  if (overview.isPending) body = <SectionSkeleton />;
-  else if (!data) body = <ErrorState error={overview.error} onRetry={() => overview.refetch()} />;
-  else body = <AddressScreen overview={data} returnTo="setup" choosing={choosing} onChoosing={setChoosing} checking={overview.isFetching} onCheck={() => overview.refetch()} />;
-
   const connected = Boolean(data?.railway?.connected);
-  const started = Boolean(data?.change);
-  return (
-    <AuthLayout onSignOut={onSignOut} width="read" step={2} top={inSetup ? <SetupProgress at="address" /> : undefined}>
-      <div className={authStyles.flow}>
-        <h1 className={authStyles.title}>Your web address</h1>
-        <p className={authStyles.sub}>
-          {companyName} can have its own web address in four steps. You can skip this and do it any time in Settings → Web address.
-        </p>
-        <div style={{ marginTop: 24 }}>{body}</div>
-        <div style={{ marginTop: 16 }}><FormError error={finish.error} /></div>
-        <div className={authStyles.acts} data-stack="">
-          {connected ? (
-            <Button variant={started ? "primary" : "secondary"} loading={finish.isPending} onClick={() => finish.mutate("done")}>
-              {started ? "Continue to Crewtavo" : "Not now"}
-            </Button>
-          ) : (
-            <Button loading={finish.isPending} onClick={() => finish.mutate("skipped")}>Skip for now</Button>
-          )}
+  const change = data?.change ?? null;
+  const started = Boolean(change);
+  // An address already under way is "your own domain"; otherwise they pick, keeping this one unless they say.
+  const ownDomain = own ?? started;
+  const current = host(data?.current) || window.location.host;
+  const next = change && change.status !== "failed" ? change.domain : null;
+  const url = `https://${current}`;
+  const status = connected ? "done" : "skipped";
+  const stage = <AddressStage business={companyName} trade={trade} current={current} next={next} />;
+
+  if (phase === "done") {
+    return (
+      <SetupDone
+        at="address"
+        business={companyName}
+        owner={ownerName}
+        currency={currency}
+        presetId={tradePreset}
+        tradeName={trade}
+        busy={finish.isPending}
+        error={finish.error}
+        onHome={() => finish.mutate({ status, own_domain: ownDomain && !started ? true : undefined })}
+        onSignOut={onSignOut}
+      />
+    );
+  }
+
+  if (phase === "link") {
+    return (
+      <SetupFrame at="address" step="link" back={() => setPhase("pick")} onSignOut={onSignOut} live=" · your client page" stage={stage} caption="The same address your clients' links use.">
+        <SetupTitle>Save your link</SetupTitle>
+        <p className={o.lead}>It's where you and your team sign in to {companyName}'s Crewtavo. Save it now, so it's easy to find tomorrow.</p>
+        <SaveLink url={url} email={ownerEmail} business={companyName} />
+        <div className={o.acts}>
+          <Button variant="primary" onClick={() => setPhase("done")}>Continue<Icon name="arrowRight" size={18} /></Button>
         </div>
-        {connected && started && data?.change?.status !== "done" && (
-          <p className={authStyles.note} style={{ marginTop: 12 }}>Crewtavo finishes setting up the address by itself and lets you know when it's done.</p>
-        )}
+        <p className={o.help}><Icon name="info" size={15} />Lost it later? It's in your Railway project, on the crewtavo service.</p>
+      </SetupFrame>
+    );
+  }
+
+  // A change to their own domain that's already under way: its steps, as in Settings → Web address.
+  let body: ReactNode = null;
+  if (started) {
+    if (overview.isPending) body = <SectionSkeleton />;
+    else if (!data) body = <ErrorState error={overview.error} onRetry={() => overview.refetch()} />;
+    else body = <div className={o.ownSteps}><AddressScreen overview={data} returnTo="setup" choosing={choosing} onChoosing={setChoosing} checking={overview.isFetching} onCheck={() => overview.refetch()} /></div>;
+  }
+
+  return (
+    <SetupFrame at="address" onSignOut={onSignOut} live=" · your client page" stage={stage}>
+      <SetupTitle>Your web address</SetupTitle>
+      <p className={o.lead}>Every link you send uses it: quotes, invoices and your client page.</p>
+      {!started && (
+        <fieldset className={o.opts}>
+          <legend className="sr-only">Web address</legend>
+          <label className={o.opt} data-on={!ownDomain || undefined}>
+            <input type="radio" name="address" checked={!ownDomain} onChange={() => setOwn(false)} />
+            <b>Keep this address for now</b>
+            <span className={o.addrText}>{current}</span>
+            <span>Works now. Nothing to set up.</span>
+          </label>
+          <label className={o.opt} data-on={ownDomain || undefined}>
+            <input type="radio" name="address" checked={ownDomain} onChange={() => setOwn(true)} />
+            <b>Use your own domain</b>
+            <span>Like yourbusiness.com. Home lists it, and it takes about 10 minutes whenever you're ready.</span>
+          </label>
+        </fieldset>
+      )}
+      {body}
+      <div style={{ marginTop: 12 }}><FormError error={finish.error} /></div>
+      <div className={o.acts}>
+        <Button variant="primary" onClick={() => setPhase("link")}>Continue<Icon name="arrowRight" size={18} /></Button>
       </div>
-    </AuthLayout>
+      <p className={o.help}>
+        <Icon name="info" size={15} />
+        {connected && started && change?.status !== "done" ? "Crewtavo finishes setting up the address by itself and lets you know when it's done." : "Change it any time in Settings → Web address."}
+      </p>
+      {handed && connected && (
+        <p className={`${o.help} ${o.linked}`}>
+          <RailwayMark className={o.rw} />
+          <span><strong>Railway is connected.</strong> That was set up while Crewtavo deployed, so it can warn you before Railway stops it. It only reaches its own project, and you can take the access back in Settings → Hosting.</span>
+        </p>
+      )}
+    </SetupFrame>
   );
 }

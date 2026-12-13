@@ -1,18 +1,27 @@
 /**
- * The estimate step in the office: the estimate as one list (− and + on counts, − to take a measured
- * line off, the tear-off's layers, the package's quick adds and a search of the price list), the
- * materials from ABC Supply, the contract it prints with, the notes for whoever goes out, and beside
- * it the range the homeowner will see and the office's own numbers.
+ * The estimate in the office (Trade-Roofing-Estimate on the design canvas), as sections of the
+ * project page's main column:
+ *
+ * - Options: with two or three, each as a card with its own range, over one rail with the whole
+ *   range and each option's estimate marked (EstimateParts). A card is a tab: looking at one shows
+ *   its lines below; showing one first, editing, starting over and taking one off are under them.
+ * - The option's lines (or the estimate's), headed by its name: a table with where each amount comes
+ *   from, its amount, price and total, and a quiet × (EstimateTable). "Update from the roof" works
+ *   the measured lines out again.
+ * - Quick adds for the package, and anything from the price list (the same tiles the iPad shows).
+ * - What the homeowner will see, while the range is the step (RangeSection).
+ * - The materials from ABC Supply, the contract it prints with, and the notes for whoever goes out.
  *
  * A new roof estimate starts from its package, or from two or three offered as options: once the
  * roof is measured, their lines go on by themselves (once; POST /quotes/:id/options/fill, which keeps
  * the lines an estimate already has). Without any, the office picks one, or two or three, and prices
- * it. On an estimate with options the options bar (quotes/QuoteOptions.tsx) picks the option the
- * list, the materials, the contract and the numbers are for; looking at one changes nothing. An
- * option left with nothing of its own says so, with a way to price it from its package (or to
- * measure the roof first). "Change" starts a single estimate over from other packages.
+ * it. An option left with nothing of its own says so, with a way to price it from its package (or
+ * to measure the roof first). "Change" starts a single estimate over from other packages, and
+ * "Offer options" makes it the first of two or three.
+ *
+ * The option looked at is the page's (`viewing`), so the side column's numbers follow it.
  */
-import { lineChanges } from "@crewtavo/core/estimates";
+import { lineChanges, rangeSettings } from "@crewtavo/core/estimates";
 import { isReportRoof } from "@crewtavo/core/roofing";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -29,13 +38,14 @@ import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import type { TakeoffRow } from "../../paving/data";
 import { measureLinkFor } from "../../paving/ProjectFlow";
-import { addedMessage, addOptions, depositNote, fillOptions, optionTabs, quoteLineCount, quoteOptionsKey, skippedText, viewedOption, type SkippedLine } from "../../quotes/options";
-import { QuoteOptions } from "../../quotes/QuoteOptions";
+import { MainSection } from "../../paving/TradeParts";
+import { addedMessage, addOptions, depositNote, fillOptions, optionsOpen, quoteLineCount, quoteOptionsKey, skippedText, viewedOption, type SkippedLine } from "../../quotes/options";
+import { AddOptionsDialog } from "../../quotes/QuoteOptions";
 import { QuoteSections } from "../../quotes/QuoteSections";
 import {
+  counts,
   EstimateList,
   EstimateListSkeleton,
-  EstimateNumbers,
   firstName,
   isEditableQuote,
   NotesThread,
@@ -46,12 +56,16 @@ import {
   type EstimateQuote,
   type EstimateView,
 } from "../estimate";
+import { EstimateTable, QuickAdds } from "../estimate/EstimateTable";
 import { PackagePicker } from "../PackageCards";
 import { canSetUpRoofing, packagesKey, setUpRoofing, setupMessage, useRoofPackages, type RoofPackage } from "../packages";
 import { RoofMaterials } from "../RoofMaterials";
-import { autoFillKey, dayText, emptyOptions, emptyOptionsText, hasFilledLines, homeownerName, notesTitle, rangeState } from "./model";
-import { RangeCard, type SendChannel, type SendMode } from "./RangeCard";
+import { OptionCards, optionCards, RangeLine } from "./EstimateParts";
+import { autoFillKey, dayText, emptyOptions, emptyOptionsText, hasFilledLines, homeownerName, notesTitle, rangeNow, rangeState } from "./model";
+import type { SendChannel, SendMode } from "./RangeCard";
+import { RangeSection } from "./RangeSection";
 import styles from "./flow.module.css";
+import own from "./project.module.css";
 
 interface AddVars {
   /** One package, or two or three to offer as options. */
@@ -60,7 +74,7 @@ interface AddVars {
   startOver: boolean;
 }
 
-export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell, fetching, refresh, onSend }: {
+export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell, fetching, refresh, onSend, viewing, onView, withRange = false, withNotes = true, onBusy }: {
   quote: EstimateQuote;
   /** The roof's newest measurement (an estimate made before measuring has none). */
   takeoff: TakeoffRow | null;
@@ -72,6 +86,15 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
   fetching: boolean;
   refresh: () => void;
   onSend: (mode: SendMode, startWith?: SendChannel) => void;
+  /** The option looked at (the page keeps it, so its side column follows); null for the one shown first. */
+  viewing: string | null;
+  onView: (id: string | null) => void;
+  /** The range is the step: show what the homeowner will see after the estimate. */
+  withRange?: boolean;
+  /** The notes for whoever goes out (left off where the page shows them already). */
+  withNotes?: boolean;
+  /** Edits saving, or the estimate being priced: the band's Send waits for them. */
+  onBusy?: (busy: boolean) => void;
 }) {
   const { company } = useSession();
   const queryClient = useQueryClient();
@@ -81,23 +104,26 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
   const packages = useRoofPackages({ enabled: canSell });
   const pkg = packages.data?.find((p) => p.id === quote.roof_package_id) ?? null;
   const pkgName = pkg?.name ?? (quote.roof_package_id ? packageName : null);
+  const settings = rangeSettings(company.settings);
 
-  // The option looked at (kept here: looking changes nothing), with its tier word and its package's own services.
-  const [viewing, setViewing] = useState<string | null>(null);
+  // The option looked at, with its tier word and its package's own services.
   const viewed = viewedOption(options, viewing, quote.option_id);
-  const tabs = useMemo(() => optionTabs(options, quote.lines, quote), [options, quote]);
-  const tab = tabs.find((t) => t.option.id === viewed) ?? null;
-  const viewedPkg = tab?.option.package_id ? (packages.data?.find((p) => p.id === tab.option.package_id) ?? null) : null;
+  const cards = useMemo(() => optionCards(quote, settings), [quote, settings]);
+  const card = cards.find((c) => c.option.id === viewed) ?? null;
+  const viewedPkg = card?.option.package_id ? (packages.data?.find((p) => p.id === card.option.package_id) ?? null) : null;
   // In the office a pick from the price list goes on the option looked at, unless they say every option.
-  const view = useMemo<EstimateView | null>(() => (tab ? { optionId: tab.option.id, label: tab.tier ?? tab.option.name, own: packageServices(viewedPkg), picks: "only" } : null), [tab, viewedPkg]);
+  const view = useMemo<EstimateView | null>(() => (card ? { optionId: card.option.id, label: card.tier ?? card.option.name, own: packageServices(viewedPkg), picks: "only" } : null), [card, viewedPkg]);
+  // "Package" against "Added" in the table: the option's package, else the estimate's.
+  const ownServices = useMemo(() => packageServices(card ? viewedPkg : pkg), [card, viewedPkg, pkg]);
 
   const editor = useEstimateEditor({ quote, measurementId: takeoff?.id ?? null, optionId: viewed, own: view?.own });
   const services = useActiveServices();
-  const quickAdds = usePackageQuickAdds(tab ? tab.option.package_id : quote.roof_package_id);
+  const quickAdds = usePackageQuickAdds(card ? card.option.package_id : quote.roof_package_id);
   const changes = useMemo(() => (quote.range_lines ? lineChanges(quote.range_lines, quote.lines, viewed) : null), [quote.range_lines, quote.lines, viewed]);
   const state = rangeState(quote);
   const signed = state === "signed";
   const [changing, setChanging] = useState(false);
+  const [offering, setOffering] = useState(false);
   const [skipped, setSkipped] = useState<SkippedLine[]>([]);
 
   const changed = () => {
@@ -139,7 +165,7 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
       // What was left off stays in a note on the estimate; the toast only says when the lines wait for the roof.
       toast.success(message.title, { description: lines === 0 ? (message.description ?? undefined) : undefined });
       setChanging(false);
-      setViewing(null);
+      onView(null);
       changed();
     },
   });
@@ -162,6 +188,12 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
     fill.mutate();
     // fill.mutate is stable; the key says when to try.
   }, [autoKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The band's Send waits while anything here is still saving.
+  const busy = editor.busy || add.isPending || filling;
+  useEffect(() => {
+    onBusy?.(busy);
+  }, [busy, onBusy]);
 
   // The lines change in place, and the button says Updated: unless a line couldn't be worked out,
   // which is said instead. Lines the package left off for want of roof edges go on once they're marked.
@@ -201,69 +233,105 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
   // loading the lines it put on: show that, not the picker.
   const pricing = (due !== null && !filling && !fillOutcome.done && !fillError && tried.current !== due) || filling || (fillOutcome.done && !quote.lines.length && fetching);
   const pricingText = options.length ? "Pricing each option from its package…" : `Pricing the roof${pkgName ? ` from the ${pkgName} package` : ""}…`;
+  const notes = withNotes && !signed && (
+    <div id="notes" className={own.notesWrap}>
+      <NotesThread
+        quoteId={quote.id}
+        composer="office"
+        title={notesTitle(salesperson)}
+        placeholder={`Anything ${rep ?? "they"} should know: the gate code, the dog, what ${homeownerName(quote.client?.display_name)} mentioned…`}
+        bare
+      />
+    </div>
+  );
+
+  if (!quote.lines.length && pricing) {
+    return (
+      <>
+        <MainSection title={pkgName ?? "The estimate"} sub="every amount comes from the roof as measured">
+          <div className={styles.pricing} role="status" aria-live="polite">
+            <p className={styles.pricingStatus}><Spinner size={16} /> {pricingText}</p>
+            <EstimateListSkeleton rows={6} />
+          </div>
+        </MainSection>
+        {notes}
+      </>
+    );
+  }
+  if (!quote.lines.length && editable && !options.length) {
+    return (
+      <>
+        <MainSection title="What kind of roof?" sub="one package, or two or three side by side as options">
+          <PickPackage
+            quote={quote}
+            packages={packages}
+            error={add.error ?? fillError}
+            pending={add.isPending}
+            onPrice={(ids) => add.mutate({ ids, startOver: false })}
+            byHand={<EstimateList quote={quote} editable editor={editor} quickAdds={quickAdds.data ?? []} services={services.data} takeoff={takeoff} />}
+          />
+        </MainSection>
+        {notes}
+      </>
+    );
+  }
+
+  const note = skippedText(skipped);
+  const measured = quote.lines.some((l) => l.formula);
+  // Options with nothing of their own: priced once the roof is measured, or from their packages now
+  // (after a fill that failed, its error has the way to try again).
+  const empty = editable && !pricing && !fillError ? emptyOptions(options, quote.lines) : [];
+  const emptyNote = emptyOptionsText(
+    empty.map((o) => cards.find((c) => c.option.id === o.id)?.tier ?? o.name),
+    options.length,
+    { measured: Boolean(takeoff), fromPackages: empty.some((o) => o.package_id !== null) },
+  );
   const lead = signed
     ? `Signed${quote.approved_at ? ` ${dayText(quote.approved_at, company.timezone)}` : ""}, so the lines are locked. Anything more goes on a change order.`
     : state === "closed"
       ? `This estimate was marked ${quote.status === "lost" ? "lost" : "archived"}. Pick it up again from the quote to change it.`
-      : `${isReportRoof(takeoff) ? "Priced from the report's measurements" : "Your best guess from the photos"}. ${rep ?? "Whoever goes out"} gets this same list on the iPad and fixes it on site.`;
+      : null;
+  // What sets this option apart from the others: the lines that are its own.
+  const ownNames = card ? [...new Set(quote.lines.filter((l) => l.option_id === card.option.id).map((l) => l.name.replace(/ \(\d+ layers\)$/, "")))] : [];
+  const others = options.length - 1;
+  const tableSub = [
+    `every amount comes from the roof as ${isReportRoof(takeoff) ? "the report measured it" : "measured"}`,
+    card && others > 0 && ownNames.length ? `the other ${others === 1 ? "option shares" : `${others} share`} all but ${ownNames.length > 2 ? `its ${ownNames.length} own lines` : ownNames.join(" and ").toLowerCase()}` : null,
+  ].filter(Boolean).join("; ");
+  const now = rangeNow(quote, settings);
+  const marks = cards.flatMap((c) => (c.total !== null ? [{ id: c.option.id, label: c.tier ?? c.option.name, value: c.total }] : []));
+  const lineCount = quote.lines.filter((l) => counts(l, viewed)).length;
 
-  let body: ReactNode;
-  if (!quote.lines.length && pricing) {
-    body = (
-      <div className={styles.pricing} role="status" aria-live="polite">
-        <p className={styles.pricingStatus}><Spinner size={16} /> {pricingText}</p>
-        <EstimateListSkeleton rows={6} />
-      </div>
-    );
-  } else if (!quote.lines.length && editable && !options.length) {
-    body = (
-      <PickPackage
-        quote={quote}
-        packages={packages}
-        error={add.error ?? fillError}
-        pending={add.isPending}
-        onPrice={(ids) => add.mutate({ ids, startOver: false })}
-        byHand={
-          <EstimateList quote={quote} editable editor={editor} quickAdds={quickAdds.data ?? []} services={services.data} takeoff={takeoff} />
-        }
-      />
-    );
-  } else {
-    const note = skippedText(skipped);
-    const measured = quote.lines.some((l) => l.formula);
-    // Options with nothing of their own: priced once the roof is measured, or from their packages now
-    // (after a fill that failed, its error has the way to try again).
-    const empty = editable && !pricing && !fillError ? emptyOptions(options, quote.lines) : [];
-    const emptyNote = emptyOptionsText(
-      empty.map((o) => tabs.find((t) => t.option.id === o.id)?.tier ?? o.name),
-      options.length,
-      { measured: Boolean(takeoff), fromPackages: empty.some((o) => o.package_id !== null) },
-    );
-    body = (
-      <>
-        <div className={styles.estimateHead}>
-          <p className={styles.lead}>{lead}</p>
-          {/* With options, the step's heading already says how many, and the options bar names them. */}
-          {!options.length && (pkgName || editable) && (
-            <span className={styles.packageTag}>
-              {pkgName ? <span><strong>{pkgName}</strong> package</span> : <span>No package</span>}
-              {editable && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <button type="button" className={styles.linkBtn} disabled={editor.busy || add.isPending} onClick={() => setChanging(true)}>
-                    {pkgName ? "Change" : "Pick one"}
-                  </button>
-                </>
+  return (
+    <>
+      {options.length > 0 && (
+        <MainSection title="Options" sub="one package or up to three; each has its own range" action={<Link to="/roofing/packages">Packages</Link>}>
+          <OptionCards quote={quote} cards={cards} viewed={viewed} onView={onView} canSell={canSell} onChanged={changed} panelId={panelId} />
+          {marks.length > 0 && now.high > now.low && <RangeLine low={now.low} high={now.high} marks={marks} />}
+        </MainSection>
+      )}
+
+      <MainSection
+        id="estimate-lines"
+        title={card ? card.option.name : (pkgName ?? "The estimate")}
+        sub={tableSub}
+        action={
+          editable && (
+            <span className={own.headActs}>
+              {!options.length && (
+                <button type="button" className={styles.linkBtn} disabled={editor.busy || add.isPending} onClick={() => setChanging(true)}>
+                  {pkgName ? "Change the package" : "Pick a package"}
+                </button>
+              )}
+              {!options.length && optionsOpen(quote.status) && lineCount > 0 && (
+                <button type="button" className={styles.linkBtn} onClick={() => setOffering(true)}>Offer options</button>
               )}
             </span>
-          )}
-        </div>
-        {(editable || options.length > 0) && (
-          <QuoteOptions quote={quote} options={options} lines={quote.lines} viewing={viewing} onView={setViewing} mode="office" onChanged={changed} panelId={panelId} />
-        )}
-        {pricing && (
-          <p className={styles.pricingStatus} role="status"><Spinner size={16} /> {pricingText}</p>
-        )}
+          )
+        }
+      >
+        {lead && <p className={styles.lead}>{lead}</p>}
+        {pricing && <p className={styles.pricingStatus} role="status"><Spinner size={16} /> {pricingText}</p>}
         {note && <p className={styles.note} role="status">{note}</p>}
         {emptyNote && (
           <div className={styles.emptyOptions}>
@@ -283,17 +351,7 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
           </div>
         )}
         <div id={panelId} role={view ? "tabpanel" : undefined} aria-label={view ? `${view.label}'s lines and the ones on every option` : undefined}>
-          <EstimateList
-            quote={quote}
-            changes={changes}
-            size="regular"
-            editable={editable}
-            editor={editable ? editor : null}
-            quickAdds={quickAdds.data ?? []}
-            services={editable ? services.data : undefined}
-            takeoff={takeoff}
-            view={view}
-          />
+          <EstimateTable quote={quote} changes={changes} editable={editable} editor={editable ? editor : null} takeoff={takeoff} view={view} own={ownServices} />
         </div>
         {editable && measured && takeoff && (
           <div className={styles.tools}>
@@ -303,8 +361,20 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
             <span className={styles.note}>Measured the roof again? This works the measured lines out from it{options.length ? ", on every option" : ""}.</span>
           </div>
         )}
-        {quote.lines.length > 0 && (
-          // Folded away until it's wanted; it still prices the materials again as the lines change.
+        {remeasure.error && <FormError error={remeasure.error} />}
+      </MainSection>
+
+      {editable && (
+        <MainSection title={view || pkgName ? "Quick adds for this package" : "Add to the estimate"} sub="the same tiles the iPad shows on the visit">
+          <QuickAdds quote={quote} editor={editor} quickAdds={quickAdds.data ?? []} services={services.data} takeoff={takeoff} view={view} />
+        </MainSection>
+      )}
+
+      {withRange && <RangeSection quote={quote} cards={cards} salesperson={salesperson} canSell={canSell} busy={busy} refresh={refresh} onSend={onSend} />}
+
+      {quote.lines.length > 0 && (
+        <MainSection title="Materials and contract" sub="what ABC Supply sends, and the terms it prints with">
+          {/* Folded away until it's wanted; it still prices the materials again as the lines change. */}
           <details className={styles.materials}>
             <summary>
               <Icon name="truck" size={16} />
@@ -316,35 +386,12 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
               <RoofMaterials quote={quote} editable={editable} live={editable && state !== "exact"} onChanged={refresh} optionId={viewed} />
             </div>
           </details>
-        )}
-        <QuoteSections quote={quote} optionSectionIds={tab ? tab.option.section_ids : null} approval={quote.approval} onChanged={refresh} level={3} />
-      </>
-    );
-  }
+          <QuoteSections quote={quote} optionSectionIds={card ? card.option.section_ids : null} approval={quote.approval} onChanged={refresh} level={3} />
+        </MainSection>
+      )}
 
-  return (
-    <div className={styles.estimate}>
-      <div className={styles.estimateGrid}>
-        {/* First, so a phone shows the range at the top of the step; beside the list on a desktop. */}
-        <aside className={styles.aside} aria-label="The range and your numbers">
-          <RangeCard quote={quote} salesperson={salesperson} canSell={canSell} busy={editor.busy || add.isPending || filling} onSend={onSend} />
-          <EstimateNumbers quote={quote} clientName={quote.client?.display_name} optionId={viewed} optionLabel={view?.label ?? null} />
-        </aside>
-        <div className={styles.main}>
-          {body}
-          {!signed && (
-            <div className={styles.notesSection}>
-              <NotesThread
-                quoteId={quote.id}
-                composer="office"
-                title={notesTitle(salesperson)}
-                placeholder={`Anything ${rep ?? "they"} should know: the gate code, the dog, what ${homeownerName(quote.client?.display_name)} mentioned…`}
-                bare
-              />
-            </div>
-          )}
-        </div>
-      </div>
+      {notes}
+
       {changing && (
         <ChangePackage
           packages={packages}
@@ -359,7 +406,22 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
           onChoose={choose}
         />
       )}
-    </div>
+      {offering && (
+        <AddOptionsDialog
+          quote={quote}
+          options={quote.options}
+          lines={quote.lines}
+          startOver={false}
+          mode="office"
+          onClose={() => setOffering(false)}
+          onDone={() => {
+            setOffering(false);
+            onView(null);
+            changed();
+          }}
+        />
+      )}
+    </>
   );
 }
 

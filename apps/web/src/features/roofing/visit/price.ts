@@ -12,7 +12,7 @@
 import { isSiteAdjustment, lineChanges, SITE_ADJUSTMENT_NAME, siteAdjustmentLines, sitePriceAdjustment, siteSubtotal, type LineChange, type SnapshotLine } from "@crewtavo/core/estimates";
 import { lineTotal, quoteTotals, toCents, type Amount } from "@crewtavo/core/money";
 import { decimalPoint, typedAmount } from "@/lib/decimal";
-import { dateLocale, formatNumber } from "@/lib/format";
+import { dateLocale, formatMoneyCents, formatNumber } from "@/lib/format";
 import { counts, money } from "../estimate/rows";
 import type { EstimateLine, EstimateQuote } from "../estimate/types";
 
@@ -229,6 +229,19 @@ export function rangeNote(where: "below" | "inside" | "above", over: number, fir
   return { text: `Inside ${range}`, short: "Inside the range" };
 }
 
+/**
+ * What moved the price since the range, under it on the iPad: "up $1,030 with 2 added", "down $450
+ * with 1 taken off", "up $200 with 3 changes". Null with nothing changed (or no range to hold it to).
+ */
+export function changesLine(changes: readonly Pick<LineChange, "kind" | "amount">[] | null | undefined): string | null {
+  if (!changes?.length) return null;
+  const cents = changes.reduce((sum, c) => sum + toCents(c.amount), 0);
+  const n = changes.length;
+  const what = changes.every((c) => c.kind === "added") ? `${n} added` : changes.every((c) => c.kind === "removed") ? `${n} taken off` : n === 1 ? "1 change" : `${n} changes`;
+  if (!cents) return `the same price with ${what}`;
+  return `${cents > 0 ? "up" : "down"} ${money(Math.abs(cents) / 100)} with ${what}`;
+}
+
 /** "$18,300 to $21,050" */
 export const rangeWords = (low: number, high: number) => `${money(low)} to ${money(high)}`;
 
@@ -312,9 +325,9 @@ export function signedWhen(iso: string, timeZone: string, now: Date = new Date()
 }
 
 /**
- * The sentence under "Signed.": who signed, for how much (shown bold) and when.
- * "Dana Whitfield and you signed the estimate for | $19,524 | at 2:14 PM. It's saved on the project
- * with both signatures."
+ * The signed screen's heading and the line under it, as the Trade-Roofing-iPad-Sign board says them:
+ * "Signed for $24,703.00" and "Dana Whitfield and you signed at 10:42 AM. Give Dana a copy before you
+ * go." Signed online or marked approved, the line says that instead, and that it's on the project.
  */
 export function signedSentence(s: {
   client: string;
@@ -326,18 +339,17 @@ export function signedSentence(s: {
   companySigner: string | null;
   byMe: boolean;
   now?: Date;
-}): { lead: string; amount: string; rest: string } {
+}): { heading: string; text: string } {
   const client = s.client.trim() || "The homeowner";
+  const them = s.client.trim().split(/\s+/)[0] || "them";
   const when = s.signedAt ? ` ${signedWhen(s.signedAt, s.timeZone, s.now)}` : "";
-  const amount = money(s.amount);
-  if (s.method === "manual") return { lead: "The estimate for", amount, rest: ` was marked approved${when}.` };
-  const both = Boolean(s.companySigner) || s.byMe;
-  const saved = ` It's saved on the project${both ? " with both signatures" : ""}.`;
+  const amount = formatMoneyCents(s.amount);
+  if (s.method === "manual") return { heading: `Approved for ${amount}`, text: `It was marked approved${when}, and it's saved on the project.` };
   if (s.method === "in_person") {
     const who = s.byMe ? `${client} and you` : s.companySigner ? `${client} and ${s.companySigner}` : client;
-    return { lead: `${who} signed the estimate for`, amount, rest: `${when}.${saved}` };
+    return { heading: `Signed for ${amount}`, text: `${who} signed${when}. Give ${them} a copy before you go.` };
   }
-  return { lead: `${client} signed the estimate online for`, amount, rest: `${when}.${saved}` };
+  return { heading: `Signed for ${amount}`, text: `${client} signed online${when}. It's saved on the project.` };
 }
 
 // ---------------------------------------------------------------------------------------------

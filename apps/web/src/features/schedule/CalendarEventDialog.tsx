@@ -40,8 +40,10 @@ export function eventWhen(e: CalendarEvent, tz: string): string {
 }
 
 /** "9:00 AM Supplier call" for the month view, in the company's zone like the visits beside it (the time only on the day it starts). */
-export const monthLabel = (e: CalendarEvent, date: string, tz: string) =>
-  `${!e.all_day && e.starts_at && e.starts_on === date ? `${formatTime(e.starts_at, tz)} ` : ""}${e.title}`;
+/** Whether an event starts at a time on `date` (not all day, nor carried over from the day before). */
+export const timedOn = (e: CalendarEvent, date: string) => !e.all_day && Boolean(e.starts_at) && e.starts_on === date;
+
+export const monthLabel = (e: CalendarEvent, date: string, tz: string) => `${timedOn(e, date) ? `${formatTime(e.starts_at!, tz)} ` : ""}${e.title}`;
 
 export function CalendarEventDialog({ event, tz, onClose, onAddVisit }: { event: CalendarEvent; tz: string; onClose: () => void; onAddVisit?: (visit: VisitInput) => void }) {
   const calendar = event.source?.name ?? "Another calendar";

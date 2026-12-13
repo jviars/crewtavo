@@ -5,6 +5,8 @@
  * are still to come from a report). The list groups them by what needs doing first (groupRoofProjects): a homeowner who said yes
  * and wants a visit, a roof to measure on site, changes asked for, a signed estimate to schedule, a
  * job to bill; then the rest in the order a project moves along; then, under All, what's closed.
+ * Above them, the pipeline (projectPipeline): what's being priced, what's out with homeowners (the
+ * low end of each range), what's signed and in work, and what's to bill.
  */
 import { inRangeMode } from "@crewtavo/core/estimates";
 import type { TotalsPromo } from "@crewtavo/core/money";
@@ -15,7 +17,7 @@ import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { jobClosed, owed, TAKEOFF_FIELDS, type TakeoffRow } from "../../paving/data";
 import { isRoof, roofStage, toSchedule, type StageTone } from "../data";
-import { siteVisitWhen } from "./model";
+import { dayText, siteVisitWhen } from "./model";
 
 export interface ProjectQuote {
   id: string;
@@ -41,8 +43,11 @@ export interface ProjectQuote {
   lines: Array<{ id: string; option_id: string | null; quantity: number; unit_price: number; taxable: boolean; optional: boolean; selected: boolean }>;
   /** Its job, with its invoices' statuses (none for someone who can't see invoices). */
   jobs: Array<{ id: string; status: string; job_state?: string | null; invoices?: Array<{ status: string }> | null }>;
-  /** Couldn't be measured from the air: a salesperson measures it on site. */
+  /** Couldn't be measured from the air: a salesperson measures it on site, and why. */
   measure_on_site_at: string | null;
+  measure_on_site_reason?: string | null;
+  /** When it was signed. */
+  approved_at?: string | null;
 }
 
 /** A project: its quote, and its newest roof measurement (none yet while it waits to be measured on site). */
@@ -52,7 +57,7 @@ export interface ProjectRow {
 }
 
 const QUOTE_FIELDS =
-  "id, number, title, status, total, tax_rate, discount_amount, promo:promo_codes(kind, value), range_low, range_high, range_sent_at, range_accepted_at, priced_on_site_at, exact_sent_at, client:clients(display_name), property:properties(line1, city, region, postal_code), package:roof_packages!quotes_roof_package_fkey(name), options:quote_options!quote_options_quote_fkey(id), lines:quote_line_items(id, option_id, quantity, unit_price, taxable, optional, selected), jobs!jobs_company_id_quote_id_fkey(id, status, job_state, invoices!invoices_company_id_job_id_fkey(status)), measure_on_site_at";
+  "id, number, title, status, total, tax_rate, discount_amount, promo:promo_codes(kind, value), range_low, range_high, range_sent_at, range_accepted_at, priced_on_site_at, exact_sent_at, client:clients(display_name), property:properties(line1, city, region, postal_code), package:roof_packages!quotes_roof_package_fkey(name), options:quote_options!quote_options_quote_fkey(id), lines:quote_line_items(id, option_id, quantity, unit_price, taxable, optional, selected), jobs!jobs_company_id_quote_id_fkey(id, status, job_state, invoices!invoices_company_id_job_id_fkey(status)), measure_on_site_at, measure_on_site_reason, approved_at";
 
 export const projectsKey = (companyId: string) => ["roofing-projects", companyId];
 
@@ -229,4 +234,135 @@ export function matchesProject(q: ProjectQuote, term: string): boolean {
   const t = term.trim().toLowerCase().replace(/^#/, "");
   if (!t) return true;
   return [q.title, q.client?.display_name, q.property?.line1, q.property?.city, q.package?.name, q.number !== null ? String(q.number) : null].some((v) => v?.toLowerCase().includes(t));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The pipeline over the list, and each group's and row's figures (Trade-Roofing-List)
+// ---------------------------------------------------------------------------------------------
+
+export type PipeKey = "priced" | "out" | "work" | "bill";
+
+/** Which part of the pipeline each group is in; closed ones are in none. */
+export const PIPE_OF: Record<ProjectGroupKey, PipeKey | null> = {
+  measure: "priced",
+  onsite: "priced",
+  price: "priced",
+  send: "priced",
+  changes: "out",
+  visit: "out",
+  range: "out",
+  sign: "out",
+  signed: "work",
+  scheduled: "work",
+  invoice: "bill",
+  unpaid: "bill",
+  done: null,
+  lost: null,
+  archived: null,
+};
+
+/** A group's stage color, for its dot: measuring orange, selling violet, the job teal, billing pink. */
+export const GROUP_TONE: Record<ProjectGroupKey, "req" | "quote" | "job" | "invoice" | null> = {
+  measure: "req",
+  onsite: "req",
+  price: "req",
+  send: "quote",
+  changes: "quote",
+  visit: "job",
+  range: "quote",
+  sign: "quote",
+  signed: "job",
+  scheduled: "job",
+  invoice: "invoice",
+  unpaid: "invoice",
+  done: null,
+  lost: null,
+  archived: null,
+};
+
+/** What a row's price counts for in the sums: the low end of the range it was sent, the cheapest option, else its total; nothing before it's priced. */
+export function rowAmount(price: ReturnType<typeof projectPrice>): number {
+  if (!price) return 0;
+  return price.kind === "range" ? price.low : price.amount;
+}
+
+export interface PipePart {
+  key: PipeKey;
+  label: string;
+  count: number;
+  /** The money in it (none for what's being priced: there's no price yet). */
+  amount: number | null;
+  /** Some of it is the low end of a range, so it reads "from". */
+  from: boolean;
+  /** The quiet line under the figure. */
+  sub: string;
+  tone: "req" | "quote" | "job" | "invoice";
+}
+
+const projectsWord = (n: number) => (n === 1 ? "1 project" : `${n} projects`);
+
+/**
+ * The four parts of the pipeline, from the open projects: what's being priced (a count), what's out
+ * with homeowners, what's signed and in work, and what's to bill (each a sum). `price` is each row's
+ * price as the list shows it.
+ */
+export function projectPipeline(rows: ReadonlyArray<{ group: ProjectGroupKey; price: ReturnType<typeof projectPrice>; toSchedule?: boolean }>): PipePart[] {
+  const parts = (key: PipeKey) => rows.filter((r) => PIPE_OF[r.group] === key);
+  const sum = (list: typeof rows) => list.reduce((total, r) => total + rowAmount(r.price), 0);
+  const priced = parts("priced");
+  const out = parts("out");
+  const work = parts("work");
+  const bill = parts("bill");
+  const sending = priced.some((r) => r.group === "send");
+  const ranged = out.some((r) => r.price?.kind === "range");
+  const unscheduled = work.filter((r) => r.toSchedule || r.group === "signed").length;
+  const unpaid = bill.filter((r) => r.group === "unpaid").length;
+  return [
+    { key: "priced", label: "Being priced", count: priced.length, amount: null, from: false, sub: sending ? "to measure, price or send" : "to measure or price", tone: "req" },
+    { key: "out", label: "With homeowners", count: out.length, amount: sum(out), from: ranged, sub: `${projectsWord(out.length)}${ranged ? " · low end of each range" : ""}`, tone: "quote" },
+    { key: "work", label: "Signed and in work", count: work.length, amount: sum(work), from: false, sub: `${projectsWord(work.length)}${unscheduled ? ` · ${unscheduled} to schedule` : ""}`, tone: "job" },
+    { key: "bill", label: "To invoice", count: bill.length, amount: sum(bill), from: false, sub: `${projectsWord(bill.length)}${unpaid ? ` · ${unpaid} waiting on payment` : ""}`, tone: "invoice" },
+  ];
+}
+
+/**
+ * A row's state, in two lines: what's happening and the detail under it ("Visit Tue, Dec 15, 9:00 AM"
+ * over "said yes Dec 5"). `visit` is when its visit is, if one is booked.
+ */
+export function rowState(row: ProjectRow, group: ProjectGroupKey, visit: string | undefined, timeZone: string): { what: string; sub: string | null } {
+  const q = row.quote;
+  const day = (iso: string | null | undefined) => (iso ? dayText(iso, timeZone) : null);
+  const job = q.jobs[0];
+  switch (group) {
+    case "visit":
+      return { what: visit ? `Visit ${visit}` : "No visit booked yet", sub: q.range_accepted_at ? `said yes ${day(q.range_accepted_at)}` : null };
+    case "onsite":
+      return { what: visit ? visit : "No visit booked yet", sub: visit ? "measure while there" : null };
+    case "changes":
+      return { what: "Wants changes", sub: null };
+    case "signed":
+      return { what: q.approved_at ? `Signed ${day(q.approved_at)}` : "Signed", sub: job ? "nothing on the schedule yet" : "the job's not made yet" };
+    case "invoice":
+      return { what: job?.status === "completed" ? "Job done" : "To invoice", sub: owed(job) === "unsent" ? "an invoice to send" : "nothing billed yet" };
+    case "unpaid":
+      return { what: "Invoice sent", sub: "waiting on payment" };
+    case "measure":
+      return { what: "To measure", sub: null };
+    case "price":
+      return { what: "To price", sub: q.package ? null : "no package yet" };
+    case "send":
+      return { what: "Not sent yet", sub: q.options.length ? `${q.options.length} options to send` : null };
+    case "range":
+      return { what: q.range_sent_at ? `Sent ${day(q.range_sent_at)}` : "Range sent", sub: "waiting on a yes" };
+    case "sign":
+      return { what: stageNote(row) ?? "Waiting to sign", sub: day(q.priced_on_site_at ?? q.exact_sent_at) };
+    case "scheduled":
+      return { what: "On the schedule", sub: null };
+    case "done":
+      return { what: "Done", sub: day(q.approved_at) ? `signed ${day(q.approved_at)}` : null };
+    case "lost":
+      return { what: "Lost", sub: null };
+    case "archived":
+      return { what: "Archived", sub: null };
+  }
 }

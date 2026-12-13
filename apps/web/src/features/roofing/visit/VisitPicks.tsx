@@ -1,20 +1,23 @@
 /**
- * "Add items" on the iPad's site visit (VisitPage): the package's quick adds and the price list by
- * category, each with its picture (the business's own, else a drawing: ServicePicture) and its
- * price, to tap onto the estimate.
- * One already on it shows how many, with − and +, or − to take a measured line off; the paper beside
- * shows each change as it lands. On an estimate with options they go where the line list's quick
- * adds go (rows.ts lineDestination): on every option, unless they're the option's own.
+ * "Add items" on the iPad's site visit (VisitPage), as the Trade-Roofing-iPad-Visit board draws it: the
+ * package's quick adds and the price list by category as small tiles, three across, each its picture
+ * (the business's own, else a drawing: ServicePicture), name and price. A tap puts it on the estimate,
+ * another tap adds one more (a count, a layer), and holding a tile (or Delete on the keyboard) takes
+ * one off, or the line off. One added or changed since the range is ringed in ink with how many; one
+ * that was on already says "In" and how much. The paper beside shows each change as it lands, and
+ * Line items keeps the − and + for every line. On an estimate with options they go where the line
+ * list's quick adds go (rows.ts lineDestination): on every option, unless they're the option's own.
  */
-import { useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Link } from "react-router-dom";
 import { Spinner } from "@/components/ui/Button";
+import type { LineChange } from "@crewtavo/core/estimates";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { takeoffVariables, type TakeoffRow } from "../../paving/data";
 import type { EstimateEditor } from "../estimate/data";
 import type { EstimateView } from "../estimate/EstimateList";
-import { countText, estimateRows, isPendingLine, lineDestination, money, ownServices, quickAddPrice, searchServices, type EstimateRow } from "../estimate/rows";
+import { estimateRows, isPendingLine, lineDestination, money, ownServices, quantityText, quickAddPrice, searchServices, type EstimateRow } from "../estimate/rows";
 import type { EstimateLine, EstimateQuote, EstimateService, QuickAddService } from "../estimate/types";
 import { ServicePicture } from "./ServicePicture";
 import styles from "./picks.module.css";
@@ -29,6 +32,8 @@ export interface VisitPicksProps {
   takeoff: TakeoffRow | null;
   /** On an estimate with options: the option looked at. */
   view: EstimateView | null;
+  /** What changed since the range (visitChanges): those tiles are ringed. Without a range, this screen's own changes. */
+  changes?: readonly LineChange[] | null;
   /** Show a line that's already on where it is on the paper (a tap on its picture that can't add more). */
   onShow?: (line: EstimateLine) => void;
 }
@@ -36,7 +41,8 @@ export interface VisitPicksProps {
 const QUICK = "quick";
 const NO_SERVICES: ReadonlySet<string> = new Set();
 
-export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, onShow }: VisitPicksProps) {
+export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, changes, onShow }: VisitPicksProps) {
+  const hintId = useId();
   const optionId = view?.optionId ?? null;
   const vars = useMemo(() => (takeoff ? takeoffVariables(takeoff, null) : null), [takeoff]);
   const [term, setTerm] = useState("");
@@ -61,11 +67,11 @@ export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, 
 
   // What's on the estimate now, by service: its row, with what − and + do.
   const rows = useMemo(() => {
-    const { roof, other } = estimateRows(quote.lines, { optionId, added: editor.added, changed: editor.changed, removed: editor.removed });
+    const { roof, other } = estimateRows(quote.lines, { optionId, changes, added: editor.added, changed: editor.changed, removed: editor.removed });
     const byService = new Map<string, EstimateRow>();
     for (const row of [...roof, ...other]) if (row.line?.service_id && !byService.has(row.line.service_id)) byService.set(row.line.service_id, row);
     return byService;
-  }, [quote.lines, optionId, editor.added, editor.changed, editor.removed]);
+  }, [quote.lines, optionId, changes, editor.added, editor.changed, editor.removed]);
   const own = useMemo(() => (view ? ownServices(view.own, view.optionId, [...(quote.range_lines ?? []), ...editor.removed]) : NO_SERVICES), [view, quote.range_lines, editor.removed]);
   const add = (s: EstimateService) => editor.addService(s, starts.get(s.id) ?? undefined, lineDestination(s, optionId, { own, lines: quote.lines, place: "every" }));
 
@@ -74,6 +80,7 @@ export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, 
   }
   return (
     <div className={styles.picks}>
+      <p id={hintId} className={styles.hint}>Tap what the roof needs; tap again for one more. Hold to take one off.</p>
       <div className={styles.search}>
         <span className={styles.searchIcon} aria-hidden="true"><Icon name="search" size={16} /></span>
         <input
@@ -115,12 +122,12 @@ export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, 
 
       {!services && !quickAdds.length ? (
         <div className={styles.grid} aria-hidden="true">
-          {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} height={230} radius={12} />)}
+          {Array.from({ length: 9 }, (_, i) => <Skeleton key={i} height={150} radius={12} />)}
         </div>
       ) : (
         <div className={styles.grid}>
           {shown.map((s) => (
-            <Tile key={s.id} service={s} row={rows.get(s.id) ?? null} start={starts.get(s.id) ?? null} price={quickAddPrice(s, vars)} editor={editor} onAdd={() => add(s)} onShow={onShow} />
+            <Tile key={s.id} service={s} row={rows.get(s.id) ?? null} price={quickAddPrice(s, vars)} editor={editor} hintId={hintId} onAdd={() => add(s)} onShow={onShow} />
           ))}
         </div>
       )}
@@ -128,61 +135,95 @@ export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, 
   );
 }
 
-function Tile({ service, row, start, price, editor, onAdd, onShow }: { service: EstimateService; row: EstimateRow | null; start: number | null; price: string; editor: EstimateEditor; onAdd: () => void; onShow?: (line: EstimateLine) => void }) {
+/** How long a finger stays on a tile to take one off. */
+const HOLD_MS = 550;
+
+/** What a tile that's on says under its name: "in · 44 ft", "in · 3", "in · $250". */
+function inText(row: EstimateRow, line: EstimateLine): string {
+  const quantity = Number(line.quantity);
+  if (row.kind === "count") return `in · ${quantity === 1 ? money(row.amount) : (row.quantity?.split(" ")[0] ?? quantity)}`;
+  if (row.kind === "layers") return `in · ${row.quantity ?? money(row.amount)}`;
+  return `in · ${quantityText(quantity, line.unit)}`;
+}
+
+function Tile({ service, row, price, editor, hintId, onAdd, onShow }: { service: EstimateService; row: EstimateRow | null; price: string; editor: EstimateEditor; hintId: string; onAdd: () => void; onShow?: (line: EstimateLine) => void }) {
   const line = row?.line ?? null;
   const adding = editor.adding.includes(service.id);
-  // Still saving: its buttons work once it's saved.
+  // Still saving: it can change once it's saved.
   const saving = Boolean(line && isPendingLine(line));
   const stepper = Boolean(row && line && (row.kind === "count" || row.kind === "layers"));
   // "3" of "3 boots", "2" of "2 layers".
   const howMany = stepper ? (row!.quantity?.split(" ")[0] ?? null) : null;
+  // Added or changed since the range: ringed, with how many. On already: "In".
+  const state = !line ? undefined : row!.tag ? "new" : "in";
+  const canLess = Boolean(line && row!.less && !saving);
+
+  const timer = useRef<number | null>(null);
+  const held = useRef(false);
+  const stop = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  const takeOne = () => {
+    if (line && canLess) editor.dec(line);
+  };
+  const onDown = (e: PointerEvent) => {
+    held.current = false;
+    if (!canLess || e.button > 0) return;
+    stop();
+    timer.current = window.setTimeout(() => {
+      held.current = true;
+      timer.current = null;
+      navigator.vibrate?.(12);
+      takeOne();
+    }, HOLD_MS);
+  };
   const tap = () => {
+    // The tap that ends a hold already took one off.
+    if (held.current) {
+      held.current = false;
+      return;
+    }
     if (!line) return onAdd();
     if (stepper && row!.more && !saving) return editor.inc(line);
     onShow?.(line);
   };
-  const tapLabel = !line ? `Add ${service.name}` : stepper && row!.more ? row!.moreLabel : `Show ${service.name} on the estimate`;
+  const tapLabel = !line ? `Add ${service.name}` : stepper && row!.more ? `${row!.moreLabel}: ${service.name}` : `Show ${service.name} on the estimate`;
 
   return (
-    <article className={styles.tile} data-on={line ? "" : undefined}>
-      <button type="button" className={styles.pic} aria-label={tapLabel} disabled={adding} onClick={tap}>
+    <button
+      type="button"
+      className={styles.tile}
+      data-state={state}
+      aria-label={`${tapLabel}${line ? `, ${row!.quantity ?? money(row!.amount)} on it` : ""}`}
+      aria-describedby={canLess ? hintId : undefined}
+      aria-keyshortcuts={canLess ? "Delete" : undefined}
+      aria-busy={adding || undefined}
+      disabled={adding}
+      onClick={tap}
+      onPointerDown={onDown}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => canLess && e.preventDefault()}
+      onKeyDown={(e) => {
+        if (e.key !== "Delete" && e.key !== "Backspace") return;
+        e.preventDefault();
+        takeOne();
+      }}
+    >
+      <span className={styles.pic}>
         <ServicePicture name={service.name} picture={service.picture} />
-        {line && <span className={styles.badge}>{howMany ?? <Icon name="check" size={16} bold />}</span>}
-      </button>
-      <div className={styles.body}>
-        <span className={styles.text}>
-          <span className={styles.name}>{service.name}</span>
-          <span className={styles.price}>{price}</span>
-        </span>
-        {!line ? (
-          <button type="button" className={styles.add} disabled={adding} aria-busy={adding || undefined} onClick={onAdd}>
-            {adding ? <Spinner size={16} /> : <Icon name="plus" size={16} bold />}
-            {start && start > 1 ? `Add ${countText(start)}` : "Add"}
-          </button>
-        ) : stepper ? (
-          <div className={styles.stepper}>
-            <button type="button" className={styles.step} aria-label={row!.lessLabel} disabled={saving} onClick={() => editor.dec(line)}>
-              <Icon name="minus" size={20} bold />
-            </button>
-            <span className={styles.count} aria-live="polite" aria-label={row!.quantity ?? undefined}>{howMany}</span>
-            <button type="button" className={styles.step} aria-label={row!.moreLabel} disabled={saving || !row!.more} onClick={() => editor.inc(line)}>
-              <Icon name="plus" size={20} bold />
-            </button>
-          </div>
-        ) : (
-          <div className={styles.onIt}>
-            <span className={styles.onText}>
-              <Icon name="check" size={16} bold />
-              {money(row!.amount)}
-            </span>
-            {row!.less && (
-              <button type="button" className={styles.step} aria-label={row!.lessLabel} disabled={saving} onClick={() => editor.dec(line)}>
-                <Icon name="minus" size={20} bold />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </article>
+        {adding ? (
+          <span className={styles.badge} data-state="new"><Spinner size={14} /></span>
+        ) : state === "new" ? (
+          <span className={styles.badge} data-state="new">{howMany ?? <Icon name="check" size={14} bold />}</span>
+        ) : state === "in" ? (
+          <span className={styles.badge} data-state="in">{howMany && Number(line!.quantity) !== 1 ? howMany : "In"}</span>
+        ) : null}
+      </span>
+      <span className={styles.name}>{service.name}</span>
+      <span className={styles.price}>{state === "in" ? inText(row!, line!) : price}</span>
+    </button>
   );
 }

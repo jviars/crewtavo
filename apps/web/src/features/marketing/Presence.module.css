@@ -36,8 +36,6 @@
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .full { grid-column: 1 / -1; }
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-.fill { display: flex; width: 100%; }
-.fill > button { flex: 1 1 0; min-width: 0; padding-inline: 6px; }
 .saveBar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--divider); }
 .saveNote { font-size: var(--fs-12); color: var(--text-3); }
 /* A section's own switch, in its heading: its state in quiet words, then the switch. */
@@ -112,13 +110,10 @@
 .optionDetail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-12); color: var(--text-3); }
 
 /* ---- Showcases: a page's lede, rows that open the showcase, a taken-down one's reason ---- */
-.lede { margin: 0; max-width: 72ch; font-size: var(--fs-13); line-height: 1.5; color: var(--text-3); }
-.showcase:global(.il-row) { grid-template-columns: 32px minmax(0, 1fr) auto; }
 .metaLink { color: var(--text-2); font-weight: 600; }
 .metaLink:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 /* Why one came down by itself, in place of its description: amber words that wrap rather than cut short. */
 .downLine { font-weight: 500; color: var(--warning); }
-.showcase :global(.il-subject):has(.downLine) { white-space: normal; }
 
 /* ---- In a dialog (make a showcase, a new post): each part under a small label, photos as a grid ---- */
 .dialogPart { display: grid; gap: 10px; min-width: 0; }
@@ -152,27 +147,19 @@
 /* ---- Website: the range, the figure and its chart with the totals beside it (Page-Finance.dc.html) ---- */
 .rangeRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .rangeWords { font-size: var(--fs-13); color: var(--text-3); font-variant-numeric: tabular-nums; }
-.webHero { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 36px; align-items: start; }
-.webHeroMain { min-width: 0; }
-.webHeroMain > :global(.segmented) { margin-bottom: 12px; }
-.big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: var(--fs-32); font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.big :global(.chip), .totalValue :global(.chip) { height: auto; padding: 0; background: none; font-size: var(--fs-14); font-weight: 600; letter-spacing: 0; }
-.prev { margin: 2px 0 0; font-size: var(--fs-12); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .webChart { margin-top: 10px; }
-.totals { display: grid; min-width: 0; }
-.total { display: grid; gap: 1px; padding: 12px 0; border-bottom: 1px solid var(--divider); }
-.total:first-child { padding-top: 0; }
-.totalLabel { font-size: var(--fs-12); color: var(--text-3); }
-.totalValue { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: var(--fs-20); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.totalValue :global(.chip) { font-size: var(--fs-12); }
-.totalHint { font-size: var(--fs-12); color: var(--text-3); }
 .source { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sourceSlot { display: grid; place-items: center; flex: none; width: 14px; }
+/* A brand's own logo (SourceMark); X, Threads and TikTok swap to their own white version on a dark screen. */
+.logoMark { display: inline-grid; place-items: center; flex: none; }
+.logoMark > img { grid-area: 1 / 1; display: block; object-fit: contain; }
+.logoMark > img[data-dark] { display: none; }
+:global(.dark) .logoMark > img[data-light] { display: none; }
+:global(.dark) .logoMark > img[data-dark] { display: block; }
 .sourceSlot > i { width: 8px; height: 8px; border-radius: var(--radius-pill); }
 .sourceText { display: grid; min-width: 0; }
 .sourceText strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .sourceText span { font-size: var(--fs-12); color: var(--text-3); }
-@media (max-width: 1100px) { .webHero { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
 
 /* ---- A client's page: their showcases on the quiet line under the name, and under the photos switch ---- */
 .flag { display: inline-flex; align-items: center; gap: 5px; font-size: inherit; color: var(--text-2); text-decoration: none; }
@@ -181,8 +168,6 @@
 .switchNote { display: block; margin-top: 2px; font-size: var(--fs-12); font-weight: 400; color: var(--text-3); }
 
 /* ---- Social posts: inbox rows with the post's picture; a draft or scheduled one opens to edit ---- */
-.post:global(.il-row) { grid-template-columns: 40px minmax(0, 1fr) auto; }
-.caption { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .postNote { margin: 4px 0 0; font-size: var(--fs-12); color: var(--text-3); }
 /* How it went on each network: a dot and words, then the link or what went wrong. */
 .results { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
@@ -192,15 +177,10 @@
 .resultLine a { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; color: var(--text-2); }
 .resultLine a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .results :is(a, button) { position: relative; z-index: 1; }
-.resultPlace { display: inline-flex; align-items: center; gap: 1px; }
-.placeName { display: inline-flex; align-items: center; gap: 3px; }
 /* The status leads the meta line only on a phone: on a desktop it's on the right, so neither it nor its dot shows here. */
-:global(.il-meta) > .metaStatus:first-child + :global(.meta-dot) { display: none; }
 .resultActions { display: flex; flex-wrap: wrap; gap: 6px; }
 .resultActions :global(.btn) { height: 26px; padding: 0 9px; border: 1px solid var(--divider); border-radius: 6px; background: var(--page); color: var(--ink); font-size: var(--fs-12); }
 .resultActions :global(.btn):hover { border-color: var(--border); background: var(--fill-2); }
-.asideMore { width: 28px; height: 28px; margin: -2px -4px 0 0; border-color: transparent; color: var(--text-3); }
-.asideMore:hover { background: var(--fill-2); color: var(--ink); }
 .afterList { padding-top: 12px; }
 .afterList:empty { display: none; }
 .connect { justify-self: start; }
@@ -210,25 +190,13 @@
 .checkNote { display: block; font-size: var(--fs-12); font-weight: 400; color: var(--text-3); }
 /* A network's logo before its name: on a post's quiet line, in Posted to, and in Post to's choices (SourceMark.tsx). */
 .titleMark { display: inline-flex; align-items: center; gap: 7px; }
-.networkMarks { display: inline-flex; align-items: center; gap: 4px; vertical-align: -2px; }
 .networkChoice { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .networkChoice > .checkNote { flex-basis: 100%; }
 
 @media (max-width: 900px) {
   .tab { gap: 22px; }
   /* The figure and its chart in an inset card, the totals two across in another. */
-  .webHero { gap: 16px; }
-  .webHeroMain { padding: 14px 16px; border-radius: 14px; background: var(--m-card); }
-  .webHeroMain > :global(.segmented) { display: flex; width: 100%; background: var(--m-group); }
-  .webHeroMain > :global(.segmented) > button { flex: 1 1 0; min-width: 0; padding: 0 6px; }
-  .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; border-radius: 14px; background: var(--m-card); }
   /* Hairlines only between the four, never along the card's own edges. */
-  .total { padding: 12px 16px; border-bottom: 0; }
-  .total:first-child { padding-top: 12px; }
-  .total:nth-child(2n) { box-shadow: inset 1px 0 0 var(--row-divider); }
-  .total:nth-child(n + 3) { box-shadow: inset 0 1px 0 var(--row-divider); }
-  .total:nth-child(2n):nth-child(n + 3) { box-shadow: inset 1px 1px 0 var(--row-divider); }
-  .totalLabel, .totalHint { font-size: var(--fs-13); }
   .rangeWords { font-size: var(--fs-14); }
   .grid2 { grid-template-columns: minmax(0, 1fr); }
   .note { font-size: var(--fs-14); }
@@ -244,19 +212,11 @@
   /* Last synced waits for Sync now's sheet; how far a first sync has got still shows. */
   .syncNote:not([data-progress]) { display: none; }
   .review:global(.il-row) { grid-template-columns: 40px minmax(0, 1fr); }
-  .post:global(.il-row) { grid-template-columns: 44px minmax(0, 1fr) auto; }
   .resultLine { font-size: var(--fs-13); }
   .resultActions :global(.btn) { height: 36px; font-size: var(--fs-14); }
-  .asideMore { width: 44px; height: 44px; margin: -10px -12px 0 0; }
-  :global(.il-meta) > .metaStatus:first-child + :global(.meta-dot) { display: inline; }
-  .metaStatus:global(.mobile-only) { display: inline-flex !important; }
-  .metaStatus :global(.pill) { font-size: var(--fs-13); }
   /* The quiet line wraps rather than cutting each part short. */
-  .post :global(.il-meta), .showcase :global(.il-meta) { flex-wrap: wrap; row-gap: 2px; }
   .afterList { padding-top: 0; }
   .postNote, .checkNote { font-size: var(--fs-13); }
-  .showcase:global(.il-row) { grid-template-columns: 40px minmax(0, 1fr) auto; }
-  .lede { font-size: var(--fs-14); }
   .roleSelect:global(.select) { height: 40px; min-height: 40px; font-size: var(--fs-15); }
   .thumbCheck:global(.checkbox), .thumbNote { font-size: var(--fs-13); }
   .fieldset :global(.checkbox) { min-height: 36px; align-items: center; font-size: var(--fs-15); }

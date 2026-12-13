@@ -37,11 +37,7 @@
 /* Ask automatically's switch, quiet beside its heading as a section's action is. */
 .switchLabel.switchLabel { font-size: var(--fs-13); font-weight: 500; color: var(--text-2); }
 /* A second note under a figure, on a line of its own (friends still to pay, under credits earned). */
-.noteLine { display: block; }
 /* A name that opens the client: ink like the row's other words, underlined on hover. */
-.plainLink, .plainLink:hover { color: inherit; }
-.plainLink:hover { text-decoration: underline; text-underline-offset: 2px; }
-:global(.rel-detail) .plainLink { color: var(--text-2); }
 .failed { color: var(--danger); font-weight: 600; }
 /* Where a row's menu would be, when it has nothing in it, so the statuses line up. */
 .menuSpace { flex: none; width: 28px; }
@@ -51,9 +47,6 @@
 
 /* ---- Promo codes: the code as a quiet mono label at the start of each row ---- */
 /* What a code is for: after it on a computer, on its own line under it on a phone so it isn't cut short. */
-.promoWhat { font-weight: 400; color: var(--quiet); }
-.promoWhat::before { content: " · "; }
-.code { display: inline-flex; margin-right: 8px; vertical-align: 1px; align-items: center; height: 24px; padding: 0 8px; border: 1px dashed var(--border); border-radius: 6px; background: var(--fill); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-12); font-weight: 600; letter-spacing: var(--tracking-caps); color: var(--ink); white-space: nowrap; }
 
 /* A sent one's audience, in words. Its grouped phone card spaces it as any. */
 .audienceLine { margin: 0; font-size: var(--fs-13); line-height: 1.5; color: var(--ink); }
@@ -115,12 +108,9 @@ a.recipientName:hover { color: var(--ink); text-decoration: underline; text-unde
   .tabs.tabs > button[aria-selected="true"] { background: var(--solid); color: var(--on-solid); }
   /* On the grouped page's grey ground the chips are white, as its cards are. */
   :global(.content:has(.m-grouped)) .tabs.tabs > button:not([aria-selected="true"]) { background: var(--m-card); }
-  /* Four figures, two across, as the board has them: the fifth (credits earned) is on Referrals. Notes keep to two lines. */
-  .stats :global(.strip-item:nth-child(5)) { display: none; }
   /* The email preview's desk is white there too, the sheet on it edged as on a desktop. */
   :global(.content:has(.m-grouped) .email-preview) { background: var(--m-card); }
   :global(.content:has(.m-grouped)) .chips > :global(.tab:not([aria-pressed="true"])) { background: var(--m-card); }
-  .stats :global(.strip-note) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .tabs.tabs > button::after, .tabs.tabs[data-indicator]::before { content: none; }
   .tabs.tabs[data-more] { -webkit-mask-image: none; mask-image: none; }
 
@@ -144,8 +134,6 @@ a.recipientName:hover { color: var(--ink); text-decoration: underline; text-unde
   .who > p { font-size: var(--fs-13); }
   .sample li { padding: 10px 0; font-size: var(--fs-15); }
   .menuSpace { width: 40px; }
-  .promoWhat { display: block; overflow: hidden; margin-top: 2px; text-overflow: ellipsis; color: var(--text-2); }
-  .promoWhat::before { content: none; }
   .recipient { padding: 12px 0; }
   .recipientName { font-size: var(--fs-15); }
   .recipientMeta, .recipientBooked, .recipientEnd { font-size: var(--fs-13); }
@@ -155,15 +143,20 @@ a.recipientName:hover { color: var(--ink); text-decoration: underline; text-unde
   .who > summary::after { transition: none; }
 }
 
-/* Where new clients came from (LeadSources.tsx): each source's name and count over a thin bar. */
-.sources { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
-.sources li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; font-size: var(--fs-13); }
-.sourceName { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-2); }
-.sourceSlot { display: grid; place-items: center; flex: none; width: 14px; }
+/* Where new clients came from (LeadSources.tsx): a ring of sources in their colors, the count in its
+   middle, and under it each one's color, name, mark, count and share. */
+.ring { display: grid; gap: 16px; margin-top: 12px; }
+.ringChart { position: relative; width: 136px; height: 136px; }
+.ringChart > svg { display: block; width: 100%; height: 100%; }
+.ringMiddle { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.ringMiddle > b { font-size: var(--fs-24); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ringMiddle > span { font-size: var(--fs-12); color: var(--text-3); }
+.ringKey { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.ringKey > li { display: grid; grid-template-columns: 10px minmax(0, max-content) auto 1fr auto 36px; align-items: center; column-gap: 8px; font-size: var(--fs-13); color: var(--text-2); }
+.ringKey > li > i { width: 10px; height: 10px; border-radius: 3px; }
+.ringKey > li > b { grid-column: 5; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+.ringShare { grid-column: 6; color: var(--text-3); font-variant-numeric: tabular-nums; text-align: right; }
 .sourceLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sourceCount { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.sourceBar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--fill-2); overflow: hidden; }
-.sourceBar > span { display: block; height: 100%; border-radius: 2px; background: var(--green); }
 
 /* ---- A campaign's text: how it goes, its count, and the bubble a client sees ---- */
 /* Email, Text or both, above what's written for each. */
@@ -185,3 +178,107 @@ a.recipientName:hover { color: var(--ink); text-decoration: underline; text-unde
 .sendLines li { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--row-divider); font-size: var(--fs-13); color: var(--text-2); }
 .sendLines li > b { min-width: 52px; color: var(--ink); }
 .sendLines li > span:last-child { margin-left: auto; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* ---- What marketing brought in (MarketingResults.tsx, Marketing-Results.dc.html) ----
+   The money over 13 weeks on the left, a bar a week, and the figures down the right with their weeks
+   as lines. Without the money the figures run across in a row. */
+.results { display: grid; gap: 12px; }
+.resultsHero { grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 48px; align-items: start; }
+.since { margin: 0; font-size: var(--fs-13); color: var(--text-3); }
+.hero { display: grid; gap: 4px; min-width: 0; }
+.heroValue { margin: 2px 0 0; font-size: 40px; font-weight: 750; letter-spacing: -0.03em; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.heroLead { margin: 0; max-width: 60ch; font-size: var(--fs-15); color: var(--text-2); }
+.keys { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: var(--fs-14); color: var(--text-2); }
+.keys > span { display: inline-flex; align-items: center; gap: 7px; }
+.keys i { width: 10px; height: 10px; flex: none; border-radius: 3px; }
+.keys b { font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* The weeks: round money steps on hairlines, a bar a week, referrals under campaigns. */
+.weeks { margin: 18px 0 0; padding-left: 52px; }
+.plot { position: relative; display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 10px; align-items: end; height: 200px; border-bottom: 1px solid var(--border-strong); }
+.tick { position: absolute; left: 0; right: 0; bottom: calc(var(--at) * 100%); border-top: 1px solid var(--divider); pointer-events: none; }
+.tick > b { position: absolute; right: calc(100% + 8px); top: -8px; font-size: var(--fs-12); font-weight: 400; line-height: 16px; color: var(--quiet); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.week { position: relative; z-index: 1; display: flex; align-items: flex-end; height: 100%; }
+.weekBar { display: flex; flex-direction: column-reverse; width: 100%; height: calc(var(--h) * 100%); overflow: hidden; border-radius: 4px 4px 0 0; }
+.weekBar > i { display: block; flex: 0 1 0; min-height: 0; }
+.weekReferral { background: var(--mk-referral); }
+.weekCampaign { background: var(--mk-email); }
+.week:hover .weekBar { filter: brightness(1.08); }
+.weekLabels { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 10px; margin-top: 8px; font-size: var(--fs-12); color: var(--quiet); white-space: nowrap; }
+
+/* The figures: each a label, its number and note, its weeks as a line to the right. */
+.figs { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.fig { border-bottom: 1px solid var(--divider); }
+.fig:last-child { border-bottom: 0; }
+.figBody, .figButton { display: grid; grid-template-columns: minmax(0, 1fr) 96px; grid-template-areas: "label line" "value line" "note line"; column-gap: 12px; align-items: center; width: 100%; padding: 14px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.fig:first-child > :is(.figBody, .figButton) { padding-top: 2px; }
+.figButton { cursor: pointer; }
+.figButton:hover .figLabel { color: var(--ink); }
+.figLabel { grid-area: label; font-size: var(--fs-13); color: var(--text-3); }
+.figValue { grid-area: value; font-size: var(--fs-24); font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums; }
+.figNote { grid-area: note; font-size: var(--fs-12); color: var(--text-3); }
+.figLine { grid-area: line; display: block; width: 96px; height: 36px; overflow: visible; }
+.figLine[data-color="email"] { --c: var(--mk-email); --c-tint: var(--mk-email-tint); }
+.figLine[data-color="texts"] { --c: var(--mk-texts); --c-tint: var(--mk-texts-tint); }
+.figLine[data-color="review"] { --c: var(--mk-review); --c-tint: var(--mk-review-tint); }
+.figLine[data-color="referral"] { --c: var(--mk-referral); --c-tint: var(--mk-referral-tint); }
+.figArea { fill: var(--c-tint); }
+.figStroke { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+/* In a row: side by side on hairlines, as the figures strip was. */
+.figsRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); }
+.figsRow > .fig { padding: 0 16px; border-bottom: 0; border-left: 1px solid var(--divider); }
+.figsRow > .fig:first-child { padding-left: 0; border-left: 0; }
+.figsRow > .fig > :is(.figBody, .figButton) { padding: 14px 0; }
+
+@media (max-width: 900px) {
+  .resultsHero { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .heroValue { font-size: var(--fs-32); }
+  .weeks { padding-left: 40px; }
+  .plot { height: 160px; gap: 4px; }
+  .weekLabels { gap: 4px; }
+  .weekLabels > span:nth-child(4n + 3) { visibility: hidden; }
+  /* Two across on a phone, as the figures were: the line under the number. */
+  .figs, .figsRow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; border: 0; }
+  .figsRow > .fig { padding: 0; border-left: 0; }
+  .fig, .fig:last-child { border-bottom: 1px solid var(--divider); }
+  .figBody, .figButton { grid-template-columns: minmax(0, 1fr); grid-template-areas: "label" "value" "note" "line"; padding: 12px 0; }
+  .fig:first-child > :is(.figBody, .figButton) { padding-top: 12px; }
+  .figLine { width: 100%; height: 28px; margin-top: 6px; }
+  .figLabel, .figNote { font-size: var(--fs-13); }
+  .figNote { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}
+
+/* An automated campaign's steps (CampaignSteps): sent, opened, clicked, booked as violet tiles, each
+   with a bar of its share of those sent along its foot. */
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 132px)); gap: 6px; margin: 6px 0 2px; padding: 0; list-style: none; }
+.step { position: relative; display: grid; gap: 1px; overflow: hidden; padding: 8px 12px 11px; border-radius: 8px; background: var(--mk-email-tint); }
+.step > b { font-size: var(--fs-18); font-weight: 700; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums; }
+.step > span { overflow: hidden; font-size: var(--fs-12); font-weight: 600; color: var(--mk-email-text); white-space: nowrap; text-overflow: ellipsis; }
+.step > i { position: absolute; left: 0; bottom: 0; width: calc(var(--w) * 100%); height: 4px; background: var(--mk-email); }
+/* Re-engage, off: how many past clients it would reach now. */
+.autoReach { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin: 4px 0 2px; padding: 8px 12px; border-radius: 8px; background: var(--fill-2); font-size: var(--fs-13); color: var(--text-2); }
+.autoReach > svg { flex: none; color: var(--text-3); }
+
+@media (max-width: 900px) {
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .step > span { font-size: var(--fs-13); }
+}
+
+/* A sent one-off campaign's row: who opened it as a violet bar, the darker part who clicked, then what
+   it booked, right-aligned (OpenBar, CampaignBooked). */
+.rowResults { display: flex; align-items: center; gap: 28px; text-align: left; }
+.onNarrow { display: none; }
+.openBar { display: grid; gap: 5px; width: 200px; font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; }
+.openTrack { position: relative; display: block; height: 6px; overflow: hidden; border-radius: 3px; background: var(--fill-2); }
+.openTrack > i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--mk-email-2); }
+.openTrack > i + i { background: var(--mk-email); }
+.booked { display: grid; justify-items: end; gap: 1px; min-width: 120px; font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; }
+.booked > b { font-size: var(--fs-15); font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  .onWide { display: none; }
+  .rowResults.onNarrow { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 8px; }
+  .openBar { flex: 1 1 auto; width: auto; max-width: 240px; }
+  .booked { min-width: 0; }
+  .openBar > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+}

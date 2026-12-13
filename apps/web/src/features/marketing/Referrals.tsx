@@ -18,6 +18,7 @@ import {
   REFERRAL_GAP_DAYS,
   referralPill,
   referralRewards,
+  referralSettings,
   referralRuleTiming,
   referralsReady,
   REFERRAL_LINK_BUTTON,
@@ -34,13 +35,12 @@ import { DetailColumns } from "@/components/ui/DetailPage";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
-import { ListFoot, RowPerson } from "@/components/ui/InboxList";
+import { ListFoot } from "@/components/ui/InboxList";
 import { Menu, type MenuEntry } from "@/components/ui/Menu";
 import { RelatedList, RelatedRow, Section } from "@/components/ui/Section";
 import { SectionSkeleton, StatsSkeleton } from "@/components/ui/Skeleton";
-import { Stat, StatStrip } from "@/components/ui/StatStrip";
 import { EmptyState, ErrorState } from "@/components/ui/States";
-import { EntityStatus, statusText } from "@/components/ui/StatusPill";
+import { statusText } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { currencySymbol, formatDate, formatMoneyCents, timeAgo } from "@/lib/format";
@@ -51,9 +51,11 @@ import { ClientPicker, type PickedClient } from "../clients/ClientForm";
 import { BOOKS, creditRoom, takesCredit } from "../invoices/creditRules";
 import { ConnectEmailHint } from "../settings/ConnectEmailHint";
 import styles from "./Marketing.module.css";
-import { companyAddressLine, EmailPreview, MessageField, renderSample, type Token } from "./EmailEditor";
-import { messageError, referralForm, referralPatch, referralSummary, rewardChanged, rewardError, type ReferralForm } from "./referralForm";
-import { SetupSummary } from "./SetupSummary";
+import t from "./Tabs.module.css";
+import { SplitBar } from "./Bars";
+import { useStacked } from "./useStacked";
+import { companyAddressLine, EmailPreview, MessageField, type Token } from "./EmailEditor";
+import { messageError, referralForm, referralPatch, rewardChanged, rewardError, type ReferralForm } from "./referralForm";
 import { useSettingsSaver } from "./useSettingsSaver";
 
 interface Stats {
@@ -89,67 +91,114 @@ function useRefresh() {
 
 export function Referrals() {
   const session = useSession();
-  // The credit or offer is step one, so until there's one it comes first; after that it folds under asking.
-  const ready = referralsReady(session.company.settings);
+  const stacked = useStacked();
   const stats = useQuery({
     queryKey: ["referral-stats", session.company.id],
     queryFn: async () => unwrap(await supabase().rpc("referral_stats", { p_company: session.company.id })) as unknown as Stats,
   });
 
-  // The list runs the full width under the rest. On a phone Ask for referrals comes first: setup is
-  // set once, asking happens every day. Each part is a section on a hairline; a phone shows them as
-  // inset cards on the grey ground.
-  return (
+  // What referrals brought in and every referral in the wide column; the offer, asking and who sends
+  // the most in the narrow one. On a phone the offer and Ask for referrals come first (asking happens
+  // every day), then the money and the list, then the rest.
+  const later = (
     <>
-      <Numbers stats={stats} />
-      <DetailColumns
-        grouped
-        sideFirst
-        side={
-          <>
-            <AskNow />
-            <RecentAsks />
-            <TopReferrers stats={stats} />
-          </>
-        }
-      >
-        {!ready && <CreditAndOffer />}
-        <AskAutomatically />
-        {ready && <CreditAndOffer />}
-      </DetailColumns>
-      <DetailColumns grouped>
-        <ReferralList />
-      </DetailColumns>
+      <AskAutomatically />
+      <RecentAsks />
+      <TopReferrers stats={stats} />
     </>
+  );
+  return (
+    <DetailColumns
+      grouped
+      sideFirst
+      side={
+        <>
+          <OfferCard />
+          <AskNow />
+          {!stacked && later}
+        </>
+      }
+    >
+      <Numbers stats={stats} />
+      <ReferralList />
+      {stacked && later}
+    </DetailColumns>
   );
 }
 
 /** Under credits earned, as Marketing's overview has it: that figure is credit not on an invoice yet. */
 export const EARNED_HINT = "Not on an invoice yet";
 
+const STAGES = [
+  { status: "new", label: "New", color: "color-mix(in srgb, var(--mk-referral) 35%, transparent)" },
+  { status: "quoted", label: "Quoted", color: "color-mix(in srgb, var(--mk-referral) 65%, transparent)" },
+  { status: "won", label: "Became clients", color: "var(--mk-referral)" },
+  { status: "lost", label: "Lost", color: "var(--border-strong)" },
+] as const;
+
 function Numbers({ stats }: { stats: UseQueryResult<Stats> }) {
-  if (stats.isPending) return <StatsSkeleton count={4} />;
+  const session = useSession();
+  const stages = useQuery({
+    queryKey: ["referrals", session.company.id, "stages"],
+    // Counted by the database, one status at a time, so a list past a thousand still adds up.
+    queryFn: async () => {
+      const results = await Promise.all(STAGES.map((st) => supabase().from("referrals").select("id", { count: "exact", head: true }).eq("company_id", session.company.id).eq("status", st.status)));
+      const counts: Record<string, number> = {};
+      results.forEach((r, i) => {
+        if (r.error) throw r.error;
+        counts[STAGES[i]!.status] = r.count ?? 0;
+      });
+      return counts;
+    },
+  });
+  if (stats.isPending) return <StatsSkeleton count={3} />;
   if (stats.error || !stats.data) return <ErrorState compact error={stats.error} onRetry={() => stats.refetch()} />;
-  const { revenue, credits } = stats.data;
+  const { revenue, credits, leads, won, top_referrers: top } = stats.data;
+  const best = top.find((x) => (x.revenue ?? 0) > 0);
+  const { reward } = referralSettings(session.company.settings);
+  const currency = session.company.currency;
   // A percent credit isn't a figure until the friend pays, so then it's how many are waiting.
-  const waiting = credits.pending_count === 1 ? "1 friend hasn't" : `${credits.pending_count.toLocaleString()} friends haven't`;
-  const pending = !credits.pending_count
-    ? "No friends waiting to pay"
-    : credits.pending_percent
-      ? `${waiting} paid yet`
-      : `${formatMoneyCents(credits.pending)} pending: ${waiting} paid yet`;
+  const waiting = credits.pending_count === 1 ? "1 friend pays" : `${credits.pending_count.toLocaleString()} friends pay`;
+  const anyCredit = credits.earned + credits.applied + credits.given + credits.pending > 0 || credits.pending_count > 0;
   return (
-    <StatStrip label="Referrals">
-      {revenue !== null && <Stat label="Revenue from referrals" value={formatMoneyCents(revenue)} note="What referred clients have paid, before tax" />}
-      {/* Only what's not on an invoice yet, as Marketing's overview says it; friends still to pay are their own line. */}
-      <Stat
-        label={`Credits ${statusText("credit", "earned").toLowerCase()}`}
-        value={formatMoneyCents(credits.earned)}
-        note={<>{EARNED_HINT}<span className={styles.noteLine}>{pending}</span></>}
-      />
-      <Stat label={`Credits ${statusText("credit", "applied").toLowerCase()}`} value={formatMoneyCents(credits.applied)} note="On clients' invoices" />
-      <Stat label={`Credits ${statusText("credit", "issued").toLowerCase()}`} value={formatMoneyCents(credits.given)} note="Outside Crewtavo" />
-    </StatStrip>
+    <>
+      <section className={t.hero} aria-label="What referrals brought in">
+        {revenue !== null ? (
+          <>
+            <span className={t.figLabel}>Paid by the clients your clients sent you, before tax</span>
+            <span className={t.heroValue}>{formatMoneyCents(revenue)}</span>
+            <p className={t.lead}>
+              {leads ? `came from ${won.toLocaleString()} of the ${plural(leads, "person", "people")} referred so far.` : "Nobody has been referred yet. Ask a client, or share their link."}
+              {best && ` ${best.name}'s ${best.referrals === 1 ? "one referral" : `${best.referrals} referrals`} brought in ${formatMoneyCents(best.revenue)} of it.`}
+            </p>
+          </>
+        ) : (
+          <>
+            <span className={t.figLabel}>People referred so far</span>
+            <span className={t.heroValue}>{leads.toLocaleString()}</span>
+            <p className={t.lead}>{won.toLocaleString()} became clients.</p>
+          </>
+        )}
+        {leads > 0 && stages.data && <SplitBar label="Referrals by where they are" parts={STAGES.map((st) => ({ key: st.status, label: st.label, value: stages.data[st.status] ?? 0, color: st.color }))} />}
+      </section>
+      <Section title="Credits you owe and gave" action={reward.value > 0 && <span className={t.note}>{reward.kind === "percent" ? `${Number(reward.value.toFixed(2))}% of a first job` : `${creditMoney(reward.value, currency)} a friend`}</span>}>
+        {anyCredit ? (
+          <SplitBar
+            label="Referral credits"
+            parts={[
+              { key: "earned", label: `Earned, ${EARNED_HINT.toLowerCase()}`, value: credits.earned, color: "var(--mk-review)", shown: formatMoneyCents(credits.earned) },
+              { key: "applied", label: "On their invoices", value: credits.applied, color: "var(--mk-referral)", shown: formatMoneyCents(credits.applied) },
+              { key: "given", label: "Given outside Crewtavo", value: credits.given, color: "color-mix(in srgb, var(--mk-referral) 50%, transparent)", shown: formatMoneyCents(credits.given) },
+              ...(credits.pending_count
+                ? [{ key: "pending", label: `Once ${waiting}`, value: credits.pending_percent ? 0 : credits.pending, color: "", hatched: true, shown: credits.pending_percent ? "a share of their first job" : formatMoneyCents(credits.pending) }]
+                : []),
+            ]}
+          />
+        ) : (
+          <p className={t.note}>No credits yet. A client earns theirs when the friend they sent pays their first invoice, and it goes on their next one by itself.</p>
+        )}
+      </Section>
+    </>
   );
 }
 
@@ -216,8 +265,8 @@ function AskAutomatically() {
     >
       <div className="stack-sm">
         {!ready && (
-          // Credit, offer and email is the section above until one's set (Referrals), so this points up at it.
-          <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">Add a credit or an offer above first. Until then there's nothing to tell them.</div></div>
+          // Your offer, the card above, says how to set one.
+          <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">Set up the offer first. Until then there's nothing to tell them.</div></div>
         )}
         {!emailReady && (
           <div className="callout callout-warning">
@@ -249,7 +298,32 @@ function AskAutomatically() {
   );
 }
 
-function CreditAndOffer() {
+/** The offer as a teal card: what clients get for each friend, and what friends see; its form opens in a dialog. */
+function OfferCard() {
+  const session = useSession();
+  const settings = session.company.settings;
+  const { reward, offer } = referralSettings(settings);
+  const [open, setOpen] = useState(false);
+  const canSave = hasRole(session, "admin");
+  const ready = referralsReady(settings);
+  const percent = reward.kind === "percent";
+  return (
+    <section className={t.offer} aria-label="Your offer">
+      <span className={t.offerLabel}>Your offer</span>
+      <b>{reward.value > 0 ? (percent ? `${Number(reward.value.toFixed(2))}% credit` : `${creditMoney(reward.value, session.company.currency)} credit`) : offer ? "An offer for friends" : "No offer yet"}</b>
+      <p>
+        {reward.value > 0 ? (percent ? "of each friend's first job, once they pay it." : "for each friend who becomes a client, once they pay.") : ready ? "Clients get no credit." : "Add a credit for clients, an offer for friends, or both. Asking waits for one."}
+        {offer && ` Friends see “${offer}”.`}
+      </p>
+      <button type="button" className={t.offerButton} onClick={() => setOpen(true)}>
+        <Icon name="edit" size={15} />{ready ? (canSave ? "Change the offer and email" : "See the offer and email") : "Set up the offer"}
+      </button>
+      {open && <CreditAndOffer onClose={() => setOpen(false)} />}
+    </section>
+  );
+}
+
+function CreditAndOffer({ onClose }: { onClose: () => void }) {
   const session = useSession();
   const settings = session.company.settings;
   const canSave = hasRole(session, "admin");
@@ -260,9 +334,6 @@ function CreditAndOffer() {
   const valueError = rewardError(form);
   const emailError = messageError(form);
   const percent = form.kind === "percent";
-  // Set once, it folds to what clients and friends get; Edit opens the form.
-  const foldable = referralsReady(settings);
-  const [open, setOpen] = useState(!foldable);
   const currency = session.company.currency;
   // The email as a client reads it, with what the form says now.
   const shown = { ...settings, ...referralPatch(form, settings ?? {}) };
@@ -275,28 +346,15 @@ function CreditAndOffer() {
     rewards: referralRewards(shown, currency),
   };
 
-  if (foldable && !open) {
-    const sample = renderSample(form.message, vars).replace(/\n{2,}/g, " ").trim();
-    return (
-      <Section title="Credit, offer and email">
-        <SetupSummary
-          lines={[referralSummary(settings, currency), `“${sample.length > 160 ? `${sample.slice(0, 160).trimEnd()}…` : sample}”`]}
-          onEdit={() => setOpen(true)}
-          editLabel={canSave ? "Edit" : "View"}
-        />
-      </Section>
-    );
-  }
-
   return (
-    <Section title="Credit, offer and email" flush>
+    <Dialog open onClose={onClose} title="Credit, offer and email" size="lg">
       <form
         className="stack"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (valueError || emailError) return;
           // settings.referrals has more than this form: what's there now is kept.
-          save.mutate((current) => referralPatch(form, current), { onSuccess: () => setOpen(false) });
+          save.mutate((current) => referralPatch(form, current), { onSuccess: onClose });
         }}
       >
         <Field
@@ -334,19 +392,19 @@ function CreditAndOffer() {
         <div className="form-actions" style={{ justifyContent: "flex-start", alignItems: "center" }}>
           {canSave ? (
             <>
-              <Button type="submit" loading={save.isPending} done={saved} disabled={Boolean(valueError || emailError)}>Save</Button>
-              {foldable && <Button onClick={() => { setForm(referralForm(settings)); setOpen(false); }}>Cancel</Button>}
+              <Button type="submit" variant="primary" loading={save.isPending} done={saved} disabled={Boolean(valueError || emailError)}>Save</Button>
+              <Button onClick={onClose}>Cancel</Button>
               {rewardChanged(form, settings) && <span className="muted small">Friends already referred keep the credit they were offered.</span>}
             </>
           ) : (
             <>
               <span className="muted small">Only owners and admins can change these.</span>
-              {foldable && <Button onClick={() => setOpen(false)}>Close</Button>}
+              <Button onClick={onClose}>Close</Button>
             </>
           )}
         </div>
       </form>
-    </Section>
+    </Dialog>
   );
 }
 
@@ -450,24 +508,27 @@ function RecentAsks() {
 
 function TopReferrers({ stats }: { stats: UseQueryResult<Stats> }) {
   const top = stats.data?.top_referrers;
+  // By what their friends paid where that's shown; else by how many became clients.
+  const money = top?.some((x) => x.revenue !== null) ?? false;
+  const max = Math.max(...(top ?? []).map((x) => (money ? (x.revenue ?? 0) : x.won)), 0);
   return (
-    <Section title="Top referrers">
+    <Section title="Who sends you the most">
       {stats.isPending && <SectionSkeleton rows={2} />}
       {stats.error && <ErrorState compact error={stats.error} onRetry={() => stats.refetch()} />}
-      {top?.length === 0 && <EmptyState inline title="Nobody has referred a friend yet" />}
+      {top?.length === 0 && <p className={t.note}>Nobody has referred a friend yet.</p>}
       {Boolean(top?.length) && (
-        <RelatedList label="Top referrers">
-          {top!.map((t) => (
-            <RelatedRow
-              key={t.client_id}
-              to={`/clients/${t.client_id}`}
-              lead={<RowPerson name={t.name} />}
-              title={t.name}
-              sub={[plural(t.referrals, "referral"), `${t.won.toLocaleString()} won`]}
-              end={t.revenue === null ? null : <b>{formatMoneyCents(t.revenue)}</b>}
-            />
-          ))}
-        </RelatedList>
+        <ul className={t.leaders} aria-label="Who sends you the most">
+          {top!.map((x) => {
+            const value = money ? (x.revenue ?? 0) : x.won;
+            return (
+              <li key={x.client_id}>
+                <span className={t.leaderName}><Link to={`/clients/${x.client_id}`}>{x.name}</Link> <span>{x.referrals.toLocaleString()} sent · {x.won ? plural(x.won, "client") : "none yet"}</span></span>
+                {money && <b>{formatMoneyCents(x.revenue ?? 0)}</b>}
+                <span className={t.leaderBar}><i style={{ width: `${max ? (value / max) * 100 : 0}%` }} /></span>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </Section>
   );
@@ -592,20 +653,30 @@ function ReferralList() {
       {referrals.error && <ErrorState compact error={referrals.error} onRetry={() => referrals.refetch()} />}
       {referrals.data?.rows.length === 0 && <EmptyState inline title="No referrals yet">Share a client's link, or ask for referrals with Ask for referrals.</EmptyState>}
       {rows.length > 0 && (
-        <RelatedList label="Referrals">
+        <ul className={t.refs} aria-label="Referrals">
           {rows.map((r) => {
             const left = creditLeft(r);
             const earned = r.reward_status === "earned";
             const pill = referralPill(r);
             const friend = r.referred?.display_name ?? r.referred_name;
+            const credited = ["earned", "applied", "issued"].includes(r.reward_status);
             return (
-              <RelatedRow
-                key={r.id}
-                title={r.referred ? <Link to={`/clients/${r.referred.id}`} className={styles.plainLink}>{friend}</Link> : friend}
-                detail={<>referred by {r.referrer ? <Link to={`/clients/${r.referrer.id}`} className={styles.plainLink}>{r.referrer.display_name}</Link> : "a client"}</>}
-                sub={[timeAgo(r.created_at), <span key="credit"><CreditWords parts={creditLine(r, r.credits, session.company.currency)} /></span>]}
-                end={<EntityStatus kind={pill.kind} status={pill.status} />}
-                actions={
+              <li key={r.id} className={t.ref}>
+                <div className={t.askWho}>
+                  <span className={t.refNames}>
+                    {r.referred ? <Link to={`/clients/${r.referred.id}`}>{friend}</Link> : <b>{friend}</b>}
+                    {" "}<span>from {r.referrer ? <Link to={`/clients/${r.referrer.id}`}>{r.referrer.display_name}</Link> : "a client"}</span>
+                  </span>
+                  <span>{timeAgo(r.created_at)} · <CreditWords parts={creditLine(r, r.credits, session.company.currency)} /></span>
+                </div>
+                {/* Where the friend got to, then their credit, as four steps. */}
+                <span className={t.steps} data-color="referral" role="img" aria-label={`${statusText("referral", r.status)}. ${statusText(pill.kind, pill.status)}`}>
+                  <span data-on>Referred</span>
+                  <span data-on={r.status === "quoted" || r.status === "won" || undefined}>Quoted</span>
+                  {r.status === "lost" ? <span data-lost>Lost</span> : <span data-on={r.status === "won" || undefined}>Client</span>}
+                  <span data-on={credited || undefined}>{r.reward_status === "pending" ? "Credit" : statusText("credit", r.reward_status)}</span>
+                </span>
+                {
                   <RowMenu
                     title={friend}
                     items={[
@@ -623,10 +694,10 @@ function ReferralList() {
                     ]}
                   />
                 }
-              />
+              </li>
             );
           })}
-        </RelatedList>
+        </ul>
       )}
       {total > SHOWN && (
         <ListFoot more={rows.length < total ? { onClick: () => setLimit((l) => (l < PAGE ? PAGE : l + PAGE)), loading: referrals.isFetching } : { onClick: () => setLimit(SHOWN), label: "Show less" }}>

@@ -21,11 +21,12 @@ import { Section } from "@/components/ui/Section";
 import { Loading, SectionSkeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { useSessionIfAny } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { PASSWORD_HINT } from "../apps/catalog";
+import { RailwayMark } from "@/features/setup/RailwayMark";
 import styles from "./WebAddressSettings.module.css";
 
 export const WEB_ADDRESS_KEY = ["web-address"];
@@ -415,20 +416,41 @@ function BrowserBar({ address, tone = "new" }: { address: string; tone?: "old" |
 }
 
 /** Log in with Railway: the person's password, Railway's consent screen, then back to Settings or the setup step. */
-export function ConnectRailway({ returnTo, projectName, label = "Log in with Railway" }: { returnTo: RailwayReturn; projectName: string | null; label?: string }) {
+/** `railway`: Railway's own dark button with its mark, the whole width (the setup step). */
+export function ConnectRailway({ returnTo, projectName, label = "Log in with Railway", railway = false }: { returnTo: RailwayReturn; projectName: string | null; label?: string; railway?: boolean }) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState(false);
   const connect = useMutation({
     meta: { inline: true },
-    mutationFn: (password: string) => api.post<{ authorization_url: string }>("/railway/connect", { return_to: returnTo, password }),
+    mutationFn: (password?: string) => api.post<{ authorization_url: string }>("/railway/connect", { return_to: returnTo, ...(password ? { password } : {}) }),
     onSuccess: (r) => window.location.assign(r.authorization_url),
     // Railway may have refused to register this instance; the overview then offers the token instead.
     onError: () => queryClient.invalidateQueries({ queryKey: WEB_ADDRESS_KEY }),
   });
+  // In setup the owner signed in moments ago, which the API takes for the password: try without it,
+  // and ask only if it wants it after all.
+  const start = async () => {
+    connect.reset();
+    if (returnTo !== "setup") return setAsking(true);
+    try {
+      await connect.mutateAsync(undefined);
+    } catch (error) {
+      if (error instanceof ApiError && error.message === RAILWAY_PASSWORD) {
+        connect.reset();
+        setAsking(true);
+      }
+    }
+  };
   return (
     <div className="stack-sm">
       <div className={styles.actions}>
-        <Button variant="primary" icon="arrowRight" loading={connect.isPending || connect.isSuccess} onClick={() => { connect.reset(); setAsking(true); }}>{label}</Button>
+        {railway ? (
+          <Button variant="dark" block className={styles.railwayButton} loading={connect.isPending || connect.isSuccess} onClick={() => void start()}>
+            {!(connect.isPending || connect.isSuccess) && <RailwayMark className={styles.railwayMark} />}{label}
+          </Button>
+        ) : (
+          <Button variant="primary" icon="arrowRight" loading={connect.isPending || connect.isSuccess} onClick={() => void start()}>{label}</Button>
+        )}
       </div>
       <span className="set-note">
         On Railway's screen, press Authorize. To give Crewtavo only {projectName ? <strong>{projectName}</strong> : "this project"}, choose Change, then Selected projects, first.
@@ -872,12 +894,17 @@ function RailwayStep({ overview, domain }: { overview: AddressOverview; domain: 
 }
 
 /** `intro`: what a token does where the form is shown (the address switch, unless it says otherwise). */
-export function RailwayTokenForm({ tokensUrl, onLogin, intro }: { tokensUrl: string | null; onLogin?: () => void; intro?: ReactNode }) {
+/** `setup`: right after signing in, the server needs no password, so the field shows only if it asks. */
+export function RailwayTokenForm({ tokensUrl, onLogin, intro, setup = false }: { tokensUrl: string | null; onLogin?: () => void; intro?: ReactNode; setup?: boolean }) {
   const [token, setToken] = useState("");
   const [password, setPassword] = useState("");
+  const [asked, setAsked] = useState(!setup);
   const save = useAddressAction((value: { token: string; password: string }) => api.post<AddressOverview>("/railway/token", value), { inline: true, success: "Connected to Railway" });
   return (
-    <form className="stack-sm" onSubmit={(e: FormEvent) => { e.preventDefault(); if (token.trim()) save.mutate({ token: token.trim(), password }, { onSettled: () => setPassword("") }); }}>
+    <form className="stack-sm" onSubmit={(e: FormEvent) => { e.preventDefault(); if (token.trim()) save.mutate({ token: token.trim(), password }, {
+      onError: (error) => { if (error instanceof ApiError && error.message === RAILWAY_PASSWORD) setAsked(true); },
+      onSettled: () => setPassword(""),
+    }); }}>
       <span className="set-note">{intro ?? "With a project token, Crewtavo adds the address in Railway for you, then switches over by itself once it works."}</span>
       <ol className={styles.steps}>
         <li>
@@ -892,7 +919,7 @@ export function RailwayTokenForm({ tokensUrl, onLogin, intro }: { tokensUrl: str
       <Field label="Project token">
         <input className="input" type="password" value={token} onChange={(e) => { setToken(e.target.value); save.reset(); }} autoComplete="off" spellCheck={false} maxLength={500} required />
       </Field>
-      <YourPassword value={password} onChange={(value) => { setPassword(value); save.reset(); }} requiredMessage={RAILWAY_PASSWORD} />
+      {asked && <YourPassword value={password} onChange={(value) => { setPassword(value); save.reset(); }} requiredMessage={RAILWAY_PASSWORD} />}
       <FormError error={save.error} />
       <div className={styles.actions}>
         <Button type="submit" variant="primary" loading={save.isPending}>Connect</Button>

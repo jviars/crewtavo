@@ -24,7 +24,7 @@ import { removeLogo, setLogo } from "../services/logo";
 import { removePhoto, setPhoto } from "../services/photos";
 import { adminAccess, allowAdminGrant, invitePerson, inviteStatus, REACHES_MORE, reachesMore, sendInvite, welcomeLink, type TeamScope } from "../services/team";
 import { clientIp } from "../lib/visitor";
-import { railwayNeeded, setRailwaySetup } from "../services/railway";
+import { connectFromSetup, railwayNeeded, setRailwaySetup } from "../services/railway";
 import { emailOwners, tellOwners } from "./apps";
 
 export const account = new Hono<AppEnv>();
@@ -347,8 +347,12 @@ account.post("/companies", requireUser, async (c) => {
     if (!body.usage_reports) setOwnersAllowErrorReports(false);
     void refreshErrorReports(adminClient(c.env)).catch(() => undefined);
   }
-  // An instance on Railway: the next screen offers to connect Railway and set up a web address.
-  if (c.env.CREWTAVO_SINGLE_COMPANY === "1" && platformOf(c.env) === "railway") await setRailwaySetup(adminClient(c.env), companyId as string, "pending");
+  // An instance on Railway: the next screens are for its web address, after connecting Railway
+  // unless crewtavo.com's guided setup already did while it deployed (connectFromSetup).
+  if (c.env.CREWTAVO_SINGLE_COMPANY === "1" && platformOf(c.env) === "railway") {
+    await connectFromSetup(c.env, adminClient(c.env), companyId as string, c.var.userId);
+    await setRailwaySetup(adminClient(c.env), companyId as string, "pending");
+  }
   // The business exists either way; if this fails, the owner is asked to agree again when it opens.
   const agreed = await db.rpc("accept_terms", { p_company: companyId as string, p_version: TERMS_VERSION });
   if (agreed.error) console.error("Couldn't record the license agreement", agreed.error.message);

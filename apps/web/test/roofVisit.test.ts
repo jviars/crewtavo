@@ -338,14 +338,14 @@ describe("signed", () => {
     const base = { client: "Dana Whitfield", amount: 19524, signedAt: approvedAt, timeZone: "America/New_York", now: new Date("2026-10-24T20:00:00Z") };
     const say = (s: Parameters<typeof signedSentence>[0]) => {
       const parts = signedSentence(s);
-      return plain(`${parts.lead} [${parts.amount}]${parts.rest}`);
+      return plain(`${parts.heading} | ${parts.text}`);
     };
-    expect(say({ ...base, method: "in_person", companySigner: "Mike Torres", byMe: true })).toBe("Dana Whitfield and you signed the estimate for [$19,524] at 2:14 PM. It's saved on the project with both signatures.");
-    expect(say({ ...base, method: "in_person", companySigner: "Mike Torres", byMe: false })).toBe("Dana Whitfield and Mike Torres signed the estimate for [$19,524] at 2:14 PM. It's saved on the project with both signatures.");
-    expect(say({ ...base, method: "in_person", companySigner: null, byMe: false })).toBe("Dana Whitfield signed the estimate for [$19,524] at 2:14 PM. It's saved on the project.");
-    expect(say({ ...base, method: null, companySigner: null, byMe: false, amount: 19524.5 })).toBe("Dana Whitfield signed the estimate online for [$19,524.50] at 2:14 PM. It's saved on the project.");
-    expect(say({ ...base, method: "manual", companySigner: null, byMe: false })).toBe("The estimate for [$19,524] was marked approved at 2:14 PM.");
-    expect(say({ ...base, client: " ", method: "in_person", companySigner: null, byMe: true, signedAt: null })).toBe("The homeowner and you signed the estimate for [$19,524]. It's saved on the project with both signatures.");
+    expect(say({ ...base, method: "in_person", companySigner: "Mike Torres", byMe: true })).toBe("Signed for $19,524.00 | Dana Whitfield and you signed at 2:14 PM. Give Dana a copy before you go.");
+    expect(say({ ...base, method: "in_person", companySigner: "Mike Torres", byMe: false })).toBe("Signed for $19,524.00 | Dana Whitfield and Mike Torres signed at 2:14 PM. Give Dana a copy before you go.");
+    expect(say({ ...base, method: "in_person", companySigner: null, byMe: false })).toBe("Signed for $19,524.00 | Dana Whitfield signed at 2:14 PM. Give Dana a copy before you go.");
+    expect(say({ ...base, method: null, companySigner: null, byMe: false, amount: 19524.5 })).toBe("Signed for $19,524.50 | Dana Whitfield signed online at 2:14 PM. It's saved on the project.");
+    expect(say({ ...base, method: "manual", companySigner: null, byMe: false })).toBe("Approved for $19,524.00 | It was marked approved at 2:14 PM, and it's saved on the project.");
+    expect(say({ ...base, client: " ", method: "in_person", companySigner: null, byMe: true, signedAt: null })).toBe("Signed for $19,524.00 | The homeowner and you signed. Give them a copy before you go.");
   });
 });
 

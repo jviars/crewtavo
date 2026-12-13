@@ -87,14 +87,14 @@ const env = {
   RAILWAY_PROJECT_ID: "proj-1",
 } as Env;
 
-const post = (path: string, body: object, role = "owner") => {
+const post = (path: string, body: object, role = "owner", token = "token") => {
   // Nothing here should reach the network: Railway and Auth are stood in for above.
   vi.stubGlobal("fetch", async () => Response.json([]));
   state.tables = {
     memberships: [{ company_id: CO, user_id: "viewer", active: true, role, role_id: null, subcontractor_id: null }],
     companies: [{ id: CO, name: "Green Lawn" }],
   };
-  return app.request(path, { method: "POST", headers: { Authorization: "Bearer token", "X-Company-Id": CO, "Content-Type": "application/json" }, body: JSON.stringify(body) }, env);
+  return app.request(path, { method: "POST", headers: { Authorization: `Bearer ${token}`, "X-Company-Id": CO, "Content-Type": "application/json" }, body: JSON.stringify(body) }, env);
 };
 
 afterEach(() => {
@@ -167,5 +167,27 @@ describe("connecting Railway", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ authorization_url: "https://backboard.railway.com/oauth/auth?client_id=cid" });
     expect(res.headers.get("set-cookie")).toContain("crewtavo_railway=");
+  });
+
+  // A token as Auth makes them, its amr saying how and when this session signed in.
+  const signedIn = (method: string, secondsAgo: number) =>
+    ["e30", Buffer.from(JSON.stringify({ sub: "viewer", amr: [{ method, timestamp: Math.floor(Date.now() / 1000) - secondsAgo }] })).toString("base64url"), "sig"].join(".");
+
+  it("doesn't ask again within 10 minutes of signing in with the password, as in setup", async () => {
+    let res = await post("/api/railway/connect", { return_to: "setup" }, "owner", signedIn("password", 60));
+    expect(res.status).toBe(200);
+    expect(state.tries).toEqual([]);
+    res = await post("/api/railway/token", { token: "railway-project-token-1234" }, "owner", signedIn("password", 120));
+    expect(res.status).toBe(200);
+    expect(state.saved).toEqual([{ method: "token", token: "railway-project-token-1234" }]);
+  });
+
+  it("asks once that sign-in is older, or wasn't with the password", async () => {
+    for (const token of [signedIn("password", 11 * 60), signedIn("otp", 30), signedIn("oauth", 30)]) {
+      const res = await post("/api/railway/connect", { return_to: "setup" }, "owner", token);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: RAILWAY_PASSWORD });
+    }
+    expect(state.clients).toBe(0);
   });
 });

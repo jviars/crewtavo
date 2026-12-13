@@ -2,6 +2,12 @@
  * One paving project, start to finish, on one page (ProjectFlow): the takeoff from the map, the
  * estimate, the proposal the client signs online, the job and its schedule, and the invoices.
  *
+ * The estimate is laid out as Trade-Paving-Estimate draws it: what the asphalt is getting, the lines
+ * in one table (each from the takeoff says so), then "The takeoff can price these too", the price
+ * list's services not on it yet as dashed chips to add with a tap, and a line to the calculator for
+ * the paving itself. While the estimate is the step the project is at, its way forward (add them
+ * all, or the calculator) is the band's green button above it (EstimateProps.onForward).
+ *
  * The estimate prices the paving on the calculator first (PavingCalculatorPage, with the takeoff's
  * asphalt filled in), and the extras from the price list: services whose formulas read the takeoff's
  * items, like sealcoat, striping, crack seal and patching. Price-list services that price the
@@ -26,14 +32,14 @@
  */
 import { PAVING_ITEMS } from "@crewtavo/core/paving";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, cx, useJustDone } from "@/components/ui/Button";
 import { DecimalInput } from "@/components/ui/DecimalInput";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
-import { formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
+import { formatMoney, formatNumber } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { formatItemTotal, ItemSwatch } from "../measure/PavingItems";
 import { optionTabs, quoteOptionsKey, viewedOption } from "../quotes/options";
@@ -43,6 +49,7 @@ import { useRoofPackages } from "../roofing/packages";
 import { formulaValue, pavesAsphalt, pricedOnce, sectionsOf, serviceKind, stallPricing, STEPS, takeoffVariables, usesDepth, viewedLines } from "./data";
 import { EstimateLines, formatAmount, ProjectFlow, SERVICE_FIELDS, type EstimateProps, type FlowTrade, type Line, type Service, type TakeoffProps } from "./ProjectFlow";
 import styles from "./paving.module.css";
+import look from "./project.module.css";
 import { useWorksheets, WorksheetsCard } from "./WorksheetsCard";
 
 const PAVING: FlowTrade = {
@@ -80,11 +87,10 @@ function TakeoffSummary({ takeoff, picture }: TakeoffProps) {
   const sections = sectionsOf(takeoff);
   const items = PAVING_ITEMS.filter((item) => sections.some((s) => s.item === item.id));
   return (
-    <div className={styles.takeoff}>
-      {picture ? (
+    <div className={cx(styles.takeoff, !picture && styles.takeoffOne)}>
+      {/* The lot itself is beside the page (the side column); its saved sheet opens here at full size. */}
+      {picture && (
         <a href={picture} target="_blank" rel="noreferrer" className={styles.takeoffPicture}><img src={picture} alt={`Takeoff sheet for ${takeoff.title}`} /></a>
-      ) : (
-        <div className={cx(styles.takeoffPicture, styles.takeoffEmpty)}>No picture saved yet. Save the takeoff on the map to make the sheet.</div>
       )}
       {items.length ? (
         <dl className={styles.quantities} aria-label="Measured">
@@ -98,11 +104,12 @@ function TakeoffSummary({ takeoff, picture }: TakeoffProps) {
       ) : (
         <p className="paving-step-note">{formatNumber(takeoff.total_area_sqft)} sq ft measured, with no paving items marked. Mark the shapes as asphalt, striping and so on to price each on its own line.</p>
       )}
+      {!picture && <p className="paving-step-note">No sheet saved yet. Save the takeoff on the map to make the sheet the proposal can show.</p>}
     </div>
   );
 }
 
-function Estimate({ quote, takeoff, editable, onChanged, current }: EstimateProps) {
+function Estimate({ quote, takeoff, editable, onChanged, current, onForward }: EstimateProps) {
   const { company } = useSession();
   const queryClient = useQueryClient();
   const panelId = useId();
@@ -211,46 +218,50 @@ function Estimate({ quote, takeoff, editable, onChanged, current }: EstimateProp
     onChanged();
   };
 
+  // The step the project is at: its way forward is the band's green button. Adding what the takeoff
+  // prices, else the calculator for the paving.
+  const forward = !current || !editable || !takeoff ? null : addable.length ? { key: "add", label: addable.length === 1 ? `Add ${addable[0]!.service.name}` : `Add all ${addable.length}` } : work === "pave" && !priced ? { key: "calc", label: "Use the calculator" } : null;
+  const addAll = useRef(() => {});
+  addAll.current = () => add.mutate(addable.map((r) => r.service));
+  const forwardKey = forward?.key ?? null;
+  const forwardLabel = forward?.label ?? "";
+  useEffect(() => {
+    if (!onForward) return;
+    onForward(
+      !forwardKey
+        ? null
+        : forwardKey === "calc"
+          ? { label: forwardLabel, icon: "calculator", to: calculatorLink }
+          : { label: forwardLabel, icon: "plus", onClick: () => addAll.current(), loading: add.isPending, disabled: busy && !add.isPending },
+    );
+  }, [onForward, forwardKey, forwardLabel, calculatorLink, add.isPending, busy]);
+  useEffect(() => () => onForward?.(null), [onForward]);
+
+  const chips = editable && takeoff && (loadingServices || !rows.length || notYet.length > 0);
   return (
     <div className="paving-step-body">
       {(editable || quote.options.length > 0) && quote.lines.length > 0 && (
         <QuoteOptions quote={quote} options={quote.options} lines={quote.lines} viewing={viewing} onView={setViewing} mode="office" onChanged={optionsChanged} panelId={panelId} />
       )}
       {editable && takeoff && (
-        <div className={styles.work}>
-          <div className={styles.workField}>
-            <span className={styles.fieldLabel} id={`${panelId}-work`}>What's the asphalt getting?</span>
-            <div className="segmented" role="group" aria-labelledby={`${panelId}-work`}>
+        <div className={look.tools}>
+          <span className={look.toolField}>
+            <span className={look.toolLabel} id={`${panelId}-work`}>What's the asphalt getting?</span>
+            <span className="segmented" role="group" aria-labelledby={`${panelId}-work`}>
               {ASPHALT_WORK.map((w) => <button key={w.id} type="button" aria-pressed={work === w.id} onClick={() => setWork(w.id)}>{w.label}</button>)}
-            </div>
-          </div>
+            </span>
+          </span>
           {needsDepth && (
-            <label className={styles.workField}>
-              <span className={styles.fieldLabel}>Depth (in)</span>
-              <DecimalInput className="input" inputMode="decimal" value={depth} onChange={(e) => setDepth(e.target.value.replace(/[^0-9.]/g, ""))} style={{ width: 90 }} />
+            <label className={look.toolField}>
+              <span className={look.toolLabel}>Depth (in)</span>
+              <DecimalInput className="input input-sm" inputMode="decimal" value={depth} onChange={(e) => setDepth(e.target.value.replace(/[^0-9.]/g, ""))} style={{ width: 80 }} />
             </label>
           )}
         </div>
       )}
 
-      {/* The paving first: priced on the calculator. */}
-      {priced ? (
-        <WorksheetsCard quoteId={quote.id} editable={editable} level={3} flush />
-      ) : (
-        editable &&
-        takeoff &&
-        work === "pave" && (
-          <div className={styles.calcLead}>
-            <span className="rel-icon" aria-hidden="true"><Icon name="calculator" size={15} /></span>
-            <span className={styles.calcLeadText}>
-              <span className={styles.calcLeadTitle}>Price the paving on the calculator</span>
-              The takeoff's {formatNumber(vars?.asphalt_sqft ?? 0)} sq ft of asphalt fills in. Its tons, crew days, trucking and profit work out there, and the job goes on this estimate as one line.
-            </span>
-            {/* The way forward while nothing's priced; once something is, the proposal's Send is the green one. */}
-            <Link className={cx("btn", current ? "btn-primary" : "btn-sm")} to={calculatorLink}><Icon name="calculator" size={current ? 16 : 14} />Use the calculator</Link>
-          </div>
-        )
-      )}
+      {/* The paving priced on the calculator, above the lines it made. */}
+      {priced && <WorksheetsCard quoteId={quote.id} editable={editable} level={3} flush />}
       {twice.length > 0 && (
         <div className="callout callout-warning" role="status">
           <Icon name="alert" size={16} />
@@ -264,81 +275,86 @@ function Estimate({ quote, takeoff, editable, onChanged, current }: EstimateProp
         </div>
       )}
 
-      {editable && takeoff && (
-        <div className={styles.extras}>
-          {/* Only what isn't on the estimate yet: what's on it is listed once, in the table below. */}
-          {(loadingServices || !rows.length || notYet.length > 0) && (
-            <>
-              <div className={styles.subhead}>
-                <h3 className={styles.subheadTitle}>Add from your price list</h3>
-                {addable.length > 1 && (
-                  <button type="button" className={styles.subheadAction} disabled={busy} onClick={() => add.mutate(addable.map((r) => r.service))}>
-                    {add.isPending ? <span className="spinner" style={{ width: 12, height: 12 }} aria-hidden="true" /> : <Icon name="plus" size={14} />}
-                    Add all {addable.length}
-                  </button>
-                )}
-              </div>
-              {work === "pave" && <p className="paving-step-note">Sealcoat, striping, crack seal, patching and the rest. The asphalt itself is priced on the calculator.</p>}
-              {tab && notYet.length > 0 && (
-                <div className={styles.place}>
-                  <span id={`${panelId}-place`}>For {label}. What you add goes</span>
-                  <div className="segmented" role="group" aria-labelledby={`${panelId}-place`}>
-                    <button type="button" aria-pressed={place === "only"} onClick={() => setPlace("only")}>Only on {label}</button>
-                    <button type="button" aria-pressed={place === "every"} onClick={() => setPlace("every")}>On every option</button>
-                  </div>
-                </div>
-              )}
-              {loadingServices ? (
-                <p className="paving-step-note" role="status">Loading your price list…</p>
-              ) : !rows.length ? (
-                <EmptyState inline title={work === "pave" ? "No extras from your price list for this takeoff" : "None of your services price from this takeoff"}>
-                  Add the standard paving services on the <Link to="/paving">Paving</Link> page, or give your own a formula in <Link to="/settings?tab=prices">Settings → Price list</Link>.
-                </EmptyState>
-              ) : (
-                <ul className={styles.services} role="list">
-                  {notYet.map(({ service, qty }) => {
-                    const byPrice = service.formula_target === "unit_price";
-                    const goesTo = tab ? destination(service) : null;
-                    // Where it goes, when that isn't where the control says.
-                    const where = goesTo && place === "every" ? destinationText(goesTo, label) : null;
-                    const what = !tab ? "the estimate" : goesTo ? label : "every option";
-                    return (
-                      <li key={service.id}>
-                        <button type="button" className={styles.service} disabled={busy || qty === null} onClick={() => add.mutate([service])} aria-label={`Put ${service.name} on ${what}`}>
-                          <Icon name="plus" size={15} />
-                          <span className={styles.serviceText}>
-                            <span className={styles.serviceName}>{service.name}</span>
-                            <span className={styles.serviceSub}>
-                              {qty === null ? "Needs a value the takeoff doesn't have" : byPrice ? `Price works out to ${formatMoney(qty)}` : `${formatAmount(qty)} ${service.unit} × ${formatMoneyCents(service.unit_price)}`}
-                              {where ? ` · ${where}` : ""}
-                              {pricesRowsAgain(service) ? ` · ${sameRows.join(" and ")} ${sameRows.length === 1 ? "prices" : "price"} the same stall rows` : ""}
-                            </span>
-                          </span>
-                          {qty !== null && <span className={styles.serviceAmount}>{formatMoney(byPrice ? qty : qty * service.unit_price)}</span>}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </>
-          )}
-          {((work !== "pave" && !priced) || quote.lines.some((l) => l.formula)) && (
-            <div className="paving-step-foot">
-              {work !== "pave" && !priced && <Link className="btn btn-sm" to={calculatorLink}><Icon name="calculator" size={14} />Use the calculator</Link>}
-              {quote.lines.some((l) => l.formula) && (
-                <Button size="sm" icon="refresh" loading={reprice.isPending} done={repriced} doneLabel="Updated" disabled={busy} onClick={() => reprice.mutate()} title="Work the quantities out again from the takeoff">
-                  Update quantities
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
       {quote.lines.length > 0 && (
         <div id={panelId} role={tab ? "tabpanel" : undefined} aria-label={tab ? `${label}'s lines and the ones on every option` : undefined}>
           <EstimateLines quote={quote} optionId={viewed} optionLabel={tab ? label : null} onRemove={editable ? (line) => remove.mutate(line) : undefined} busy={busy} />
+        </div>
+      )}
+
+      {/* Only what isn't on the estimate yet: what's on it is listed once, in the table above. */}
+      {chips && (
+        <section className={look.adds} aria-labelledby={`${panelId}-adds`}>
+          <header className={look.addsHead}>
+            <h3 id={`${panelId}-adds`}>{quote.lines.length ? "The takeoff can price these too" : "Add from your price list"}</h3>
+            <span>{work === "pave" ? "Sealcoat, striping, crack seal, patching and the rest; the asphalt itself is priced on the calculator." : "Each is worked out from what the takeoff measured."}</span>
+            {addable.length > 1 && forward?.key !== "add" && (
+              <button type="button" className={look.linkButton} disabled={busy} onClick={() => add.mutate(addable.map((r) => r.service))}>
+                {add.isPending ? "Adding…" : `Add all ${addable.length}`}
+              </button>
+            )}
+          </header>
+          {tab && notYet.length > 0 && (
+            <div className={styles.place}>
+              <span id={`${panelId}-place`}>For {label}. What you add goes</span>
+              <div className="segmented" role="group" aria-labelledby={`${panelId}-place`}>
+                <button type="button" aria-pressed={place === "only"} onClick={() => setPlace("only")}>Only on {label}</button>
+                <button type="button" aria-pressed={place === "every"} onClick={() => setPlace("every")}>On every option</button>
+              </div>
+            </div>
+          )}
+          {loadingServices ? (
+            <p className={look.addNote} role="status">Loading your price list…</p>
+          ) : !rows.length ? (
+            <EmptyState inline title={work === "pave" ? "No extras from your price list for this takeoff" : "None of your services price from this takeoff"}>
+              Add the standard paving services on the <Link to="/paving">Paving</Link> page, or give your own a formula in <Link to="/settings?tab=prices">Settings → Price list</Link>.
+            </EmptyState>
+          ) : (
+            <ul className={look.chips} role="list">
+              {notYet.map(({ service, qty }) => {
+                const byPrice = service.formula_target === "unit_price";
+                const goesTo = tab ? destination(service) : null;
+                // Where it goes, when that isn't where the control says.
+                const where = goesTo && place === "every" ? destinationText(goesTo, label) : null;
+                const what = !tab ? "the estimate" : goesTo ? label : "every option";
+                const again = pricesRowsAgain(service);
+                return (
+                  <li key={service.id}>
+                    <button type="button" className={look.add} disabled={busy || qty === null} onClick={() => add.mutate([service])} aria-label={`Put ${service.name} on ${what}`}>
+                      <Icon name="plus" size={15} />
+                      <span className={look.addText}>
+                        <span>{service.name}</span>
+                        <small>
+                          {qty === null ? "Needs a value the takeoff doesn't have" : byPrice ? `Works out to ${formatMoney(qty)}` : `${formatAmount(qty)} ${service.unit} · ${formatMoney(qty * service.unit_price)}`}
+                          {where ? ` · ${where}` : ""}
+                          {again ? ` · ${sameRows.join(" and ")} ${sameRows.length === 1 ? "prices" : "price"} the same stall rows` : ""}
+                        </small>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {editable && takeoff && !priced && (
+        <p className={look.calcLine}>
+          <Icon name="calculator" size={16} />
+          {work === "pave" ? (
+            <span>Price the paving on the calculator: the takeoff's {formatNumber(vars?.asphalt_sqft ?? 0)} sq ft of asphalt fills in, and its tons, crew days, trucking and profit come back here as one line.</span>
+          ) : (
+            <span>Paving the lot too? Price the asphalt on the calculator, and it comes back here as a line.</span>
+          )}
+          {forward?.key !== "calc" && <Link className="btn btn-sm" to={calculatorLink}><Icon name="calculator" size={14} />Use the calculator</Link>}
+        </p>
+      )}
+      {editable && takeoff && quote.lines.some((l) => l.formula) && (
+        <div className={look.foot}>
+          <Button size="sm" icon="refresh" loading={reprice.isPending} done={repriced} doneLabel="Updated" disabled={busy} onClick={() => reprice.mutate()} title="Work the quantities out again from the takeoff">
+            Update quantities
+          </Button>
+          <span className={look.quiet}>Changed the takeoff? This works each amount out from it again.</span>
         </div>
       )}
     </div>

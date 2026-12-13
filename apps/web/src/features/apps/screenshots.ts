@@ -146,7 +146,7 @@ export const SCREENSHOTS: Record<string, Screenshot[]> = {
     { light: driveInsuranceViewerLight, dark: driveInsuranceViewerDark, alt: "A certificate of insurance opened in Drive's viewer, to read, edit or download" },
   ],
   marketing: [
-    { light: marketingOverviewLight, dark: marketingOverviewDark, alt: "Marketing: emails sent, revenue from campaigns, review requests and referrals, above the automated campaigns with their opens, clicks and bookings" },
+    { light: marketingOverviewLight, dark: marketingOverviewDark, alt: "Marketing: what campaign emails and referrals brought in week by week, emails sent, review requests and referrals, the automated campaigns, and where new clients came from" },
     { light: marketingCampaignResultsLight, dark: marketingCampaignResultsDark, alt: "One campaign's results: sent, opened, clicked, bookings and revenue, and who opened and clicked" },
   ],
   google_business: [
@@ -154,14 +154,14 @@ export const SCREENSHOTS: Record<string, Screenshot[]> = {
     { light: googleBusinessOverviewLight, dark: googleBusinessOverviewDark, alt: "The Reviews tab: Google's average rating, response rate, time to reply and how many asks led to a review, above the review-ask settings" },
   ],
   meta: [
-    { light: metaSocialPostsLight, dark: metaSocialPostsDark, alt: "Social posts: job photos and review cards scheduled and posted to Facebook and Instagram, with a link to each post" },
+    { light: metaSocialPostsLight, dark: metaSocialPostsDark, alt: "Social: the next two weeks, the Facebook, Instagram and Google pages it posts to, and the job photos already posted there" },
   ],
   paving: [
-    { light: pavingProjectsLight, dark: pavingProjectsDark, alt: "Paving: parking lot and driveway projects at every stage, each with its measured area and price" },
+    { light: pavingProjectsLight, dark: pavingProjectsDark, alt: "Paving: the money at each stage, then the open projects grouped by what they need next, each with its area, price and one button" },
   ],
   roofing: [
-    { light: roofingProjectsLight, dark: roofingProjectsDark, alt: "Roofing: roof estimates at every stage, from measuring on site to signed and scheduled, with each roof's squares, pitch and price range" },
-    { light: roofingPackagesLight, dark: roofingPackagesDark, alt: "One roof estimate: Good, Better and Best priced by the square from the measured roof, and the range the homeowner was sent" },
+    { light: roofingProjectsLight, dark: roofingProjectsDark, alt: "Roofing: the money at each stage, then roof estimates grouped by what they need next, each with its squares, pitch, price or range and one button" },
+    { light: roofingPackagesLight, dark: roofingPackagesDark, alt: "One roof estimate: Good, Better and Best side by side with their ranges on one line, each amount from the measured roof, and what you keep" },
   ],
   google_calendar: [
     { light: googleCalendarScheduleLight, dark: googleCalendarScheduleDark, alt: "The schedule with Google calendars beside the visits: one that belongs to a crew, in that crew's lane, and one for the whole team" },
@@ -200,8 +200,8 @@ export const SCREENSHOTS: Record<string, Screenshot[]> = {
     { light: twilioMessagesLight, dark: twilioMessagesDark, alt: "Messages: text conversations with clients, one open with a visit reminder, an on-my-way text and the client's replies" },
   ],
   fal: [
-    { light: findLight, dark: findDark, alt: "Find paving on the measuring map: asphalt, concrete and stalls, found on the aerial in view" },
+    { light: findLight, dark: findDark, alt: "Find everything in view: the asphalt and concrete for fal.ai to find on the aerial, stalls to count, and what it costs" },
     { light: takeoffLight, dark: takeoffDark, alt: "A parking lot takeoff on the aerial: asphalt outlined, stall rows, ADA stalls and crack seal, each in its own color" },
-    { light: projectLight, dark: projectDark, alt: "The paving project: the takeoff sheet with its quantities, on the way from estimate to invoice" },
+    { light: projectLight, dark: projectDark, alt: "A paving project at its schedule step: the client said yes, the next working days with the forecast and the crew's bookings, and the lot drawn from its takeoff" },
   ],
 };

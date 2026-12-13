@@ -12,7 +12,7 @@ import styles from "./WebAddressSettings.module.css";
 
 type Railway = NonNullable<AddressOverview["railway"]>;
 
-const TOKEN_INTRO = "With a project token, Crewtavo shows what it costs, warns you before the trial runs out, and sets up your web address, the same as logging in.";
+export const TOKEN_INTRO = "With a project token, Crewtavo shows what it costs, warns you before the trial runs out, and sets up your web address, the same as logging in.";
 
 export function RailwayConnect({ railway, returnTo }: { railway: Railway; returnTo: RailwayReturn }) {
   return (

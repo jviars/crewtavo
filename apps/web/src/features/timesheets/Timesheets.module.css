@@ -1,127 +1,442 @@
 /*
- * Timesheets (Page-Timesheets.dc.html; on a phone Mobile-Business.dc.html, Timesheets): the running
- * clock as a line between hairlines, the week's arrows, then each person: their face, name and hours
- * on a hairline, a strip of the week's days, and their entries as quiet rows that line up like a table.
+ * Timesheets (Timesheets-Hours, -Mileage and -Pay.dc.html; on a phone Mobile-Business.dc.html,
+ * Timesheets). Flat: figures on hairlines, a grid of the week, rows between hairlines, and color only
+ * where it means something: the kinds of work in the bars, trucks and own cars, the parts of pay.
+ * On a phone each part stacks, and lists sit in the grouped page's white cards.
  */
 
-/* The running clock (ClockCard, from My day) drawn as one line between hairlines here. */
-.clock :global(.clock-card) { gap: 12px; padding: 10px 0; border: 0; border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); border-radius: 0; background: none; }
-.clock :global(.clock-what) { font-size: var(--fs-14); }
-.clock :global(.clock-text) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
-.clock :global(.clock-meta), .clock :global(.clock-note) { margin: 0; font-size: var(--fs-13); }
-.clock :global(.clock-acts) { gap: 6px; }
-.clock :global(.clock-acts .btn:not(.btn-primary, .btn-danger, .btn-danger-solid)) { height: var(--control-sm); padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: transparent; color: var(--ink); font-size: var(--fs-13); }
-.clock :global(.clock-acts .btn:not(.btn-primary, .btn-danger, .btn-danger-solid):hover) { background: var(--fill-2); }
+/* The colors the three tabs draw with, in both themes. Teal visits, pale teal assessments, amber
+   driving and own cars, slate shop time and trucks, grey other work; pay hourly teal, piece pale teal,
+   commission violet, mileage amber. */
+.page {
+  --ts-visit: var(--job);
+  --ts-assess: #7fcfbf;
+  --ts-drive: #e5a422;
+  --ts-shop: #5f7d8c;
+  --ts-other: #c9c8c1;
+  --ts-truck: var(--ts-shop);
+  --ts-own: var(--ts-drive);
+  --ts-hourly: var(--job);
+  --ts-piece: var(--ts-assess);
+  --ts-commission: var(--quote);
+  --ts-miles: var(--ts-drive);
+  --ts-over: var(--ts-drive);
+  --ts-amber-text: #8a5a00;
+  --ts-amber-tint: #fdf4df;
+  --ts-rest: repeating-linear-gradient(135deg, var(--fill-3) 0 3px, var(--surface) 3px 6px);
+  --ts-waiting: repeating-linear-gradient(135deg, var(--ts-over) 0 3px, var(--ts-amber-tint) 3px 6px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+}
+:global(.dark) .page {
+  --ts-assess: color-mix(in oklab, var(--teal-12) 70%, var(--teal-9));
+  --ts-drive: var(--amber-9);
+  --ts-shop: #7f9aa8;
+  --ts-other: var(--sand-8);
+  --ts-amber-text: var(--amber-11);
+  --ts-amber-tint: var(--amber-3);
+}
 
-/* Previous week, This week, next week, and the dates. */
-.week { display: flex; align-items: center; gap: 4px; }
-.week :global(.btn-icon) { border-color: transparent; color: var(--text-2); }
-.week :global(.btn-icon:hover) { background: var(--fill-2); color: var(--ink); }
-.range { margin-left: 8px; font-size: var(--fs-14); font-weight: 600; font-variant-numeric: tabular-nums; }
-.rangeShort { display: none; }
-
-.list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
-
-/* One person's week. */
-.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 40px; padding-bottom: 8px; border-bottom: 1px solid var(--divider); }
-.face { width: 24px; height: 24px; overflow: hidden; font-size: 10px; }
-.name { margin: 0; font-size: var(--fs-14); font-weight: 650; }
-.hours { font-size: var(--fs-13); color: var(--text-2); font-variant-numeric: tabular-nums; }
-.hours b { font-weight: 600; color: var(--ink); }
+/* Shared: faces, chips, a section's heading, the key under a chart, quiet notes. */
+.face { width: 30px; height: 30px; overflow: hidden; font-size: 11px; }
+.faceLarge { width: 44px; height: 44px; font-size: 15px; }
+.faceSmall { width: 24px; height: 24px; font-size: 10px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--radius-pill); background: var(--fill-2); color: var(--text-2); font-size: var(--fs-12); font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chip[data-tone="good"] { background: var(--green-tint); color: var(--green-dark); }
+.chip[data-tone="info"] { background: var(--info-tint); color: var(--info); }
+.chip[data-tone="danger"] { background: var(--danger-tint); color: var(--danger); }
+.chip[data-tone="amber"] { background: var(--ts-amber-tint); color: var(--ts-amber-text); }
+.chip[data-dot]::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.sectionHead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.sectionHead h2 { flex: 1; margin: 0; font-size: var(--fs-16); font-weight: 650; letter-spacing: var(--tracking-tight); }
+.sectionHead > span { font-size: var(--fs-12); color: var(--text-3); }
+.count { margin-left: 4px; font-weight: 500; color: var(--text-3); }
+.key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 14px; font-size: var(--fs-12); color: var(--text-3); }
+.key > span { display: inline-flex; align-items: center; gap: 6px; }
+.key i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
+.key i[data-rest] { background: var(--ts-rest); box-shadow: inset 0 0 0 1px var(--fill-3); }
+.key i[data-waiting] { background: var(--ts-waiting); }
+.key i.keyLine { height: 5px; }
+.note { margin: 12px 0 0; max-width: 92ch; font-size: var(--fs-12); line-height: 1.5; color: var(--text-3); }
 .quiet { font-size: var(--fs-12); color: var(--text-3); font-variant-numeric: tabular-nums; }
-.over { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--warning) 14%, transparent); color: var(--warning); font-size: var(--fs-11); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.approve { margin-left: auto; }
-.approve:global(.btn) { height: 26px; padding: 0 9px; border-radius: 6px; font-size: var(--fs-12); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.empty { padding-block: 24px; }
+.linkButton { padding: 0; border: 0; background: none; color: var(--green-dark); font: inherit; font-weight: 600; cursor: pointer; }
+.linkButton:hover { text-decoration: underline; text-underline-offset: 2px; }
+.linkButton:disabled { opacity: 0.6; cursor: progress; }
 
-.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 6px 0 2px; }
-.day { padding: 6px 0; font-size: var(--fs-12); color: var(--text-3); text-align: center; }
-.day b { display: block; font-size: var(--fs-13); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.day[data-off] b { font-weight: 400; color: var(--quiet); }
-.day[data-today] { color: var(--green-dark); font-weight: 600; }
+/* --- Hours ------------------------------------------------------------------------------------ */
 
-/* An entry: day, times, what, hours, where it stands, its menu. Every row has the same columns, so they line up. */
-.entry { display: grid; grid-template-columns: 44px 150px minmax(0, 1fr) 72px 128px 28px; grid-template-areas: "day time what hours status more"; gap: 12px; align-items: center; min-height: 44px; padding: 8px 0; border-bottom: 1px solid var(--row-divider); font-size: var(--fs-13); }
-.when { display: contents; }
-.entryDay { grid-area: day; color: var(--text-3); }
+/* Who's on the clock right now, then your own clock (ClockCard, drawn as one line here). */
+.now { display: flex; align-items: center; gap: 18px; min-width: 0; padding: 12px 18px; border-radius: 14px; background: var(--fill); }
+.nowLabel { display: inline-flex; align-items: center; gap: 10px; flex: none; font-size: var(--fs-13); font-weight: 650; white-space: nowrap; }
+.nowLabel::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green-solid); box-shadow: 0 0 0 4px var(--green-tint); }
+.nowLabel[data-none] { font-weight: 500; color: var(--text-3); }
+.nowLabel[data-none]::before { box-sizing: border-box; border: 2px solid var(--check-edge); background: none; box-shadow: none; }
+.onClock { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: 1; gap: 8px 22px; min-width: 0; }
+.onPerson { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 4px; margin: -4px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.onPerson:hover { background: var(--fill-2); }
+.onPerson .face { width: 28px; height: 28px; }
+.onText { display: grid; min-width: 0; font-size: var(--fs-13); }
+.onText b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.onText b span { font-weight: 500; color: var(--text-3); }
+.onText small { overflow: hidden; font-size: var(--fs-12); color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; }
+.onMore { align-self: center; font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; }
+.mine { flex: none; min-width: 0; margin-left: auto; padding-left: 18px; border-left: 1px solid var(--border); }
+.now[data-mine-only] .mine, .now:not(:has(.nowLabel)) .mine { flex: 1; margin: 0; padding: 0; border: 0; }
+.mine :global(.clock-card) { gap: 10px; padding: 0; border: 0; border-radius: 0; background: none; }
+.mine :global(.clock-dot) { display: none; }
+.mine :global(.clock-text) { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.mine :global(.clock-what) { font-size: var(--fs-13); font-weight: 500; color: var(--text-3); }
+.mine :global(.clock-card[data-on] .clock-what) { font-weight: 600; color: var(--ink); }
+.mine :global(.clock-meta) { font-size: var(--fs-12); }
+.mine :global(.clock-note) { display: none; }
+.now[data-mine-only] .mine :global(.clock-note) { display: block; margin: 0; font-size: var(--fs-12); }
+.mine :global(.clock-acts) { gap: 6px; }
+.mine :global(.clock-acts .btn:not(.btn-primary, .btn-danger, .btn-danger-solid)) { height: var(--control-sm); padding: 0 12px; border: 1px solid var(--button-border); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font-size: var(--fs-13); }
+.mine :global(.clock-acts .btn:not(.btn-primary, .btn-danger, .btn-danger-solid):hover) { background: var(--fill-2); }
+
+/* The week's row: the arrows and This week as one control, the dates, the week's figures. */
+.weekRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
+.week { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.weekButtons { display: inline-flex; align-items: stretch; height: var(--control); overflow: hidden; border: 1px solid var(--button-border); border-radius: 10px; background: var(--surface); }
+.weekButtons button { display: grid; place-items: center; min-width: 36px; padding: 0 10px; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
+.weekButtons button + button { border-left: 1px solid var(--divider); }
+.weekButtons button:hover { background: var(--fill-2); }
+.weekButtons button:focus-visible { outline-offset: -2px; }
+.range { margin: 0; font-size: var(--fs-16); font-weight: 650; letter-spacing: var(--tracking-tight); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rangeShort { display: none; }
+.figs { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
+.figs > div { display: flex; flex-direction: column-reverse; }
+.figs dt { font-size: var(--fs-12); color: var(--text-3); }
+.figs dd { margin: 0; font-size: var(--fs-20); font-weight: 700; letter-spacing: -0.01em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.figs > div[data-tone="warning"] dd { color: var(--ts-amber-text); }
+
+/* The team's week: a row a person, each day a bar across the working day. */
+.gridSection { min-width: 0; }
+.grid { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--fs-13); }
+.colPerson { width: 19%; }
+.colWeek { width: 14%; }
+.grid thead th { padding: 0 6px 8px; border-bottom: 1px solid var(--border); color: var(--text-3); font-size: var(--fs-12); font-weight: 600; text-align: left; white-space: nowrap; }
+.grid thead th[data-today] { color: var(--ink); }
+.todayTag { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--solid); color: var(--on-solid); font-size: var(--fs-11); font-weight: 600; }
+.grid tbody th, .grid td { padding: 12px 6px; border-bottom: 1px solid var(--row-divider); vertical-align: middle; }
+.grid tbody th { padding-left: 0; text-align: left; font-weight: inherit; }
+.grid tr > :first-child { padding-left: 0; }
+.grid tr > :last-child { padding-right: 0; text-align: right; }
+.grid tbody tr:last-child > * { border-bottom: 0; }
+.grid tbody tr { cursor: pointer; }
+.grid tbody tr:hover > * { background-color: var(--fill); }
+.grid td[data-today] { background: linear-gradient(var(--fill), var(--fill)) 2px 0 / calc(100% - 4px) 100% no-repeat; }
+.grid tbody tr[data-selected] > * { background: var(--job-tint); }
+.grid tbody tr[data-selected] .who { padding-left: 10px; }
+.who { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.who:focus-visible { outline-offset: 4px; }
+.whoText { display: grid; min-width: 0; }
+.whoName { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.whoText small { overflow: hidden; font-size: var(--fs-12); color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; }
+.dayName { display: none; }
+.dayHours { display: block; margin-bottom: 6px; font-size: var(--fs-13); font-weight: 650; font-variant-numeric: tabular-nums; }
+.dayOff { display: block; font-weight: 500; color: var(--text-4); }
+.flag { margin-left: 3px; color: var(--danger); font-weight: 700; }
+.track { position: relative; display: block; height: 12px; border-radius: 4px; background: var(--fill-2); }
+.track i { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.track i[data-rest] { background: var(--ts-rest); }
+.track i[data-running] { box-shadow: 3px 0 0 -1px var(--surface), 6px 0 0 -1px var(--ts-visit); }
+.track s { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--danger); }
+.weekCell { display: grid; justify-items: end; gap: 6px; }
+.weekTotal { font-size: var(--fs-14); font-weight: 700; font-variant-numeric: tabular-nums; }
+.weekTotal small { font-size: var(--fs-12); font-weight: 500; color: var(--text-3); }
+.forty { position: relative; width: min(120px, 100%); height: 6px; border-radius: 3px; background: var(--fill-2); }
+.forty i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--job); }
+.forty i[data-over] { background: var(--ts-over); }
+.forty s { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--ink); }
+.weekNote { font-size: var(--fs-11); font-weight: 600; white-space: nowrap; }
+.weekNote[data-tone="over"] { color: var(--ts-amber-text); }
+.weekNote[data-tone="check"] { color: var(--danger); }
+.weekNote[data-tone="ok"] { color: var(--green-dark); }
+.weekNote[data-tone="wait"] { font-weight: 500; color: var(--text-3); }
+
+/* One person's week, opened from the grid: their figures, then their entries by day. */
+.person { display: grid; gap: 4px; min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding-bottom: 12px; scroll-margin-top: calc(var(--topbar-height) + 16px); }
+.headText { display: grid; gap: 2px; min-width: 0; }
+.name { margin: 0; font-size: var(--fs-18); font-weight: 700; letter-spacing: var(--tracking-tight); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: var(--fs-13); color: var(--text-3); }
+.hours { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.hours b { font-weight: 650; color: var(--ink); }
+.headActions { display: flex; gap: 8px; margin-left: auto; }
+.entries { display: grid; }
+.fold { display: flex; align-items: center; gap: 10px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--row-divider); background: none; color: var(--text-3); font: inherit; font-size: var(--fs-13); text-align: left; cursor: pointer; }
+.fold:hover { color: var(--ink); }
+.dayGroup { display: grid; }
+.dayHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 18px 0 8px; border-bottom: 1px solid var(--border); font-size: var(--fs-13); font-weight: 650; }
+.dayHead span span { margin-left: 4px; font-weight: 500; color: var(--text-3); }
+.dayHead b { font-variant-numeric: tabular-nums; }
+.entries > .dayGroup:first-child .dayHead { padding-top: 4px; }
+
+/* An entry: when, what, hours, where it stands, its menu. Every row has the same columns. */
+.entry { display: grid; grid-template-columns: 160px minmax(0, 1fr) 64px 132px 34px; grid-template-areas: "time what hours status more"; gap: 14px; align-items: center; min-height: 52px; padding: 9px 0; border-bottom: 1px solid var(--row-divider); font-size: var(--fs-13); }
 .time { grid-area: time; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.what { grid-area: what; min-width: 0; }
-.whatTitle { display: block; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.what { grid-area: what; display: grid; gap: 1px; min-width: 0; }
+.whatTitle { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; color: var(--ink); }
+.whatTitle > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.swatch { width: 9px; height: 9px; flex: none; border-radius: 3px; }
+.swatch[data-rest] { background: var(--ts-rest); box-shadow: inset 0 0 0 1px var(--fill-3); }
 .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: var(--fs-12); color: var(--text-3); }
+.entry .sub, .entry .edited { padding-left: 17px; }
+.sub > span:not(:last-child)::after { content: " ·"; }
 .sub a { color: inherit; text-decoration: underline; text-decoration-color: var(--divider); text-underline-offset: 2px; }
 .sub a:hover { color: var(--ink); }
 .sub svg { flex: none; color: var(--quiet); }
 .place { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .place[data-tone="warning"] { color: var(--warning); }
 .place[data-tone="warning"] svg { color: currentColor; }
-.edited { display: block; padding: 0; border: 0; background: none; color: var(--text-3); font: inherit; font-size: var(--fs-12); text-align: left; cursor: pointer; }
-.edited:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
-.entryHours { grid-area: hours; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.entryHours[data-unpaid] { font-weight: 400; color: var(--text-3); }
-.status { grid-area: status; min-width: 0; }
+.edited { display: block; padding: 0; border: 0; background: none; color: var(--info); font: inherit; font-size: var(--fs-12); text-align: left; cursor: pointer; }
+.edited:hover { text-decoration: underline; text-underline-offset: 2px; }
+.entryHours { grid-area: hours; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.entryHours[data-unpaid] { font-weight: 500; color: var(--text-4); text-decoration: line-through; }
+.status { grid-area: status; display: flex; min-width: 0; }
 .more { grid-area: more; justify-self: end; }
-.more :global(.btn) { width: 28px; height: 28px; border-color: transparent; color: var(--text-3); }
+.more :global(.btn) { width: 30px; height: 30px; border-color: transparent; color: var(--text-3); }
 .more :global(.btn:hover) { background: var(--fill-2); color: var(--ink); }
 .gone s { color: var(--text-3); }
 
-.empty { padding-block: 24px; }
+/* --- Mileage ---------------------------------------------------------------------------------- */
 
-@media (max-width: 900px) {
-  .clock :global(.clock-card) { padding: 12px 16px; border: 0; border-radius: 14px; background: var(--m-card); }
-  .clock :global(.clock-acts .btn:not(.btn-primary, .btn-danger, .btn-danger-solid)) { height: 36px; border: 0; border-radius: 10px; background: var(--fill-2); }
-  .week { justify-content: space-between; gap: 8px; }
-  .week :global(.btn-icon) { width: 40px; height: 40px; border-radius: var(--radius-pill); background: var(--m-card); }
-  .range { order: 2; flex: 1; margin: 0; font-size: var(--fs-15); text-align: center; }
-  .rangeShort { display: inline; }
-  .prev { order: 1; }
-  .next { order: 3; }
-  .thisWeek { order: 4; }
-  .list { gap: 12px; }
-  .person { overflow: hidden; border-radius: 14px; background: var(--m-card); }
-  .head { min-height: 52px; padding: 10px 16px; border-bottom: 1px solid var(--row-divider); }
-  .name { font-size: var(--fs-15); }
-  .hours { flex-basis: 100%; order: 5; margin-left: 34px; margin-top: -4px; font-size: var(--fs-13); }
-  .approve:global(.btn) { height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--fill-2); font-size: var(--fs-14); }
-  /* 36px to look at, 44px to tap. */
-  .approve:global(.btn)::after, .clock :global(.clock-acts .btn)::after { content: ""; position: absolute; inset: -4px 0; }
-  .days { margin: 4px 0 0; padding: 0 12px 8px; border-bottom: 1px solid var(--row-divider); }
-  .day { font-size: var(--fs-11); }
-  .day b { font-size: var(--fs-14); }
-  .entry { grid-template-columns: minmax(0, 1fr) auto 40px; grid-template-areas: "when hours more" "what status more"; gap: 2px 10px; padding: 10px 8px 10px 16px; font-size: var(--fs-14); }
-  .entry:last-child { border-bottom: 0; }
-  .when { display: flex; grid-area: when; gap: 6px; min-width: 0; }
-  .entryDay { font-weight: 600; color: var(--ink); }
-  .time { overflow: hidden; text-overflow: ellipsis; }
-  .whatTitle { white-space: normal; }
-  .sub { font-size: var(--fs-13); }
-  .status { justify-self: end; }
-  .more { align-self: center; }
-  .more :global(.btn) { width: 40px; height: 40px; }
-  /* Straight on the grey ground, never in a box of its own. */
-  .empty { padding: 32px 16px; }
-}
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+.chartSection { min-width: 0; }
+/* Business distance each day: a column a day, trucks under own cars. */
+.dayChart { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 10px; }
+.yAxis { display: flex; flex-direction: column; justify-content: space-between; height: 150px; font-size: var(--fs-11); line-height: 0; color: var(--text-4); text-align: right; font-variant-numeric: tabular-nums; }
+.plot { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px; align-items: end; height: 150px; background: linear-gradient(var(--divider), var(--divider)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--divider), var(--divider)) 0 50% / 100% 1px no-repeat, linear-gradient(var(--border-strong), var(--border-strong)) 0 100% / 100% 1px no-repeat; }
+.column { display: flex; flex-direction: column-reverse; gap: 2px; height: 100%; }
+.column i { display: block; min-height: 2px; border-radius: 3px; }
+.column i:last-child { border-radius: 5px 5px 3px 3px; }
+.xAxis { grid-column: 2; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px; margin-top: 8px; font-size: var(--fs-11); color: var(--text-3); text-align: center; }
+.xAxis b { display: block; color: var(--ink); font-size: var(--fs-12); font-weight: 650; font-variant-numeric: tabular-nums; }
+/* Each person's business distance: trucks, then own cars. */
+.hbars { display: grid; gap: 14px; }
+.hbars > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; font-size: var(--fs-13); }
+.hbarName { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.hbarName > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbarValue { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hbarValue small { margin-left: 6px; font-size: var(--fs-12); font-weight: 500; color: var(--text-3); }
+.hbar { grid-column: 1 / -1; display: flex; gap: 2px; height: 8px; overflow: hidden; border-radius: 4px; background: var(--fill-2); }
+.hbar i { display: block; height: 100%; }
+/* Trips by person: an open person is a heading over their trips; a folded one is a line. */
+.tripPeople { display: grid; }
+.tripGroup { display: grid; }
+.tripHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; width: 100%; padding: 14px 0 8px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tripHeadName { font-size: var(--fs-15); font-weight: 650; }
+.tripHeadMeta { display: flex; flex: 1; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-13); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.tripHeadMeta b { color: var(--ink); font-weight: 650; }
+.tripHead > svg { color: var(--text-3); }
+.tripHead:hover > svg { color: var(--ink); }
+.trips { display: grid; }
+.trip { display: grid; grid-template-columns: 64px 76px minmax(0, 1fr) 150px 150px 34px; grid-template-areas: "day distance what vehicle status more"; gap: 14px; align-items: center; min-height: 52px; padding: 9px 0; border-bottom: 1px solid var(--row-divider); font-size: var(--fs-13); }
+.tripDay { grid-area: day; color: var(--text-2); white-space: nowrap; }
+.tripDistance { grid-area: distance; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tripDistance[data-personal] { font-weight: 500; color: var(--text-3); }
+.trip .what { padding-left: 4px; }
+.vehicle { grid-area: vehicle; display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-2); white-space: nowrap; }
+.vehicle i { width: 9px; height: 9px; flex: none; border-radius: 3px; }
+.trip .status { grid-area: status; }
+.trip .more { grid-area: more; }
+.tripFolded { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto 16px; gap: 12px; align-items: center; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--row-divider); background: none; color: inherit; font: inherit; font-size: var(--fs-13); text-align: left; cursor: pointer; }
+.tripFolded:last-child { border-bottom: 0; }
+.tripFolded:hover { background: var(--fill); }
+.tripFolded > svg { color: var(--text-3); }
+.tripFoldedName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tripFoldedName b { font-weight: 600; }
+.tripFoldedName span { color: var(--text-3); }
+.tripFoldedValue { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* Timesheets → Pay: the period, then its figures, the people and the periods paid before. */
-/* The periods and the dates share a line while both fit, the dates at its end; on a narrower window
-   the dates go under the periods (at the start, as on a phone) so no period's name is cut off. */
+/* --- Pay -------------------------------------------------------------------------------------- */
+
+/* The period: the usual ones as chips, any dates at the row's end. */
 .periodBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; min-width: 0; }
-.periodBar > :global(.tabs) { flex: 0 1 auto; min-width: 0; }
-.dates { display: flex; flex: none; align-items: center; gap: 6px; font-size: var(--fs-13); }
-.dates :global(.input) { width: 148px; height: var(--control-sm); }
-.note { margin: 12px 0 0; font-size: var(--fs-12); line-height: 1.5; color: var(--text-3); }
+.periodChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.periodChip { display: inline-flex; align-items: center; height: var(--control); padding: 0 13px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-2); font: inherit; font-size: var(--fs-13); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.periodChip:hover { border-color: var(--border-strong); color: var(--ink); }
+.periodChip[aria-pressed="true"] { border-color: var(--solid); background: var(--solid); color: var(--on-solid); }
+.dates { display: flex; flex: none; align-items: center; gap: 8px; font-size: var(--fs-13); }
+.dates :global(.input) { width: 150px; height: var(--control); }
+/* While someone's time still needs approving. */
+.warn { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 12px; padding: 14px 16px; border-radius: 12px; background: var(--ts-amber-tint); color: var(--ts-amber-text); font-size: var(--fs-13); line-height: 1.45; }
+.warn > svg { flex: none; margin-top: 1px; }
+.warnText { flex: 1; min-width: 200px; }
+.warnText b { color: var(--ink); font-weight: 650; }
+.warn .linkButton { color: var(--ts-amber-text); text-decoration: underline; text-underline-offset: 2px; }
+.warn .linkButton b { color: inherit; }
+/* Each person: hours with those over 40 marked, what the pay is made of, where it stands, the pay. */
+.payTable { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--fs-13); }
+.payTable col, .payTable thead th { white-space: nowrap; }
+.payTable thead th { padding: 0 12px 10px; border-bottom: 1px solid var(--border); color: var(--text-3); font-size: var(--fs-12); font-weight: 600; text-align: left; }
+.payTable thead th:nth-child(1) { width: 23%; }
+.payTable thead th:nth-child(2) { width: 22%; }
+.payTable thead th:nth-child(3) { width: 29%; }
+.payTable thead th:nth-child(4) { width: 14%; }
+.payTable tbody th, .payTable td { padding: 12px; border-bottom: 1px solid var(--row-divider); vertical-align: middle; text-align: left; font-weight: inherit; }
+.payTable tr > :first-child { padding-left: 0; }
+.payTable tr > :last-child { padding-right: 0; }
+.payTable tbody tr:last-child > * { border-bottom: 0; }
+.payTable tfoot td { padding-top: 12px; border-top: 1px solid var(--border); border-bottom: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.payTable .num { text-align: right; }
+.payWho { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.payHours, .made { display: grid; gap: 6px; min-width: 0; font-size: var(--fs-12); color: var(--text-3); }
+.payHours b { font-size: var(--fs-13); font-weight: 650; color: var(--ink); }
+.payHours small, .made small { font-size: var(--fs-11); color: var(--text-3); }
+.hoursBar { display: flex; gap: 2px; height: 8px; overflow: hidden; border-radius: 4px; background: var(--fill-2); }
+.hoursBar i { display: block; height: 100%; border-radius: 4px; }
+.hoursBar i[data-waiting] { background: var(--ts-waiting); }
+.madeBar { display: flex; gap: 2px; min-width: 6px; height: 10px; }
+.madeBar i { display: block; min-width: 4px; height: 100%; border-radius: 3px; }
+.made .linkButton { font-size: var(--fs-12); }
+.pieceJobs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.payAmount { font-weight: 700; }
+/* The periods paid before: one line each, chosen to open it. */
+.paidList { display: grid; }
+.paidRow { display: grid; grid-template-columns: minmax(0, 1fr) 190px 110px 120px; gap: 14px; align-items: center; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--row-divider); background: none; color: inherit; font: inherit; font-size: var(--fs-13); text-align: left; cursor: pointer; }
+.paidRow:last-child { border-bottom: 0; }
+.paidRow:hover { background: var(--fill); }
+.paidRow[aria-current] { box-shadow: inset 3px 0 0 var(--job); padding-left: 12px; background: var(--job-tint); }
+.paidRow b { font-weight: 650; }
+
+/* Commission's statement (Commissions.tsx). */
 .minus { color: var(--danger); }
 .statementTotal { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0 0; border-top: 1px solid var(--row-divider); font-size: var(--fs-14); }
 .statementTotal b { font-size: var(--fs-16); font-variant-numeric: tabular-nums; }
-@media (max-width: 900px) {
-  .periodBar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  /* The page is grouped (grey ground), so a period chip that isn't picked is white, like the kit's chips. */
-  .periodBar :global(.tabs > .tab:not([aria-pressed="true"])) { background: var(--m-card); }
-  .dates { margin-left: 0; }
-  .dates :global(.input) { flex: 1; width: auto; min-width: 0; height: 44px; }
-  .note { margin: 0; padding: 12px 0 14px; border-top: 1px solid var(--row-divider); font-size: var(--fs-13); }
-}
 
 /* Log a trip → My visits: the day's stops in order, then how far that is. */
 .tripRoute { display: grid; gap: 6px; }
 .tripRoute p { margin: 0; font-size: var(--fs-13); }
 .tripStops { display: grid; gap: 2px; margin: 0; padding-left: 20px; font-size: var(--fs-13); color: var(--text-2); }
 .tripStops li::marker { color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* A narrower computer: the on-the-clock people two across, Pay's table without its widths. */
+@media (max-width: 1240px) {
+  .onClock { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .onClock > :nth-child(3) { display: none; }
+  .pair { gap: 36px; }
+  .trip { grid-template-columns: 56px 70px minmax(0, 1fr) 120px 140px 34px; }
+}
+
+/* --- A phone ---------------------------------------------------------------------------------- */
+@media (max-width: 900px) {
+  .page { gap: 18px; }
+  .sectionHead { margin-bottom: 8px; }
+  .note { margin: 0; padding: 12px 0 0; font-size: var(--fs-13); }
+  .empty { padding: 32px 16px; }
+
+  /* The clock strip as a white card: who's on, then your clock under them. */
+  .now { flex-wrap: wrap; gap: 12px; padding: 14px 16px; background: var(--m-card); }
+  .onClock { flex-basis: 100%; grid-template-columns: minmax(0, 1fr); }
+  .onClock > :nth-child(3) { display: flex; }
+  .mine { flex-basis: 100%; margin: 0; padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--row-divider); }
+  .mine :global(.clock-acts .btn:not(.btn-primary, .btn-danger, .btn-danger-solid)) { height: 40px; border: 0; border-radius: 10px; background: var(--fill-2); }
+
+  /* The week's arrows either side of its dates, the figures two by two under them. */
+  .weekRow { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 12px; }
+  .week { justify-content: space-between; gap: 8px; }
+  .weekButtons { display: contents; }
+  .weekButtons button { width: 40px; height: 40px; border: 0; border-radius: var(--radius-pill); background: var(--m-card); }
+  .weekButtons button + button { border-left: 0; }
+  .weekButtons .thisWeek { width: auto; order: 4; padding: 0 14px; }
+  .range { order: 2; flex: 1; font-size: var(--fs-15); text-align: center; }
+  .rangeShort { display: inline; }
+  .prev { order: 1; }
+  .next { order: 3; }
+  .figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; overflow: hidden; border-radius: 14px; background: var(--m-card); }
+  .figs > div { padding: 12px 16px; border-top: 1px solid var(--row-divider); }
+  .figs > div:nth-child(-n + 2) { border-top: 0; }
+  .figs > div:nth-child(even) { border-left: 1px solid var(--row-divider); }
+  .figs dd { font-size: var(--fs-18); }
+
+  /* The grid as a card a person: name and week on top, the seven days' hours under them. */
+  .gridSection { display: grid; gap: 10px; }
+  .grid, .grid tbody { display: grid; gap: 10px; }
+  .grid thead, .grid colgroup { display: none; }
+  .grid tbody tr { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-areas: "who who who who week week week"; overflow: hidden; border-radius: 14px; background: var(--m-card); }
+  .grid tbody tr:hover > * { background-color: transparent; }
+  .grid tbody tr > * { display: block; padding: 0; border: 0; background: none; }
+  .grid tbody tr > th:first-child { grid-area: who; padding: 12px 0 10px 16px; }
+  .grid tbody tr > td:last-child { grid-area: week; padding: 12px 16px 10px 0; }
+  .grid tbody td:not(:last-child) { padding: 8px 0 10px; border-top: 1px solid var(--row-divider); text-align: center; }
+  .grid tbody td[data-today] { background: var(--fill); }
+  .grid tbody tr[data-selected] { box-shadow: inset 0 0 0 2px var(--job); }
+  .grid tbody tr[data-selected] > * { background: none; }
+  .grid tbody tr[data-selected] > th { box-shadow: none; }
+  .grid tbody tr[data-selected] .who { padding-left: 0; }
+  .dayName { display: block; font-size: var(--fs-11); color: var(--text-3); }
+  .grid td[data-today] .dayName { font-weight: 700; color: var(--ink); }
+  .dayHours { margin: 0; font-size: var(--fs-14); }
+  .dayOff { font-size: var(--fs-14); }
+  .track { display: none; }
+  .forty { width: 84px; }
+  .gridSection > .key { margin-top: 0; padding: 0 4px; }
+
+  /* Their entries in a white card, each entry two lines. */
+  .person { gap: 10px; }
+  .head { padding: 0 4px; }
+  .headActions { flex-basis: 100%; margin: 0; }
+  .headActions :global(.btn) { flex: 1; height: 44px; }
+  .entries { overflow: hidden; border-radius: 14px; background: var(--m-card); }
+  .fold { min-height: 48px; padding: 12px 16px; }
+  .dayHead { padding: 14px 16px 8px; }
+  .entries > .dayGroup:first-child .dayHead { padding-top: 14px; }
+  .entry { grid-template-columns: minmax(0, 1fr) auto 40px; grid-template-areas: "what hours more" "time status more"; gap: 4px 10px; padding: 10px 8px 10px 16px; font-size: var(--fs-14); }
+  .dayGroup:last-child .entry:last-child { border-bottom: 0; }
+  .entry .time { padding-left: 17px; font-size: var(--fs-13); }
+  .whatTitle > span { white-space: normal; }
+  .sub { font-size: var(--fs-13); }
+  .status { justify-content: flex-end; }
+  .more { align-self: center; }
+  .more :global(.btn) { width: 40px; height: 40px; }
+
+  /* Mileage: the charts one under the other, each trip two lines. */
+  .pair { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .pair > section, .tripPeople { padding: 14px 16px; border-radius: 14px; background: var(--m-card); }
+  .plot, .xAxis { gap: 8px; }
+  .tripHead { display: grid; grid-template-columns: 30px minmax(0, 1fr) 16px; gap: 2px 12px; padding-top: 8px; }
+  .tripHead > :first-child { grid-row: 1 / span 2; }
+  .tripHeadName { grid-column: 2; }
+  .tripHeadMeta { grid-column: 2; grid-row: 2; }
+  .tripHead > svg { grid-column: 3; grid-row: 1 / span 2; }
+  .trip { grid-template-columns: 52px auto minmax(0, 1fr) auto 40px; grid-template-areas: "day what what distance more" "day vehicle status status more"; gap: 6px 10px; padding: 10px 0; font-size: var(--fs-14); }
+  .trip .status { justify-content: flex-start; }
+  .trip .what { padding-left: 0; }
+  .tripDay { align-self: start; padding-top: 1px; }
+  .tripGroup:last-child .trip:last-child { border-bottom: 0; }
+  .tripFolded { grid-template-columns: 30px minmax(0, 1fr) auto 16px; }
+  .tripFolded .quiet { display: none; }
+
+  /* Pay: the chips scroll, the dates fill the row, each person a card. */
+  .periodBar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .periodChips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  .periodChips::-webkit-scrollbar { display: none; }
+  .periodChip { height: 40px; background: var(--m-card); }
+  .dates :global(.input) { flex: 1; width: auto; min-width: 0; height: 44px; }
+  .payTable, .payTable tbody { display: grid; gap: 10px; }
+  .payTable thead { display: none; }
+  .payTable tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who pay" "hours hours" "made made" "status status"; gap: 10px 12px; padding: 14px 16px; border-radius: 14px; background: var(--m-card); }
+  .payTable tbody tr > * { padding: 0; border: 0; }
+  .payTable tbody th { grid-area: who; }
+  .payTable .payHoursCell { grid-area: hours; }
+  .payTable .madeCell { grid-area: made; }
+  .payTable .payStatus { grid-area: status; }
+  .payTable .payStatus:empty { display: none; }
+  .payTable .payAmount { grid-area: pay; align-self: center; }
+  .payTable tfoot { display: block; }
+  .payTable tfoot tr { display: flex; justify-content: space-between; gap: 12px; padding: 4px 4px 0; }
+  .payTable tfoot td { padding: 0; border: 0; }
+  .payTable tfoot td:empty { display: none; }
+  .paidList { padding: 0 16px; border-radius: 14px; background: var(--m-card); }
+  .paidRow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "range amount" "when people"; gap: 2px 12px; }
+  .paidRow > :nth-child(1) { grid-area: range; }
+  .paidRow > :nth-child(2) { grid-area: when; }
+  .paidRow > :nth-child(3) { grid-area: people; text-align: right; }
+  .paidRow > :nth-child(4) { grid-area: amount; }
+  .paidRow[aria-current] { margin: 0 -16px; padding: 12px 16px; }
+}

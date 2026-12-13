@@ -14,12 +14,13 @@
  * Opened from a worksheet (?worksheet=), it updates that quote's line.
  *
  * Until an owner or admin saves the business's own setup, the prices are a sample and the page says so.
+ *
+ * Laid out as Trade-Paving-Calculator on the design canvas: the job types as a row of pills, the
+ * area, then every item in one table under one heading row, grouped by section; the profit and the
+ * office's notes under it. Beside it, the bid: its total, what it comes to a square yard and per 100
+ * sq ft, and a bar of what it's made of (materials, the crew and trucks, profit), each with its share.
  */
 import { pavingItem, pavingQuantities } from "@crewtavo/core/paving";
-import chipPhoto from "@/assets/paving/chip.webp";
-import gravelPhoto from "@/assets/paving/gravel.webp";
-import overlayPhoto from "@/assets/paving/overlay.webp";
-import pavePhoto from "@/assets/paving/pave.webp";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -74,8 +75,6 @@ import { mergeSettings } from "@/lib/companySettings";
 import { Select } from "@/components/ui/Select";
 
 const UNIT_WORDS: Record<string, string> = { gal: "gal", ton: "tons", "sq yd": "sq yd", "sq ft": "sq ft", ft: "ft", day: "days", ea: "each" };
-/** The standard job types' photos (assets/paving/README.md); one a business adds shows an icon. */
-const JOB_PHOTOS: Record<string, string> = { overlay: overlayPhoto, pave: pavePhoto, chip: chipPhoto, gravel: gravelPhoto };
 const PROFIT_WAYS: Array<{ id: ProfitBy; label: string }> = [
   { id: "day", label: "By the day" },
   { id: "percent", label: "% of cost" },
@@ -357,11 +356,7 @@ function Calculator() {
                 <div className={styles.jobs} role="group" aria-label="What kind of job?">
                   {setup.jobs.map((j) => (
                     <button key={j.id} type="button" className={styles.job} aria-pressed={input.job === j.id} onClick={() => pickJob(j.id)}>
-                      <span className={styles.jobPicture}>
-                        {JOB_PHOTOS[j.id] ? <img src={JOB_PHOTOS[j.id]} alt="" loading="lazy" decoding="async" /> : <Icon name="paving" size={24} />}
-                        {input.job === j.id && <span className={styles.jobCheck}><Icon name="check" size={12} bold /></span>}
-                      </span>
-                      <span className={styles.jobName}>{j.name}</span>
+                      {j.name}
                     </button>
                   ))}
                 </div>
@@ -370,14 +365,17 @@ function Calculator() {
             </div>
           </Section>
 
-          {sections.map((section) => (
-            <Section key={section} title={section}>
+          {sections.length > 0 && (
+            <div className={styles.lineTable}>
               <div className={styles.lineHead} aria-hidden="true">
-                <span />
+                <span>Item</span>
                 <span>Amount</span>
                 <span>Price</span>
                 <span className="num">Total</span>
               </div>
+          {sections.map((section) => (
+            <section key={section} className={styles.lineGroup} aria-label={section}>
+              <h2 className={styles.groupLabel}>{section}</h2>
               {calc.lines
                 .filter((l) => l.item.section === section)
                 .map((line) => (
@@ -390,12 +388,18 @@ function Calculator() {
                     onPrice={(v) => setSetup((s) => priceSet(s, line, v))}
                   />
                 ))}
-            </Section>
+            </section>
           ))}
+            </div>
+          )}
 
           <Section title="Profit">
             <ProfitPicker input={input} calc={calc} onChange={setInput} />
           </Section>
+          <label className="field">
+            <span>Notes for the office <span className="optional">· never on the quote</span></span>
+            <textarea className="textarea" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Quote 2 · entire driveway, including the circle" />
+          </label>
           {!setup.items.length && (
             <EmptyState inline icon="calculator" title="There's nothing to price yet" action={isAdmin && <Link className="btn" to="/paving/calculator/setup"><Icon name="plus" size={16} />Add your items</Link>}>
               {isAdmin ? "Add the materials, crews and trucks you price with in Set up." : "An owner or admin can add the items in Set up."}
@@ -406,10 +410,6 @@ function Calculator() {
         <aside className={styles.summary} aria-label="The estimate">
           <Summary calc={calc} />
           <div className={styles.summaryForm}>
-            <label className="field">
-              <span>Notes for you <span className="optional">· never on the quote</span></span>
-              <textarea className="textarea" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Quote 2 · entire driveway, including the circle" />
-            </label>
             {/* Nothing stops a bid going out at cost, so it says so first. */}
             {canSell && gap && <p className={styles.warn} role="status">{gap}</p>}
             {primary && <div className={cx(styles.summaryPrimary, "hide-mobile")}>{primary}</div>}
@@ -547,18 +547,18 @@ function Area({ input, calc, areas, autoFocus, onSqft, onSides }: { input: CalcI
 function Summary({ calc }: { calc: Calc }) {
   const parts = [
     { key: "materials", label: "Materials", value: calc.materials },
-    { key: "work", label: "Labor, milling and trucks", value: calc.work },
+    { key: "work", label: "Crew, trucks and milling", value: calc.work },
     { key: "profit", label: "Profit", value: calc.profit },
     ...(calc.toMinimum > 0 ? [{ key: "minimum", label: "Up to your minimum", value: calc.toMinimum }] : []),
   ];
   return (
     <div className={styles.sum}>
       <div className={styles.sumHead}>
-        <span className={styles.sumLabel}>Estimate</span>
+        <span className={styles.sumLabel}>The bid</span>
         <AnimatedNumber value={calc.total} format={MONEY_CENTS} className={styles.total} />
-        <span className={styles.sumNote}>{calc.sqft && calc.total ? `${formatMoneyCents(calc.perSqft)} per sq ft · ${formatMoneyCents(calc.total / calc.sqyd)} per sq yd` : "Type the area and the days to see the price."}</span>
+        <span className={styles.sumNote}>{calc.sqft && calc.total ? `${formatMoneyCents(calc.total / calc.sqyd)} a sq yd · ${formatMoneyCents(calc.perSqft * 100)} per 100 sq ft` : "Type the area and the days to see the price."}</span>
       </div>
-      <div className={styles.split} aria-hidden="true">
+      <div className={styles.split} role="img" aria-label={calc.total > 0 ? `The bid: ${parts.filter((p) => p.value > 0).map((p) => `${p.label} ${formatMoney(p.value)}`).join(", ")}` : "Nothing priced yet"}>
         {parts.map((p) => p.value > 0 && <span key={p.key} data-part={p.key} style={{ flexGrow: p.value }} />)}
       </div>
       <dl className={styles.sums}>
@@ -567,7 +567,7 @@ function Summary({ calc }: { calc: Calc }) {
             <dt><i data-part={p.key} />{p.label}</dt>
             <dd>
               {formatMoney(p.value)}
-              {p.key === "profit" && calc.total > 0 && <span className={styles.sumPct}> · {Math.round((calc.profit / calc.total) * 100)}%</span>}
+              {calc.total > 0 && <span className={styles.sumPct}>{Math.round((p.value / calc.total) * 100)}%</span>}
             </dd>
           </div>
         ))}

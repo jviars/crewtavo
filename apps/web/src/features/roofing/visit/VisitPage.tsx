@@ -5,15 +5,19 @@
  * options, notes and photos for the office and crew) and "Price" (the exact price, set with the
  * homeowner). On the right, the estimate as it prints and as they'll sign it: the business's own
  * template, letterhead and contract (the same paper as the sign page), redrawn as each change lands,
- * with the line that changed lit up. A line tapped on the paper opens to change. Landscape has the
- * two side by side, with the price and "Review and sign" along the bottom of the paper, in thumb
- * reach; portrait and phones show the paper, with the left side as a sheet over it and the price
- * along the bottom.
+ * with the line that changed lit up, and every line added or changed since the range kept lit. A line
+ * tapped on the paper opens to change. Landscape (the Trade-Roofing-iPad-Visit board) has the two side
+ * by side with no header: the left column starts with the way back and whose roof it is, and along the
+ * bottom of the paper sit the price with what changed it ("up $1,030 with 2 added"), the range with
+ * the price marked Now, whether it's inside, and "Review and sign", in thumb reach. Portrait and
+ * phones show the paper, with the left side as a sheet over it and the price along the bottom.
  *
  * An estimate that offers options shows them as cards on "Line items" (quotes/QuoteOptions.tsx): the
  * lists and the paper show the one being looked at, and "They chose this one" marks the homeowner's
  * choice, which is what the price is set for and what they sign. Review and sign waits until the
- * option looked at is the one they chose.
+ * option looked at is the one they chose, and until it's known to be theirs: the option the office
+ * showed first isn't their choice until they say yes to the range, a price is set here, or the
+ * salesperson taps "They chose …" (the paper says "Your choice" only then).
  */
 import { documentColor } from "@crewtavo/core/documents";
 import { isSiteAdjustment, marginPct, optionSentRange, rangeSettings } from "@crewtavo/core/estimates";
@@ -44,6 +48,7 @@ import { NotesThread } from "../estimate/NotesThread";
 import { RangeBar } from "../estimate/RangeBar";
 import { counts, estimateFigures, firstName, isPendingLine, LOW_MARGIN, money, packageServices, rangePosition } from "../estimate/rows";
 import { isEditableQuote, type EstimateLine, type EstimateQuote } from "../estimate/types";
+import { formatMoney } from "@/lib/format";
 import { useMaterialReprice } from "../estimate/useMaterialReprice";
 import { rangeState } from "../flow/model";
 import { useRoofPackages } from "../packages";
@@ -51,6 +56,7 @@ import { isSignedQuote, signContractInput, useCanSell, useSetSitePrice, useVisit
 import { LineEditor } from "./LineEditor";
 import {
   adjustmentNote,
+  changesLine,
   estimatePrice,
   estimateSubtotal,
   keptNote,
@@ -182,6 +188,11 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
   const view = useMemo<EstimateView | null>(() => (tab ? { optionId: tab.option.id, label: tab.tier ?? tab.option.name, own: packageServices(viewedPkg) } : null), [tab, viewedPkg]);
   // Looking at an option they didn't choose: its price shows, but it isn't the one set or signed.
   const looking = options.length > 0 && viewed !== shown;
+  // quotes.option_id is the one the office showed first until the homeowner says which they want:
+  // their yes on the range, a price set here, "They chose this one", or the salesperson saying so.
+  const firstShown = useRef(quote.option_id);
+  const [confirmed, setConfirmed] = useState(false);
+  const choiceKnown = !options.length || Boolean(quote.range_accepted_at || quote.priced_on_site_at || confirmed || quote.option_id !== firstShown.current);
   const onChanged = () => void refreshEstimateAfterEdits(queryClient, quote.id, session.company.id);
 
   const editor = useEstimateEditor({ quote, measurementId: takeoff?.id ?? null, optionId: viewed, own: view?.own });
@@ -317,11 +328,12 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
           date: quoteDate({ sent_at: details.data?.sent_at, created_at: details.data?.created_at }, tz),
           signatures: { customer: null, company: null },
           optionId: paperOptionId,
-          choice,
+          // "Your choice" only once it is theirs.
+          choice: choiceKnown && !looking ? choice : null,
           contract,
         },
       ),
-    [quote, shownTotals, paperOptionId, details.data, fields, paperLines, tz, choice, contract],
+    [quote, shownTotals, paperOptionId, details.data, fields, paperLines, tz, choice, choiceKnown, looking, contract],
   );
   const paperReady = !templatePending && Boolean(details.data);
   const paperRef = useRef<HTMLDivElement>(null);
@@ -345,6 +357,27 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
     }, 200);
   }, [paperLines, paperOptionId]);
 
+  // Every line added or changed since the range (else on this screen) stays lit on the paper.
+  const litMarks = useMemo(() => {
+    const ids = new Set(changes ? changes.filter((c) => c.kind !== "removed").map((c) => c.id) : [...editor.added, ...editor.changed]);
+    return paperLines.filter((l) => ids.has(l.id)).map((l) => l.mark);
+  }, [changes, editor.added, editor.changed, paperLines]);
+  useEffect(() => {
+    const mark = () => {
+      const root = paperRef.current;
+      if (!root) return;
+      for (const row of root.querySelectorAll("tr[data-lit]")) row.removeAttribute("data-lit");
+      for (const m of litMarks) for (const row of root.querySelectorAll(`section[data-page] tr[data-mark="${CSS.escape(m)}"]`)) row.setAttribute("data-lit", "");
+    };
+    // The paper lays itself out after it renders: mark it then, and once more when it has settled.
+    const frame = requestAnimationFrame(mark);
+    const later = window.setTimeout(mark, 400);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(later);
+    };
+  }, [litMarks, data, paperReady]);
+
   // A line tapped on the paper opens to change; the price adjustment opens the price.
   const onPaper = (target: EventTarget) => {
     const row = (target as Element).closest?.<HTMLElement>("tr[data-mark]");
@@ -357,7 +390,15 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
 
   // With options, only the option they chose is signed, and it needs lines of its own to be priced.
   const unpriced = shown !== null && !quote.lines.some((l) => l.option_id === shown && !l.optional && !isSiteAdjustment(l));
-  const blocker = options.length && !shown ? "Pick their option first" : looking ? "Mark their choice to go on" : unpriced ? "This option has no lines yet" : null;
+  const blocker = options.length && !shown ? "Pick their option first" : looking ? "Mark their choice to go on" : !choiceKnown ? "Ask which one they want" : unpriced ? "This option has no lines yet" : null;
+  // Nobody's said which yet, and the one shown first is in view: the salesperson says it's theirs.
+  // It takes Review and sign's place until then.
+  const confirmButton = !choiceKnown && !looking && chosenTab && (
+    <button type="button" className={`btn btn-primary ${styles.bigButton}`} onClick={() => setConfirmed(true)}>
+      <Icon name="check" size={20} bold />
+      They chose {labelOf(chosenTab)}
+    </button>
+  );
   const ready = !blocker && !editor.busy && !invalid && !sitePrice.isPending && price > 0;
   const review = () => {
     if (!ready) return;
@@ -382,12 +423,13 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
   const priceFigure = <AnimatedNumber className={styles.priceFigure} value={shownPrice} format={toCents(shownPrice) % 100 ? MONEY_CENTS : MONEY} />;
   const reviewButton = (
     <button type="button" className={`btn btn-primary ${styles.bigButton}`} disabled={!ready} aria-busy={sitePrice.isPending || undefined} onClick={review}>
-      {sitePrice.isPending && <Spinner size={20} />}
+      {sitePrice.isPending ? <Spinner size={20} /> : ready && <Icon name="signature" size={20} />}
       {editor.busy ? "Saving your changes…" : (blocker ?? (invalid ? "Fix the price to go on" : "Review and sign"))}
-      {!sitePrice.isPending && !editor.busy && !invalid && !blocker && <Icon name="arrowRight" size={20} bold />}
     </button>
   );
   const changeCount = changes?.length ?? 0;
+  // Under the price: what moved it.
+  const priceWhy = looking ? null : priceSet ? `Set by hand; the estimate is ${money(estimate)}` : changesLine(changes);
 
   // ---- The left side's three parts ----
   const linesPart = (
@@ -602,9 +644,19 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
       pageTitle={`Site visit · ${quote.title}`}
       brand={documentColor(template, session.company.settings)}
       step={1}
+      bare
     >
       <div className={styles.visit}>
         <section className={styles.panel} data-open={sheet || undefined} aria-label="Change the estimate">
+          <div className={styles.wideHead}>
+            <Link to={`/roofing/${quote.id}`} className={styles.back} aria-label={`Back to ${quote.title || "the project"}`}>
+              <span className={styles.backIcon}><Icon name="chevronLeft" size={20} /></span>
+            </Link>
+            <span className={styles.wideWho}>
+              <strong>{quote.client?.display_name || quote.title}</strong>
+              <span>{[quote.property?.line1, "site visit"].filter(Boolean).join(" · ")}</span>
+            </span>
+          </div>
           <div className={styles.grab} aria-hidden="true" />
           <div className={`segmented ${styles.panelTabs}`} role="tablist" aria-label="What to change">
             {TABS.map((t) => (
@@ -625,7 +677,7 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
           </div>
           <div className={styles.panelBody} role="tabpanel" id={`${baseId}-${panelTab}`} aria-labelledby={`${baseId}-${panelTab}-tab`}>
             {panelTab === "items" ? (
-              <VisitPicks quote={listed} editor={editor} quickAdds={quickAdds.data ?? []} services={services.data} takeoff={takeoff} view={view} onShow={(line) => lightUp(paperRef.current, [markOf(line)])} />
+              <VisitPicks quote={listed} editor={editor} quickAdds={quickAdds.data ?? []} services={services.data} takeoff={takeoff} view={view} changes={changes} onShow={(line) => lightUp(paperRef.current, [markOf(line)])} />
             ) : panelTab === "lines" ? (
               linesPart
             ) : (
@@ -647,23 +699,24 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
 
         <section className={styles.paperSide} aria-label={`The estimate ${first || "the homeowner"} signs`}>
           <div className={styles.paperBar}>
-            <button type="button" className={styles.paperPrice} onClick={() => openTab("price")}>
-              <span className={styles.priceLabel}>
-                {priceLabel}
-                {changeCount > 0 && <span className={styles.changeChip}>{changeCount === 1 ? "1 change" : `${changeCount} changes`}</span>}
-              </span>
+            <button type="button" className={styles.paperPrice} aria-label={`${priceLabel}: set the price`} onClick={() => openTab("price")}>
+              {options.length > 0 && <span className={styles.priceLabel}>{priceLabel}</span>}
               <span className={styles.paperPriceRow}>
                 {priceFigure}
-                <span className={styles.setHint}>
-                  <Icon name="edit" size={14} />
-                  Set
-                </span>
+                <Icon name="edit" size={16} />
               </span>
-              {note && position && <span className={styles.bottomNote} data-where={position.where}>{note.text}</span>}
+              {priceWhy && <span className={styles.priceWhy}>{priceWhy}</span>}
             </button>
+            {held && <NowRail low={held.low} high={held.high} value={shownTotals.total} tax={shownTotals.tax > 0} />}
+            {note && position && (
+              <span className={styles.rangePill} data-where={position.where}>
+                <Icon name={position.where === "above" ? "alert" : position.where === "inside" ? "check" : "info"} size={14} bold />
+                {note.short}
+              </span>
+            )}
             <div className={styles.paperGo}>
               <FormError error={sitePrice.error} />
-              {reviewButton}
+              {confirmButton || reviewButton}
             </div>
           </div>
           {looking && view && (
@@ -706,11 +759,40 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
             <strong>{priceFigure}</strong>
             {note && position && <span className={styles.bottomNote} data-where={position.where}>{note.short}</span>}
           </div>
-          {reviewButton}
+          {confirmButton || reviewButton}
         </div>
       </div>
 
       <LineEditor line={editing} editor={editor} onClose={() => setEditing(null)} />
     </VisitFrame>
+  );
+}
+
+/**
+ * The range along the bottom of the paper: its two ends, and the price now marked with its amount (held against the
+ * range with tax, as it was sent), as the board draws it. The ends sit in from the track's edges so
+ * a price below or above the range still has room to show.
+ */
+function NowRail({ low, high, value, tax }: { low: number; high: number; value: number; tax?: boolean }) {
+  const span = high - low;
+  const at = span > 0 ? (value - low) / span : 0.5;
+  const left = Math.min(98, Math.max(2, 12 + at * 76));
+  const where = value > high ? "above" : value < low ? "below" : "inside";
+  const label = `${formatMoney(value)} now, ${where === "inside" ? "inside" : where} the range of ${formatMoney(low)} to ${formatMoney(high)}`;
+  return (
+    <div className={styles.rail} role="img" aria-label={label}>
+      <div className={styles.railTrack}>
+        <span className={styles.railBand} />
+        <span className={styles.railNow} data-where={where} style={{ left: `${left.toFixed(1)}%` }}>
+          {/* The amount held against the range: with tax, as the range was sent, so it reads true beside the price before tax. */}
+          {/* Slid along by as much as the mark is, so the label stays over the track at either end. */}
+          <b style={{ transform: `translateX(-${left.toFixed(0)}%)` }}>{formatMoney(value)}{tax ? " with tax" : ""}</b>
+        </span>
+      </div>
+      <div className={styles.railEnds} aria-hidden="true">
+        <span><strong>{formatMoney(low)}</strong> low</span>
+        <span>high <strong>{formatMoney(high)}</strong></span>
+      </div>
+    </div>
   );
 }

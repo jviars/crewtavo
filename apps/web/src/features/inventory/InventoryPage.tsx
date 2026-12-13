@@ -1,34 +1,40 @@
 /**
- * Inventory: what's on each truck and in the shop, parts orders to suppliers, and the suppliers.
- * Stock is everyone's on the team (techs move and count parts); orders and suppliers are the
- * office's, with Job costs and profit, as they carry what parts cost.
+ * Inventory: what's on each truck and in the shop (the Stock tab, StockTab.tsx), parts orders to
+ * suppliers, and the suppliers, under one header (Inventory-Stock.dc.html). Stock is everyone's on
+ * the team (techs move and count parts); orders and suppliers are the office's, with Job costs and
+ * profit, as they carry what parts cost. On Stock the header has Count (a truck or place to count),
+ * the main action (Order parts for the office, Move parts for everyone else) and the rest under More:
+ * Scan, Move parts, Order what's low, Labels and Add a truck or place, each for whom it was before.
  */
 import { isOpenOrder } from "@crewtavo/core/inventory";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button, cx } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { InboxGroup, InboxList, InboxRow, ListFoot, type GroupTone } from "@/components/ui/InboxList";
-import { Menu } from "@/components/ui/Menu";
+import { Menu, type MenuEntry } from "@/components/ui/Menu";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { InboxPageSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState, NoAccess } from "@/components/ui/States";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { FilterTabs, SearchField, Toolbar } from "@/components/ui/Toolbar";
-import { formatDate, formatMoneyCents, timeAgo, todayIn } from "@/lib/format";
+import { formatDate, formatMoneyCents, todayIn } from "@/lib/format";
 import { can, hasRole, isSub, useSession } from "@/lib/session";
 import { useTabStrip } from "@/lib/tabStrip";
-import { buysParts, inventoryOn, managesStock, qty, stockLines, useLastCounts, useLocations, useOnHand, usePartCosts, useParts, useTargets, type StockLocation } from "./inventoryData";
+import { buysParts, inventoryOn, managesStock, useLocations, type StockLocation } from "./inventoryData";
 import { LabelsDialog } from "./LabelsDialog";
-import { NewOrderDialog, PlaceDialog, RestockDialog, SupplierDialog } from "./OrderDialogs";
+import { NewOrderDialog, PlaceDialog, RestockDialog, SupplierDialog, type OrderPart } from "./OrderDialogs";
 import { ORDER_TONES, orderAmount, orderStatusLabel, useOrders, useSuppliers, type Order, type Supplier } from "./ordersData";
 import { FindByScan } from "./Scanner";
-import { MoveDialog } from "./StockDialogs";
+import { CountDialog, MoveDialog } from "./StockDialogs";
+import { StockTab } from "./StockTab";
 import styles from "./Inventory.module.css";
 import { t } from "@/lib/i18n";
 
 type Tab = "stock" | "orders" | "suppliers";
-type DialogState = null | "move" | "place" | "order" | "restock" | "scan" | "labels" | { supplier: Supplier | null };
+type MoveAsk = { from?: string; to?: string; parts?: Array<{ service_id: string; quantity?: number }> };
+type OrderAsk = { location?: string; parts?: OrderPart[] };
+type DialogState = null | "move" | "place" | "order" | "restock" | "scan" | "labels" | { supplier: Supplier | null } | { move: MoveAsk } | { order: OrderAsk } | { count: StockLocation };
 
 export function InventoryPage() {
   const session = useSession();
@@ -42,19 +48,40 @@ export function InventoryPage() {
   const on = !isSub(session) && inventoryOn(session);
   // Parts move between two places, so Move parts waits for the second; before the first, the
   // empty list has the one button.
-  const places = (useLocations(session.company.id, on).data ?? []).filter((p) => p.active).length;
+  const placeList = (useLocations(session.company.id, on).data ?? []).filter((p) => p.active);
+  const places = placeList.length;
 
   if (isSub(session)) return <NoAccess title={t("Inventory")} />;
   if (!on) return <InventoryOff />;
 
+  const manages = managesStock(session);
+  // The main button: the office orders parts; everyone else moves them (from a second place on);
+  // with fewer than two places, adding one.
+  const main = places < 2 ? (manages ? "place" : null) : office ? "order" : "move";
+  const stockMore: MenuEntry[] = [
+    { label: t("Scan"), icon: "barcode", onSelect: () => setDialog("scan") },
+    { label: t("Move parts"), icon: "arrowRight", hidden: places < 2 || main === "move", onSelect: () => setDialog("move") },
+    { label: t("Order parts"), icon: "plus", hidden: !office || main === "order", onSelect: () => setDialog("order") },
+    { label: t("Order what's low"), icon: "package", hidden: !office, onSelect: () => setDialog("restock") },
+    { separator: true, hidden: !manages },
+    { label: t("Labels"), icon: "printer", description: t("Print part and shelf labels"), hidden: !manages, onSelect: () => setDialog("labels") },
+    { label: t("Add a truck or place"), icon: "plus", hidden: !manages || main === "place", onSelect: () => setDialog("place") },
+  ];
   const actions =
     tab === "stock" ? (
       places > 0 && (
         <>
-          <Button icon="barcode" onClick={() => setDialog("scan")}>{t("Scan")}</Button>
-          {managesStock(session) && <Button icon="printer" title={t("Print part and shelf labels")} onClick={() => setDialog("labels")}>{t("Labels")}</Button>}
-          {managesStock(session) && <Button variant={places < 2 ? "primary" : undefined} icon="plus" onClick={() => setDialog("place")}>{t("Add a truck or place")}</Button>}
-          {places >= 2 && <Button variant="primary" icon="arrowRight" onClick={() => setDialog("move")}>{t("Move parts")}</Button>}
+          <Menu
+            label={t("Count a truck or place")}
+            title={t("Count")}
+            triggerClassName="btn"
+            trigger={<><Icon name="clipboard" size={16} />{t("Count")}</>}
+            items={placeList.map((l) => ({ label: l.name, icon: l.equipment_id ? "truck" : "package", onSelect: () => setDialog({ count: l }) }))}
+          />
+          {main === "order" && <Button variant="primary" icon="plus" onClick={() => setDialog("order")}>{t("Order parts")}</Button>}
+          {main === "move" && <Button variant="primary" icon="arrowRight" onClick={() => setDialog("move")}>{t("Move parts")}</Button>}
+          {main === "place" && <Button variant="primary" icon="plus" onClick={() => setDialog("place")}>{t("Add a truck or place")}</Button>}
+          <Menu title={t("Inventory")} items={stockMore} />
         </>
       )
     ) : tab === "orders" ? (
@@ -76,7 +103,14 @@ export function InventoryPage() {
           <button type="button" role="tab" aria-selected={tab === "suppliers"} onClick={() => setTab("suppliers")}>{t("Suppliers")}</button>
         </div>
       )}
-      {tab === "stock" && <StockTab onAddPlace={() => setDialog("place")} />}
+      {tab === "stock" && (
+        <StockTab
+          onAddPlace={() => setDialog("place")}
+          onOrder={(order) => setDialog({ order })}
+          onMove={(move) => setDialog({ move })}
+          onOrders={() => setTab("orders")}
+        />
+      )}
       {tab === "orders" && <OrdersTab onNew={() => setDialog("order")} />}
       {tab === "suppliers" && <SuppliersTab onOpen={(supplier) => setDialog({ supplier })} />}
 
@@ -86,7 +120,10 @@ export function InventoryPage() {
       {dialog === "place" && <PlaceDialog onClose={() => setDialog(null)} />}
       {dialog === "order" && <NewOrderDialog onClose={() => setDialog(null)} />}
       {dialog === "restock" && <RestockDialog onClose={() => setDialog(null)} />}
-      {dialog && typeof dialog === "object" && <SupplierDialog supplier={dialog.supplier} onClose={() => setDialog(null)} />}
+      {dialog && typeof dialog === "object" && "supplier" in dialog && <SupplierDialog supplier={dialog.supplier} onClose={() => setDialog(null)} />}
+      {dialog && typeof dialog === "object" && "move" in dialog && <MoveDialog from={dialog.move.from} to={dialog.move.to} parts={dialog.move.parts} onClose={() => setDialog(null)} />}
+      {dialog && typeof dialog === "object" && "order" in dialog && <NewOrderDialog location={dialog.order.location} parts={dialog.order.parts} onClose={() => setDialog(null)} />}
+      {dialog && typeof dialog === "object" && "count" in dialog && <CountDialog location={dialog.count} onClose={() => setDialog(null)} />}
     </>
   );
 }
@@ -104,150 +141,6 @@ function InventoryOff() {
           : t("Ask an owner or admin to install Inventory from Apps.")}
       </EmptyState>
     </>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
-// Stock
-// ---------------------------------------------------------------------------------------------
-
-type PlaceGroup = { key: string; label: string; tone?: GroupTone; icon?: IconName; rows: StockLocation[] };
-
-function StockTab({ onAddPlace }: { onAddPlace: () => void }) {
-  const session = useSession();
-  const office = buysParts(session);
-  const locations = useLocations(session.company.id);
-  const onHand = useOnHand(session.company.id);
-  const targets = useTargets(session.company.id);
-  const parts = useParts(session.company.id);
-  const counts = useLastCounts(session.company.id);
-  const costs = usePartCosts(session.company.id, office);
-  const [search, setSearch] = useState("");
-  const term = useDeferredValue(search.trim().toLowerCase());
-  // A part's label scanned with the phone's own camera opens Inventory finding the part (scan.ts).
-  const [params, setParams] = useSearchParams();
-  const askedPart = params.get("part");
-  useEffect(() => {
-    if (!askedPart || !parts.data) return;
-    const part = parts.data.find((p) => p.id === askedPart);
-    if (part) setSearch(part.name);
-    setParams((now) => {
-      now.delete("part");
-      return now;
-    }, { replace: true });
-  }, [askedPart, parts.data, setParams]);
-
-  // Each place's parts, what's low and below zero, and what it's worth at cost (the office's).
-  const summary = useMemo(() => {
-    const map = new Map<string, { parts: number; low: number; negative: number; value: number }>();
-    if (!locations.data || !onHand.data || !targets.data || !parts.data) return map;
-    for (const l of locations.data) {
-      const lines = stockLines(l.id, onHand.data, targets.data, parts.data);
-      map.set(l.id, {
-        parts: lines.filter((x) => x.quantity > 0).length,
-        low: lines.filter((x) => x.low && x.quantity >= 0).length,
-        negative: lines.filter((x) => x.quantity < 0).length,
-        value: lines.reduce((sum, x) => sum + Math.max(x.quantity, 0) * (costs.data?.get(x.service_id) ?? 0), 0),
-      });
-    }
-    return map;
-  }, [locations.data, onHand.data, targets.data, parts.data, costs.data]);
-
-  if (locations.isPending || onHand.isPending || targets.isPending || parts.isPending) return <InboxPageSkeleton groups={2} />;
-  if (locations.error) return <ErrorState error={locations.error} onRetry={() => locations.refetch()} />;
-
-  const all = locations.data ?? [];
-  if (all.length === 0) {
-    return (
-      <EmptyState icon="package" title={t("Set up your trucks and shop")} action={managesStock(session) && <Button variant="primary" icon="plus" onClick={onAddPlace}>{t("Add a truck or place")}</Button>}>
-        {t("Add each truck from Equipment and the shop, then count what's on them. Parts a tech logs on a visit come off their truck, and a part taken from another van moves in one step, so both counts stay right.")}
-      </EmptyState>
-    );
-  }
-
-  // A search finds parts first: where each one is, and how many.
-  if (term) {
-    const byPart = new Map<string, Array<{ location: StockLocation; quantity: number }>>();
-    for (const r of onHand.data ?? []) {
-      if (r.quantity === 0) continue;
-      const location = all.find((l) => l.id === r.location_id);
-      if (location) byPart.set(r.service_id, [...(byPart.get(r.service_id) ?? []), { location, quantity: r.quantity }]);
-    }
-    const found = (parts.data ?? []).filter((p) => p.name.toLowerCase().includes(term) && byPart.has(p.id));
-    const places = all.filter((l) => l.name.toLowerCase().includes(term));
-    return (
-      <>
-        <Toolbar search={<SearchField value={search} onChange={setSearch} placeholder={t("Find a part or a truck")} label={t("Find a part or a truck")} />} />
-        {found.length === 0 && places.length === 0 ? (
-          <EmptyState icon="search" title={t("Nothing matches")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>}>{t("A part shows here once it's on a truck or in the shop.")}</EmptyState>
-        ) : (
-          <InboxList label={t("Search results")}>
-            {found.length > 0 && (
-              <InboxGroup label={t("Parts")} count={found.length}>
-                {found.map((p) => {
-                  const where = byPart.get(p.id)!.sort((a, b) => b.quantity - a.quantity);
-                  const total = where.reduce((s, w) => s + w.quantity, 0);
-                  return (
-                    <InboxRow
-                      key={p.id}
-                      to={`/inventory/locations/${where[0]!.location.id}`}
-                      title={p.name}
-                      avatar={<Icon name="package" size={16} />}
-                      square
-                      subject={<span className={styles.places}>{where.map((w) => <span key={w.location.id} className={w.quantity < 0 ? "text-danger" : undefined}>{w.location.name}: {qty(w.quantity)}</span>)}</span>}
-                      aside={<span className={styles.count}>{qty(total)}<small>{p.unit}</small></span>}
-                    />
-                  );
-                })}
-              </InboxGroup>
-            )}
-            {places.length > 0 && <InboxGroup label={t("Trucks and places")} count={places.length}>{places.map((l) => <PlaceRow key={l.id} place={l} summary={summary.get(l.id)} counted={counts.data?.get(l.id)?.counted_at} office={office} />)}</InboxGroup>}
-          </InboxList>
-        )}
-      </>
-    );
-  }
-
-  const short = (l: StockLocation) => l.active && ((summary.get(l.id)?.low ?? 0) > 0 || (summary.get(l.id)?.negative ?? 0) > 0);
-  const groups: PlaceGroup[] = [
-    { key: "low", label: t("Needs restocking"), tone: "warning", icon: "alert", rows: all.filter(short) },
-    { key: "trucks", label: t("Trucks"), rows: all.filter((l) => l.active && l.equipment_id && !short(l)) },
-    { key: "places", label: t("Shop and storage"), rows: all.filter((l) => l.active && !l.equipment_id && !short(l)) },
-    { key: "off", label: t("Turned off"), rows: all.filter((l) => !l.active) },
-  ];
-  const totalValue = office ? [...summary.values()].reduce((s, x) => s + x.value, 0) : 0;
-
-  return (
-    <>
-      <Toolbar search={<SearchField value={search} onChange={setSearch} placeholder={t("Find a part or a truck")} label={t("Find a part or a truck")} />} />
-      <InboxList label={t("Trucks and places")} foot={<ListFoot>{t.plural(all.length, { one: "{count} place", other: "{count} places" })}{office && totalValue > 0 ? ` · ${t("{amount} in parts at cost", { amount: formatMoneyCents(totalValue) })}` : ""}</ListFoot>}>
-        {groups.filter((g) => g.rows.length).map((g) => (
-          <InboxGroup key={g.key} label={g.label} count={g.rows.length} tone={g.tone} icon={g.icon}>
-            {g.rows.map((l) => <PlaceRow key={l.id} place={l} summary={summary.get(l.id)} counted={counts.data?.get(l.id)?.counted_at} office={office} />)}
-          </InboxGroup>
-        ))}
-      </InboxList>
-    </>
-  );
-}
-
-function PlaceRow({ place, summary, counted, office }: { place: StockLocation; summary?: { parts: number; low: number; negative: number; value: number }; counted?: string; office: boolean }) {
-  const crew = place.equipment?.crew;
-  return (
-    <InboxRow
-      to={`/inventory/locations/${place.id}`}
-      title={place.name}
-      avatar={<Icon name={place.equipment_id ? "truck" : "package"} size={16} />}
-      square
-      subject={place.equipment_id ? (crew ? <span className={styles.crew}><i aria-hidden="true" style={{ background: crew.color || "var(--fill-3)" }} />{crew.name}</span> : t("No crew")) : place.notes || undefined}
-      meta={[
-        summary ? t.plural(summary.parts, { one: "{count} part", other: "{count} parts" }) : null,
-        summary?.negative ? <span key="neg" className="text-danger">{t("{count} below zero", { count: summary.negative })}</span> : null,
-        summary?.low ? <span key="low" className={styles.low}>{t("{count} low", { count: summary.low })}</span> : null,
-        counted ? t("Counted {when}", { when: timeAgo(counted) }) : t("Never counted"),
-      ]}
-      aside={office && summary && summary.value > 0 ? <span className="tabular">{formatMoneyCents(summary.value)}</span> : undefined}
-    />
   );
 }
 

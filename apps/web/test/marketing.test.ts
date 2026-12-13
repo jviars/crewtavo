@@ -162,7 +162,7 @@ describe("the Ask automatically form", () => {
 
   it("says when an ask goes out in a whole sentence", () => {
     const reviews = source("../src/features/marketing/Reviews.tsx");
-    expect(reviews).toContain('askTiming("after_job", form.when');
+    expect(reviews).toContain('askTiming("after_job", f.when');
     expect(reviews).not.toContain("describeDelay(delay)} after");
   });
 
@@ -391,7 +391,7 @@ describe("the automated campaign cards' words", () => {
     expect(emailsSentHint({ emails_sent_30d: 106, automated_sent_30d: 102, opted_out: 2 })).toBe("102 automated, 4 from one-off campaigns · 2 unsubscribed");
     expect(emailsSentHint({ emails_sent_30d: 4, automated_sent_30d: 0, opted_out: 1 })).toBe("4 from one-off campaigns · 1 unsubscribed");
     expect(emailsSentHint({ emails_sent_30d: 0, automated_sent_30d: 0, opted_out: 0 })).toBe("None sent yet · 0 unsubscribed");
-    expect(source("../src/features/marketing/MarketingPage.tsx")).toContain("{emailsSentHint(s)}");
+    expect(source("../src/features/marketing/MarketingResults.tsx")).toContain("note={emailsSentHint({ emails_sent_30d: t.emails, automated_sent_30d: t.automated, opted_out: summary.opted_out })}");
   });
 
   it("say on uninstalling that following up on quotes keeps going only while it's on, in short lists", () => {
@@ -429,7 +429,8 @@ describe("the Campaigns tab and a campaign's page", () => {
     const page = source("../src/features/marketing/MarketingPage.tsx");
     expect(page).toContain('.eq("kind", "one_off")');
     expect(page.indexOf("<AutomatedCampaigns")).toBeLessThan(page.indexOf("One-off campaigns"));
-    expect(page).toContain("Revenue from campaigns");
+    // Its money, campaign emails and referrals, only for someone with Invoices.
+    expect(source("../src/features/marketing/MarketingResults.tsx")).toContain("const money = summary.campaign_revenue !== null;");
     // Only while the follow-up rule is on.
     expect(page).toContain('{followUp?.enabled && <>{" "}Following up on sent quotes keeps going.</>}');
   });
@@ -518,7 +519,7 @@ describe("the Referrals tab's credit, offer and email", () => {
 
   it("writes settings.referrals, and never the old referral_reward or referral_offer", () => {
     const tab = source("../src/features/marketing/Referrals.tsx");
-    expect(tab).toContain("save.mutate((current) => referralPatch(form, current), { onSuccess: () => setOpen(false) })");
+    expect(tab).toContain("save.mutate((current) => referralPatch(form, current), { onSuccess: onClose })");
     expect(source("../src/features/marketing/MarketingPage.tsx")).toContain("<Referrals />");
     for (const file of ["../src/features/marketing/Referrals.tsx", "../src/features/marketing/referralForm.ts", "../src/features/marketing/MarketingPage.tsx", "../src/features/clients/ClientPage.tsx"]) {
       expect(source(file), file).not.toMatch(/referral_reward|referral_offer|rewards_pending/);
@@ -587,7 +588,9 @@ describe("the Referrals tab's credit, offer and email", () => {
 
   it("says one status per referral, in StatusPill's words", () => {
     const tab = source("../src/features/marketing/Referrals.tsx");
-    expect(tab).toContain("<EntityStatus kind={pill.kind} status={pill.status} />");
+    // Each row's steps end in its credit, in StatusPill's words; read aloud, the referral and its credit.
+    expect(tab).toContain('{r.reward_status === "pending" ? "Credit" : statusText("credit", r.reward_status)}');
+    expect(tab).toContain("aria-label={`${statusText(\"referral\", r.status)}. ${statusText(pill.kind, pill.status)}`}");
     expect(source("../src/components/ui/StatusPill.tsx")).toContain('credit: { pending: "Pending", earned: "Earned", applied: "Applied", issued: "Given", none: "No credit" }');
   });
 });
@@ -768,7 +771,7 @@ describe("Google reviews on the Reviews tab", () => {
     expect(body.indexOf("{!stacked && numbers}")).toBeLessThan(body.indexOf("<AskAutomatically"));
     expect(body.indexOf("{stacked && numbers}")).toBeGreaterThan(body.indexOf("<AskNow />"));
     expect(body.indexOf("{stacked && numbers}")).toBeLessThan(body.indexOf("<GoogleReviewList"));
-    expect(tab).toContain('const STACKED = "(max-width: 900px)";');
+    expect(source("../src/features/marketing/useStacked.ts")).toContain('const STACKED = "(max-width: 900px)";');
     expect(source("../src/features/marketing/GoogleReviews.tsx")).toContain("Ask an owner or admin to connect it in Apps.");
   });
 
@@ -875,9 +878,9 @@ describe("Google reviews on the Reviews tab", () => {
     const ask = source("../src/features/marketing/Reviews.tsx").slice(source("../src/features/marketing/Reviews.tsx").indexOf("function AskNow()"));
     expect(ask).toContain("already left a Google review, so they aren't asked again. Not them?");
     expect(ask).toContain("See their review</Link> and undo the match.");
-    // The last-asked line and the button are in the other branch.
+    // The last-asked line is in the other branch, and the button shows only for a client who hasn't reviewed.
     expect(ask.indexOf("{reviewed ? (")).toBeLessThan(ask.indexOf("Last asked"));
-    expect(ask.indexOf("{reviewed ? (")).toBeLessThan(ask.indexOf('{channel === "link" ? "Copy review link" : "Ask for a review"}'));
+    expect(ask.indexOf("{!reviewed && (")).toBeLessThan(ask.indexOf('{channel === "link" ? "Copy review link" : "Ask for a review"}'));
     const client = source("../src/features/clients/ClientPage.tsx");
     expect(client).toContain("checked={!c.review_opt_out && !c.marketing_opt_out && !c.reviewed_at}");
     expect(client).toContain("Left a Google review, so not asked");
@@ -984,11 +987,11 @@ describe("Marketing → Social", () => {
     expect(composer).toContain("{GOOGLE_NEEDS_CAPTION} Write one, or leave Google off.");
   });
 
-  it("lists drafts and scheduled posts apart from posts, with the big empty state only when there are none at all", () => {
+  it("shows the next two weeks with what's planned apart from posts, and says when nothing is", () => {
     const social = source("../src/features/marketing/Social.tsx");
-    expect(social).toContain('title="Drafts and scheduled"');
-    expect(social).toContain("Nothing scheduled.");
-    expect(social).toContain("if (!noneDone) return");
+    expect(social).toContain('title="The next two weeks"');
+    expect(social).toContain('title="Posted"');
+    expect(social).toContain('"Nothing planned. Post job photos, a 4 or 5-star review or an update, now or later."');
   });
 
   it("brings a notification's post into view once, then lets the address go", () => {
@@ -996,8 +999,8 @@ describe("Marketing → Social", () => {
     expect(social).toContain('next.delete("post");');
     expect(social).toContain("}, [highlight]);");
     expect(social).not.toContain("const ref = (el: HTMLDivElement | null)");
-    // A post is the shared row (a button for a draft or scheduled one); the linked post is tinted by its class.
-    expect(social).toContain('className={cx(styles.post, highlight && "post-highlight")}');
+    // A post is a card (a button over it for a draft or scheduled one); the linked post is tinted by its class.
+    expect(social).toContain('className={cx(t.post, highlight && "post-highlight")}');
     expect(social).not.toContain('className={cx("il-row"');
   });
 
@@ -1035,8 +1038,8 @@ describe("Marketing → Social", () => {
     expect(sourceWords({ source: "review", attachment_ids: [], review: { name: null, rating: 5, words: "Great crew" } })).toBe("Review from a Google user");
     expect(sourceWords({ source: "photos", attachment_ids: ["a", "b"] })).toBe("2 photos");
     const social = source("../src/features/marketing/Social.tsx");
-    expect(social).toContain('<span className="hide-mobile"><EntityStatus kind="post" status={post.status} /></span>');
-    expect(social).toContain("function PostThumb");
+    expect(social).toContain('{!settled && <EntityStatus kind="post" status={post.status} />}');
+    expect(social).toContain("function PostPicture");
   });
 
   it("signs photo links in the browser, as the job's Photos card does, never using links the server made", () => {

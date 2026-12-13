@@ -27,6 +27,7 @@ import { toast } from "@/lib/toast";
 import { guideFinder } from "./finder";
 import { categoryLook, GuideTile } from "./GuideCover";
 import { loadSearchMisses, loadSopFeedback, reviewDueAt, useCategories, useIsEditor, useSopIndex } from "./kbData";
+import { groupSearches } from "./landing";
 import s from "./kb.module.css";
 
 interface TeamMember { user_id: string; profile: { full_name: string; avatar_url?: string | null } | null }
@@ -70,7 +71,7 @@ export function InsightsPage() {
     onSettled: refresh,
   });
 
-  const pages = index.data?.pages ?? [];
+  const pages = useMemo(() => index.data?.pages ?? [], [index.data]);
   const byId = new Map(pages.map((p) => [p.id, p]));
   const looks = new Map((categories.data ?? []).map((c, i) => [c.id, categoryLook(c.name, i)]));
   const categoryName = (id: string | null) => categories.data?.find((c) => c.id === id)?.name ?? "Uncategorized";
@@ -90,16 +91,7 @@ export function InsightsPage() {
   // Each search once, most searched first; the words as last typed.
   const find = useMemo(() => guideFinder(pages, categories.data ?? []), [pages, categories.data]);
   const searches = useMemo(() => {
-    const by = new Map<string, { said: string; spellings: Set<string>; times: number; last: string }>();
-    for (const m of misses.data ?? []) {
-      const key = m.query.trim().toLowerCase();
-      const seen = by.get(key);
-      if (seen) {
-        seen.times++;
-        seen.spellings.add(m.query);
-      } else by.set(key, { said: m.query.trim(), spellings: new Set([m.query]), times: 1, last: m.created_at });
-    }
-    return [...by.values()].sort((a, b) => b.times - a.times || b.last.localeCompare(a.last)).map((x) => ({ ...x, now: byId.get(find(x.said)[0] ?? "") ?? null }));
+    return groupSearches(misses.data ?? []).map((x) => ({ ...x, now: byId.get(find(x.said)[0] ?? "") ?? null }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [misses.data, find]);
   // Votes on the revision each guide is on now.

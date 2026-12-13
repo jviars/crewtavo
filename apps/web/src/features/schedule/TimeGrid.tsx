@@ -130,6 +130,8 @@ export const lengthOf = (v: { starts_at: string | null; ends_at: string | null }
  * US, "7 a.m." in Canada, "7 am" in Australia, "07:00" and "13:30" in the UK. Spanish keeps "a.m.".
  */
 export const clock = (minutes: number) => clockText(Math.floor(minutes / 60) % 24, minutes % 60, { style: getLocale() === "es" ? "a.m." : undefined });
+/** A visit's start as a month cell says it, the way Google Calendar does: "9am", "1:30pm" ("13:30" on a 24-hour clock, "9 a.m." where that's the way). */
+export const shortClock = (minutes: number) => clock(minutes).replace(/ ([AP])M$/, (_, m: string) => `${m.toLowerCase()}m`);
 
 /**
  * "1:30 – 2:30 PM", the way Google Calendar writes a time range ("1:30 – 2:30 p.m." too; on a

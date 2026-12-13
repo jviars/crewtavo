@@ -137,6 +137,8 @@ ALTER TABLE ONLY public.quotes
 
 CREATE INDEX quotes_change_order_idx ON public.quotes USING btree (change_order_for) WHERE (change_order_for IS NOT NULL);
 
+CREATE INDEX quotes_company_sent_idx ON public.quotes USING btree (company_id, sent_at) WHERE (sent_at IS NOT NULL);
+
 CREATE INDEX quotes_company_status_idx ON public.quotes USING btree (company_id, status, updated_at DESC);
 
 CREATE INDEX quotes_deposit_untold_idx ON public.quotes USING btree (deposit_invoice_id) WHERE ((deposit_invoice_id IS NOT NULL) AND (deposit_told_at IS NULL));

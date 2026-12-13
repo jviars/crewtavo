@@ -7,6 +7,15 @@ import { describe, expect, it } from "vitest";
 import { askSendProblems, askSummary } from "../src/features/marketing/askForm";
 import { sourceCounts } from "../src/features/marketing/LeadSources";
 import { referralSummary } from "../src/features/marketing/referralForm";
+import googleBusinessLogo from "../src/assets/apps/google-business.svg";
+import facebookLogo from "../src/assets/social/facebook.svg";
+import googleLogo from "../src/assets/social/google.svg";
+import instagramLogo from "../src/assets/social/instagram.svg";
+import nextdoorLogo from "../src/assets/social/nextdoor.svg";
+import threadsDarkLogo from "../src/assets/social/threads-dark.svg";
+import xDarkLogo from "../src/assets/social/x-dark.svg";
+import xLogo from "../src/assets/social/x.svg";
+import youtubeLogo from "../src/assets/social/youtube.svg";
 import { sourceMark } from "../src/features/marketing/SourceMark";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -26,10 +35,10 @@ describe("folded setup", () => {
     expect(askSendProblems("both", { sms: false, email: false })).toEqual({ text: "Texting isn't set up on this Crewtavo, so asks can't go by text.", email: "Email isn't connected yet, so asks can't go by email." });
     expect(askSendProblems("email", { sms: false, email: false })).toEqual({ text: null, email: "Email isn't connected yet, so asks can't go by email." });
     expect(askSendProblems("email", { sms: false, email: true })).toEqual({ text: null, email: null });
-    // The folded switch turns asking on at once, so what it can't do is said there too, not only once Edit is pressed.
+    // The switch turns asking on at once, so what it can't do is said beside it too, not only in the dialog.
     const reviews = source("../src/features/marketing/Reviews.tsx");
-    expect(reviews).toContain("<SetupSummary lines={[timing, askSummary(form)]} warnings={sendWarnings}");
-    expect(source("../src/features/marketing/SetupSummary.tsx")).toContain("styles.warnLine");
+    expect(reviews).toContain("const savedCantSend = channelShown ? askSendProblems(initial.channel, session.config.features)");
+    expect(reviews).toContain("{[savedCantSend.text, savedCantSend.email && <>{savedCantSend.email}<ConnectEmailHint /></>].map((w, i) => w && <p key={i} className={styles.warnLine}>{w}</p>)}");
   });
 
   it("says what clients and friends get from a referral", () => {
@@ -38,14 +47,16 @@ describe("folded setup", () => {
     expect(referralSummary({ referrals: { offer: "A free crack fill" } })).toBe("No credit for clients · friends see “A free crack fill”");
   });
 
-  it("puts the review link and the credit first until they're set, and asking first on a phone", () => {
+  it("puts the review link and the offer first until they're set", () => {
     const reviews = source("../src/features/marketing/Reviews.tsx");
     expect(reviews).toContain("{!linked && <ReviewLink google={g} />}");
-    expect(reviews).toContain("Add your Google review link above first.");
-    expect(reviews).toContain("sideFirst");
+    expect(reviews).toContain("{linked && <ReviewLink google={g} />}");
+    expect(reviews).toContain("Add your Google review link first.");
+    // Referrals' offer heads the side, and comes first on a phone.
     const referrals = source("../src/features/marketing/Referrals.tsx");
-    expect(referrals).toContain("{!ready && <CreditAndOffer />}");
-    expect(referrals).toContain("Add a credit or an offer above first.");
+    expect(referrals).toContain("sideFirst");
+    expect(referrals).toContain('{ready ? (canSave ? "Change the offer and email" : "See the offer and email") : "Set up the offer"}');
+    expect(referrals).toContain("Set up the offer first.");
     // An example never reads as a value that's already set.
     expect(referrals).toContain('placeholder={percent ? "e.g. 10" : "e.g. 50"}');
   });
@@ -72,32 +83,42 @@ describe("Campaigns", () => {
 
   it("shows Marketing's figures once, on Campaigns", () => {
     const page = source("../src/features/marketing/MarketingPage.tsx");
-    expect(page).toContain('{tab === "campaigns" && strip}');
+    expect(page).toContain('{tab === "campaigns" && results}');
     expect(page).not.toContain("usePhone");
   });
 });
 
 describe("logos for networks and lead sources", () => {
-  it("gives the networks their logo and the usual sources a plain icon", () => {
-    const icon = (name: string) => sourceMark(name)?.icon ?? null;
-    expect(icon("facebook")).toBe("facebook");
-    expect(icon("Website form · Google")).toBe("google");
-    expect(icon("Google Business Profile")).toBe("google");
-    expect(icon("instagram.com")).toBe("instagram");
-    expect(icon("Referral")).toBe("handshake");
-    expect(icon("Yard sign")).toBe("signpost");
-    expect(icon("Postcard")).toBe("mailbox");
-    expect(icon("Bid")).toBe("gavel");
-    expect(icon("Phone")).toBe("phone");
-    expect(icon("Website form")).toBe("globe");
+  it("gives the networks their real logo and the usual sources a plain icon", () => {
+    // A logo by its file, a plain icon by its name.
+    const mark = (name: string) => {
+      const m = sourceMark(name);
+      return !m ? null : "icon" in m ? m.icon : m.logo;
+    };
+    expect(mark("facebook")).toBe(facebookLogo);
+    expect(mark("Website form · Google")).toBe(googleLogo);
+    // Posts to "google" go on the Business Profile: Social passes its name, so its storefront shows.
+    expect(mark("Google Business Profile")).toBe(googleBusinessLogo);
+    expect(source("../src/features/marketing/Social.tsx")).toContain('network === "google" ? "Google Business Profile" : network');
+    expect(mark("instagram.com")).toBe(instagramLogo);
+    expect(mark("Nextdoor")).toBe(nextdoorLogo);
+    expect(mark("YouTube")).toBe(youtubeLogo);
+    // X, Threads and TikTok have a white version of their own for a dark screen.
+    expect(mark("X (Twitter)")).toBe(xLogo);
+    expect(sourceMark("X (Twitter)")).toMatchObject({ dark: xDarkLogo });
+    expect(sourceMark("Threads")).toMatchObject({ dark: threadsDarkLogo });
+    expect(sourceMark("facebook")).not.toHaveProperty("dark");
+    expect(mark("Referral")).toBe("handshake");
+    expect(mark("Yard sign")).toBe("signpost");
+    expect(mark("Postcard")).toBe("mailbox");
+    expect(mark("Bid")).toBe("gavel");
+    expect(mark("Phone")).toBe("phone");
+    expect(mark("Website form")).toBe("globe");
     // Words that only look like one aren't marked.
-    expect(icon("Design build")).toBeNull();
-    expect(icon("Not recorded")).toBeNull();
-    expect(icon("Everything else")).toBeNull();
-    expect(icon("Campaign")).toBeNull();
-    expect(icon("Email campaign")).toBe("mail");
-    // Brand logos carry their color; plain icons stay quiet.
-    expect(sourceMark("facebook")?.color).toBe("#1877F2");
-    expect(sourceMark("Referral")?.color).toBeUndefined();
+    expect(mark("Design build")).toBeNull();
+    expect(mark("Not recorded")).toBeNull();
+    expect(mark("Everything else")).toBeNull();
+    expect(mark("Campaign")).toBeNull();
+    expect(mark("Email campaign")).toBe("mail");
   });
 });

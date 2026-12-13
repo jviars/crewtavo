@@ -1,6 +1,8 @@
 /*
- * Roofing's list page (RoofingPage) and its tabs (RoofingTabs, also on Packages and Catalog). The
- * list itself is the shared inbox list; these are the few things that are Roofing's own.
+ * Roofing's list page (RoofingPage; Trade-Roofing-List on the design canvas) and the tabs on
+ * Packages and Catalog (RoofingTabs). The pipeline (one bar, four figures on hairlines), the groups
+ * with their dot, count and sum, and the rows: picture, project, roof, where it is, price, one button.
+ * Flat: hairlines, no cards. Tokens only, so dark mode follows.
  */
 
 /* Projects · Packages · Catalog: underline tabs, then on a phone one full-width segmented control (Mobile-Apps, Roofing). */
@@ -31,3 +33,76 @@
 @media (max-width: 900px) {
   .age, :global(.meta-dot):has(+ .age) { display: none !important; }
 }
+
+/* ---------- The pipeline ---------- */
+.pipeWrap { display: grid; gap: 14px; margin-bottom: 24px; }
+.bar { display: flex; gap: 3px; height: 10px; }
+.bar span { min-width: 6px; border-radius: 3px; background: var(--c); }
+.pipe { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
+.pipeCell { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 0 16px; border-left: 1px solid var(--divider); }
+.pipeCell:first-child { padding-left: 0; border-left: 0; }
+.pipeCell dt { display: flex; align-items: center; gap: 7px; font-size: var(--fs-13); color: var(--text-2); }
+.pipeCell dt i { width: 8px; height: 8px; flex: none; border-radius: 2px; background: var(--c); }
+.pipeCell dd { margin: 0; }
+.pipeFig { font-size: var(--fs-24); font-weight: 700; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pipeFig[data-none] { color: var(--text-4); }
+.pipeSub { font-size: var(--fs-13); color: var(--text-3); overflow-wrap: anywhere; }
+
+/* ---------- The groups and rows ---------- */
+.groups { display: grid; gap: 26px; margin-top: 18px; }
+.group { min-width: 0; }
+.groupHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--divider); }
+.groupHead h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-15); font-weight: 650; letter-spacing: -0.005em; color: var(--ink); }
+.groupHead h2 i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--c, var(--text-4)); }
+.groupCount { font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.groupSum { font-size: var(--fs-14); font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rows { margin: 0; padding: 0; list-style: none; }
+.row {
+  position: relative; display: grid; grid-template-columns: 76px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(96px, auto) minmax(112px, auto);
+  align-items: center; gap: 18px; min-height: 78px; padding: 12px 0; border-bottom: 1px solid var(--row-divider);
+}
+.row:hover { background: linear-gradient(to right, transparent, var(--fill) 8%, var(--fill) 92%, transparent); }
+.thumb { display: grid; place-items: center; width: 76px; height: 54px; overflow: hidden; border-radius: 8px; background: var(--fill-2); color: var(--quiet); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.who, .cell { display: grid; gap: 3px; min-width: 0; }
+.title { font-size: var(--fs-14); font-weight: 650; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+/* The whole row opens the project; its own button sits above. */
+.title::after { content: ""; position: absolute; inset: 0; }
+.title:focus-visible { outline: none; box-shadow: none; }
+.title:focus-visible::after { outline: 2px solid var(--green); outline-offset: -2px; border-radius: 8px; }
+.subline, .cell small, .price small { font-size: var(--fs-13); color: var(--text-3); overflow-wrap: anywhere; }
+.cell > span { font-size: var(--fs-14); color: var(--text-2); overflow-wrap: anywhere; }
+.cell > .state { font-weight: 600; color: var(--ink); }
+.price { display: grid; justify-items: end; gap: 2px; text-align: right; font-variant-numeric: tabular-nums; }
+.price b { font-size: var(--fs-14); font-weight: 650; color: var(--ink); white-space: nowrap; }
+.act { position: relative; z-index: 1; display: flex; justify-content: flex-end; }
+.act :global(.btn) { white-space: nowrap; }
+.foot { margin: 0; font-size: var(--fs-13); color: var(--text-3); }
+.rowSkel { display: flex; align-items: center; gap: 18px; }
+
+@media (max-width: 1100px) {
+  .row { grid-template-columns: 64px minmax(0, 1.4fr) minmax(0, 1fr) minmax(90px, auto) minmax(96px, auto); }
+  .thumb { width: 64px; height: 48px; }
+  .row > .cell:nth-of-type(3) { display: none; }
+}
+@media (max-width: 900px) {
+  .pipe { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
+  .pipeCell:nth-child(3) { padding-left: 0; border-left: 0; }
+  .pipeFig { font-size: var(--fs-20); }
+  .row {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    grid-template-areas: "thumb who price" "thumb state price";
+    row-gap: 4px; column-gap: 12px; min-height: 0; padding: 14px 0;
+  }
+  .thumb { grid-area: thumb; align-self: start; width: 52px; height: 44px; }
+  .who { grid-area: who; }
+  .row > .cell:nth-of-type(2), .row > .cell:nth-of-type(3) { display: none; }
+  .row > .cell:nth-of-type(4) { display: flex; grid-area: state; flex-wrap: wrap; gap: 0 6px; }
+  .row > .cell:nth-of-type(4) > * { font-size: var(--fs-13); }
+  .price { grid-area: price; align-self: start; }
+  .act { display: none; }
+  /* Clear of the New estimate button that floats over the foot of the page. */
+  .foot { padding-bottom: 72px; }
+}
+/* A long reason stays to two lines; the project page has it whole. */
+.cell small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }

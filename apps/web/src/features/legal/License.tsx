@@ -9,7 +9,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { AuthLayout } from "@/features/auth/LoginPage";
 import authStyles from "@/features/auth/auth.module.css";
 import { api } from "@/lib/api";
@@ -40,20 +40,27 @@ function flow(text: string) {
   return lines.join("\n");
 }
 
-const POINTS = [
-  "Crewtavo is free and open source, provided as is, with no warranty of any kind.",
-  "You run it on accounts you own, so you're responsible for your data, your backups and keeping it secure.",
-  "Your customers deal with your business. You handle their questions, complaints, refunds and claims.",
-  "The people who make Crewtavo aren't liable for lost or exposed data, for mistakes, or for anything done with it, and you cover them if a claim about your Crewtavo is made against them.",
-  "Check quotes, invoices, payments, pay and taxes before you rely on them. AI answers and map measurements can be wrong.",
-  "You follow the laws that apply to your business, such as privacy, texting, tax and labor laws.",
+/**
+ * The terms in plain language: each point's own words (agreed to as written), with a short headline
+ * to scan by and a picture for setting up a business.
+ */
+export const TERMS_POINTS: { head: string; text: string; icon: IconName }[] = [
+  { head: "Free and open source, as is", icon: "code", text: "Crewtavo is free and open source, provided as is, with no warranty of any kind." },
+  { head: "Your accounts, your data", icon: "hardDrive", text: "You run it on accounts you own, so you're responsible for your data, your backups and keeping it secure." },
+  { head: "Your clients deal with you", icon: "users", text: "Your customers deal with your business. You handle their questions, complaints, refunds and claims." },
+  { head: "Crewtavo's makers aren't liable", icon: "shieldCheck", text: "The people who make Crewtavo aren't liable for lost or exposed data, for mistakes, or for anything done with it, and you cover them if a claim about your Crewtavo is made against them." },
+  { head: "Check before you rely on it", icon: "calculator", text: "Check quotes, invoices, payments, pay and taxes before you rely on them. AI answers and map measurements can be wrong." },
+  { head: "Follow the laws for your business", icon: "gavel", text: "You follow the laws that apply to your business, such as privacy, texting, tax and labor laws." },
 ];
+
+/** What ticking the box says, wherever someone agrees. */
+export const AGREE_TEXT = "I have read and agree to the Crewtavo Terms, for myself and on behalf of my business.";
 
 /** The terms in plain language, each with a check: what someone is agreeing to, before the full text. */
 export function TermsSummary() {
   return (
     <ul className={styles.points}>
-      {POINTS.map((text) => <li key={text}><Icon name="check" size={16} />{text}</li>)}
+      {TERMS_POINTS.map((p) => <li key={p.head}><Icon name="check" size={16} /><span><b>{p.head}</b>{p.text}</span></li>)}
     </ul>
   );
 }
@@ -105,7 +112,7 @@ export function TermsAgreement({ agreed, onChange, error, title = "The Crewtavo 
       <TermsText />
       <label className={styles.agree}>
         <input type="checkbox" checked={agreed} onChange={(e) => onChange(e.target.checked)} aria-invalid={error ? true : undefined} aria-describedby={error ? "terms-error" : undefined} />
-        <span>I have read and agree to the Crewtavo Terms, for myself and on behalf of my business.</span>
+        <span>{AGREE_TEXT}</span>
       </label>
       {error && <span id="terms-error" className={styles.error} role="alert">{error}</span>}
     </section>

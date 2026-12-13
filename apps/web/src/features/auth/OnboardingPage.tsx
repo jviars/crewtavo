@@ -1,26 +1,27 @@
 /**
- * First run, one question at a time (Setup-Flow, Setup-Phone): the business's name, with the country,
- * time zone and currency it starts with; its trade, whose preset sets up services, forms and SOP
- * categories; then the Crewtavo Terms (features/legal/License.tsx). Creating it ticks off each part
- * once it's really there, then Home.
+ * Setting up the business, one question at a time (Onboard-3 to 5b on the design canvas): its name,
+ * with the country, time zone and currency it starts with; its trade, whose preset sets up services,
+ * forms and SOP categories; then the Crewtavo Terms (features/legal/License.tsx). Beside each, the
+ * business's first quote as its clients will see it fills in as they answer (QuotePreview). Creating
+ * it ticks off each part, then Railway's steps on Railway, or setup's last screen (SetupDone).
  */
 import { countryChoices, countryFor, countryName, currencyForCountry } from "@crewtavo/core/countries";
 import type { TradePreset } from "@crewtavo/core/presets";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { initials } from "@/components/ui/Avatar";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, FormError } from "@/components/ui/Field";
 import { Icon, type IconName } from "@/components/ui/Icon";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { TERMS_REQUIRED, TERMS_VERSION, TermsAgreement } from "@/features/legal/License";
+import { AGREE_TEXT, TERMS_POINTS, TERMS_REQUIRED, TERMS_VERSION, TermsText } from "@/features/legal/License";
+import { PhoneQuote, QuoteWindow, TradeCounts, usePresetDetails } from "@/features/setup/QuotePreview";
+import { SetupDone } from "@/features/setup/SetupDone";
+import { SetupFrame, SetupTitle } from "@/features/setup/SetupFrame";
+import { stepAfterTerms, useSetupSteps } from "@/features/setup/SetupProgress";
 import { api } from "@/lib/api";
-import { CURRENCIES, formatDate, timeZoneChoices } from "@/lib/format";
-import { SetupProgress } from "@/features/setup/SetupProgress";
-import { AuthLayout } from "./LoginPage";
+import { CURRENCIES, timeZoneChoices } from "@/lib/format";
 import { USAGE_REPORTS_DOCS } from "@crewtavo/core/usageReport";
-import styles from "./auth.module.css";
+import o from "@/features/setup/Onboard.module.css";
 
 interface PresetSummary { id: string; name: string; description: string }
 type Step = 1 | 2 | 3;
@@ -69,104 +70,38 @@ const TRADE_ICONS: Record<string, IconName> = {
   general: "apps", cleaning: "sparkle", electrical: "bolt", handyman: "wrench", hvac: "thermometer", landscaping: "tree",
   lawn_exterior: "plant", paving: "paving", pest_control: "bug", plumbing: "drop", pool_service: "waves", roofing_exteriors: "roofing",
 };
-function TradeIcon({ id, size = 18 }: { id: string; size?: number }) {
-  return <Icon name={TRADE_ICONS[id] ?? "apps"} size={size} />;
-}
 
-/** The website's photos of these trades (the demo's start screen and crewtavo.com use the same), credited on the picture. */
-const photo = (name: string, position: string, credit: string) => ({ src: `/demo-photos/${name}.jpg`, position, credit });
-const TRADE_PHOTOS: Record<string, ReturnType<typeof photo>> = {
-  // i18n-ignore below: photographers' names and where the photos are from.
-  lawn_exterior: photo("lawn", "74% 50%", "Michael Smith / Unsplash"), // i18n-ignore
-  roofing_exteriors: photo("roofing", "50% 40%", "Raze Solar / Unsplash"), // i18n-ignore
-  paving: photo("paving", "64% 50%", "Brian J. Tromp / Unsplash"), // i18n-ignore
-  cleaning: photo("cleaning", "50% 50%", "Tima Miroshnichenko / Pexels"), // i18n-ignore
-  hvac: photo("hvac", "54% 30%", "Kathleen Austin Kuhn / Pexels"), // i18n-ignore
-};
+/** "21 services and 11 price formulas", "2 checklists and 2 forms": how many of a kind, in words. */
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const and = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "");
 
-/**
- * The trade picked (or pointed at) beside the list, as the demo's start screen shows a business:
- * its photo, or its picture large where it has none; what it's for, in full; and what it sets up.
- */
-function TradePreview({ trade, full }: { trade: PresetSummary; full: TradePreset | undefined }) {
-  const pic = TRADE_PHOTOS[trade.id];
-  return (
-    <div className={styles.preview} key={trade.id}>
-      <div className={styles.previewPic} data-photo={pic ? "" : undefined}>
-        {pic ? (
-          <>
-            <img src={pic.src} alt="" style={{ objectPosition: pic.position }} />
-            <span className={styles.credit}>{pic.credit}</span>
-          </>
-        ) : (
-          <span className={styles.previewIcon}><TradeIcon id={trade.id} size={34} /></span>
-        )}
-      </div>
-      <p className={styles.previewName}>{trade.name}</p>
-      <p className={styles.previewText}>{trade.description}</p>
-      {full && (
-        <>
-          <p className={styles.asideHint} style={{ margin: "18px 0 12px" }}>Already in Crewtavo when you open it:</p>
-          <ul className={styles.list}>
-            <li><Icon name="check" size={16} /><span><b>{full.services.length} services with prices</b><br />{someOf(full.services.map((s) => s.name))}</span></li>
-            {full.checklists.length > 0 && <li><Icon name="check" size={16} /><span><b>Checklists for the crew</b><br />{someOf(full.checklists.map((c) => c.name))}</span></li>}
-            {full.intake_forms.length > 0 && <li><Icon name="check" size={16} /><span><b>Forms for your website</b><br />{someOf(full.intake_forms.map((f) => f.name))}</span></li>}
-            {(full.packages?.length ?? 0) > 0 && <li><Icon name="check" size={16} /><span><b>Roof packages</b><br />{someOf(full.packages!.map((p) => p.name))}</span></li>}
-            {full.weather_rules.length > 0 && <li><Icon name="check" size={16} /><span><b>Weather rules</b><br />For rain days and cold snaps, on the work they affect</span></li>}
-          </ul>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** "Weekly mow, Bi-weekly mow, Fertilizer application and 14 more": names as the business will see them. */
-function someOf(names: string[], shown = 3) {
-  const head = names.slice(0, shown);
-  const rest = names.length - head.length;
-  return rest > 0 ? `${head.join(", ")} and ${rest} more` : head.join(", ");
-}
-
-/** The full presets (services, checklists, forms, weather rules), loaded apart from the app since only this page shows them. */
-function usePresetDetails() {
-  const [details, setDetails] = useState<Record<string, TradePreset> | null>(null);
-  useEffect(() => {
-    let live = true;
-    import("@crewtavo/core/presets").then((m) => live && setDetails(m.PRESETS)).catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  return details;
-}
-
-/** What a business starts with, as "17 services, checklists, forms". */
-function startsWith(p: TradePreset) {
-  return [`${p.services.length} services`, p.checklists.length && "checklists", p.intake_forms.length && "forms", p.weather_rules.length && "weather rules"].filter(Boolean) as string[];
-}
-const listed = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "");
-
-/** The parts of a new business, in the order they're made: what's being done, then what's done. */
-function buildParts(p: TradePreset | undefined) {
-  const n = p?.services.length;
+/** The parts of a new business, in the order they're made, each ticked off in turn. */
+function buildParts(p: TradePreset | undefined, where: string) {
+  if (!p) return [{ label: "Your business", note: where }, { label: "Your services and prices" }, { label: "Checklists and forms" }];
   return [
-    { doing: "Creating your business", done: "Created your business" },
-    n ? { doing: `Adding ${n} services with prices`, done: `Added ${n} services with prices` } : { doing: "Adding your services and prices", done: "Added your services and prices" },
-    { doing: "Setting up checklists and forms", done: "Set up checklists and forms" },
-    ...(p?.weather_rules.length ? [{ doing: "Adding weather rules", done: "Added weather rules" }] : []),
+    { label: "Your business", note: where },
+    { label: and([count(p.services.length, "service", "services"), ...(p.formulas.length ? [count(p.formulas.length, "price formula", "price formulas")] : [])]) },
+    ...(p.packages?.length ? [{ label: count(p.packages.length, "roof package", "roof packages") }] : []),
+    ...(p.checklists.length || p.intake_forms.length ? [{ label: and([...(p.checklists.length ? [count(p.checklists.length, "checklist", "checklists")] : []), ...(p.intake_forms.length ? [count(p.intake_forms.length, "form", "forms")] : [])]) }] : []),
+    ...(p.weather_rules.length ? [{ label: count(p.weather_rules.length, "weather rule", "weather rules") }] : []),
   ];
 }
 
-/** `onSignOut` is the session's, which leaves nothing of theirs on the phone. */
-export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void; onSignOut: () => void }) {
+/** "Eastern time": a zone's name without its city, for the line under the business's name. */
+const zoneShort = (zone: string) => zoneLabel(zone).replace(/ \(.*\)$/, "");
+
+/**
+ * `ownerName` signs the sample quote. `onSignOut` is the session's, which leaves nothing of theirs
+ * on the phone.
+ */
+export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCreated: () => void; onSignOut: () => void; ownerName?: string }) {
   const presets = useQuery({ queryKey: ["presets"], queryFn: () => api.get<PresetSummary[]>("/presets") });
   const details = usePresetDetails();
+  const steps = useSetupSteps();
   const [step, setStep] = useState<Step>(1);
   const [name, setName] = useState("");
   const [preset, setPreset] = useState("general");
   const [search, setSearch] = useState("");
-  // The trade the pointer is on: the picture beside the list shows it until the pointer leaves.
-  const [pointed, setPointed] = useState<string | null>(null);
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York");
   const [country, setCountry] = useState(() => countryFor(timezone));
   const [currency, setCurrency] = useState(() => currencyFor(timezone));
@@ -187,9 +122,11 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
   // The anonymous daily usage report and error reports (packages/core/src/usageReport.ts): on unless they untick it.
   const [reports, setReports] = useState(true);
   const [touched, setTouched] = useState(false);
-  // Made: each part then ticks off in turn before Home.
+  // Made: each part then ticks off in turn before moving on.
   const [made, setMade] = useState(false);
   const [built, setBuilt] = useState(0);
+  // Off Railway, setup ends here: "is ready" and what to do first, before Home.
+  const [ready, setReady] = useState(false);
   const zones = useMemo(() => timeZoneChoices(timezone), [timezone]);
   const heading = useRef<HTMLHeadingElement>(null);
   const zonePicker = useRef<HTMLSelectElement>(null);
@@ -197,29 +134,35 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
   const done = useRef(onCreated);
   done.current = onCreated;
 
+  const queryClient = useQueryClient();
   const create = useMutation({
-    meta: { inline: true, success: "Your business is ready" },
+    meta: { inline: true },
     mutationFn: () => {
       if (name.trim().length < 2) throw new Error("Enter your business name.");
       return api.post<{ id: string }>("/companies", { name: name.trim(), trade_preset: preset, timezone, currency, country, terms_version: TERMS_VERSION, usage_reports: reports });
     },
-    onSuccess: () => setMade(true),
+    onSuccess: () => {
+      // Whether Railway is connected is settled now (useRailwayHanded): a token that waited for the
+      // business either became its connection or was dropped, and then Connect Railway is next.
+      void queryClient.invalidateQueries({ queryKey: ["setup"] });
+      setMade(true);
+    },
   });
 
   const trade = presets.data?.find((p) => p.id === preset);
   const full = details?.[preset];
-  const parts = buildParts(full);
+  const where = `${zoneShort(timezone)} · ${currencyLabel(currency)}`;
+  const parts = buildParts(full, where);
   const business = name.trim();
+  const owner = ownerName.trim();
+  // On Railway setup goes on once the business is made: Connect Railway, or straight to the web
+  // address when Railway was connected while it deployed.
+  const next = stepAfterTerms(steps);
 
-  // Change hides its own button: focus goes on to the first of the two it shows.
+  // Change hides its own button: focus goes on to the first of the pickers it shows.
   useEffect(() => {
     if (changing) zonePicker.current?.focus();
   }, [changing]);
-
-  // The trades' photos, fetched once the trades show, so pointing at one shows its picture at once.
-  useEffect(() => {
-    if (step === 2) Object.values(TRADE_PHOTOS).forEach((pic) => void (new Image().src = pic.src));
-  }, [step]);
 
   // A new step is a new question: say it (the first one's field has focus already).
   useEffect(() => {
@@ -231,13 +174,13 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
     if (!made) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (built < parts.length && !still) {
-      const timer = setTimeout(() => setBuilt((b) => b + 1), 320);
+      const timer = setTimeout(() => setBuilt((b) => b + 1), 550);
       return () => clearTimeout(timer);
     }
     if (still && built < parts.length) setBuilt(parts.length);
-    const timer = setTimeout(() => done.current(), 600);
+    const timer = setTimeout(() => (next ? done.current() : setReady(true)), 900);
     return () => clearTimeout(timer);
-  }, [made, built, parts.length]);
+  }, [made, built, parts.length, next]);
 
   const found = searchTrades(presets.data ?? [], search);
   // General / Other and the trade picked stay in the list whatever's typed.
@@ -246,181 +189,160 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
     : found.length ? `${found.length} ${found.length === 1 ? "trade matches" : "trades match"}`
     : "No trade matches. General / Other works for any business.";
 
+  const quote = (shownPreset: boolean, fresh = false) => (
+    <QuoteWindow business={business} owner={owner} currency={currency} preset={shownPreset ? full : undefined} tradeName={shownPreset ? trade?.name : undefined} fresh={fresh} />
+  );
+  const live = " · a quote, as your clients see it";
+  // The same three places on every step, so the quote stays put and only what changes in it moves.
+  const stage = (shownPreset: boolean, opts: { fresh?: boolean; ready?: boolean; counts?: "count" | "still"; start?: number } = {}) => (
+    <div className={o.stack}>
+      {opts.ready ? <span className={o.ready}><Icon name="check" size={13} />Ready to create</span> : null}
+      {quote(shownPreset, opts.fresh)}
+      {full && opts.counts ? <TradeCounts preset={full} counting={opts.counts === "count"} start={opts.start} /> : null}
+    </div>
+  );
+
+  if (ready) {
+    return <SetupDone at={steps.at(-1) ?? "terms"} business={business} owner={owner} currency={currency} presetId={preset} tradeName={trade?.name} companyId={create.data?.id} onHome={() => done.current()} onSignOut={onSignOut} />;
+  }
+
   if (create.isPending || made) {
+    const finished = made && built >= parts.length;
     return (
-      <AuthLayout center step={4}>
-        <span className={styles.tile} data-size="big" aria-hidden="true">{initials(business)}</span>
-        <div role="status"><h1 className={styles.title} style={{ marginTop: 18 }}>Setting up {business}</h1></div>
-        <ul className={styles.build}>
+      <SetupFrame at="terms" made={made} step="making" live={live} stage={stage(true, { counts: "count", start: 0.6 })}>
+        <div role="status">
+          <SetupTitle>Setting up {business}</SetupTitle>
+          <p className={o.lead}>A few seconds. Crewtavo moves on by itself.</p>
+        </div>
+        <ol className={o.tasks}>
           {parts.map((part, i) => {
-            const state = i < built ? "done" : i === built ? "doing" : "waiting";
+            const state = i < built ? "done" : i === built ? "now" : "wait";
             return (
-              <li key={part.done} data-state={state}>
-                <span className={styles.buildMark} aria-hidden="true">{state === "done" && <Icon name="check" size={14} bold />}</span>
-                {state === "done" ? part.done : part.doing}
+              <li key={part.label} className={o.task} data-state={state}>
+                <span className={o.st} aria-hidden="true">{state === "done" ? <span className={o.ok}><Icon name="check" size={14} bold /></span> : <span className={state === "now" ? o.spin : o.wait} />}</span>
+                <span>{part.label}</span>
+                {part.note && <small>{part.note}</small>}
               </li>
             );
           })}
-        </ul>
-      </AuthLayout>
+        </ol>
+        <div className={o.prog} aria-hidden="true"><i style={{ width: `${(Math.min(built, parts.length) / parts.length) * 100}%` }} /></div>
+        <p className={o.after} data-on={finished || undefined}>
+          {finished && <><Icon name="check" size={15} />{next === "railway" ? "Done. Next, connect Railway." : next === "address" ? "Done. Next, your web address." : "Done."}</>}
+        </p>
+      </SetupFrame>
     );
   }
 
   const nameProblem = named && business.length < 2 ? "Enter your business name. It goes on your quotes and invoices." : null;
-  const toStep = (next: Step) => (e?: FormEvent) => {
-    e?.preventDefault();
-    setStep(next);
-  };
 
   if (step === 1) {
     return (
-      <AuthLayout
-        step={1}
-        top={<SetupProgress at="name" />}
-        onSignOut={onSignOut}
-        caption="Its name and initials go on every quote. You can add a logo whenever you like."
-        aside={
-          <div className={styles.doc} aria-hidden="true">
-            <div className={styles.letterhead}>
-              <span className={styles.tile}>{business ? initials(business) : <Icon name="home" size={18} />}</span>
-              <span className={styles.bizName} data-empty={!business || undefined}>{business || "Your business"}</span>
-              <span className={styles.docMeta}>Quote #1<br />{formatDate(new Date())}</span>
-            </div>
-            <div className={styles.bars}>{[70, 92, 55, 80].map((w) => <span key={w} style={{ width: `${w}%` }} />)}</div>
-            <div className={styles.total}><span>Total</span><span>{new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(0)}</span></div>
-          </div>
-        }
-      >
+      <SetupFrame at="name" step="name" onSignOut={onSignOut} live={live} stage={stage(false)} caption="No logo yet? Your initials stand in, and you can add one at the end.">
         <form
-          className={styles.flow}
           onSubmit={(e) => {
             e.preventDefault();
             setNamed(true);
             if (business.length >= 2) setStep(2);
           }}
         >
-          <h1 ref={heading} tabIndex={-1} className={styles.title}>What's your business called?</h1>
-          <p className={styles.sub}>It goes on your quotes, invoices and the page your clients see.</p>
-          <div className={styles.form}>
+          <SetupTitle focusRef={heading}>What's your business called?</SetupTitle>
+          <p className={o.lead}>It goes on every quote, invoice and your client page.</p>
+          <div className={o.form}>
             <Field label="Business name" requiredMessage="Enter your business name. It goes on your quotes and invoices." error={nameProblem}>
               <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ridgeline Outdoor" required maxLength={200} autoFocus autoComplete="organization" />
             </Field>
+            {!changing ? (
+              <div>
+                <div className={o.loc}>
+                  <Icon name="globe" size={16} />
+                  <span>{countryName(country)} · {zoneShort(timezone)} · {currencyLabel(currency)}</span>
+                  <button type="button" className={o.linkish} onClick={() => setChanging(true)} aria-label="Change the country, time zone or currency">Change</button>
+                </div>
+                <p className={o.picked}>Picked from this device.</p>
+              </div>
+            ) : (
+              <>
+                <Field label="Time zone">
+                  <select ref={zonePicker} className="select" value={timezone} onChange={(e) => pickZone(e.target.value)}>
+                    {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
+                  </select>
+                </Field>
+                <Field label="Country">
+                  <select className="select" value={country} onChange={(e) => pickCountry(e.target.value)}>
+                    {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="Currency">
+                  <select className="select" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                    {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+                  </select>
+                </Field>
+              </>
+            )}
           </div>
-          {!changing && (
-            <div className={styles.prefLine}>
-              <Icon name="clock" size={15} />
-              <span>{countryName(country)} · {zoneLabel(timezone)} · {currencyLabel(currency)}</span>
-              <button type="button" className="link-btn" onClick={() => setChanging(true)} aria-label="Change the country, time zone or currency">Change</button>
-            </div>
-          )}
-          <div className={styles.prefs} data-open={changing || undefined}>
-            <label className={styles.pref}>
-              <span>Country</span>
-              <span className={styles.prefValue} aria-hidden="true">{countryName(country)}</span>
-              <span className={styles.prefChevron} aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
-              <select className="select" aria-label="Country" value={country} onChange={(e) => pickCountry(e.target.value)}>
-                {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-              </select>
-            </label>
-            <label className={styles.pref}>
-              <span>Time zone</span>
-              <span className={styles.prefValue} aria-hidden="true">{zoneLabel(timezone)}</span>
-              <span className={styles.prefChevron} aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
-              <select ref={zonePicker} className="select" aria-label="Time zone" value={timezone} onChange={(e) => pickZone(e.target.value)}>
-                {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
-              </select>
-            </label>
-            <label className={styles.pref}>
-              <span>Currency</span>
-              <span className={styles.prefValue} aria-hidden="true">{currencyLabel(currency)}</span>
-              <span className={styles.prefChevron} aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
-              <select className="select" aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-                {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
-              </select>
-            </label>
-          </div>
-          <p className={styles.prefNote}>Picked from your phone. Change them if they're wrong.</p>
-          <div className={styles.acts}>
+          <PhoneQuote business={business} />
+          <div className={o.acts}>
             <Button type="submit" variant="primary">Continue<Icon name="arrowRight" size={18} /></Button>
           </div>
         </form>
-      </AuthLayout>
+      </SetupFrame>
     );
   }
 
   if (step === 2) {
-    const sets = full ? listed(startsWith(full)) : "";
-    const previewed = presets.data?.find((p) => p.id === pointed) ?? trade;
     return (
-      <AuthLayout
-        wide
-        step={2}
-        top={<SetupProgress at="trade" />}
-        back={{ label: "Back", onClick: () => setStep(1) }}
+      <SetupFrame
+        at="trade"
+        step="trade"
+        back={() => setStep(1)}
         onSignOut={onSignOut}
-        asideAlign="top"
-        aside={previewed && <TradePreview trade={previewed} full={details?.[previewed.id]} />}
+        live={live}
+        stage={stage(true, { fresh: true, counts: "count" })}
+        caption="Starting prices from the trade. Setting your own is the first thing on Home."
       >
-        <form className={styles.flow} onSubmit={toStep(3)}>
-          <h1 ref={heading} tabIndex={-1} className={styles.title}>What kind of work do you do?</h1>
-          <p className={styles.sub}>We'll set up services, checklists and forms for your trade. You can change all of it later.</p>
-          <div className={`input-group ${styles.tradeSearch}`}>
-            <span className="addon"><Icon name="search" size={16} /></span>
+        <form onSubmit={(e) => { e.preventDefault(); setStep(3); }}>
+          <SetupTitle focusRef={heading}>What kind of work do you do?</SetupTitle>
+          <p className={o.lead}>Pick what most of your work is. You'll start with its services, prices, checklists and forms, and can add services from other trades later.</p>
+          <label className={o.search}>
+            <Icon name="search" size={16} />
             {/* Enter only searches; it doesn't go on. */}
             <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder="Search trades, like plumbing or pool" aria-label="Search trades" maxLength={80} />
-          </div>
-          <span className={styles.tradeStatus} role="status">{status}</span>
-          <fieldset className={styles.trades}>
+          </label>
+          <span className={o.found} role="status">{status}</span>
+          <fieldset className={o.trades}>
             <legend className="sr-only">Trade</legend>
-            {presets.isPending && Array.from({ length: 6 }, (_, i) => <div key={i} className={styles.tradeSkeleton}><Skeleton width="60%" height={14} /><Skeleton width="90%" height={10} /></div>)}
-            {presets.error && <div className={styles.tradesError}><ErrorState compact error={presets.error} onRetry={() => presets.refetch()} /></div>}
+            {presets.isPending && Array.from({ length: 12 }, (_, i) => <div key={i} className={o.tradeSkel} />)}
+            {presets.error && <div style={{ gridColumn: "1 / -1" }}><ErrorState compact error={presets.error} onRetry={() => presets.refetch()} /></div>}
             {shown?.map((p) => (
-              <label key={p.id} className={styles.trade} data-on={p.id === preset || undefined} onPointerEnter={() => setPointed(p.id)} onPointerLeave={() => setPointed(null)}>
+              <label key={p.id} className={o.trade} data-on={p.id === preset || undefined} title={p.description}>
                 <input type="radio" name="preset" value={p.id} checked={p.id === preset} onChange={() => setPreset(p.id)} />
-                <span className={styles.tradeIcon}><TradeIcon id={p.id} /></span>
-                <span className={styles.tradeName}>
-                  <strong>{p.name}</strong>
-                  {/* On a phone, with no picture beside the list, the one picked says what it's for. */}
-                  <span className={styles.tradeText}>{p.description}</span>
-                </span>
-                <span className={styles.radio} aria-hidden="true"><Icon name="check" size={13} bold /></span>
+                <Icon name={TRADE_ICONS[p.id] ?? "apps"} size={18} />
+                <span>{p.name}</span>
+                {p.id === preset && <span className={o.tick} aria-hidden="true"><Icon name="check" size={12} bold /></span>}
               </label>
             ))}
           </fieldset>
-          <div className={styles.acts} data-back="">
-            {sets && <p className={styles.barHint}>Sets up {sets}</p>}
-            <Button data-back="" onClick={() => setStep(1)}>Back</Button>
+          <div className={o.acts}>
+            {full && <p className={o.sets}>Starts with <b>{count(full.services.length, "service", "services")}</b>{full.checklists.length > 0 && ", checklists"}{full.intake_forms.length > 0 && " and forms"}</p>}
             <Button type="submit" variant="primary" disabled={!presets.data}>Continue<Icon name="arrowRight" size={18} /></Button>
           </div>
         </form>
-      </AuthLayout>
+      </SetupFrame>
     );
   }
 
   return (
-    <AuthLayout
-      step={3}
-      top={<SetupProgress at="terms" />}
-      back={{ label: "Back", onClick: () => setStep(2) }}
+    <SetupFrame
+      at="terms"
+      step="terms"
+      back={() => setStep(2)}
       onSignOut={onSignOut}
-      aside={
-        <div className={styles.doc}>
-          <div className={styles.letterhead} style={{ border: 0, paddingBottom: 6 }}>
-            <span className={styles.tile} aria-hidden="true">{initials(business)}</span>
-            <span style={{ minWidth: 0 }}><span className={styles.bizName}>{business}</span><br /><span className={styles.hint} style={{ fontSize: "var(--fs-13)" }}>Ready to create</span></span>
-          </div>
-          <dl style={{ margin: 0 }}>
-            {trade && <div className={styles.sumRow}><dt>Trade</dt><dd>{trade.name}</dd></div>}
-            <div className={styles.sumRow}><dt>Country</dt><dd>{countryName(country)}</dd></div>
-            <div className={styles.sumRow}><dt>Time zone</dt><dd>{zoneLabel(timezone)}</dd></div>
-            <div className={styles.sumRow}><dt>Currency</dt><dd>{currencyLabel(currency)}</dd></div>
-            {full && <div className={styles.sumRow}><dt>Starts with</dt><dd>{startsWith(full).join(", ")}</dd></div>}
-          </dl>
-        </div>
-      }
+      live={live}
+      stage={stage(true, { ready: true, counts: "still" })}
+      caption="Nothing is made until you press Create."
     >
       <form
-        className={styles.flow}
         onSubmit={(e) => {
           e.preventDefault();
           setTouched(true);
@@ -428,25 +350,40 @@ export function OnboardingPage({ onCreated, onSignOut }: { onCreated: () => void
           if (agreed) create.mutate();
         }}
       >
-        <h1 ref={heading} tabIndex={-1} className={styles.title}>The Crewtavo Terms</h1>
-        <p className={styles.sub}>The short version. The full terms are one click away.</p>
-        <TermsAgreement title={null} agreed={agreed} onChange={setAgreed} error={touched && !agreed ? TERMS_REQUIRED : null} />
-        <label className={styles.usage}>
-          <input type="checkbox" checked={reports} onChange={(e) => setReports(e.target.checked)} />
-          <span>
-            Send Crewtavo anonymous usage and error reports
-            <span className={styles.hint}>
-              Once a day, which parts you use and where people hit problems, as counts and ranges; and errors as they happen, with emails, phone numbers and your web address taken out. Never your clients&apos; details, amounts or messages. You can turn it off in Settings.{" "}
-              <a href={USAGE_REPORTS_DOCS} target="_blank" rel="noopener noreferrer">What's in it</a>
+        <SetupTitle focusRef={heading}>The Crewtavo Terms</SetupTitle>
+        <p className={o.lead}>The short version. The full terms are one click away.</p>
+        <ul className={o.terms} aria-label="The Crewtavo Terms, in short">
+          {TERMS_POINTS.map((p) => (
+            <li key={p.head} className={o.term}>
+              <span className={o.termIc} aria-hidden="true"><Icon name={p.icon} size={15} /></span>
+              <b>{p.head}</b>
+              <span>{p.text}</span>
+            </li>
+          ))}
+        </ul>
+        <div className={o.full}><TermsText /></div>
+        <div className={o.agree}>
+          <label className={o.check}>
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} aria-invalid={touched && !agreed ? true : undefined} aria-describedby={touched && !agreed ? "terms-error" : undefined} />
+            <span>{AGREE_TEXT}</span>
+          </label>
+          {touched && !agreed && <span id="terms-error" className={o.err} role="alert">{TERMS_REQUIRED}</span>}
+          <label className={o.check}>
+            <input type="checkbox" checked={reports} onChange={(e) => setReports(e.target.checked)} />
+            <span>
+              Send Crewtavo anonymous usage and error reports
+              <small>
+                Which parts you use and what goes wrong, never your clients&apos; details, amounts or messages. Turn it off any time in Settings.{" "}
+                <a href={USAGE_REPORTS_DOCS} target="_blank" rel="noopener noreferrer">What's in it</a>
+              </small>
             </span>
-          </span>
-        </label>
-        <div style={{ marginTop: 16 }}><FormError error={create.error} /></div>
-        <div className={styles.acts} data-back="">
-          <Button data-back="" onClick={() => setStep(2)}>Back</Button>
-          <Button type="submit" variant="primary" loading={create.isPending} disabled={!presets.data}>Create business</Button>
+          </label>
+        </div>
+        <div style={{ marginTop: 12 }}><FormError error={create.error} /></div>
+        <div className={o.acts} style={{ marginTop: 14 }}>
+          <Button type="submit" variant="primary" loading={create.isPending} disabled={!presets.data}>Create {business}<Icon name="arrowRight" size={18} /></Button>
         </div>
       </form>
-    </AuthLayout>
+    </SetupFrame>
   );
 }

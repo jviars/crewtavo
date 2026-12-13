@@ -481,7 +481,7 @@ export function SessionProvider({ children, requireCompany = true }: { children:
         </Centered>
       );
     }
-    return requireCompany ? <Before><OnboardingPage onCreated={() => me.refetch()} onSignOut={signOut} /></Before> : <>{children}</>;
+    return requireCompany ? <Before><OnboardingPage onCreated={() => me.refetch()} onSignOut={signOut} ownerName={me.data.profile.full_name} /></Before> : <>{children}</>;
   }
   // Only false from the server counts: an account saved for working offline may predate it.
   if (membership.terms_accepted === false && (membership.role === "owner" || membership.role === "admin")) {
@@ -490,7 +490,7 @@ export function SessionProvider({ children, requireCompany = true }: { children:
   // On Railway the owner connects it first (required: the warnings before Railway stops Crewtavo
   // need it), then, just after setting up, may pick a web address (skippable).
   if (requireCompany && membership.role === "owner" && config.data.platform === "railway" && (membership.railway_needed || membership.company.settings?.railway_setup === "pending")) {
-    return <Before><RailwaySetupPage companyName={membership.company.name} needed={Boolean(membership.railway_needed)} inSetup={membership.company.settings?.railway_setup === "pending"} onDone={() => me.refetch()} onSignOut={signOut} /></Before>;
+    return <Before><RailwaySetupPage companyName={membership.company.name} tradePreset={membership.company.trade_preset} currency={membership.company.currency} ownerName={me.data.profile.full_name} ownerEmail={me.data.profile.email} needed={Boolean(membership.railway_needed)} inSetup={membership.company.settings?.railway_setup === "pending"} onDone={() => me.refetch()} onSignOut={signOut} /></Before>;
   }
   if (!value) return <ShellSkeleton />;
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

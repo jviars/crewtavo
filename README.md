@@ -189,7 +189,7 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/schedule.png" alt="The schedule's week view with visits colored by crew">
+      <img src="docs/images/schedule.png" alt="The schedule's month view, each visit a dot in its crew's color with its start time and name">
       <p><strong>Schedule.</strong> Day and week time grids with a lane per crew, a month view,
       drag to move or resize, double-booking warnings, rain-day shifts and route order. The board
       keeps itself up to date as others make changes, and everyone can add their schedule to

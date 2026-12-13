@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/Icon";
 import { RelatedList, RelatedRow } from "@/components/ui/Section";
 import { EntityStatus } from "@/components/ui/StatusPill";
 import { api } from "@/lib/api";
+import { formatMoneyCents } from "@/lib/format";
 import { can, hasRole, useSession } from "@/lib/session";
 import type { FlowInvoice } from "../../paving/ProjectFlow";
 import type { EstimateQuote } from "../estimate";
@@ -17,25 +18,19 @@ import type { RoofProjectExtras } from "./data";
 import { depositLabel, jobLinesText, OPEN, SIGNED } from "./model";
 import styles from "./flow.module.css";
 
-export function RoofSchedule({ quote, extras, invoices, canSell, current, refresh }: {
-  quote: EstimateQuote;
-  extras: RoofProjectExtras;
-  /** The job's invoices, for whether the deposit's been billed (undefined until they load). */
-  invoices: FlowInvoice[] | undefined;
-  canSell: boolean;
-  /** This is the step the project is at, so its next step is the page's green button. */
-  current?: boolean;
-  refresh: () => void;
-}) {
+/**
+ * Making the job from the signed estimate, and billing its deposit: the page's band and this step
+ * share them. The deposit can be billed by the office only (POST /jobs/:id/invoice), once, before
+ * the final invoice bills everything that was left.
+ */
+export function useScheduleActions(quote: EstimateQuote, extras: RoofProjectExtras, invoices: FlowInvoice[] | undefined, refresh: () => void) {
   const session = useSession();
   const navigate = useNavigate();
   const job = extras.jobs[0] ?? null;
   const deposit = Number(extras.deposit_amount);
-  // Billing is the office's (POST /jobs/:id/invoice).
   const canBill = hasRole(session, "admin", "office") && can(session, "invoices");
   // Billed already, or the final invoice is out: it bills everything that was left, the deposit included.
   const billed = (invoices ?? []).some((i) => (i.kind === "deposit" || i.kind === "standard") && i.status !== "void");
-
   const convert = useMutation({
     meta: { success: "Job created", tone: "job" },
     mutationFn: () => api.post<{ job_id: string }>(`/quotes/${quote.id}/convert`),
@@ -57,9 +52,46 @@ export function RoofSchedule({ quote, extras, invoices, canSell, current, refres
     // The job may have been made before the invoice failed.
     onError: refresh,
   });
-  const depositButton = deposit > 0 && canBill && (job ? invoices !== undefined && !billed : true) && (
+  const canDeposit = deposit > 0 && canBill && (job ? invoices !== undefined && !billed : true);
+  return { job, deposit, canDeposit, convert, bill, depositLabel: depositLabel(deposit, Number(quote.total)) };
+}
+
+/** The job's invoices as rows, each opening its invoice (the band has the way to make another). */
+export function RoofInvoices({ invoices }: { invoices: FlowInvoice[] | undefined }) {
+  if (!invoices) return null;
+  if (!invoices.length) return <p className={styles.note}>No invoices yet. Deposit, progress or final: clients pay online from their link.</p>;
+  return (
+    <RelatedList label="Invoices">
+      {invoices.map((inv) => (
+        <RelatedRow
+          key={inv.id}
+          to={`/invoices/${inv.id}`}
+          lead={<span className="rel-icon"><Icon name="invoice" size={15} /></span>}
+          title={`Invoice #${inv.number ?? ""}`}
+          detail={inv.kind !== "standard" ? inv.kind : undefined}
+          end={<><EntityStatus kind="invoice" status={inv.status} /><b>{formatMoneyCents(inv.total)}</b></>}
+        />
+      ))}
+    </RelatedList>
+  );
+}
+
+export function RoofSchedule({ quote, extras, invoices, canSell, current, withActions = true, refresh }: {
+  quote: EstimateQuote;
+  extras: RoofProjectExtras;
+  /** The job's invoices, for whether the deposit's been billed (undefined until they load). */
+  invoices: FlowInvoice[] | undefined;
+  canSell: boolean;
+  /** Its next step is this section's green button (the page's band has it otherwise). */
+  current?: boolean;
+  /** Its buttons: left off where the page's band has them. */
+  withActions?: boolean;
+  refresh: () => void;
+}) {
+  const { job, canDeposit, convert, bill, depositLabel: label } = useScheduleActions(quote, extras, invoices, refresh);
+  const depositButton = canDeposit && (
     <Button icon="invoice" loading={bill.isPending} disabled={convert.isPending} onClick={() => bill.mutate()}>
-      {depositLabel(deposit, Number(quote.total))}
+      {label}
     </Button>
   );
 
@@ -69,10 +101,12 @@ export function RoofSchedule({ quote, extras, invoices, canSell, current, refres
         <RelatedList label="The job">
           <RelatedRow to={`/jobs/${job.id}`} lead={<span className="rel-icon"><Icon name="job" size={15} /></span>} title={`Job #${job.number}`} end={<EntityStatus kind="job" status={job.status} />} />
         </RelatedList>
-        <div className={styles.actions}>
-          <Link className={current ? "btn btn-primary" : "btn"} to={`/jobs/${job.id}`}><Icon name="calendar" size={16} /> Schedule the visits</Link>
-          {depositButton}
-        </div>
+        {withActions && (
+          <div className={styles.actions}>
+            <Link className={current ? "btn btn-primary" : "btn"} to={`/jobs/${job.id}`}><Icon name="calendar" size={16} /> Schedule the visits</Link>
+            {depositButton}
+          </div>
+        )}
         <p className={styles.note}>Put it on a crew's day; the crew app shows them the scope, checklist and photos.</p>
       </div>
     );

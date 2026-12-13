@@ -1,8 +1,10 @@
 /**
- * Crewtavo's access to its own Railway project. The owner connects it in setup right after
- * deploying (Login with Railway: still signed in to Railway, they press Authorize), or pastes a
- * project token. It's required on Railway: until it's there, the owner is asked at sign-in
- * (railwayNeeded), since the warnings before the trial runs out need it (services/hosting.ts).
+ * Crewtavo's access to its own Railway project. crewtavo.com's guided setup hands it over while it
+ * deploys (a project token: "Connected while it deployed", below), so most owners are never asked.
+ * Otherwise the owner connects it in setup right after deploying (Login with Railway: still signed
+ * in to Railway, they press Authorize), or pastes a project token. It's required on Railway: until
+ * it's there, the owner is asked at sign-in (railwayNeeded), since the warnings before the trial
+ * runs out need it (services/hosting.ts).
  * Crewtavo keeps it, encrypted, until the owner removes it; Settings → Web address and Settings →
  * Hosting use it.
  *
@@ -14,6 +16,7 @@ import type { AddressOverview } from "@crewtavo/core";
 import type { Env } from "../env";
 import { railwayLinks } from "../lib/address";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
+import { decryptJson, encryptJson, safeEqual } from "../lib/crypto";
 import { asJson, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { deleteClient, projectAccess, railwayIds, RailwayError, redeploy, refreshAccess, registerClient, SCOPE, serviceIdByName, serviceVariables, setServiceVariable, type RailwayAccess, type RailwayClient } from "../integrations/railway";
@@ -198,9 +201,13 @@ export async function railwayClient(env: Env, admin: Db, companyId: string, redi
   return client;
 }
 
-/** Keeps the access, after checking it reaches this instance's project. */
-export async function saveRailwayAccess(env: Env, admin: Db, companyId: string, userId: string, access: RailwayAccess): Promise<void> {
-  await projectAccess(env, access);
+/**
+ * Keeps the access, after checking it reaches this instance's project. `fromSetup`: the token the
+ * guided setup handed over, checked when it arrived (keepSetupToken), so Railway isn't asked again
+ * while the business is being created.
+ */
+export async function saveRailwayAccess(env: Env, admin: Db, companyId: string, userId: string, access: RailwayAccess, how: { fromSetup?: boolean } = {}): Promise<void> {
+  if (!how.fromSetup) await projectAccess(env, access);
   const secret = await loadSecret(env, admin, companyId, "railway").catch(() => null);
   const stored: StoredSecret =
     access.method === "token"
@@ -214,7 +221,7 @@ export async function saveRailwayAccess(env: Env, admin: Db, companyId: string, 
         };
   const { error } = await admin.from("integrations").upsert({
     company_id: companyId, provider: "railway", status: "connected", account_label: env.RAILWAY_PROJECT_NAME ?? "Railway", connected_by: userId, connected_at: new Date().toISOString(), last_error: null,
-    settings: asJson(access.method === "token" ? { method: "token" } : { method: "oauth", scope: SCOPE }),
+    settings: asJson(access.method === "token" ? { method: "token", ...(how.fromSetup ? { by: "setup" } : {}) } : { method: "oauth", scope: SCOPE }),
   });
   if (error) throw new HttpError(500, "Couldn't save the Railway sign-in. Try again.");
   // A project token replaces a Login with Railway client; let Railway forget that one.
@@ -223,6 +230,88 @@ export async function saveRailwayAccess(env: Env, admin: Db, companyId: string, 
     if (client) await deleteClient(client);
   }
   await saveSecret(env, admin, companyId, "railway", stored);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Connected while it deployed
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * crewtavo.com's guided setup is signed in to the owner's Railway while it deploys this Crewtavo.
+ * Before it lets that sign-in go, it makes a project token (this project and environment, nothing
+ * else) and hands it over (POST /api/setup/railway), so the owner isn't sent to Railway a second
+ * time. There's no business to keep it for yet, so it waits in app_secrets, encrypted, until the
+ * business is created (connectFromSetup). crewtavo.com keeps nothing.
+ *
+ * Anyone can call that endpoint, so a token is only kept once Railway says it's for this
+ * instance's own project and environment (projectAccess): making one takes access to the project,
+ * and whoever has that already runs this Crewtavo. Only one is kept, and only before there's a
+ * business.
+ */
+const SETUP_TOKEN = "railway_setup";
+
+/**
+ * Where that hand-over stands, for GET /api/setup (never the token): `wanted` while this Crewtavo
+ * would take one, `held` while one waits for the business, `used` once the business was connected
+ * with it. Null anywhere else: off Railway, or set up without it.
+ */
+export type SetupToken = "wanted" | "held" | "used" | null;
+
+export async function setupToken(env: Env, admin: Db): Promise<SetupToken> {
+  if (env.CREWTAVO_SINGLE_COMPANY !== "1" || platformOf(env) !== "railway" || !railwayIds(env)) return null;
+  const companies = await admin.from("companies").select("id").limit(1);
+  if (companies.error) return null;
+  if (companies.data.length) {
+    const { data: row } = await admin.from("integrations").select("status, settings").match({ company_id: companies.data[0]!.id, provider: "railway" }).maybeSingle();
+    return row?.status === "connected" && (row.settings as { by?: string } | null)?.by === "setup" ? "used" : null;
+  }
+  const waiting = await admin.from("app_secrets").select("name").eq("name", SETUP_TOKEN).maybeSingle();
+  if (waiting.error) return null;
+  return waiting.data ? "held" : "wanted";
+}
+
+/** The token that's waiting, or null. */
+async function waitingToken(env: Env, admin: Db): Promise<string | null> {
+  const { data, error } = await admin.from("app_secrets").select("ciphertext").eq("name", SETUP_TOKEN).maybeSingle();
+  if (error || !data) return null;
+  return (await decryptJson<{ token: string }>(env, data.ciphertext)).token;
+}
+
+const NOT_WAITING = "This Crewtavo isn't waiting for a Railway token.";
+
+/**
+ * Keeps the token the guided setup made, once Railway confirms it's for this instance's project.
+ * The same token a second time is fine (the first answer can get lost on its way back, and the
+ * guided setup removes a token it believes wasn't taken); any other is turned away.
+ */
+export async function keepSetupToken(env: Env, admin: Db, token: string): Promise<void> {
+  const state = await setupToken(env, admin);
+  if (state === "held" && safeEqual((await waitingToken(env, admin).catch(() => null)) ?? "", token)) return;
+  if (state !== "wanted") throw new HttpError(409, NOT_WAITING);
+  await projectAccess(env, { method: "token", token });
+  // The first one in stays: a second at the same moment changes nothing, and is told it wasn't kept.
+  await mustWrite(admin.from("app_secrets").upsert({ name: SETUP_TOKEN, ciphertext: await encryptJson(env, { token }) }, { onConflict: "name", ignoreDuplicates: true }));
+  if (!safeEqual((await waitingToken(env, admin)) ?? "", token)) throw new HttpError(409, NOT_WAITING);
+}
+
+/**
+ * The business now exists: the token that was waiting becomes its Railway connection, and stops
+ * waiting either way. True when it connected. Never throws: without it the owner is asked to
+ * connect Railway, as on a Crewtavo deployed from Railway's own template page.
+ */
+export async function connectFromSetup(env: Env, admin: Db, companyId: string, userId: string): Promise<boolean> {
+  if (env.CREWTAVO_SINGLE_COMPANY !== "1" || platformOf(env) !== "railway" || !railwayIds(env)) return false;
+  try {
+    const token = await waitingToken(env, admin);
+    if (!token) return false;
+    await saveRailwayAccess(env, admin, companyId, userId, { method: "token", token }, { fromSetup: true });
+    return true;
+  } catch (error) {
+    console.error("Couldn't connect Railway with the token from setup", failure(error));
+    return false;
+  } finally {
+    await noteFailedWrite(admin.from("app_secrets").delete().eq("name", SETUP_TOKEN), "clear the Railway token from setup", { company_id: companyId });
+  }
 }
 
 /** Forgets Railway access and removes this instance's OAuth client there. */
@@ -285,9 +374,10 @@ export async function twoRestThreads(env: Env, admin: Db): Promise<"set" | "alre
  */
 export type RailwaySetup = "pending" | "done" | "skipped";
 
-export async function setRailwaySetup(admin: Db, companyId: string, status: RailwaySetup): Promise<void> {
+/** `ownDomain`: they'd like their own domain, later; Home lists it (own_domain_later) until it's set up. */
+export async function setRailwaySetup(admin: Db, companyId: string, status: RailwaySetup, ownDomain?: boolean): Promise<void> {
   const { data } = await admin.from("companies").select("settings").eq("id", companyId).maybeSingle();
   const settings = (data?.settings ?? {}) as Record<string, unknown>;
-  const { error } = await admin.from("companies").update({ settings: asJson({ ...settings, railway_setup: status }) }).eq("id", companyId);
+  const { error } = await admin.from("companies").update({ settings: asJson({ ...settings, railway_setup: status, ...(ownDomain ? { own_domain_later: true } : {}) }) }).eq("id", companyId);
   if (error) throw new HttpError(500, "Couldn't save that. Try again.");
 }

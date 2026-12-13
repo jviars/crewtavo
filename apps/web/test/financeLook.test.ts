@@ -16,6 +16,7 @@ import { datesWords } from "../src/features/finance/shared";
 const render = (node: ElementType, props: Record<string, unknown> | null, ...children: ReactNode[]) =>
   renderToStaticMarkup(h(MemoryRouter, null, h(node, props, ...children)));
 const module = readFileSync(new URL("../src/features/finance/Finance.module.css", import.meta.url), "utf8");
+const parts = readFileSync(new URL("../src/features/finance/Parts.module.css", import.meta.url), "utf8");
 const features = readFileSync(new URL("../src/styles/features.css", import.meta.url), "utf8");
 
 describe("a chart's dates", () => {
@@ -160,6 +161,8 @@ describe("the look", () => {
   });
 
   it("lets bars fade in at their length with Reduce Motion", () => {
-    expect(module).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.trackFill, \.splitBar, \.barFill \{ animation-name: fade; \}/);
+    expect(module).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.splitBar, \.barFill \{ animation-name: fade; \}/);
+    // Finance's own bars too: the goal, a total in parts, the waits, client bars, the dollar and the margin bands.
+    expect(parts).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.trackFill, \.split > i, \.hist i, \.meter i, \.dollar > i, \.bandsPlot i \{ animation-name: fade; \}/);
   });
 });

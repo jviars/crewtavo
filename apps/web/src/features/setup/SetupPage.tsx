@@ -2,7 +2,8 @@
  * First run of a Crewtavo instance (one business per Railway project or docker compose stack).
  * GET /api/setup (apps/api/src/routes/setup.ts) says where it stands:
  *   - still starting, or something kept it from starting → "Finish setting up Crewtavo" with steps;
- *   - ready but nobody has an account yet → the owner creates theirs (OwnerSetupPage).
+ *   - ready but nobody has an account yet → the owner creates theirs, then saves the key file (OwnerSetupPage).
+ * Starting and the owner's steps are drawn as the Onboard-* boards on the design canvas (SetupFrame).
  */
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -10,25 +11,18 @@ import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { ShellSkeleton } from "@/components/ui/Skeleton";
-import { AuthLayout, authMessage, PasswordInput } from "@/features/auth/LoginPage";
-import { SpareKeysSheet } from "@/features/auth/SpareKeys";
+import { BrandLockup } from "@/components/shell/BrandMark";
+import { initials } from "@/components/ui/Avatar";
+import { authMessage, PasswordInput } from "@/features/auth/LoginPage";
+import { downloadKeyFile, printKeys, shareKeyFile, sharesFiles } from "@/features/auth/SpareKeys";
 import styles from "@/features/auth/auth.module.css";
 import { api, ApiError, supabase } from "@/lib/api";
-import { SETUP_STEPS, SetupProgress, useSetupSteps } from "./SetupProgress";
-
-export interface SetupStatus {
-  ready: boolean;
-  platform: "railway" | "compose" | "server";
-  database: "ok" | "starting" | "not_connected" | "wrong_keys" | "unreachable" | "empty" | "migration_failed";
-  migration: { problem?: "wrong_password" | "unreachable" | "bad_url" | "services_not_ready" | "busy" | "newer_database" | "migration_failed"; detail?: string } | null;
-  needsOwner: boolean;
-}
-
-async function loadSetup(): Promise<SetupStatus> {
-  const res = await fetch("/api/setup", { headers: { Accept: "application/json" } });
-  if (!res.ok) throw new Error("setup");
-  return (await res.json()) as SetupStatus;
-}
+import { formatDate } from "@/lib/format";
+import { KEY_FILE_NAME } from "@/lib/keyFile";
+import o from "./Onboard.module.css";
+import { RailwayMark } from "./RailwayMark";
+import { SetupFrame, SetupTitle } from "./SetupFrame";
+import { groupMinutes, loadSetup, setupGroups, useSetupSteps, type SetupStatus } from "./SetupProgress";
 
 export function useSetupStatus(enabled = true) {
   return useQuery({
@@ -76,7 +70,7 @@ export function FirstRun({ children }: { children: ReactNode }) {
     if (status.data?.needsOwner) setOwnerSetup(true);
   }, [status.data?.needsOwner]);
   if (ownerSetup || status.data?.needsOwner) {
-    return <OwnerSetupPage onTaken={() => { setOwnerSetup(false); void status.refetch(); }} />;
+    return <OwnerSetupPage platform={status.data?.platform} onTaken={() => { setOwnerSetup(false); void status.refetch(); }} />;
   }
   if (status.isPending || reloading) return <ShellSkeleton />;
   if (status.data && !status.data.ready) return <SetupPage status={status.data} onCheck={() => status.refetch()} checking={status.isFetching} />;
@@ -85,25 +79,41 @@ export function FirstRun({ children }: { children: ReactNode }) {
 
 const Code = ({ children }: { children: ReactNode }) => <code className={styles.code}>{children}</code>;
 
-/** What went wrong, in a few words, for the note beside the steps; and what to know about the data, where it's sure. */
-function cause(s: SetupStatus): { title: string; detail?: string } {
+/**
+ * What went wrong, for the owner rather than whoever installed it: a title in plain words, one
+ * sentence on what it means, and whether their data is safe where that's sure. The steps that fix it
+ * (steps()) fold away under it, for whoever looks after the server.
+ */
+function plain(s: SetupStatus): { title: string; text: string; safe?: boolean } {
+  const redeploy = s.platform === "railway" ? "Redeploying it in Railway often fixes this." : "Restarting it often fixes this.";
   if (s.database === "migration_failed") {
     switch (s.migration?.problem) {
-      case "services_not_ready": return { title: "A service didn't start in time" };
-      case "wrong_password": return { title: "Database password changed", detail: "Your data is safe. Crewtavo only needs its original password to reach it." };
-      case "unreachable": return { title: "Can't reach the database" };
-      case "bad_url": return { title: "The database address isn't valid" };
-      // The summary already says it keeps trying.
-      case "busy": return { title: "The database is busy" };
-      case "newer_database": return { title: "The database is newer than this Crewtavo" };
-      // The steps already say the data is safe.
-      default: return { title: "Updating the database failed" };
+      case "services_not_ready": return { title: "Part of Crewtavo didn't start in time", text: `One of the services Crewtavo needs was still starting. ${redeploy}` };
+      case "wrong_password": return { title: "Crewtavo can't open its database", text: "Its database password was changed after the first start. Putting the original back fixes it.", safe: true };
+      case "unreachable": return { title: "Crewtavo can't reach its database", text: `The database isn't answering. ${redeploy}` };
+      case "bad_url": return { title: "Crewtavo has the wrong database address", text: "A setting that tells Crewtavo where its database is was changed. Putting the original back fixes it." };
+      case "busy": return { title: "Crewtavo is waiting for its database", text: "The database was busy, so Crewtavo is trying again by itself. You don't need to do anything." };
+      case "newer_database": return { title: "This Crewtavo is older than its data", text: "The data was last updated by a newer Crewtavo. Moving to the newest version fixes it.", safe: true };
+      default: return { title: "Crewtavo couldn't update its database", text: "This is a problem in Crewtavo itself, not in anything you did. Send the details to whoever supports your Crewtavo.", safe: true };
     }
   }
-  if (s.database === "not_connected") return { title: "No database" };
-  if (s.database === "empty") return { title: "The database isn't set up yet" };
-  if (s.database === "wrong_keys") return { title: "The keys don't match" };
-  return { title: "Can't reach sign-in and data" };
+  if (s.database === "not_connected") return { title: "Crewtavo has no database", text: "It's running on its own, without the database and services it comes with." };
+  if (s.database === "empty") return { title: "Crewtavo's database isn't set up yet", text: redeploy };
+  if (s.database === "wrong_keys") return { title: "Crewtavo's parts don't match", text: "Its services were given different keys, so they can't talk to each other." };
+  return { title: "Crewtavo can't reach its sign-in and data", text: `The services behind sign-in and your data aren't answering. ${redeploy}` };
+}
+
+/** What support needs, as text to paste: what went wrong, where, and when. No secrets: /api/setup has none. */
+function supportDetails(s: SetupStatus): string {
+  return [
+    "Crewtavo setup problem",
+    `Address: ${window.location.origin}`,
+    `Runs on: ${PLATFORM[s.platform] ?? PLATFORM.server}`,
+    `Database: ${s.database}`,
+    ...(s.migration?.problem ? [`Problem: ${s.migration.problem}`] : []),
+    ...(s.migration?.detail ? [`Update: ${s.migration.detail}`] : []),
+    `Seen: ${new Date().toISOString()}`,
+  ].join("\n");
 }
 
 const PLATFORM = { railway: "Railway", compose: "Docker Compose", server: "Your server" } as const;
@@ -169,46 +179,255 @@ function steps(s: SetupStatus): { title: string; summary: string; steps: ReactNo
   return fail("Crewtavo can't reach its sign-in and data services.", [services, restart]);
 }
 
+/**
+ * Something kept Crewtavo from starting (Onboard-0b-Problem on the design canvas): the starting
+ * screen's card, saying what happened in plain words, with one way to fix it (Railway's dashboard,
+ * or the guide) and the steps for whoever looks after the server folded under it. It checks again
+ * by itself and goes away once everything runs.
+ */
 export function SetupPage({ status, onCheck, checking }: { status: SetupStatus; onCheck: () => void; checking: boolean }) {
-  const { title, summary, steps: list } = steps(status);
-  const foot = PLATFORM[status.platform] ?? PLATFORM.server;
-  if (status.database === "starting")
-    return (
-      <AuthLayout center foot={foot}>
-        <h1 className={styles.title}>{title}</h1>
-        <p className={styles.sub} style={{ maxWidth: 440 }}>{summary}</p>
-        <span className={styles.status} role="status" style={{ marginTop: 22 }}>Checking every few seconds</span>
-      </AuthLayout>
-    );
-  const why = cause(status);
-  // Beside the steps on a computer; in the column on a phone, where the side isn't shown.
-  const note = (inline?: boolean) => (
-    <div className={inline ? `${styles.cause} ${styles.causeInline}` : styles.cause}>
-      <Icon name="alert" size={20} />
-      <span><b>{why.title}</b>{why.detail}</span>
-    </div>
-  );
+  const [copied, setCopied] = useState(false);
+  if (status.database === "starting") return <StartingUp platform={status.platform} />;
+  const { steps: list } = steps(status);
+  const what = plain(status);
+  const railway = status.platform === "railway";
+  const waiting = status.database === "migration_failed" && status.migration?.problem === "busy";
   return (
-    <AuthLayout foot={foot} top={<span className={styles.status} role="status">Checking every 15 seconds</span>} aside={note()}>
-      <div className={styles.flow}>
-        <h1 className={styles.title}>{title}</h1>
-        <p className={styles.sub}>{summary}{list.length > 0 && " Whoever installed it can fix this in a few minutes:"}</p>
-        {note(true)}
-        {list.length > 0 && <ol className={styles.steps}>{list.map((step, i) => <li key={i}><span>{step}</span></li>)}</ol>}
-        <p className={styles.note} style={{ marginTop: 20 }}>This page goes away by itself once everything is running.</p>
-        <div className={styles.acts}>
-          <Button variant="primary" icon="refresh" loading={checking} onClick={onCheck}>Check again</Button>
+    <div className={o.solo}>
+      <span className={o.soloBrand}><BrandLockup size={22} /></span>
+      <main className={o.card}>
+        <span className={o.failMark} data-wait={waiting || undefined} aria-hidden="true"><Icon name={waiting ? "clock" : "alert"} size={22} /></span>
+        <h1 className={o.title}>{what.title}</h1>
+        <p className={o.lead}>{what.text}</p>
+        {what.safe && <p className={o.safe}><Icon name="shieldCheck" size={15} />Your data is safe.</p>}
+        <div className={o.failActs}>
+          {!waiting && railway && (
+            <a className="btn btn-primary" href="https://railway.com/dashboard" target="_blank" rel="noopener noreferrer"><RailwayMark className={o.rw} />Open Railway</a>
+          )}
+          {!waiting && !railway && (
+            <a className="btn btn-primary" href={STARTING_HELP.other} target="_blank" rel="noopener noreferrer">What to check<Icon name="external" size={14} /></a>
+          )}
+          <Button icon="refresh" loading={checking} onClick={onCheck}>Check again</Button>
         </div>
-      </div>
-    </AuthLayout>
+        {list.length > 0 && (
+          <details className={o.fix}>
+            <summary>Show the steps to fix it</summary>
+            <p>For whoever looks after your Crewtavo{railway ? " on Railway" : ""}. It takes a few minutes.</p>
+            <ol className={styles.steps}>{list.map((step, i) => <li key={i}><span>{step}</span></li>)}</ol>
+          </details>
+        )}
+        <div className={o.cardFoot}>
+          <span className={o.checking}><i className={o.pulse} />Checking every 15 seconds</span>
+          <button
+            type="button"
+            onClick={() => {
+              void navigator.clipboard?.writeText(supportDetails(status)).then(() => setCopied(true), () => undefined);
+            }}
+          >
+            <Icon name={copied ? "check" : "copy"} size={13} />{copied ? "Copied" : "Copy details for support"}
+          </button>
+        </div>
+      </main>
+    </div>
   );
 }
 
-/** Setting up a new server, in four steps: the owner, the key file, the business, the team. */
-/** A new instance's first visitor: create the owner account, then set up the business (OnboardingPage). */
-export function OwnerSetupPage({ onTaken }: { onTaken: () => void }) {
-  // Every step of setting up this Crewtavo, for "What happens next" (Railway's two at the end, on Railway).
-  const steps = useSetupSteps();
+/** Crewtavo's own guide, for when starting takes longer than it should. */
+const STARTING_HELP = {
+  railway: "https://crewtavo.com/docs/getting-started/set-up-on-railway/#if-something-goes-wrong",
+  other: "https://crewtavo.com/docs/hosting/keep-crewtavo-running/#if-crewtavo-wont-open",
+};
+
+/** The Crewtavo mark, its middle bar sliding while the server starts. */
+function WorkingMark() {
+  return (
+    <svg className={o.mk} viewBox="0 0 211 251" aria-hidden="true" focusable="false">
+      <path fill="var(--brand-ink, #182430)" d="M115 0 156.2 23.8 41.5 90 41.5 157.1 115 199.5 115 247.4 0 181 0 66.4Z" />
+      <path className={o.mkA} fill="#F4B143" d="M156.2 56 211 87.64 211 125.64 156.2 94 70 143.77 70 105.77Z" />
+      <path className={o.mkB} fill="var(--brand-ink, #182430)" d="M156.2 124 211 155.64 211 193.14 156.2 161.5Z" />
+      <path className={o.mkC} fill="var(--brand-ink, #182430)" d="M156.2 181.5 211 213.14 211 250.64 156.2 219Z" />
+    </svg>
+  );
+}
+
+/**
+ * The first start (Onboard-0-Starting): what the server is doing while its database comes up and
+ * its tables are made. GET /api/setup only says "starting" until it's ready, so the database is
+ * running and its tables are under way; the page moves on by itself.
+ */
+function StartingUp({ platform }: { platform: SetupStatus["platform"] }) {
+  const railway = platform === "railway";
+  const tasks = [
+    { label: "Starting the database", state: "done" },
+    { label: "Setting up its tables", state: "now" },
+    { label: "Opening Crewtavo", state: "wait" },
+  ] as const;
+  return (
+    <div className={o.solo}>
+      <span className={o.soloBrand}><BrandLockup size={22} /></span>
+      <main className={o.card}>
+        <WorkingMark />
+        <h1 className={o.title}>Crewtavo is starting up</h1>
+        <p className={o.lead}>The first start takes a minute or two. This page moves on by itself, so you can leave it open.</p>
+        <ol className={o.tasks} role="status">
+          {tasks.map((task) => (
+            <li key={task.label} className={o.task} data-state={task.state}>
+              <span className={o.st} aria-hidden="true">
+                {task.state === "done" ? <span className={o.ok}><Icon name="check" size={14} bold /></span> : <span className={task.state === "now" ? o.spin : o.wait} />}
+              </span>
+              <span>{task.label}<span className="sr-only">{task.state === "done" ? ", done" : task.state === "now" ? ", under way" : ", next"}</span></span>
+              {task.state === "done" && <small>Done</small>}
+              {task.state === "now" && <span className={o.indet} aria-hidden="true"><i /></span>}
+            </li>
+          ))}
+        </ol>
+        <div className={o.cardFoot}>
+          {railway ? <><span aria-hidden="true"><RailwayMark className={o.rw} /></span>Running on Railway</> : <span>{platform === "compose" ? "Running on Docker Compose" : "Running on your server"}</span>}
+          <a href={railway ? STARTING_HELP.railway : STARTING_HELP.other} target="_blank" rel="noopener noreferrer">Taking longer? What to check<Icon name="external" size={12} /></a>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+/** How long a password is, honestly: length is what makes it hard to guess. */
+function passwordLength(password: string): { bars: number; label: string; ok: boolean } {
+  const n = [...password].length;
+  if (n < 8) return { bars: n ? 1 : 0, label: n ? `${8 - n} more character${8 - n === 1 ? "" : "s"}` : "At least 8 characters", ok: false };
+  if (n < 12) return { bars: 2, label: "Long enough", ok: true };
+  if (n < 16) return { bars: 3, label: "Strong enough", ok: true };
+  return { bars: 4, label: "Strong", ok: true };
+}
+
+/** The owner's first screen, beside the form: who they'll be, and the road ahead with its times. */
+function Road({ name }: { name: string }) {
+  const groups = setupGroups(useSetupSteps());
+  return (
+    <div className={o.road}>
+      <div className={o.me}>
+        <span className={o.av} data-empty={name ? undefined : ""}>{name ? initials(name) : <Icon name="user" size={22} />}</span>
+        <div style={{ minWidth: 0 }}>
+          <b data-empty={name ? undefined : ""}>{name || "You"}</b>
+          <small>Can do everything, and invites the team</small>
+        </div>
+        <span className={o.own}>Owner</span>
+      </div>
+      <ol className={o.path}>
+        {groups.map((g, i) => (
+          <li key={g.label} className={o.pi} data-on={i === 0 || undefined}>
+            <span className={o.dot}>{i + 1}</span>
+            <b>{g.label}</b>
+            <span className={o.t}><Icon name="clock" size={12} />{groupMinutes(g.steps)} min</span>
+            <p>{g.text}</p>
+          </li>
+        ))}
+        <li className={o.pi} data-end="">
+          <span className={o.dot}><Icon name="home" size={12} /></span>
+          <b>Then Home</b>
+          <span />
+          <p>A short list to finish when you like: your prices, payments, logo and team.</p>
+        </li>
+      </ol>
+    </div>
+  );
+}
+
+/** Beside the key file step: the file as it'll look, its keys hidden, and what it's for. */
+function KeyPaper({ keys, name, email }: { keys: string[]; name: string; email: string }) {
+  return (
+    <div className={o.stack} style={{ gap: 30 }}>
+      <div className={o.paper}>
+        <header><Icon name="fileText" size={14} />{KEY_FILE_NAME}</header>
+        <h3>Crewtavo spare keys</h3>
+        <p>{[name, email, `made ${formatDate(new Date())}`].filter(Boolean).join(" · ")}</p>
+        <ol>
+          {keys.map((key, i) => (
+            <li key={key} className={o.key} style={{ ["--d" as string]: `${0.4 + i * 0.08}s` }}>
+              <span>{i + 1}</span><span>{key.replace(/[A-Za-z0-9]/g, "•")}</span><em>unused</em>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <ul className={o.flowRow}>
+        <li style={{ ["--d" as string]: "1s" }}><Icon name="lock" size={14} />Lost your password</li>
+        <Icon name="arrowRight" size={14} />
+        <li style={{ ["--d" as string]: "1.2s" }}><Icon name="upload" size={14} />Upload this file</li>
+        <Icon name="arrowRight" size={14} />
+        <li data-ok="" style={{ ["--d" as string]: "1.4s" }}><Icon name="check" size={14} />You're back in</li>
+      </ul>
+    </div>
+  );
+}
+
+/** The key file, made once with the owner's account: download it (or print the keys), say it's kept, go on. */
+function KeyFileStep({ keys, name, email, busy, error, onDone }: { keys: string[]; name: string; email: string; busy: boolean; error: string | null; onDone: () => void }) {
+  const [kept, setKept] = useState<"file" | "paper" | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [paper, setPaper] = useState(false);
+  // A phone puts it in the share sheet (Files, Drive, Notes, a password manager); a computer downloads it.
+  const [share] = useState(sharesFiles);
+  const save = async () => {
+    if (share) {
+      if (await shareKeyFile(keys, email)) setKept("file");
+      return;
+    }
+    downloadKeyFile(keys, email);
+    setKept("file");
+  };
+  return (
+    <SetupFrame at="keys" live=" · your key file" stage={<KeyPaper keys={keys} name={name} email={email} />} caption="Keep it somewhere other than this computer.">
+      <SetupTitle>Save your spare key</SetupTitle>
+      <p className={o.lead}>If you ever forget your password, this file gets you back in. You'll only see it now.</p>
+      {error && <div className="callout callout-warning" role="alert" style={{ marginBottom: 16 }}><Icon name="alert" size={16} /><span className="grow" style={{ fontWeight: 600 }}>{error}</span></div>}
+      <div className={o.file}>
+        <span className={o.fileIc} aria-hidden="true"><Icon name="fileText" size={20} /></span>
+        <div>
+          <b>{KEY_FILE_NAME}</b>
+          <small>Your spare key, a small text file</small>
+        </div>
+        <Button variant={kept ? "secondary" : "primary"} className={o.dl} data-done={kept === "file" || undefined} icon={kept === "file" ? "check" : share ? "share" : "download"} onClick={() => void save()}>
+          {kept === "file" ? "Saved" : share ? "Save to…" : "Download"}
+        </Button>
+      </div>
+      <label className={o.check} data-off={!kept || undefined}>
+        <input type="checkbox" checked={saved} disabled={!kept} onChange={(e) => setSaved(e.target.checked)} />
+        <span>{kept ? "I saved it somewhere I'll find it" : share ? "Save the file (or print the keys) first" : "Download the file (or print the keys) first"}</span>
+      </label>
+      <ul className={o.where} aria-label="Good places for it">
+        <li><Icon name="lock" size={12} />A password manager</li>
+        <li><Icon name="folder" size={12} />Files or Google Drive</li>
+        <li><Icon name="printer" size={12} />Printed, in the office</li>
+      </ul>
+      {paper && (
+        <>
+          {/* Each key on one line (a key split across lines is easy to copy wrong); two columns when they fit. */}
+          <ol className={o.keys} aria-label="Spare keys">{keys.map((key) => <li key={key}>{key}</li>)}</ol>
+          <Button size="sm" icon="printer" className={o.print} onClick={() => { printKeys(keys, email); setKept((k) => k ?? "paper"); }}>Print the keys</Button>
+        </>
+      )}
+      <div className={o.acts}>
+        <Button variant={saved ? "primary" : "secondary"} disabled={!saved} loading={busy} onClick={onDone}>Continue<Icon name="arrowRight" size={18} /></Button>
+      </div>
+      <p className={o.help}>
+        <Icon name="lock" size={15} />
+        <span>
+          Anyone with this file can get into your account, so keep it private.
+          {!paper && <> Rather have it on paper? <button type="button" className={o.linkish} onClick={() => setPaper(true)}>Show the keys</button></>}
+        </span>
+      </p>
+      <details className={o.how}>
+        <summary>How does it work?</summary>
+        <p>
+          On the sign-in page, choose Forgot password, then "I'm the owner: use my key file", and upload it. It holds {keys.length} codes, and each works once.
+          Once Crewtavo can send email, Forgot password emails you a link instead.
+        </p>
+      </details>
+    </SetupFrame>
+  );
+}
+
+/** A new instance's first visitor: create the owner account, save the key file, then set up the business (OnboardingPage). */
+export function OwnerSetupPage({ platform, onTaken }: { platform?: SetupStatus["platform"]; onTaken: () => void }) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -216,6 +435,7 @@ export function OwnerSetupPage({ onTaken }: { onTaken: () => void }) {
   const [error, setError] = useState<string | null>(null);
   // Shown once, right after the account is made, before signing in.
   const [spareKeys, setSpareKeys] = useState<string[] | null>(null);
+  const meter = passwordLength(password);
 
   async function signIn() {
     setBusy(true);
@@ -247,61 +467,35 @@ export function OwnerSetupPage({ onTaken }: { onTaken: () => void }) {
     }
   }
 
-  if (spareKeys)
-    return (
-      <AuthLayout
-        step={2}
-        top={<SetupProgress at="keys" />}
-        asideAlign="top"
-        aside={
-          <div>
-            <p className={styles.asideLabel} style={{ fontSize: "var(--fs-14)", marginBottom: 14 }}>Keep it somewhere you'll find it</p>
-            <ul className={styles.list}>
-              <li><Icon name="check" size={16} />A password manager or a safe folder on your computer</li>
-              <li><Icon name="check" size={16} />Printed, in the office filing cabinet</li>
-              <li><Icon name="check" size={16} />Not in an email to yourself</li>
-            </ul>
-          </div>
-        }
-      >
-        <div className={styles.flow}>
-          <h1 className={styles.title}>Save your key file</h1>
-          {error && <div className="callout callout-warning" role="alert" style={{ marginTop: 16 }}><Icon name="alert" size={16} /><span className="grow" style={{ fontWeight: 600 }}>{error}</span></div>}
-          <SpareKeysSheet keys={spareKeys} email={email.trim()} doneLabel="Continue" busy={busy} onDone={signIn} bar />
-        </div>
-      </AuthLayout>
-    );
+  if (spareKeys) return <KeyFileStep keys={spareKeys} name={fullName.trim()} email={email.trim()} busy={busy} error={error} onDone={signIn} />;
 
   return (
-    <AuthLayout
-      step={1}
-      top={<SetupProgress at="owner" />}
-      asideAlign="top"
-      aside={
-        <div>
-          <p className={styles.asideLabel} style={{ fontSize: "var(--fs-14)", marginBottom: 14 }}>What happens next</p>
-          <ol className={styles.whatNext}>
-            {steps.map((step, i) => <li key={step} data-on={i === 0 || undefined}><span aria-hidden="true">{i + 1}</span><span><b>{SETUP_STEPS[step].title}</b>{SETUP_STEPS[step].text}</span></li>)}
-          </ol>
-          <p className={styles.asideHint} style={{ marginTop: 16 }}>Then invite your team from Home, whenever you're ready.</p>
-        </div>
-      }
-    >
-      <form className={styles.flow} onSubmit={submit}>
-        <h1 className={styles.title}>Welcome to Crewtavo</h1>
-        <p className={styles.sub}>Create your owner account. Next you'll set up your business, then invite your team.</p>
-        <div className={styles.form}>
+    <SetupFrame at="owner" live=" · your setup" stage={<Road name={fullName.trim()} />}>
+      <form onSubmit={submit}>
+        <SetupTitle>Create your owner account</SetupTitle>
+        <p className={o.lead}>You can do everything here, and invite your team once you're in.</p>
+        <div className={o.form}>
           <Field label="Your name"><input className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" required minLength={2} maxLength={120} autoFocus /></Field>
           <Field label="Email"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" required /></Field>
-          <Field label="Password" hint="At least 8 characters. You'll sign in with this.">
+          <Field label="Password">
             <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" minLength={8} />
+            <span className={o.meter} data-ok={meter.ok || undefined} aria-live="polite">
+              {[1, 2, 3, 4].map((n) => <i key={n} data-on={n <= meter.bars || undefined} aria-hidden="true" />)}
+              <span>{meter.label}</span>
+            </span>
           </Field>
           {error && <div className="callout callout-warning" role="alert"><Icon name="alert" size={16} /><span className="grow" style={{ fontWeight: 600 }}>{error}</span></div>}
         </div>
-        <div className={styles.acts} data-stack="">
-          <Button type="submit" variant="primary" loading={busy}>Create owner account</Button>
+        <div className={o.acts}>
+          <Button type="submit" variant="primary" loading={busy}>Create account<Icon name="arrowRight" size={18} /></Button>
         </div>
+        <p className={o.help}>
+          <Icon name="info" size={15} />
+          {platform === "railway"
+            ? "This is your Crewtavo sign-in, separate from your Railway account. You and your team sign in to Crewtavo here."
+            : "You'll sign in with this email and password."}
+        </p>
       </form>
-    </AuthLayout>
+    </SetupFrame>
   );
 }

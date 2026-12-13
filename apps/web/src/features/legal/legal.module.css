@@ -4,6 +4,7 @@
 .points { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .points li { display: flex; gap: 10px; align-items: flex-start; font-size: var(--fs-14); line-height: 1.45; color: var(--text-2); }
 .points li svg { flex: none; margin-top: 2px; color: var(--green); }
+.points li b { display: block; font-weight: 600; color: var(--ink); }
 .full > summary { list-style: none; display: inline-flex; align-items: center; min-height: 32px; font-size: var(--fs-13); font-weight: 600; color: var(--green); cursor: pointer; }
 .full > summary::-webkit-details-marker { display: none; }
 .full > summary:hover { color: var(--green-dark); text-decoration: underline; }

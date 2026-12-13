@@ -1,0 +1,100 @@
+/*
+ * The office's estimate table and its quick adds (EstimateTable.tsx; Trade-Roofing-Estimate on the
+ * design canvas): hairline rows, a quiet chip for where each amount comes from, numbers on the right,
+ * a quiet × at the end. Tokens only, so dark mode follows.
+ */
+.wrap { position: relative; container-type: inline-size; min-width: 0; }
+.saving { position: absolute; top: -26px; right: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-12); color: var(--text-3); pointer-events: none; }
+.saving:empty { display: none; }
+
+.table { width: 100%; border-collapse: collapse; font-size: var(--fs-14); font-variant-numeric: tabular-nums; }
+.table th { padding: 0 8px 10px 0; border-bottom: 1px solid var(--divider); font-size: var(--fs-13); font-weight: 500; color: var(--text-3); text-align: left; white-space: nowrap; }
+.table td { padding: 12px 8px 12px 0; border-bottom: 1px solid var(--row-divider); vertical-align: middle; color: var(--ink); }
+.num { text-align: right !important; white-space: nowrap; }
+.table th.num, .table td.num { padding-right: 16px; }
+.line { min-width: 0; }
+.name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.detail { display: block; margin-top: 2px; font-size: var(--fs-13); color: var(--text-3); overflow-wrap: anywhere; }
+.tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid color-mix(in srgb, currentColor 32%, transparent); border-radius: 5px; font-size: var(--fs-11); font-weight: 600; line-height: 1; white-space: nowrap; }
+.tag[data-tag="added"] { color: var(--green-dark); }
+.tag[data-tag="changed"] { color: var(--warning); }
+.tag[data-tag="removed"] { color: var(--danger); }
+
+/* Where it comes from: a small filled chip with its icon. */
+.from { width: 1%; white-space: nowrap; }
+.src { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--fill-2); font-size: var(--fs-12); font-weight: 600; color: var(--text-2); }
+.src svg { flex: none; color: var(--text-3); }
+
+.amountCell { color: var(--text-2) !important; }
+.total { font-weight: 500; }
+.stepper { display: inline-flex; align-items: center; gap: 6px; }
+.qty { min-width: 52px; text-align: center; color: var(--ink); }
+.round {
+  width: 26px; height: 26px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-pill);
+  background: var(--page); color: var(--ink); touch-action: manipulation; transition: background var(--dur-fast), border-color var(--dur-fast);
+}
+.round:hover:not(:disabled) { border-color: var(--border-strong); background: var(--fill-2); }
+.round:focus-visible, .xBtn:focus-visible, .putBack:focus-visible, .chip:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; box-shadow: none; }
+.round:disabled { border-color: var(--divider); background: var(--fill); color: var(--text-4); cursor: not-allowed; }
+
+.x { width: 1%; padding-right: 0 !important; text-align: right; white-space: nowrap; }
+.xBtn { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--text-3); cursor: pointer; }
+.xBtn:hover:not(:disabled) { background: var(--fill-2); color: var(--danger); }
+.putBack { padding: 4px; border: 0; background: none; font: inherit; font-size: var(--fs-13); font-weight: 600; color: var(--green); cursor: pointer; border-radius: var(--radius-sm); }
+.putBack:hover { color: var(--green-dark); text-decoration: underline; text-underline-offset: 2px; }
+
+.row[data-removed] .name, .row[data-removed] .total { text-decoration: line-through; color: var(--text-3); }
+.row[data-removed] .detail, .row[data-removed] .src { opacity: 0.7; }
+
+.table tfoot th, .table tfoot td { padding: 16px 8px 4px 0; border-bottom: 0; font-size: var(--fs-15); font-weight: 700; color: var(--ink); text-align: left; }
+.table tfoot td.num { padding-right: 16px; }
+
+/* ---------- Quick adds ---------- */
+.adds { display: grid; gap: 10px; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* A quick add: a dashed chip, the green plus, its name and price. */
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 12px; border: 1px dashed var(--border-strong); border-radius: 10px;
+  background: none; font: inherit; font-size: var(--fs-14); color: var(--ink); cursor: pointer; white-space: nowrap; touch-action: manipulation;
+  transition: background var(--dur-fast), border-color var(--dur-fast);
+}
+.chip > svg { color: var(--green); }
+.chip b { font-weight: 600; }
+.chip small { font-size: var(--fs-14); color: var(--text-3); }
+.chip:hover:not(:disabled) { border-style: solid; background: var(--fill); }
+.chip:disabled { opacity: 0.6; cursor: progress; }
+.find { flex: 0 1 260px; min-width: 200px; }
+.find > div { max-width: none; }
+.find input { height: 40px; border-radius: 10px; }
+.hint { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-13); color: var(--text-3); }
+.place { justify-self: start; flex-wrap: wrap; max-width: 100%; }
+.place span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Narrow: each line a block, its numbers under its name ---------- */
+@container (max-width: 620px) {
+  .table thead { display: none; }
+  .table, .table tbody, .table tfoot { display: block; }
+  /* The line and its × on top; where it comes from, its amount, price and total under it, the totals lined up. */
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 96px; grid-template-areas: "line line line x" "from amount price total"; align-items: center; gap: 6px 12px; padding: 12px 0; border-bottom: 1px solid var(--row-divider); }
+  .table td { display: block; padding: 0 !important; border: 0; }
+  .line { grid-area: line; }
+  .from { grid-area: from; width: auto; }
+  .amountCell { grid-area: amount; }
+  .row > td:nth-child(4) { grid-area: price; color: var(--text-3); }
+  .total { grid-area: total; text-align: right; }
+  .x { grid-area: x; justify-self: end; align-self: start; width: auto; margin: -6px -8px 0 0; }
+  .table tfoot tr { display: flex; justify-content: space-between; }
+  .table tfoot th, .table tfoot td { display: block; padding: 14px 0 0 !important; }
+  .table tfoot td:empty { display: none; }
+}
+
+@media (max-width: 900px) {
+  .round { position: relative; width: 32px; height: 32px; }
+  .round::after { content: ""; position: absolute; inset: -6px; }
+  .xBtn { width: 40px; height: 40px; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding: 2px 16px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; height: 44px; }
+  .find { flex: none; width: 240px; }
+}
+@media (prefers-reduced-motion: reduce) { .round, .chip { transition: none; } }

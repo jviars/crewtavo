@@ -6,22 +6,21 @@
  * working, so the office is told before it makes another. Someone with their own Crewtavo account
  * gets access but no link (`shared`). On a new phone they get a code by text or email to what's on
  * their record, or a new link (newPhone.ts). Two switches set what their sign-in shows: the client's
- * phone and email, and a clock for their hours.
+ * phone and email, and a clock for their hours. On the sub's page (Sub-Page.dc.html) it reads as a
+ * few short facts with an icon each, the buttons and switches under them.
  */
 import { isPlaceholderEmail } from "@crewtavo/core/email";
 import { subAccessText, subSettings } from "@crewtavo/core/subs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, cx } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Confirm";
 import { Dialog } from "@/components/ui/Dialog";
 import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
-import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { StatusPill } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { companyCountry } from "@/lib/format";
@@ -108,65 +107,73 @@ export function SubAccessCard({ sub }: { sub: Sub }) {
     />
   );
 
+  const state = a ? subAccessText(a, session.company.timezone, companyCountry()) : null;
   return (
-    <Section title="Sign-in" action={more}>
-      <div className={styles.access}>
-        <div className={styles.accessState}>
-          {a && <StatusPill label={subAccessText(a, session.company.timezone, companyCountry())} tone={a.state === "none" ? "muted" : a.state === "invited" || a.shared ? "info" : "good"} />}
-          {access.isPending && <Skeleton width={90} height={12} />}
-        </div>
-        {access.error && !a ? (
-          <ErrorState compact title="Couldn't load their sign-in" error={access.error} onRetry={() => access.refetch()} />
-        ) : !sub.active ? null : a?.shared ? (
-          <span className={styles.hint}>They already have their own Crewtavo sign-in, so there's no link to send. They sign in as they usually do, and {session.company.name} is there.</span>
-        ) : (
-          <span className={styles.hint}>
-            {has
-              ? "They see only the visits you put them on and their own paperwork. No password: they stay signed in on their phone."
-              : "Text them a link to see the visits you put them on and send their paperwork from their phone. No password: they tap the link once and stay signed in."}
-          </span>
-        )}
+    <section className={styles.section} aria-labelledby="sub-sign-in">
+      <div className={styles.head}>
+        <h2 className={styles.h2} id="sub-sign-in">Sign-in</h2>
+        {more && <span className={styles.headAction}>{more}</span>}
+      </div>
+      {access.error && !a ? (
+        <ErrorState compact title="Couldn't load their sign-in" error={access.error} onRetry={() => access.refetch()} />
+      ) : (
+        <ul className={styles.facts} role="list">
+          <li data-tone={a && a.state !== "none" && !a.shared && a.state !== "invited" ? "good" : undefined}>
+            <Icon name="lock" size={16} />
+            {access.isPending ? <Skeleton width={110} height={12} /> : <span><b>{state}</b></span>}
+          </li>
+          {!sub.active ? (
+            <li><Icon name="archive" size={16} /><span>Turned off: they can't sign in. Turn them back on to give them a sign-in.</span></li>
+          ) : a?.shared ? (
+            <li><Icon name="user" size={16} /><span>They already have their own Crewtavo sign-in, so there's no link to send. They sign in as they usually do, and {session.company.name} is there.</span></li>
+          ) : (
+            <li>
+              <Icon name="check" size={16} />
+              <span>
+                {has
+                  ? "Sees only the visits you put them on and their own paperwork. No password: they stay signed in on their phone."
+                  : "Text them a link to see the visits you put them on and send their paperwork from their phone. No password: they tap the link once and stay signed in."}
+              </span>
+            </li>
+          )}
+          {newPhone && <li><Icon name="smartphone" size={16} /><span>{newPhone.text}</span></li>}
+          {/* With a sign-in, the new-phone line says to add a number to text them a link too: one line, not two. */}
+          {!sub.phone && sub.active && a && !a.shared && !newPhone && <li><Icon name="phone" size={16} /><span>Add their mobile number under Details to text them a link.</span></li>}
+        </ul>
+      )}
 
-        {!sub.active ? (
-          <span className={styles.hint}>Turned off: they can't sign in. Turn them back on to give them a sign-in.</span>
-        ) : (
-          a && !a.shared && (
-            <div className={styles.accessButtons}>
-              <Button size="sm" icon="messages" loading={sending("text")} disabled={!sub.phone || sendLink.isPending} title={sub.phone ? undefined : "Add their phone number first"} onClick={() => sendLink.mutate("text")}>
-                Text sign-in link
-              </Button>
-              {email && (
-                <Button size="sm" icon="mail" loading={sending("email")} disabled={sendLink.isPending} onClick={() => sendLink.mutate("email")}>
-                  Email sign-in link
-                </Button>
-              )}
-            </div>
-          )
-        )}
-        {/* With a sign-in, the new-phone line says to add a number to text them a link too: one line, not two. */}
-        {!sub.phone && sub.active && a && !a.shared && !newPhone && <span className={styles.hint}>Add their mobile number under Details to text them a link.</span>}
-        {newPhone && <span className={styles.hint}>{newPhone.text}</span>}
-        {[phoneNote && !phoneNote.ok && phoneNote.text, newPhone?.warning].filter(Boolean).map((text) => (
-          <div key={text as string} className="callout callout-warning"><Icon name="alert" size={16} /><span className="grow">{text}</span></div>
-        ))}
-        <FormError error={sendLink.error ?? removeAccess.error} />
-
-        <div className={styles.switches}>
-          <label className="switch-row">
-            <input type="checkbox" className="switch" checked={sub.can_contact_clients} disabled={setOption.isPending} onChange={(e) => setOption.mutate({ can_contact_clients: e.target.checked })} />
-            Can contact clients
-          </label>
-          <span className={styles.hint}>{sub.can_contact_clients ? "They see the client's phone and email on their visits, to call or text them." : "They see the client's name but not their phone or email."}</span>
-          <label className="switch-row">
-            <input type="checkbox" className="switch" checked={sub.uses_clock} disabled={setOption.isPending} onChange={(e) => setOption.mutate({ uses_clock: e.target.checked })} />
-            Uses the clock
-          </label>
-          <span className={styles.hint}>{sub.uses_clock ? "They clock in and out on their visits, like your crew, and their hours show on Timesheets for your records. They're still paid by the job, not with a pay period." : "They're paid by the job. Turn this on if you also want their hours."}</span>
+      {sub.active && a && !a.shared && (
+        <div className={styles.accessButtons}>
+          <Button size="sm" icon="messages" loading={sending("text")} disabled={!sub.phone || sendLink.isPending} title={sub.phone ? undefined : "Add their phone number first"} onClick={() => sendLink.mutate("text")}>
+            Text sign-in link
+          </Button>
+          {email && (
+            <Button size="sm" icon="mail" loading={sending("email")} disabled={sendLink.isPending} onClick={() => sendLink.mutate("email")}>
+              Email sign-in link
+            </Button>
+          )}
         </div>
+      )}
+      {[phoneNote && !phoneNote.ok && phoneNote.text, newPhone?.warning].filter(Boolean).map((text) => (
+        <div key={text as string} className={cx("callout callout-warning", styles.accessWarning)}><Icon name="alert" size={16} /><span className="grow">{text}</span></div>
+      ))}
+      <FormError error={sendLink.error ?? removeAccess.error} />
+
+      <div className={styles.switches}>
+        <label className="switch-row">
+          <input type="checkbox" className="switch" checked={sub.can_contact_clients} disabled={setOption.isPending} onChange={(e) => setOption.mutate({ can_contact_clients: e.target.checked })} />
+          Can contact clients
+        </label>
+        <span className={styles.hint}>{sub.can_contact_clients ? "They see the client's phone and email on their visits, to call or text them." : "They see the client's name but not their phone or email."}</span>
+        <label className="switch-row">
+          <input type="checkbox" className="switch" checked={sub.uses_clock} disabled={setOption.isPending} onChange={(e) => setOption.mutate({ uses_clock: e.target.checked })} />
+          Uses the clock
+        </label>
+        <span className={styles.hint}>{sub.uses_clock ? "They clock in and out on their visits, like your crew, and their hours show on Timesheets for your records. They're still paid by the job, not with a pay period." : "They're paid by the job. Turn this on if you also want their hours."}</span>
       </div>
 
       {result && <SignInLinkDialog result={result} who={who} phone={sub.phone} email={email} onClose={() => setResult(null)} />}
-    </Section>
+    </section>
   );
 }
 

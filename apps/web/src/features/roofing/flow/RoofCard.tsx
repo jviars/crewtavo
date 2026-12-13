@@ -10,17 +10,10 @@ import type { CSSProperties } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { formatNumber } from "@/lib/format";
 import { sectionsOf, type TakeoffRow } from "../../paving/data";
+import { pitchWords } from "./page";
 import styles from "./flow.module.css";
 
 const EDGE_NAMES: Record<RoofEdge, string> = { eave: "Eaves", rake: "Rakes", ridge: "Ridges", hip: "Hips", valley: "Valleys" };
-
-/** "6/12", "6/12 and 10/12", or "flat". */
-function pitchWords(takeoff: TakeoffRow): string | null {
-  const pitches = [...new Set(sectionsOf(takeoff).filter((s) => s.kind === "Area").map((s) => s.pitch || takeoff.roof_pitch || "").filter(Boolean))];
-  if (!pitches.length) return takeoff.roof_pitch ? (takeoff.roof_pitch === "0/12" ? "flat" : takeoff.roof_pitch) : null;
-  const words = pitches.map((p) => (p === "0/12" ? "flat" : p));
-  return words.length < 3 ? words.join(" and ") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
-}
 
 export function RoofCard({ takeoff, picture }: { takeoff: TakeoffRow; picture?: string }) {
   const fromReport = isReportRoof(takeoff);

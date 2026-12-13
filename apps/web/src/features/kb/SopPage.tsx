@@ -38,15 +38,16 @@ import { PictureViewer } from "./PictureViewer";
 import { QuizDialog, type QuizQuestion } from "./QuizDialog";
 import { ShareGuideDialog } from "./ShareGuideDialog";
 import { VersionCompare } from "./VersionCompare";
-import { guideLinks, guideQuery, mustRead, reviewDueAt, ROLE_LABELS, useCategories, useIsEditor, useSopIndex, useTraining } from "./kbData";
+import { guideLinks, guideQuery, mustRead, quizQuery, reviewDueAt, ROLE_LABELS, useCategories, useIsEditor, useSopIndex, useTraining } from "./kbData";
+import { readingMinutes } from "./landing";
 import { msg, t } from "@/lib/i18n";
 import s from "./kb.module.css";
 import { Select } from "@/components/ui/Select";
 
 interface TeamMember { user_id: string; role: string; role_id: string | null; active: boolean; profile: { full_name: string; color: string | null; avatar_url?: string | null } | null }
 
-/** About how long a guide takes to read, at 200 words a minute. */
-const minutesToRead = (html: string) => Math.max(1, Math.round(htmlToText(html).split(/\s+/).filter(Boolean).length / 200));
+/** About how long a guide takes to read, at 200 words a minute (as the knowledge base's list says it). */
+const minutesToRead = (html: string) => readingMinutes(htmlToText(html));
 
 export function SopPage() {
   const { pageId = "" } = useParams();
@@ -105,11 +106,7 @@ export function SopPage() {
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["kb", company.id] });
   // Its quiz, as readers get it (questions and options, no answers): null when it has none.
-  const quiz = useQuery({
-    queryKey: ["kb", company.id, "quiz", pageId],
-    enabled: Boolean(page.data),
-    queryFn: async () => (unwrap(await supabase().rpc("guide_quiz", { p_page: pageId })) as unknown as QuizQuestion[] | null) ?? null,
-  });
+  const quiz = useQuery({ ...quizQuery<QuizQuestion>(company.id, pageId), enabled: Boolean(page.data) });
   const acknowledge = useMutation({
     meta: { success: t("Marked as read") },
     mutationFn: async () => unwrap(await supabase().rpc("acknowledge_guide", { p_page: pageId })),
@@ -153,11 +150,13 @@ export function SopPage() {
     if ((location.state as { history?: boolean } | null)?.history) navigate(`${location.pathname}${location.hash}`, { replace: true, state: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // "Who hasn't" on the knowledge base links to Still to read (#rail-still), which shows once the team and the reads are in.
+  const railReady = hash === "#rail-still" ? Boolean(team.data && reads.data) : true;
   useEffect(() => {
-    if (hash.length < 2 || body.empty) return;
+    if (hash.length < 2 || body.empty || !railReady) return;
     const frame = requestAnimationFrame(() => document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView());
     return () => cancelAnimationFrame(frame);
-  }, [hash, body]);
+  }, [hash, body, railReady]);
   useDocumentTitle(page.data?.title);
 
   if (page.isPending) return <DetailSkeleton />;

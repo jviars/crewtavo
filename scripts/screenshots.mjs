@@ -14,6 +14,9 @@
  *   CREWTAVO_FIELD_EMAIL          a crew lead in the same company, for the phone shots
  *                                 (default: the seed-demo foreman; same password)
  *   CREWTAVO_SCREENSHOTS          only these, comma-separated (default: all)
+ *   CREWTAVO_SCREENSHOTS_AT       the time the browser takes it to be, such as 2026-12-13T12:30:00-05:00,
+ *                                 for a demo seeded on an earlier day: the seed's visits and clocks are
+ *                                 that day's (default: now)
  *
  * Needs Chromium for Playwright once: npx playwright install chromium
  */
@@ -29,6 +32,7 @@ const EMAIL = process.env.CREWTAVO_DEMO_EMAIL ?? "demo@crewtavo.test";
 const PASSWORD = process.env.CREWTAVO_DEMO_PASSWORD ?? "crewtavo-demo";
 const FIELD_EMAIL = process.env.CREWTAVO_FIELD_EMAIL ?? "marcus@crewtavo.test";
 const ONLY = process.env.CREWTAVO_SCREENSHOTS?.split(",").map((s) => s.trim());
+const AT = process.env.CREWTAVO_SCREENSHOTS_AT ? new Date(process.env.CREWTAVO_SCREENSHOTS_AT) : null;
 
 const DESKTOP = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
@@ -38,6 +42,7 @@ const browser = await chromium.launch();
 
 async function signedIn(email, options, colorScheme = "light") {
   const context = await browser.newContext({ ...options, colorScheme, reducedMotion: "reduce", locale: "en-US", timezoneId: "America/New_York" });
+  if (AT) await context.clock.setFixedTime(AT);
   const page = await context.newPage();
   await page.goto(`${BASE}/`);
   await page.getByLabel("Email").fill(email);
@@ -82,9 +87,9 @@ async function follow(page, path, text, url) {
 // --- The office, on a desktop ---------------------------------------------------------------------
 const office = await signedIn(EMAIL, DESKTOP);
 await shot(office, "dashboard", "/");
-// The week gets the whole width: the Unscheduled panel starts closed.
+// The month gets the whole width: the Unscheduled panel starts closed.
 await office.evaluate(() => localStorage.setItem("crewtavo.schedule.panel", "closed"));
-await shot(office, "schedule", "/schedule?view=week");
+await shot(office, "schedule", "/schedule?view=month");
 await shot(office, "pipeline", "/pipeline");
 await shot(office, "finance", "/finance?range=90d");
 await shot(office, "equipment", "/equipment");
@@ -95,7 +100,8 @@ await shot(office, "timesheets", "/timesheets");
 await shot(office, "marketing", "/marketing");
 await shot(office, "automations", "/automations");
 await shot(office, "apps", "/apps");
-await follow(office, "/clients", /Summit Ridge Builders/, /\/clients\/[\w-]+$/);
+// Past the first page of clients: searched for by name.
+await follow(office, "/clients?q=Summit%20Ridge", /Summit Ridge Builders/, /\/clients\/[\w-]+$/);
 await shot(office, "client");
 await follow(office, "/jobs", /Phase 2 subdivision roads/, /\/jobs\/[\w-]+$/);
 await shot(office, "job");
@@ -107,7 +113,8 @@ await follow(office, "/paving", /Clubhouse lot/, /\/paving\/[\w-]+$/);
 const project = new URL(office.url()).pathname;
 const noPicture = await office.getByText(/No picture saved yet/).isVisible();
 await office.evaluate(() => localStorage.setItem("crewtavo.measureHelpSeen", "1"));
-await office.getByRole("link", { name: "Edit the takeoff" }).click();
+// The project's picture of the lot has "Open the map" over it; the takeoff step's own link says "Edit the takeoff".
+await office.getByRole("link", { name: /^(Open the map|Edit the takeoff)$/ }).first().click();
 await office.waitForURL(/\/measure\?/);
 await office.getByRole("status").filter({ hasText: "Saved" }).first().waitFor();
 await office.locator(".measure-tool", { hasText: "Select" }).click(); // so no drawing hint covers the map
@@ -138,7 +145,9 @@ await shot(dark, "dashboard-dark", "/");
 await dark.context().close();
 
 // --- Clients and crews, on phones -----------------------------------------------------------------
-const client = await (await browser.newContext({ ...PHONE, reducedMotion: "reduce", locale: "en-US" })).newPage();
+const hubContext = await browser.newContext({ ...PHONE, reducedMotion: "reduce", locale: "en-US" });
+if (AT) await hubContext.clock.setFixedTime(AT);
+const client = await hubContext.newPage();
 await shot(client, "client-hub", hubPath);
 await client.context().close();
 

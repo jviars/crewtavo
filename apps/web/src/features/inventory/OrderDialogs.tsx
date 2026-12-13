@@ -1,6 +1,7 @@
 /**
  * The office's dialogs in Inventory: a truck or place to keep parts, a restock level, a supplier, a
- * new parts order or one for what's low, receiving what came, and the supplier's bill.
+ * new parts order or one for what's low, receiving what came, and the supplier's bill. A new order
+ * can come with its parts already on it (Stock's "Order 120" on a part running low).
  */
 import { stillToCome } from "@crewtavo/core/inventory";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -229,7 +230,16 @@ function useActiveJobs(companyId: string) {
 }
 
 /** A new draft order: who it's from, where it's going, and the job it's for if any. Its lines are added on its page. */
-export function NewOrderDialog({ location, jobId, onClose }: { location?: string; jobId?: string; onClose: () => void }) {
+/** A part to put on a new order as it's started, at its cost on the price list. */
+export interface OrderPart {
+  service_id: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  unit_cost: number | null;
+}
+
+export function NewOrderDialog({ location, jobId, parts, onClose }: { location?: string; jobId?: string; parts?: OrderPart[]; onClose: () => void }) {
   const session = useSession();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -248,7 +258,15 @@ export function NewOrderDialog({ location, jobId, onClose }: { location?: string
     meta: { inline: true },
     mutationFn: async () => {
       if (!to) throw new Error("Pick where the parts go: a truck or the shop.");
-      return unwrap(await supabase().from("purchase_orders").insert({ company_id: session.company.id, supplier_id: supplierId || null, location_id: to, job_id: job || null, expected_on: expected || null }).select("id").single()).id;
+      const id = unwrap(await supabase().from("purchase_orders").insert({ company_id: session.company.id, supplier_id: supplierId || null, location_id: to, job_id: job || null, expected_on: expected || null }).select("id").single()).id;
+      if (parts?.length) {
+        unwrap(
+          await supabase()
+            .from("purchase_order_lines")
+            .insert(parts.map((p, i) => ({ company_id: session.company.id, order_id: id, service_id: p.service_id, name: p.name, unit: p.unit, quantity: p.quantity, unit_cost: p.unit_cost, sort: i + 1 }))),
+        );
+      }
+      return id;
     },
     onSuccess: (id) => {
       refreshInventory(queryClient);
@@ -259,8 +277,18 @@ export function NewOrderDialog({ location, jobId, onClose }: { location?: string
 
   return (
     <>
-      <Dialog open={!adding} onClose={onClose} title="New parts order" description="Start it here, then add the parts on its page.">
+      <Dialog
+        open={!adding}
+        onClose={onClose}
+        title="New parts order"
+        description={parts?.length ? t("Pick the supplier and start it; send it from its page, where you can change the parts.") : "Start it here, then add the parts on its page."}
+      >
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+          {parts?.length ? (
+            <ul className={styles.orderParts}>
+              {parts.map((p) => <li key={p.service_id}><b>{qty(p.quantity)}</b> {p.name} <span>{p.unit}</span></li>)}
+            </ul>
+          ) : null}
           <Field label="Supplier" optional>
             <span className={styles.withAction}>
               <Select className="select" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>

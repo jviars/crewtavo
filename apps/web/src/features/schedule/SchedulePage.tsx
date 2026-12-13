@@ -36,10 +36,10 @@ import { addDaysIso, addressLine, companyCountry, dateLocale, formatNumber, form
 import { useListAnimation } from "@/lib/motion";
 import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { CalendarEventDialog, monthLabel, type CalendarEvent } from "./CalendarEventDialog";
+import { CalendarEventDialog, monthLabel, timedOn, type CalendarEvent } from "./CalendarEventDialog";
 import { dayRoute } from "./dayRoute";
 import { RouteDialog } from "./RouteDialog";
-import { clock, conflictsOf, conflictText, fitBlock, lengthOf, minutesOf, TimeGrid, TimeRange, useGridScale, useMedia, usePhoneGrid, type GridColumn, type GridExternal } from "./TimeGrid";
+import { clock, conflictsOf, conflictText, fitBlock, lengthOf, minutesOf, shortClock, TimeGrid, TimeRange, useGridScale, useMedia, usePhoneGrid, type GridColumn, type GridExternal } from "./TimeGrid";
 import { useVisitDrag, type DropTarget } from "./useVisitDrag";
 import { VisitDetails } from "./VisitDetails";
 import { VisitDialog, type VisitInput } from "./VisitDialog";
@@ -981,9 +981,12 @@ export function SchedulePage() {
                 {days.slice(0, 7).map((d) => <div key={d} className="month-head">{label(d, { weekday: "short" })}</div>)}
                 {days.map((date) => {
                   const visits = byDay(date);
-                  const shown = visits.slice(0, 3);
                   const dayEvents = eventsOn(date);
-                  const shownEvents = dayEvents.slice(0, Math.max(0, 3 - shown.length));
+                  // Three lines and "+N more" (five dots on a phone), or one more where "+1 more" would take its place.
+                  const lines = phoneGrid ? 5 : 3;
+                  const room = visits.length + dayEvents.length === lines + 1 ? lines + 1 : lines;
+                  const shown = visits.slice(0, room);
+                  const shownEvents = dayEvents.slice(0, Math.max(0, room - shown.length));
                   const more = visits.length + dayEvents.length - shown.length - shownEvents.length;
                   return (
                     <div
@@ -1011,12 +1014,22 @@ export function SchedulePage() {
                           onPointerDown={canDispatch && canMove(v) && !["completed", "cancelled"].includes(v.status) ? startDrag(v, "move") : undefined}
                           onClick={() => !wasDragging() && show(v)}
                         >
-                          {v.starts_at && <span className="month-time">{timeOf(v.starts_at)} </span>}{v.title}
+                          <span className="month-dot" aria-hidden />
+                          {v.starts_at && <span className="month-time">{shortClock(minutesOf(v.starts_at, tz))} </span>}
+                          <span className="month-name">{v.title}</span>
                         </button>
                       ))}
                       {shownEvents.map((e) => (
-                        <button key={e.id} type="button" className="month-chip" data-external data-free={!e.busy || undefined} style={{ ["--cal" as string]: e.source?.color ?? undefined }} title={`${e.title} · ${e.source?.name ?? t("Calendar")}`} onClick={() => setViewing(e)}>
-                          {monthLabel(e, date, tz)}
+                        <button key={e.id} type="button" className="month-chip" data-external data-free={!e.busy || undefined} data-day={!timedOn(e, date) || undefined} style={{ ["--cal" as string]: e.source?.color ?? undefined }} title={`${e.title} · ${e.source?.name ?? t("Calendar")}`} onClick={() => setViewing(e)}>
+                          {timedOn(e, date) ? (
+                            <>
+                              <span className="month-dot" aria-hidden />
+                              <span className="month-time">{shortClock(minutesOf(e.starts_at!, tz))} </span>
+                              <span className="month-name">{e.title}</span>
+                            </>
+                          ) : (
+                            <span className="month-name">{e.title}</span>
+                          )}
                         </button>
                       ))}
                       {more > 0 && <button type="button" className="month-more" onClick={() => { setAnchor(date); setView("day"); }}>{t("+{count} more", { count: more })}</button>}

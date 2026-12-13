@@ -48,6 +48,9 @@ const MEASURED_UNIT = new RegExp(`^(${MEASURED_UNITS})$`, "i");
 // The same items, found by the database: a formula, or one of those units in any case with spaces around it.
 const MEASURED_FILTER = `formula.neq."",unit.imatch."^[[:space:]]*(${MEASURED_UNITS})[[:space:]]*$"`;
 
+/** The address Railway gives a new Crewtavo: still on it, their own domain isn't set up yet. */
+const RAILWAY_HOST = /\.up\.railway\.app$/i;
+
 /** One price list item: what's needed to tell whether the business made the list its own. */
 type PriceRow = { unit: string; formula: string | null; created_at: string; updated_at: string };
 
@@ -168,10 +171,13 @@ export function useSetup(): Setup {
   if (!mine || steps.isError) return { state: "off" };
   if (!steps.data || (takesMoney && payments.isPending)) return { state: "loading" };
   const logo = Boolean((session.company.settings.branding as { logo?: string } | undefined)?.logo);
+  const wantsDomain = Boolean((session.company.settings as { own_domain_later?: boolean }).own_domain_later);
   const list: SetupStep[] = [
     { key: "prices", show: true, done: steps.data.prices, title: "Set your prices", detail: "Your services and what you charge, so quotes and invoices fill themselves in.", to: "/settings?tab=prices", minutes: 5, action: "Set prices" },
     { key: "payments", show: takesMoney, done: Boolean(payments.data?.connected), title: "Take payments online", detail: "Clients pay their invoices by card or bank from the link you send.", to: "/settings?tab=payments", minutes: 3, action: "Connect Stripe" },
     { key: "logo", show: hasRole(session, "admin"), done: logo, title: "Add your logo", detail: "On your quotes, invoices and the client's portal.", to: "/settings?tab=company", minutes: 1, action: "Add logo" },
+    // Said in setup (on Railway) that they'd like their own domain: there until the app opens at one.
+    { key: "address", show: session.role === "owner" && wantsDomain, done: !RAILWAY_HOST.test(window.location.hostname), title: "Use your own web address", detail: "Like yourbusiness.com, on every quote, invoice and your client page.", to: "/settings?tab=address", minutes: 10, action: "Set it up" },
     ...sendingSteps(session),
     { key: "team", show: hasRole(session, "admin") && can(session, "team"), done: steps.data.team, title: "Invite your team", detail: "The office and your crews, each seeing what their role allows.", to: "/settings?tab=team", minutes: 3, action: "Invite people" },
     { key: "client", show: true, done: steps.data.client, title: "Add your first client", detail: "Or bring your clients over from Jobber or a spreadsheet.", to: "/clients", minutes: 1, action: "Add a client" },

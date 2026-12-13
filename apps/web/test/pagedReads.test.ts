@@ -19,7 +19,7 @@ describe("reading a page at a time", () => {
     expect(paging).toEqual(["lib/paging.ts"]);
     // And it's used: the reports, the lists, the imports and the download of everything.
     const readers = files.filter((f) => /\b(everyRow|firstRows)\(/.test(f.code) && f.name !== "lib/paging.ts").map((f) => f.name);
-    expect(readers).toEqual(expect.arrayContaining(["features/clients/importClients.ts", "features/finance/FinancePage.tsx", "features/metrics/MetricsPage.tsx", "features/settings/exportData.ts", "features/settings/importJobber.ts", "features/timesheets/weekData.ts"]));
+    expect(readers).toEqual(expect.arrayContaining(["features/clients/importClients.ts", "features/finance/FinancePage.tsx", "features/metrics/Sales.tsx", "features/settings/exportData.ts", "features/settings/importJobber.ts", "features/timesheets/weekData.ts"]));
   });
 
   it("sorts each table by a column it has: its id, or the key the read names", () => {
@@ -43,7 +43,7 @@ describe("reading a page at a time", () => {
       if (!read.keyed) expect(row, `${read.where} has no id: name its key`).toContain('"id": ');
     }
     // The ones without an id that are read today, each by the columns that tell its rows apart.
-    expect(reads.filter((r) => r.keyed).map((r) => r.table).sort()).toEqual(["crew_members", "crew_skills", "crew_zones", "equipment_due", "member_skills", "service_skills", "sop_shares", "stock_on_hand", "stock_targets", "sub_paperwork", "visit_assets", "visit_assignees"]);
+    expect(reads.filter((r) => r.keyed).map((r) => r.table).sort()).toEqual(["crew_members", "crew_skills", "crew_zones", "equipment_due", "member_skills", "service_skills", "sop_acknowledgements", "sop_acknowledgements", "sop_shares", "stock_on_hand", "stock_targets", "sub_paperwork", "visit_assets", "visit_assignees"]);
   });
 });
 

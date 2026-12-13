@@ -224,6 +224,17 @@ describe("roof tools and lawn tools", () => {
     for (const roof of [false, true]) for (const roofCardOpen of [false, true]) expect(roofOrLawn({ ...roofer, roof, roofCardOpen })).toEqual({ roofing: true, lawn: false, offer: null });
   });
 
+  it("keeps a paving takeoff a lot, not a roof, with Roofing installed", () => {
+    const lot = { roof: false, roofingApp: true, roofPicked: false, roofCardOpen: false, lawn: false, paving: true };
+    expect(roofOrLawn(lot)).toEqual({ roofing: false, lawn: false, offer: null });
+    // Opening the roof card on one still brings out the roof tools, as on any drawing.
+    expect(roofOrLawn({ ...lot, roofCardOpen: true })).toEqual({ roofing: true, lawn: false, offer: null });
+    // Opened from Roofing, or with a pitch or a roof edge set, it's a roof whatever else is true.
+    expect(roofOrLawn({ ...lot, roof: true })).toEqual({ roofing: true, lawn: false, offer: null });
+    // Without Paving's say-so, a drawing with Roofing installed is still a roof.
+    expect(roofOrLawn({ ...lot, paving: false })).toEqual({ roofing: true, lawn: false, offer: null });
+  });
+
   it("offers lawn tools with Roofing installed when something says lawn, and a way to the roof tools", () => {
     // A lawn care business that also does roofs, a drawing with lawn items or a slope, or Lawn turned on.
     const both = { ...plain, roofingApp: true, lawn: true };
@@ -241,7 +252,9 @@ describe("roof tools and lawn tools", () => {
   it("is asked by Measure with what makes a roof for sure kept apart from Roofing being installed", () => {
     const page = readFileSync(new URL("../src/features/measure/MeasurePage.tsx", import.meta.url), "utf8");
     expect(page).toContain("const roofSure = params.has(\"roofing\") || Boolean(pitch.trim()) || Object.values(pitches).some(Boolean) || Object.keys(edges).length > 0;");
-    expect(page).toContain("roofOrLawn({ roof: roofSure, roofingApp: roofer, roofPicked, roofCardOpen: roofOpen, lawn: lawnTrade || lawnDrawing || lawnOn });");
+    expect(page).toContain("roofOrLawn({ roof: roofSure, roofingApp: roofer, roofPicked, roofCardOpen: roofOpen, lawn: lawnTrade || lawnDrawing || lawnOn, paving: pavingTakeoff });");
+    // A takeoff opened from Paving, or one with paving items, is told apart from a business that has Paving installed.
+    expect(page).toContain("const pavingTakeoff = params.has(\"paving\") || Object.values(items).some((i) => pavingItem(i));");
     // The roof's steps replace the panel only on a roof: a lawn keeps its totals with Roofing installed.
     expect(page).toContain("const roofSteps = params.has(\"roofing\") || (roofer && roofing);");
   });

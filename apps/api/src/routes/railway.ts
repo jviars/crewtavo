@@ -5,7 +5,7 @@
  *   GET    /api/railway/callback  Railway sends the browser back here
  *   POST   /api/railway/token     or a project token instead (password)
  *   DELETE /api/railway           forget the access
- *   POST   /api/railway/setup     the setup step is done or skipped
+ *   POST   /api/railway/setup     the setup step is done or skipped (and whether they want their own domain later)
  *   POST   /api/railway/later     "Ask me tomorrow" about connecting
  *   GET    /api/railway/usage     what Railway charges, for Settings → Hosting (?fresh=1 to ask Railway now)
  *   GET    /api/railway/uploads   the largest file the storage service takes
@@ -15,16 +15,18 @@
  *   POST   /api/railway/storage/move-back  move them back to the volume
  * Only owners and admins, only in an instance on Railway. Connecting asks for the person's password,
  * as choosing a web address does (routes/address.ts): with Railway access Crewtavo switches its
- * address by itself, and the address is where every reset, invite and client link points.
+ * address by itself, and the address is where every reset, invite and client link points. A sign-in
+ * with the password in the last 10 minutes counts as having given it (freshPassword): in setup the
+ * owner made their account and signed in moments before, and asking again reads as a mistake.
  */
 import { ADMINS } from "@crewtavo/core";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { platformOf } from "../lib/address";
-import { requireCompany, requireUser } from "../lib/auth";
+import { requireCompany, requireUser, signedInWithin } from "../lib/auth";
 import { randomId, signToken, verifyToken } from "../lib/crypto";
 import { appUrl, HttpError, readJson } from "../lib/http";
 import { adminClient } from "../lib/supabase";
@@ -49,6 +51,26 @@ const onRailway = createMiddleware<AppEnv>(async (c, next) => {
 });
 const admins = [onRailway, requireUser, requireCompany(ADMINS, "settings")] as const;
 
+/** How long after signing in with the password connecting Railway doesn't ask for it again. */
+const FRESH_SIGN_IN_SECONDS = 10 * 60;
+
+/** Whether this session signed in with the password in the last 10 minutes, from the token requireUser checked. */
+function freshPassword(c: Context<AppEnv>): boolean {
+  let claims: Record<string, unknown> | null = null;
+  try {
+    claims = JSON.parse(Buffer.from(c.var.token.split(".")[1] ?? "", "base64url").toString("utf8"));
+  } catch {
+    // Not a token Auth made: no recent sign-in to go by.
+  }
+  return signedInWithin(claims, ["password"], FRESH_SIGN_IN_SECONDS);
+}
+
+/** The person's password, unless they signed in with it moments ago. */
+async function confirmConnect(c: Context<AppEnv>, password: string | undefined) {
+  if (!password && freshPassword(c)) return;
+  await confirmAddressChange(c, password, RAILWAY_PASSWORD);
+}
+
 /** Where the browser goes back to: the setup step, Settings → Web address, or Settings → Hosting. */
 const RETURNS = { setup: "/", settings: "/settings?tab=address", hosting: "/settings?tab=hosting" } as const;
 type ReturnTo = keyof typeof RETURNS;
@@ -59,7 +81,7 @@ type ReturnTo = keyof typeof RETURNS;
  */
 railway.post("/railway/connect", ...admins, async (c) => {
   const { return_to, password } = await readJson(c, z.object({ return_to: z.enum(["setup", "settings", "hosting"]).default("settings"), password: passwordField }));
-  await confirmAddressChange(c, password, RAILWAY_PASSWORD);
+  await confirmConnect(c, password);
   const admin = adminClient(c.env);
   const { data: company } = await admin.from("companies").select("name").eq("id", c.var.companyId).maybeSingle();
   const client = await railwayClient(c.env, admin, c.var.companyId, callbackUrl(appUrl(c)), `Crewtavo for ${company?.name ?? "your business"}`).catch(plain);
@@ -104,7 +126,7 @@ railway.get("/railway/callback", onRailway, async (c) => {
 
 railway.post("/railway/token", ...admins, async (c) => {
   const { token, password } = await readJson(c, z.object({ token: z.string().trim().min(10, "Paste the whole token.").max(400), password: passwordField }));
-  await confirmAddressChange(c, password, RAILWAY_PASSWORD);
+  await confirmConnect(c, password);
   const admin = adminClient(c.env);
   const access = { method: "token" as const, token };
   await saveRailwayAccess(c.env, admin, c.var.companyId, c.var.userId, access).catch(plain);
@@ -134,8 +156,9 @@ railway.post("/railway/storage/move-back", ...admins, async (c) => c.json(await 
 
 /** The setup step after "Set up your business" is over, either way. */
 railway.post("/railway/setup", ...admins, async (c) => {
-  const { status } = await readJson(c, z.object({ status: z.enum(["done", "skipped"]) }));
-  await setRailwaySetup(adminClient(c.env), c.var.companyId, status);
+  // own_domain: they'd like their own domain, later: Home lists it until it's set up.
+  const { status, own_domain } = await readJson(c, z.object({ status: z.enum(["done", "skipped"]), own_domain: z.boolean().optional() }));
+  await setRailwaySetup(adminClient(c.env), c.var.companyId, status, own_domain);
   return c.json({ ok: true });
 });
 

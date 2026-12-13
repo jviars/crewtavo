@@ -39,6 +39,12 @@
 /* The tier: a small quiet label over the name. A long one stops at the card's edge. */
 .pickText :global(.chip) { display: inline-block; max-width: 100%; height: 20px; margin-bottom: 2px; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; line-height: 20px; font-size: var(--fs-11); font-weight: 700; color: var(--text-2); }
 .pickText strong { font-size: var(--fs-15); font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+/* A new estimate's dialog: a shorter picture, the tier in capitals, the first highlights ticked. */
+.pick[data-short] .pickPicture { aspect-ratio: 8 / 3; }
+.pickTier { font-size: var(--fs-11); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+.pickList { display: grid; gap: 3px; margin-top: 6px; font-size: var(--fs-12); color: var(--text-2); }
+.pickList > span { display: flex; align-items: flex-start; gap: 6px; }
+.pickList :global(svg) { flex: none; margin-top: 2px; color: var(--green); }
 .pickPrice { font-size: var(--fs-13); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .pickText small { font-size: var(--fs-12); color: var(--text-3); }
 /* A package still on the example warranty setup gave it (flagExamples). */
@@ -61,7 +67,7 @@
 /* On a phone the cards stack, so the picture moves to the side. */
 @media (max-width: 600px) {
   .pickMain { flex-direction: row; align-items: stretch; }
-  .pickPicture { width: 96px; aspect-ratio: auto; min-height: 72px; }
+  .pickPicture, .pick[data-short] .pickPicture { width: 96px; aspect-ratio: auto; min-height: 72px; }
   .pickText { padding: 12px 44px 12px 14px; }
   .pickOffer, .pickFoot { min-height: 44px; font-size: var(--fs-14); }
 }

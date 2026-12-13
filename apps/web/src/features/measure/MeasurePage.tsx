@@ -400,14 +400,15 @@ export function MeasurePage() {
   const mapNames = useMemo(() => Object.fromEntries(shapes.map((s) => [s.id, labels[s.id]?.trim() || names[s.id]])), [shapes, labels, names]);
   const mapValues = useMemo(() => Object.fromEntries(summary.sections.map((s) => [s.feature_id, s.value])), [summary]);
   // Paving: the items panel shows with Paving installed, for a takeoff opened from Paving, or a drawing with items.
-  const paving = featureOn(company.settings, "paving_app") || params.has("paving") || Object.values(items).some((i) => pavingItem(i));
+  const pavingTakeoff = params.has("paving") || Object.values(items).some((i) => pavingItem(i));
+  const paving = featureOn(company.settings, "paving_app") || pavingTakeoff;
   // Lawns: lawn items in the dock and the list, and each area's ground slope from USGS (readSlope), for
   // a lawn care business, a drawing with lawn items or a slope, and anyone who opens Lawn under the
   // list. The slope is read once the drawing settles and again when the area or a cutout changes; one
   // opened with the drawing keeps what was saved.
   const lawnTrade = LAWN_TRADES.has(company.trade_preset ?? "");
   const lawnDrawing = Object.values(items).some((i) => lawnItem(i)) || summary.sections.some((s) => s.slope);
-  const { roofing, lawn, offer: otherTools } = roofOrLawn({ roof: roofSure, roofingApp: roofer, roofPicked, roofCardOpen: roofOpen, lawn: lawnTrade || lawnDrawing || lawnOn });
+  const { roofing, lawn, offer: otherTools } = roofOrLawn({ roof: roofSure, roofingApp: roofer, roofPicked, roofCardOpen: roofOpen, lawn: lawnTrade || lawnDrawing || lawnOn, paving: pavingTakeoff });
   // The roof, step by step (RoofSteps.tsx), for a roof opened from Roofing and, with Roofing installed, any drawing that's a roof.
   const roofSteps = params.has("roofing") || (roofer && roofing);
   const slopeKeys = useMemo(() => {
@@ -1792,7 +1793,8 @@ export function MeasurePage() {
                 <div className="measure-fig">
                   <span className="measure-fig-label">Area</span>
                   <span className="measure-fig-value">{unit === "sqyd" ? <AnimatedNumber value={summary.total_area_sqyd} format={TENTHS} /> : <AnimatedNumber value={summary.total_area_sqft} format={WHOLE} />}<small>{unit === "sqyd" ? "sq yd" : "sq ft"}</small></span>
-                  <span className="measure-fig-note">{unit === "sqyd" ? `${formatNumber(summary.total_area_sqft)} sq ft` : `${formatNumber(summary.total_area_sqyd, 1)} sq yd`}{summary.total_area_sqft >= 4356 ? ` · ${formatNumber(summary.total_area_sqft / 43_560, 2)} ac` : ""}</span>
+                  {/* Each amount keeps its unit on its line ("0.61 ac", not "0.61" then "ac"); the line breaks at the dot between them. */}
+                  <span className="measure-fig-note">{unit === "sqyd" ? `${formatNumber(summary.total_area_sqft)}\u00a0sq\u00a0ft` : `${formatNumber(summary.total_area_sqyd, 1)}\u00a0sq\u00a0yd`}{summary.total_area_sqft >= 4356 ? ` · ${formatNumber(summary.total_area_sqft / 43_560, 2)}\u00a0ac` : ""}</span>
                 </div>
                 <div className="measure-fig">
                   <span className="measure-fig-label">Length</span>

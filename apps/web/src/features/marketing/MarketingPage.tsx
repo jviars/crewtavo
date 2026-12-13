@@ -18,23 +18,22 @@ import { Menu } from "@/components/ui/Menu";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
 import { CardSkeleton, InboxSkeleton, Loading, StatsSkeleton } from "@/components/ui/Skeleton";
-import { Stat, StatStrip } from "@/components/ui/StatStrip";
 import { EmptyState, ErrorState, NoAccess } from "@/components/ui/States";
-import { EntityStatus, statusText } from "@/components/ui/StatusPill";
+import { EntityStatus } from "@/components/ui/StatusPill";
 import { supabase, unwrap } from "@/lib/api";
-import { dateLocale, formatDate, formatDateTime, formatMoneyCents, timeAgo } from "@/lib/format";
+import { dateLocale, formatDate, formatDateTime, timeAgo } from "@/lib/format";
 import { useTabStrip } from "@/lib/tabStrip";
 import { can, hasRole, useSession } from "@/lib/session";
 import { undoable } from "@/lib/undo";
 import { ConnectEmailHint } from "../settings/ConnectEmailHint";
 import { AutomatedCampaigns, useAutomatedStates } from "./AutomatedCampaigns";
-import { emailsSentHint } from "./automatedForm";
-import { resultsSummary, useCampaignResults } from "./CampaignResults";
+import { CampaignBooked, OpenBar, resultsSummary, useCampaignResults } from "./CampaignResults";
 import styles from "./Marketing.module.css";
 import { PostcardCampaigns } from "./PostcardCampaigns";
 import { PromoCodes } from "./PromoCodes";
 import { LeadSources } from "./LeadSources";
-import { EARNED_HINT, Referrals } from "./Referrals";
+import { MarketingResults } from "./MarketingResults";
+import { Referrals } from "./Referrals";
 import { Reviews } from "./Reviews";
 import { SenderAddressNote } from "./SenderAddress";
 import { Showcases } from "./Showcases";
@@ -66,20 +65,8 @@ export function MarketingPage() {
 
   if (!hasRole(session, "admin", "office") || !can(session, "marketing")) return <NoAccess title="Marketing" />;
   if (!featureOn(session.company.settings, "marketing")) return <MarketingOff />;
-  const s = summary.data;
-  // App-Marketing.dc.html: the month's figures flat on hairlines, each opening the section it counts.
-  // Short labels, as the board has them, with the 30 days leading the note, so a phone's two across don't wrap them.
-  const strip = summary.isPending ? <StatsSkeleton count={5} /> : s && (
-    <StatStrip label="Marketing" className={styles.stats}>
-      <Stat label="Emails sent" value={s.emails_sent_30d.toLocaleString("en-US")} note={`Past 30 days · ${emailsSentHint(s)}`} />
-      {Boolean(s.texts_sent_30d) && <Stat label="Texts sent" value={s.texts_sent_30d!.toLocaleString("en-US")} note="Past 30 days · campaign texts" />}
-      {/* Someone without the Invoices area has no revenue to see. */}
-      {s.campaign_revenue !== null && <Stat label="Revenue from campaigns" value={formatMoneyCents(s.campaign_revenue)} note="Paid work after a click, before tax" />}
-      <Stat label="Review requests" value={s.reviews_requested_30d.toLocaleString("en-US")} note={`Past 30 days · ${s.reviews_requested_30d ? `${Math.round((s.reviews_clicked_30d / s.reviews_requested_30d) * 100)}% opened the link` : "None sent yet"}`} onClick={() => setTab("reviews")} />
-      <Stat label="Referrals" value={s.referrals_total.toLocaleString("en-US")} note={`${s.referrals_won} became ${s.referrals_won === 1 ? "a job" : "jobs"}${s.referral_revenue === null ? "" : ` · ${formatMoneyCents(s.referral_revenue)} paid, before tax`}`} onClick={() => setTab("referrals")} />
-      <Stat label={`Referral credits ${statusText("credit", "earned").toLowerCase()}`} value={formatMoneyCents(s.credits_owed)} note={EARNED_HINT} />
-    </StatStrip>
-  );
+  // What marketing brought in, week by week, and the figures beside it (MarketingResults.tsx, Marketing-Results.dc.html).
+  const results = summary.isPending ? <StatsSkeleton count={5} /> : summary.data ? <MarketingResults summary={summary.data} onOpen={setTab} /> : null;
   return (
     <>
       <PageHeader title="Marketing" />
@@ -94,9 +81,8 @@ export function MarketingPage() {
         <button type="button" role="tab" aria-selected={tab === "referrals"} onClick={() => setTab("referrals")}>Referrals</button>
         {website && <button type="button" role="tab" aria-selected={tab === "website"} onClick={() => setTab("website")}>Website</button>}
       </div>
-      {/* The figures only on Campaigns, under the tabs, as a phone always had them (Mobile-Apps.dc.html):
-          each other section has its own, and Referrals' under these said the same twice. */}
-      {tab === "campaigns" && strip}
+      {/* What it brought in only on Campaigns, under the tabs: each other section has its own figures. */}
+      {tab === "campaigns" && results}
       {tab === "campaigns" && <Campaigns />}
       {tab === "social" && <Social />}
       {tab === "showcases" && <Showcases />}
@@ -216,7 +202,11 @@ function Campaigns() {
         ) : (
           <InboxList label="One-off campaigns" inset className={styles.flat}>
             <InboxGroup>
-              {campaigns.data.map((c) => (
+              {campaigns.data.map((c) => {
+                const r = c.status === "sent" || c.status === "cancelled" ? results.data?.find((x) => x.campaign_id === c.id) : undefined;
+                // Once its emails are out: when and how many, a bar of who opened and clicked, and what it booked.
+                const drawn = Boolean(r?.sent);
+                return (
                 <InboxRow
                   key={c.id}
                   to={`/marketing/campaigns/${c.id}`}
@@ -224,13 +214,16 @@ function Campaigns() {
                   avatar={false}
                   subject={c.subject || "No subject yet"}
                   // When, then what it brought in: on a phone that's a line of its own, so neither is cut short.
-                  meta={[campaignRowWhen(c, Boolean(results.data)), (c.status === "sent" || c.status === "cancelled") && results.data ? <span className="meta-break">{resultsSummary(results.data.find((r) => r.campaign_id === c.id))}</span> : null]}
+                  meta={drawn ? [c.status === "sent" ? `Sent ${formatDate(c.finished_at)}` : campaignRowWhen(c, true), `${r!.sent.toLocaleString()} ${r!.sent === 1 ? "email" : "emails"}`, c.failed_count ? `${c.failed_count} failed` : null] : [campaignRowWhen(c, Boolean(results.data)), r ? <span className="meta-break">{resultsSummary(r)}</span> : null]}
                   aside={
                     <>
-                      <EntityStatus kind="campaign" status={c.status} />
+                      {drawn && <span className={cx(styles.rowResults, styles.onWide)}><OpenBar r={r!} /><CampaignBooked r={r!} /></span>}
+                      {c.status !== "sent" && <EntityStatus kind="campaign" status={c.status} />}
                       {c.status === "sending" && <div className="progress" style={{ width: 90 }}><span style={{ width: `${c.recipients_count ? (c.sent_count / c.recipients_count) * 100 : 0}%` }} /></div>}
                     </>
                   }
+                  // On a phone the bar and what it booked go under the lines, so the name keeps its room.
+                  children={drawn ? <span className={cx(styles.rowResults, styles.onNarrow)}><OpenBar r={r!} /><CampaignBooked r={r!} /></span> : null}
                   actions={
                     <Menu
                       triggerClassName="btn btn-sm btn-ghost btn-icon"
@@ -244,7 +237,8 @@ function Campaigns() {
                     />
                   }
                 />
-              ))}
+                );
+              })}
             </InboxGroup>
           </InboxList>
         )}

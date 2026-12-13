@@ -4,7 +4,10 @@
  * screens share: loading, not found, no access, an estimate with nothing on it yet, and one that
  * can't be signed any more. The homeowner looks at these screens, so they wear the business's own
  * color, as its Client Hub does (Client-Phone and Client-Desktop boards): the estimate's paper
- * color (documentColor: the template's, else the business's brand color), as --brand.
+ * color (documentColor: the template's, else the business's brand color), as --brand, on the
+ * letterhead tile and the steps. The way on is the app's green, as the Trade-Roofing-iPad boards
+ * draw it. A screen that draws its own heading beside its content (`bare`: the visit, signing and
+ * signed, on an iPad held sideways and wider) has no header there; narrower, the header comes back.
  */
 import { documentColor } from "@crewtavo/core/documents";
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
@@ -57,7 +60,7 @@ export function brandStyle(color: string): CSSProperties {
   };
 }
 
-export function VisitFrame({ title, subtitle, back, me = true, pageTitle, brand, step, children }: {
+export function VisitFrame({ title, subtitle, back, me = true, pageTitle, brand, step, bare = false, children }: {
   title: ReactNode;
   subtitle?: ReactNode;
   back?: BackLinkProps | null;
@@ -69,6 +72,8 @@ export function VisitFrame({ title, subtitle, back, me = true, pageTitle, brand,
   brand?: string | null;
   /** Where the visit is: checking the estimate (1), signing (2), signed (3). */
   step?: 1 | 2 | 3;
+  /** Wide screens leave the header off: the screen has its own way back and heading. */
+  bare?: boolean;
   children: ReactNode;
 }) {
   const { company } = useSession();
@@ -89,7 +94,7 @@ export function VisitFrame({ title, subtitle, back, me = true, pageTitle, brand,
   }, [pageTitle]);
 
   return (
-    <div className={styles.page} style={brandStyle(color)}>
+    <div className={styles.page} style={brandStyle(color)} data-bare={bare || undefined}>
       <header className={styles.header}>
         <div className={styles.side}>
           {back && (

@@ -57,7 +57,7 @@ describe("a record's status", () => {
     expect(tone("job", "requires_invoicing")).toBe(tone("quote", "approved"));
     expect(tone("job", "requires_invoicing")).toBe("good");
     const pending = css.split("\n").find((line) => line.startsWith('.pill[data-tone="pending"] {'))!;
-    expect(pending).toContain("--tone: var(--req)");
+    expect(pending).toContain("--tone: var(--dot-pending)");
     expect(pending).not.toContain("color:");
   });
 });

@@ -7,6 +7,7 @@ import { lockZoomInApp, watchInstall } from "./lib/install";
 import { startLocale, tellIfSpanishDidntLoad } from "./lib/i18n";
 import { registerServiceWorker } from "./lib/push";
 import { initTheme } from "./lib/theme";
+import { surviveTranslation } from "./lib/translated";
 import "@fontsource-variable/figtree";
 import "./styles/tokens.css";
 import "./styles/base.css";
@@ -24,6 +25,9 @@ if (typeof crypto.randomUUID !== "function") {
     return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}` as ReturnType<Crypto["randomUUID"]>;
   };
 }
+
+// A page the browser is translating keeps working (lib/translated.ts). Before anything is drawn.
+surviveTranslation();
 
 // Start fetching settings right away: it also turns on error reporting, client pages included.
 loadConfig().catch(() => undefined);

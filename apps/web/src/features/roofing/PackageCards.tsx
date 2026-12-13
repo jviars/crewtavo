@@ -66,6 +66,8 @@ type PickerBase = {
    * on the office's screens, never where the customer is looking on.
    */
   flagExamples?: boolean;
+  /** Each card lists the package's first three highlights, with a shorter picture (a new estimate's dialog). */
+  highlights?: boolean;
 };
 /**
  * Pick one package, or two or three to offer as options: `value` is in the order they were picked.
@@ -119,14 +121,20 @@ export function PackagePicker(props: PackagePickerProps) {
           const extras = packageExtras(p, roofing);
           const perSquare = roofing ? typicalFigures(p, byId, typical)?.perUnit : null;
           return (
-            <div key={p.id} className={styles.pick} data-on={on || undefined}>
+            <div key={p.id} className={styles.pick} data-on={on || undefined} data-short={props.highlights || undefined}>
               <button type="button" className={styles.pickMain} aria-pressed={on} aria-disabled={fixed || undefined} onClick={() => pick(p.id)}>
                 <PackagePicture path={p.picture} style={p.style} className={styles.pickPicture} />
                 <span className={styles.pickText}>
-                  {p.tier && <span className="chip">{p.tier}</span>}
+                  {p.tier && (props.highlights ? <span className={styles.pickTier}>{p.tier}</span> : <span className="chip">{p.tier}</span>)}
                   <strong>{p.name}</strong>
                   <span className={styles.pickPrice}>{perSquare ? `${moneyText(perSquare, FORMAT)} a square` : packagePriceLine(p, roofing, FORMAT)}</span>
-                  {extras && <small>{extras}</small>}
+                  {props.highlights && p.highlights.length > 0 ? (
+                    <span className={styles.pickList}>
+                      {p.highlights.slice(0, 3).map((h) => <span key={h}><Icon name="check" size={13} />{h}</span>)}
+                    </span>
+                  ) : (
+                    extras && <small>{extras}</small>
+                  )}
                   {flag && isExampleWarranty(p.warranty) && (
                     <span className={styles.pickFlag}>
                       <Icon name="alert" size={14} />

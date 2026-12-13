@@ -2,7 +2,8 @@
  * Timesheets → Pay's download: one row per person with hours, hourly pay, piece pay (job pay done in
  * the period, per square, per job or per day), commission and all of it together, the mileage paid
  * back with it (business trips in their own cars, where the business pays mileage back), and how they
- * were paid. Kept apart from the screen so it's tested on its own (test/jobPay.test.ts).
+ * were paid. Also what each person's pay is made of, as the People table draws it (payParts). Kept
+ * apart from the screen so it's tested on its own (test/jobPay.test.ts).
  */
 import type { CommissionEntry } from "@crewtavo/core/commissions";
 
@@ -88,3 +89,15 @@ export const waitingFor = <T extends Pick<PayPerson, "unapproved_hours" | "runni
 /** "Job #12 Smith roof, $234.80" for each job someone's piece pay is from. */
 export const pieceJobs = (p: Pick<PayPerson, "piece">, money: (n: number) => string) =>
   p.piece.map((x) => `${x.job_number ? `Job #${x.job_number} ` : ""}${x.job_title}, ${money(x.total)}`).join(" · ");
+
+/** The parts of someone's pay the People table draws, in its order: only the ones that come to something. */
+export type PayPart = "hourly" | "piece" | "commission" | "mileage";
+export function payParts(p: Pick<PayPerson, "hourly_amount" | "piece_amount" | "commission_amount" | "mileage_amount">): Array<{ key: PayPart; value: number }> {
+  const parts: Array<{ key: PayPart; value: number }> = [
+    { key: "hourly", value: p.hourly_amount },
+    { key: "piece", value: p.piece_amount },
+    { key: "commission", value: p.commission_amount ?? 0 },
+    { key: "mileage", value: p.mileage_amount ?? 0 },
+  ];
+  return parts.filter((x) => x.value > 0);
+}

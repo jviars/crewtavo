@@ -1,29 +1,32 @@
 /**
  * Promo codes: a percent or dollar amount off, for quotes, invoices, booking forms and the Client Hub.
- * Each code is a row on the section's hairline (App-Marketing.dc.html): the code, what it takes off,
- * how it's been used and its rules, and its status; the row opens it, and its menu does the rest.
+ * Laid out as the design canvas's Marketing-Promos.dc.html: what codes have taken off so far across
+ * the top, then each code as a ticket on a tinted row (what it takes off, its limits as chips, what
+ * it's been used for), in use first, then paused, then ended. A row opens the code; its menu does
+ * the rest, and an ended one says Run it again.
  */
 import type { Tables } from "@crewtavo/core/database";
 import { repeatChoices } from "@crewtavo/core/promos";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, cx } from "@/components/ui/Button";
 import { choose } from "@/components/ui/Confirm";
 import { DecimalInput } from "@/components/ui/DecimalInput";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
 import { DetailColumns } from "@/components/ui/DetailPage";
+import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
-import { RelatedList, RelatedRow, Section } from "@/components/ui/Section";
+import { Section } from "@/components/ui/Section";
 import { SectionSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
-import { StatusPill, type Tone } from "@/components/ui/StatusPill";
+import type { Tone } from "@/components/ui/StatusPill";
 import { supabase, unwrap } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { currencySymbol, formatDate, formatMoney, formatMoneyCents, todayIn } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { undoable } from "@/lib/undo";
-import styles from "./Marketing.module.css";
+import t from "./Tabs.module.css";
 import { NumberInput } from "@/components/ui/NumberInput";
 
 type Promo = Tables<"promo_codes">;
@@ -87,67 +90,111 @@ export function PromoCodes() {
   const form = codes.data?.form;
   const bookingLink = (code: string) => (form ? `${window.location.origin}/book/${session.company.slug}/${form.slug}?promo=${encodeURIComponent(code)}` : null);
 
+  const rows = codes.data?.rows ?? [];
+  const usage = (p: Promo) => codes.data?.used.get(p.id);
+  const statusOf = (p: Promo) => promoStatus(p, usage(p)?.uses ?? 0, today);
+  // In use first (on now, or starting later), then paused, then ended or used up.
+  const inUse = rows.filter((p) => ["Active", "Starts later"].includes(statusOf(p).label));
+  const paused = rows.filter((p) => statusOf(p).label === "Paused");
+  const ended = rows.filter((p) => ["Ended", "Used up"].includes(statusOf(p).label));
+  const uses = rows.reduce((sum, p) => sum + (usage(p)?.uses ?? 0), 0);
+  const off = rows.reduce((sum, p) => sum + Number(usage(p)?.discounted ?? 0), 0);
+  const usable = rows.filter((p) => statusOf(p).label === "Active").length;
+  const newCode = <Button icon="plus" onClick={() => setEditing("new")}>New promo code</Button>;
+
+  const card = (p: Promo) => {
+    const used = usage(p);
+    const n = used?.uses ?? 0;
+    const status = statusOf(p);
+    const done = status.label === "Ended" || status.label === "Used up";
+    const rules = [
+      status.label === "Paused" && { text: "Paused", tone: "warning" },
+      Number(p.min_subtotal) > 0 && `Orders over ${formatMoney(p.min_subtotal)}`,
+      p.new_clients_only ? "New customers only" : p.once_per_client && "Once per client",
+      p.every_visit && "Every visit",
+      p.starts_on && p.starts_on > today && { text: `Starts ${formatDate(p.starts_on)}`, tone: "info" },
+      p.ends_on ? `${p.ends_on < today ? "Ended" : "Ends"} ${formatDate(p.ends_on)}` : !done && "No end date",
+      status.label === "Used up" && "Used up",
+    ].filter(Boolean) as Array<string | { text: string; tone: string }>;
+    const link = bookingLink(p.code);
+    return (
+      <div key={p.id} className={t.code} data-ended={done || undefined}>
+        <button type="button" className={t.cover} aria-label={`Edit ${p.code}`} onClick={() => setEditing(p)} />
+        <div className={t.ticket}><code>{p.code}</code><span>{offerLabel(p)}</span></div>
+        <div className={t.what}>
+          <b>{p.description || offerLabel(p)}</b>
+          <div className={t.chips}>{rules.map((r) => (typeof r === "string" ? <span key={r} className={t.chip}>{r}</span> : <span key={r.text} className={t.chip} data-tone={r.tone}>{r.text}</span>))}</div>
+        </div>
+        <div className={t.used}>
+          {Number(used?.discounted ?? 0) > 0 ? (
+            <>
+              <b>{formatMoneyCents(Number(used!.discounted))}</b>
+              <span>off in {n}{p.max_uses ? ` of ${p.max_uses}` : ""} {n === 1 && !p.max_uses ? "use" : "uses"}</span>
+            </>
+          ) : (
+            <>
+              <b>{done ? "Never used" : n ? `${n} ${n === 1 ? "use" : "uses"}` : "Not used yet"}</b>
+              {p.max_uses && !done && <span>{p.max_uses} allowed</span>}
+            </>
+          )}
+          {/* An ended code runs again from its dialog (a new end date, more uses); a paused one turns back on here. */}
+          {done && <button type="button" className={cx(t.link, t.above)} onClick={() => setEditing(p)}>Run it again</button>}
+          {status.label === "Paused" && <button type="button" className={cx(t.link, t.above)} onClick={() => update.mutate({ id: p.id, active: true })}>Turn back on</button>}
+        </div>
+        <span className={t.above}>
+          <Menu
+            triggerClassName="btn btn-sm btn-ghost btn-icon"
+            label={`Actions for ${p.code}`}
+            title={p.code}
+            items={[
+              { label: "Edit", icon: "edit", kbd: "E", onSelect: () => setEditing(p) },
+              link
+                ? { label: "Copy", icon: "copy", items: [
+                    { label: "Code", icon: "copy", kbd: "C", onSelect: () => copyText(p.code, "Code copied") },
+                    { label: "Booking link with this code", icon: "link", kbd: "L", onSelect: () => copyText(link, "Booking link copied") },
+                  ] }
+                : { label: "Copy code", icon: "copy", kbd: "C", onSelect: () => copyText(p.code, "Code copied") },
+              { label: p.active ? "Pause" : "Turn back on", icon: p.active ? "pause" : "play", onSelect: () => update.mutate({ id: p.id, active: !p.active }) },
+              { separator: true },
+              { label: "Delete", icon: "trash", danger: true, onSelect: () => deleteCode(p) },
+            ]}
+          />
+        </span>
+      </div>
+    );
+  };
+
   return (
     <DetailColumns grouped>
-      <Section title="Promo codes" count={codes.data?.rows.length || undefined} action={<Button onClick={() => setEditing("new")}>New promo code</Button>}>
-        {codes.isPending ? <SectionSkeleton rows={3} /> : codes.error ? (
-          <ErrorState compact error={codes.error} onRetry={() => codes.refetch()} />
-        ) : !codes.data.rows.length ? (
+      {codes.isPending ? <SectionSkeleton rows={3} /> : codes.error ? (
+        <ErrorState compact error={codes.error} onRetry={() => codes.refetch()} />
+      ) : !rows.length ? (
+        <Section title="Promo codes" action={newCode}>
           <EmptyState inline title="No promo codes yet" action={<Button onClick={() => setEditing("new")}>Create a promo code</Button>}>
             Offer a percent or dollar amount off, like SPRING10 for 10% off spring cleanups
           </EmptyState>
-        ) : (
-          <RelatedList label="Promo codes">
-            {codes.data.rows.map((p) => {
-              const usage = codes.data.used.get(p.id);
-              const uses = usage?.uses ?? 0;
-              const status = promoStatus(p, uses, today);
-              const rules = [
-                Number(p.min_subtotal) > 0 && `orders over ${formatMoney(p.min_subtotal)}`,
-                p.new_clients_only ? "new customers only" : p.once_per_client && "once per client",
-                p.every_visit && "every visit",
-                p.starts_on && p.starts_on > today && `starts ${formatDate(p.starts_on)}`,
-                p.ends_on && `${p.ends_on < today ? "ended" : "ends"} ${formatDate(p.ends_on)}`,
-              ].filter(Boolean);
-              const link = bookingLink(p.code);
-              return (
-                <RelatedRow
-                  key={p.id}
-                  onClick={() => setEditing(p)}
-                  title={<><span className={styles.code}>{p.code}</span> {offerLabel(p)}{p.description && <span className={styles.promoWhat}>{p.description}</span>}</>}
-                  sub={[`${uses}${p.max_uses ? ` of ${p.max_uses}` : ""} ${uses === 1 && !p.max_uses ? "use" : "uses"}`, Number(usage?.discounted ?? 0) > 0 && `${formatMoney(usage!.discounted)} off so far`, ...rules]}
-                  end={<StatusPill label={status.label} tone={status.tone} />}
-                  actions={
-                    <Menu
-                      triggerClassName="btn btn-sm btn-ghost btn-icon"
-                      label={`Actions for ${p.code}`}
-                      title={p.code}
-                      items={[
-                        { label: "Edit", icon: "edit", kbd: "E", onSelect: () => setEditing(p) },
-                        link
-                          ? { label: "Copy", icon: "copy", items: [
-                              { label: "Code", icon: "copy", kbd: "C", onSelect: () => copyText(p.code, "Code copied") },
-                              { label: "Booking link with this code", icon: "link", kbd: "L", onSelect: () => copyText(link, "Booking link copied") },
-                            ] }
-                          : { label: "Copy code", icon: "copy", kbd: "C", onSelect: () => copyText(p.code, "Code copied") },
-                        { label: p.active ? "Pause" : "Turn back on", icon: p.active ? "pause" : "play", onSelect: () => update.mutate({ id: p.id, active: !p.active }) },
-                        { separator: true },
-                        {
-                          label: "Delete",
-                          icon: "trash",
-                          danger: true,
-                          onSelect: () => deleteCode(p),
-                        },
-                      ]}
-                    />
-                  }
-                />
-              );
-            })}
-          </RelatedList>
-        )}
+        </Section>
+      ) : (
+        <>
+          <div className={t.figs} role="group" aria-label="Promo codes so far">
+            <div className={t.fig}><span className={t.figLabel}>Times a code was used</span><span className={t.figValue}>{uses.toLocaleString()}</span></div>
+            <div className={t.fig}><span className={t.figLabel}>Taken off clients' bills</span><span className={t.figValue}>{formatMoneyCents(off)}</span></div>
+            <div className={t.fig}><span className={t.figLabel}>Codes clients can use now</span><span className={t.figValue}>{usable} of {rows.length}</span></div>
+          </div>
+          <Section title="In use" count={inUse.length || undefined} action={newCode}>
+            {inUse.length ? <div className={t.codes}>{inUse.map(card)}</div> : <p className={t.note}>No code is on right now.</p>}
+          </Section>
+          {paused.length > 0 && <Section title="Paused" count={paused.length}><div className={t.codes}>{paused.map(card)}</div></Section>}
+          {ended.length > 0 && <Section title="Ended" count={ended.length}><div className={t.codes}>{ended.map(card)}</div></Section>}
+        </>
+      )}
+      <Section title="Where clients enter a code">
+        <div className={t.where}>
+          <div><Icon name="fileText" size={20} /><span><b>Your booking form</b>As they ask for work online.</span></div>
+          <div><Icon name="quote" size={20} /><span><b>A quote</b>When they open it to approve.</span></div>
+          <div><Icon name="invoice" size={20} /><span><b>An invoice</b>Before they pay. You can also add one for them.</span></div>
+        </div>
       </Section>
-      <p className={styles.fine}>Clients can enter a code on your booking form or when they open a quote or invoice. You can also add one for them.</p>
       {editing && <PromoDialog promo={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={refresh} />}
     </DetailColumns>
   );

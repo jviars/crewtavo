@@ -254,8 +254,8 @@ const PUBLIC_SUB_ROUTES = ["POST /api/auth/text-code", "POST /api/auth/text-code
 const NOT_SIGNED_IN_ROUTES = [
   // Middleware for the whole app, the assistant endpoint and its well-known documents.
   "ALL /*", "ALL /mcp", "ALL /.well-known/*",
-  // Before anyone signs in.
-  "GET /api/config", "GET /api/health", "GET /api/presets", "GET /api/setup", "POST /api/setup/owner",
+  // Before anyone signs in. /setup/railway takes only a token Railway says is for this instance's own project.
+  "GET /api/config", "GET /api/health", "GET /api/presets", "GET /api/setup", "POST /api/setup/owner", "POST /api/setup/railway",
   "POST /api/auth/email-link", "POST /api/auth/recover", ...PUBLIC_SUB_ROUTES,
   // Callbacks and webhooks, each checked its own way.
   "GET /api/apps/:provider/callback", "GET /api/railway/callback", "POST /api/webhooks/twilio", "POST /api/webhooks/twilio/status/:company", "POST /api/webhooks/quo/:company", "POST /api/webhooks/stripe", "POST /api/webhooks/stripe/:company",

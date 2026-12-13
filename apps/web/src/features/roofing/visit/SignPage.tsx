@@ -5,6 +5,9 @@
  * asks) and signature, and the salesperson's signature for the business, saved from before or drawn
  * now and kept for next time. Each signature and initial lands on the page as it's drawn. Signing
  * approves the estimate, only while it's still the option and the price on the paper.
+ * Landscape follows the Trade-Roofing-iPad-Sign board: the paper on the grey ground, and a white column
+ * headed "Sign for $24,703.00" with the way back, the name, the signatures, the copy by email, what
+ * signing agrees to in small print, and "Sign the estimate" in the app's green along its foot.
  */
 import { shownCustomFields } from "@crewtavo/core/customFields";
 import { documentColor } from "@crewtavo/core/documents";
@@ -18,7 +21,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { ApiError } from "@/lib/api";
-import { companyCountry } from "@/lib/format";
+import { companyCountry, formatMoneyCents } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useCustomFields } from "../../customFields/CustomFields";
 import {
@@ -44,7 +47,7 @@ import { DocumentSheet } from "../../documents/EstimateDocument";
 import type { DocumentSection } from "../../documents/types";
 import type { TakeoffRow } from "../../paving/data";
 import { useEstimateQuote } from "../estimate/data";
-import { firstName, money } from "../estimate/rows";
+import { firstName } from "../estimate/rows";
 import { isEditableQuote, type EstimateQuote } from "../estimate/types";
 import {
   checkSigningAgain,
@@ -297,6 +300,7 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
       pageTitle={`Sign together · ${quote.title}`}
       brand={documentColor(template, session.company.settings)}
       step={2}
+      bare
     >
       <div className={styles.sign}>
         <div className={styles.docArea}>
@@ -321,12 +325,13 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
         <aside ref={panel} className={styles.signPanel} aria-label="Signatures">
           <div className={styles.signScroll}>
             <div className={styles.signIntro}>
-              <h1>{first ? `${first}, look it over and sign` : "Look it over and sign"}</h1>
-              <p>
-                Signing agrees to {choice ? <strong>{choiceLabel(choice)}</strong> : "the work"} and the price <span className={styles.wideOnly}>on the left</span>
-                <span className={styles.narrowOnly}>above</span>, <strong>{money(totals.total)}</strong>
-                {hasContract(contract) ? ", and the terms." : "."}
-              </p>
+              <Link to={visitPath(quote.id, "visit")} className={`${styles.back} ${styles.wideOnlyFlex}`} aria-label="Back to the price">
+                <span className={styles.backIcon}><Icon name="chevronLeft" size={20} /></span>
+              </Link>
+              <span className={styles.signTitle}>
+                <h1>Sign for {formatMoneyCents(totals.total)}</h1>
+                {choice && <span>{choiceLabel(choice)}</span>}
+              </span>
             </div>
 
             {offers && !option && (
@@ -347,7 +352,7 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
             )}
 
             <div className={styles.field}>
-              <label htmlFor={`${id}-name`}>Your name</label>
+              <label htmlFor={`${id}-name`}>Name</label>
               <input
                 id={`${id}-name`}
                 className={`input ${styles.bigInput}`}
@@ -401,7 +406,7 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
             )}
 
             <div className={styles.padBlock}>
-              <span className={styles.padLabel}>Your signature <span className={styles.padHint}>· with your finger</span></span>
+              <span className={styles.padLabel}>Signature <span className={styles.padHint}>· with a finger</span></span>
               <Pad value={signature} onChange={draw} label="Sign here with your finger" height={170} />
               {signAgain && !signature && <p className={styles.smallNote} role="status">The price or the option changed, so please sign again.</p>}
             </div>
@@ -431,13 +436,16 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
                   )}
                 </div>
               ) : (
-                <div className={styles.companyRow}>
-                  <img src={saved!} alt={`${myName || "Your"} signature`} className={styles.companyImage} />
-                  <span className={styles.companyText}>
-                    <strong>{myName}</strong>
-                    <span>Signed for {company}</span>
-                  </span>
-                  <button type="button" className={styles.textButton} onClick={() => setRedraw(true)}>Sign again</button>
+                <div className={styles.padBlock}>
+                  <span className={styles.padLabel}>For {company}</span>
+                  <div className={styles.companyRow}>
+                    <img src={saved!} alt={`${myName || "Your"} signature`} className={styles.companyImage} />
+                    <span className={styles.companyText}>
+                      <strong>{myName}</strong>
+                      <span>saved signature</span>
+                    </span>
+                    <button type="button" className={styles.textButton} onClick={() => setRedraw(true)}>Sign again</button>
+                  </div>
                 </div>
               ))}
 
@@ -457,6 +465,10 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
           </div>
 
           <div className={styles.signFoot}>
+            <p className={styles.agrees}>
+              Signing agrees to {choice ? choiceLabel(choice) : "the work"} and the price <span className={styles.wideOnly}>on the left</span>
+              <span className={styles.narrowOnly}>above</span>, {formatMoneyCents(totals.total)}{hasContract(contract) ? `, and ${company}'s terms.` : "."}
+            </p>
             <FormError error={sign.error} />
             {alreadySigned && (
               <Link className={`btn ${styles.touch}`} to={visitPath(quote.id, "signed")} replace>
@@ -470,8 +482,8 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
               </button>
             )}
             <button type="button" className={`btn btn-primary ${styles.bigButton}`} disabled={Boolean(missing) || sign.isPending} aria-busy={sign.isPending || undefined} onClick={submit}>
-              {sign.isPending ? <Spinner size={20} /> : !missing && <Icon name="pen" size={20} />}
-              {sign.isPending ? "Signing…" : (missing ?? "Sign and finish")}
+              {sign.isPending ? <Spinner size={20} /> : !missing && <Icon name="signature" size={20} />}
+              {sign.isPending ? "Signing…" : (missing ?? "Sign the estimate")}
             </button>
           </div>
         </aside>
