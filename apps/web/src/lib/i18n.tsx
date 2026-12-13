@@ -293,12 +293,14 @@ export function forgetLanguageAtSignOut() {
 
 /**
  * Whether a screen is in Spanish for someone using it: their day and visits, chat, reading guides,
- * the schedule, timesheets, their own profile and a sub's paperwork link. Everything else (the
- * office's screens, and the ones for editing guides and setting up chat) is still in English.
+ * the schedule, timesheets, their own profile, Inventory's part and truck screens and a sub's
+ * paperwork link. Everything else (the office's screens, and the ones for editing guides and setting
+ * up chat) is still in English.
  */
 export function onSpanishScreen(pathname: string, search = ""): boolean {
   const [, first = "", second, third] = pathname.split("/");
   if (first === "field" || first === "schedule" || first === "timesheets") return true;
+  if (first === "inventory") return second === undefined || (second === "locations" && third !== undefined);
   if (first === "chat") return second !== "settings";
   if (first === "kb") return second === undefined || (second !== "new" && second !== "insights" && third === undefined);
   if (first === "paperwork") return Boolean(second);

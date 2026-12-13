@@ -1,0 +1,416 @@
+# Spanish: the work left
+
+A plan for an agent to carry out, one package at a time. Measured on 2026-12-13 against staging at
+`f6d15517`. The design (what's decided and why) is [spanish-support-plan.md](spanish-support-plan.md);
+this file says what order to do it in, what to touch, and when each piece is done. Tick its box in the
+checklist at the end in the same commit that finishes a package, so the next session knows where to
+pick up.
+
+## Rules that aren't in the code
+
+1. **Spanish stays hidden.** `languageChoice()` in `packages/core/src/i18n/index.ts` is the one
+   switch, and it stays off. Never call `setLanguageChoice(true)` outside tests, and never add another
+   way to choose a language (a URL flag, an environment variable, a setting). Everything new goes
+   behind that same switch: the client's language, the Hub's English / Español switch, the business's
+   language, the language on an invite. With the switch off, nobody may see a difference. In commit
+   messages, say the new Spanish "stays unseen until Spanish is turned on". Never say a screen "is in
+   Spanish". Turning Spanish on is the owner's decision, and it isn't part of this plan.
+2. **Branches.** Start from `origin/staging`, and bring your branch up to it before each package.
+   When a package passes its checks, push it to staging itself (`git push origin HEAD:staging`), not
+   to a branch of its own. Never push `main` or `live-demo`: they're live.
+3. **Database.** Use `npm run dev:own` for a stack of your own. Never apply a branch's migrations to
+   the shared local Supabase that other checkouts use. Migrations only go forward. To change a
+   function, copy its newest definition from `supabase/schema/` (AGENTS.md, Database). After any
+   migration, run `npm run db:types` and `npm run db:schema` and commit what they write.
+4. **Before every push:** `npm ci` after pulling, then `npm run typecheck`, `npm run lint` and
+   `npm test`. Also run `npm run test:db` when migrations changed.
+5. **Commits.** Each commit message is one paragraph, in plain words, about what someone using
+   Crewtavo notices (see `git log`). The owner is the author, with no co-author lines: CI rejects them.
+6. **Read first:** AGENTS.md, then sections 2 and 5–9 of the design doc, then
+   `packages/core/src/i18n/es/GLOSSARY.md`. Add a word to the glossary before using it in a new area.
+
+## How translation works here
+
+`t("English text")`: the English is the key. `t.plural(n, { one, other })`, `{placeholders}`,
+`{ context: "verb" }` for the same English with different Spanish, `msg()` for a constant at module
+level (translated where it's shown), and `<T text="Read the <link>terms</link>" link={…} />` for a
+sentence around a link. All of it is in `packages/core/src/i18n/index.ts` and
+`apps/web/src/lib/i18n.tsx`. On the server, use `translator(locale)` per request or per recipient,
+never a global.
+
+Spanish lines go in `packages/core/src/i18n/es/*.ts`, one file per area, installed by parts in
+`es/index.ts`. Give each new area its own file (`hub.ts`, `sales.ts`, `settings.ts`, `trades.ts`…)
+so merges with other work stay apart.
+
+Text from elsewhere is translated by its shape, through `packages/core/src/i18n/patterns.ts`.
+Notifications use `es/notices.ts`. Error messages, including the database's, use `es/errors.ts`.
+
+`scripts/i18n.mjs`:
+
+- `report <paths>` lists English typed outside `t()`.
+- `wrap <files>` wraps the plain cases and lists the rest for you to rewrite.
+- `missing` prints the catalog lines still to fill.
+- `check` checks the catalog.
+
+The ratchet is `COVERED` in `scripts/i18n.mjs`. A file or folder listed there must have no English
+outside `t()`, enforced by `apps/web/test/i18n.test.ts`. `packages/core/test/i18n.test.ts` checks that
+every `t()` line has its Spanish and that the placeholders match. Add each area to `COVERED` in the
+commit that finishes it.
+
+Which screens show Spanish is decided by `onSpanishScreen()` in `apps/web/src/lib/i18n.tsx`. It also
+sets `<html lang>` and `es-US` dates. Add each finished area's routes there.
+
+Client pages are forced to English today: `/hub`, `/book`, `/u`, `/refer`, `/s` and `/g`, by
+`CLIENT_FACING` in `startLocale()` and `screenLang()`.
+
+The coverage check doesn't see everything. Read "What the coverage check can't see" in the design doc,
+and read the screen itself, not only the report.
+
+**Whole sentences only.** Don't drop `label.toLowerCase()` into a sentence, don't join fragments, and
+don't add an English "s". Spanish needs gender and number to agree.
+
+Business content stays as typed: service names, line items, checklists, guides, notes, chat and
+campaign text.
+
+## Where things stand
+
+| Part | State | English left (strings outside `t()`) |
+| --- | --- | --- |
+| The layer, catalog and checks | Built | none |
+| Crew screens (everything in `COVERED`) | Built. 2,769 Spanish lines, and the report finds 0 English | none |
+| Staff notifications and errors a crew can meet | Built, translated by shape | none |
+| Client pages: Hub, booking form, documents, iPad roof visit, public pages | Not started | about 1,200 |
+| Client emails, texts, PDF and the Hub's API | Not started. Only `services/delivery.ts` uses `translator()` | about 670, plus the words in `pdf/document.typ` |
+| Office screens | Not started | about 17,000 |
+| The rest of the API (errors, office emails) | Not started | about 2,500. Tavo's tool descriptions stay English |
+| `packages/core` (outside the catalog) | Not started | about 1,900 |
+| Database errors | About 120 patterns in `es/errors.ts` | 597 distinct `raise exception` texts in `supabase/schema` |
+| Docs site (`crewtavo-website`) | No Spanish | 104 pages, about 220k words |
+
+In all, about 23,000 English strings are left in the app. That's about 17,000 distinct ones, or about
+115k words. About 4,000 of them are sentences built from pieces (around values, links or `${}`). Those
+have to be rewritten as whole sentences rather than wrapped. Since the design doc was written, the web
+app has grown from 202 screen files to 496.
+
+## Assumptions the owner can change
+
+- Clients before the office. Clients and crews are where Spanish speakers are.
+- Tone: `tú` in the app, `usted` toward clients (design doc §2).
+- Formats: `es-US` only, so US money and numbers with Spanish words. Spanish-speaking businesses
+  outside the US (`es-MX`, `es-ES`) are out of scope.
+- The office is in scope but comes last. Each batch ships on its own, so stopping after any package
+  leaves nothing half-done.
+- A native-speaking reviewer reads the text before Spanish is turned on. One isn't needed to build.
+- Package 8 (the docs site) waits for the owner's decision to release, because published Spanish docs
+  would show Spanish as live.
+
+## Packages
+
+Each package lands as one or more commits on staging, and each commit passes the checks in rule 4.
+Every new piece of behaviour gets a test with `setLanguageChoice(true)` turned on in the test, and a
+check that nothing changes with it off.
+
+### 0. Small fixes and a refresh
+
+- Inventory's `lang` and dates. Inventory's own screens are in `COVERED` (`InventoryPage`,
+  `LocationPage`, `StockTab`…), but `onSpanishScreen()` doesn't list `/inventory`. Their text comes
+  out in Spanish while `<html lang>` says English and dates are `en-US`. Fix: return true for
+  `/inventory` and `/inventory/locations/:id`, but not `/inventory/orders/:id`, which is the office's.
+  Add the cases to `apps/web/test/language.test.ts`.
+- The design doc. Update section 1 of `spanish-support-plan.md`, which still says "There's no
+  translation layer". Point it to this file's "Where things stand", and mark which phase-0 and
+  phase-1 items are done.
+
+Done when: the language test covers inventory, and the design doc no longer contradicts the code.
+
+### 1. Groundwork the rest needs
+
+1. **Stop matching by English name.** Spanish starter content and translated labels would break these
+   lookups:
+   - `addMissingServices` (`apps/api/src/services/presetServices.ts:13`) matches preset services by
+     lower-cased name. Add `services.preset_key` in a migration, fill it in for existing rows from the
+     current preset names, and match on the key.
+   - Roof packages find services by name (`apps/api/src/services/roofPackages.ts:70`). Use the same key.
+   - Weather rules: check whether `applies_to` is still a service name
+     (`public/functions/set_weather_rules.sql`, `private/functions/fill_weather_rule_ids.sql`). Move it
+     to ids if it is.
+   - `SITE_ADJUSTMENT_NAME = "Price adjustment"` (`packages/core/src/estimates.ts:361`, used in
+     `features/roofing/visit/price.ts` and `features/documents/build.ts`). Mark the line by a kind or
+     flag.
+   - `'Change order discount'` in `private.apply_change_order` and `private.backfill_job_discounts`.
+     Mark it by a kind too.
+   - Any data fix that finds the Foreman role by name (`private.install_default_roles` creates it).
+     Go by role id.
+2. **The language of a request.** `apps/web/src/lib/api.ts` sends an `X-Crewtavo-Locale` header with
+   the person's language, and only while `languageChoice()` is on. Middleware turns it into
+   `c.var.locale` and `c.var.t`. The error handler in `apps/api/src/app.ts` translates `HttpError`
+   messages through it, and so do `friendlyIssue` and `FIELD_NAMES` in `apps/api/src/lib/http.ts`
+   (zod). Mark the messages you throw with `msg()` so the catalog test sees them.
+3. **Client and business language.** One migration does all of this:
+   - Add `clients.locale` (`check (locale in ('en','es'))`, null meaning the business's default).
+   - Allow `settings.locale` for the company. That includes the Tavo guard's allowed settings keys:
+     find the newest definition in `supabase/schema`.
+   - Add a test that keeps the check constraints in step with `LOCALES`.
+   - Then run `db:types` and `db:schema`.
+4. **Formatting on the server.** Add a formatter to core that takes a locale (money, day, date, time
+   and duration, as `apps/web/src/lib/format.ts` does) for emails and PDFs. Replace the 20
+   `toLocale*`/`Intl.DateTimeFormat` calls and the 31 `"en-US"` literals in `apps/api/src` with it.
+   In the web app, sort the 106 `"en-US"` literals and the 53 calls that use the device's language
+   into two kinds: the ones that should follow the screen's language (move them to `format.ts`), and
+   the internal ones (keep them).
+5. **Email `lang`.** `renderEmail` (`apps/api/src/lib/email.ts:94`) takes a locale and sets
+   `<html lang>`. Its fixed words (buttons, footer, unsubscribe) go through `t`.
+6. **Repeat descriptions.** Replace `RRule…toText()` (`packages/core/src/recurrence.ts:146`), which
+   only speaks English, with our own description for the patterns `RecurrenceEditor` can make,
+   through `t`.
+7. Optional: a pseudo-locale for development only, as in design doc phase 0 step 6. It shows
+   untranslated and over-long text without waiting for Spanish.
+
+Done when:
+
+- No lookup goes by an English name.
+- An API error comes back in Spanish for a request with the header, while the switch is on in a test.
+- The new columns exist with tests.
+- The server's dates and money come from the core formatter.
+
+### 2. Clients: pages
+
+Whose language: `clients.locale`, then the business's `settings.locale`, then the browser's language
+(on the booking form only, where there's no client yet), then English. All of it applies only while
+`languageChoice()` is on.
+
+1. **Let client pages follow the client.** Client pages stop being forced to English when the switch
+   is on (`startLocale`, `screenLang` and `CLIENT_FACING` in `apps/web/src/lib/i18n.tsx`). The page
+   takes its language from the data it loads, not from a staff profile.
+2. An English / Español switch on the page saves `clients.locale` through the Hub's token. That's a
+   new public route: list it in `apps/api/test/subAccess.test.ts`.
+3. The screens (English strings left in brackets):
+   - `features/hub`: `HubPage` (259), `ClientPortal` (164), `HubAutopay` (64), `document.ts` (42),
+     `HubPlan`, `HubReviews`.
+   - Booking, the client's side only: `BookingFormPage` (131), `PricedBooking`, `BookedOnline`,
+     `embed.ts`. `BookingAdminPage` and `EmbedDialog` are the office's and belong to package 5.
+   - `features/public`: `ReferralPage`, `UnsubscribePage`, `ShowcasePage`, `SharedGuidePage`,
+     `ReportStopPage`, and `LicensePage` (explain in Spanish that the English text is the binding one).
+   - `features/documents`: `build.ts` (83), `EstimateDocument.tsx` (47), `words.ts`, `letterhead.ts`.
+     Spanish units and prices ("$95 por hoja", not a/an), "Page X of Y" through a CSS variable, and a
+     Spanish `DEFAULT_TERMS` in `packages/core/src/documents.ts`. In a client's language, the office's
+     preview gets a "Preview in English" switch.
+   - `features/roofing/visit` (the iPad visit, sign and signed pages, in the homeowner's language
+     with the switch): `VisitPage` (93), `SignPage` (80), `price.ts` (35), `SignedPage`, `VisitFrame`,
+     `VisitPicks`, `LineEditor`.
+   - Don't add an English "s" to units people typed (`MaterialPicker.tsx`, `RoofMaterials.tsx`).
+     Show "3 × bundle".
+4. The office side of the client's language:
+   - A "Preferred language" field in `features/clients/ClientForm.tsx`.
+   - Client import reads a Language / Idioma column (`packages/core/src/clientImport.ts`).
+   - The business's language goes in Settings → Company.
+   - All three are hidden while the switch is off.
+5. Tests: add Spanish cases to `apps/web/test/hubDocument.test.ts`, `documents.test.ts`,
+   `roofVisit.test.ts`, `roofingFlow.test.ts` and the `hub*` tests.
+6. The ratchet: add the folders and files above to `COVERED`.
+
+Done when:
+
+- With the switch on in tests, a client whose language is `es` gets the Hub, the booking form, the
+  documents and the iPad pages in Spanish (`usted`).
+- With the switch off, they're unchanged.
+- `node scripts/i18n.mjs report` on these paths finds 0.
+
+### 3. Clients: emails, texts, PDFs, payments and text the database writes
+
+1. Emails and texts to clients go in the client's language (rule above). The senders are
+   `services/sales.ts` (quote and invoice sends, reminders), `signing.ts` (the signed copy),
+   `reviews.ts`, `campaigns.ts` (footer and unsubscribe), `autopay.ts`, `postcards.ts` (fixed lines
+   only), `routes/public.ts` (190 strings: the Hub's and booking's answers), `routes/websiteForms.ts`
+   and `lib/ics.ts`.
+2. PDFs: `apps/api/src/pdf/document.ts` and `document.typ`. Words fixed in the Typst template come in
+   as parameters in the document's language. `apps/api/test/documentPdf.test.ts` gets a Spanish case.
+3. Message templates in two languages (design doc §5): automation email and text actions,
+   `settings.review_message` and the default send intros.
+   - Each becomes `{ subject, body, es?: { subject, body } }`, so nothing old breaks. A send picks
+     the client's language and falls back to the other.
+   - The rule editor gets English / Español tabs on message actions.
+   - New businesses get Spanish starter rules.
+   - Existing businesses get an **Add Spanish versions** button, so their own wording is never
+     overwritten.
+4. Template variables (`{{date}}`, `{{time}}`, `{{total}}`, `{{status}}`, the "there" greeting,
+   " at ", "to" in ranges) format in the client's language (`services/automations.ts`,
+   `packages/core/src/automations.ts`).
+5. Invoice lines the database writes:
+   - The text: "Deposit for …", "Progress billing", "Visit on …", "Discount", "Promo code …" and
+     "ea".
+   - The functions: `create_invoice_for_job`, `confirm_form_booking`, `hub_deposit_invoice`,
+     `convert_quote_to_job`, `apply_promo_code`, `backfill_job_discounts`.
+   - The fix: a `private.phrases (key, locale, text)` table, picked by the client's language, with
+     dates written without `to_char` month names. This needs package 1's name fixes first.
+6. Stripe:
+   - `preferred_locales: ['es']` on a Spanish client's Stripe customer (`integrations/stripe.ts`).
+   - Line labels through `t` ("Discount", "Tax (x%)", "Already paid", "Tip for the crew", "Rounding"
+     in `services/stripe.ts`).
+
+Done when:
+
+- With the switch on in tests, a Spanish client's quote email, invoice email, reminder, text, signed
+  copy, PDF, invoice lines and Stripe checkout are in Spanish.
+- An automation with a Spanish version sends it.
+- `apps/api/test/sales.test.ts` and `hub.test.ts` have Spanish cases.
+
+### 4. Server and database text the office meets
+
+1. Every `HttpError(…)` and `must(…, "… not found.")` in `apps/api/src/routes` and services goes
+   through the request's translator from package 1. About 2,500 strings are left in the API, outside
+   `assistant-tools/`. The largest files are `routes/public.ts` (done in package 3),
+   `services/savedReports.ts`, `services/autopay.ts`, `services/storageBucket.ts`,
+   `services/assistantChat.ts`, `routes/apps.ts` and `services/social.ts`.
+2. Core validators and labels take a `t`, about 1,900 strings: `automations.ts` (200),
+   `assistants.ts` (192), `marketing.ts`, `dns.ts`, `paving.ts`, `contracts.ts`, `roles.ts`
+   (`ROLE_LABELS`), `money.ts`, `pay.ts`, `forms.ts` and others.
+3. Check `jobberExport.ts` first. If its words are the column names Jobber's import expects, they
+   stay English.
+4. Database errors: there are 597 distinct `raise exception` texts in `supabase/schema`, and
+   `es/errors.ts` covers about 120.
+   - Extend the table to all of them.
+   - Add a test, as the notification test already does, that reads the newest definition of every
+     function and fails when a message has no entry.
+   - Messages that put an English date in the text should take an ISO date instead.
+5. Notifications: 39 functions insert into `public.notifications`. Add shapes to `es/notices.ts` for
+   every kind an office person gets, not only the crew's, until a notice the tables don't know can't
+   reach anyone. Moving to keys (design doc §6) can wait unless the shape tables get awkward.
+6. Activity feed: draw it from `verb` + `data`, falling back to `summary` for old rows. Add the
+   parameters the summary needs to `data` in the 54 `private.emit(` calls.
+7. Dates the database spells out: `to_char` month and day names in `create_invoice_for_job`,
+   `hub_cancel_membership`, `membership_upkeep`, `emit_invoice_reminders`, `schedule_date_problem`,
+   `auto_post_when`, `visit_when` and `trip_guard`. Give the app an ISO date and let it format it.
+8. Search results: `global_search` titles become a kind plus a number, and the app adds "Factura #".
+9. Staff emails:
+   - Invites carry a language: the inviter picks it, defaulting to the business's. It goes in the
+     user's metadata, and `services/team.ts` sends the invite email in it.
+   - `handle_new_user` reads the language from the user's metadata.
+   - Password reset and sign-in emails (`routes/account.ts`, `routes/recovery.ts`, `lib/recovery.ts`)
+     use `profiles.locale`.
+
+Done when:
+
+- Every API error and database error has its Spanish, and a test fails when a new one doesn't.
+- The activity feed draws from `verb` + `data` with a fallback for old rows.
+
+### 5. Office screens
+
+This is the biggest package, about 17,000 strings, so do it in batches. Each batch is about the size
+of the whole crew phase. For each batch:
+
+1. Bring the branch up to staging.
+2. Run `node scripts/i18n.mjs report <folders>` and `wrap <files>`.
+3. Rewrite the sentences `wrap` lists as whole sentences, using `{placeholders}` and `<T>`.
+4. Add the glossary terms first, then fill the catalog in a new area file (`missing`).
+5. Add the folders to `COVERED` and their routes to `onSpanishScreen()`.
+6. Look at the screens in Spanish on your own stack, with the switch turned on locally and never
+   committed. Check at 375px and at desktop width.
+7. Push.
+
+Batches, in this order (English strings left in brackets):
+
+1. The day's office work (about 3,000): home (115), requests (153), clients (545), jobs (707),
+   quotes (581), invoices (500), the rest of schedule (157), dispatch (100), pipeline (60),
+   messages (96).
+2. Money, people and stock (about 2,100): finance (338), metrics (395), the rest of timesheets (161),
+   materials (50), equipment (347), inventory order screens (192), memberships (118), plans (127),
+   files (100), drive (325).
+3. Settings and setup (about 3,300):
+   - settings (2,244)
+   - automations (185)
+   - `BookingAdminPage` and `EmbedDialog` (240)
+   - careers (149), website (21), legal (30)
+   - setup (324) and auth (81). Sign-in, onboarding and setup use the language picked on the sign-in
+     page.
+4. Trades (about 3,500):
+   - roofing, without visit (about 1,400)
+   - paving (779)
+   - snow (395)
+   - measure (882), including the canvas text in `measure/takeoffSheet.ts`
+5. Marketing and subs (about 2,400): marketing (1,633), subs (729).
+6. Apps and the rest (about 2,700): apps (2,047), assistant (205), the rest of kb (359),
+   `ChatSettingsPage` (94), lib (37).
+
+In the same package, alongside the batches:
+
+- Starter content in Spanish for a business whose language is `es`. That covers the 12
+  `packages/core/src/presets/*.json` files (services, checklists, intake forms, guide categories, job
+  types), the default roles, chat channels, equipment plans and roof packages. It needs package 1's
+  `preset_key` first.
+- Chat slugs: `chat_slug` turns "Peña" into `pena`, not `pe-a`.
+- CSV: exports get translated headers while their values stay plain (ISO dates and plain numbers).
+  Client import also accepts Spanish headers (Nombre, Teléfono, Correo, Dirección).
+- The Spanish chunk's size. The web app loads `es` as one file for someone using Spanish, and it will
+  grow several times over. Measure it after batch 1. If it passes about 500 KB compressed, split it
+  by area and load each part with the screens that use it. The service worker's cache list has to
+  follow.
+- Search in the knowledge base (design doc §7):
+  - Add `sop_pages.language regconfig` and an IMMUTABLE unaccent wrapper.
+  - Search with the English and Spanish configs together.
+  - Add Spanish cases to `supabase/tests/kb_ask_search_test.sql` and `search_everything_test.sql`.
+
+Done when: every folder under `apps/web/src/features` is in `COVERED`, and `onSpanishScreen()` returns
+true for every signed-in route. At that point `COVERED` can become all of `apps/web/src`, so new
+screens can't slip back.
+
+### 6. AI
+
+1. Tavo answers in the person's language. Pass `profiles.locale` into the prompt
+   (`services/assistantChat.ts`, `packages/core/src/assistants.ts`). Product questions still go to
+   `crewtavo.com/docs`. Never write apps, prices or setup steps into the prompt. Tool descriptions
+   stay English.
+2. KB Ask (`routes/apps.ts`) answers in the person's language, and its no-match reply goes through
+   `t`. With AI connected, a Spanish question about English guides is translated before searching.
+3. Rewrite keeps the message's language. Campaign drafting (`routes/marketing.ts`) takes a target
+   language.
+4. A Translate button next to the Spanish version of a message template, with AI connected. It fills
+   the text in for the business to review, and never saves it without them.
+
+Done when: each of the above has a test with a fake model that checks the language instruction is sent.
+
+### 7. Browser tests and layout
+
+1. A Spanish Playwright project (`es-US`) with two runs: a crew member's day (the `field.spec.ts`
+   flow) and a Spanish client approving and paying in the Hub. Run the axe check on both.
+2. These need the switch on in the test build. Find a way that can't be reached in a production
+   build, and ask the owner before adding it, since rule 1 forbids other ways to choose a language.
+3. Run them on your own stack (`npm run dev:own -- run`, with `--no-deps`).
+4. Layout: Spanish runs 20–30% longer. Check at 375px: the field screens, mobile tabs, status pills,
+   buttons and dialogs. Print a Spanish estimate and invoice on an iPad-sized page, since one-page
+   documents already spill over there.
+
+Done when: both runs pass in CI on staging.
+
+### 8. Outside the app (held for the owner)
+
+Don't start this until the owner says Spanish is being released.
+
+- `crewtavo-website` (a separate repo): Spanish docs at `/es/`, starting with the crew's and clients'
+  topics. In-app help links go to `/es/` pages where they exist.
+- README and pictures: a line that the app speaks Spanish, and a `--locale es` option for
+  `npm run screenshots`, which pins `en-US` today.
+- Release notes follow the owner's release steps.
+
+## Ongoing cost
+
+Once an area is in `COVERED`, every change to it needs its Spanish in the same commit, from every
+session that works there. Tell the owner when a batch lands, so other work on staging isn't surprised
+by a failing coverage test.
+
+## Checklist
+
+- [x] 0. Small fixes and a refresh
+- [ ] 1. Groundwork
+- [ ] 2. Clients: pages
+- [ ] 3. Clients: emails, texts, PDFs, payments, database text
+- [ ] 4. Server and database text the office meets
+- [ ] 5.1 Office: the day's office work
+- [ ] 5.2 Office: money, people and stock
+- [ ] 5.3 Office: settings and setup
+- [ ] 5.4 Office: trades
+- [ ] 5.5 Office: marketing and subs
+- [ ] 5.6 Office: apps and the rest, starter content, CSV, chunk size, KB search
+- [ ] 6. AI
+- [ ] 7. Browser tests and layout
+- [ ] 8. Outside the app (held for the owner)

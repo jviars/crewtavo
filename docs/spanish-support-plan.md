@@ -78,43 +78,52 @@ the shape tables do it for now). Everything below is still the plan for those.
 
 ## 1. Where things stand
 
-There's no translation layer. Every string is English, typed inline:
+The first part is built and kept behind `languageChoice()`: the translation layer, the Spanish
+catalog and its checks, the crew's screens, and the staff notifications and errors a crew can meet.
+The package-by-package state is in [Spanish: the work left](spanish-support-work-left.md#where-things-stand):
 
-| Where | What's there |
-|---|---|
-| `apps/web/src` (202 `.tsx`, 53k lines) | About 5,000–6,000 strings, typed inline as JSX text, `label=` / `title=` / `aria-label=` / `placeholder=` props, 212 `meta.success` toasts, 104 `toast.*` calls, 73 `confirm()` calls, 75 empty states |
-| `apps/api/src` | About 323 `HttpError` sentences shown to people as they are; all email, SMS and push text is English template literals |
-| `packages/core/src` | A few hundred labels and validator messages used by both the web app and the API; about 270 strings in `presets/*.json` |
-| `supabase/migrations` | About 100 distinct `raise exception` sentences shown to people as they are. Notification titles and bodies, activity summaries and some invoice lines are stored as finished English, with `to_char` dates in English |
-| Formatting | `lib/format.ts` hard-codes `en-US`. 57 more `"en-US"` calls bypass it, and about 18 calls use the browser's locale |
+| Part | State | English left (strings outside `t()`) |
+| --- | --- | --- |
+| The layer, catalog and checks | Built | none |
+| Crew screens (everything in `COVERED`) | Built. 2,769 Spanish lines, and the report finds 0 English | none |
+| Staff notifications and errors a crew can meet | Built, translated by shape | none |
+| Client pages: Hub, booking form, documents, iPad roof visit, public pages | Not started | about 1,200 |
+| Client emails, texts, PDF and the Hub's API | Not started. Only `services/delivery.ts` uses `translator()` | about 670, plus the words in `pdf/document.typ` |
+| Office screens | Not started | about 17,000 |
+| The rest of the API (errors, office emails) | Not started | about 2,500. Tavo's tool descriptions stay English |
+| `packages/core` (outside the catalog) | Not started | about 1,900 |
+| Database errors | About 120 patterns in `es/errors.ts` | 597 distinct `raise exception` texts in `supabase/schema` |
+| Docs site (`crewtavo-website`) | No Spanish | 104 pages, about 220k words |
 
-Things that make this harder than wrapping strings:
+In all, about 23,000 English strings are left in the app. That's about 17,000 distinct ones, or
+about 115k words. About 4,000 of them are sentences built from pieces (around values, links or
+`${}`). Those have to be rewritten as whole sentences rather than wrapped. Since this plan was
+written, the web app has grown from 202 screen files to 496.
 
-- **Sentences built in code.** About 120 `n === 1 ? "x" : "y"` plurals, a `plural()` helper that
-  adds an English "s", a/an choices, `${name}'s` possessives, 19 `label.toLowerCase()` calls that
-  drop a label into a sentence (which breaks Spanish gender agreement), and about 115 sentences
-  split around `<strong>`/`<Link>`.
-- **Strings evaluated at import time.** Lists like `components/shell/nav.ts`,
-  `settings/sections.ts`, `ROLE_LABELS` and status maps are module-level constants.
-- **English names used as lookup keys.** These break when the text is translated:
+Things that still make this harder than wrapping strings:
+
+- **Sentences built in code.** Plurals, a/an choices, `${name}'s` possessives, labels dropped into
+  a sentence (which breaks Spanish gender agreement), and sentences split around `<strong>`/`<Link>`
+  have to become whole sentences with placeholders or `<T>`.
+- **English names used as lookup keys.** These break when starter content or labels are translated,
+  and are still to fix in package 1:
   - `addMissingServices` matches services by name (`apps/api/src/services/presetServices.ts:13`)
-  - roof packages refer to services by name (`services/roofPackages.ts:55`)
-  - `weather_rules.applies_to` is a service name
-  - `SITE_ADJUSTMENT_NAME = "Price adjustment"` (`core/estimates.ts:184`)
+  - roof packages refer to services by name (`services/roofPackages.ts:70`)
+  - `weather_rules.applies_to` may still be a service name
+  - `SITE_ADJUSTMENT_NAME = "Price adjustment"` (`core/estimates.ts:361`)
   - `where name = 'Change order discount'` in SQL
-  - a role update matches `name = 'Foreman'` (`crew_leads.sql:196`)
-  - roof section kinds `"Area"` / `"Length"`
-- **`statusLabel()`** in `components/ui/StatusPill.tsx:32` builds labels from status codes
-  ("in_progress" becomes "In progress"), so every status needs a real label.
-- **`describeRule()`** uses `rrule.toText()`, which only speaks English (`core/recurrence.ts:121`).
+  - a data fix that matches the Foreman role by name
+- **Formatting outside the web app's helper.** The API still has direct `toLocale*`,
+  `Intl.DateTimeFormat` and `"en-US"` calls, and the web app still has direct calls to sort into
+  screen-facing and internal uses.
+- **`describeRule()`** uses `rrule.toText()`, which only speaks English (`core/recurrence.ts:146`).
 
 What helps:
 
 - Statuses are stored as codes.
 - `activity` already stores `verb` and `data`.
-- `lib/format.ts` is already the main formatting path.
-- `lib/theme.ts` shows how to keep a per-device setting, and how to tell client pages apart
-  (`CLIENT_FACING`).
+- `lib/format.ts` is already the web app's main formatting path.
+- `lib/theme.ts` shows how to keep a per-device setting, and `CLIENT_FACING` marks the client pages.
 
 ---
 
@@ -227,6 +236,11 @@ as soon as the crew screens are done, marked **(beta)** until phase 3.
 
 ### Phase 0: Groundwork (nothing changes for users)
 
+**State on 2026-12-13:** 1, the catalog and ratchet checks in 6, 7 and 8 are done. In 3, `<html
+lang>` is done and email `lang` is still to do. In 4, `profiles.locale` is done; the request header,
+client language and business language are package 1. 2 and 5 are still package 1 too, as is the
+repeat-description work now listed there. The pseudo-locale in 6 is optional and not built.
+
 1. **`@crewtavo/core/i18n`:** `t`, `msg`, `t.plural`, interpolation, contexts, a `<T>` component
    for the web app, the locale store, and lazy loading.
 2. **Move formatting into core** (`@crewtavo/core/format`) and take a locale, so the web app and
@@ -236,7 +250,8 @@ as soon as the crew screens are done, marked **(beta)** until phase 3.
    - `timeAgo`'s literal "just now" goes through `t`.
    - Keep `en-CA` for ISO dates and the `en-US` parts formatters in `core/time.ts`. Those are
      internal.
-   - Replace the 57 direct `"en-US"` calls and the ~18 browser-locale calls with these helpers.
+   - Replace the API's direct `toLocale*`/`Intl.DateTimeFormat` and `"en-US"` calls, and sort the
+     web app's direct calls into screen-facing and internal uses.
    - Add helpers for the things now built by hand: weekday and month names
      (`schedule/SchedulePage.tsx:534`, `jobs/RecurrenceEditor.tsx:18`), hour labels
      (`schedule/TimeGrid.tsx:80`), durations (`field/fieldData.ts:142`), and the
@@ -263,14 +278,19 @@ as soon as the crew screens are done, marked **(beta)** until phase 3.
      folders that only grows as phases finish, so translated areas can't slip back.
    - *Pseudo-locale (dev only):* turns "Client created" into "[Ćĺíéñţ ćŕéåţéð ~~~~]". It shows
      untranslated text and roughly 30% longer strings without waiting for real Spanish.
-7. **Wrapping codemod** (`scripts/i18n-wrap.mjs`, TypeScript compiler API, already a dependency).
+7. **Wrapping codemod** (`scripts/i18n.mjs wrap`, TypeScript compiler API, already a dependency).
    - Run it per folder. It wraps JSX text, the props above, `meta.success`, `toast.*`,
      `confirm({...})` and `EmptyState` strings.
    - It lists template literals, ternaries and split sentences for a person to rewrite.
    - The mechanical part of 5,000 strings shouldn't be done by hand.
-8. **Glossary** (`packages/core/src/i18n/GLOSSARY.md`), written before any translating (section 8).
+8. **Glossary** (`packages/core/src/i18n/es/GLOSSARY.md`), written before any translating (section 8).
 
 ### Phase 1: Crews
+
+**State on 2026-12-13:** the shell, shared UI, field screens, crew-facing pages, crew notifications
+and the service worker's waiting notification are done behind `languageChoice()`. Notifications are
+translated by shape rather than yet stored by key. Invites in a language and KB Ask in the person's
+language are not done. Español is not offered, even as beta, while the one switch stays off.
 
 The people most likely to need Spanish, and the smallest part of the app.
 
