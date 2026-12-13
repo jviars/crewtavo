@@ -312,6 +312,14 @@ describe("a price range in the Client Hub", () => {
     expect(sentPreview.quote.lines).toHaveLength(6);
   });
 
+  it("sends a site adjustment's kind with its line, and no kind on an ordinary one", async () => {
+    roofer({ range_low: null, range_high: null, range_sent_at: null });
+    state.tables.quote_line_items!.push(line("adjustment", null, "Ajuste de precio", { kind: "site_adjustment", unit_price: 400, sort: 7 }));
+    const sent = await (await hub({ t: "quote", id: QUOTE })).json();
+    expect(sent.quote.lines.find((l: { id: string }) => l.id === "adjustment")).toMatchObject({ kind: "site_adjustment", name: "Ajuste de precio" });
+    expect(sent.quote.lines[0]).not.toHaveProperty("kind");
+  });
+
   it("keeps the exact price hidden on a range marked lost or archived", async () => {
     for (const status of ["lost", "archived"]) {
       roofer({ status });
@@ -1472,7 +1480,7 @@ describe("hub helpers", () => {
     const details = rangeDetails(
       [
         { service_id: S.roof, name: "Metal roof", unit: "square", unit_price: 1285, formula: "squares", optional: false, selected: true },
-        { service_id: null, name: "Price adjustment", unit: "ea", unit_price: 400, formula: null, optional: false, selected: true },
+        { service_id: null, kind: "site_adjustment", name: "Price adjustment", unit: "ea", unit_price: 400, formula: null, optional: false, selected: true },
       ],
       [],
     );
@@ -1567,7 +1575,7 @@ describe("a promo code on a price set on site", () => {
 
   it("can't go on an option priced on site, where it would come off the price agreed", async () => {
     withOptions({ priced_on_site_at: "2026-10-25T18:00:00Z", subtotal: 14013, total: 14013 });
-    state.tables.quote_line_items!.push(line(ADJUSTMENT, null, "Price adjustment", { option_id: GOOD, unit_price: -1000, sort: 9 }));
+    state.tables.quote_line_items!.push(line(ADJUSTMENT, null, "Price adjustment", { option_id: GOOD, kind: "site_adjustment", unit_price: -1000, sort: 9 }));
     const res = await promo();
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe("Your price was set with you at the visit, so a promo code can't go on it. Give us a call about the code.");
@@ -1591,7 +1599,7 @@ describe("a promo code on a price set on site", () => {
     // An option priced on site that isn't shown any more doesn't count.
     state.calls = [];
     withOptions({ priced_on_site_at: "2026-10-25T18:00:00Z" });
-    state.tables.quote_line_items!.push(line(ADJUSTMENT, null, "Price adjustment", { option_id: METAL, unit_price: -1000, selected: false, sort: 9 }));
+    state.tables.quote_line_items!.push(line(ADJUSTMENT, null, "Price adjustment", { option_id: METAL, kind: "site_adjustment", unit_price: -1000, selected: false, sort: 9 }));
     expect((await promo()).status).toBe(200);
   });
 });

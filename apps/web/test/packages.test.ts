@@ -279,7 +279,7 @@ describe("the options bar", () => {
   it("keeps the extras found on the job on every option when the estimate becomes option 1", () => {
     const shingle = { roof_service_id: "shingles", items: [{ service_id: "tearoff", kind: "included" }, { service_id: "pipe-boots", kind: "included" }, { service_id: "decking", kind: "quick" }] };
     const metal = { roof_service_id: "panels", items: [{ service_id: "tearoff", kind: "included" }, { service_id: "ridge-vent", kind: "included" }] };
-    const line = (id: string, service_id: string | null, name = id, formula: string | null = null) => ({ id, name, service_id, formula });
+    const line = (id: string, service_id: string | null, name = id, formula: string | null = null, extra: Record<string, unknown> = {}) => ({ id, kind: null, name, service_id, formula, ...extra });
     const lines = [
       line("roof", "shingles", "Architectural shingles", "squares"),
       line("tear", "tearoff", "Tear-off", "roof_squares"),
@@ -287,7 +287,7 @@ describe("the options bar", () => {
       line("deck", "decking", "Decking sheets"), // a quick add, found on site
       line("vent", "ridge-vent", "Ridge vent"), // added by hand, but the metal package has it
       line("haul", null, "Extra haul-away"), // typed by hand
-      line("site", null, "Price adjustment"), // a price set on site goes with option 1
+      line("site", null, "Price adjustment", null, { kind: "site_adjustment" }), // a price set on site goes with option 1
     ];
     expect(sharedAtFirst(lines, shingle, [])).toEqual(["deck", "vent", "haul"]);
     expect(sharedAtFirst(lines, shingle, [metal])).toEqual(["deck", "haul"]);

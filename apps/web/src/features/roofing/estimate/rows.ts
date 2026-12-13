@@ -140,7 +140,7 @@ export const isExtraLayerService = (s: { name: string; formula: string | null })
  */
 export type RowKind = "roof" | "layers" | "measured" | "count" | "adjustment";
 
-type KindLine = Pick<EstimateLine, "name" | "service_id" | "formula">;
+type KindLine = Pick<EstimateLine, "name" | "service_id" | "formula"> & { kind?: EstimateLine["kind"] };
 
 export function lineKind(line: KindLine): RowKind {
   if (isSiteAdjustment(line)) return "adjustment";

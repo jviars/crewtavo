@@ -912,6 +912,7 @@ select tpo.bill(:'old15') as o15a \gset
 update public.invoice_line_items set taxable = false where invoice_id = :'o15a' and name = 'Change order discount';
 select string_agg(tpo.figures(id) || '@' || updated_at, ',' order by number) as flipped_figures from public.invoices where id in (:'o11a', :'o12a', :'o13a', :'o14a', :'o15a') \gset
 
+select private.fill_line_kinds();
 select tpo.check(private.backfill_job_discounts() >= 11, 'the backfill marks the old jobs'' promo lines once per job');
 select tpo.check((select count(*) = 6 from public.job_line_items where job_id in (:'old1', :'old2', :'old3', :'old4', :'old5') and discount_billing = 'once')
   and (select count(*) = 4 from public.job_line_items where job_id in (:'old1', :'old2', :'old3', :'old4') and discount_key = (select quote_id from public.jobs where id = job_id)),

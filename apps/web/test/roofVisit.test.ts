@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { SITE_ADJUSTMENT_NAME, siteAdjustmentLines, siteSubtotal, sitePriceAdjustment, snapshotLines } from "@crewtavo/core/estimates";
+import { isSiteAdjustment, SITE_ADJUSTMENT_NAME, siteAdjustmentLines, siteSubtotal, sitePriceAdjustment, snapshotLines } from "@crewtavo/core/estimates";
 import { discountSplit, optionTotals, quoteTotals, toCents } from "@crewtavo/core/money";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
@@ -43,6 +43,7 @@ let n = 0;
 const line = (patch: Partial<EstimateLine>): EstimateLine => ({
   id: `l${++n}`,
   option_id: null,
+  kind: null,
   service_id: `s${n}`,
   name: "Line",
   description: null,
@@ -60,7 +61,7 @@ const line = (patch: Partial<EstimateLine>): EstimateLine => ({
   material_cost: null,
   ...patch,
 });
-const adjustment = (amount: number) => line({ name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: amount });
+const adjustment = (amount: number) => line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: amount });
 
 // $13,552 + $1,870 + $135 + $450 = $16,007; the gutter guards weren't picked.
 const shingles = line({ name: "Architectural shingle roof", quantity: 24.2, unit: "square", unit_price: 560, formula: "squares" });
@@ -371,9 +372,9 @@ describe("the price on site, with options", () => {
   // What the server books for a price (services/roofPackages.ts setSitePrice): lines on the option shown.
   const booked = (q: ReturnType<typeof offered>, price: number) => {
     const { extra } = sitePriceAdjustment((toCents(siteSubtotal(q.lines, q.option_id)) - toCents(q.discount_amount)) / 100, price, { onOption: true });
-    const rest = q.lines.filter((l) => !(l.name === SITE_ADJUSTMENT_NAME && l.option_id === q.option_id));
+    const rest = q.lines.filter((l) => !(isSiteAdjustment(l) && l.option_id === q.option_id));
     const work = rest.filter((l) => (l.option_id === null || l.option_id === q.option_id) && (!l.optional || l.selected));
-    return [...rest, ...siteAdjustmentLines(extra, work).map((a) => line({ option_id: q.option_id, name: SITE_ADJUSTMENT_NAME, service_id: null, ...a }))];
+    return [...rest, ...siteAdjustmentLines(extra, work).map((a) => line({ option_id: q.option_id, kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, ...a }))];
   };
 
   it("prices the option chosen and the shared lines, not the other options", () => {
@@ -417,7 +418,7 @@ describe("the price on site, with options", () => {
     const split = discountSplit(1000, work);
     const converted = offered({
       priced_on_site_at: "2026-10-24T18:00:00Z",
-      lines: [...untaxed, line({ option_id: "good", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -split.taxed }), line({ option_id: "good", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -split.untaxed, taxable: false })],
+      lines: [...untaxed, line({ option_id: "good", kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -split.taxed }), line({ option_id: "good", kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -split.untaxed, taxable: false })],
     });
     // What the database says, which is what the price came to as a discount, tax and all.
     const stored = optionTotals(converted.lines, "good", "good", money(converted));

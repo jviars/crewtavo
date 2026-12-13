@@ -219,6 +219,8 @@ export interface OptionsQuote {
 /** A line on the estimate as the options bar has it: what it costs, and what it is. */
 export interface OptionsLine extends OptionLine {
   id: string;
+  /** System lines only (site_adjustment); null for ordinary lines. */
+  kind: string | null;
   name: string;
   service_id: string | null;
   formula: string | null;
@@ -330,7 +332,7 @@ type PackageServices = { roof_service_id: string | null; items: ReadonlyArray<{ 
  * have it twice. With no package to tell by (`current` null: priced by hand, or its package deleted)
  * every line stays with option 1. A price set on site always goes with option 1.
  */
-export function sharedAtFirst(lines: readonly Pick<OptionsLine, "id" | "name" | "service_id" | "formula">[], current: PackageServices | null, offered: readonly PackageServices[]): string[] {
+export function sharedAtFirst(lines: readonly Pick<OptionsLine, "id" | "kind" | "name" | "service_id" | "formula">[], current: PackageServices | null, offered: readonly PackageServices[]): string[] {
   if (!current) return [];
   const fromPackages = new Set([current, ...offered].flatMap((p) => [p.roof_service_id, ...p.items.filter((i) => i.kind === "included").map((i) => i.service_id)]));
   return lines.filter((l) => !isSiteAdjustment(l) && !(l.service_id && fromPackages.has(l.service_id))).map((l) => l.id);

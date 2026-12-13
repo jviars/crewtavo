@@ -166,7 +166,7 @@ for (const [path, kind, roles, area] of [["quotes", "quote", SALES, "sales"], ["
       const quote = must(
         await c.var.db
           .from("quotes")
-          .select("priced_on_site_at, option_id, promo_code_id, discount_amount, lines:quote_line_items(option_id, name, service_id, formula, optional, selected)")
+          .select("priced_on_site_at, option_id, promo_code_id, discount_amount, lines:quote_line_items(kind, option_id, name, service_id, formula, optional, selected)")
           .eq("id", id)
           .eq("company_id", c.var.companyId)
           .maybeSingle(),

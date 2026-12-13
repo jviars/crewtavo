@@ -19,6 +19,8 @@ import { isPavingWork, pavingWorkLabel, type PavingWork } from "./paving";
 import type { WeatherRule } from "./weather";
 
 export interface PresetService {
+  /** Stable across translations and renames (services.preset_key); derived from the English name when not written. */
+  key?: string;
   name: string;
   unit: string;
   unit_price: number;
@@ -28,6 +30,21 @@ export interface PresetService {
   formula_name?: string;
   /** The depth, in inches, its formula starts with when a measurement fills a quote (services.default_depth_in). */
   default_depth_in?: number;
+}
+
+/** A preset service's stable key: the one written on it, else its English name as lowercase words joined by hyphens. */
+export function presetServiceKey(service: string | Pick<PresetService, "name" | "key">): string {
+  const written = typeof service === "string" ? undefined : service.key;
+  const name = typeof service === "string" ? service : service.name;
+  const key = (written ?? name)
+    .trim()
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (!key) throw new RangeError("A preset service needs a name or key with a letter or number");
+  return key;
 }
 
 export interface PresetFormula {

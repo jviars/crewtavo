@@ -1,5 +1,5 @@
 /** Public config, the signed-in user, onboarding (company + trade preset), the license and team invites. */
-import { ADMINS, adminLevel, currencyOffered, emailKey, getPreset, isPlaceholderEmail, isSubLogin, isTimeZoneName, memberPermissions, OFFICE, PERMISSIONS, presetCustomFields, presetSummaries, presetWeatherRules, ROLE_LABELS, seesPayRates, ROLES, settingsFor, signInPhone, STAFF, subSettings, TERMS_VERSION, WITH_SUBS, type Permission, type Role, type TradePreset } from "@crewtavo/core";
+import { ADMINS, adminLevel, currencyOffered, emailKey, getPreset, isPlaceholderEmail, isSubLogin, isTimeZoneName, memberPermissions, OFFICE, PERMISSIONS, presetCustomFields, presetServiceKey, presetSummaries, presetWeatherRules, ROLE_LABELS, seesPayRates, ROLES, settingsFor, signInPhone, STAFF, subSettings, TERMS_VERSION, WITH_SUBS, type Permission, type Role, type TradePreset } from "@crewtavo/core";
 import { countryCode, countryFor } from "@crewtavo/core/countries";
 import { LOCALES } from "@crewtavo/core/i18n";
 import { Hono, type Context } from "hono";
@@ -414,6 +414,7 @@ async function applyPreset(db: Db, admin: Db, companyId: string, preset: TradePr
           id: ids[i],
           company_id: companyId,
           name: s.name,
+          preset_key: presetServiceKey(s),
           unit: s.unit,
           unit_price: s.unit_price,
           unit_cost: s.unit_cost ?? null,

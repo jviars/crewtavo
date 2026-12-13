@@ -4,7 +4,7 @@ CREATE OR REPLACE FUNCTION private.apply_change_order(p_quote uuid) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare q public.quotes; v_sort integer; v_other_discounts uuid[];
+declare q public.quotes; v_sort integer;
 begin
   select * into q from public.quotes where id = p_quote for update;
   if not found or q.change_order_for is null or q.status = 'converted' then
@@ -16,12 +16,7 @@ begin
   insert into public.job_line_items (company_id, job_id, service_id, name, description, quantity, unit, unit_price, unit_cost, taxable, sort, source_quote_id)
   select company_id, q.change_order_for, service_id, name, description, quantity, unit, unit_price, unit_cost, taxable, v_sort + sort + 1, q.id
   from public.quote_line_items where quote_id = q.id and selected;
-  select coalesce(array_agg(id), '{}') into v_other_discounts from public.job_line_items
-  where job_id = q.change_order_for and source_quote_id is null and name = 'Change order discount';
-  perform private.carry_quote_discount(q.id, q.change_order_for, 'Change order discount');
-  update public.job_line_items set source_quote_id = q.id
-  where job_id = q.change_order_for and source_quote_id is null and name = 'Change order discount'
-    and id <> all (v_other_discounts);
+  perform private.carry_quote_discount(q.id, q.change_order_for, 'Change order discount', 'change_order_discount');
   -- The job's total (job_financials) follows its line items.
   update public.jobs set updated_at = now() where id = q.change_order_for;
   update public.quotes set status = 'converted', converted_at = now() where id = q.id;

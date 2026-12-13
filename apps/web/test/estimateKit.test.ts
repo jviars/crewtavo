@@ -47,6 +47,7 @@ let n = 0;
 const line = (patch: Partial<EstimateLine>): EstimateLine => ({
   id: `l${++n}`,
   option_id: null,
+  kind: null,
   service_id: `s${n}`,
   name: "Line",
   description: null,
@@ -85,7 +86,7 @@ describe("what kind of line it is", () => {
     expect(lineKind(line({ name: "Two stories or higher", formula: "roof_squares" }))).toBe("measured");
     expect(lineKind(line({ name: "Gutters off and back on", formula: "eave_ft" }))).toBe("measured");
     expect(lineKind(boots)).toBe("count");
-    expect(lineKind(line({ name: SITE_ADJUSTMENT_NAME, service_id: null, formula: null }))).toBe("adjustment");
+    expect(lineKind(line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, formula: null }))).toBe("adjustment");
     // A line someone typed called "Price adjustment" that's from the price list is a count.
     expect(lineKind(line({ name: SITE_ADJUSTMENT_NAME }))).toBe("count");
     // One still saving waits before − and + work on it.
@@ -178,8 +179,8 @@ describe("the words beside a line", () => {
     expect(lineDetail(boots)).toBe("$45 each");
     expect(lineDetail(line({ name: "Building permit", description: "City of Columbus", unit_price: 250 }))).toBe("City of Columbus · $250 each");
     expect(lineDetail(line({ name: "Rotten decking", unit: "sheet", unit_price: 95 }))).toBe("$95 a sheet");
-    expect(lineDetail(line({ name: SITE_ADJUSTMENT_NAME, service_id: null, description: "Extra flashing at the dormer" }))).toBe("Extra flashing at the dormer");
-    expect(lineDetail(line({ name: SITE_ADJUSTMENT_NAME, service_id: null }))).toBe("Set on site");
+    expect(lineDetail(line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, description: "Extra flashing at the dormer" }))).toBe("Extra flashing at the dormer");
+    expect(lineDetail(line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null }))).toBe("Set on site");
   });
 });
 
@@ -202,7 +203,7 @@ describe("the rows", () => {
   it("leaves out choices the client didn't pick and keeps the site price last", () => {
     const better = line({ id: "better", name: "Designer shingle roof", formula: "squares", unit: "square", optional: true, selected: true, option_group: "Roof", sort: 1 });
     const good = line({ id: "good", name: "Architectural shingle roof", formula: "squares", unit: "square", optional: true, selected: false, option_group: "Roof", sort: 2 });
-    const extra = line({ id: "extra", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: 220, sort: 0 });
+    const extra = line({ kind: "site_adjustment", id: "extra", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: 220, sort: 0 });
     const { roof, other } = estimateRows([better, good, extra, boots]);
     expect(roof.map((r) => r.key)).toEqual(["better"]);
     expect(other.map((r) => r.key)).toEqual(["boots", "extra"]);
@@ -211,8 +212,8 @@ describe("the rows", () => {
   });
 
   it("shows a price set below the estimate on an option as one row, though it's booked as a taxed and an untaxed line", () => {
-    const taxed = line({ id: "taxed", option_id: "o1", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -952.38, sort: 8 });
-    const untaxed = line({ id: "untaxed", option_id: "o1", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -47.62, taxable: false, sort: 9 });
+    const taxed = line({ kind: "site_adjustment", id: "taxed", option_id: "o1", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -952.38, sort: 8 });
+    const untaxed = line({ kind: "site_adjustment", id: "untaxed", option_id: "o1", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -47.62, taxable: false, sort: 9 });
     const { other } = estimateRows([{ ...boots, option_id: null }, taxed, untaxed], { optionId: "o1" });
     expect(other.map((r) => [r.key, r.kind, r.amount])).toEqual([["boots", "count", 135], ["taxed", "adjustment", -1000]]);
   });
@@ -415,7 +416,7 @@ describe("the office's numbers", () => {
   });
 
   it("takes a discount off the price, leaves the site price out of the cost and flags what's missing", () => {
-    const extra = line({ name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: 300 });
+    const extra = line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: 300 });
     const noCost = line({ name: "Building permit", unit_price: 250, unit_cost: null });
     const f = estimateFigures({ subtotal: 1000, discount_amount: 100, lines: [{ ...dumpster, materials: priced(0, true), material_cost: 0 }, extra, noCost] })!;
     expect(f.price).toBe(900);

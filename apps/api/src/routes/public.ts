@@ -326,7 +326,7 @@ export function publicApproval(raw: unknown, approvedAt: string | null) {
 }
 
 /** The parts of a quote line the range reads: what's on it, the option it's on, and which line takes off the old roof. */
-interface RangeLine { service_id: string | null; option_id?: string | null; name: string; unit: string; unit_price: number; formula: string | null; optional: boolean; selected: boolean }
+interface RangeLine { service_id: string | null; option_id?: string | null; kind?: string | null; name: string; unit: string; unit_price: number; formula: string | null; optional: boolean; selected: boolean }
 /** A package's quick add, priced from the price list. */
 interface RangeQuickAdd { service_id: string; name: string; unit: string; unit_price: number }
 
@@ -512,7 +512,7 @@ publicRoutes.get("/hub/:token", async (c) => {
     const signed = quote.status === "approved" || quote.status === "converted";
     const [lineRows, options, drawings, template, roofPackage, home, fields, reviews] = await Promise.all([
       // The formula only tells the server which line is the tear-off; it's never sent.
-      admin.from("quote_line_items").select("id, option_id, service_id, name, description, quantity, unit, unit_price, list_price, taxable, optional, selected, option_group, sort, formula").eq("company_id", l.c).eq("quote_id", quote.id).order("sort"),
+      admin.from("quote_line_items").select("id, option_id, kind, service_id, name, description, quantity, unit, unit_price, list_price, taxable, optional, selected, option_group, sort, formula").eq("company_id", l.c).eq("quote_id", quote.id).order("sort"),
       loadOptions(admin, l.c, quote.id),
       hubDrawings(admin, l.c, "quote_id", quote.id),
       // Signed, it prints with the template it was signed with.
@@ -562,6 +562,7 @@ publicRoutes.get("/hub/:token", async (c) => {
         ? (quote.range_lines as unknown as Array<Record<string, unknown>>).filter((s) => s && typeof s === "object").map((s) => ({
             service_id: typeof s.service_id === "string" ? s.service_id : null,
             option_id: typeof s.option_id === "string" ? s.option_id : null,
+            kind: typeof s.kind === "string" ? s.kind : null,
             name: String(s.name ?? ""),
             unit: String(s.unit ?? ""),
             unit_price: Number(s.unit_price ?? 0),
@@ -682,7 +683,7 @@ publicRoutes.get("/hub/:token", async (c) => {
         options: cards,
         range,
         lines: sent.map((line) => ({
-          id: line.id, option_id: line.option_id, name: line.name, description: line.description, quantity: line.quantity, unit: line.unit, unit_price: line.unit_price,
+          id: line.id, option_id: line.option_id, ...(line.kind ? { kind: line.kind } : {}), name: line.name, description: line.description, quantity: line.quantity, unit: line.unit, unit_price: line.unit_price,
           taxable: line.taxable, optional: line.optional, selected: line.selected, option_group: line.option_group, sort: line.sort,
         })),
         ...fields,
@@ -1026,7 +1027,7 @@ publicRoutes.post("/hub/:token/promo", async (c) => {
     // The answer has the new total, and a range doesn't show the exact price yet.
     if (inRangeMode(quote)) throw new HttpError(409, "A promo code goes on the exact price. Mention it at the visit.");
     // A price agreed on site already has its discount in it (roofPackages.ts sitePriceSet).
-    const lines = must(await admin.from("quote_line_items").select("option_id, name, service_id, formula, optional, selected").eq("company_id", l.c).eq("quote_id", l.id));
+    const lines = must(await admin.from("quote_line_items").select("option_id, kind, name, service_id, formula, optional, selected").eq("company_id", l.c).eq("quote_id", l.id));
     if (sitePriceSet(quote, lines)) throw new HttpError(409, "Your price was set with you at the visit, so a promo code can't go on it. Give us a call about the code.");
     if (body.option_id && !(await loadOptions(admin, l.c, l.id)).some((o) => o.id === body.option_id)) {
       throw new HttpError(409, "The options on this estimate changed. Please look it over again.");

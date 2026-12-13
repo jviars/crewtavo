@@ -60,7 +60,7 @@ import { shortDate, siteFacts, takeoffWords } from "./words";
 import styles from "./paving.module.css";
 import look from "./project.module.css";
 
-export interface Line { id: string; option_id: string | null; name: string; quantity: number; unit: string; unit_price: number; unit_cost: number | null; taxable: boolean; formula: string | null; service_id: string | null; optional: boolean; selected: boolean; option_group: string | null; sort: number; materials: LineMaterials | null; material_cost: number | null; parts?: unknown }
+export interface Line { id: string; option_id: string | null; kind: string | null; name: string; quantity: number; unit: string; unit_price: number; unit_cost: number | null; taxable: boolean; formula: string | null; service_id: string | null; optional: boolean; selected: boolean; option_group: string | null; sort: number; materials: LineMaterials | null; material_cost: number | null; parts?: unknown }
 export interface Quote {
   id: string;
   number: number | null;
@@ -210,7 +210,7 @@ export function ProjectFlow({ trade, takeoffView, estimateView }: { trade: FlowT
         db
           .from("quotes")
           .select(
-            `id, number, title, status, subtotal, discount_amount, tax_rate, tax_amount, total, promo:promo_codes(kind, value), option_id, roof_package_id, priced_on_site_at, sent_at, approved_at, approval, created_at, valid_until, deposit_amount, deposit_percent, deposit_invoice_id, client:clients(id, display_name, email, phone), property:properties(id, line1, city, region, postal_code, lat, lng), lines:quote_line_items(id, option_id, name, quantity, unit, unit_price, unit_cost, taxable, formula, service_id, optional, selected, option_group, sort, materials, material_cost, parts), ${QUOTE_OPTIONS_EMBED}, jobs!jobs_company_id_quote_id_fkey(id, number, status, invoices!invoices_company_id_job_id_fkey(status))`,
+            `id, number, title, status, subtotal, discount_amount, tax_rate, tax_amount, total, promo:promo_codes(kind, value), option_id, roof_package_id, priced_on_site_at, sent_at, approved_at, approval, created_at, valid_until, deposit_amount, deposit_percent, deposit_invoice_id, client:clients(id, display_name, email, phone), property:properties(id, line1, city, region, postal_code, lat, lng), lines:quote_line_items(id, option_id, kind, name, quantity, unit, unit_price, unit_cost, taxable, formula, service_id, optional, selected, option_group, sort, materials, material_cost, parts), ${QUOTE_OPTIONS_EMBED}, jobs!jobs_company_id_quote_id_fkey(id, number, status, invoices!invoices_company_id_job_id_fkey(status))`,
           )
           .eq("id", id)
           .maybeSingle(),

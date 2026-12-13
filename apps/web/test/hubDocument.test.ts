@@ -280,7 +280,7 @@ describe("an open quote that offers options", () => {
   });
 
   it("lists a price set below the estimate on an option as one line, though it's booked as two", () => {
-    const adjustment = (id: string, unit_price: number) => ({ id, option_id: A, name: "Price adjustment", description: null, quantity: 1, unit: "ea", unit_price, optional: false, selected: true });
+    const adjustment = (id: string, unit_price: number) => ({ id, option_id: A, kind: "site_adjustment", name: "Price adjustment", description: null, quantity: 1, unit: "ea", unit_price, optional: false, selected: true });
     const lines = [...optionLinesOf(offering().quote.lines, A), adjustment("x1", -952.38), adjustment("x2", -47.62)];
     const listed = listedLines(lines);
     expect(listed).toHaveLength(lines.length - 1);

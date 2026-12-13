@@ -25,13 +25,15 @@ CREATE TABLE public.services (
     book_online boolean DEFAULT false NOT NULL,
     book_every_weeks smallint,
     barcode text,
+    preset_key text,
     CONSTRAINT services_barcode_check CHECK (((barcode IS NULL) OR ((barcode = btrim(barcode)) AND ((length(barcode) >= 1) AND (length(barcode) <= 200))))),
     CONSTRAINT services_book_every_weeks_check CHECK (((book_every_weeks >= 1) AND (book_every_weeks <= 8))),
     CONSTRAINT services_default_depth_in_check CHECK (((default_depth_in > (0)::numeric) AND (default_depth_in <= (48)::numeric))),
     CONSTRAINT services_formula_target_check CHECK ((formula_target = ANY (ARRAY['quantity'::text, 'unit_price'::text]))),
     CONSTRAINT services_labor_cost_check CHECK ((labor_cost >= (0)::numeric)),
     CONSTRAINT services_picture_check CHECK (((picture IS NULL) OR (picture ~ (('^'::text || (company_id)::text) || '/services/[0-9a-f-]{36}\.jpg$'::text)))),
-    CONSTRAINT services_picture_size_check CHECK ((((picture IS NULL) = (picture_width IS NULL)) AND ((picture IS NULL) = (picture_height IS NULL)) AND ((picture IS NULL) OR (((picture_width >= 1) AND (picture_width <= 4000)) AND ((picture_height >= 1) AND (picture_height <= 4000))))))
+    CONSTRAINT services_picture_size_check CHECK ((((picture IS NULL) = (picture_width IS NULL)) AND ((picture IS NULL) = (picture_height IS NULL)) AND ((picture IS NULL) OR (((picture_width >= 1) AND (picture_width <= 4000)) AND ((picture_height >= 1) AND (picture_height <= 4000)))))),
+    CONSTRAINT services_preset_key_check CHECK (((preset_key IS NULL) OR ((length(preset_key) <= 160) AND (preset_key ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text))))
 );
 
 COMMENT ON COLUMN public.services.labor_cost IS 'With materials (service_materials): the cost besides them, per unit. unit_cost is materials and this together.';
@@ -48,6 +50,8 @@ COMMENT ON COLUMN public.services.book_every_weeks IS 'Booked online, it repeats
 
 COMMENT ON COLUMN public.services.barcode IS 'The part''s barcode or QR code, as scanned (Inventory). One part''s in a business.';
 
+COMMENT ON COLUMN public.services.preset_key IS 'The trade preset service this row began as, as lowercase words joined by hyphens. Null for the business''s own items; kept when the row is renamed.';
+
 ALTER TABLE ONLY public.services
     ADD CONSTRAINT services_company_id_id_key UNIQUE (company_id, id);
 
@@ -58,10 +62,14 @@ CREATE UNIQUE INDEX services_barcode_idx ON public.services USING btree (company
 
 CREATE INDEX services_picture_idx ON public.services USING btree (picture) WHERE (picture IS NOT NULL);
 
+CREATE INDEX services_preset_key_idx ON public.services USING btree (company_id, preset_key) WHERE (preset_key IS NOT NULL);
+
 ALTER TABLE ONLY public.services
     ADD CONSTRAINT services_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 CREATE TRIGGER inventory_history_guard BEFORE DELETE ON public.services FOR EACH ROW EXECUTE FUNCTION private.inventory_history_guard();
+
+CREATE TRIGGER preset_key BEFORE INSERT OR UPDATE OF name ON public.services FOR EACH ROW EXECUTE FUNCTION private.service_preset_key();
 
 CREATE TRIGGER touch_updated_at BEFORE UPDATE ON public.services FOR EACH ROW EXECUTE FUNCTION private.touch_updated_at();
 

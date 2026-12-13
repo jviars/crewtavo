@@ -261,7 +261,7 @@ describe("a quote as a document", () => {
       { name: "Architectural shingle roof", description: " Installed ", quantity: 24.2, unit: "square", unit_price: 560, option_id: null, sort: 1 },
       { name: "Gutter guards", quantity: 120, unit: "ft", unit_price: 7, optional: true, selected: false, option_id: null, sort: 3 },
       { name: "Chimney cricket", quantity: 1, unit: "ea", unit_price: 450, optional: true, selected: true, option_id: null, sort: 4 },
-      { name: SITE_ADJUSTMENT_NAME, quantity: 1, unit: "ea", unit_price: 220.5, option_id: null, sort: 5 },
+      { kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, quantity: 1, unit: "ea", unit_price: 220.5, option_id: null, sort: 5 },
     ]);
     expect(lines.map((l) => l.name)).toEqual(["Architectural shingle roof", "Ridge vent", "Chimney cricket", SITE_ADJUSTMENT_NAME]);
     expect(lines[0]).toEqual({ name: "Architectural shingle roof", description: "Installed", quantity: 24.2, unit: "square", unit_price: 560, total: 13552 });
@@ -273,8 +273,8 @@ describe("a quote as a document", () => {
       [
         { name: "Architectural shingle roof", quantity: 1, unit: "ea", unit_price: 10000, option_id: "o1", sort: 1 },
         { name: "Dumpster", quantity: 1, unit: "ea", unit_price: 500, option_id: null, sort: 2 },
-        { name: SITE_ADJUSTMENT_NAME, description: "Matched their bid", quantity: 1, unit: "ea", unit_price: -952.38, option_id: "o1", sort: 3 },
-        { name: SITE_ADJUSTMENT_NAME, description: "Matched their bid", quantity: 1, unit: "ea", unit_price: -47.62, option_id: "o1", sort: 4 },
+        { kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, description: "Matched their bid", quantity: 1, unit: "ea", unit_price: -952.38, option_id: "o1", sort: 3 },
+        { kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, description: "Matched their bid", quantity: 1, unit: "ea", unit_price: -47.62, option_id: "o1", sort: 4 },
       ],
       "o1",
     );

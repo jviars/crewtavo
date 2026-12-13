@@ -73,7 +73,7 @@ async function depositAfter(db: Db, companyId: string, quoteId: string) {
 }
 
 const QUOTE_FIELDS =
-  "id, status, work_kind, option_id, roof_package_id, promo_code_id, tax_rate, discount_amount, priced_on_site_at, range_accepted_at, promo:promo_codes(kind, value), lines:quote_line_items(id, option_id, name, service_id, formula, quantity, unit_price, taxable, optional, selected, sort), options:quote_options!quote_options_quote_fkey(id, name, tier, sort, package_id)";
+  "id, status, work_kind, option_id, roof_package_id, promo_code_id, tax_rate, discount_amount, priced_on_site_at, range_accepted_at, promo:promo_codes(kind, value), lines:quote_line_items(kind, id, option_id, name, service_id, formula, quantity, unit_price, taxable, optional, selected, sort), options:quote_options!quote_options_quote_fkey(id, name, tier, sort, package_id)";
 
 const QUOTE_NOT_FOUND = "That estimate wasn't found.";
 const CHANGED = "Lines were added to this estimate meanwhile. Look it over, then add the package again.";

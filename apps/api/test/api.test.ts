@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { CURRENCIES, getPreset, greetingName, LEVEL_PERMISSIONS, memberPermissions, TERMS_VERSION } from "@crewtavo/core";
+import { CURRENCIES, getPreset, greetingName, LEVEL_PERMISSIONS, memberPermissions, presetServiceKey, TERMS_VERSION } from "@crewtavo/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
@@ -370,6 +370,8 @@ describe("setting up a business", () => {
     expect(links).toContainEqual({ company_id: "company-1", template_id: "checklist_templates:Snow and salt route stop", service_id: "services:Snow plowing" });
     expect(links).toContainEqual({ company_id: "company-1", template_id: "checklist_templates:Weekly mow standard", service_id: "services:Weekly mow" });
     expect(links).toHaveLength(getPreset("lawn_exterior").checklists.reduce((n, cl) => n + (cl.services?.length ?? 0), 0));
+    const preset = getPreset("lawn_exterior");
+    expect((sent.services ?? []).map((r: { name: string; preset_key?: string }) => [r.name, r.preset_key])).toEqual(preset.services.map((s) => [s.name, presetServiceKey(s)]));
     // The weather rules name their items by the ids they're made with, so renaming one keeps its rule.
     const made = new Map((sent.services ?? []).map((r: { id: string; name: string }) => [r.name, r.id]));
     const rules = sent.companies?.[0]?.settings.weather_rules as Array<{ applies_to?: string; service_id?: string }>;

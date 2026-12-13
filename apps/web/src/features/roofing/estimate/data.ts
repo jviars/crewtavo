@@ -240,6 +240,7 @@ const NO_SERVICES: ReadonlySet<string> = new Set();
 const pendingLine = (id: string, row: NewLine, shownOptionId: string | null): EstimateLine => ({
   id,
   option_id: row.option_id,
+  kind: null,
   service_id: row.service_id,
   name: row.name,
   description: row.description,

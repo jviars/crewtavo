@@ -12,7 +12,6 @@ import { depositFor, type ContractInput, type LibrarySection } from "@crewtavo/c
 import { businessCountry } from "@crewtavo/core/countries";
 import { documentColor, paperSize, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import type { ClientChecklist } from "@crewtavo/core/forms";
-import { SITE_ADJUSTMENT_NAME } from "@crewtavo/core/estimates";
 import { normalizePitch, pitchFactor } from "@crewtavo/core/geo";
 import { chosenTotals, lineTotal, optionLabels, taxName, taxNumber, toCents, type Amount } from "@crewtavo/core/money";
 import { dateIn, dateLocale, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
@@ -66,6 +65,8 @@ export interface HubLine {
   id?: string;
   /** The option it's on; null for a line on every option (and on a quote without options). */
   option_id?: string | null;
+  /** System lines only (site_adjustment). */
+  kind?: string | null;
   name: string;
   description: string | null;
   quantity: number;
@@ -469,7 +470,7 @@ export function unpickedGroup(lines: readonly HubLine[], picked: readonly string
  * price adjustment it is, as the paper prints it (documents/build.ts documentLines).
  */
 export function listedLines(lines: readonly HubLine[]): HubLine[] {
-  const site = (l: HubLine | undefined) => Boolean(l) && l!.name === SITE_ADJUSTMENT_NAME && !l!.optional && Number(l!.quantity) === 1;
+  const site = (l: HubLine | undefined) => l?.kind === "site_adjustment";
   const out: HubLine[] = [];
   lines.forEach((l, i) => {
     const last = out.at(-1);

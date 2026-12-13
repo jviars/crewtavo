@@ -312,7 +312,7 @@ describe("offering packages as options", () => {
     // $20,000 priced on site at $18,000. The database turns that discount into a line on option 1
     // (private.quote_option_added), so it comes off option 1 alone: the Designer shingle package
     // (about $19,100) is dearer than the estimate, not $2,000 cheaper.
-    roofer({ lines: [line(L1, "Slate roof", 1, 20000), line(L2, "Price adjustment", 1, 0, { sort: 1 })] });
+    roofer({ lines: [line(L1, "Slate roof", 1, 20000), line(L2, "Price adjustment", 1, 0, { kind: "site_adjustment", sort: 1 })] });
     Object.assign(quote(), { priced_on_site_at: "2026-10-24T15:00:00Z", discount_amount: 2000 });
     expect((await offer({ package_ids: [DESIGNER], shared_line_ids: [L2] })).status).toBe(200);
     const [call] = applied();

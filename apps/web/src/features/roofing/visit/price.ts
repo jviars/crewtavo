@@ -22,7 +22,7 @@ export const MAX_SITE_PRICE = 10_000_000;
 /** "Round to" goes down to a whole hundred. */
 export const ROUND_TO = 100;
 
-type PriceLine = Pick<EstimateLine, "option_id" | "name" | "service_id" | "formula" | "quantity" | "unit" | "unit_price" | "taxable" | "optional" | "selected">;
+type PriceLine = Pick<EstimateLine, "option_id" | "kind" | "name" | "service_id" | "formula" | "quantity" | "unit" | "unit_price" | "taxable" | "optional" | "selected">;
 /** The quote as the price reads it; `option_id` is the option they chose (none without options). */
 type PriceQuote = Pick<EstimateQuote, "tax_rate" | "discount_amount" | "promo_code_id" | "priced_on_site_at"> & { option_id?: string | null; lines: readonly PriceLine[] };
 
@@ -120,7 +120,7 @@ export function totalsAt(quote: PriceQuote, price: number | null): { subtotal: n
 }
 
 /** A line as the paper beside the visit prints it. */
-export type PaperLine = Pick<EstimateLine, "id" | "option_id" | "service_id" | "name" | "description" | "quantity" | "unit" | "unit_price" | "taxable" | "optional" | "selected" | "formula" | "sort">;
+export type PaperLine = Pick<EstimateLine, "id" | "option_id" | "kind" | "service_id" | "name" | "description" | "quantity" | "unit" | "unit_price" | "taxable" | "optional" | "selected" | "formula" | "sort">;
 
 /**
  * The estimate's lines and discount as they will be once Review and sign saves the price set here
@@ -145,6 +145,7 @@ export function sitePriced<L extends PaperLine>(quote: Omit<PriceQuote, "lines">
   const added: PaperLine[] = parts.map((part, i) => ({
     id: `site-price-${i}`,
     option_id: shown,
+    kind: "site_adjustment",
     service_id: null,
     name: SITE_ADJUSTMENT_NAME,
     description: null,

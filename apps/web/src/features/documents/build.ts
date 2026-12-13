@@ -15,7 +15,7 @@ import type { ClientChecklist } from "@crewtavo/core/forms";
 import { promoRuleWords } from "@crewtavo/core/promos";
 import { businessCountry } from "@crewtavo/core/countries";
 import { countsOn, lineTotal, optionBaseTotal, regularPrice, optionTierLabels, optionTotals, quoteTotals, scheduleAmounts, scheduleDueText, scheduleRows, taxName, taxNumber, toCents, type Amount, type OptionLine } from "@crewtavo/core/money";
-import { notIncludedText, SITE_ADJUSTMENT_NAME } from "@crewtavo/core/estimates";
+import { notIncludedText } from "@crewtavo/core/estimates";
 import { isPackagePicturePath, packagePictureSrc } from "@crewtavo/core/presets";
 import { isIsoDate } from "@crewtavo/core/time";
 import { logoUrl } from "@/lib/files";
@@ -279,7 +279,8 @@ export interface DocumentQuoteLine {
    */
   option_id: string | null;
   sort?: number | null;
-  /** A price set on site has none (core isSiteAdjustment); the Client Hub doesn't send them. */
+  /** site_adjustment for a price set on site (core isSiteAdjustment). */
+  kind?: string | null;
   service_id?: string | null;
   formula?: string | null;
   /** Printed as the line's mark (DocumentLine.mark), for a screen that shows which line just changed. */
@@ -338,8 +339,8 @@ export interface DocumentExtras {
  */
 export const countedLine = (l: { option_id?: string | null; optional?: boolean | null; selected?: boolean | null }, shownOptionId: string | null = null) => countsOn(l, shownOptionId);
 
-/** A price set on site, as a line prints it: "Price adjustment", one of it, from no service. */
-const siteLine = (l: DocumentQuoteLine) => l.name === SITE_ADJUSTMENT_NAME && l.service_id == null && !l.formula && Number(l.quantity) === 1;
+/** A price set on site, as a line prints it. */
+const siteLine = (l: DocumentQuoteLine) => l.kind === "site_adjustment";
 
 /**
  * A quote's lines as printed: the ones that count with that option shown (none for a quote without
