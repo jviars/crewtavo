@@ -29,7 +29,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
-  <img src="docs/images/dashboard.png" alt="Crewtavo's home screen: today's workflow from requests to invoices, today's visits, and money collected this month">
+  <img src="docs/images/dashboard.png" alt="Crewtavo's home screen: requests, quotes, jobs and invoices with how each is trending this month, and what needs attention">
 </picture>
 
 Crewtavo is for lawn care, paving, roofing, cleaning, HVAC and any trade that quotes work, schedules
@@ -213,7 +213,7 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
       what's open, won and lost.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/finance.png" alt="Finance: money collected against the previous period, the revenue goal, and payments, net volume and unpaid invoices">
+      <img src="docs/images/finance.png" alt="Finance: money collected over the last 90 days against the period before, what's owed and past due, and the revenue goal">
       <p><strong>Finance.</strong> Collected, net and invoiced against the previous period, every
       payment, unpaid invoices by age, top clients and a yearly revenue goal, plus sales, work, team
       and client reports. Everything exports to CSV.</p>
@@ -221,7 +221,7 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/equipment.png" alt="Equipment with meter readings and maintenance due">
+      <img src="docs/images/equipment.png" alt="Equipment: what's in service and overdue, upkeep this year, and a timeline of the maintenance coming due on each truck and machine">
       <p><strong>Equipment.</strong> Trucks, trailers and machines with hour meters and odometers,
       maintenance schedules by date, hours or miles, service history and costs.</p>
     </td>
@@ -271,7 +271,7 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
       <p><strong>Measure.</strong> A paving takeoff drawn on the aerial.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/paving.png" alt="A paving project: the takeoff sheet, its quantities and the steps from takeoff to invoice">
+      <img src="docs/images/paving.png" alt="A paving project at its proposal step: its steps from takeoff to invoice, the estimate priced from the takeoff, and the lot drawn with its measurements">
       <p><strong>Paving.</strong> The takeoff priced into a proposal.</p>
     </td>
   </tr>
@@ -307,7 +307,7 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/marketing.png" alt="Marketing: emails sent, review requests and referrals, automated campaigns and a sent campaign">
+      <img src="docs/images/marketing.png" alt="Marketing: the money that came in from campaign emails and referrals, emails sent, review requests, referrals and where new clients came from">
       <p><strong>Marketing.</strong> Campaigns, review asks and referrals.</p>
     </td>
     <td width="50%" valign="top">
@@ -334,7 +334,7 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
       <p><strong>A visit</strong> on the crew's phone.</p>
     </td>
     <td width="50%" valign="top" align="center">
-      <img src="docs/images/dashboard-phone.png" alt="Home on a phone: the day's workflow" width="250">
+      <img src="docs/images/dashboard-phone.png" alt="Home on the owner's phone: requests, quotes, jobs and invoices at a glance, and what needs attention" width="250">
       <p><strong>Home</strong> on the owner's phone.</p>
     </td>
   </tr>
