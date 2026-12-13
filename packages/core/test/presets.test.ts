@@ -1,4 +1,4 @@
-import { PRESETS, presetServiceKey } from "@crewtavo/core";
+import { missingPresetServices, PRESETS, presetServiceKey } from "@crewtavo/core";
 import { describe, expect, it } from "vitest";
 
 describe("preset service keys", () => {
@@ -17,5 +17,11 @@ describe("preset service keys", () => {
       const keys = preset.services.map((s) => presetServiceKey(s));
       expect(new Set(keys).size, preset.id).toBe(keys.length);
     }
+  });
+
+  it("matches price list rows by their durable keys, never by an English name alone", () => {
+    const wanted = [{ name: "Steep slope mowing" }, { name: "Mulch install" }];
+    expect(missingPresetServices([{ preset_key: "steep-slope-mowing" }], wanted)).toEqual([{ name: "Mulch install" }]);
+    expect(missingPresetServices([{ preset_key: null }], ["Steep slope mowing"])).toEqual(["Steep slope mowing"]);
   });
 });

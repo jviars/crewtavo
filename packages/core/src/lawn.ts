@@ -34,8 +34,8 @@ export const SLOPE_CHOICE_IDS = Object.keys(SLOPE_CHOICES) as SlopeChoice[];
 /** The slope a choice stands for, marked as picked. */
 export const pickedSlope = (choice: SlopeChoice): GroundSlope => ({ mean_pct: SLOPE_CHOICES[choice].mean_pct, steep_pct: SLOPE_CHOICES[choice].steep_pct, picked: choice });
 
-/** The lawn starter services priced from these values, for a price list that doesn't have them yet. */
-export const LAWN_ADD_ONS = ["Steep slope mowing", "Trim around trees", "Trim around obstacles", "Bed edging", "Mulch install"] as const;
+/** The lawn starter services priced from these values, by preset key, for a price list that doesn't have them yet. */
+export const LAWN_ADD_ON_KEYS = ["steep-slope-mowing", "trim-around-trees", "trim-around-obstacles", "bed-edging", "mulch-install"] as const;
 
 /** A bed is a cutout, and the map draws every cutout red (MeasureMap's CUT_COLOR), so it's red here too. */
 export const LAWN_ITEMS: readonly PavingItem[] = [

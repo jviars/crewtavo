@@ -507,3 +507,14 @@ describe("What the calculator prices on a takeoff's estimate", () => {
     expect(pavesAsphalt("not a formula (")).toBe(false);
   });
 });
+
+
+describe("the standard paving services the list offers", () => {
+  it("are known by their preset keys, so a renamed starter service still counts", () => {
+    const page = readFileSync(new URL("../src/features/paving/PavingPage.tsx", import.meta.url), "utf8");
+    const part = page.slice(page.indexOf("function PriceBook("));
+    expect(part).toContain('select("preset_key")');
+    expect(part).toContain("missingPresetServices(services.data, standard)");
+    expect(part).not.toContain("s.name.trim().toLowerCase()");
+  });
+});

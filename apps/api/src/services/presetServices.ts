@@ -5,20 +5,17 @@
  * And a trade's starter custom fields for a business that doesn't have them yet (roofing's insurance
  * claim details on quotes and jobs), the same way.
  */
-import { getPreset, presetCustomFields, presetServiceKey } from "@crewtavo/core";
+import { getPreset, missingPresetServices, presetCustomFields, presetServiceKey } from "@crewtavo/core";
 import { dbError, must } from "../lib/http";
 import type { Db } from "../lib/supabase";
 
-/** `only`: just these of the preset's services (lawn's add-ons), not the whole list. */
+/** `only`: just these of the preset's service keys (lawn's add-ons), not the whole list. */
 export async function addMissingServices(db: Db, companyId: string, presetId: string, only?: readonly string[]): Promise<string[]> {
   const preset = getPreset(presetId);
-  const rows = must(await db.from("services").select("name, preset_key").eq("company_id", companyId));
-  const existing = new Set(rows.map((s) => s.preset_key).filter(Boolean));
-  // Rows from before keys (or written while the migration was going out) still count by their English name.
-  const existingNames = new Set(rows.filter((s) => !s.preset_key).map((s) => s.name.trim().toLowerCase()));
+  const rows = must(await db.from("services").select("preset_key").eq("company_id", companyId));
   const formulas = new Map(preset.formulas.map((f) => [f.name, f]));
   const sortFrom = must(await db.from("services").select("sort").eq("company_id", companyId).order("sort", { ascending: false }).limit(1)).at(0)?.sort ?? 0;
-  const missing = preset.services.filter((s) => !existing.has(presetServiceKey(s)) && !existingNames.has(s.name.trim().toLowerCase()) && (!only || only.includes(s.name)));
+  const missing = missingPresetServices(rows, preset.services).filter((s) => !only || only.includes(presetServiceKey(s)));
   if (missing.length) {
     const { error } = await db.from("services").insert(
       missing.map((s, i) => {
@@ -47,16 +44,15 @@ export async function addMissingServices(db: Db, companyId: string, presetId: st
  * The preset's formula for these services where the price list has them without one (a lawn
  * business's "Mulch install" from before it priced from beds). Never over a formula someone set.
  */
-export async function fillMissingFormulas(db: Db, companyId: string, presetId: string, names: readonly string[]): Promise<string[]> {
+export async function fillMissingFormulas(db: Db, companyId: string, presetId: string, keys: readonly string[]): Promise<string[]> {
   const preset = getPreset(presetId);
   const formulas = new Map(preset.formulas.map((f) => [f.name, f]));
-  const matching = preset.services.filter((s) => names.includes(s.name) && s.formula_name);
+  const matching = preset.services.filter((s) => keys.includes(presetServiceKey(s)) && s.formula_name);
   const wanted = new Map(matching.map((s) => [presetServiceKey(s), s]));
-  const wantedNames = new Map(matching.map((s) => [s.name.trim().toLowerCase(), s]));
   const bare = must(await db.from("services").select("id, name, preset_key").eq("company_id", companyId).is("formula", null));
   const filled: string[] = [];
   for (const row of bare) {
-    const s = row.preset_key ? wanted.get(row.preset_key) : wantedNames.get(row.name.trim().toLowerCase());
+    const s = row.preset_key ? wanted.get(row.preset_key) : undefined;
     const formula = s?.formula_name ? formulas.get(s.formula_name) : undefined;
     if (!s || !formula) continue;
     const change = { formula: formula.formula, formula_target: formula.sets ?? "quantity", ...(s.default_depth_in != null ? { default_depth_in: s.default_depth_in } : {}) };

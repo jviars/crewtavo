@@ -5,7 +5,7 @@
  */
 import {
   ADMINS,
-  LAWN_ADD_ONS,
+  LAWN_ADD_ON_KEYS,
   evaluateFormula,
   FormulaError,
   OFFICE,
@@ -261,12 +261,12 @@ sales.post("/measurements", requireUser, requireCompany([...SALES, "crew_lead"])
 });
 
 /**
- * The lawn add-ons a price list is missing (matched by name): trees, obstacles, edging, steep ground
- * and mulch from beds. One it has without a formula gets the add-on's formula.
+ * The lawn add-ons a price list is missing (matched by preset key): trees, obstacles, edging, steep
+ * ground and mulch from beds. One it has without a formula gets the add-on's formula.
  */
 sales.post("/lawn/services", requireUser, requireCompany(ADMINS, "settings"), async (c) => {
-  const filled = await fillMissingFormulas(c.var.db, c.var.companyId, "lawn_exterior", LAWN_ADD_ONS);
-  return c.json({ added: await addMissingServices(c.var.db, c.var.companyId, "lawn_exterior", LAWN_ADD_ONS), filled });
+  const filled = await fillMissingFormulas(c.var.db, c.var.companyId, "lawn_exterior", LAWN_ADD_ON_KEYS);
+  return c.json({ added: await addMissingServices(c.var.db, c.var.companyId, "lawn_exterior", LAWN_ADD_ON_KEYS), filled });
 });
 
 sales.post("/formulas/evaluate", requireUser, requireCompany(), async (c) => {

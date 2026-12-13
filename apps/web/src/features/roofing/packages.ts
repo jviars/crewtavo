@@ -59,6 +59,7 @@ export const PACKAGE_FIELDS =
 export interface PriceListService {
   id: string;
   name: string;
+  preset_key: string | null;
   category: string | null;
   unit: string;
   unit_price: number;
@@ -71,7 +72,7 @@ export interface PriceListService {
   sort: number;
 }
 
-export const PRICE_LIST_FIELDS = "id, name, category, unit, unit_price, unit_cost, labor_cost, taxable, formula, formula_target, active, sort";
+export const PRICE_LIST_FIELDS = "id, name, preset_key, category, unit, unit_price, unit_cost, labor_cost, taxable, formula, formula_target, active, sort";
 
 export const packagesKey = (companyId: string) => ["roof-packages", companyId];
 

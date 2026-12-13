@@ -47,6 +47,11 @@ export function presetServiceKey(service: string | Pick<PresetService, "name" | 
   return key;
 }
 
+export function missingPresetServices<T extends string | Pick<PresetService, "name" | "key">>(rows: readonly { preset_key?: string | null }[], services: readonly T[]): T[] {
+  const have = new Set(rows.map((row) => row.preset_key).filter((key): key is string => Boolean(key)));
+  return services.filter((service) => !have.has(presetServiceKey(service)));
+}
+
 export interface PresetFormula {
   name: string;
   formula: string;

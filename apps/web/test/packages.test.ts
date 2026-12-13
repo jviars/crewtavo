@@ -5,8 +5,10 @@
  * can offer (features/quotes/options.ts).
  */
 import { STARTER_NOTE } from "@crewtavo/core/contracts";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { optionTotals } from "@crewtavo/core/money";
-import { getPreset, isExampleWarranty, PACKAGE_LIMITS, presetCustomFields } from "@crewtavo/core/presets";
+import { getPreset, isExampleWarranty, PACKAGE_LIMITS, PRESETS, presetCustomFields, presetServiceKey } from "@crewtavo/core/presets";
 import { describe, expect, it } from "vitest";
 import { addAction, addedMessage, depositNote, optionsOpen, optionsPlan, optionTabs, sharedAtFirst, showAsk, skippedText, sortOptions, viewedOption } from "../src/features/quotes/options";
 import {
@@ -29,6 +31,31 @@ import { missingRoofingFields, setupMessage } from "../src/features/roofing/pack
 import { formatMoney, formatMoneyCents } from "../src/lib/format";
 
 const FORMAT = { whole: formatMoney, cents: formatMoneyCents };
+
+describe("preset service keys", () => {
+  it("keeps the migration's adoption of existing starter rows in step with every preset", () => {
+    const sql = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/20261213000000_service_preset_keys.sql", import.meta.url)), "utf8");
+    const adopted = new Map([...sql.matchAll(/\('([^']+)',\s*'((?:''|[^'])*)'\)/g)].map((m) => [m[2]!.replaceAll("''", "'"), m[1]!]));
+    const expected = new Map<string, string>();
+    for (const preset of Object.values(PRESETS)) {
+      for (const service of preset.services) {
+        const key = presetServiceKey(service);
+        expect(expected.get(service.name) ?? key, `${preset.id}: ${service.name}`).toBe(key);
+        expected.set(service.name, key);
+      }
+    }
+    const wrong = [...expected].filter(([name, key]) => adopted.get(name) !== key).map(([name, key]) => `${name}: ${key} (migration has ${adopted.get(name) ?? "nothing"})`);
+    expect(wrong).toEqual([]);
+  });
+
+  it("knows the standard roofing services the packages page offers by their preset keys", () => {
+    const page = readFileSync(fileURLToPath(new URL("../src/features/roofing/RoofPackagesPage.tsx", import.meta.url)), "utf8");
+    const part = page.slice(page.indexOf("function MissingServices("), page.indexOf("function PackageEditor("));
+    expect(part).toContain("missingPresetServices(services");
+    expect(part).not.toContain("s.name.trim().toLowerCase()");
+    expect(readFileSync(fileURLToPath(new URL("../src/features/roofing/packages.ts", import.meta.url)), "utf8")).toContain("preset_key");
+  });
+});
 
 describe("picking packages", () => {
   it("picks the package tapped instead of the one picked, as it always has", () => {

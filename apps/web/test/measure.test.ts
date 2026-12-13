@@ -259,3 +259,13 @@ describe("roof tools and lawn tools", () => {
     expect(page).toContain("const roofSteps = params.has(\"roofing\") || (roofer && roofing);");
   });
 });
+
+
+describe("the lawn add-ons Measure offers", () => {
+  it("are known by their preset keys, so a renamed starter service still counts", () => {
+    const page = readFileSync(new URL("../src/features/measure/LawnItems.tsx", import.meta.url), "utf8");
+    expect(page).toContain('select("preset_key, formula")');
+    expect(page).toContain("missingPresetServices(services.data, standard)");
+    expect(page).not.toContain("s.name.trim().toLowerCase()");
+  });
+});

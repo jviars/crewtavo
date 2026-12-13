@@ -56,6 +56,7 @@ import {
   pavingWorkOn,
   isPavingWork,
   presetWeatherRules,
+  presetServiceKey,
   presetCustomFields,
   CUSTOM_FIELD_LIMITS,
   CUSTOM_FIELD_RECORDS,
@@ -81,7 +82,7 @@ import {
   sqmToSqft,
   summarizeFeatureCollection,
   lawnQuantities,
-  LAWN_ADD_ONS,
+  LAWN_ADD_ON_KEYS,
   LAWN_VARIABLE_NAMES,
   itemFits,
   validateFormula,
@@ -276,10 +277,10 @@ describe("geo", () => {
   it("starts a lawn business with add-ons priced from its lawn items and slope", () => {
     const lawn = PRESETS.lawn_exterior;
     const formulas = new Map(lawn.formulas.map((f) => [f.name, f.formula]));
-    for (const name of LAWN_ADD_ONS) {
-      const formula = formulas.get(lawn.services.find((s) => s.name === name)?.formula_name ?? "");
-      expect(formula, name).toBeTruthy();
-      expect([...formulaVariables(formula!)].some((v) => (LAWN_VARIABLE_NAMES as string[]).includes(v)), name).toBe(true);
+    for (const key of LAWN_ADD_ON_KEYS) {
+      const formula = formulas.get(lawn.services.find((s) => presetServiceKey(s) === key)?.formula_name ?? "");
+      expect(formula, key).toBeTruthy();
+      expect([...formulaVariables(formula!)].some((v) => (LAWN_VARIABLE_NAMES as string[]).includes(v)), key).toBe(true);
     }
   });
 

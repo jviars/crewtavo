@@ -64,15 +64,11 @@ export async function setupRoofing(db: Db, companyId: string): Promise<{ service
   const services = must(await db.from("services").select("id, name, preset_key, active, sort").eq("company_id", companyId).order("sort"));
   // One service per preset key: the active one first, then the first in the price list.
   const byKey = new Map<string, string>();
-  const byName = new Map<string, string>();
   for (const s of [...services].sort((a, b) => Number(b.active) - Number(a.active) || a.sort - b.sort)) {
     if (s.preset_key && !byKey.has(s.preset_key)) byKey.set(s.preset_key, s.id);
-    // Rows from before keys (or written while the migration was going out) still count by their English name.
-    const name = s.name.trim().toLowerCase();
-    if (!s.preset_key && !byName.has(name)) byName.set(name, s.id);
   }
   const keyOf = (name: string) => presetServiceKey(trade.services.find((s) => s.name === name) ?? name);
-  const idOf = (name: string) => byKey.get(keyOf(name)) ?? byName.get(name.trim().toLowerCase()) ?? null;
+  const idOf = (name: string) => byKey.get(keyOf(name)) ?? null;
   const defaultAt = Math.max(0, preset.findIndex((p) => p.default));
 
   let created = 0;

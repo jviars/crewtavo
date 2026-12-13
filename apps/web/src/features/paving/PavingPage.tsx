@@ -18,7 +18,7 @@
  * priced from its cheapest until it's signed. The five steps show until there's a first project. The
  * quiet line at the foot adds the standard paving services to a price list that's missing some.
  */
-import { getPreset } from "@crewtavo/core/presets";
+import { getPreset, missingPresetServices } from "@crewtavo/core/presets";
 import type { TotalsPromo } from "@crewtavo/core/money";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
@@ -392,10 +392,10 @@ function PriceBook() {
   const queryClient = useQueryClient();
   const standard = getPreset("paving").services;
   const services = useQuery({
-    queryKey: ["services", company.id, "names"],
-    queryFn: async () => unwrap(await supabase().from("services").select("name").eq("company_id", company.id)).map((s) => s.name.trim().toLowerCase()),
+    queryKey: ["services", company.id, "preset-keys"],
+    queryFn: async () => unwrap(await supabase().from("services").select("preset_key").eq("company_id", company.id)),
   });
-  const missing = standard.filter((s) => services.data && !services.data.includes(s.name.toLowerCase()));
+  const missing = services.data ? missingPresetServices(services.data, standard) : [];
   const add = useMutation({
     meta: { success: (r: { added: string[] }) => (r.added.length ? `Added ${r.added.length} paving ${r.added.length === 1 ? "service" : "services"} to your price list` : "Your price list already has them") },
     mutationFn: () => api.post<{ added: string[] }>("/paving/services"),

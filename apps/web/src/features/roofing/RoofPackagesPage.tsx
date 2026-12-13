@@ -19,7 +19,7 @@
 import { STARTER_NOTE } from "@crewtavo/core/contracts";
 import { followPrice, LOW_MARGIN, marginForMarkup, marginPct, markupForMargin, priceRange, RANGE_ROUNDING, rangeSettings, TYPICAL_SQUARES_MAX, typicalRoof, typicalSquares } from "@crewtavo/core/estimates";
 import { materialsPerUnit, unpricedLinks } from "@crewtavo/core/materials";
-import { getPreset, isExampleWarranty, PACKAGE_LIMITS } from "@crewtavo/core/presets";
+import { getPreset, isExampleWarranty, missingPresetServices, PACKAGE_LIMITS } from "@crewtavo/core/presets";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
@@ -490,8 +490,7 @@ function MissingServices({ services }: { services: PriceListService[] }) {
     },
   });
   if (!canSetUpRoofing(session)) return null;
-  const have = new Set(services.map((s) => s.name.trim().toLowerCase()));
-  const missing = getPreset("roofing_exteriors").services.filter((s) => !have.has(s.name.toLowerCase()));
+  const missing = missingPresetServices(services, getPreset("roofing_exteriors").services);
   // Not known until the fields have loaded: nothing is said about them before then.
   const missingFields = fields.data ? missingRoofingFields(fields.data) : [];
   if (!missing.length && !missingFields.length) return null;
