@@ -35,8 +35,10 @@ CREATE TABLE public.clients (
     marketing_texts_how text,
     marketing_texts_note text,
     marketing_texts_by uuid,
+    locale text,
     CONSTRAINT clients_custom_fields_object CHECK ((jsonb_typeof(custom_fields) = 'object'::text)),
     CONSTRAINT clients_display_name_check CHECK (((length(display_name) >= 1) AND (length(display_name) <= 200))),
+    CONSTRAINT clients_locale_check CHECK ((locale = ANY (ARRAY['en'::text, 'es'::text]))),
     CONSTRAINT clients_marketing_texts_check CHECK (((marketing_texts_at IS NULL) = (marketing_texts_how IS NULL))),
     CONSTRAINT clients_marketing_texts_how_check CHECK ((marketing_texts_how = ANY (ARRAY['signed'::text, 'email'::text, 'text'::text, 'form'::text, 'other'::text]))),
     CONSTRAINT clients_marketing_texts_note_check CHECK ((char_length(marketing_texts_note) <= 500)),
@@ -75,6 +77,8 @@ COMMENT ON COLUMN public.clients.contact_from_assistant IS 'The email and phone 
 COMMENT ON COLUMN public.clients.marketing_texts_at IS 'When the office recorded that the client agreed in writing to marketing texts (text campaigns); null when they haven''t, or have asked for texts to stop since';
 
 COMMENT ON COLUMN public.clients.marketing_texts_how IS 'How they agreed in writing to marketing texts: signed, email, text, form or other';
+
+COMMENT ON COLUMN public.clients.locale IS 'The client''s preferred language. Null: the business''s language.';
 
 ALTER TABLE ONLY public.clients
     ADD CONSTRAINT clients_company_id_id_key UNIQUE (company_id, id);

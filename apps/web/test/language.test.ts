@@ -4,7 +4,9 @@
  * the person who then signs in; opening in Spanish never hangs on its file; a language that can't
  * be kept doesn't reload the page for ever; and dates follow the language of the screen.
  */
-import { getLocale, setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { getLocale, LOCALES, setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToasts } from "../src/lib/toast";
 
@@ -88,6 +90,20 @@ describe("with no choice of language", () => {
     expect(maria.saved).toEqual([]);
     expect(deviceLocale()).toBeNull();
     expect(getLocale()).toBe("en");
+  });
+});
+
+describe("the database's language checks", () => {
+  it("stay in step with LOCALES", () => {
+    const schema = (path: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/schema/${path}`, import.meta.url)), "utf8");
+    const checkedLocales = (table: string, constraint: string) => {
+      const line = schema(`public/tables/${table}.sql`).split("\n").find((row) => row.includes(`CONSTRAINT ${constraint}`));
+      expect(line, `${table}.${constraint}`).toBeTruthy();
+      return [...line!.matchAll(/'([a-z]{2})'::text/g)].map((match) => match[1]);
+    };
+    expect(checkedLocales("profiles", "profiles_locale_check")).toEqual([...LOCALES]);
+    expect(checkedLocales("clients", "clients_locale_check")).toEqual([...LOCALES]);
+    expect(checkedLocales("companies", "companies_locale_check")).toEqual([...LOCALES]);
   });
 });
 
