@@ -18,6 +18,14 @@ Read the line in its screen before writing it: the same English can need differe
 | Request | Solicitud | |
 | Client | Cliente | |
 | Property | Propiedad | |
+| Recipient | Destinatario | |
+| Message | Mensaje | |
+| Due date | Fecha de vencimiento | |
+| Start / end time | Hora de inicio / hora de fin | |
+| Amount | Monto | |
+| Street address | Dirección | |
+| ZIP or postal code | Código postal | |
+| Key (an API or access key) | Clave | |
 | Crew | Cuadrilla | |
 | Crew lead / Foreman | Jefe de cuadrilla | "Capataz" only where the business named the role so |
 | Team member | Miembro del equipo | |

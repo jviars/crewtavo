@@ -3,6 +3,8 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Json } from "@crewtavo/core";
+import { msg, translator, type Translate } from "@crewtavo/core/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import { reportError } from "./monitoring";
@@ -17,77 +19,81 @@ export class HttpError extends HTTPException {
 /** Map Postgres/PostgREST errors to a status and a message people can act on. */
 export function dbError(error: PostgrestError | { message: string; code?: string }): HttpError {
   const code = error.code ?? "";
-  if (code === "42501" || code === "PGRST301") return new HttpError(403, "You don't have permission to do that.");
-  if (code === "23505") return new HttpError(409, "That already exists.");
-  if (code === "P0002" || code === "PGRST116") return new HttpError(404, error.message || "Not found.");
-  if (code === "23503") return new HttpError(400, "Something this refers to no longer exists. Refresh the page and try again.");
+  if (code === "42501" || code === "PGRST301") return new HttpError(403, msg("You don't have permission to do that."));
+  if (code === "23505") return new HttpError(409, msg("That already exists."));
+  if (code === "P0002" || code === "PGRST116") return new HttpError(404, error.message || msg("Not found."));
+  if (code === "23503") return new HttpError(400, msg("Something this refers to no longer exists. Refresh the page and try again."));
   // Our own database functions raise readable messages with 22023.
   if (code === "22023") return new HttpError(400, error.message);
-  if (code === "23514") return new HttpError(400, "One of the values isn't allowed. Check the form and try again.");
-  if (code === "22P02") return new HttpError(400, "Something you entered doesn't look right. Check the form and try again.");
+  if (code === "23514") return new HttpError(400, msg("One of the values isn't allowed. Check the form and try again."));
+  if (code === "22P02") return new HttpError(400, msg("Something you entered doesn't look right. Check the form and try again."));
   console.error("Database error", error);
   reportError(new Error(`Database error${code ? ` ${code}` : ""}: ${error.message}`));
-  return new HttpError(500, "Something went wrong. Try again.");
+  return new HttpError(500, msg("Something went wrong. Try again."));
 }
 
 /** For jsonb columns: values we built ourselves (presets, GeoJSON) are valid JSON. */
 export const asJson = (value: unknown) => value as Exclude<Json, null>;
 
 /** Unwrap a supabase-js result or throw an HttpError. */
-export function must<R extends { data: unknown; error: PostgrestError | null }>(result: R, notFound = "Not found."): NonNullable<R["data"]> {
+export function must<R extends { data: unknown; error: PostgrestError | null }>(result: R, notFound = msg("Not found.")): NonNullable<R["data"]> {
   if (result.error) throw dbError(result.error);
   if (result.data === null || result.data === undefined) throw new HttpError(404, notFound);
   return result.data as NonNullable<R["data"]>;
 }
 
-export async function readJson<S extends z.ZodType>(c: Context, schema: S): Promise<z.infer<S>> {
+export async function readJson<S extends z.ZodType>(c: Context<AppEnv>, schema: S): Promise<z.infer<S>> {
   let body: unknown;
   try {
     body = await c.req.json();
   } catch {
-    throw new HttpError(400, "Something went wrong. Try again.");
+    throw new HttpError(400, msg("Something went wrong. Try again."));
   }
   const parsed = schema.safeParse(body);
-  if (!parsed.success) throw new HttpError(400, friendlyIssue(parsed.error.issues[0]!));
+  if (!parsed.success) throw new HttpError(400, friendlyIssue(parsed.error.issues[0]!, c.var.t ?? translator("en")));
   return parsed.data;
 }
 
 /** A request's query string, checked like readJson's body: a 400 in words people understand when it isn't right. */
-export function readQuery<S extends z.ZodType>(c: Context, schema: S): z.infer<S> {
+export function readQuery<S extends z.ZodType>(c: Context<AppEnv>, schema: S): z.infer<S> {
   const parsed = schema.safeParse(c.req.query());
-  if (!parsed.success) throw new HttpError(400, friendlyIssue(parsed.error.issues[0]!));
+  if (!parsed.success) throw new HttpError(400, friendlyIssue(parsed.error.issues[0]!, c.var.t ?? translator("en")));
   return parsed.data;
 }
 
 const FIELD_NAMES: Record<string, string> = {
-  client_id: "client", property_id: "property", job_id: "job", quote_id: "quote", request_id: "request", visit_id: "visit",
-  to: "recipient", body: "message", due_on: "due date", starts_at: "start time", ends_at: "end time", scheduled_on: "date",
-  full_name: "name", display_name: "name", line1: "street address", postal_code: "ZIP or postal code", api_key: "key", amount: "amount",
-  config_id: "Configuration ID",
+  client_id: msg("client", "validation"), property_id: msg("property", "validation"), job_id: msg("job", "validation"), quote_id: msg("quote", "validation"), request_id: msg("request", "validation"), visit_id: msg("visit", "validation"),
+  to: msg("recipient", "validation"), body: msg("message", "validation"), due_on: msg("due date", "validation"), starts_at: msg("start time", "validation"), ends_at: msg("end time", "validation"), scheduled_on: msg("date", "validation"),
+  full_name: msg("name", "validation"), display_name: msg("name", "validation"), line1: msg("street address", "validation"), postal_code: msg("ZIP or postal code", "validation"), api_key: msg("key", "validation"), amount: msg("amount", "validation"),
+  config_id: msg("Configuration ID", "validation"),
 };
 
-/** A validation problem in words a person can act on ("Enter a valid email address."). */
-export function friendlyIssue(issue: z.core.$ZodIssue): string {
+/** A validation problem in words a person can act on ("Enter a valid email address."), in the request's language. */
+export function friendlyIssue(issue: z.core.$ZodIssue, t: Translate = translator("en")): string {
   // A refine's own words, when it was given some.
-  if (issue.code === "custom" && issue.message && issue.message !== "Invalid input") return issue.message;
+  if (issue.code === "custom" && issue.message && issue.message !== "Invalid input") return translateError(t.locale, issue.message);
   // So are a check's, written as a sentence ("A Configuration ID is all digits."). Zod's own never end with a full stop.
-  if (/^[A-Z].*[.!?]$/s.test(issue.message ?? "")) return issue.message;
+  if (/^[A-Z].*[.!?]$/s.test(issue.message ?? "")) return translateError(t.locale, issue.message!);
   const key = String(issue.path.at(-1) ?? "");
-  const field = FIELD_NAMES[key] ?? key.replace(/_id$/, "").replace(/_/g, " ");
-  if (!field || /^\d+$/.test(field)) return "Something in the form isn't right. Check it and try again.";
-  const Field = field[0]!.toUpperCase() + field.slice(1);
+  const rawField = FIELD_NAMES[key] ?? key.replace(/_id$/, "").replace(/_/g, " ");
+  if (!rawField || /^\d+$/.test(rawField)) return t("Something in the form isn't right. Check it and try again.");
+  const field = t(rawField);
+  // English names the field as a sentence's first word; Spanish's wording doesn't need it capitalized.
+  const Field = t.locale === "es" ? field : field[0]!.toUpperCase() + field.slice(1);
   const missing = /undefined|required/i.test(issue.message);
   switch (issue.code) {
     case "too_small":
-      return "origin" in issue && issue.origin === "string" ? (Number((issue as { minimum?: number }).minimum) <= 1 ? `${Field} is required.` : `${Field} is too short.`) : `${Field} is too low.`;
+      return "origin" in issue && issue.origin === "string"
+        ? (Number((issue as { minimum?: number }).minimum) <= 1 ? t("{field} is required.", { field: Field }) : t("{field} is too short.", { field: Field }))
+        : t("{field} is too low.", { field: Field });
     case "too_big":
-      return "origin" in issue && issue.origin === "string" ? `${Field} is too long.` : `${Field} is too high.`;
+      return "origin" in issue && issue.origin === "string" ? t("{field} is too long.", { field: Field }) : t("{field} is too high.", { field: Field });
     case "invalid_format":
-      return "format" in issue && issue.format === "email" ? "Enter a valid email address." : `${Field} doesn't look right.`;
+      return "format" in issue && issue.format === "email" ? t("Enter a valid email address.") : t("{field} doesn't look right.", { field: Field });
     case "invalid_type":
-      return missing ? `${Field} is required.` : `${Field} doesn't look right.`;
+      return missing ? t("{field} is required.", { field: Field }) : t("{field} doesn't look right.", { field: Field });
     default:
-      return `Check the ${field} and try again.`;
+      return t("Check the {field} and try again.", { field });
   }
 }
 
@@ -96,7 +102,7 @@ export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD")
 
 export function param(c: Context<AppEnv>, name: string): string {
   const value = c.req.param(name);
-  if (!value || !uuid.safeParse(value).success) throw new HttpError(404, "We couldn't find that. It may have been deleted.");
+  if (!value || !uuid.safeParse(value).success) throw new HttpError(404, msg("We couldn't find that. It may have been deleted."));
   return value;
 }
 

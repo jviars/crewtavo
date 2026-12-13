@@ -13,6 +13,7 @@ const {
   pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, showScreenLang, spanishDidntLoad, startLocale, switchLocale, tellIfSpanishDidntLoad,
 } = await import("../src/lib/i18n");
 const { formatDay } = await import("../src/lib/format");
+const { api } = await import("../src/lib/api");
 
 /** A device's storage, which a test can fill up (nothing more can be written). */
 function storageOf(store: Map<string, string>, state: { full: boolean }) {
@@ -87,6 +88,22 @@ describe("with no choice of language", () => {
     expect(maria.saved).toEqual([]);
     expect(deviceLocale()).toBeNull();
     expect(getLocale()).toBe("en");
+  });
+});
+
+describe("the language on API requests", () => {
+  it("goes with them only while people may choose a language", async () => {
+    const sent: Array<Record<string, string> | undefined> = [];
+    vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(init?.headers as Record<string, string> | undefined);
+      return Response.json({ ok: true });
+    });
+    setLocale("es");
+    await api.get("/try");
+    expect(sent[0]?.["X-Crewtavo-Locale"]).toBe("es");
+    setLanguageChoice(false);
+    await api.get("/try");
+    expect(sent[1]?.["X-Crewtavo-Locale"]).toBeUndefined();
   });
 });
 

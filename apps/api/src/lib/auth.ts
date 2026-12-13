@@ -1,4 +1,5 @@
 import { isRole, memberPermissions, STAFF, type Permission, type Role } from "@crewtavo/core";
+import { msg } from "@crewtavo/core/i18n";
 import { AuthClient } from "@supabase/supabase-js";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -23,7 +24,7 @@ export function bearerToken(header: string | undefined): string | null {
  */
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const token = bearerToken(c.req.header("authorization"));
-  if (!token) throw new HttpError(401, "Sign in to continue.");
+  if (!token) throw new HttpError(401, msg("Sign in to continue."));
   const db = userClient(c.env, token);
   const { data, error } = await db.auth.getClaims(token);
   const sub = data?.claims?.sub;

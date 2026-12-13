@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { CURRENCIES, getPreset, greetingName, LEVEL_PERMISSIONS, memberPermissions, presetServiceKey, TERMS_VERSION } from "@crewtavo/core";
+import { setLanguageChoice, translator } from "@crewtavo/core/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
@@ -129,6 +130,40 @@ describe("routes", () => {
     expect(JSON.stringify(body)).not.toContain("sb_secret_test");
     expect(body.sentry).toBeNull();
     expect(body.termsVersion).toBe(TERMS_VERSION);
+  });
+
+  it("answers validation and sign-in errors in the request's language while people may choose one", async () => {
+    setLanguageChoice(true);
+    try {
+      const headers = { "Content-Type": "application/json", "X-Crewtavo-Locale": "es" };
+      const badForm = await request("/api/public/forms/acme/quote", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ name: "Ada", email: "nope", address: { line1: "12 Oak St" } }),
+      });
+      expect(badForm.status).toBe(400);
+      expect(await badForm.json()).toEqual({ error: "Escribe un correo electrónico válido." });
+
+      const signedOut = await request("/api/website-forms/enabled", { method: "POST", headers, body: "{}" });
+      expect(signedOut.status).toBe(401);
+      expect(await signedOut.json()).toEqual({ error: "Inicia sesión para continuar." });
+    } finally {
+      setLanguageChoice(false);
+    }
+  });
+
+  it("answers in English to the same header while people may not choose a language", async () => {
+    const headers = { "Content-Type": "application/json", "X-Crewtavo-Locale": "es" };
+    const badForm = await request("/api/public/forms/acme/quote", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ name: "Ada", email: "nope", address: { line1: "12 Oak St" } }),
+    });
+    expect(badForm.status).toBe(400);
+    expect(await badForm.json()).toEqual({ error: "Enter a valid email address." });
+    const signedOut = await request("/api/website-forms/enabled", { method: "POST", headers, body: "{}" });
+    expect(signedOut.status).toBe(401);
+    expect(await signedOut.json()).toEqual({ error: "Sign in to continue." });
   });
 
   it("gives the web app Google Drive's file picker only when it's set up", async () => {
@@ -848,6 +883,23 @@ describe("validation messages", () => {
     expect(issue(z.object({ secret: z.string().min(8, "That looks too short. Copy the whole thing.") }), { secret: "abc" })).toBe("That looks too short. Copy the whole thing.");
     expect(issue(z.object({ config_id: z.string().regex(/^\d+$/) }), { config_id: "abc" })).toBe("Configuration ID doesn't look right.");
     expect(issue(z.object({ due_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD") }), { due_on: "soon" })).toBe("Due date doesn't look right.");
+  });
+
+  it("speaks the request's language while people may choose one, with the fields it knows translated", () => {
+    setLanguageChoice(true);
+    try {
+      const es = translator("es");
+      expect(friendlyIssue(z.object({ client_id: z.string() }).safeParse({}).error!.issues[0]!, es)).toBe("Falta el campo “cliente”.");
+      expect(friendlyIssue(z.object({ body: z.string().min(1) }).safeParse({ body: "" }).error!.issues[0]!, es)).toBe("Falta el campo “mensaje”.");
+      expect(friendlyIssue(z.object({ email: z.email() }).safeParse({ email: "nope" }).error!.issues[0]!, es)).toBe("Escribe un correo electrónico válido.");
+      expect(friendlyIssue(z.object({ amount: z.number().min(1) }).safeParse({ amount: 0 }).error!.issues[0]!, es)).toBe("El valor de “monto” es demasiado bajo.");
+    } finally {
+      setLanguageChoice(false);
+    }
+  });
+
+  it("stays in English while people may not choose a language, even for a translator asked for Spanish", () => {
+    expect(friendlyIssue(z.object({ client_id: z.string() }).safeParse({}).error!.issues[0]!, translator("es"))).toBe("Client is required.");
   });
 });
 

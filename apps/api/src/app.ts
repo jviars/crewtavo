@@ -1,4 +1,7 @@
 /** The Hono app. server.ts serves it, with the web app and the background-task scheduler. */
+import { isLocale, msg, translator } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
@@ -74,6 +77,8 @@ import { subs } from "./routes/subs";
 import { formInbox, formTooLarge, formVisitorLimit, websiteForms } from "./routes/websiteForms";
 import { runTask, TASKS, type TaskName } from "./tasks";
 
+installSpanish();
+
 export const app = new Hono<AppEnv>();
 
 const secure = secureHeaders({ crossOriginResourcePolicy: false });
@@ -81,12 +86,23 @@ const secure = secureHeaders({ crossOriginResourcePolicy: false });
 // their HTML blocks in a frame of their own (Wix, GoDaddy, Google Sites): they hold nothing to protect.
 const framable = secureHeaders({ crossOriginResourcePolicy: false, xFrameOptions: false });
 app.use((c, next) => (c.req.path.startsWith("/f/") ? framable(c, next) : secure(c, next)));
+// The request's language, sent by the web app only while people may choose one. Even then it is
+// English until that choice is on: translator() is the one gate, so no route has to know about it.
+app.use(async (c, next) => {
+  const asked = c.req.header("x-crewtavo-locale");
+  const t = translator(isLocale(asked) ? asked : null);
+  c.set("locale", t.locale);
+  c.set("t", t);
+  await next();
+});
 // Bodies are read into memory, so one huge request could exhaust it. The biggest real one is a
 // quote approval with a drawn signature (a few hundred KB); files go straight to Storage. Calendar
 // files are the exception: their events are read from them (up to 10 MB of text, sent as JSON). So
 // is an application to a careers form, which sends its résumé with it (up to 3 files of 10 MB each,
 // packages/core/src/careers.ts): a website's form can't upload to Storage first.
-const tooLarge = (c: Context) => c.json({ error: "That's too large to send." }, 413);
+const TOO_LARGE = msg("That's too large to send.");
+const NOT_FOUND = msg("Not found");
+const tooLarge = (c: Context<AppEnv>) => c.json({ error: c.var.t(TOO_LARGE) }, 413);
 const smallBody = bodyLimit({ maxSize: 2 * 1024 * 1024, onError: tooLarge });
 const calendarFile = bodyLimit({ maxSize: 12 * 1024 * 1024, onError: tooLarge });
 const CALENDAR_FILE = /^\/api\/calendars\/(file|[0-9a-f-]{36}\/file)$/i;
@@ -190,17 +206,18 @@ app.route("/", formInbox);
 app.on(["GET", "POST"], "/api/cron/:task", async (c) => {
   const secret = c.env.CRON_SECRET;
   const token = bearerToken(c.req.header("authorization"));
-  if (!secret || !token || !safeEqual(token, secret)) throw new HttpError(401, "Unauthorized");
+  if (!secret || !token || !safeEqual(token, secret)) throw new HttpError(401, msg("Unauthorized"));
   const task = c.req.param("task") as TaskName;
   if (!TASKS.includes(task)) throw new HttpError(404, "Unknown task");
   return c.json({ task, ...(await runTask(task, c.env)) });
 });
 
-app.notFound((c) => c.json({ error: "Not found" }, 404));
+app.notFound((c) => c.json({ error: c.var.t(NOT_FOUND) }, 404));
 
 app.onError((error, c) => {
-  if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
+  const locale = c.var.locale ?? "en";
+  if (error instanceof HTTPException) return c.json({ error: translateError(locale, error.message) }, error.status);
   console.error(error);
   reportError(error, { route: c.req.routePath, method: c.req.method });
-  return c.json({ error: "Something went wrong. Try again." }, 500);
+  return c.json({ error: translateError(locale, msg("Something went wrong. Try again.")) }, 500);
 });
