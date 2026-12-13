@@ -8,6 +8,7 @@ import { Button, cx } from "@/components/ui/Button";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { PrivacyFooter } from "@/components/ui/PrivacyLink";
+import { clientLocale, useClientLocale, type Locale } from "@/lib/i18n";
 import { linkToken } from "@/lib/linkToken";
 import { publicFetch, useTurnstile } from "@/lib/publicApi";
 import { setCountry } from "@/lib/format";
@@ -15,6 +16,8 @@ import { formatPhoneTyping } from "@/lib/validate";
 import { Broken, ClientBody, ClientHeader, ClientPage, ClientSkeleton, Done, kit as k } from "./ClientKit";
 
 interface ReferralView {
+  /** The language the page resolved for the client whose link this is. Left out by older servers. */
+  locale?: Locale | null;
   company: { name: string; phone: string | null; website: string | null; country?: string | null; logo?: string | null; color?: string | null; texts?: boolean; privacy_url?: string | null };
   referrer: string;
   offer: string | null;
@@ -26,6 +29,7 @@ export function ReferralPage() {
   const { token: raw = "" } = useParams();
   const token = linkToken(raw);
   const view = useQuery({ queryKey: ["referral", token], retry: false, queryFn: () => publicFetch<ReferralView>(`/public/refer/${token}`) });
+  useClientLocale(view.data ? clientLocale(view.data.locale, null) : undefined);
   const [f, setF] = useState({ name: "", email: "", phone: "", line1: "", city: "", postal_code: "", details: "" });
   const turnstile = useTurnstile(Boolean(view.data));
   const set = (key: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [key]: e.target.value });

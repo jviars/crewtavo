@@ -14,6 +14,7 @@ import { Field, FormChecks, FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { PrivacyFooter } from "@/components/ui/PrivacyLink";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { clientLocale, useClientLocale, type Locale } from "@/lib/i18n";
 import { publicFetch, useTurnstile } from "@/lib/publicApi";
 import { companyCountry, dateLocale, formatMoneyCents, setCountry, setCurrency } from "@/lib/format";
 import { formatPhoneTyping } from "@/lib/validate";
@@ -64,6 +65,8 @@ interface Question {
   options?: string[];
 }
 interface FormView {
+  /** The business's own language, when it chose one. Left out while nobody may choose one. */
+  locale?: Locale | null;
   /** `texts`: the business can text, so the phone box says what giving a number agrees to. */
   company: { name: string; phone: string | null; country?: string | null; texts?: boolean; privacy_url?: string | null; logo?: string | null; color?: string | null };
   form: { name: string; kind: string; questions: Question[] };
@@ -79,6 +82,8 @@ export function BookingFormPage() {
   const page = useFitFrame(embedded);
   const path = `/public/forms/${encodeURIComponent(company)}/${encodeURIComponent(form)}`;
   const view = useQuery({ queryKey: ["booking", company, form], retry: false, queryFn: () => publicFetch<FormView>(path) });
+  // No client yet: the business's language first, then a browser set to Spanish.
+  useClientLocale(view.data ? clientLocale(null, view.data.locale, true) : undefined);
   // Back from Stripe's page: what was typed before it, kept on this device while they were there.
   const { came, cancelled, back } = useCameBack(path, params);
   const [draft] = useState(() => (params.get("booking") ? readDraft(path) : null));

@@ -1,4 +1,5 @@
 import { contractValues, resolveSections, sectionsHash } from "@crewtavo/core/contracts";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { TRADE_TERMS, templateSettings } from "@crewtavo/core/documents";
 import { snapshotLines } from "@crewtavo/core/estimates";
 import { chosenTotals } from "@crewtavo/core/money";
@@ -257,6 +258,49 @@ afterEach(() => {
   // Back to the real autopay code (and Stripe's link), with any answer a test set and not used gone.
   vi.resetAllMocks();
   vi.restoreAllMocks();
+  setLanguageChoice(false);
+});
+
+describe("the client page's language", () => {
+  it("stays out of the Hub's answers and can't be saved while nobody may choose one", async () => {
+    const res = await hub({ t: "quote", id: QUOTE });
+    expect(res.status).toBe(200);
+    expect(await res.json()).not.toHaveProperty("locale");
+    const save = await hub({ t: "quote", id: QUOTE }, "/language", { locale: "es" });
+    expect(save.status).toBe(404);
+    expect(state.tables.clients![0]).not.toHaveProperty("locale");
+  });
+
+  it("is the client's own first, then the business's, and the switch on the page saves it", async () => {
+    setLanguageChoice(true);
+    state.tables.companies![0]!.settings = { ...(state.tables.companies![0]!.settings as Row), locale: "es" };
+    state.tables.clients![0]!.locale = "en";
+    (state.tables.quotes![0]!.client as Row).locale = "en";
+
+    const quote = await (await hub({ t: "quote", id: QUOTE })).json();
+    expect(quote.locale).toBe("en");
+    const home = await (await hub({ t: "client", id: CLIENT })).json();
+    expect(home.locale).toBe("en");
+
+    // Nobody of their own: the business's Spanish.
+    state.tables.clients![0]!.locale = null;
+    (state.tables.quotes![0]!.client as Row).locale = null;
+    expect((await (await hub({ t: "client", id: CLIENT })).json()).locale).toBe("es");
+
+    const saved = await hub({ t: "quote", id: QUOTE }, "/language", { locale: "es" });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ ok: true, locale: "es" });
+    expect(state.tables.clients![0]!.locale).toBe("es");
+    (state.tables.quotes![0]!.client as Row).locale = "es";
+    expect((await (await hub({ t: "client", id: CLIENT })).json()).locale).toBe("es");
+  });
+
+  it("isn't saved from the office's preview", async () => {
+    setLanguageChoice(true);
+    const res = await hub({ t: "quote", id: QUOTE, pv: 1 }, "/language", { locale: "es" });
+    expect(res.status).toBe(400);
+    expect(state.tables.clients![0]).not.toHaveProperty("locale");
+  });
 });
 
 describe("a price range in the Client Hub", () => {

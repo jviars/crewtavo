@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToasts } from "../src/lib/toast";
 
 const {
-  askedHere, canReloadInto, deviceLocale, followProfile, forgetLanguageAtSignOut, inEnglish, intlLocale, languageAtSignIn, loadSpanish, noteAsked, onSpanishScreen, openingLocale,
+  askedHere, canReloadInto, clientLocale, deviceLocale, followProfile, forgetLanguageAtSignOut, inEnglish, intlLocale, languageAtSignIn, loadSpanish, noteAsked, onSpanishScreen, openingLocale,
   pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, showScreenLang, spanishDidntLoad, startLocale, switchLocale, tellIfSpanishDidntLoad,
 } = await import("../src/lib/i18n");
 const { formatDay } = await import("../src/lib/format");
@@ -164,6 +164,15 @@ describe("a shared device", () => {
     expect(openingLocale("es", true, null)).toBe("es");
     expect(openingLocale("es", false, "es")).toBe("es");
     expect(openingLocale(null, true, null)).toBe("en");
+  });
+
+  it("opens a client's page in English until its data says whose language it is, never in a staff member's left on the device", async () => {
+    device.set(SIGNED_IN, "{}");
+    device.set("crewtavo.locale", "es");
+    page.pathname = "/hub/tok";
+    await startLocale();
+    expect(getLocale()).toBe("en");
+    expect(document.documentElement.lang).toBe("en");
   });
 
   it("puts someone who is signed in with no choice of their own back in English, once, when the device still holds another's Spanish", async () => {
@@ -347,10 +356,15 @@ describe("the language the page says it's in (<html lang>)", () => {
     expect(screenLang("en", "/", "", false)).toBe("en");
   });
 
-  it("is always English on the pages clients open", () => {
+  it("follows the client on the pages clients open once they can choose a language, and stays English while they can't", () => {
     for (const path of ["/hub/tok", "/book/acme/estimate", "/u/tok", "/refer/tok", "/s/tok"]) {
+      expect(screenLang("es", path), path).toBe("es");
+      expect(screenLang("es", path, "", false), path).toBe("es");
+      expect(screenIntlLocale("es", path), path).toBe("es-US");
+      setLanguageChoice(false);
       expect(screenLang("es", path), path).toBe("en");
-      expect(screenLang("es", path, "", false), path).toBe("en");
+      expect(screenIntlLocale("es", path), path).toBe("en-US");
+      setLanguageChoice(true);
     }
   });
 
@@ -384,6 +398,22 @@ describe("the language the page says it's in (<html lang>)", () => {
     for (const part of ['<aside className="sidebar" id="sidebar" aria-label={t("Primary")} lang={shellLang} data-tip={icons ? "right" : undefined}>', '<header className="topbar" data-scrolled={scrolled || undefined} lang={shellLang}>', 'lang={shellLang} data-typing']) expect(shell).toContain(part);
     // And the sign-in page says its own.
     expect(readFileSync(new URL("../src/features/auth/LoginPage.tsx", import.meta.url), "utf8")).toContain("useEffect(() => showScreenLang(window.location.pathname, window.location.search, false), []);");
+  });
+});
+
+describe("a client page's language", () => {
+  it("is the client's own first, then the business's, then a Spanish browser only where there's no client yet", () => {
+    vi.stubGlobal("navigator", { languages: ["es-US"], language: "es-US" });
+    expect(clientLocale("es", "en", true)).toBe("es");
+    expect(clientLocale("en", "es", true)).toBe("en");
+    expect(clientLocale(null, "es", true)).toBe("es");
+    expect(clientLocale(null, null, true)).toBe("es");
+    // Only the booking form falls back to the browser: a client's own page never does.
+    expect(clientLocale(null, null, false)).toBe("en");
+    vi.stubGlobal("navigator", { languages: ["en-US"], language: "en-US" });
+    expect(clientLocale(null, null, true)).toBe("en");
+    setLanguageChoice(false);
+    expect(clientLocale("es", "es", true)).toBe("en");
   });
 });
 

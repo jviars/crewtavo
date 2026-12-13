@@ -22,7 +22,7 @@
  * Dates and times are written the Spanish way only on screens that are in Spanish. Office screens
  * are still in English, and keep English dates for someone who uses Spanish (screenIntlLocale).
  */
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, useReducer, type ReactNode } from "react";
 import { getLocale, intlLocaleOf, isLocale, languageChoice, setLocale, t, type Locale } from "@crewtavo/core/i18n";
 import { toast } from "./toast";
 
@@ -105,7 +105,7 @@ export const noteAsked = (userId: string) => {
 /** What the language was meant to be as the app opened (Spanish can fail to load with no signal). */
 let wanted: Locale = "en";
 
-/** Pages for clients (their hub, booking forms, referral and unsubscribe links, a job showcase) stay in English for now. */
+/** Pages for clients (their hub, booking forms, referral and unsubscribe links, a job showcase). */
 const CLIENT_FACING = /^\/(hub|book|u|refer|s|g)\//;
 
 /**
@@ -148,6 +148,8 @@ export async function startLocale() {
     keepOnDevice(null);
     forgetPick();
   }
+  // A client page opens in English until its data says whose language it is (useClientLocale),
+  // never in a language a staff member signed in on this browser chose.
   wanted = !languageChoice() || CLIENT_FACING.test(window.location.pathname) ? "en" : openingLocale(deviceLocale(), signedIn, picked);
   if (wanted === "es") await loadSpanish();
   showScreenLang(window.location.pathname, window.location.search, signedIn);
@@ -316,13 +318,58 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
  * English, and says so, with the app's own navigation around it marked as Spanish (the shell).
  */
 export function screenLang(locale: Locale, pathname: string, search = "", signedIn = true): Locale {
-  if (locale !== "es" || CLIENT_FACING.test(pathname)) return "en";
+  if (locale !== "es") return "en";
+  // A client page says the language its client got, once people may choose one.
+  if (CLIENT_FACING.test(pathname)) return languageChoice() ? "es" : "en";
   return !signedIn || onSpanishScreen(pathname, search) ? "es" : "en";
 }
 
 /** Sets <html lang> for the screen showing: as the app opens, and at every move between screens (the app's shell). */
 export function showScreenLang(pathname: string, search = "", signedIn = true) {
   if (typeof document !== "undefined") document.documentElement.lang = screenLang(getLocale(), pathname, search, signedIn);
+}
+
+/**
+ * A client page's language: the client's own first, then the business's, then, only where there is
+ * no client yet (the booking form), a browser set to Spanish. English while nobody may choose one.
+ */
+export function clientLocale(client: unknown, business: unknown, browser = false): Locale {
+  if (!languageChoice()) return "en";
+  if (isLocale(client)) return client;
+  if (isLocale(business)) return business;
+  return browser && phoneSpeaksSpanish() ? "es" : "en";
+}
+
+/**
+ * Puts a no-account page in the language its data resolved (clientLocale), loading Spanish as the
+ * signed-in app does. Unlike a staff member's choice, it is never kept on the device: another link
+ * on the same computer can be another client's.
+ */
+export function useClientLocale(choice: Locale | null | undefined) {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const wanted = languageChoice() && choice === "es" ? "es" : "en";
+    const show = () => {
+      showScreenLang(window.location.pathname, window.location.search, false);
+      redraw();
+    };
+    if (wanted === getLocale()) {
+      showScreenLang(window.location.pathname, window.location.search, false);
+      return;
+    }
+    if (wanted === "en") {
+      setLocale("en");
+      show();
+      return;
+    }
+    let live = true;
+    void loadSpanish().then((loaded) => {
+      if (live && loaded) show();
+    });
+    return () => {
+      live = false;
+    };
+  }, [choice]);
 }
 
 /** How many inEnglish runs are under way: formats are English while any is. */
@@ -334,7 +381,7 @@ let forcedEnglish = 0;
  * shows "jue, 15 de oct" in the middle of English.
  */
 export function screenIntlLocale(locale: Locale, pathname: string, search = ""): "en-US" | "es-US" {
-  return locale === "es" && onSpanishScreen(pathname, search) ? "es-US" : "en-US";
+  return locale === "es" && languageChoice() && (onSpanishScreen(pathname, search) || CLIENT_FACING.test(pathname)) ? "es-US" : "en-US";
 }
 
 /** The Intl tag for what's being drawn now: the screen's (screenIntlLocale), or en-US inside inEnglish. */

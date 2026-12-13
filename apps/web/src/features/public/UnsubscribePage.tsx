@@ -5,6 +5,7 @@ import { useParams } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
 import { PrivacyFooter } from "@/components/ui/PrivacyLink";
+import { clientLocale, useClientLocale, type Locale } from "@/lib/i18n";
 import { linkToken } from "@/lib/linkToken";
 import { publicFetch } from "@/lib/publicApi";
 import { Broken, ClientBody, ClientHeader, ClientPage, ClientSkeleton, Done, kit as k } from "./ClientKit";
@@ -17,8 +18,9 @@ export function UnsubscribePage() {
     queryKey: ["unsubscribe", token],
     enabled: !isTest,
     retry: false,
-    queryFn: () => publicFetch<{ company: string; unsubscribed: boolean; privacy_url?: string | null; logo?: string | null; color?: string | null }>(`/public/unsubscribe/${token}`),
+    queryFn: () => publicFetch<{ company: string; unsubscribed: boolean; privacy_url?: string | null; logo?: string | null; color?: string | null; locale?: Locale | null }>(`/public/unsubscribe/${token}`),
   });
+  useClientLocale(status.data ? clientLocale(status.data.locale, null) : undefined);
   const change = useMutation({
     mutationFn: (resubscribe: boolean) => publicFetch<{ unsubscribed: boolean }>(`/public/unsubscribe/${token}`, { resubscribe }),
     onSuccess: () => status.refetch(),

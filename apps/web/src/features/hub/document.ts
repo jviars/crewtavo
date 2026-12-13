@@ -7,6 +7,7 @@
  * page shows. No React here, so it's tested on its own.
  */
 import { AUTOPAY_YOURS_TO_PAY } from "@crewtavo/core/autopay";
+import type { Locale } from "@crewtavo/core/i18n";
 import { lateFeeNotice, type LateFee } from "@crewtavo/core/billing";
 import { depositFor, type ContractInput, type LibrarySection } from "@crewtavo/core/contracts";
 import { businessCountry } from "@crewtavo/core/countries";
@@ -190,6 +191,8 @@ export type HubContract =
   | { kind: "signed"; terms: string; sections: ApprovalContract["sections"]; initials: { image: string; signed_at: string | null } | null };
 export interface QuoteView {
   kind: "quote";
+  /** The language the page resolved for this client. Left out by older servers, and while nobody may choose one. */
+  locale?: Locale | null;
   drawings?: HubDrawing[];
   preview?: boolean;
   home: string | null;
@@ -320,6 +323,8 @@ export interface HubInvoiceAutopay {
 }
 export interface InvoiceView {
   kind: "invoice";
+  /** The language the page resolved for this client. Left out by older servers, and while nobody may choose one. */
+  locale?: Locale | null;
   drawings?: HubDrawing[];
   preview?: boolean;
   home: string | null;

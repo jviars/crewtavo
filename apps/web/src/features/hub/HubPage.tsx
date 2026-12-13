@@ -47,9 +47,11 @@ import { inkOn } from "@/features/documents/words";
 import { nextFrames, paperSettled } from "@/features/documents/paper";
 import type { DocumentSection } from "@/features/documents/types";
 import { ApiError } from "@/lib/api";
+import { clientLocale, languageChoice, LOCALE_NAMES, t, useClientLocale, type Locale } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 import { currencySymbol, dateIn, formatDate, formatMoney, formatMoneyCents, setCountry, setCurrency, todayIn } from "@/lib/format";
 import { sanitizeContractHtml } from "@/lib/html";
-import { ClientPortal, hubZone, MessageDialog, type ClientView, type PortalVisit } from "./ClientPortal";
+import { ClientPortal, hubZone, MessageDialog, type ClientView, type Fetch, type PortalVisit } from "./ClientPortal";
 import { CARD_REQUIRED } from "./HubAutopay";
 import { HubReviews } from "./HubReviews";
 import {
@@ -192,6 +194,23 @@ async function printWhenReady() {
 /** "Acme Paving" -> "AP". */
 const monogram = (name: string) => (name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w)).slice(0, 2).map((w) => w[0]).join("") || name.slice(0, 2)).toUpperCase();
 
+/** The Hub's English / Español switch: saving it with the client, so their next link opens in it too. */
+function LanguageSwitch({ token, locale, hubFetch, onPicked }: { token: string; locale: Locale | null; hubFetch: Fetch; onPicked: (locale: Locale) => void }) {
+  const save = useMutation({
+    mutationFn: (next: Locale) => hubFetch<{ locale: Locale }>(`${token}/language`, { locale: next }),
+    onSuccess: (_result, next) => onPicked(next),
+    onError: (error) => toast.error(error instanceof Error ? error.message : t("Something went wrong. Try again.")),
+  });
+  if (!languageChoice() || !locale) return null;
+  const next = locale === "es" ? "en" : "es";
+  return (
+    <button type="button" className="hub-head-btn no-print" lang={next} aria-label={t("Language")} disabled={save.isPending} onClick={() => save.mutate(next)}>
+      <Icon name="globe" size={18} />
+      <span className="hub-head-text">{LOCALE_NAMES[next]}</span>
+    </button>
+  );
+}
+
 /** The company's logo, or its initials on its color when it has none (or the logo won't load). */
 function CompanyMark({ company, logoClass = "hub-logo", tileClass = "tile" }: { company: Pick<HubCompany, "name" | "logo">; logoClass?: string; tileClass?: string }) {
   const [broken, setBroken] = useState(false);
@@ -206,6 +225,7 @@ export function HubPage() {
   const printing = params.get("print") === "1";
   const view = useQuery({ queryKey: ["hub", token], queryFn: () => hubFetch<View>(token), retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2 });
   const [messaging, setMessaging] = useState<{ visit?: PortalVisit } | null>(null);
+  const [pickedLocale, setPickedLocale] = useState<Locale | null>(null);
   const { on: printable, print, printHere } = usePrintMode(Boolean(view.data));
   const printed = useRef(false);
   // The Hub has no sign-in: its PDF's print ticket comes with its link (pdfPrint.ts), for this quote or invoice only.
@@ -221,6 +241,8 @@ export function HubPage() {
   }, [view.data, printing, printHere]);
 
   const d = view.data;
+  const pageLocale = d ? clientLocale(pickedLocale ?? d.locale, null) : undefined;
+  useClientLocale(pageLocale);
   // The Hub has no session: its money shows in the business's currency, and its dates the way its
   // country writes them, from the page itself.
   if (d) {
@@ -242,7 +264,7 @@ export function HubPage() {
   if (d?.kind === "quote" && d.quote.range) {
     return (
       // The message dialog inside the page, so it takes the page's colors.
-      <RangeHub token={token} data={d} onChanged={() => view.refetch()} onAsk={() => setMessaging({})} onPrint={print}>
+      <RangeHub token={token} data={d} locale={d.locale ? pageLocale ?? null : null} onLanguage={setPickedLocale} onChanged={() => view.refetch()} onAsk={() => setMessaging({})} onPrint={print}>
         {messaging && <MessageDialog token={token} company={d.company.name} hubFetch={hubFetch} onClose={() => setMessaging(null)} />}
       </RangeHub>
     );
@@ -267,6 +289,7 @@ export function HubPage() {
               <span className="hub-company-text"><strong>{d.company.name}</strong><span>{d.kind === "client" ? "Your account" : d.kind === "quote" ? `Quote #${d.quote.number}` : `Invoice #${d.invoice.number}`}</span></span>
             </div>
             {/* Words beside the icons on a computer; on a phone round buttons, the words still their names. */}
+            {!preview && !site && <LanguageSwitch token={token} locale={d.locale ? pageLocale ?? null : null} hubFetch={hubFetch} onPicked={setPickedLocale} />}
             {d.company.phone && (
               <a className="hub-head-btn no-print" href={`tel:${d.company.phone}`}>
                 <Icon name="phone" size={18} />
@@ -501,7 +524,7 @@ function OptionCard({ option, price, picked, onPick, words, disabled = false }: 
  * later. On a computer the details are on the left and the price and buttons on the right; on a phone
  * it's one column (range.module.css). The exact price never reaches this page.
  */
-function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token: string; data: QuoteView; onChanged: () => void; onAsk: () => void; onPrint: () => void; children?: ReactNode }) {
+function RangeHub({ token, data, locale, onLanguage, onChanged, onAsk, onPrint, children }: { token: string; data: QuoteView; locale: Locale | null; onLanguage: (locale: Locale) => void; onChanged: () => void; onAsk: () => void; onPrint: () => void; children?: ReactNode }) {
   const q = data.quote;
   const range = q.range!;
   const company = data.company;
@@ -573,6 +596,7 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
             )}
           </div>
           <div className={cx(styles.headActions, "no-print")}>
+            {!data.preview && <LanguageSwitch token={token} locale={locale} hubFetch={hubFetch} onPicked={onLanguage} />}
             {phone && (
               <a className={styles.headBtn} href={phoneHref(phone)}>
                 <Icon name="phone" size={16} />

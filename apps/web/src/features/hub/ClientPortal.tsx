@@ -6,6 +6,7 @@
  */
 import { autopayDueText } from "@crewtavo/core/autopay";
 import type { ClientChecklist } from "@crewtavo/core/forms";
+import type { Locale } from "@crewtavo/core/i18n";
 import { friendOfferLine } from "@crewtavo/core/marketing";
 import { slotLabel, slotTime, type OpenSlot } from "@crewtavo/core/slots";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -46,6 +47,8 @@ export interface PortalVisit {
 type ChangeKind = "reschedule" | "cancel";
 export interface ClientView {
   kind: "client";
+  /** The language the page resolved for this client. Left out by older servers, and while nobody may choose one. */
+  locale?: Locale | null;
   company: { name: string; phone: string | null; email: string | null; website: string | null; timezone?: string | null; branding?: { color?: string } | null; privacy_url?: string | null };
   /** Minutes after a visit's start the crew may arrive (0: no window). Servers that don't send it give none. */
   arrival_window_min?: number;
