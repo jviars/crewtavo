@@ -14,6 +14,7 @@ import { clientAnswers } from "@crewtavo/core/forms";
 import { taxName } from "@crewtavo/core/money";
 import { servicePictureSrc } from "@crewtavo/core/presets";
 import { localDate } from "@crewtavo/core/time";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { bookingCheckout, bookingCheckoutPaid, expireBookingCheckout, stripeAccess } from "../integrations/stripe";
 import { noteFailedWrite } from "../lib/dbWrite";
@@ -129,7 +130,7 @@ export async function bookingMenu(env: Env, admin: Db, company: PricedCompany, f
 }
 
 /** An amount in the business's currency. */
-const money = (amount: number, currency: string) => new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(amount);
+const money = (amount: number, currency: string) => formatter("en", { currency }).moneyCents(amount);
 
 /** The form's answers in words, for the job's instructions: "Gate code: 1234". */
 const answersText = (questions: unknown, answers: unknown) =>

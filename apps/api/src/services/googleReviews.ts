@@ -39,6 +39,7 @@ import {
   type QuoteReview,
   type ReviewProblem,
 } from "@crewtavo/core/reviews";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import {
   deleteReply,
@@ -406,7 +407,7 @@ async function bringIn(env: Env, admin: Db, companyId: string, claim: string, sy
     const total = google.totalReviewCount ?? seen;
     const average = google.averageRating;
     const title = total
-      ? `Your Google reviews are in: ${total.toLocaleString("en-US")} ${total === 1 ? "review" : "reviews"}${average ? `, ${average.toFixed(1)} average` : ""}`
+      ? `Your Google reviews are in: ${formatter("en").number(total)} ${total === 1 ? "review" : "reviews"}${average ? `, ${average.toFixed(1)} average` : ""}`
       : "Your Google reviews are connected";
     const { error } = await admin.rpc("note_review_access", {
       p_company: companyId, p_claim: claim, p_kind: "in", p_title: title,

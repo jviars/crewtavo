@@ -1,6 +1,7 @@
 import { businessCountry } from "@crewtavo/core/countries";
-import { clockStyle, dateTag, weekStartsSunday, type ClockStyle } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import { taxPercent } from "@crewtavo/core/money";
+import { dateTag, weekStartsSunday, type ClockStyle } from "@crewtavo/core/regional";
 import { intlLocale, t } from "./i18n";
 
 /** Currencies a business can pick (Settings → Company and sign-up): the API takes the same list. */
@@ -10,24 +11,13 @@ let currency = "USD";
 
 /**
  * Numbers, dates and money in the app's language: "en-US", or "es-US" for Spanish (US-style
- * numbers and money with Spanish words: "jue, 15 de oct", "9:20 a.m."). Money's formatters are
- * made once per currency and language. Money shows the symbol people there write: "$" for Canadian
- * or Australian dollars too (not "CA$", "A$"), "R" for rand, "£", "€".
+ * numbers and money with Spanish words: "jue, 15 de oct", "9:20 a.m."). The Intl formatters are
+ * shared in @crewtavo/core/format rather than made again for every row. Money shows the symbol
+ * people there write: "$" for Canadian or Australian dollars too (not "CA$", "A$"), "R" for rand,
+ * "£", "€".
  */
-const moneyFormats = new Map<string, { money: Intl.NumberFormat; moneyCents: Intl.NumberFormat; compact: Intl.NumberFormat }>();
-function formats() {
-  const tag = intlLocale();
-  let found = moneyFormats.get(`${tag}|${currency}`);
-  if (!found) {
-    found = {
-      money: new Intl.NumberFormat(tag, { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }),
-      moneyCents: new Intl.NumberFormat(tag, { style: "currency", currency, currencyDisplay: "narrowSymbol" }),
-      compact: new Intl.NumberFormat(tag, { style: "currency", currency, currencyDisplay: "narrowSymbol", notation: "compact", maximumFractionDigits: 1 }),
-    };
-    moneyFormats.set(`${tag}|${currency}`, found);
-  }
-  return found;
-}
+const language = () => (intlLocale().startsWith("es") ? "es" : "en");
+const active = () => formatter(language(), { country, currency });
 
 /** The business's currency (companies.currency), which the session sets; numbers stay US-style, only the symbol changes. */
 export function setCurrency(code: string | null | undefined) {
@@ -75,12 +65,8 @@ export const companyCountry = () => country;
 export const dateLocale = () => {
   // The screen's language as intlLocale() has it (Spanish only on the screens that are, English in a
   // downloaded file), in the business's country's way.
-  const tag = intlLocale();
-  return dateTag(country, tag.startsWith("es") ? "es" : "en");
+  return active().dateLocale;
 };
-
-/** "07:05" on a 24-hour clock, as clockText writes it (some browsers' Intl writes "7:05"); "7:05 AM" on a 12-hour one. */
-const hourDigits = (): "2-digit" | "numeric" => (!dateLocale().startsWith("es") && clockStyle(country) === "24" ? "2-digit" : "numeric");
 
 /**
  * dateLocale() for words that are only in English, such as an office dialog that also opens on a
@@ -95,41 +81,30 @@ export const englishDateLocale = () => dateTag(country);
  * "07:00" and "13:30" on a 24-hour clock.
  */
 export function clockText(hour: number, minute = 0, { minutes = false, style }: { minutes?: boolean; style?: ClockStyle } = {}): string {
-  const clock = style ?? (dateLocale().startsWith("es") ? "a.m." : clockStyle(country));
-  const mm = String(minute).padStart(2, "0");
-  if (clock === "24") return `${String(hour % 24).padStart(2, "0")}:${mm}`;
-  const [am, pm] = clock === "AM" ? ["AM", "PM"] : clock === "a.m." ? ["a.m.", "p.m."] : ["am", "pm"];
-  return `${hour % 12 || 12}${minute || minutes ? `:${mm}` : ""} ${hour % 24 < 12 ? am : pm}`;
+  return active().clock(hour, minute, { minutes, style });
 }
 
-
-export const formatMoney = (n: number | null | undefined) => formats().money.format(n ?? 0);
-export const formatMoneyCents = (n: number | null | undefined) => formats().moneyCents.format(n ?? 0);
+export const formatMoney = (n: number | null | undefined) => active().money(n);
+export const formatMoneyCents = (n: number | null | undefined) => active().moneyCents(n);
 /** "$9.9K", "$1.2M"; amounts under $1,000 stay whole dollars ("$711", not "$710.8"). */
-export const formatMoneyCompact = (n: number | null | undefined) => (Math.abs(n ?? 0) < 1000 ? formats().money : formats().compact).format(n ?? 0);
+export const formatMoneyCompact = (n: number | null | undefined) => active().moneyCompact(n);
 
 /** "Thu, Oct 15" */
-export const formatDay = (value: string | Date) =>
-  new Date(value).toLocaleDateString(dateLocale(), { weekday: "short", month: "short", day: "numeric" });
+export const formatDay = (value: string | Date) => active().day(value);
 
 /** "7:20 AM", in `timeZone` when given (the company's), otherwise the browser's. */
-export const formatTime = (value: string | Date, timeZone?: string) =>
-  new Date(String(value).replace(" ", "T")).toLocaleTimeString(dateLocale(), { hour: hourDigits(), minute: "2-digit", timeZone });
+export const formatTime = (value: string | Date, timeZone?: string, options?: Intl.DateTimeFormatOptions) => active().time(value, timeZone, options);
 
-export const formatNumber = (n: number, digits = 0) =>
-  n.toLocaleString(intlLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const formatNumber = (n: number, digits = 0, minimumDigits = digits) => active().number(n, digits, minimumDigits);
 
 /** A tax rate (stored as a fraction) as a percent, to the 0.0001% it's kept to: "8.875%", "8.25%". */
-export const formatTaxRate = (rate: number | string | null | undefined) =>
-  `${taxPercent(rate).toLocaleString(intlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 })}%`;
+export const formatTaxRate = (rate: number | string | null | undefined) => `${active().number(taxPercent(rate), 4, 2)}%`;
 
 /** "Oct 16, 2026" */
-export const formatDate = (value: string | Date | null | undefined) =>
-  value ? new Date(String(value).length === 10 ? `${value}T12:00:00` : value).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", year: "numeric" }) : "—";
+export const formatDate = (value: string | Date | null | undefined, options?: Intl.DateTimeFormatOptions) => (value ? active().date(value, options) : "—");
 
 /** "Thu, Oct 16, 7:00 AM", in `timeZone` when given (the company's), otherwise the browser's. */
-export const formatDateTime = (value: string | Date, timeZone?: string) =>
-  new Date(value).toLocaleString(dateLocale(), { weekday: "short", month: "short", day: "numeric", hour: hourDigits(), minute: "2-digit", timeZone });
+export const formatDateTime = (value: string | Date, timeZone?: string, options?: Intl.DateTimeFormatOptions) => active().dateTime(value, timeZone, options);
 
 /** "3 days ago", "in 2 hours" */
 export function timeAgo(value: string | Date): string {
@@ -141,8 +116,10 @@ export function timeAgo(value: string | Date): string {
 }
 
 /** "Thursday", "jueves": a weekday's name in the app's language (0 is Sunday). */
-export const weekdayName = (day: number, width: "long" | "short" = "long") =>
-  new Date(Date.UTC(2026, 0, 4 + day, 12)).toLocaleDateString(dateLocale(), { weekday: width, timeZone: "UTC" });
+export const weekdayName = (day: number, width: "long" | "short" | "narrow" = "long") => active().weekday(day, width);
+
+/** "April", "abril": a month's name in the app's language (1 is January). */
+export const monthName = (month: number, width: "long" | "short" | "narrow" = "long") => active().month(month, width);
 
 const US_ZONES = ["America/New_York", "America/Chicago", "America/Denver", "America/Phoenix", "America/Los_Angeles", "America/Anchorage", "Pacific/Honolulu"];
 // For browsers that can't list every zone.

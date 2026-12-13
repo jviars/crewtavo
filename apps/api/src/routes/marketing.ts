@@ -38,7 +38,7 @@ import {
   type AskRule,
   type AskRuleKind,
 } from "@crewtavo/core/marketing";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -241,7 +241,7 @@ marketing.put("/campaigns/automated/:key", requireUser, requireCompany(ADMINS, "
     const days = own ? inactiveDays(rule.conditions) : (body.days ?? campaign.days.default);
     const { data: waiting, error: countError } = await db.rpc("inactive_client_count", { p_company: companyId, p_days: days });
     if (countError) throw dbError(countError);
-    if (waiting) throw new HttpError(409, `${waiting.toLocaleString("en-US")} past ${waiting === 1 ? "client qualifies" : "clients qualify"} already. Turn it on again to choose whether to email them too or only clients who reach it from now on.`);
+    if (waiting) throw new HttpError(409, `${formatter(c.var.locale).number(waiting)} past ${waiting === 1 ? "client qualifies" : "clients qualify"} already. Turn it on again to choose whether to email them too or only clients who reach it from now on.`);
   }
   const skipBacklog = turningOn && body.backlog === "skip";
   let ruleId: string;
@@ -299,10 +299,10 @@ marketing.post("/campaigns/automated/:key/test", requireUser, requireCompany(OFF
   const vars = {
     number: 1042,
     ...(key === "reengage" ? {} : { title: "Spring cleanup" }),
-    total: new Intl.NumberFormat("en-US", { style: "currency", currency: company.currency || "USD", currencyDisplay: "narrowSymbol" }).format(1250),
+    total: formatter("en", { currency: company.currency }).moneyCents(1250),
     address: "12 Oak Street",
     status: key === "close_quotes" ? "Awaiting response" : key === "win_back" ? "Lost" : "Active",
-    last_visit: new Date(`${lastVisit}T12:00:00Z`).toLocaleDateString(dateTag(company.country), { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }),
+    last_visit: formatter("en", { country: company.country }).date(`${lastVisit}T12:00:00Z`, { month: "long", timeZone: "UTC" }),
   };
   return sendTest(c, { to: body.to, subject: body.subject, body: body.body, vars, marketing: campaign.marketing, button: linkButton(key) });
 });

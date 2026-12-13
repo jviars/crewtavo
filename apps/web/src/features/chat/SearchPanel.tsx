@@ -8,6 +8,7 @@
  * The server searches as the person (GET /api/chat/search, public.chat_search), so the results are
  * only messages they can read. Tapping one opens it in its channel (?message=).
  */
+import { formatDate } from "@/lib/format";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -68,7 +69,7 @@ const daysAgo = (n: number) => {
   return isoDay(d);
 };
 const startOf = (day: string) => new Date(`${day}T00:00:00`).toISOString();
-const dayText = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: new Date(`${day}T12:00:00`).getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+const dayText = (day: string) => formatDate(`${day}T12:00:00`, { year: new Date(`${day}T12:00:00`).getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 
 /** Changing what's asked: typing replaces the address (so Back isn't a letter at a time), everything else adds to it. */
 function useSetSearch() {

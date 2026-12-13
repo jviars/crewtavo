@@ -16,7 +16,7 @@
 import { autopayBankText, autopayCoversMonthly, autopaySettings, autopayTimingText, methodExpiry, methodLabel, tipsAllowed, type AutopaySettings } from "@crewtavo/core/autopay";
 import { isPlaceholderEmail } from "@crewtavo/core/email";
 import { textsOff, textsOffReason } from "@crewtavo/core/marketing";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import {
   autopayStripeCheck,
@@ -140,12 +140,11 @@ export type AutopayTaskResult = {
 const appBase = (env: Env) => (env.APP_URL ?? "").replace(/\/$/, "");
 
 /** "$45.00" in the company's currency. */
-const money = (amount: number | string, currency: string | null | undefined) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: currency || "USD", currencyDisplay: "narrowSymbol" }).format(Number(amount));
+const money = (amount: number | string, currency: string | null | undefined) => formatter("en", { currency }).moneyCents(Number(amount));
 
 /** "Oct 31" where the company is, the way its country writes it ("31 Oct" in the UK). */
 const monthDay = (at: string, company: { timezone: string | null; country?: string | null }) =>
-  new Date(at).toLocaleDateString(dateTag(company.country), { month: "short", day: "numeric", timeZone: company.timezone || "UTC" });
+  formatter("en", { country: company.country }).date(at, { year: undefined, timeZone: company.timezone || "UTC" });
 
 /** Postgres raises its messages without a full stop; the Hub shows them as sentences. */
 const sentence = (message: string) => (/[.?]$/.test(message) ? message : `${message}.`);

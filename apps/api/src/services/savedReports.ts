@@ -36,7 +36,7 @@ import {
   type SavedReportView,
 } from "@crewtavo/core";
 import { marketingOn } from "@crewtavo/core/marketing";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { signToken, verifyToken } from "../lib/crypto";
 import { renderEmail } from "../lib/email";
@@ -137,21 +137,16 @@ export async function teamAccess(admin: Db, companyId: string): Promise<Map<stri
 const DONE_QUOTES = new Set(["approved", "converted"]);
 
 function writer(company: ReportCompany) {
-  const tag = dateTag(company.country);
-  const currency = company.currency || "USD";
-  const money = (n: number) => {
-    try {
-      return new Intl.NumberFormat(tag, { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2, minimumFractionDigits: Math.abs(n) >= 1000 || Number.isInteger(n) ? 0 : 2 }).format(n);
-    } catch {
-      return `${currency} ${n.toFixed(2)}`;
-    }
-  };
-  const number = (n: number, digits = 0) => new Intl.NumberFormat(tag, { maximumFractionDigits: digits, minimumFractionDigits: 0 }).format(n);
+  const format = formatter("en", { country: company.country, currency: company.currency });
+  const money = (n: number) => format.money(n, { maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2, minimumFractionDigits: Math.abs(n) >= 1000 || Number.isInteger(n) ? 0 : 2 });
+  const number = (n: number, digits = 0) => format.number(n, digits, 0);
   const hours = (n: number) => (n > 0 && n < 1 ? `${Math.max(1, Math.round(n * 60))} min` : `${number(n, n < 10 && n % 1 ? 1 : 0)} h`);
   const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : "0%");
-  const date = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString(tag, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const date = (d: string) => format.date(`${d.slice(0, 10)}T12:00:00Z`, { timeZone: "UTC" });
+  const month = (d: string) => format.date(`${d.slice(0, 10)}T12:00:00Z`, { month: "long", day: undefined, timeZone: "UTC" });
+  const made = (at: Date, timeZone: string | null | undefined) => format.dateTime(at, timeZone ?? undefined, { weekday: undefined, year: "numeric", hour: "numeric" });
   const plural = (n: number, one: string, many = `${one}s`) => `${number(n)} ${n === 1 ? one : many}`;
-  return { money, number, hours, pct, date, plural };
+  return { money, number, hours, pct, date, month, made, plural };
 }
 type Writer = ReturnType<typeof writer>;
 
@@ -277,7 +272,7 @@ function buckets(range: ReportRange, w: Writer): Array<{ label: string; from: st
       const from = new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 10);
       if (from > range.to) break;
       const to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-      out.push({ label: new Date(`${from}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }), from: from < range.from ? range.from : from, to: to > range.to ? range.to : to });
+      out.push({ label: w.month(from), from: from < range.from ? range.from : from, to: to > range.to ? range.to : to });
       m++;
       if (m > 12) { m = 1; y++; }
     }
@@ -536,7 +531,7 @@ export async function reportFiles(company: ReportCompany, name: string, doc: Rep
       company: company.name,
       title: name,
       subtitle: [`Metrics → ${viewLabel(doc.view)}`, doc.subject, periodLabel(doc.period, company)].filter(Boolean).join(" · "),
-      footer: `Made ${new Date().toLocaleString(dateTag(company.country), { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: company.timezone })}`,
+      footer: `Made ${w.made(new Date(), company.timezone)}`,
       paper: company.country === "US" || company.country === "CA" || !company.country ? "us-letter" : "a4",
       stats: doc.stats.map((s) => ({ label: s.label, value: s.value, note: s.note ?? null })),
       tables: doc.tables.map((t) => ({

@@ -25,6 +25,7 @@ import { audienceKeys, type CampaignAudience } from "@crewtavo/core/campaigns";
 import { marketingOn } from "@crewtavo/core/marketing";
 import { CANT_SHARE, type CantShare } from "@crewtavo/core/social";
 import { addressLine, backFit, backHtml, frontHtml, mailable, messageProblem, POSTCARD_SIZE_INFO, postcardMessage, postcardsMailHere, postcardsUsOnly, type AddressProblem, type MailingAddress, type PostcardSize } from "@crewtavo/core/postcards";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { createPostcard, listCards, lobAddress, lobMode, LobProblem, type LobMode, type LobSettings } from "../integrations/lob";
 import { loadSecret } from "../integrations/tokens";
@@ -229,7 +230,7 @@ export function unfitRecipients(size: PostcardSize, template: string, company: P
 }
 
 /** "for Ann Oak", "for Ann Oak and 2 other clients". */
-const forClients = (names: readonly string[]) => `for ${names[0]}${names.length > 1 ? ` and ${(names.length - 1).toLocaleString("en-US")} other ${names.length === 2 ? "client" : "clients"}` : ""}`;
+const forClients = (names: readonly string[]) => `for ${names[0]}${names.length > 1 ? ` and ${formatter("en").number(names.length - 1)} other ${names.length === 2 ? "client" : "clients"}` : ""}`;
 
 /** Said when a campaign stops part-way: a copy isn't a way to mail only the rest. */
 const COPY_MAILS_ALL = "A copy of this campaign would mail everyone again, those already mailed too, unless you narrow who it goes to.";
@@ -335,9 +336,9 @@ export async function startPostcards(env: Env, db: Db, companyId: string, id: st
   const { admin, campaign, company, lob, size, link } = await readyToMail(env, db, companyId, id, ask);
   const summary = must(await db.rpc("postcard_audience_summary", { p_company: companyId, p_audience: campaign.audience })) as unknown as { count: number };
   if (!summary.count) throw new HttpError(400, "No one in this audience has a complete mailing address.");
-  if (summary.count > MAX_POSTCARDS) throw new HttpError(400, `Postcard campaigns are limited to ${MAX_POSTCARDS.toLocaleString("en-US")} cards. Narrow the audience.`);
+  if (summary.count > MAX_POSTCARDS) throw new HttpError(400, `Postcard campaigns are limited to ${formatter("en").number(MAX_POSTCARDS)} cards. Narrow the audience.`);
   if (lob.mode === "live" && ask.confirm !== summary.count) {
-    throw new HttpError(409, `This mails ${summary.count.toLocaleString("en-US")} ${summary.count === 1 ? "postcard" : "postcards"} and Lob charges for each. Confirm that number to send.`);
+    throw new HttpError(409, `This mails ${formatter("en").number(summary.count)} ${summary.count === 1 ? "postcard" : "postcards"} and Lob charges for each. Confirm that number to send.`);
   }
   const unfit = unfitRecipients(size, campaign.message, company, link, (await audienceNow(db, companyId, campaign.audience)).map((r) => r.display_name));
   if (unfit.length) {

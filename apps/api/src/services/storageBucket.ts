@@ -66,6 +66,7 @@
 import { FILES_BUCKET, storageMoving, type StorageBackend, type StorageByHand, type StorageMove, type StorageOverview } from "@crewtavo/core";
 import { AwsClient } from "aws4fetch";
 import postgres from "postgres";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { randomId } from "../lib/crypto";
 import { asJson, HttpError } from "../lib/http";
@@ -497,7 +498,7 @@ class Unremoved extends Error {}
 
 const refused = (error: unknown) => error instanceof RailwayError && error.denied;
 
-const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
+const plural = (n: number, word: string) => `${formatter("en").number(n)} ${word}${n === 1 ? "" : "s"}`;
 /** A file's name for the page, without the business's folder at the front. */
 const shortName = (o: Pick<StoredObject, "name">) => o.name.replace(/^[0-9a-f-]{36}\//, "");
 

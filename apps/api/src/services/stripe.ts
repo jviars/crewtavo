@@ -7,6 +7,7 @@
  * directly (apps/api/test/stripe.test.ts).
  */
 import { taxLineLabel } from "@crewtavo/core";
+import { formatter } from "@crewtavo/core/format";
 import { serviceUrl, type Env } from "../env";
 import { providerTimeout } from "../integrations/registry";
 import { hmacSha256Hex, safeEqual } from "../lib/crypto";
@@ -370,14 +371,15 @@ const MAX_LINES = 20;
  */
 export function stripeLineItems(invoice: BillableInvoice, tipCents = 0, currency = "USD", taxName = "Tax"): Array<{ description: string; amount: number }> {
   const items: Array<{ description: string; amount: number }> = [];
+  const format = formatter("en", { currency });
   const lines = [...invoice.lines].sort((a, b) => a.sort - b.sort);
   if (lines.length <= MAX_LINES) {
     for (const line of lines) {
       const quantity = Number(line.quantity);
       const amount = cents(Math.round(quantity * Number(line.unit_price) * 100) / 100);
       if (!amount) continue;
-      const each = new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Number(line.unit_price));
-      items.push({ description: (quantity === 1 ? line.name : `${line.name} (${quantity.toLocaleString("en-US")} ${line.unit} × ${each})`).slice(0, 500), amount });
+      const each = format.moneyCents(Number(line.unit_price));
+      items.push({ description: (quantity === 1 ? line.name : `${line.name} (${format.number(quantity)} ${line.unit} × ${each})`).slice(0, 500), amount });
     }
   } else if (cents(invoice.subtotal)) {
     items.push({ description: `Invoice #${invoice.number}${invoice.subject ? `: ${invoice.subject}` : ""} (${lines.length} items)`.slice(0, 500), amount: cents(invoice.subtotal) });

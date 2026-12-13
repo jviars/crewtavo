@@ -37,7 +37,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { everyRow } from "@/lib/paging";
-import { formatMoneyCents } from "@/lib/format";
+import { formatDate, formatMoneyCents } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import styles from "./Timesheets.module.css";
 
@@ -82,7 +82,7 @@ export function CommissionStatement({ name, from, to, range, entries, onClose }:
   );
 }
 
-const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+const shortDay = (d: string) => formatDate(`${d}T12:00:00Z`, { year: undefined, timeZone: "UTC" });
 
 interface Rule extends CommissionRule {
   id: string;

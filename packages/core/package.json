@@ -67,6 +67,7 @@
     "./assistantChat": "./src/assistantChat.ts",
     "./aiSpend": "./src/aiSpend.ts",
     "./forms": "./src/forms.ts",
+    "./format": "./src/format.ts",
     "./markdown": "./src/markdown.ts",
     "./clientImport": "./src/clientImport.ts",
     "./customFields": "./src/customFields.ts",

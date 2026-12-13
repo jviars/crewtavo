@@ -4,7 +4,7 @@
  * crew uses kept free of English typed outside t() (scripts/i18n.mjs COVERED; `node scripts/i18n.mjs
  * report` lists what's left anywhere).
  */
-import { addCatalog, setLocale } from "@crewtavo/core/i18n";
+import { addCatalog, setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -19,7 +19,10 @@ addCatalog("es", {
   "Test: Read the <link>terms</link> before {date}": "Test: Lee los <link>términos</link> antes del {date}",
 });
 
-afterEach(() => setLocale("en"));
+afterEach(() => {
+  setLocale("en");
+  setLanguageChoice(false);
+});
 
 const html = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(node).replace(/<!-- -->/g, "");
 
@@ -32,6 +35,7 @@ describe("<T>", () => {
   });
 
   it("draws them inside the Spanish sentence, wherever Spanish puts them", () => {
+    setLanguageChoice(true);
     setLocale("es");
     expect(html(sentence())).toBe('Test: Lee los <a href="/license">términos</a> antes del <b>Oct 15</b>');
   });
@@ -53,6 +57,7 @@ describe("formatting", () => {
   });
 
   it("is es-US in Spanish: US money and numbers, Spanish days and times", () => {
+    setLanguageChoice(true);
     setLocale("es");
     expect(formatMoney(1234)).toBe("$1,234");
     expect(formatMoneyCents(1234.5)).toBe("$1,234.50");

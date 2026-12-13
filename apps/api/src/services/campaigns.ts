@@ -24,6 +24,7 @@ import { renderTemplate } from "@crewtavo/core";
 import { HUB_HOME_BUTTON, renderCampaignText, TEXT_LIMIT_MAX, textCampaignEstimate, textCampaignLink, textLinkSample, textProblems, trackableLinks, type CampaignChannel } from "@crewtavo/core/campaigns";
 import { inTextQuietHours, marketingOn, textQuietHoursEnd } from "@crewtavo/core/marketing";
 import { phoneMatchKey } from "@crewtavo/core/recipients";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { firstName, renderEmail } from "../lib/email";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
@@ -546,12 +547,12 @@ export async function startCampaign(env: Env, db: Db, companyId: string, id: str
   if (audience.length > 5000) throw new HttpError(400, "Campaigns are limited to 5,000 recipients. Narrow the audience.");
   const limit = Math.min(campaign.sms_limit ?? TEXT_LIMIT_MAX, TEXT_LIMIT_MAX);
   if (textAudience.length > limit) {
-    throw new HttpError(400, `This would text ${textAudience.length.toLocaleString("en-US")} clients, over this campaign's limit of ${limit.toLocaleString("en-US")}. Raise the limit or narrow the audience.`);
+    throw new HttpError(400, `This would text ${formatter("en").number(textAudience.length)} clients, over this campaign's limit of ${formatter("en").number(limit)}. Raise the limit or narrow the audience.`);
   }
   // The office saw a count before choosing Send: texts cost money, so a changed audience is shown again first.
   if (texting && texts !== textAudience.length) {
     const estimate = textCampaignEstimate(campaign.sms_body, textAudience, await companyForTexts(admin, companyId), textLinkSample(baseUrl ?? env.APP_URL ?? ""));
-    throw new HttpError(409, `The audience changed: this would now text ${estimate.texts.toLocaleString("en-US")} ${estimate.texts === 1 ? "client" : "clients"} (about ${estimate.segments.toLocaleString("en-US")} segments). Check the numbers and send again.`);
+    throw new HttpError(409, `The audience changed: this would now text ${formatter("en").number(estimate.texts)} ${estimate.texts === 1 ? "client" : "clients"} (about ${formatter("en").number(estimate.segments)} segments). Check the numbers and send again.`);
   }
 
   if (audience.length) {

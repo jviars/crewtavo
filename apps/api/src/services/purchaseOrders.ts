@@ -11,7 +11,7 @@ import { addressLines, localDate, taxName, taxNumber } from "@crewtavo/core";
 import { businessCountry } from "@crewtavo/core/countries";
 import { paperSize, pickTemplate } from "@crewtavo/core/documents";
 import { orderTotal } from "@crewtavo/core/inventory";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import type { DocumentCompany, DocumentData } from "../../../web/src/features/documents/types";
 import type { Env } from "../env";
 import { companyAddress, firstName, isEmail, renderEmail } from "../lib/email";
@@ -59,7 +59,7 @@ const cents = (n: number) => Math.round(n * 100) / 100;
  * `today` is the business's own day, the order's date until it's sent.
  */
 export function purchaseOrderDocument(order: PurchaseOrderRow, opts: { country: string | null; timezone: string }): DocumentData {
-  const tag = dateTag(opts.country);
+  const format = formatter("en", { country: opts.country });
   const s = order.supplier;
   const day = localDate(new Date(order.sent_at ?? order.created_at), opts.timezone);
   const total = orderTotal(order.lines);
@@ -70,7 +70,7 @@ export function purchaseOrderDocument(order: PurchaseOrderRow, opts: { country: 
     facts: [
       order.location ? `For ${order.location.name}` : null,
       order.job?.number != null ? `Job #${order.job.number}` : null,
-      order.expected_on ? `Needed by ${longDate(order.expected_on, tag)}` : null,
+      order.expected_on ? `Needed by ${longDate(order.expected_on, format)}` : null,
       s?.account_number ? `Our account ${s.account_number}` : null,
     ].filter((f): f is string => Boolean(f)),
     client: { name: s?.name ?? "Supplier", lines: [s?.contact_name ? `Attn: ${s.contact_name}` : null, s?.email ?? null, s?.phone ?? null].filter((l): l is string => Boolean(l)) },
@@ -149,12 +149,12 @@ export async function sendPurchaseOrder(
   if (!isEmail(to)) throw new HttpError(400, `${to} isn't a valid email address.`);
   if (!(await emailReady(env, companyId))) throw new HttpError(400, NO_EMAIL);
   const { pdf, name, row, data } = await purchaseOrderPdf(env, companyId, order);
-  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: row.currency || "USD", currencyDisplay: "narrowSymbol" });
+  const money = formatter("en", { currency: row.currency });
   const supplier = order.supplier;
   const greeting = `Hi ${supplier?.contact_name ? firstName(supplier.contact_name) : supplier?.name ?? "there"},`;
   const intro = body.message?.trim() || `Here's our purchase order #${order.number}, attached as a PDF.`;
   const parts = order.lines.map((l) => `- ${howMany(l.quantity, l.unit)} · ${l.name}${l.part_number ? ` (part no. ${l.part_number})` : ""}`).join("\n");
-  const facts = [data.total > 0 ? `Total: ${money.format(data.total)}` : null, ...(data.facts ?? [])].filter(Boolean).join("\n");
+  const facts = [data.total > 0 ? `Total: ${money.moneyCents(data.total)}` : null, ...(data.facts ?? [])].filter(Boolean).join("\n");
   const text = [greeting, intro, parts, facts, `Thanks,\n${row.name}`].filter(Boolean).join("\n\n");
   const footer = [row.name, companyAddress(row.address as Record<string, string>), row.phone].filter(Boolean).join(" · ");
   const result = await sendEmail(

@@ -8,9 +8,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase, unwrap } from "@/lib/api";
 import { pendingVisitExtras, type JobLineAdd } from "./fieldActions";
-import { intlLocale, t } from "@/lib/i18n";
+import { formatNumber } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
-const qty = (n: number) => new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 2 }).format(n);
+const qty = (n: number) => formatNumber(n, 2, 0);
 
 export interface ExtraScopeLine {
   id: string;

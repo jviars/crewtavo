@@ -14,7 +14,7 @@
  * land, not that the two look alike.
  */
 import { companySignatureLabel, documentColor, letterheadSrc, ownLetterhead, printsFullSheet, type LetterheadPicture, type TemplateSettings } from "@crewtavo/core/documents";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter, type Formatter } from "@crewtavo/core/format";
 // The pages' own measurements, words and contract blocks (apps/web), so the PDF is drawn as they are.
 import { contractBlocks } from "../../../web/src/lib/html";
 import { BODY_INSET, BODY_PAD_BOTTOM, BODY_PAD_TOP, PAGE_MARGIN, sheetOf } from "../../../web/src/features/documents/paper";
@@ -92,30 +92,18 @@ const paragraphs = (text: string | null | undefined) =>
  * (documents/words.ts longDate, with the same options), the way the business's country writes them:
  * "22 October 2026" in the UK.
  */
-export function longDate(value: string | null | undefined, tag: string): string {
-  if (!value) return "";
-  const d = new Date(value.length === 10 ? `${value}T12:00:00` : value);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(tag, { month: "long", day: "numeric", year: "numeric" });
+export function longDate(value: string | null | undefined, format: Formatter): string {
+  return value ? format.date(value, { month: "long" }) : "";
 }
 
 /**
  * "Oct 24, 2026" for the date beside a signature (documents/words.ts shortDate): a moment's day in
  * the time zone of whoever is printing, a day ("2026-10-24") that day anywhere; "24 Oct 2026" in the UK.
  */
-function shortDate(value: string | null | undefined, tag: string, timeZone?: string): string {
+function shortDate(value: string | null | undefined, format: Formatter, timeZone?: string): string {
   if (!value) return "";
   const day = value.length === 10;
-  const d = new Date(day ? `${value}T12:00:00` : value);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(tag, { month: "short", day: "numeric", year: "numeric", ...(!day && timeZone && { timeZone }) });
-}
-
-/** The business's currency with the symbol people there write ("$" for Canadian dollars, "R" for rand), or US dollars when it isn't one. */
-function moneyIn(currency: string): Intl.NumberFormat {
-  try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: currency || "USD", currencyDisplay: "narrowSymbol" });
-  } catch {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-  }
+  return format.date(value, { ...(!day && timeZone && { timeZone }) });
 }
 
 /** The running header's and the footer's line spacing, 1.2 of their 10.5 px. */
@@ -157,9 +145,8 @@ export function documentView({ template, company, data, pictures, currency, time
   const estimate = data.kind === "estimate";
   const kind = paper?.kind ?? (estimate ? "Estimate" : "Invoice");
   const color = documentColor(template, company.settings);
-  const tag = dateTag(country);
-  const format = moneyIn(currency);
-  const money = (n: number | null | undefined) => format.format(n ?? 0);
+  const format = formatter("en", { country, currency });
+  const money = format.moneyCents;
   const pic = (url: string | null | undefined) => (url ? pictures.get(url) ?? null : null);
   const own = ownLetterhead(template);
   const words = template.footer.trim();
@@ -170,7 +157,7 @@ export function documentView({ template, company, data, pictures, currency, time
   const top = g.box + g.running + BODY_PAD_TOP;
   const bottom = g.box + g.footer + BODY_PAD_BOTTOM;
   const sections = data.contract?.sections ?? [];
-  const section = (s: DocumentSection) => sectionView(s, pictures, tag, timeZone);
+  const section = (s: DocumentSection) => sectionView(s, pictures, format, timeZone);
 
   return {
     title: data.number ? `${kind} ${data.number}` : kind,
@@ -189,7 +176,7 @@ export function documentView({ template, company, data, pictures, currency, time
       client: data.client.name,
       lines: data.client.lines,
       heading: kind,
-      meta: [data.number != null && `No. ${data.number}`, data.date && longDate(data.date, tag), estimate && data.validUntil && `Good until ${longDate(data.validUntil, tag)}`, !estimate && data.dueOn && `Due ${longDate(data.dueOn, tag)}`].filter((m): m is string => Boolean(m)),
+      meta: [data.number != null && `No. ${data.number}`, data.date && longDate(data.date, format), estimate && data.validUntil && `Good until ${longDate(data.validUntil, format)}`, !estimate && data.dueOn && `Due ${longDate(data.dueOn, format)}`].filter((m): m is string => Boolean(m)),
     },
     strip: data.title || (data.facts?.length ?? 0) > 0 ? { title: data.title ?? "", facts: data.facts ?? [] } : null,
     options: (estimate && (data.options?.length ?? 0) >= 2 ? data.options! : []).map((o) => ({
@@ -207,7 +194,7 @@ export function documentView({ template, company, data, pictures, currency, time
     notes: paragraphs(data.notes),
     terms: paper ? [] : paragraphs(template.terms),
     sections: paper ? [] : sections.filter((s) => !estimate || s.place !== "terms").map(section),
-    signatures: estimate && signsAnything(template, data.signatures) ? signatures(template, company, data.signatures, sections.some((s) => s.place === "terms"), pictures, tag, timeZone) : null,
+    signatures: estimate && signsAnything(template, data.signatures) ? signatures(template, company, data.signatures, sections.some((s) => s.place === "terms"), pictures, format, timeZone) : null,
     termSections: estimate ? sections.filter((s) => s.place === "terms").map(section) : [],
   };
 }
@@ -255,7 +242,7 @@ type Block =
   | { kind: "table"; top: number; columns: number; rows: Array<{ cells: Array<{ head: boolean; span: number; runs: Run[] }>; columns: number }> };
 
 /** A contract section: its title, its paragraphs, lists, quotes and tables, and the box for the customer's initials. */
-function sectionView(section: DocumentSection, pictures: Pics, tag: string, timeZone?: string) {
+function sectionView(section: DocumentSection, pictures: Pics, format: Formatter, timeZone?: string) {
   // Read from its HTML in the browser that sent it (a server has no HTML parser): else its words alone.
   const blocks = section.blocks ?? contractBlocks(section.html);
   const title = section.title.trim();
@@ -291,7 +278,7 @@ function sectionView(section: DocumentSection, pictures: Pics, tag: string, time
   return {
     title,
     blocks: out,
-    initials: section.initials ? { date: done?.date ? shortDate(done.date, tag, timeZone) : "", picture: done ? pictures.get(done.image) ?? null : null } : null,
+    initials: section.initials ? { date: done?.date ? shortDate(done.date, format, timeZone) : "", picture: done ? pictures.get(done.image) ?? null : null } : null,
   };
 }
 
@@ -300,10 +287,10 @@ const signsAnything = (template: TemplateSettings, signatures: DocumentData["sig
   template.customer_signs || template.company_signs || Boolean(signatures?.customer?.image) || Boolean(signatures?.company?.image);
 
 /** The signature lines the template asks for, and any line someone already signed. */
-function signatures(template: TemplateSettings, company: DocumentCompany, signed: DocumentData["signatures"], terms: boolean, pictures: Pics, tag: string, timeZone?: string) {
+function signatures(template: TemplateSettings, company: DocumentCompany, signed: DocumentData["signatures"], terms: boolean, pictures: Pics, format: Formatter, timeZone?: string) {
   const line = (label: string, signature: DocumentSignature | null) => {
     const picture = signature?.image ? pictures.get(signature.image) ?? null : null;
-    return { label, picture, name: signature?.name ?? "", date: template.sign_dates && picture && signature?.date ? shortDate(signature.date, tag, timeZone) : "" };
+    return { label, picture, name: signature?.name ?? "", date: template.sign_dates && picture && signature?.date ? shortDate(signature.date, format, timeZone) : "" };
   };
   const customer = signed?.customer ?? null;
   const business = signed?.company ?? null;

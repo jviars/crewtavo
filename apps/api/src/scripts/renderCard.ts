@@ -4,6 +4,7 @@
  * decodes the JPEG and checks it's 1080 × 1080 with something drawn on it, and prints "Card rendered".
  * Without --check it writes the card to the path given (card.jpg by default).
  */
+import { formatter } from "@crewtavo/core/format";
 import { writeFileSync } from "node:fs";
 import { cardColors } from "@crewtavo/core/social";
 import { decode } from "jpeg-js";
@@ -25,7 +26,7 @@ if (process.argv.includes("--check")) {
     console.error(`The card came out wrong: ${image.width} × ${image.height}, ${values.size} shades.`);
     process.exit(1);
   }
-  console.log(`Card rendered: ${image.width} × ${image.height}, ${jpeg.length.toLocaleString("en-US")} bytes`);
+  console.log(`Card rendered: ${image.width} × ${image.height}, ${formatter("en").number(jpeg.length)} bytes`);
 } else {
   const out = process.argv[2] ?? "card.jpg";
   writeFileSync(out, jpeg);

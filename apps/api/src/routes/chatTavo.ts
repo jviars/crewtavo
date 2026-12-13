@@ -19,6 +19,7 @@
  */
 import { CHAT_MAX_CHARS, chatPlainText, levelLabel, TAVO_NAME, TAVO_TOKEN, toEditable, type ChatTavo } from "@crewtavo/core";
 import { type ChatEvent, type ChatMessage } from "@crewtavo/core/assistantChat";
+import { formatter } from "@crewtavo/core/format";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -369,9 +370,9 @@ async function threadOf(db: Db, companyId: string, asked: ChatMessageOut, timezo
   const named = await namesOf(db, companyId, shaped);
   // Its own earlier answers, those the person asking may read: an answer for someone who sees more stays theirs.
   const said = await saidOf(db, shaped.filter((m) => m.tavo).map((m) => m.id));
-  const when = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const format = formatter("en");
   // Written by anyone: nothing in a message closes the block it's read in.
-  const lineFor = (m: ChatMessageOut) => `[${when.format(new Date(m.created_at))}] ${m.tavo ? `${TAVO_NAME} (you)` : m.author?.name ?? "Crewtavo"}: ${lineOf(m, named, said).replace(/<\/?\s*chat\s*>/gi, "")}`;
+  const lineFor = (m: ChatMessageOut) => `[${format.dateTime(new Date(m.created_at), timezone, { hour: "numeric" })}] ${m.tavo ? `${TAVO_NAME} (you)` : m.author?.name ?? "Crewtavo"}: ${lineOf(m, named, said).replace(/<\/?\s*chat\s*>/gi, "")}`;
   const asking = lineFor(shaped.at(-1)!);
   const lines: string[] = [];
   let total = asking.length;

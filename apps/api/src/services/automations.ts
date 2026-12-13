@@ -50,7 +50,7 @@ import { daysSinceVisit, type AutomatedCampaign } from "@crewtavo/core/campaigns
 import { hidesExactPrice } from "@crewtavo/core/estimates";
 import { inTextQuietHours, marketingOn, REFERRAL_GAP_DAYS, REVIEW_GAP_DAYS, textQuietHoursEnd, textsOffReason } from "@crewtavo/core/marketing";
 import { clientRecipients, type Recipient } from "@crewtavo/core/recipients";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import { countsOn } from "@crewtavo/core/money";
 import type { Env } from "../env";
 import { companyAddress, companyFooter, firstName, isEmail, renderEmail } from "../lib/email";
@@ -143,7 +143,7 @@ export interface RunContext {
 const SUBJECTS: SubjectKind[] = ["client", "request", "quote", "job", "visit", "invoice"];
 
 export function money(amount: number | string | null | undefined, currency = "USD") {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Number(amount ?? 0));
+  return formatter("en", { currency }).moneyCents(Number(amount ?? 0));
 }
 
 /**
@@ -151,7 +151,8 @@ export function money(amount: number | string | null | undefined, currency = "US
  * 9:00 AM and 11:00 AM"; the way the business's country keeps time (" at 14:00" in the UK).
  */
 export function visitTime(startsAt: string, timeZone: string, windowMin = 0, country?: string | null) {
-  const at = (ms: number) => new Date(ms).toLocaleTimeString(dateTag(country), { hour: "numeric", minute: "2-digit", timeZone });
+  const format = formatter("en", { country });
+  const at = (ms: number) => format.time(new Date(ms), timeZone, { hour: "numeric" });
   const start = new Date(startsAt).getTime();
   return windowMin ? ` between ${at(start)} and ${at(start + windowMin * 60_000)}` : ` at ${at(start)}`;
 }
@@ -164,7 +165,7 @@ export function visitTime(startsAt: string, timeZone: string, windowMin = 0, cou
 export function visitWhen(startsAt: string | null | undefined, scheduledOn: string | null | undefined, timeZone: string, windowMin = 0, country?: string | null): { date: string; time: string } {
   const at = startsAt ?? (scheduledOn ? `${scheduledOn}T12:00:00Z` : null);
   return {
-    date: at ? new Date(at).toLocaleDateString(dateTag(country), { weekday: "long", month: "long", day: "numeric", timeZone: startsAt ? timeZone : "UTC" }) : "",
+    date: at ? formatter("en", { country }).date(at, { weekday: "long", month: "long", day: "numeric", year: undefined, timeZone: startsAt ? timeZone : "UTC" }) : "",
     time: startsAt ? visitTime(startsAt, timeZone, windowMin, country) : "",
   };
 }
@@ -182,8 +183,8 @@ export interface GoneVisit {
 export function moneyRange(low: number | string | null | undefined, high: number | string | null | undefined, currency = "USD") {
   const ends = [Number(low ?? 0), Number(high ?? 0)];
   const digits = ends.every((n) => Number.isInteger(n)) ? 0 : 2;
-  const format = new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol", minimumFractionDigits: digits, maximumFractionDigits: digits });
-  return `${format.format(ends[0]!)} to ${format.format(ends[1]!)}`;
+  const format = formatter("en", { currency });
+  return `${format.money(ends[0], { minimumFractionDigits: digits, maximumFractionDigits: digits })} to ${format.money(ends[1], { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 export { companyAddress, companyFooter };
@@ -418,7 +419,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
       const tz = co.timezone || "UTC";
       const last = await lastVisit(admin, companyId, client.id);
       facts = { status: client.status, days_since_visit: last ? daysSinceVisit(last, new Date(), tz) : null, autopay: await clientOnAutopay(admin, co, client.id) };
-      vars = { title: client.display_name, last_visit: last ? last.toLocaleDateString(dateTag(co.country), { month: "long", day: "numeric", year: "numeric", timeZone: tz }) : "" };
+      vars = { title: client.display_name, last_visit: last ? formatter("en", { country: co.country }).date(last, { month: "long", timeZone: tz }) : "" };
       label = client.display_name;
     }
   }
@@ -502,7 +503,7 @@ export async function withEvent(admin: Db, ctx: RunContext, trigger: string, act
   if (isMembershipTrigger(trigger)) {
     // The day it renews, ends or runs to, as the database wrote it (a date, so read as one in UTC).
     const day = text(event.renews_on ?? event.ends_on ?? event.term_ends_on ?? event.ended_on);
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T00:00:00Z`).toLocaleDateString(dateTag(ctx.company.country), { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }) : "";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? formatter("en", { country: ctx.company.country }).date(`${day}T00:00:00Z`, { month: "long", timeZone: "UTC" }) : "";
     return { ...ctx, vars: { ...ctx.vars, plan: { name: text(event.plan), date } } };
   }
   if (trigger === "visit.reschedule_requested" || trigger === "visit.cancel_requested") {

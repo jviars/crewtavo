@@ -24,7 +24,7 @@ import { Stat, StatStrip } from "@/components/ui/StatStrip";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { supabase, unwrap } from "@/lib/api";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { addDaysIso, dateLocale, formatMoneyCents, todayIn } from "@/lib/format";
+import { addDaysIso, dateLocale, formatMoneyCents, formatNumber, todayIn } from "@/lib/format";
 import { inEnglish, t } from "@/lib/i18n";
 import { hasRole, useSession } from "@/lib/session";
 import { memberName } from "../subs/memberName";
@@ -197,7 +197,7 @@ export function Mileage({ header, weekNav, week, team }: { header: (actions: Rea
                     ))}
                   </div>
                   <div className={styles.xAxis} aria-hidden="true">
-                    {w.perDay.map((x, i) => <span key={days[i]}><b>{x.truck + x.own ? roundDistance(x.truck + x.own).toLocaleString() : "—"}</b>{weekday(days[i]!)}</span>)}
+                    {w.perDay.map((x, i) => <span key={days[i]}><b>{x.truck + x.own ? formatNumber(roundDistance(x.truck + x.own)) : "—"}</b>{weekday(days[i]!)}</span>)}
                   </div>
                 </div>
                 <div className={styles.key}>

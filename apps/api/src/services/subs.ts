@@ -5,7 +5,7 @@
  * documents itself, under row-level security; these are the parts with a signed link or a message.
  */
 import { neededPaperwork, paperworkLinkIntro, paperworkLinkMessages, subDocumentLabel, type NeededPaperwork, type PaperworkRequirement } from "@crewtavo/core";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { firstName, renderEmail } from "../lib/email";
 import { HttpError, must } from "../lib/http";
@@ -40,8 +40,7 @@ export async function paperworkLink(env: Env, baseUrl: string, companyId: string
 }
 
 /** "Oct 6, 2026", the way the business's country writes it ("6 Oct 2026" in the UK). */
-const dateWords = (date: string, country: string | null | undefined) =>
-  new Intl.DateTimeFormat(dateTag(country), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(Date.parse(date));
+const dateWords = (date: string, country: string | null | undefined) => formatter("en", { country }).date(date, { timeZone: "UTC" });
 
 interface Sub {
   id: string;

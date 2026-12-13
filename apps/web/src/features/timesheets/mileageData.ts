@@ -3,6 +3,7 @@
  * they can log them in, and how far a day's visits are in order (core mileage.ts tripFromStops).
  * Everyone reads their own trips; crew leads their crew's; the office everyone's: the database decides.
  */
+import { formatNumber } from "@/lib/format";
 import { businessCountry } from "@crewtavo/core/countries";
 import { distanceUnit, tripFromStops, type DistanceUnit, type StopsTrip } from "@crewtavo/core/mileage";
 import { scheduleSettings } from "@crewtavo/core/routing";
@@ -96,10 +97,10 @@ export function useCrewsOf(companyId: string, userId: string | null) {
 export const unitOf = (session: Pick<Session, "company">) => distanceUnit(businessCountry(session.company));
 
 /** "23.4 mi", "37.7 km". */
-export const distanceLabel = (n: number, unit: DistanceUnit) => `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1, minimumFractionDigits: n % 1 ? 1 : 0 }).format(n)} ${unit}`;
+export const distanceLabel = (n: number, unit: DistanceUnit) => `${formatNumber(n, 1, n % 1 ? 1 : 0)} ${unit}`;
 
 /** A truck's odometer as it reads: 48,062.5. */
-export const odometer = (n: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(n);
+export const odometer = (n: number) => formatNumber(n, 1, 0);
 
 /**
  * How far someone's visits on a day are, in the day's order (the route the office set, else by

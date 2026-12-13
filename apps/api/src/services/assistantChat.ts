@@ -50,6 +50,7 @@ import { z } from "zod";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../assistant-tools";
 import { chatFileTools } from "../assistant-tools/chatFiles";
 import type { ToolContext } from "../assistant-tools/tool";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { loadPlan, planAccess, PlanTrouble, USAGE_URL, type Person } from "../integrations/chatgptPlan";
 import { OpenAiProblem, pickModel, respondWithKey, respondWithPlan, type OpenAiModel } from "../integrations/openai";
@@ -585,7 +586,7 @@ function areasWords(permissions: readonly Permission[]): string {
 
 /** The note told with each question: when, who, what they have open, and what it may change. */
 export function questionNote(input: { now: Date; timezone: string; name: string | null; role: Role; permissions?: readonly Permission[]; company: string; business?: BusinessFacts; access: ChatAccess; context: ChatContext | null; already?: string[] }): string {
-  const when = new Intl.DateTimeFormat("en-US", { timeZone: input.timezone, weekday: "long", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(input.now);
+  const when = formatter("en").dateTime(input.now, input.timezone, { weekday: "long", month: "long", year: "numeric", hour: "numeric" });
   const level =
     input.access.level === "areas"
       ? `${LEVEL_NOTE.areas} The areas: ${input.access.areas.map(assistantAreaLabel).join(", ") || "none"}.`

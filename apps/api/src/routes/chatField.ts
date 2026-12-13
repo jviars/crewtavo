@@ -18,6 +18,7 @@
 import { ADMINS, levelLabel, mentionsTavo, SALES, toEditable } from "@crewtavo/core";
 import { CUSTOM_STATUS, isAudio, STATUS_KINDS, STATUS_TEXT_MAX } from "@crewtavo/core/chatField";
 import { fileTitle } from "@crewtavo/core/drive";
+import { formatter } from "@crewtavo/core/format";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -78,7 +79,7 @@ const EDITS_JOBS = SALES;
 
 /** "Nov 28, 6:30 AM", where the business is. */
 function whenWritten(iso: string, timeZone: string | null) {
-  return new Date(iso).toLocaleString("en-US", { timeZone: timeZone || "UTC", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return formatter("en").time(iso, timeZone || "UTC", { month: "short", day: "numeric", hour: "numeric" });
 }
 
 /**

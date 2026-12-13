@@ -18,6 +18,7 @@ import { followPrice, inRangeMode, isSiteAdjustment, optionsRange, priceRange, r
 import { keptPrice, materialsPerUnit, serviceUnitCost, unpricedLinks, type MaterialLink } from "@crewtavo/core/materials";
 import { countsOn, optionBaseTotal, toCents } from "@crewtavo/core/money";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { abcConnection, AbcProblem } from "../integrations/abcSupply";
 import { isEmail } from "../lib/email";
@@ -580,12 +581,12 @@ export async function markRangeAccepted(env: Env, db: Db, companyId: string, use
   if (error) throw dbError(error);
   if (!acceptedAt) throw new HttpError(409, RANGE_NOT_WAITING);
 
-  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: company.data?.currency || "USD", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 });
+  const money = formatter("en", { currency: company.data?.currency });
   const client = quote.client?.display_name?.trim() || "The homeowner";
   const by = profile.data?.full_name?.trim() || "the office";
   const how = body.note?.trim();
   const leaning = option ? `, leaning toward ${option.name}` : "";
-  const text = `${client} said yes to the range (${money.format(range.low)} to ${money.format(range.high)})${leaning}, marked by ${by}.${how ? `\n${how}` : ""}`;
+  const text = `${client} said yes to the range (${money.money(range.low)} to ${money.money(range.high)})${leaning}, marked by ${by}.${how ? `\n${how}` : ""}`;
   // The yes is saved either way: a note that didn't save isn't worth an error the office would retry into a 409.
   const { error: noteError } = await db
     .from("messages")

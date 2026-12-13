@@ -11,8 +11,7 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { featureOn } from "@/components/shell/nav";
 import { supabase, unwrap } from "@/lib/api";
 import { everyRow } from "@/lib/paging";
-import { dateIn } from "@/lib/format";
-import { intlLocale } from "@/lib/i18n";
+import { dateIn, formatNumber } from "@/lib/format";
 import { can, hasRole, type Session } from "@/lib/session";
 
 type Who = Pick<Session, "role" | "permissions">;
@@ -286,4 +285,4 @@ export function stockLines(locationId: string, onHand: readonly OnHand[], target
 }
 
 /** A quantity as people say it: 4, 2.5, −1. */
-export const qty = (n: number) => new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 3 }).format(n);
+export const qty = (n: number) => formatNumber(n, 3, 0);

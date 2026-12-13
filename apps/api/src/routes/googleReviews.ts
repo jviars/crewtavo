@@ -9,6 +9,7 @@ import { ADMINS, OFFICE } from "@crewtavo/core";
 import { marketingOn } from "@crewtavo/core/marketing";
 import { isFresh, projectNumber, REPLY_MAX, reviewsFreshSince, SIGNIN_MESSAGE, type ReviewProblem } from "@crewtavo/core/reviews";
 import { Hono } from "hono";
+import { formatter } from "@crewtavo/core/format";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { catalogEntry } from "../integrations/registry";
@@ -131,7 +132,7 @@ googleReviews.post("/reviews/google/sync", requireUser, requireCompany(OFFICE, "
   return c.json({ status: "running" }, 202);
 });
 
-const reply = z.object({ comment: z.string().trim().min(1, "Write a reply first.").max(REPLY_MAX, `Google takes replies of up to ${REPLY_MAX.toLocaleString("en-US")} characters.`) });
+const reply = z.object({ comment: z.string().trim().min(1, "Write a reply first.").max(REPLY_MAX, `Google takes replies of up to ${formatter("en").number(REPLY_MAX)} characters.`) });
 
 /** Posts or replaces the reply on Google, where everyone can read it. */
 googleReviews.put("/reviews/:id/reply", requireUser, requireCompany(OFFICE, "marketing"), async (c) => {

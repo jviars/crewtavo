@@ -16,6 +16,7 @@
  */
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { knownTimeZoneName } from "@crewtavo/core/format";
 import { z } from "zod";
 import type { DocumentCompany, DocumentData } from "../../../web/src/features/documents/types";
 import type { TemplateSettings } from "@crewtavo/core/documents";
@@ -188,12 +189,7 @@ export const documentPdfInput = z.object({
 /** A time zone dates can be shown in ("America/New_York"), else none. */
 export function knownTimeZone(zone: string | undefined): string | undefined {
   if (!zone) return undefined;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return zone;
-  } catch {
-    return undefined;
-  }
+  return knownTimeZoneName(zone) ? zone : undefined;
 }
 
 /** How long a print ticket lasts: a page asks for one just before it sends the document. */

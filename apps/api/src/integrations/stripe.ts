@@ -16,7 +16,7 @@
  */
 import { memberPermissions, OFFICE, taxName, taxNumber, taxNumberLabel, type Role } from "@crewtavo/core";
 import { methodExpiry, methodLabel, tipsAllowed } from "@crewtavo/core/autopay";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson, HttpError } from "../lib/http";
@@ -1381,7 +1381,7 @@ async function disputed(admin: Db, route: WebhookRoute, type: string, dispute: D
   const { data: original } = await admin.from("payments").select("company_id, client_id, invoice_id, method, amount, tip_amount, invoice:invoices(number)").eq("processor_ref", ref).maybeSingle();
   if (!original || (route.companyId && original.company_id !== route.companyId)) return null;
   const number = (original.invoice as unknown as { number: number } | null)?.number;
-  const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: (dispute.currency || "usd").toUpperCase() }).format(dispute.amount / 100);
+  const amount = formatter("en", { currency: (dispute.currency || "usd").toUpperCase() }).moneyCents(dispute.amount / 100);
   const on = number ? ` on invoice #${number}` : "";
   const note = (suffix: string, subject: string, body: string) =>
     noteOnClient(admin, { company_id: original.company_id, client_id: original.client_id, invoice_id: original.invoice_id, key: `${dispute.id}:${suffix}`, subject, body });
@@ -1390,7 +1390,7 @@ async function disputed(admin: Db, route: WebhookRoute, type: string, dispute: D
     const dueBy = dispute.evidence_details?.due_by;
     // The day as the business's country writes it: "by November 3", "by 3 November" in the UK.
     const country = dueBy ? (await admin.from("companies").select("country").eq("id", original.company_id).maybeSingle()).data?.country : null;
-    const due = dueBy ? ` by ${new Date(dueBy * 1000).toLocaleDateString(dateTag(country), { month: "long", day: "numeric" })}` : "";
+    const due = dueBy ? ` by ${formatter("en", { country }).date(new Date(dueBy * 1000), { month: "long", year: undefined })}` : "";
     await note("opened", "Payment disputed", `The client disputed the ${amount} payment${on} with their bank (${dispute.reason.replace(/_/g, " ")}). Stripe holds the money until it's settled. Respond in Stripe${due} to keep it.`);
   } else if (dispute.status === "lost") {
     // Stripe's amount includes the tip, which the payment keeps apart: like a refund, what the bank

@@ -29,7 +29,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { backupNight, backupsToKeep, backupWarning, BACKUP_STALE_HOURS, BACKUP_WARN_AGAIN_HOURS, type BackupEntry, type BackupStatus } from "@crewtavo/core";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { noteFailedWrite } from "../lib/dbWrite";
 import { HttpError } from "../lib/http";
@@ -455,7 +455,7 @@ export async function backupStatus(env: Env, admin: Db, now = new Date()): Promi
 
 /** "October 6" where the business is, the way its country writes it ("6 October" in the UK). */
 const dayOf = (iso: string, company: { timezone: string; country?: string | null }) =>
-  new Date(iso).toLocaleDateString(dateTag(company.country), { month: "long", day: "numeric", timeZone: company.timezone });
+  formatter("en", { country: company.country }).date(iso, { month: "long", year: undefined, timeZone: company.timezone });
 
 /**
  * Tells the owners, once, when the night's backup has failed every try, and when there's been no
