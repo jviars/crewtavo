@@ -12,6 +12,7 @@
  *                        (supabase/migrations/20261031000100_referral_credits.sql).
  */
 import { triggerDef, type Action, type Condition } from "./automations";
+import { msg } from "./i18n";
 import { toUnits, type Amount } from "./money";
 import { REVIEW_STOP_NOTE } from "./reviews";
 import { addDays, localDate, localTime, zonedTimeToUtc } from "./time";
@@ -806,7 +807,7 @@ export interface ReferralSettings {
  * The button a referral ask's {{link}} becomes (on a line of its own): the client's own link to pass
  * on, written out under it too, not "Request a quote", which is what the friend's page is for.
  */
-export const REFERRAL_LINK_BUTTON = "Your referral link";
+export const REFERRAL_LINK_BUTTON = msg("Your referral link");
 
 /** The referral ask's email until the business writes its own (settings.referrals.message). */
 export const DEFAULT_REFERRAL_MESSAGE =

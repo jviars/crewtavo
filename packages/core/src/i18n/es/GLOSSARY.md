@@ -63,6 +63,11 @@ Read the line in its screen before writing it: the same English can need differe
 | Required reading | Lectura obligatoria | |
 | Chat / channel | Chat / canal | |
 | Mention | Mención | "@mencionar" |
+| Autopay | Pago automático | |
+| Tip | Propina | |
+| Review (a customer's) | Reseña | |
+| Referral | Referido | |
+| Unsubscribe | Cancelar la suscripción | |
 | Deposit | Anticipo | |
 | Balance due | Saldo pendiente | |
 | Change order | Orden de cambio | |

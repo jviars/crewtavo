@@ -20,6 +20,22 @@ export default {
   "Not found.": "No se encontró.",
   "Something this refers to no longer exists. Refresh the page and try again.": "Eso tiene que ver con algo que ya no existe. Vuelve a cargar la página e intenta de nuevo.",
 
+
+  // The fixed words in an email's own frame (lib/email.ts): its buttons and unsubscribe link.
+  "Add a tip": "Agregar una propina",
+  "Manage autopay": "Administrar el pago automático",
+  "View online": "Ver en línea",
+  "Request a quote": "Solicitar una cotización",
+  "Leave a review": "Dejar una reseña",
+  "Open the request": "Abrir la solicitud",
+  "Open the application": "Abrir la solicitud de empleo",
+  "Unsubscribe": "Cancelar la suscripción",
+  "Open the guide": "Abrir la guía",
+  "Request work": "Solicitar un servicio",
+  "Your referral link": "Su enlace de referido",
+  "Confirm autopay": "Confirmar el pago automático",
+  "Save your card": "Guardar su tarjeta",
+
   // Validation (lib/http.ts friendlyIssue): the wording avoids gendered adjectives for the field's name.
   "Something in the form isn't right. Check it and try again.": "Algo en el formulario no está bien. Revísalo e intenta de nuevo.",
   "Enter a valid email address.": "Escribe un correo electrónico válido.",

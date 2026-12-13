@@ -13,6 +13,7 @@
  *   - what Settings → Payments shows (autopayStatus).
  * Uses the admin client, and every lookup filters by company. Crews never reach any of it.
  */
+import { msg } from "@crewtavo/core/i18n";
 import { autopayBankText, autopayCoversMonthly, autopaySettings, autopayTimingText, methodExpiry, methodLabel, tipsAllowed, type AutopaySettings } from "@crewtavo/core/autopay";
 import { isPlaceholderEmail } from "@crewtavo/core/email";
 import { textsOff, textsOffReason } from "@crewtavo/core/marketing";
@@ -840,7 +841,7 @@ export async function sendAutopayInvite(
   const text = (url: string) => words(url).email;
   const sms = (url: string) => words(url).sms;
   // The button says what tapping it does here; receipts and notices keep "Manage autopay".
-  const button = card ? "Confirm autopay" : "Save your card";
+  const button = card ? msg("Confirm autopay") : msg("Save your card");
   const result = input.channel === "email" ? await emailFrom(env, company, client.email!.trim(), subject, text(links.own), base, button) : await textWithStopLine(admin, input.companyId, client.phone!, sms(links.own), (text) => sendSms(env, { to: client.phone!, body: text, company: input.companyId, kept: true }));
   if (input.channel === "sms") await noteRefusedText(admin, client, client.phone!, result, input.companyId);
   if (!result.sent) throw new Error(result.reason ?? "The invite wasn't sent.");

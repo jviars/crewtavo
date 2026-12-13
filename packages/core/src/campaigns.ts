@@ -13,6 +13,7 @@
  * reads both kinds (supabase/migrations/20261031000200_automated_campaigns.sql).
  */
 import { greetingName, renderTemplate, type Action, type Condition } from "./automations";
+import { msg } from "./i18n";
 import { addStopLine, sameConditions, smsSegments } from "./marketing";
 import { localDate } from "./time";
 
@@ -325,8 +326,8 @@ export const hasTrackableLink = (text: string) => /\{\{\s*link\s*\}\}/i.test(tex
  * (a campaign's link, where a client can ask for work) is "Request work"; a quote's page is "View
  * online" (lib/email.ts). The preview draws the same button.
  */
-export const HUB_HOME_BUTTON = "Request work";
-export const HUB_PAGE_BUTTON = "View online";
+export const HUB_HOME_BUTTON = msg("Request work");
+export const HUB_PAGE_BUTTON = msg("View online");
 export const linkButton = (key: AutomatedKey | "one_off") => (key === "close_quotes" ? HUB_PAGE_BUTTON : HUB_HOME_BUTTON);
 
 const SIGN_OFF = /^(thanks|thank you|many thanks|best|all the best|cheers|sincerely|regards|kind regards|warm regards|warmly|talk soon|see you|—|-)/i;

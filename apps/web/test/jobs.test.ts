@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { repeatText, scheduleText, seasonText } from "../src/features/jobs/repeatText";
 
 // The job page says a recurring job's repeat in sentence case, the way the rest of the app writes.
@@ -22,9 +24,22 @@ describe("a job's repeat", () => {
     expect(repeatText("RRULE:FREQ=MONTHLY;INTERVAL=2;BYDAY=3WE")).toBe("Every 2 months, third Wednesday");
   });
 
-  it("falls back to RRule's wording, capitalized, for anything else", () => {
-    expect(repeatText("FREQ=YEARLY;BYMONTH=4;BYMONTHDAY=15")).toBe("Every April on the 15th");
+  it("says a rule outside its patterns is custom rather than leaning on RRule's English", () => {
+    expect(repeatText("FREQ=YEARLY;BYMONTH=4;BYMONTHDAY=15")).toBe("Custom repeat: FREQ=YEARLY;BYMONTH=4;BYMONTHDAY=15");
     expect(repeatText("FREQ=DAILY;INTERVAL=1")).toBe("Daily");
+  });
+
+  it("reads in Spanish where the app is in Spanish, and stays English until language choice is on", () => {
+    installSpanish();
+    setLocale("es");
+    try {
+      expect(repeatText("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU")).toBe("Cada 2 semanas: martes");
+      expect(scheduleText("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TH", [4, 5, 6])).toBe("Cada semana: lunes y jueves, de abril a junio");
+      expect(repeatText("FREQ=MONTHLY;BYDAY=1MO")).toBe("Cada mes: el primer lunes");
+    } finally {
+      setLocale("en");
+      setLanguageChoice(false);
+    }
   });
 });
 

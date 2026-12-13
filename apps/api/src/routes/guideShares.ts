@@ -36,6 +36,7 @@
  * pictures send at most a day's worth (lib/linkBudget.ts), so a link posted somewhere public can't
  * run up the bill; a new link starts afresh.
  */
+import { msg } from "@crewtavo/core/i18n";
 import { ADMINS } from "@crewtavo/core";
 import { emailKey } from "@crewtavo/core/email";
 import { GUIDE_CODE_MINUTES, GUIDE_CODE_TRIES, GUIDE_KEY_DAYS, GUIDE_SHARE_ACCESS, MAX_SHARE_ADD, MAX_SHARE_PEOPLE, guideCodeEmail, guideInviteEmail, guideShareUrl, pictureName, sharedPictures, type GuideShareAccess } from "@crewtavo/core/guideShares";
@@ -126,7 +127,7 @@ guideShares.patch("/guides/:id/share", requireUser, sharer, async (c) => {
 async function invite(c: Ctx, guide: Guide, share: ShareRow, to: string, company: { name: string; settings: unknown }, by: string | null) {
   const base = appUrl(c);
   const message = guideInviteEmail({ companyName: company.name, title: guide.title, url: guideShareUrl(base, share.token), by, access: share.access === "anyone" ? "anyone" : "restricted" });
-  const email = renderEmail({ companyName: company.name, logo: logoImage(base, c.var.companyId, company.settings), text: message.text, button: "Open the guide" });
+  const email = renderEmail({ companyName: company.name, logo: logoImage(base, c.var.companyId, company.settings), text: message.text, button: msg("Open the guide") });
   return sendEmail(c.env, { to, subject: message.subject, text: email.text, html: email.html, fromName: company.name }, c.var.companyId);
 }
 

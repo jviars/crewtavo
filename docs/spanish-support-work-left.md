@@ -401,7 +401,7 @@ by a failing coverage test.
 ## Checklist
 
 - [x] 0. Small fixes and a refresh
-- [ ] 1. Groundwork
+- [x] 1. Groundwork
 - [ ] 2. Clients: pages
 - [ ] 3. Clients: emails, texts, PDFs, payments, database text
 - [ ] 4. Server and database text the office meets

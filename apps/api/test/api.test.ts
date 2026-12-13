@@ -727,6 +727,30 @@ describe("email rendering", () => {
     expect(text).toContain("1 Main St, Radford, VA");
   });
 
+  it("writes the email's own frame in the recipient's language, and stays English until they may choose one", () => {
+    const parts = {
+      companyName: "Acme Lawn",
+      text: "See it here:\n\nhttps://ops.example.com/hub/abc",
+      unsubscribeUrl: "https://ops.example.com/u/unsub",
+      locale: "es" as const,
+    };
+    const hidden = renderEmail(parts);
+    expect(hidden.html).toContain('<html lang="en-US">');
+    expect(hidden.html).toContain(">View online</a>");
+    expect(hidden.text).toContain("Unsubscribe: https://ops.example.com/u/unsub");
+
+    setLanguageChoice(true);
+    try {
+      const spanish = renderEmail(parts);
+      expect(spanish.html).toContain('<html lang="es-US">');
+      expect(spanish.html).toContain(">Ver en línea</a>");
+      expect(spanish.html).toContain(">Cancelar la suscripción</a>");
+      expect(spanish.text).toContain("Cancelar la suscripción: https://ops.example.com/u/unsub");
+    } finally {
+      setLanguageChoice(false);
+    }
+  });
+
   it("sends a campaign's links through tracked ones, showing each as written, and never tracks unsubscribing", () => {
     const tracked = (url: string) => `https://ops.example.com/api/public/c/tok/${url.includes("review") ? 1 : 0}`;
     const { html, text } = renderEmail({

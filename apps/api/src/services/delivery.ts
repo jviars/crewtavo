@@ -189,7 +189,7 @@ export async function deliverNotifications(env: Env, options: { minAgeSeconds?: 
           ].filter(Boolean).join("\n\n");
           const result = await sendEmail(
             env,
-            { to: emailTo, subject: forEmail.length === 1 ? shown(forEmail[0]!).title : t("{count} updates from {company}", { count: forEmail.length, company: company.name }), ...renderEmail({ companyName: company.name, text }), replyTo: company.email ?? undefined, fromName: company.name },
+            { to: emailTo, subject: forEmail.length === 1 ? shown(forEmail[0]!).title : t("{count} updates from {company}", { count: forEmail.length, company: company.name }), ...renderEmail({ companyName: company.name, text, locale: person.locale }), replyTo: company.email ?? undefined, fromName: company.name },
             companyId,
           );
           const problem = result.sent ? null : sendProblem(result);
