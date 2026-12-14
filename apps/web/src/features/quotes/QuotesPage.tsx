@@ -27,7 +27,7 @@ import { msg, T, t } from "@/lib/i18n";
 
 // A tab for one status says it as the status pill does.
 const FILTERS = [
-  { key: "open", label: msg("Open"), statuses: ["draft", "sent", "changes_requested", "approved"] },
+  { key: "open", label: msg("Open", "list"), statuses: ["draft", "sent", "changes_requested", "approved"] },
   { key: "draft", label: statusText("quote", "draft"), statuses: ["draft"] },
   { key: "sent", label: statusText("quote", "sent"), statuses: ["sent"] },
   // Open puts these first, so the tab only shows while it's the one picked (?status=changes).
@@ -260,7 +260,7 @@ export function QuotesPage() {
             value={filter}
             onChange={setFilter}
             // A zero says nothing a tab without a number doesn't.
-            options={FILTERS.map((f) => ({ value: f.key, label: f.label, count: counts.data && COUNTED.includes(f.key) ? counts.data[f.key] || undefined : undefined, hidden: f.key === "changes" && filter !== "changes" }))}
+            options={FILTERS.map((f) => ({ value: f.key, label: t(f.label), count: counts.data && COUNTED.includes(f.key) ? counts.data[f.key] || undefined : undefined, hidden: f.key === "changes" && filter !== "changes" }))}
           />
         }
         search={<SearchField value={search} onChange={setSearch} placeholder={t("Search title, client or #")} label={t("Search quotes")} />}

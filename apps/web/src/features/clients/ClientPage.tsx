@@ -589,7 +589,7 @@ export function ClientPage() {
                 {work.data && tab === "invoices" && (
                   <WorkList
                     empty={t("No invoices yet")}
-                    rows={work.data.invoices.map((i) => ({ to: `/invoices/${i.id}`, number: i.number, title: i.due_on ? t("Due {date}", { date: formatDate(i.due_on) }) : t("Invoice"), end: <><EntityStatus kind="invoice" status={i.status} /><b>{formatMoney(i.balance_due > 0 ? i.balance_due : i.total)}</b></> }))}
+                    rows={work.data.invoices.map((i) => ({ to: `/invoices/${i.id}`, number: i.number, title: i.due_on ? t("Due {date}", { context: "invoice", date: formatDate(i.due_on) }) : t("Invoice"), end: <><EntityStatus kind="invoice" status={i.status} /><b>{formatMoney(i.balance_due > 0 ? i.balance_due : i.total)}</b></> }))}
                   />
                 )}
               </div>

@@ -20,7 +20,7 @@ import { msg, t } from "@/lib/i18n";
 
 // A tab for one status says it as the status pill does.
 const FILTERS = [
-  { key: "open", label: msg("Open"), statuses: ["new", "assessment_scheduled", "assessment_complete"] },
+  { key: "open", label: msg("Open", "list"), statuses: ["new", "assessment_scheduled", "assessment_complete"] },
   { key: "new", label: statusText("request", "new"), statuses: ["new"] },
   { key: "assessment", label: msg("Assessments"), statuses: ["assessment_scheduled", "assessment_complete"] },
   { key: "done", label: msg("Quoted or converted"), statuses: ["quoted", "converted"] },

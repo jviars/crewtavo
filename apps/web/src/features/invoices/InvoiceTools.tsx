@@ -401,7 +401,7 @@ export function ChargeCardsDialog({ onClose }: { onClose: () => void }) {
                         <span className={styles.pickText}>
                           <span className={styles.pickName}>{r.client_name}</span>
                           <span className={styles.pickSub}>
-                            #{r.number} · <span className={r.status === "overdue" ? "text-danger" : undefined}>{r.due_on ? t("Due {date}", { date: formatDate(r.due_on) }) : t("Due on receipt")}</span> · {r.card}
+                            #{r.number} · <span className={r.status === "overdue" ? "text-danger" : undefined}>{r.due_on ? t("Due {date}", { context: "invoice", date: formatDate(r.due_on) }) : t("Due on receipt")}</span> · {r.card}
                           </span>
                         </span>
                         <span className={styles.pickEnd}>
