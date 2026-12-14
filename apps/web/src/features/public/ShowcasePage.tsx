@@ -43,7 +43,7 @@ export function ShowcasePage() {
     ? ([
         { key: "before", label: t("Before", { context: "photo" }), photos: before, alt: t("Before photo") },
         { key: "after", label: t("After", { context: "photo" }), photos: after, alt: t("After photo") },
-        { key: "more", label: before.length || after.length ? t("More photos") : null, photos: group("photo"), alt: before.length || after.length ? t("More photos photo") : t("Photo of the work") },
+        { key: "more", label: before.length || after.length ? t("More photos") : null, photos: group("photo"), alt: before.length || after.length ? t("Another photo of the work") : t("Photo of the work") },
       ] as const)
     : [];
   const photoSection = ({ key, label, photos, alt }: (typeof sections)[number]) =>
@@ -51,7 +51,7 @@ export function ShowcasePage() {
       <section key={key} className={s.photos} aria-label={label ?? t("Photos")}>
         {label && <h2 className={k.h2}>{label}</h2>}
         <div className={s.grid}>
-          {photos.map((p) => <img key={p.src} src={p.src} alt={label ? alt : t("Photo of the work")} loading="lazy" />)}
+          {photos.map((p) => <img key={p.src} src={p.src} alt={alt} loading="lazy" />)}
         </div>
       </section>
     ) : null;

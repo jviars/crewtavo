@@ -197,9 +197,17 @@ export function translateNotice<N extends { kind?: string | null; title: string;
   return notice;
 }
 
-/** An error message (the database's, or the server's) in a person's language, or as it came. */
-export function translateError(locale: Locale | string | null | undefined, message: string): string {
+/**
+ * An error message (the database's, or the server's) in a person's language, or as it came. For a
+ * client (the Client Hub, a booking form, a link opened without signing in) a line's "client::"
+ * version, written with usted, is used when it has one.
+ */
+export function translateError(locale: Locale | string | null | undefined, message: string, client = false): string {
   if (locale !== "es" || !tables.es || !message) return message;
+  if (client) {
+    const theirs = translator("es")(message, { context: "client" });
+    if (theirs !== message) return theirs;
+  }
   const exact = translator("es")(message);
   if (exact !== message) return exact;
   return apply("es", message, tables.es.errors) ?? message;

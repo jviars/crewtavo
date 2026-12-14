@@ -522,6 +522,12 @@ export default {
   "Something went wrong.": "Algo salió mal.",
   "Something went wrong. Try again.": "Algo salió mal. Intenta de nuevo.",
   "client::Something went wrong. Try again.": "Algo salió mal. Intente de nuevo.",
+  // What the server answers a client (the Client Hub, a booking form, a link opened without signing in) uses usted
+  "client::Something went wrong on our end. Try again in a moment.": "Algo salió mal de nuestro lado. Intente de nuevo en un momento.",
+  "client::You don't have permission to do that.": "No tiene permiso para hacer eso.",
+  "client::One of the values isn't allowed. Check the form and try again.": "Uno de los valores no se permite. Revise el formulario e intente de nuevo.",
+  "client::Something you entered doesn't look right. Check the form and try again.": "Algo de lo que escribió no parece correcto. Revise el formulario e intente de nuevo.",
+  "client::Enter your email address, like name@example.com.": "Escriba su correo electrónico, como nombre@ejemplo.com.",
   "Something went wrong. Refresh the page and try again.": "Algo salió mal. Vuelve a cargar la página e intenta de nuevo.",
   "Crewtavo's storage is full. An owner or admin can raise the limit in Settings → Storage, or empty the Trash.": "El almacenamiento de Crewtavo está lleno. El dueño o un administrador puede subir el límite en Configuración → Almacenamiento, o vaciar la Papelera.",
   "You don't have permission to do that.": "No tienes permiso para hacer eso.",

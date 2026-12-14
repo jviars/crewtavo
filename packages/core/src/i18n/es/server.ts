@@ -67,4 +67,18 @@ export default {
   "validation::key": "clave",
   "validation::amount": "monto",
   "validation::Configuration ID": "ID de configuración",
+  // What clients' forms send (the booking form, a referral, the Client Hub's requests, tips and promo codes)
+  "validation::phone": "teléfono",
+  "validation::title": "título",
+  "validation::details": "detalles",
+  "validation::reason": "motivo",
+  "validation::tip": "propina",
+  "validation::code": "código",
+  "validation::city": "ciudad",
+  "validation::email": "correo electrónico",
+  "validation::promo code": "código promocional",
+  "validation::services": "servicios",
+  "validation::address": "dirección",
+  "validation::language": "idioma",
+  "validation::payment method": "método de pago",
 } satisfies Catalog;

@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Json } from "@crewtavo/core";
-import { isLocale, languageChoice, msg, translator, type Locale, type Translate } from "@crewtavo/core/i18n";
+import { forClients, isLocale, languageChoice, msg, translator, type Locale, type Translate } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { z } from "zod";
 import type { AppEnv, Env } from "../env";
@@ -17,6 +17,16 @@ export const savedLocale = (value: unknown): Locale | null => (isLocale(value) ?
  * choose one, so the page is exactly as it was before languages.
  */
 export const pageLocale = (client: unknown, business: unknown): Locale | null => (languageChoice() ? savedLocale(client) ?? savedLocale(business) ?? "en" : null);
+
+/**
+ * Requests a client makes: the Client Hub and the links and forms opened without signing in. They
+ * are answered with usted where a line has a "client::" version. A team member's stop-a-report
+ * page is the exception: it speaks to them as the app does.
+ */
+export const isClientPath = (path: string): boolean => /^\/api\/(hub|public)\//.test(path) && !path.startsWith("/api/public/report-stop/");
+
+/** The translator a request answers with: the person's own, or with usted when it's a client's. */
+export const requestTranslator = (path: string, t: Translate): Translate => (isClientPath(path) ? forClients(t) : t);
 
 /** Throw this from handlers; the error handler turns it into { error } JSON. */
 export class HttpError extends HTTPException {
@@ -66,14 +76,14 @@ export async function readJson<S extends z.ZodType>(c: Context<AppEnv>, schema: 
     throw new HttpError(400, msg("Something went wrong. Try again."));
   }
   const parsed = schema.safeParse(body);
-  if (!parsed.success) throw new HttpError(400, friendlyIssue(parsed.error.issues[0]!, c.var.t ?? translator("en")));
+  if (!parsed.success) throw new HttpError(400, friendlyIssue(parsed.error.issues[0]!, c.var.t ?? translator("en"), isClientPath(c.req.path)));
   return parsed.data;
 }
 
 /** A request's query string, checked like readJson's body: a 400 in words people understand when it isn't right. */
 export function readQuery<S extends z.ZodType>(c: Context<AppEnv>, schema: S): z.infer<S> {
   const parsed = schema.safeParse(c.req.query());
-  if (!parsed.success) throw new HttpError(400, friendlyIssue(parsed.error.issues[0]!, c.var.t ?? translator("en")));
+  if (!parsed.success) throw new HttpError(400, friendlyIssue(parsed.error.issues[0]!, c.var.t ?? translator("en"), isClientPath(c.req.path)));
   return parsed.data;
 }
 
@@ -82,14 +92,19 @@ const FIELD_NAMES: Record<string, string> = {
   to: msg("recipient", "validation"), body: msg("message", "validation"), due_on: msg("due date", "validation"), starts_at: msg("start time", "validation"), ends_at: msg("end time", "validation"), scheduled_on: msg("date", "validation"),
   full_name: msg("name", "validation"), display_name: msg("name", "validation"), line1: msg("street address", "validation"), postal_code: msg("ZIP or postal code", "validation"), api_key: msg("key", "validation"), amount: msg("amount", "validation"),
   config_id: msg("Configuration ID", "validation"),
+  // What clients' forms send: the booking form, a referral, and the Client Hub's requests, visit changes, tips and promo codes.
+  name: msg("name", "validation"), phone: msg("phone", "validation"), email: msg("email", "validation"), address: msg("address", "validation"), city: msg("city", "validation"),
+  title: msg("title", "validation"), message: msg("message", "validation"), details: msg("details", "validation"), reason: msg("reason", "validation"),
+  tip: msg("tip", "validation"), code: msg("code", "validation"), promo_code: msg("promo code", "validation"), services: msg("services", "validation"),
+  locale: msg("language", "validation"), payment_method_id: msg("payment method", "validation"),
 };
 
 /** A validation problem in words a person can act on ("Enter a valid email address."), in the request's language. */
-export function friendlyIssue(issue: z.core.$ZodIssue, t: Translate = translator("en")): string {
+export function friendlyIssue(issue: z.core.$ZodIssue, t: Translate = translator("en"), client = false): string {
   // A refine's own words, when it was given some.
-  if (issue.code === "custom" && issue.message && issue.message !== "Invalid input") return translateError(t.locale, issue.message);
+  if (issue.code === "custom" && issue.message && issue.message !== "Invalid input") return translateError(t.locale, issue.message, client);
   // So are a check's, written as a sentence ("A Configuration ID is all digits."). Zod's own never end with a full stop.
-  if (/^[A-Z].*[.!?]$/s.test(issue.message ?? "")) return translateError(t.locale, issue.message!);
+  if (/^[A-Z].*[.!?]$/s.test(issue.message ?? "")) return translateError(t.locale, issue.message!, client);
   const key = String(issue.path.at(-1) ?? "");
   const rawField = FIELD_NAMES[key] ?? key.replace(/_id$/, "").replace(/_/g, " ");
   if (!rawField || /^\d+$/.test(rawField)) return t("Something in the form isn't right. Check it and try again.");

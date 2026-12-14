@@ -11,7 +11,7 @@ import { routePath } from "hono/route";
 import type { AppEnv } from "./env";
 import { bearerToken } from "./lib/auth";
 import { safeEqual } from "./lib/crypto";
-import { HttpError } from "./lib/http";
+import { HttpError, isClientPath, requestTranslator } from "./lib/http";
 import { reportError } from "./lib/monitoring";
 import { noteServerProblem } from "./lib/problemCounts";
 import { mcp } from "./mcp";
@@ -92,7 +92,7 @@ app.use(async (c, next) => {
   const asked = c.req.header("x-crewtavo-locale");
   const t = translator(isLocale(asked) ? asked : null);
   c.set("locale", t.locale);
-  c.set("t", t);
+  c.set("t", requestTranslator(c.req.path, t));
   await next();
 });
 // Bodies are read into memory, so one huge request could exhaust it. The biggest real one is a
@@ -216,8 +216,8 @@ app.notFound((c) => c.json({ error: c.var.t(NOT_FOUND) }, 404));
 
 app.onError((error, c) => {
   const locale = c.var.locale ?? "en";
-  if (error instanceof HTTPException) return c.json({ error: translateError(locale, error.message) }, error.status);
+  if (error instanceof HTTPException) return c.json({ error: translateError(locale, error.message, isClientPath(c.req.path)) }, error.status);
   console.error(error);
   reportError(error, { route: c.req.routePath, method: c.req.method });
-  return c.json({ error: translateError(locale, msg("Something went wrong. Try again.")) }, 500);
+  return c.json({ error: translateError(locale, msg("Something went wrong. Try again."), isClientPath(c.req.path)) }, 500);
 });

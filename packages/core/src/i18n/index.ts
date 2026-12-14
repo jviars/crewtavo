@@ -133,6 +133,23 @@ export function translator(locale: Locale | string | null | undefined): Translat
   return fn;
 }
 
+/**
+ * A translator for what a client reads (usted): each line is looked up in its "client" context
+ * first, and falls back to the plain line, so a line only needs a "client::" version when the
+ * team's wording (tú) wouldn't suit a client. A line that already names a context is left as it is.
+ */
+export function forClients(t: Translate): Translate {
+  const english = translator("en");
+  const fn = ((text: string, params?: Params) => {
+    if (params?.context) return t(text, params);
+    const theirs = t(text, { ...params, context: "client" });
+    return theirs !== english(text, params) ? theirs : t(text, params);
+  }) as Translate;
+  fn.plural = t.plural;
+  Object.defineProperty(fn, "locale", { get: () => t.locale });
+  return fn;
+}
+
 let current: Locale = "en";
 
 /** The web app's language, set once at start-up (changing it reloads the page). */

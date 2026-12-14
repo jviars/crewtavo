@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { statusText } from "@/components/ui/StatusPill";
 import { TagInput } from "@/components/ui/TagInput";
 import { supabase, textFilter, unwrap } from "@/lib/api";
-import { languageChoice, LOCALE_NAMES, type Locale } from "@/lib/i18n";
+import { languageChoice, LOCALE_NAMES, t, type Locale } from "@/lib/i18n";
 import { fieldError } from "@/lib/errors";
 import { addressLine } from "@/lib/format";
 import { shopPlace } from "@/lib/maps";
@@ -122,9 +122,9 @@ function ClientFieldset({ value, onChange, clientId, current, error }: { value: 
           </Select>
         </Field>
         {languageChoice() && (
-          <Field label="Preferred language" optional hint="Their Hub, documents and emails use it.">
+          <Field label={t("Preferred language")} optional hint={t("Their Hub, documents and emails use it.")}>
             <Select className="select" value={value.locale} onChange={set("locale")}>
-              <option value="">The business's language</option>
+              <option value="">{t("The business's language")}</option>
               {(["en", "es"] as const).map((l) => <option key={l} value={l} lang={l}>{LOCALE_NAMES[l]}</option>)}
             </Select>
           </Field>

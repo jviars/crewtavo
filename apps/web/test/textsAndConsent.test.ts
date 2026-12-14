@@ -44,7 +44,7 @@ describe("agreeing to texts", () => {
 
   it("says under a public form's phone box what giving a number agrees to, when the business texts", () => {
     expect(source("../src/features/booking/BookingFormPage.tsx")).toContain('<Field label={t("Phone")} hint={view.data.company.texts ? textDisclosure(view.data.company.name) : undefined}>');
-    expect(source("../src/features/public/ReferralPage.tsx")).toContain('<Field label="Phone" hint={view.data.company.texts ? textDisclosure(view.data.company.name) : undefined}>');
+    expect(source("../src/features/public/ReferralPage.tsx")).toContain('<Field label={t("Phone")} hint={view.data.company.texts ? textDisclosure(view.data.company.name) : undefined}>');
   });
 
   it("shows the office where a client's number came from", () => {

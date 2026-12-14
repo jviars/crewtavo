@@ -121,5 +121,6 @@ Read the line in its screen before writing it: the same English can need differe
 | How often (recurring work) | Frecuencia | "Cada 2 semanas" beside it |
 | per visit | por visita | "Total por visita" |
 | Google review | Reseña de Google | |
+| Number (of a quote, invoice or request) | n.º | Client-facing pages and documents write "Cotización n.º 12", "referencia n.º 7"; the app's own screens keep "#" ("Cotización #12") |
 
 Dates and times follow `es-US`: "jue, 15 de oct", "9:20 a.m.". Money stays as in the US: "$1,234.50".
