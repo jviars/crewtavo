@@ -37,7 +37,7 @@ import {
 import { smallInitials } from "@/features/documents/data";
 import { DocumentSheet, PrintableDocument } from "@/features/documents/EstimateDocument";
 import { openPrintablePdf, printTicketsFrom } from "@/features/documents/pdfPrint";
-import { inkOn } from "@/features/documents/words";
+import { inkOn, quantityLabel } from "@/features/documents/words";
 import { nextFrames, paperSettled } from "@/features/documents/paper";
 import type { DocumentSection } from "@/features/documents/types";
 import { ApiError } from "@/lib/api";
@@ -147,6 +147,14 @@ async function hubFetch<T>(path: string, body?: unknown, method?: "DELETE"): Pro
  * own Print (put in place before the browser lays the page out). It stays after, since some
  * browsers say printing is over before they've made the copy.
  */
+/**
+ * A line's quantity and unit on the Hub: "2 ea" in English as ever; in Spanish as the printed page
+ * has it (documents/words quantityLabel), with no English "ea" for a unit that's just a count.
+ */
+function lineQuantity(quantity: number | string, unit: string): string {
+  return t.locale === "es" ? quantityLabel(quantity, unit, "es") : `${formatNumber(Number(quantity), 3, 0)} ${unit}`;
+}
+
 function usePrintMode(loaded: boolean) {
   const [asked, setOn] = useState(false);
   useEffect(() => {
@@ -1397,7 +1405,7 @@ function LinesCard({ data, lines, chosen, onChoose, editable, title }: {
               {l.optional && <span className="tag">{groupOf(l) ? tiers.get(l.id!) ?? t("Choice") : t("Optional")}</span>}
               {l.description && <span className="hub-line-desc pre-wrap">{translateLine(t.locale, l.description)}</span>}
               <span className="hub-line-qty">
-                {formatNumber(Number(l.quantity), 3, 0)} {l.unit} × {regularPrice(l) !== null && <><s aria-label={t("Regular price {price}", { price: formatMoneyCents(regularPrice(l)!) })}>{formatMoneyCents(regularPrice(l)!)}</s> </>}{formatMoneyCents(l.unit_price)}
+                {lineQuantity(l.quantity, l.unit)} × {regularPrice(l) !== null && <><s aria-label={t("Regular price {price}", { price: formatMoneyCents(regularPrice(l)!) })}>{formatMoneyCents(regularPrice(l)!)}</s> </>}{formatMoneyCents(l.unit_price)}
               </span>
             </div>
             <span className="hub-line-total">{formatMoneyCents(lineTotal(l.quantity, l.unit_price))}</span>
@@ -1679,7 +1687,7 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
                 <div className="hub-line-text">
                   <strong>{translateLine(t.locale, l.name)}</strong>
                   {l.description && <span className="hub-line-desc pre-wrap">{translateLine(t.locale, l.description)}</span>}
-                  <span className="hub-line-qty">{formatNumber(Number(l.quantity), 3, 0)} {l.unit} × {regularPrice(l) !== null && <><s aria-label={t("Regular price {price}", { price: formatMoneyCents(regularPrice(l)!) })}>{formatMoneyCents(regularPrice(l)!)}</s> </>}{formatMoneyCents(l.unit_price)}</span>
+                  <span className="hub-line-qty">{lineQuantity(l.quantity, l.unit)} × {regularPrice(l) !== null && <><s aria-label={t("Regular price {price}", { price: formatMoneyCents(regularPrice(l)!) })}>{formatMoneyCents(regularPrice(l)!)}</s> </>}{formatMoneyCents(l.unit_price)}</span>
                 </div>
                 <span className="hub-line-total">{formatMoneyCents(lineTotal(l.quantity, l.unit_price))}</span>
               </div>
