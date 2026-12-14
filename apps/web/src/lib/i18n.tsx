@@ -302,6 +302,8 @@ export function forgetLanguageAtSignOut() {
 export function onSpanishScreen(pathname: string, search = ""): boolean {
   const [, first = "", second, third] = pathname.split("/");
   if (first === "field" || first === "schedule" || first === "timesheets") return true;
+  // The office's Messages screen (routes.tsx's /messages).
+  if (first === "messages") return true;
   // The iPad site visit is the homeowner's screen: it wears their language (useVisitLocale).
   if (first === "roofing" && (third === "visit" || third === "sign" || third === "signed")) return true;
   if (first === "inventory") return second === undefined || (second === "locations" && third !== undefined);

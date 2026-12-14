@@ -63,6 +63,9 @@ Read the line in its screen before writing it: the same English can need differe
 | Required reading | Lectura obligatoria | |
 | Chat / channel | Chat / canal | |
 | Mention | Mención | "@mencionar" |
+| Conversation (in Messages) | Conversación | |
+| Text (a message) | Texto | The filter tab says "Textos"; counts say "mensajes" |
+| Unknown number | Número desconocido | A number that isn't a client's |
 | Autopay | Pago automático | |
 | Card / bank account | Tarjeta / cuenta bancaria | |
 | Tip | Propina | |

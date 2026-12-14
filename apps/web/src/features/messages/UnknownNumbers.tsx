@@ -48,14 +48,14 @@ export function useUnknownNumbers() {
 export function UnknownRows({ numbers, selected, onOpen }: { numbers: readonly UnknownNumber[]; selected: string | null; onOpen: (phoneKey: string) => void }) {
   if (!numbers.length) return null;
   return (
-    <InboxGroup label="Unknown numbers" count={numbers.length} tone="warning" icon="phone">
+    <InboxGroup label={t("Unknown numbers")} count={numbers.length} tone="warning" icon="phone">
       {numbers.map((n) => (
         <ConversationRow
           key={n.phone_key}
           name={numberWords(n.from_phone)}
           face="?"
           current={selected === n.phone_key}
-          unread="Not attached to a client yet"
+          unread={t("Not attached to a client yet")}
           at={n.created_at}
           onOpen={() => onOpen(n.phone_key)}
         >
@@ -82,7 +82,7 @@ export function UnknownThread({ phoneKey, onBack, onAttached }: { phoneKey: stri
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["messages", session.company.id] });
   const kinds = kindsOf(texts.data ?? []);
   const remove = useMutation({
-    meta: { success: () => (!kinds.calls ? "Texts deleted" : kinds.texts ? t("Texts and calls deleted") : t("Calls deleted")) },
+    meta: { success: () => (!kinds.calls ? t("Texts deleted") : kinds.texts ? t("Texts and calls deleted") : t("Calls deleted")) },
     mutationFn: async () => unwrap(await supabase().from("unknown_texts").delete().eq("company_id", session.company.id).eq("phone_key", phoneKey)),
     onSuccess: () => {
       void refresh();
@@ -91,7 +91,7 @@ export function UnknownThread({ phoneKey, onBack, onAttached }: { phoneKey: stri
   });
   if (texts.isPending) {
     return (
-      <Loading label="Loading texts" className="thread">
+      <Loading label={t("Loading texts")} className="thread">
         <div className="thread-head"><Skeleton width={160} height={16} /></div>
         <div className="thread-body">{[0, 1].map((i) => <Skeleton key={i} height={48} width="60%" radius={12} />)}</div>
       </Loading>
@@ -100,26 +100,26 @@ export function UnknownThread({ phoneKey, onBack, onAttached }: { phoneKey: stri
   if (texts.error) return <div className="thread-empty"><ErrorState error={texts.error} onRetry={() => texts.refetch()} /></div>;
   const rows = texts.data;
   if (!rows.length) {
-    return <div className="thread-empty"><EmptyState icon="messages" title="No texts from this number">They may have been added to a client or deleted.</EmptyState></div>;
+    return <div className="thread-empty"><EmptyState icon="messages" title={t("No texts from this number")}>{t("They may have been added to a client or deleted.")}</EmptyState></div>;
   }
   const from = rows[rows.length - 1]!.from_phone;
-  const deleteLabel = !kinds.calls ? "Delete these texts" : kinds.texts ? t("Delete these texts and calls") : t("Delete these calls");
+  const deleteLabel = !kinds.calls ? t("Delete these texts") : kinds.texts ? t("Delete these texts and calls") : t("Delete these calls");
   const askDelete = async () => {
     const question = kinds.calls
       ? { title: kinds.texts ? t("Delete the texts and calls from {number}?", { number: numberWords(from) }) : t("Delete the calls from {number}?", { number: numberWords(from) }), body: t("They're removed for good. If the number texts or calls again, it shows up here again.") }
-      : { title: `Delete the texts from ${numberWords(from)}?`, body: "They're removed for good. If the number texts again, it shows up here again." };
-    if (await confirm({ ...question, confirmLabel: "Delete", danger: true })) remove.mutate();
+      : { title: t("Delete the texts from {number}?", { number: numberWords(from) }), body: t("They're removed for good. If the number texts again, it shows up here again.") };
+    if (await confirm({ ...question, confirmLabel: t("Delete"), danger: true })) remove.mutate();
   };
   let lastDay = "";
   return (
     <div className="thread">
       <div className="thread-head">
-        <button type="button" className="thread-back mobile-only" aria-label="Back to conversations" onClick={onBack}><Icon name="chevronLeft" size={20} /></button>
+        <button type="button" className="thread-back mobile-only" aria-label={t("Back to conversations")} onClick={onBack}><Icon name="chevronLeft" size={20} /></button>
         <span className="who">
           <span className="who-name">{numberWords(from)}</span>
-          <span className="who-sub">Not one of your clients' numbers</span>
+          <span className="who-sub">{t("Not one of your clients' numbers")}</span>
         </span>
-        <Button size="sm" variant="primary" icon="plus" className="thread-head-add" onClick={() => setAttaching(true)}>Add to a client</Button>
+        <Button size="sm" variant="primary" icon="plus" className="thread-head-add" onClick={() => setAttaching(true)}>{t("Add to a client")}</Button>
         {hasRole(session, "admin", "office") && <Button size="sm" variant="ghost" icon="trash" aria-label={deleteLabel} title={deleteLabel} loading={remove.isPending} onClick={askDelete} />}
       </div>
       <div className="thread-body">
@@ -138,7 +138,7 @@ export function UnknownThread({ phoneKey, onBack, onAttached }: { phoneKey: stri
                 {call || m.channel === "call" ? (
                   <span className="msg-meta"><Icon name={callIcon(call?.outcome)} size={12} />{t("Call", { context: "noun" })} · {time}</span>
                 ) : (
-                  <span className="msg-meta"><Icon name="messages" size={12} />Text · {time}</span>
+                  <span className="msg-meta"><Icon name="messages" size={12} />{t("Text")} · {time}</span>
                 )}
               </div>
             </Fragment>
@@ -146,9 +146,9 @@ export function UnknownThread({ phoneKey, onBack, onAttached }: { phoneKey: stri
         })}
       </div>
       <div className="composer">
-        <span className="composer-note">Add this number to a client to reply and keep the conversation with their other messages.</span>
+        <span className="composer-note">{t("Add this number to a client to reply and keep the conversation with their other messages.")}</span>
         {/* On a phone the header has no room for it: it's the bar at the bottom instead. */}
-        <Button variant="primary" icon="plus" className="thread-add" onClick={() => setAttaching(true)}>Add to a client</Button>
+        <Button variant="primary" icon="plus" className="thread-add" onClick={() => setAttaching(true)}>{t("Add to a client")}</Button>
       </div>
       {attaching && (
         <AttachDialog
@@ -181,13 +181,13 @@ function AttachDialog({ from, count, calls, onClose, onAttached }: { from: strin
   });
   const as = choice ?? (onFile.data ? "contact" : "phone");
   const attach = useMutation({
-    meta: { inline: true, success: () => `Added to ${client!.display_name}` },
+    meta: { inline: true, success: () => t("Added to {name}", { name: client!.display_name }) },
     mutationFn: async () =>
       unwrap(await supabase().rpc("attach_unknown_texts", { p_company: session.company.id, p_phone: from, p_client: client!.id, p_as: as, ...(as === "contact" ? { p_name: name.trim() } : {}) })),
     onSuccess: () => onAttached(client!.id),
   });
   return (
-    <Dialog open onClose={onClose} title={`Add ${numberWords(from)} to a client`} description={calls ? movesWords(count - calls, calls) : `${count === 1 ? "Its text moves" : `Its ${count} texts move`} onto the client's timeline, and new ones go there from now on.`} size="sm">
+    <Dialog open onClose={onClose} title={t("Add {number} to a client", { number: numberWords(from) })} description={calls ? movesWords(count - calls, calls) : t.plural(count, { one: "Its text moves onto the client's timeline, and new ones go there from now on.", other: "Its {count} texts move onto the client's timeline, and new ones go there from now on." })} size="sm">
       <form
         className="stack-sm"
         onSubmit={(e: FormEvent) => {
@@ -201,17 +201,17 @@ function AttachDialog({ from, count, calls, onClose, onAttached }: { from: strin
             <label className="checkbox">
               <input type="radio" name="attach-as" checked={as === "phone"} onChange={() => setChoice("phone")} />
               <span>
-                It's {client.display_name}'s own phone
-                {onFile.data && <span className="muted small" style={{ display: "block" }}>Replaces the number on file, {onFile.data}.</span>}
+                {t("It's {name}'s own phone", { name: client.display_name })}
+                {onFile.data && <span className="muted small" style={{ display: "block" }}>{t("Replaces the number on file, {number}.", { number: onFile.data })}</span>}
               </span>
             </label>
             <label className="checkbox">
               <input type="radio" name="attach-as" checked={as === "contact"} onChange={() => setChoice("contact")} />
-              <span>It's someone else on their account<span className="muted small" style={{ display: "block" }}>Added as a contact. Tick them for reminders on the client's page if they should get them.</span></span>
+              <span>{t("It's someone else on their account")}<span className="muted small" style={{ display: "block" }}>{t("Added as a contact. Tick them for reminders on the client's page if they should get them.")}</span></span>
             </label>
             {as === "contact" && (
-              <Field label="Contact's name" requiredMessage="Add the contact's name.">
-                <input className="input" value={name} onChange={(e) => setName(e.target.value.trimStart())} maxLength={120} required placeholder="Spouse, property manager…" />
+              <Field label={t("Contact's name")} requiredMessage={t("Add the contact's name.")}>
+                <input className="input" value={name} onChange={(e) => setName(e.target.value.trimStart())} maxLength={120} required placeholder={t("Spouse, property manager…")} />
               </Field>
             )}
           </>
@@ -219,8 +219,8 @@ function AttachDialog({ from, count, calls, onClose, onAttached }: { from: strin
         <FormError error={attach.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={attach.isPending} disabled={!client || onFile.isPending}>Add to client</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={attach.isPending} disabled={!client || onFile.isPending}>{t("Add to client")}</Button>
         </div>
       </form>
     </Dialog>

@@ -6,6 +6,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase, unwrap } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { hasRole, isSub, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -60,8 +61,8 @@ export function useMarkDone() {
       // The dot goes the moment it's pressed, and comes back if the save fails.
       queryClient.setQueryData<Map<string, string>>(marksKey(session.company.id), (marks) => new Map(marks).set(clientId, new Date().toISOString()));
     },
-    onSuccess: (_, { clientId, name }) => toast.success(`${name}'s conversation is done`, { action: { label: "Undo", onClick: () => undo.mutate(clientId) } }),
-    onError: () => toast.error("Couldn't mark it done. Try again."),
+    onSuccess: (_, { clientId, name }) => toast.success(t("{name}'s conversation is done", { name }), { action: { label: t("Undo"), onClick: () => undo.mutate(clientId) } }),
+    onError: () => toast.error(t("Couldn't mark it done. Try again.")),
     onSettled: refresh,
   });
 }
