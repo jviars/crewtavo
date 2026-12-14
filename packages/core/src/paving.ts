@@ -7,6 +7,7 @@
  * Stall rows save clicking every stall: a line drawn along the front of a row of stalls counts one
  * stall per STALL_WIDTH_FT and the painted lines between them, STALL_LINE_FT each.
  */
+import { msg } from "./i18n";
 import type { Section } from "./geo";
 import { lawnItem } from "./lawn";
 
@@ -83,30 +84,30 @@ export const stallRowStripeFt = (lengthFt: number) => {
  * assistants. Square feet are after cutouts; lines are feet along the map.
  */
 export const PAVING_VARIABLES = {
-  asphalt_sqft: "Asphalt, sq ft (every area, when a drawing marks none as an item)",
-  asphalt_sqyd: "Asphalt, sq yd",
-  concrete_sqft: "Concrete, sq ft",
-  gravel_sqft: "Gravel, sq ft",
-  sealcoat_sqft: "Sealcoat areas, sq ft (all the asphalt when none are drawn)",
-  patch_sqft: "Patch areas, sq ft",
-  overlay_sqft: "Mill and overlay areas, sq ft",
-  crack_ft: "Crack seal, ft",
-  curb_ft: "Curb, ft",
-  stripe_ft: "All painted lines, ft (white, yellow, blue and red lines, and the lines in stall rows)",
-  stripe_white_ft: "White lines, ft, with stall rows",
-  stripe_yellow_ft: "Yellow lines, ft",
-  stripe_blue_ft: "Blue lines, ft",
-  stripe_red_ft: "Red lines, ft",
-  crosswalk_ft: "Crosswalks, ft",
-  stop_bar_ft: "Stop bars, ft",
-  stalls: "Stalls, ADA stalls included (single stalls and stall rows)",
-  ada_stalls: "ADA stalls",
-  arrows: "Arrows",
-  symbols: "Stencils and symbols",
-  wheel_stops: "Wheel stops",
-  bollards: "Bollards",
-  speed_bumps: "Speed bumps",
-  drains: "Drains",
+  asphalt_sqft: msg("Asphalt, sq ft (every area, when a drawing marks none as an item)"),
+  asphalt_sqyd: msg("Asphalt, sq yd"),
+  concrete_sqft: msg("Concrete, sq ft"),
+  gravel_sqft: msg("Gravel, sq ft"),
+  sealcoat_sqft: msg("Sealcoat areas, sq ft (all the asphalt when none are drawn)"),
+  patch_sqft: msg("Patch areas, sq ft"),
+  overlay_sqft: msg("Mill and overlay areas, sq ft"),
+  crack_ft: msg("Crack seal, ft"),
+  curb_ft: msg("Curb, ft"),
+  stripe_ft: msg("All painted lines, ft (white, yellow, blue and red lines, and the lines in stall rows)"),
+  stripe_white_ft: msg("White lines, ft, with stall rows"),
+  stripe_yellow_ft: msg("Yellow lines, ft"),
+  stripe_blue_ft: msg("Blue lines, ft"),
+  stripe_red_ft: msg("Red lines, ft"),
+  crosswalk_ft: msg("Crosswalks, ft"),
+  stop_bar_ft: msg("Stop bars, ft"),
+  stalls: msg("Stalls, ADA stalls included (single stalls and stall rows)"),
+  ada_stalls: msg("ADA stalls"),
+  arrows: msg("Arrows"),
+  symbols: msg("Stencils and symbols"),
+  wheel_stops: msg("Wheel stops"),
+  bollards: msg("Bollards"),
+  speed_bumps: msg("Speed bumps"),
+  drains: msg("Drains"),
 } as const;
 export type PavingVariable = keyof typeof PAVING_VARIABLES;
 export const PAVING_VARIABLE_NAMES = Object.keys(PAVING_VARIABLES) as PavingVariable[];

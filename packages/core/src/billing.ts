@@ -5,6 +5,7 @@
  *   - time and materials: the hours and materials logged on a job that its invoice can still bill,
  *     and the lines that bill them (the database holds each to one line, 20261104000300).
  */
+import { msg } from "./i18n";
 import { lineTotal, toCents, type Amount } from "./money";
 import { dateTag } from "./regional";
 import { localDate } from "./time";
@@ -71,7 +72,7 @@ export function lateFeeTerm(fee: LateFee, money: (amount: number) => string): st
 
 /** Said under the setting: the fee is the business's to check against its state's rules. */
 export const LATE_FEE_LAW_NOTE =
-  "States limit late fees: check your state's rules before you set one. With late fees on, each invoice says the fee and when it applies, on paper and in the Client Hub, so clients are told before one is added. If your contract terms have a Payment section, say it there too.";
+  msg("States limit late fees: check your state's rules before you set one. With late fees on, each invoice says the fee and when it applies, on paper and in the Client Hub, so clients are told before one is added. If your contract terms have a Payment section, say it there too.");
 
 /**
  * The day an invoice's late fee goes on (the first day past its grace days), or null when it

@@ -22,8 +22,8 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import p from "./Prefs.module.css";
+import { t } from "@/lib/i18n";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** The most rows shown before "Show all". */
 const SHOWN = 25;
 /** What POST /clients/autopay/invite and /vouch take at once. */
@@ -130,7 +130,7 @@ export function StripeCards({ enabled, termsVersion }: { enabled: boolean; terms
       }
       return { sent, skipped };
     },
-    onSuccess: (r) => toast.success(`Sent ${r.sent}. Skipped ${r.skipped}.`),
+    onSuccess: (r) => toast.success(t("Sent {sent}. Skipped {skipped}.", { sent: r.sent, skipped: r.skipped })),
   });
   const vouch = useMutation({
     meta: { inline: true },
@@ -141,7 +141,7 @@ export function StripeCards({ enabled, termsVersion }: { enabled: boolean; terms
     },
     onSuccess: (r) => {
       setPicked(new Set());
-      toast.success(`Recorded ${plural(r.recorded, "agreement")}`, r.recorded < r.asked ? { description: `${plural(r.asked - r.recorded, "client was", "clients were")} left out: their card on file isn't the one from Stripe, or they turned autopay off.` } : undefined);
+      toast.success(t.plural(r.recorded, { one: "Recorded {count} agreement", other: "Recorded {count} agreements" }), r.recorded < r.asked ? { description: t.plural(r.asked - r.recorded, { one: "{count} client was left out: their card on file isn't the one from Stripe, or they turned autopay off.", other: "{count} clients were left out: their card on file isn't the one from Stripe, or they turned autopay off." }) } : undefined);
       void refresh();
       // Their client pages' Autopay cards (["client", id, "autopay"]) now show the agreement.
       queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "client" && q.queryKey[2] === "autopay" });
@@ -150,8 +150,8 @@ export function StripeCards({ enabled, termsVersion }: { enabled: boolean; terms
     },
   });
 
-  if (cards.isPending) return <Loading label="Loading the cards saved in Stripe"><SectionSkeleton rows={3} /></Loading>;
-  if (cards.error) return <ErrorState compact title="The cards saved in Stripe couldn't load" error={cards.error} onRetry={() => cards.refetch()} />;
+  if (cards.isPending) return <Loading label={t("Loading the cards saved in Stripe")}><SectionSkeleton rows={3} /></Loading>;
+  if (cards.error) return <ErrorState compact title={t("The cards saved in Stripe couldn't load")} error={cards.error} onRetry={() => cards.refetch()} />;
   if (!rows.length) return null;
 
   const shown = all ? rows : rows.slice(0, SHOWN);
@@ -165,30 +165,33 @@ export function StripeCards({ enabled, termsVersion }: { enabled: boolean; terms
   };
   const sendTo = chosen.length ? chosen : rows;
   const askSend = async () => {
-    if (await confirm({ title: `Send Confirm autopay links to ${plural(sendTo.length, "client")}?`, body: "By email, or by text for those without an email address. They see the card's last four and your terms, and tap once. Anyone sent one in the last 7 days is skipped.", confirmLabel: "Send links" })) send.mutate(sendTo);
+    if (await confirm({ title: t.plural(sendTo.length, { one: "Send Confirm autopay links to {count} client?", other: "Send Confirm autopay links to {count} clients?" }), body: t("By email, or by text for those without an email address. They see the card's last four and your terms, and tap once. Anyone sent one in the last 7 days is skipped."), confirmLabel: t("Send links") })) send.mutate(sendTo);
   };
   const askVouch = async () => {
-    if (await confirm({ title: `Record that ${plural(chosen.length, "client")} agreed to be charged automatically?`, body: "This is kept as their agreement, in your name, with today's terms.", confirmLabel: "Record agreement" })) vouch.mutate(chosen.map((r) => r.client_id));
+    if (await confirm({ title: t.plural(chosen.length, { one: "Record that {count} client agreed to be charged automatically?", other: "Record that {count} clients agreed to be charged automatically?" }), body: t("This is kept as their agreement, in your name, with today's terms."), confirmLabel: t("Record agreement") })) vouch.mutate(chosen.map((r) => r.client_id));
   };
-  const reach = (r: StripeCardRow) => (r.turned_off ? "Turned autopay off" : byEmail(r) ? null : byText(r) ? "By text" : "No email or phone to send to");
+  const reach = (r: StripeCardRow) => (r.turned_off ? t("Turned autopay off") : byEmail(r) ? null : byText(r) ? t("By text") : t("No email or phone to send to"));
 
   return (
-    <Section level={3} title="Cards saved in Stripe" count={rows.length}>
+    <Section level={3} title={t("Cards saved in Stripe")} count={rows.length}>
       <p className="set-note">
-        {plural(rows.length, "client has", "clients have")} a card saved in Stripe. They aren't charged from Crewtavo until they agree. Ask them with a Confirm autopay link: they see their card and your terms, and tap once. Stop charging each one by hand in Stripe from the day they move over; their client page says when.
+        {t.plural(rows.length, {
+          one: "{count} client has a card saved in Stripe. They aren't charged from Crewtavo until they agree. Ask them with a Confirm autopay link: they see their card and your terms, and tap once. Stop charging each one by hand in Stripe from the day they move over; their client page says when.",
+          other: "{count} clients have a card saved in Stripe. They aren't charged from Crewtavo until they agree. Ask them with a Confirm autopay link: they see their card and your terms, and tap once. Stop charging each one by hand in Stripe from the day they move over; their client page says when.",
+        })}
       </p>
       {!enabled && (
         <div className={`callout callout-warning ${p.gapTop}`}>
           <Icon name="alert" size={16} />
-          <div className="grow">Turn on autopay above and save first.</div>
+          <div className="grow">{t("Turn on autopay above and save first.")}</div>
         </div>
       )}
-      <ul className={`${p.choices} ${p.after}`} role="list" aria-label="Clients with a card saved in Stripe">
+      <ul className={`${p.choices} ${p.after}`} role="list" aria-label={t("Clients with a card saved in Stripe")}>
         {owner && choosable.length > 1 && (
           <li>
             <label className={p.choice}>
               <input type="checkbox" checked={chosen.length === choosable.length} onChange={(e) => setPicked(new Set(e.target.checked ? choosable.map((r) => r.client_id) : []))} />
-              <span className={`${p.rowText} ${p.quiet}`}>Select all</span>
+              <span className={`${p.rowText} ${p.quiet}`}>{t("Select all")}</span>
             </label>
           </li>
         )}
@@ -197,14 +200,14 @@ export function StripeCards({ enabled, termsVersion }: { enabled: boolean; terms
           const body = (
             <span className={p.rowText}>
               <Link to={`/clients/${r.client_id}`} className={`ellipsis ${p.name}`}>{r.name}</Link>
-              <span className={p.hint}>{r.card}{r.expires ? ` · expires ${r.expires}` : ""}{note ? ` · ${note}` : ""}</span>
+              <span className={p.hint}>{[r.card, r.expires ? t("expires {date}", { date: r.expires }) : null, note].filter(Boolean).join(" · ")}</span>
             </span>
           );
           return (
             <li key={r.client_id}>
               {owner ? (
                 <label className={p.choice}>
-                  <input type="checkbox" checked={picked.has(r.client_id)} disabled={r.turned_off} onChange={(e) => toggle(r.client_id, e.target.checked)} aria-label={`Choose ${r.name}`} />
+                  <input type="checkbox" checked={picked.has(r.client_id)} disabled={r.turned_off} onChange={(e) => toggle(r.client_id, e.target.checked)} aria-label={t("Choose {name}", { name: r.name })} />
                   {body}
                 </label>
               ) : (
@@ -216,22 +219,22 @@ export function StripeCards({ enabled, termsVersion }: { enabled: boolean; terms
       </ul>
       {rows.length > SHOWN && (
         <div className={p.more}>
-          <span>{all ? `All ${rows.length}` : `${SHOWN} of ${rows.length}`}</span>
-          <button type="button" className="link-btn small" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</button>
+          <span>{all ? t("All {count}", { count: rows.length }) : t("{shown} of {count}", { shown: SHOWN, count: rows.length })}</span>
+          <button type="button" className="link-btn small" onClick={() => setAll(!all)}>{all ? t("Show fewer") : t("Show all {count}", { count: rows.length })}</button>
         </div>
       )}
       <div className={p.after}>
         <FormError error={send.error ?? vouch.error} />
         <div className={p.groupSave} style={{ marginTop: 0 }}>
           <Button icon="send" loading={send.isPending} disabled={!enabled || (!features.email && !features.sms)} onClick={askSend}>
-            {chosen.length ? `Send Confirm autopay links to ${chosen.length}` : "Send Confirm autopay links"}
+            {chosen.length ? t("Send Confirm autopay links to {count}", { count: chosen.length }) : t("Send Confirm autopay links")}
           </Button>
           {owner && (
-            <Button icon="check" variant="ghost" wrap loading={vouch.isPending} disabled={!enabled || !chosen.length} onClick={askVouch}>These clients agreed to be charged automatically</Button>
+            <Button icon="check" variant="ghost" wrap loading={vouch.isPending} disabled={!enabled || !chosen.length} onClick={askVouch}>{t("These clients agreed to be charged automatically")}</Button>
           )}
         </div>
-        {!features.email && !features.sms && <p className="set-note">Connect email in Settings → Email, or set up texting, to send links.</p>}
-        {owner && <p className="set-note">For clients who already agreed with you some other way. Tick them, then record it. Owners only.</p>}
+        {!features.email && !features.sms && <p className="set-note">{t("Connect email in Settings → Email, or set up texting, to send links.")}</p>}
+        {owner && <p className="set-note">{t("For clients who already agreed with you some other way. Tick them, then record it. Owners only.")}</p>}
       </div>
     </Section>
   );

@@ -135,7 +135,7 @@ describe("buttons that name the card", () => {
     expect(autopay).toMatch(/<Button [^\n]* wrap [^\n]*>\{t\("Use \{method\}", \{ method: clientMethodText\(method\.label\) \}\)\}<\/Button>/);
     expect(autopay).toMatch(/<Button [^\n]* wrap [^\n]*>\{t\("Keep \{method\}", \{ method: autopay\.method \? clientMethodText\(autopay\.method\.label\) : t\("your card"\) \}\)\}<\/Button>/);
     const cards = readFileSync(new URL("../src/features/settings/StripeCards.tsx", import.meta.url), "utf8");
-    expect(cards).toMatch(/<Button [^\n]* wrap [^\n]*>These clients agreed to be charged automatically<\/Button>/);
+    expect(cards).toMatch(/<Button [^\n]* wrap [^\n]*>\{t\("These clients agreed to be charged automatically"\)\}<\/Button>/);
   });
 });
 

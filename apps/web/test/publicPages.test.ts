@@ -29,7 +29,7 @@ describe("dates on the pages with no session", () => {
 describe("the privacy policy link", () => {
   it("is one setting in Settings → Company, saved as a web address or cleared", () => {
     const settings = source("../src/features/settings/CompanySettings.tsx");
-    expect(settings).toContain('<Field label="Privacy policy link" optional hint="Shown at the bottom of your booking forms, Client Hub, referral, showcase and unsubscribe pages. Pages that collect personal details should link one.">');
+    expect(settings).toContain('<Field label={t("Privacy policy link")} optional hint={t("Shown at the bottom of your booking forms, Client Hub, referral, showcase and unsubscribe pages. Pages that collect personal details should link one.")}>');
     expect(settings).toContain('const privacy = privacyUrlTyped(v.privacy_url ?? "");');
     expect(settings).toContain("privacy_url: privacy,");
   });

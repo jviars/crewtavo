@@ -8,9 +8,9 @@ export function ConnectEmailHint({ then = "to turn it on" }: { then?: string }) 
   const session = useSession();
   const canConnect = hasRole(session, "admin") && (can(session, "apps") || can(session, "settings"));
   return canConnect ? (
-    <> <Link to="/settings?tab=email" className="strong">Connect your email</Link> {then}.</>
+    <> <T text="<connect>Connect your email</connect> {then}." connect={(s) => <Link to="/settings?tab=email" className="strong">{s}</Link>} then={t(then)} /></>
   ) : (
-    <> An owner can turn it on in Settings → Email.</>
+    <> {t("An owner can turn it on in Settings → Email.")}</>
   );
 }
 

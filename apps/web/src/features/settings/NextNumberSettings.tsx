@@ -15,6 +15,8 @@ import { useSession } from "@/lib/session";
 import p from "./Prefs.module.css";
 import { changedNumbers, HIGHEST_NUMBER, nextNumberProblem, NUMBER_KINDS, type NextNumber } from "./nextNumbers";
 import { NumberInput } from "@/components/ui/NumberInput";
+import { t } from "@/lib/i18n";
+import { unsavedNote } from "./SettingsKit";
 
 export function NextNumbers() {
   const { company } = useSession();
@@ -35,7 +37,7 @@ export function NextNumbers() {
     meta: { inline: true },
     mutationFn: async () => {
       // All checked before any is saved, so one that's refused doesn't leave the others half done.
-      if (changes.some((c) => problems[c.kind])) throw new Error("Fix the numbers marked above first.");
+      if (changes.some((c) => problems[c.kind])) throw new Error(t("Fix the numbers marked above first."));
       for (const c of changes) unwrap(await supabase().rpc("set_next_number", { p_company: company.id, p_kind: c.kind, p_next: c.next }));
     },
     onSuccess: () => setTyped({}),
@@ -44,20 +46,20 @@ export function NextNumbers() {
   });
   const done = useJustDone(save);
 
-  if (numbers.isPending) return <Loading label="Loading the next numbers"><SectionSkeleton rows={2} /></Loading>;
+  if (numbers.isPending) return <Loading label={t("Loading the next numbers")}><SectionSkeleton rows={2} /></Loading>;
   if (numbers.error) return <ErrorState error={numbers.error} onRetry={() => numbers.refetch()} />;
 
   return (
     <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-      <Section level={3} title="Numbering">
+      <Section level={3} title={t("Numbering")}>
         <p className="set-note">
-          The number the next one of each gets. Coming from another system, set each to one more than the last you used there: 4311 if your last invoice was #4310. It can&apos;t be a number already used here, or one below it.
+          {t("The number the next one of each gets. Coming from another system, set each to one more than the last you used there: 4311 if your last invoice was #4310. It can't be a number already used here, or one below it.")}
         </p>
         <div className="set-grid">
           {NUMBER_KINDS.map(({ kind, label }) => {
             const row = saved.find((s) => s.kind === kind);
             return (
-              <Field key={kind} label={label} error={problems[kind]} hint={highest(kind) > 0 ? `The highest used so far is #${highest(kind)}.` : "None made yet."}>
+              <Field key={kind} label={t(label)} error={problems[kind]} hint={highest(kind) > 0 ? t("The highest used so far is #{number}.", { number: highest(kind) }) : t("None made yet.")}>
                 <NumberInput
                   className="input"
                   inputMode="numeric"
@@ -74,8 +76,8 @@ export function NextNumbers() {
         </div>
         <FormError error={save.error} />
         <div className={p.groupSave}>
-          <Button type="submit" size="sm" loading={save.isPending} done={done} disabled={!changes.length}>Save numbers</Button>
-          {changes.length > 0 && !save.isPending && <span className="set-save-note">{changes.length === 1 ? "1 unsaved change" : `${changes.length} unsaved changes`}</span>}
+          <Button type="submit" size="sm" loading={save.isPending} done={done} disabled={!changes.length}>{t("Save numbers")}</Button>
+          {changes.length > 0 && !save.isPending && <span className="set-save-note">{unsavedNote(changes.length)}</span>}
           <FormChecks />
         </div>
       </Section>

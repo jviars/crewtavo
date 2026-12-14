@@ -11,6 +11,7 @@
  * on every estimate and every invoice; contracts.ts puts them together with a package's and a
  * quote's own.
  */
+import { msg } from "./i18n";
 
 export type HeaderStyle = "classic" | "centered" | "banner";
 export type Lettering = "modern" | "classic";
@@ -200,19 +201,19 @@ export const DEFAULT_TEMPLATE: TemplateSettings = {
 };
 
 export const HEADER_STYLES: Array<{ id: HeaderStyle; label: string }> = [
-  { id: "classic", label: "Classic" },
-  { id: "centered", label: "Centered" },
-  { id: "banner", label: "Banner" },
+  { id: "classic", label: msg("Classic") },
+  { id: "centered", label: msg("Centered") },
+  { id: "banner", label: msg("Banner") },
 ];
 
 /** The colors offered on the template, besides the business's own. */
 export const TEMPLATE_COLORS: Array<{ name: string; hex: string }> = [
-  { name: "Navy", hex: "#1f4e79" },
-  { name: "Forest", hex: "#2f6b3a" },
-  { name: "Brick", hex: "#a33a2b" },
-  { name: "Copper", hex: "#9a5418" },
-  { name: "Teal", hex: "#1d6b66" },
-  { name: "Charcoal", hex: "#2b2f33" },
+  { name: msg("Navy"), hex: "#1f4e79" },
+  { name: msg("Forest"), hex: "#2f6b3a" },
+  { name: msg("Brick"), hex: "#a33a2b" },
+  { name: msg("Copper"), hex: "#9a5418" },
+  { name: msg("Teal"), hex: "#1d6b66" },
+  { name: msg("Charcoal"), hex: "#2b2f33" },
 ];
 
 const HEX = /^#[0-9a-f]{6}$/i;

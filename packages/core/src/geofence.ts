@@ -39,27 +39,28 @@
  * It all goes by when the phone notices, which is when Crewtavo is open on it: an arrival is
  * dated at the first fix there, not when they pulled in, and a departure at the first fix away.
  */
+import { msg } from "./i18n";
 import { haversineM } from "./geo";
 
 export type GeofenceMode = "off" | "remind" | "clock";
 
 export const GEOFENCE_MODE_LABELS: Record<GeofenceMode, string> = {
-  off: "Off",
-  remind: "Remind the crew",
-  clock: "Start and stop the clock",
+  off: msg("Off"),
+  remind: msg("Remind the crew"),
+  clock: msg("Start and stop the clock"),
 };
 
 /** One line under the setting for each choice. */
 export const GEOFENCE_MODE_HINTS: Record<GeofenceMode, string> = {
-  off: "The clock starts and stops only when someone taps.",
-  remind: "When someone's phone notices them at a visit's property, it asks them to start the visit; when it notices they've left, to complete it or stop their clock.",
+  off: msg("The clock starts and stops only when someone taps."),
+  remind: msg("When someone's phone notices them at a visit's property, it asks them to start the visit; when it notices they've left, to complete it or stop their clock."),
   clock:
-    "When someone's phone notices them at their next visit's property, it starts their clock if it's off or on driving. The phone never takes anyone off the clock by itself. When it notices they've left: on the \"Whole day\" clock it moves their clock to driving, which is still paid time; on the \"Visits only\" clock it asks \"Stop your clock?\" and the clock keeps running until they answer. It never moves a running clock from one visit to another by itself: it asks. They're still asked to start and complete the visit.",
+    msg("When someone's phone notices them at their next visit's property, it starts their clock if it's off or on driving. The phone never takes anyone off the clock by itself. When it notices they've left: on the \"Whole day\" clock it moves their clock to driving, which is still paid time; on the \"Visits only\" clock it asks \"Stop your clock?\" and the clock keeps running until they answer. It never moves a running clock from one visit to another by itself: it asks. They're still asked to start and complete the visit."),
 };
 
 /** Said with either choice that's on: what a web app can and can't do, and what that does to the times. */
 export const GEOFENCE_NOTE =
-  "This goes by when the phone notices, and it only notices while Crewtavo is open on it: phones pause it in the background. Someone who pulls in at 8:00 and opens Crewtavo at 8:40 is at the property from 8:40, and leaving is noticed when they next open it. For exact times, have the crew tap the clock.";
+  msg("This goes by when the phone notices, and it only notices while Crewtavo is open on it: phones pause it in the background. Someone who pulls in at 8:00 and opens Crewtavo at 8:40 is at the property from 8:40, and leaving is noticed when they next open it. For exact times, have the crew tap the clock.");
 
 export const GEOFENCE_RADIUS = { min: 100, max: 500, default: 200 } as const;
 

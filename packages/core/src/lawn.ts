@@ -4,6 +4,7 @@
  * (FORMULA_VARIABLES). Plain areas are the lawn. Beds are drawn with Cut out, so they come out of
  * the mowed area and still count for mulch. Items ride on shapes the way paving's do (paving.ts).
  */
+import { msg } from "./i18n";
 import type { GroundSlope, Section } from "./geo";
 import type { PavingItem } from "./paving";
 
@@ -50,12 +51,12 @@ export const lawnItem = (id: unknown): PavingItem | null => (typeof id === "stri
 
 /** Values a lawn gives formulas, with what each means for the Price list's help and assistants. */
 export const LAWN_VARIABLES = {
-  slope_pct: "The lawn's average slope, in percent (USGS in the US, Google elsewhere when it's on in Settings > Maps, or Flat, Hilly or Steep picked by hand)",
-  steep_pct: "How much of the lawn is steeper than 3:1, in percent",
-  bed_sqft: "Beds, sq ft (each whole bed, on the lawn or not)",
-  edging_ft: "Edging, ft",
-  trees: "Trees",
-  obstacles: "Obstacles: playsets, trampolines, rocks and the like",
+  slope_pct: msg("The lawn's average slope, in percent (USGS in the US, Google elsewhere when it's on in Settings > Maps, or Flat, Hilly or Steep picked by hand)"),
+  steep_pct: msg("How much of the lawn is steeper than 3:1, in percent"),
+  bed_sqft: msg("Beds, sq ft (each whole bed, on the lawn or not)"),
+  edging_ft: msg("Edging, ft"),
+  trees: msg("Trees"),
+  obstacles: msg("Obstacles: playsets, trampolines, rocks and the like"),
 } as const;
 export type LawnVariable = keyof typeof LAWN_VARIABLES;
 export const LAWN_VARIABLE_NAMES = Object.keys(LAWN_VARIABLES) as LawnVariable[];

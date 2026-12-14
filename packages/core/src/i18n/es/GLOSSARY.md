@@ -160,6 +160,28 @@ Read the line in its screen before writing it: the same English can need differe
 | Task (non-job visit) | Tarea | |
 | Shortest order (route) | Orden más corto | |
 
+## 3b: settings
+
+| English | Spanish | Note |
+|---|---|---|
+| Company (a settings tab) | Empresa | "Configuración → Empresa" |
+| Client Hub | Portal del cliente | As elsewhere in the app |
+| Letterhead | Papel membretado | The paper the business prints on; its header is "Encabezado", its footer "Pie de página" |
+| Document style | Estilo de documento | |
+| Contract terms / section | Términos del contrato / sección | |
+| Late fee | Cargo por mora | |
+| Minimum charge | Cargo mínimo | |
+| Time steps | Intervalos de tiempo | The schedule's snap size |
+| Numbering / next number | Numeración / próximo número | |
+| Fill-in ({Customer name}) | Campo | Placeholders in contract words stay as typed, in English |
+| Price list item | Artículo | A service line of the price list is "servicio" |
+| Formula | Fórmula | Variable names (area_sqft ...) stay as written |
+| Mailbox | Buzón | Email provider names and their menu words (Domains, API keys, Add Domain) stay as the provider shows them |
+| App password | Contraseña de aplicación | |
+| Hidden (a service) | Ocultos | The filter; a hidden service's flag reads "Oculto" |
+| Margin | Margen | "{percent}% de margen" |
+| Workday | Jornada | "Días de trabajo" for the days of the week |
+
 Dates and times follow `es-US`: "jue, 15 de oct", "9:20 a.m.". Money stays as in the US: "$1,234.50".
 
 ## Chunk 3a: setup, sign-in and starter content

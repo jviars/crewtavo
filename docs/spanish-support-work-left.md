@@ -658,7 +658,7 @@ And the habits:
 - [x] 2c. Jobs, schedule
 - [ ] 2d. Activity feed, database dates, search titles, office notifications
 - [ ] 3a. Setup, sign-in, documents, starter content, staff emails
-- [ ] 3b. A solo owner's settings, Spanish import headers
+- [x] 3b. A solo owner's settings, Spanish import headers
 - [ ] 4a. Measure
 - [ ] 4b. Roofing
 - [ ] 4c. Paving

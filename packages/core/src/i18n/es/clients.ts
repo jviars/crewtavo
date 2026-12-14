@@ -453,7 +453,6 @@ export default {
   "A few things make Crewtavo yours. Most take a couple of minutes.": "Unas cuantas cosas hacen que Crewtavo sea tuyo. La mayoría toma un par de minutos.",
   "Hide checklist": "Ocultar la lista",
   "Couldn't load your dashboard": "No se pudo cargar tu panel",
-  "Needs attention": "Requiere atención",
   "Show fewer": "Mostrar menos",
   "All clear": "Todo en orden",
   "{done} of {total} done · {going} in progress": "{done} de {total} listos · {going} en curso",

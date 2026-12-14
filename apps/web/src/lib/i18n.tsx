@@ -312,12 +312,17 @@ export function BeforeApp() {
   return null;
 }
 
+/** The Settings tabs (`?tab=`) still in English: the rest of the office's. Every other tab, the unknown ones too (they open Company or Profile), is in Spanish. */
+const ENGLISH_SETTINGS = new Set(["address", "hosting", "storage", "team", "roles", "crews", "zones", "sales-areas", "memberships", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "data", "license"]);
+
 /**
  * Whether a screen is in Spanish for someone using it: their day and visits, chat, reading guides,
- * the schedule, the jobs list and a job's page, timesheets, their own profile, Inventory's part and
- * truck screens, a sub's paperwork link, and the office's Home, requests, clients, messages, sales
- * board, quotes, invoices and payouts. Everything else (the rest of the office's screens, and the
- * ones for editing guides and setting up chat) is still in English.
+ * the schedule, the jobs list and a job's page, timesheets, their own profile, the settings a
+ * one-person business opens (company, payments, price list, document style, contract terms,
+ * schedule, client notifications, email, calendars), Inventory's part and truck screens, a sub's
+ * paperwork link, and the office's Home, requests, clients, messages, sales board, quotes,
+ * invoices and payouts. Everything else (the rest of the office's screens, and the ones for
+ * editing guides and setting up chat) is still in English.
  */
 export function onSpanishScreen(pathname: string, search = ""): boolean {
   // Sign-in, setting up a business and the setup steps: the screens before the app, in the language picked at sign-in.
@@ -338,8 +343,9 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   if (first === "chat") return second !== "settings";
   if (first === "kb") return second === undefined || (second !== "new" && second !== "insights" && third === undefined);
   if (first === "paperwork") return Boolean(second);
-  // Settings opens on the person's own profile for everyone but an admin; the other tabs are the office's.
-  if (first === "settings") return (new URLSearchParams(search).get("tab") ?? "profile") === "profile";
+  // Settings opens on the business's details for an admin and on the person's own profile for everyone else: both are in Spanish,
+  // with the tabs a one-person business uses. The tabs in ENGLISH_SETTINGS are the rest of the office's, until their turn.
+  if (first === "settings") return !ENGLISH_SETTINGS.has(new URLSearchParams(search).get("tab") ?? "profile");
   return false;
 }
 

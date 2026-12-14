@@ -9,12 +9,14 @@
  * a half-hour lunch isn't. A break of 21 to 29 minutes is unpaid under it too, which the federal
  * rules don't promise is right: the setting's hint says so, rather than claiming to follow them.
  */
+import { msg } from "./i18n";
+
 export type BreakPay = "short_paid" | "paid" | "unpaid";
 
 export const BREAK_PAY_LABELS: Record<BreakPay, string> = {
-  short_paid: "Paid if 20 minutes or less",
-  paid: "Always paid",
-  unpaid: "Never paid",
+  short_paid: msg("Paid if 20 minutes or less"),
+  paid: msg("Always paid"),
+  unpaid: msg("Never paid"),
 };
 
 /** The longest break that's still paid under "Paid if 20 minutes or less". */
@@ -23,9 +25,9 @@ export const SHORT_BREAK_MINUTES = 20;
 /** One line under the setting for each choice: what it does, and what the federal rules say about it. */
 export const BREAK_PAY_HINTS: Record<BreakPay, string> = {
   short_paid:
-    "Breaks of 20 minutes or less count as paid time, and longer ones don't, so a 25-minute break is unpaid here. Under federal rules a rest break of about 20 minutes or less is paid, and a meal break that needn't be paid is ordinarily 30 minutes or more with the person fully off duty. If your crew takes breaks of 21 to 29 minutes, choose Always paid or check your state's rules.",
-  paid: "Every break counts as paid time, lunch included.",
-  unpaid: "No break counts as paid time. Federal rules say rest breaks of 20 minutes or less must be paid, so check before choosing this.",
+    msg("Breaks of 20 minutes or less count as paid time, and longer ones don't, so a 25-minute break is unpaid here. Under federal rules a rest break of about 20 minutes or less is paid, and a meal break that needn't be paid is ordinarily 30 minutes or more with the person fully off duty. If your crew takes breaks of 21 to 29 minutes, choose Always paid or check your state's rules."),
+  paid: msg("Every break counts as paid time, lunch included."),
+  unpaid: msg("No break counts as paid time. Federal rules say rest breaks of 20 minutes or less must be paid, so check before choosing this."),
 };
 
 /** The company's rule, from its settings. */
