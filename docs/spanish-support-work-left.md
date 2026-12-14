@@ -80,7 +80,7 @@ campaign text.
 | Crew screens (everything in `COVERED`) | Built. 2,769 Spanish lines, and the report finds 0 English | none |
 | Staff notifications and errors a crew can meet | Built, translated by shape | none |
 | Client pages: Hub, booking form, documents, iPad roof visit, public pages | Built (hidden: Spanish stays off until the owner turns language choice on). Starter terms, package cards and guide-share notes included; a native speaker should read the starter terms first | none |
-| Client emails, texts, PDF, Stripe, automations and invoice lines | Built (hidden, as above). English is pinned word for word by `englishMessages`, `englishPrint`, `englishLines`, `englishAutomations` and `englishStarters` tests. Gaps are listed under package 3 | none in the senders package 3 names |
+| Client emails, texts, PDF, Stripe, automations and invoice lines | Built (hidden, as above). English is pinned word for word by `englishMessages`, `englishPrint`, `englishLines`, `englishAutomations` and `englishStarters` tests. Gaps are listed under package 3 | none in what a client is sent. Errors raised in `routes/public.ts` (about 110) and `services/sales.ts` are written in English and read in Spanish only where `es/errors.ts` has their shape; the rest are package 4's |
 | Office screens | Not started | about 17,000 |
 | The rest of the API (errors, office emails) | Not started | about 2,500. Tavo's tool descriptions stay English |
 | `packages/core` (outside the catalog) | Not started | about 1,900 |
