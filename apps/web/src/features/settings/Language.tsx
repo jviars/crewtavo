@@ -33,7 +33,7 @@ export function LanguageCard() {
           </button>
         ))}
       </div>
-      <span className="hint">{t("My day, visits, the clock, chat, guides and your notifications. Office screens stay in English for now.")}</span>
+      <span className="hint">{t("My day, visits, the clock, chat, guides and your notifications, and the office's everyday screens: Home, requests, clients, quotes, jobs, invoices, the schedule, messages and the main settings. The office's other screens stay in English for now.")}</span>
       <SpanishBetaNote />
       <FormError error={save.error} />
     </div>
