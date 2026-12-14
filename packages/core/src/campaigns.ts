@@ -519,11 +519,11 @@ export const textLinkSample = (baseUrl: string) => textCampaignLink(baseUrl, "Ab
  * from (unless the text says it already), and "Reply STOP to opt out." at the end, as every text
  * that promotes something does (core addStopLine).
  */
-export function campaignText(text: string, companyName: string): string {
+export function campaignText(text: string, companyName: string, stopLine?: string): string {
   const body = text.replace(/\r\n?/g, "\n").trim();
   const name = companyName.trim();
   const named = !name || body.toLowerCase().includes(name.toLowerCase());
-  return addStopLine(named ? body : `${name}: ${body}`);
+  return addStopLine(named ? body : `${name}: ${body}`, stopLine);
 }
 
 /** The merge fields a campaign's text fills in for one client, as its email's are. */
@@ -536,8 +536,8 @@ export function textCampaignVars(name: string | null | undefined, company: { nam
 }
 
 /** One client's text, as it goes. */
-export const renderCampaignText = (template: string, name: string | null | undefined, company: { name: string; phone?: string | null }, link: string) =>
-  campaignText(renderTemplate(template, textCampaignVars(name, company, link)), company.name);
+export const renderCampaignText = (template: string, name: string | null | undefined, company: { name: string; phone?: string | null }, link: string, stopLine?: string) =>
+  campaignText(renderTemplate(template, textCampaignVars(name, company, link)), company.name, stopLine);
 
 /** Where a text's writing can go wrong, said before it's sent. */
 export function textProblems(template: string): string[] {

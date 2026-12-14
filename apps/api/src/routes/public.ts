@@ -84,7 +84,7 @@ import { smsReady } from "../lib/notify";
 import { noteTextConsent } from "../services/textsOff";
 import { fromBase64Url, signToken, verifyToken } from "../lib/crypto";
 import { noteFailedWrite } from "../lib/dbWrite";
-import { appUrl, asJson, dbError, HttpError, isoDate, must, pageLocale, param, readJson, savedLocale, uuid } from "../lib/http";
+import { appUrl, asJson, clientTranslator, dbError, HttpError, isoDate, must, pageLocale, param, readJson, savedLocale, uuid } from "../lib/http";
 import { allow } from "../lib/limit";
 import { LINK_PAUSED, linkCanSend } from "../lib/linkBudget";
 import { uploadLinks, uploadsLeftToday } from "../lib/publicUploads";
@@ -94,7 +94,7 @@ import { THUMBNAIL_PX, thumbnail } from "../lib/thumbnail";
 import { keptSettings } from "../lib/keptSettings";
 import { adminClient } from "../lib/supabase";
 import { clientIp, visitorBlock } from "../lib/visitor";
-import { buildCalendar } from "../lib/ics";
+import { buildCalendar, clientVisitDescription } from "../lib/ics";
 import { bookingVisit } from "../services/analytics";
 import { StripeError, verifyStripeSignature, type StripeEvent } from "../services/stripe";
 import { readStopToken } from "../services/savedReports";
@@ -1370,7 +1370,7 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
       request = { id: made.made.request_id, number: made.made.number ?? null };
       booking = {
         status: made.made.booked ? "booked" : "asked", starts_at: made.made.starts_at, ends_at: made.made.ends_at, ...made.told,
-        ...(made.made.visit_id && { calendar: bookingCalendar(company, { id: made.made.visit_id, title: made.booking.title, starts_at: made.made.starts_at, ends_at: made.made.ends_at }, body.address) }),
+        ...(made.made.visit_id && { calendar: bookingCalendar(company, { id: made.made.visit_id, title: made.booking.title, starts_at: made.made.starts_at, ends_at: made.made.ends_at }, body.address, savedLocale((company.settings as Record<string, unknown> | null)?.locale)) }),
       };
     }
   } else if (form.pick_time && body.starts_at) {
@@ -1391,7 +1391,7 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
     if (made.visit_id) await callOffBookedNotice(admin, made.visit_id);
     booking = {
       status: made.booked ? "booked" : "asked", starts_at: made.starts_at, ends_at: made.ends_at, ...told,
-      ...(made.visit_id && { calendar: bookingCalendar(company, { id: made.visit_id, title, starts_at: made.starts_at, ends_at: made.ends_at }, body.address) }),
+      ...(made.visit_id && { calendar: bookingCalendar(company, { id: made.visit_id, title, starts_at: made.starts_at, ends_at: made.ends_at }, body.address, savedLocale((company.settings as Record<string, unknown> | null)?.locale)) }),
     };
   } else {
     // The client Crewtavo already has (by email, else phone) or a new lead, and their property.
@@ -2166,21 +2166,30 @@ publicRoutes.get("/hub/:token/visits/:file", async (c) => {
   if (!z.uuid().safeParse(id).success) throw new HttpError(404, "Visit not found.");
   const admin = adminClient(c.env);
   const visit = must(
-    await admin.from("visits").select("id, title, scheduled_on, starts_at, ends_at, status, job:jobs(client_id), request:requests(client_id, asked_starts_at), property:properties(line1, city), company:companies(name)").eq("company_id", l.c).eq("id", id).maybeSingle(),
+    await admin.from("visits").select("id, title, scheduled_on, starts_at, ends_at, status, job:jobs(client_id), request:requests(client_id, asked_starts_at), property:properties(line1, city), company:companies(name, settings)").eq("company_id", l.c).eq("id", id).maybeSingle(),
     "Visit not found.",
   );
   if (!clientsVisit(visit, l.id) || !visit.scheduled_on) throw new HttpError(404, "Visit not found.");
   const place = visit.property as unknown as { line1: string; city: string | null } | null;
-  const companyName = (visit.company as unknown as { name: string }).name;
-  const ics = buildCalendar(companyName, [
-    {
-      uid: `${visit.id}@crewtavo`,
-      title: `${companyName}: ${visit.title}`,
-      ...(visit.starts_at && visit.ends_at ? { start: new Date(visit.starts_at), end: new Date(visit.ends_at) } : { date: visit.scheduled_on }),
-      location: place ? [place.line1, place.city].filter(Boolean).join(", ") : null,
-      cancelled: visit.status === "cancelled",
-    },
-  ]);
+  const { name: companyName, settings } = visit.company as unknown as { name: string; settings: unknown };
+  // The client's language (else the business's), which adds a line in it to the entry while language choice is on.
+  const { data: who } = await admin.from("clients").select("locale").eq("company_id", l.c).eq("id", l.id).maybeSingle();
+  const t = clientTranslator(who?.locale, settings);
+  const description = clientVisitDescription(t, companyName, visit.status === "cancelled");
+  const ics = buildCalendar(
+    companyName,
+    [
+      {
+        uid: `${visit.id}@crewtavo`,
+        title: `${companyName}: ${visit.title}`,
+        ...(visit.starts_at && visit.ends_at ? { start: new Date(visit.starts_at), end: new Date(visit.ends_at) } : { date: visit.scheduled_on }),
+        location: place ? [place.line1, place.city].filter(Boolean).join(", ") : null,
+        cancelled: visit.status === "cancelled",
+        ...(description && { description }),
+      },
+    ],
+    t.locale,
+  );
   return c.body(ics, 200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="visit.ics"' });
 });
 

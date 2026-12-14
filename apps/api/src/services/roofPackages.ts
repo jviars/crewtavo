@@ -532,7 +532,7 @@ export async function sendRange(s: SalesScope, quoteId: string, body: SendBody &
     throw new HttpError(409, `${quote.client?.display_name?.trim().split(/\s+/)[0] || "They"} already said yes to this range. Book the visit, or send the exact price.`);
   }
 
-  const result = await deliver(s, "quote", quote, body, rangeMessage(company, range.low, range.high, options));
+  const result = await deliver(s, "quote", quote, body, (t) => rangeMessage(company, range.low, range.high, options, t));
   // Sent, or the office took the link to share themselves: the range is now with the client. One
   // that didn't go out (a number that texted STOP, the provider down) changes nothing: the range
   // they were sent before, and their answer to it, stay as they are.

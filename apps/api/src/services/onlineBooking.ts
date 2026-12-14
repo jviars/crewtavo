@@ -15,10 +15,11 @@ import { BOOKING_WEEK_DAYS, bookingDays, bookingLength, bookingOpenings, slotLab
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
 import type { Env } from "../env";
 import { companyFooter, firstName, renderEmail } from "../lib/email";
-import { buildCalendar } from "../lib/ics";
+import { buildCalendar, clientVisitDescription } from "../lib/ics";
 import { clientLink, KEPT_LINK } from "../lib/links";
 import { noteFailedWrite } from "../lib/dbWrite";
-import { asJson, dbError, HttpError, must } from "../lib/http";
+import { asJson, clientTranslator, dbError, HttpError, must } from "../lib/http";
+import { forClients, translator, type Translate } from "@crewtavo/core/i18n";
 import { emailReady, sendEmail, sendSms, smsReady } from "../lib/notify";
 import { adminClient, type Db } from "../lib/supabase";
 import { logoImage } from "./logo";
@@ -200,8 +201,8 @@ export async function confirmBooking(
   booking: {
     companyId: string; clientId: string; requestId: string; visitId: string | null; title: string; startsAt: string; booked: boolean; text: boolean; sentBy?: string | null;
     typed?: { email?: string; phone?: string };
-    /** A priced booking's sentence of what was paid and what's to come (services/formBookings.ts pricedWords). */
-    details?: string | null;
+    /** A priced booking's sentence of what was paid and what's to come (services/formBookings.ts pricedWords), made in the client's language. */
+    details?: string | null | ((t: Translate) => string | null);
   },
   baseUrl: string | null,
 ): Promise<Confirmation> {
@@ -211,18 +212,20 @@ export async function confirmBooking(
   try {
     const [company, found] = await Promise.all([
       admin.from("companies").select("id, name, email, phone, timezone, country, settings, address").eq("id", booking.companyId).maybeSingle(),
-      admin.from("clients").select("id, display_name, email, phone, sms_opt_out_at").eq("company_id", booking.companyId).eq("id", booking.clientId).maybeSingle(),
+      admin.from("clients").select("id, display_name, email, phone, sms_opt_out_at, locale").eq("company_id", booking.companyId).eq("id", booking.clientId).maybeSingle(),
     ]);
     const co = company.data;
     const client = found.data;
     if (!co || !client) return result;
     const tz = co.timezone || "UTC";
-    const when = slotLabel({ date: localDate(new Date(booking.startsAt), tz), starts_at: booking.startsAt }, tz, arrivalWindowMin(co.settings), co.country);
+    // The client's language (else the business's), with usted; their dates and times read the same way.
+    const t = clientTranslator((client as { locale?: unknown }).locale, co.settings);
+    const when = slotLabel({ date: localDate(new Date(booking.startsAt), tz), starts_at: booking.startsAt }, tz, arrivalWindowMin(co.settings), co.country, t.locale);
     const about = booking.visitId ? { related_type: "visit", related_id: booking.visitId } : { related_type: "request", related_id: booking.requestId };
+    const details = typeof booking.details === "function" ? booking.details(t) : booking.details;
     const [subject, line] = booking.booked
-      ? [`You're booked for ${when}`, endWithStop(`You're booked: ${booking.title} on ${when}`)]
-      : [`We got your request for ${when}`, `${endWithStop(`We got your request for ${booking.title} on ${when}`)} This time isn't confirmed yet: we'll let you know as soon as it is.`];
-    const call = co.phone ? ` or call ${co.phone}` : "";
+      ? [t("You're booked for {when}", { when }), endWithStop(t("You're booked: {title} on {when}", { title: booking.title, when }))]
+      : [t("We got your request for {when}", { when }), `${endWithStop(t("We got your request for {title} on {when}", { title: booking.title, when }))} ${t("This time isn't confirmed yet: we'll let you know as soon as it is.")}`];
 
     can.email = await emailReady(env, co.id);
     can.text = booking.text && (await smsReady(env, co.id));
@@ -235,15 +238,15 @@ export async function confirmBooking(
         // The same words with their link to send, and none in the copy kept on their timeline (lib/links KEPT_LINK).
         const words = (link: string | null) =>
           [
-            `Hi ${firstName(client.display_name)},`,
+            t("Hi {name},", { name: firstName(client.display_name) }),
             line,
-            ...(booking.details ? [booking.details] : []),
-            ...(link ? [`Need to change it? You can ask to move or cancel it here:\n${link}`] : []),
-            `Questions? Reply to this email${call}.`,
+            ...(details ? [details] : []),
+            ...(link ? [t("Need to change it? You can ask to move or cancel it here:\n{link}", { link })] : []),
+            co.phone ? t("Questions? Reply to this email or call {phone}.", { phone: co.phone }) : t("Questions? Reply to this email."),
             co.name,
           ].join("\n\n");
         const text = words(hub);
-        const email = renderEmail({ companyName: co.name, logo: baseUrl ? logoImage(baseUrl, co.id, co.settings) : null, text, footer: companyFooter(co) });
+        const email = renderEmail({ companyName: co.name, logo: baseUrl ? logoImage(baseUrl, co.id, co.settings) : null, text, footer: companyFooter(co), locale: t.locale });
         const delivery = await sendToEach(people, (person) => sendEmail(env, { to: person.to, subject, text: email.text, html: email.html, replyTo: co.email ?? undefined, fromName: co.name }, co.id));
         if (delivery.went.length) {
           result.emailed = true;
@@ -261,9 +264,9 @@ export async function confirmBooking(
     if (can.text) {
       const people = await recipientsFor(admin, co.id, client, "sms", co.settings);
       if (people.length) {
-        const body = `${co.name}: ${line}${booking.details ? ` ${booking.details}` : ""}${co.phone ? ` Questions? Call ${co.phone}.` : ""}`;
+        const body = `${co.name}: ${line}${details ? ` ${details}` : ""}${co.phone ? ` ${t("Questions? Call {phone}.", { phone: co.phone })}` : ""}`;
         const delivery = await sendToEach(people, async (person) => {
-          const sent = await textWithStopLine(admin, co.id, person.to, body, (text) => sendSms(env, { to: person.to, body: text, kept: true }, co.id));
+          const sent = await textWithStopLine(admin, co.id, person.to, body, (text) => sendSms(env, { to: person.to, body: text, kept: true }, co.id), { stopLine: t("Reply STOP to opt out.") });
           await noteRefusedText(admin, client, person.to, sent, co.id);
           return sent;
         });
@@ -293,17 +296,27 @@ export async function callOffBookedNotice(admin: Db, visitId: string) {
   if (error) console.error("A booked visit's own notice couldn't be called off", error);
 }
 
-/** An add-to-calendar file for a time booked online. */
-export function bookingCalendar(company: { name: string }, visit: { id: string; title: string; starts_at: string; ends_at: string }, address: { line1: string; city?: string } | null) {
-  return buildCalendar(company.name, [
-    {
-      uid: `${visit.id}@crewtavo`,
-      title: `${company.name}: ${visit.title}`,
-      start: new Date(visit.starts_at),
-      end: new Date(visit.ends_at),
-      location: address ? [address.line1, address.city].filter(Boolean).join(", ") : null,
-    },
-  ]);
+/**
+ * An add-to-calendar file for a time booked online. `language`: the booker's (the business's, for a
+ * form's page), which adds a line in it to the entry while language choice is on.
+ */
+export function bookingCalendar(company: { name: string }, visit: { id: string; title: string; starts_at: string; ends_at: string }, address: { line1: string; city?: string } | null, language?: string | null) {
+  const t = forClients(translator(language));
+  const description = clientVisitDescription(t, company.name);
+  return buildCalendar(
+    company.name,
+    [
+      {
+        uid: `${visit.id}@crewtavo`,
+        title: `${company.name}: ${visit.title}`,
+        start: new Date(visit.starts_at),
+        end: new Date(visit.ends_at),
+        location: address ? [address.line1, address.city].filter(Boolean).join(", ") : null,
+        ...(description && { description }),
+      },
+    ],
+    t.locale,
+  );
 }
 
 /**
@@ -395,7 +408,7 @@ async function bookPricedRequest(
     env, admin,
     {
       companyId: s.companyId, clientId: request.client_id, requestId: request.id, visitId: made.visit_id, title: priced.title, startsAt: request.asked_starts_at!,
-      booked: true, text: true, sentBy: s.userId ?? null, details: pricedWords(priced),
+      booked: true, text: true, sentBy: s.userId ?? null, details: (t) => pricedWords(priced, t),
     },
     baseUrl,
   );

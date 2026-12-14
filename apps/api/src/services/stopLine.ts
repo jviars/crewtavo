@@ -49,10 +49,10 @@ export async function textWithStopLine(
   to: string,
   body: string,
   send: (body: string) => Promise<SendResult>,
-  options: { promotional?: boolean } = {},
+  options: { promotional?: boolean; /** The reader's language's line ("Reply STOP to opt out."), with the keyword kept. */ stopLine?: string } = {},
 ): Promise<SendResult> {
   const telling = options.promotional === true || !(await wasTold(admin, companyId, to));
-  const result = await send(telling ? addStopLine(body) : body);
+  const result = await send(telling ? addStopLine(body, options.stopLine) : body);
   if (result.sent && telling) await noteTold(admin, companyId, to);
   return result;
 }

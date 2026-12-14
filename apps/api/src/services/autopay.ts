@@ -18,6 +18,7 @@ import { autopayBankText, autopayCoversMonthly, autopaySettings, autopayTimingTe
 import { isPlaceholderEmail } from "@crewtavo/core/email";
 import { textsOff, textsOffReason } from "@crewtavo/core/marketing";
 import { formatter } from "@crewtavo/core/format";
+import { translator, type Translate } from "@crewtavo/core/i18n";
 import type { Env } from "../env";
 import {
   autopayStripeCheck,
@@ -33,7 +34,7 @@ import {
   type SetupOutcome,
 } from "../integrations/stripe";
 import { firstName, isEmail, renderEmail } from "../lib/email";
-import { HttpError } from "../lib/http";
+import { clientTranslator, HttpError } from "../lib/http";
 import { clientLinks } from "../lib/links";
 import { reportError } from "../lib/monitoring";
 import { emailReady, sendEmail, sendSms, smsReady } from "../lib/notify";
@@ -141,11 +142,11 @@ export type AutopayTaskResult = {
 const appBase = (env: Env) => (env.APP_URL ?? "").replace(/\/$/, "");
 
 /** "$45.00" in the company's currency. */
-const money = (amount: number | string, currency: string | null | undefined) => formatter("en", { currency }).moneyCents(Number(amount));
+const money = (amount: number | string, currency: string | null | undefined, t?: Translate) => formatter(t?.locale ?? "en", { currency }).moneyCents(Number(amount));
 
 /** "Oct 31" where the company is, the way its country writes it ("31 Oct" in the UK). */
-const monthDay = (at: string, company: { timezone: string | null; country?: string | null }) =>
-  formatter("en", { country: company.country }).date(at, { year: undefined, timeZone: company.timezone || "UTC" });
+const monthDay = (at: string, company: { timezone: string | null; country?: string | null }, t?: Translate) =>
+  formatter(t?.locale ?? "en", { country: company.country }).date(at, { year: undefined, timeZone: company.timezone || "UTC" });
 
 /** Postgres raises its messages without a full stop; the Hub shows them as sentences. */
 const sentence = (message: string) => (/[.?]$/.test(message) ? message : `${message}.`);
@@ -257,11 +258,11 @@ async function logMessage(admin: Db, row: { company_id: string; client_id: strin
  * An email from the company to its client, the way the rest of the server sends them: its logo
  * (loaded from `base`, the app's address), address and reply-to. `button` labels its link buttons.
  */
-function emailFrom(env: Env, company: Company, to: string, subject: string, text: string, base = appBase(env), button?: string) {
+function emailFrom(env: Env, company: Company, to: string, subject: string, text: string, base = appBase(env), button?: string, locale?: string) {
   const footer = [company.name, companyAddress(company.address as Record<string, string>), company.phone].filter(Boolean).join(" · ");
   return sendEmail(
     env,
-    { to, subject, ...renderEmail({ companyName: company.name, logo: base ? logoImage(base, company.id, company.settings) : null, text, footer, button }), replyTo: company.email ?? undefined, fromName: company.name },
+    { to, subject, ...renderEmail({ companyName: company.name, logo: base ? logoImage(base, company.id, company.settings) : null, text, footer, button, locale }), replyTo: company.email ?? undefined, fromName: company.name },
     company.id,
   );
 }
@@ -478,7 +479,7 @@ async function chargeFacts(admin: Db, chargeId: string) {
   const c = charge as ChargeRow;
   const [company, client, invoice, method, job] = await Promise.all([
     companyOf(admin, c.company_id),
-    admin.from("clients").select("id, display_name, email, phone, sms_opt_out_at").eq("company_id", c.company_id).eq("id", c.client_id).maybeSingle(),
+    admin.from("clients").select("id, display_name, email, phone, sms_opt_out_at, locale").eq("company_id", c.company_id).eq("id", c.client_id).maybeSingle(),
     c.invoice_id ? admin.from("invoices").select("id, number, total, balance_due, status").eq("company_id", c.company_id).eq("id", c.invoice_id).maybeSingle() : null,
     c.payment_method_id ? admin.from("client_payment_methods").select(METHOD_FIELDS).eq("company_id", c.company_id).eq("id", c.payment_method_id).maybeSingle() : null,
     c.job_id ? admin.from("jobs").select("title").eq("company_id", c.company_id).eq("id", c.job_id).maybeSingle() : null,
@@ -535,26 +536,40 @@ export async function sendAutopayReceipt(env: Env, admin: Db, chargeId: string):
   const tipOffered = !fromCredit && tipsAllowed(hubTipsOf(company.settings), imported) && Boolean(method && TIPPABLE.includes(method.type)) && !rows.some((r) => r.purpose === "tip");
 
   const base = appBase(env);
-  const card = method ? methodLabel(method) : null;
-  const what = jobTitle ? `${jobTitle} (invoice #${invoice.number})` : `invoice #${invoice.number}`;
-  const charged = amount !== null ? `We charged ${money(amount, company.currency)}${card ? ` to your ${card}` : ""}` : `We charged ${card ? `your ${card}` : "you"}`;
+  // In the client's language (their own, else the business's), with usted.
+  const t = clientTranslator(client.locale, company.settings);
+  const card = method ? methodLabel(method, t) : null;
+  const number = `${invoice.number}`;
+  const what = jobTitle ? t("{job} (invoice #{number})", { job: jobTitle, number }) : t("invoice #{number}", { number });
   const paid = fromCredit
-    ? `Invoice #${invoice.number}${jobTitle ? ` for ${jobTitle}` : ""} was paid from your account credit, so nothing was charged${card ? ` to your ${card}` : ""}. Thank you.`
-    : `${charged} for ${what}. Thank you.`;
+    ? jobTitle
+      ? card
+        ? t("Invoice #{number} for {job} was paid from your account credit, so nothing was charged to your {card}. Thank you.", { number, job: jobTitle, card })
+        : t("Invoice #{number} for {job} was paid from your account credit, so nothing was charged. Thank you.", { number, job: jobTitle })
+      : card
+        ? t("Invoice #{number} was paid from your account credit, so nothing was charged to your {card}. Thank you.", { number, card })
+        : t("Invoice #{number} was paid from your account credit, so nothing was charged. Thank you.", { number })
+    : amount !== null
+      ? card
+        ? t("We charged {amount} to your {card} for {what}. Thank you.", { amount: money(amount, company.currency, t), card, what })
+        : t("We charged {amount} for {what}. Thank you.", { amount: money(amount, company.currency, t), what })
+      : card
+        ? t("We charged your {card} for {what}. Thank you.", { card, what })
+        : t("We charged you for {what}. Thank you.", { what });
   const tip = base && tipOffered ? await clientLinks(env, base, { c: company.id, t: "invoice", id: invoice.id }) : null;
   const home = base ? await autopayLinks(env, base, company.id, client.id) : null;
   // The same words with the client's own links to send, and none in what's kept. A contact's copy
   // says what was charged and no more: the tip and the card are the client's.
   const write = (who: Who | "contact") => {
-    const parts = [`Hi ${firstName(client.display_name)},`, paid];
-    if (tip && who !== "contact") parts.push("Add a tip for the crew?", who === "own" ? `${tip.own}?tip=1` : tip.kept);
-    if (home && who !== "contact") parts.push("Change your card or turn off autopay any time:", home[who]);
-    parts.push(`Thanks,\n${company.name}`);
+    const parts = [t("Hi {name},", { name: firstName(client.display_name) }), paid];
+    if (tip && who !== "contact") parts.push(t("Add a tip for the crew?"), who === "own" ? `${tip.own}?tip=1` : tip.kept);
+    if (home && who !== "contact") parts.push(t("Change your card or turn off autopay any time:"), home[who]);
+    parts.push(`${t("Thanks,")}\n${company.name}`);
     return parts.join("\n\n");
   };
-  const subject = `Receipt for invoice #${invoice.number}`;
+  const subject = t("Receipt for invoice #{number}", { number });
 
-  const delivery = await sendToEach(people, (person) => emailFrom(env, company, person.to, subject, write(person.contact_id ? "contact" : "own")), "The receipt wasn't sent.");
+  const delivery = await sendToEach(people, (person) => emailFrom(env, company, person.to, subject, write(person.contact_id ? "contact" : "own"), undefined, undefined, t.locale), "The receipt wasn't sent.");
   // Sent to nobody: tried again. Once it reached someone it's logged, so it isn't sent twice.
   if (!delivery.went.length) throw new Error(delivery.failed[0]!.reason);
   await logMessage(admin, { company_id: company.id, client_id: client.id, channel: "email", subject, body: write("kept"), related_type: "invoice", related_id: invoice.id, external_id: key, recipients: recipientsColumn(delivery) });
@@ -584,46 +599,49 @@ export async function sendAutopayNotice(env: Env, admin: Db, chargeId: string, s
   if (await alreadySent(admin, company.id, key)) return "skipped: already sent";
 
   const base = appBase(env);
-  const card = method ? `your ${methodLabel(method)}` : "your card";
-  const owed = money(invoice.balance_due, company.currency);
-  const n = invoice.number;
+  const t = clientTranslator(client.locale, company.settings);
+  const card = method ? t("your {method}", { method: methodLabel(method, t) }) : t("your card");
+  const owed = money(invoice.balance_due, company.currency, t);
+  const n = `${invoice.number}`;
   const reason = clause(charge.last_error);
   const bank = method?.type === "us_bank_account";
   // The bank wants the client there (3D Secure): no decline, so nothing about the card is wrong.
   const confirm = status === "needs_client" && !bank && failures < 2 && (!charge.decline_code || CONFIRM_CODES.includes(charge.decline_code));
-  const said = reason ? ` Your bank said: ${reason}.` : "";
+  // Stripe's own words for what the bank said stay as the bank said them.
+  const said = reason ? t("Your bank said: {reason}.", { reason }) : "";
   const invoiceLink = base ? await clientLinks(env, base, { c: company.id, t: "invoice", id: invoice.id }) : null;
 
   // What happened (`lead`, and `brief` for a text), then what to do: open the invoice to pay or
   // confirm it, or, without the app's address for links, get in touch.
-  let subject = `We couldn't charge your card for invoice #${n}`;
+  let subject = t("We couldn't charge your card for invoice #{number}", { number: n });
   let lead: string;
   let brief: string;
-  let ask = "You can pay it now, or update your card:";
-  let askBrief = "Pay it or update your card:";
+  let ask = t("You can pay it now, or update your card:");
+  let askBrief = t("Pay it or update your card:");
   if (confirm) {
-    subject = `Please confirm your payment for invoice #${n}`;
-    lead = brief = `Your bank asks you to confirm the payment of ${owed} for invoice #${n}.`;
-    ask = "Open the invoice to confirm it:";
-    askBrief = "Confirm it here:";
+    subject = t("Please confirm your payment for invoice #{number}", { number: n });
+    lead = brief = t("Your bank asks you to confirm the payment of {owed} for invoice #{number}.", { owed, number: n });
+    ask = t("Open the invoice to confirm it:");
+    askBrief = t("Confirm it here:");
   } else if (bank) {
-    subject = `Your bank payment for invoice #${n} didn't go through`;
-    lead = `The bank payment of ${owed} for invoice #${n} from ${card} didn't go through, so autopay is paused until you update it.${said}`;
-    brief = `The bank payment of ${owed} for invoice #${n} didn't go through, so autopay is paused.`;
-    ask = "You can pay it now, or update how you pay:";
-    askBrief = "Pay it or update how you pay:";
+    subject = t("Your bank payment for invoice #{number} didn't go through", { number: n });
+    lead = [t("The bank payment of {owed} for invoice #{number} from {card} didn't go through, so autopay is paused until you update it.", { owed, number: n, card }), said].filter(Boolean).join(" ");
+    brief = t("The bank payment of {owed} for invoice #{number} didn't go through, so autopay is paused.", { owed, number: n });
+    ask = t("You can pay it now, or update how you pay:");
+    askBrief = t("Pay it or update how you pay:");
   } else if (status === "needs_client" && failures >= 2) {
-    lead = `We couldn't charge ${card} for invoice #${n} (${owed}) again, so autopay is paused until you update your card.${said}`;
-    brief = `We couldn't charge ${card} for invoice #${n} (${owed}) again, so autopay is paused.`;
+    lead = [t("We couldn't charge {card} for invoice #{number} ({owed}) again, so autopay is paused until you update your card.", { card, number: n, owed }), said].filter(Boolean).join(" ");
+    brief = t("We couldn't charge {card} for invoice #{number} ({owed}) again, so autopay is paused.", { card, number: n, owed });
   } else if (status === "failed") {
-    const again = ` We'll try again on ${monthDay(charge.due_at, company)}.`;
-    lead = `We couldn't charge ${card} for invoice #${n} (${owed}).${said}${again}`;
-    brief = `We couldn't charge ${card} for invoice #${n} (${owed}).${again}`;
+    const again = t("We'll try again on {date}.", { date: monthDay(charge.due_at, company, t) });
+    const first = t("We couldn't charge {card} for invoice #{number} ({owed}).", { card, number: n, owed });
+    lead = [first, said, again].filter(Boolean).join(" ");
+    brief = [first, again].join(" ");
   } else {
-    lead = `We couldn't charge ${card} for invoice #${n} (${owed})${reason ? `: ${reason}` : ""}.`;
-    brief = `We couldn't charge ${card} for invoice #${n} (${owed}).`;
+    lead = reason ? t("We couldn't charge {card} for invoice #{number} ({owed}): {reason}.", { card, number: n, owed, reason }) : t("We couldn't charge {card} for invoice #{number} ({owed}).", { card, number: n, owed });
+    brief = t("We couldn't charge {card} for invoice #{number} ({owed}).", { card, number: n, owed });
   }
-  if (!invoiceLink) ask = askBrief = "Contact us to pay it.";
+  if (!invoiceLink) ask = askBrief = t("Contact us to pay it.");
   const message = `${lead} ${ask}`;
   const short = `${brief} ${askBrief}`;
 
@@ -631,13 +649,13 @@ export async function sendAutopayNotice(env: Env, admin: Db, chargeId: string, s
     const home = base && !confirm ? await autopayLinks(env, base, company.id, client.id) : null;
     // The same words with the client's own links to send, and none in what's kept.
     const write = (who: Who) => {
-      const parts = [`Hi ${firstName(client.display_name)},`, message];
+      const parts = [t("Hi {name},", { name: firstName(client.display_name) }), message];
       if (invoiceLink) parts.push(invoiceLink[who]);
       if (home) parts.push(home[who]);
-      parts.push(`Thanks,\n${company.name}`);
+      parts.push(`${t("Thanks,")}\n${company.name}`);
       return parts.join("\n\n");
     };
-    const result = await emailFrom(env, company, client.email.trim(), subject, write("own"));
+    const result = await emailFrom(env, company, client.email.trim(), subject, write("own"), undefined, undefined, t.locale);
     if (!result.sent) throw new Error(result.reason ?? "The notice wasn't sent.");
     await logMessage(admin, { company_id: company.id, client_id: client.id, channel: "email", subject, body: write("kept"), related_type: "invoice", related_id: invoice.id, external_id: key });
     return "sent";
@@ -646,7 +664,7 @@ export async function sendAutopayNotice(env: Env, admin: Db, chargeId: string, s
   if (client.phone && (await smsReady(env, company.id)) && !textsOff(client) && !(await numberStopped(admin, company.id, client.phone))) {
     const body = (who: Who) => `${company.name}: ${short}${invoiceLink ? ` ${invoiceLink[who]}` : ""}`;
     const to = client.phone;
-    const result = await textWithStopLine(admin, company.id, to, body("own"), (text) => sendSms(env, { to, body: text, company: company.id }));
+    const result = await textWithStopLine(admin, company.id, to, body("own"), (text) => sendSms(env, { to, body: text, company: company.id }), { stopLine: t("Reply STOP to opt out.") });
     await noteRefusedText(admin, client, client.phone, result, company.id);
     if (!result.sent) throw new Error(result.reason ?? "The notice wasn't sent.");
     await logMessage(admin, { company_id: company.id, client_id: client.id, channel: "sms", subject: null, body: body("kept"), related_type: "invoice", related_id: invoice.id, external_id: key });
@@ -675,37 +693,38 @@ export async function sendAutopayAgreed(env: Env, admin: Db, authorizationId: st
   if (await alreadySent(admin, agreement.company_id, key)) return "skipped: already sent";
   const [company, client, method] = await Promise.all([
     companyOf(admin, agreement.company_id),
-    admin.from("clients").select("id, display_name, email, phone, sms_opt_out_at").eq("company_id", agreement.company_id).eq("id", agreement.client_id).maybeSingle(),
+    admin.from("clients").select("id, display_name, email, phone, sms_opt_out_at, locale").eq("company_id", agreement.company_id).eq("id", agreement.client_id).maybeSingle(),
     agreement.payment_method_id ? admin.from("client_payment_methods").select(METHOD_FIELDS).eq("company_id", agreement.company_id).eq("id", agreement.payment_method_id).maybeSingle() : null,
   ]);
   if (!company || !client.data) return "skipped: the client isn't there";
   const who = client.data;
 
   const base = appBase(env);
-  const timing = autopayTimingText(autopaySettings(company.settings, company.trade_preset));
-  const card = method?.data ? `your ${methodLabel(method.data as Method)}` : "your saved card";
-  const intro = `You set up autopay with ${company.name} on ${monthDay(agreement.accepted_at, company)}. We'll charge ${card} ${timing}.`;
+  const t = clientTranslator(who.locale, company.settings);
+  const timing = autopayTimingText(autopaySettings(company.settings, company.trade_preset), t);
+  const card = method?.data ? t("your {method}", { method: methodLabel(method.data as Method, t) }) : t("your saved card");
+  const intro = t("You set up autopay with {company} on {date}. We'll charge {card} {timing}.", { company: company.name, date: monthDay(agreement.accepted_at, company, t), card, timing });
   const links = base ? await autopayLinks(env, base, company.id, who.id) : null;
-  const subject = `Autopay is set up with ${company.name}`;
+  const subject = t("Autopay is set up with {company}", { company: company.name });
 
   if (reachable(who.email) && (await emailReady(env, company.id))) {
     // The same words with the client's own link to send, and none in what's kept.
     const write = (link: Who) => {
-      const parts = [`Hi ${firstName(who.display_name)},`, intro, "What you agreed to:", agreement.terms];
-      parts.push(links ? "Not you, or changed your mind? Turn it off here:" : "Not you, or changed your mind? Contact us to turn it off.");
+      const parts = [t("Hi {name},", { name: firstName(who.display_name) }), intro, t("What you agreed to:"), agreement.terms];
+      parts.push(links ? t("Not you, or changed your mind? Turn it off here:") : t("Not you, or changed your mind? Contact us to turn it off."));
       if (links) parts.push(links[link]);
-      parts.push(`Thanks,\n${company.name}`);
+      parts.push(`${t("Thanks,")}\n${company.name}`);
       return parts.join("\n\n");
     };
-    const result = await emailFrom(env, company, who.email.trim(), subject, write("own"));
+    const result = await emailFrom(env, company, who.email.trim(), subject, write("own"), undefined, undefined, t.locale);
     if (!result.sent) throw new Error(result.reason ?? "The copy of the agreement wasn't sent.");
     await logMessage(admin, { company_id: company.id, client_id: who.id, channel: "email", subject, body: write("kept"), related_type: "autopay", related_id: who.id, external_id: key });
     return "sent";
   }
   if (who.phone && (await smsReady(env, company.id)) && !textsOff(who) && !(await numberStopped(admin, company.id, who.phone))) {
-    const body = (link: Who) => `${company.name}: ${intro} Not you, or changed your mind? ${links ? `Turn it off here: ${links[link]}` : "Contact us to turn it off."}`;
+    const body = (link: Who) => `${company.name}: ${intro} ${links ? t("Not you, or changed your mind? Turn it off here: {link}", { link: links[link] }) : t("Not you, or changed your mind? Contact us to turn it off.")}`;
     const to = who.phone;
-    const result = await textWithStopLine(admin, company.id, to, body("own"), (text) => sendSms(env, { to, body: text, company: company.id }));
+    const result = await textWithStopLine(admin, company.id, to, body("own"), (text) => sendSms(env, { to, body: text, company: company.id }), { stopLine: t("Reply STOP to opt out.") });
     await noteRefusedText(admin, who, who.phone, result, company.id);
     if (!result.sent) throw new Error(result.reason ?? "The copy of the agreement wasn't sent.");
     await logMessage(admin, { company_id: company.id, client_id: who.id, channel: "sms", subject: null, body: body("kept"), related_type: "autopay", related_id: who.id, external_id: key });
@@ -738,27 +757,30 @@ export function autopayInviteText(
   first: string,
   link: string,
   card: string | null = null,
+  t: Translate = translator("en"),
 ): { email: string; sms: string } {
   const receipts = autopaySettings(company.settings, company.trade_preset).receipts;
+  const hi = t("Hi {name},", { name: first });
+  const thanks = `${t("Thanks,")}\n${company.name}`;
   if (card) {
-    const ask = `We have your ${card} on file. Tap below to confirm we can charge it after each visit:`;
+    const ask = t("We have your {card} on file. Tap below to confirm we can charge it after each visit:", { card });
     return {
-      email: [`Hi ${first},`, ask, link, ...(receipts ? ["You'll get a receipt after every visit."] : []), `Thanks,\n${company.name}`].join("\n\n"),
+      email: [hi, ask, link, ...(receipts ? [t("You'll get a receipt after every visit.")] : []), thanks].join("\n\n"),
       sms: `${company.name}: ${ask} ${link}`,
     };
   }
   const lead = company.trade_preset === "lawn_exterior"
-    ? "For your lawn care, we keep a card on file and charge it after each visit, so there's nothing to pay each time."
-    : "We keep a card on file and charge it after each visit, so there's nothing to pay each time.";
+    ? t("For your lawn care, we keep a card on file and charge it after each visit, so there's nothing to pay each time.")
+    : t("We keep a card on file and charge it after each visit, so there's nothing to pay each time.");
   return {
     email: [
-      `Hi ${first},`,
-      `Thanks for choosing ${company.name}. ${lead} Save yours securely with Stripe here (takes a minute):`,
+      hi,
+      t("Thanks for choosing {company}. {lead} Save yours securely with Stripe here (takes a minute):", { company: company.name, lead }),
       link,
-      `${receipts ? "You'll get a receipt after every visit. " : ""}You can update your card or turn it off anytime.`,
-      `Thanks,\n${company.name}`,
+      receipts ? t("You'll get a receipt after every visit. You can update your card or turn it off anytime.") : t("You can update your card or turn it off anytime."),
+      thanks,
     ].join("\n\n"),
-    sms: `${company.name}: thanks for choosing us. We keep a card on file and charge it after each visit. Save yours securely with Stripe: ${link}`,
+    sms: `${company.name}: ${t("thanks for choosing us. We keep a card on file and charge it after each visit. Save yours securely with Stripe: {link}", { link })}`,
   };
 }
 
@@ -784,7 +806,7 @@ export async function sendAutopayInvite(
     allowSend?: () => Promise<boolean>;
   },
 ): Promise<{ sent: boolean; detail: string }> {
-  const { data: client } = await admin.from("clients").select("id, display_name, email, phone, sms_opt_out_at").eq("company_id", input.companyId).eq("id", input.clientId).maybeSingle();
+  const { data: client } = await admin.from("clients").select("id, display_name, email, phone, sms_opt_out_at, locale").eq("company_id", input.companyId).eq("id", input.clientId).maybeSingle();
   if (!client) return { sent: false, detail: "Client not found." };
   const company = await companyOf(admin, input.companyId);
   if (!company) return { sent: false, detail: "Client not found." };
@@ -833,16 +855,17 @@ export async function sendAutopayInvite(
   if (after) cards = cards.gt("created_at", after);
   const { data: imported } = await cards.order("is_default", { ascending: false }).order("created_at", { ascending: false }).limit(1);
   const card = (imported?.[0] ?? null) as Method | null;
-  const subject = card ? `Confirm autopay with ${company.name}` : `Set up autopay with ${company.name}`;
+  const t = clientTranslator(client.locale, company.settings);
+  const subject = card ? t("Confirm autopay with {company}", { company: company.name }) : t("Set up autopay with {company}", { company: company.name });
   if (input.allowSend && !(await input.allowSend())) return { sent: false, detail: INVITE_LIMIT_DETAIL };
 
   const links = await autopayLinks(env, base, input.companyId, client.id);
-  const words = (url: string) => autopayInviteText(company, firstName(client.display_name), url, card ? methodLabel(card) : null);
+  const words = (url: string) => autopayInviteText(company, firstName(client.display_name), url, card ? methodLabel(card, t) : null, t);
   const text = (url: string) => words(url).email;
   const sms = (url: string) => words(url).sms;
   // The button says what tapping it does here; receipts and notices keep "Manage autopay".
   const button = card ? msg("Confirm autopay") : msg("Save your card");
-  const result = input.channel === "email" ? await emailFrom(env, company, client.email!.trim(), subject, text(links.own), base, button) : await textWithStopLine(admin, input.companyId, client.phone!, sms(links.own), (text) => sendSms(env, { to: client.phone!, body: text, company: input.companyId, kept: true }));
+  const result = input.channel === "email" ? await emailFrom(env, company, client.email!.trim(), subject, text(links.own), base, button, t.locale) : await textWithStopLine(admin, input.companyId, client.phone!, sms(links.own), (text) => sendSms(env, { to: client.phone!, body: text, company: input.companyId, kept: true }), { stopLine: t("Reply STOP to opt out.") });
   if (input.channel === "sms") await noteRefusedText(admin, client, client.phone!, result, input.companyId);
   if (!result.sent) throw new Error(result.reason ?? "The invite wasn't sent.");
   await logMessage(admin, {

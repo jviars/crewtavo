@@ -370,4 +370,19 @@ export const ERRORS: PatternTable = [
   ["This request has been scheduled or closed since. Refresh the page.", "Esta solicitud ya se programó o se cerró. Actualiza la página."],
   ["The time they asked for has passed. Schedule the assessment for another time.", "La hora que pidieron ya pasó. Programa la evaluación para otro momento."],
   ["The email wasn't sent.", "No se envió el correo."],
+
+  // Package 3a: client emails and texts (what a website form's page says went wrong)
+  ["This form only takes messages from its own website.", "Este formulario solo recibe mensajes desde su propio sitio web."],
+  ["The form didn't send anything Crewtavo can read. Its method should be POST.", "El formulario no envió nada que Crewtavo pueda leer. Su método debe ser POST."],
+  ["Part of the message is too long. Shorten it and try again.", "Una parte del mensaje es demasiado larga. Acórtela e intente de nuevo."],
+  ["That's too much to send in one message.", "Es demasiado para enviar en un solo mensaje."],
+  ["That email address doesn't look right. Check it and try again.", "Ese correo no parece correcto. Revíselo e intente de nuevo."],
+  ["Too many applications. Try again later, or call us.", "Demasiadas solicitudes. Intente más tarde o llámenos."],
+  ["Something went wrong on our side. Try again in a minute, or call us.", "Algo salió mal de nuestra parte. Intente de nuevo en un minuto o llámenos."],
+  ["This form has taken in a lot of files today, so it can't take more until tomorrow. Try again tomorrow, or email your application.", "Este formulario recibió muchos archivos hoy, así que no puede recibir más hasta mañana. Intente de nuevo mañana o envíe su solicitud por correo."],
+  ["We couldn't confirm you're a person. Go back, reload the page, finish the check above the button and send it again. If no check shows up there, call us instead.", "No pudimos confirmar que usted es una persona. Regrese, vuelva a cargar la página, complete la verificación que está sobre el botón y envíelo de nuevo. Si no aparece ninguna verificación, llámenos."],
+  ["That was sent too fast for us to check it. Wait a few seconds and send it again, or call us.", "Se envió demasiado rápido para que pudiéramos revisarlo. Espere unos segundos y envíelo de nuevo, o llámenos."],
+  ["We couldn't check that a person sent this. Go back, reload the page and send it again, with JavaScript turned on in your browser. Or call us.", "No pudimos comprobar que lo envió una persona. Regrese, vuelva a cargar la página y envíelo de nuevo, con JavaScript activado en su navegador. O llámenos."],
+  ["This page has sent as many messages as it can. To send another, go back, reload the page and send it again, or call us.", "Esta página ya envió todos los mensajes que puede. Para enviar otro, regrese, vuelva a cargar la página y envíelo de nuevo, o llámenos."],
+  ["This page has sent as many applications as it can. To send another, go back, reload the page and send it again, or call us.", "Esta página ya envió todas las solicitudes que puede. Para enviar otra, regrese, vuelva a cargar la página y envíela de nuevo, o llámenos."],
 ];
