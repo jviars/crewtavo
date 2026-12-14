@@ -1,6 +1,7 @@
 /**
  * Setting up the business, one question at a time (Onboard-3 to 5b on the design canvas): its name,
- * with the country, time zone and currency it starts with; its trade, whose preset sets up services,
+ * with the country, time zone and currency it starts with (and, while people may choose one, the
+ * language: the owner's own and the one their clients' side starts in); its trade, whose preset sets up services,
  * forms and SOP categories; then the Crewtavo Terms (features/legal/License.tsx). Beside each, the
  * business's first quote as its clients will see it fills in as they answer (QuotePreview). Creating
  * it ticks off each part, then Railway's steps on Railway, or setup's last screen (SetupDone).
@@ -20,11 +21,25 @@ import { SetupFrame, SetupTitle } from "@/features/setup/SetupFrame";
 import { stepAfterTerms, useSetupSteps } from "@/features/setup/SetupProgress";
 import { api } from "@/lib/api";
 import { CURRENCIES, timeZoneChoices } from "@/lib/format";
+import { getLocale, languageChoice, LOCALE_NAMES, type Locale } from "@/lib/i18n";
+import { LOCALES } from "@crewtavo/core/i18n";
 import { USAGE_REPORTS_DOCS } from "@crewtavo/core/usageReport";
 import o from "@/features/setup/Onboard.module.css";
 
 interface PresetSummary { id: string; name: string; description: string }
 type Step = 1 | 2 | 3;
+
+/**
+ * What creating the business sends (POST /companies). The language goes only while people may
+ * choose one: it's the owner's own (their screens follow once the business is made) and the one the
+ * booking form, Client Hub, documents and emails start in.
+ */
+export function companyBody(a: { name: string; preset: string; timezone: string; currency: string; country: string; terms: string; reports: boolean; language: Locale }) {
+  return {
+    name: a.name.trim(), trade_preset: a.preset, timezone: a.timezone, currency: a.currency, country: a.country, terms_version: a.terms, usage_reports: a.reports,
+    ...(languageChoice() && { locale: a.language }),
+  };
+}
 
 /**
  * The trades that match what was typed. A typed word matches a word of the trade's name or
@@ -105,6 +120,8 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York");
   const [country, setCountry] = useState(() => countryFor(timezone));
   const [currency, setCurrency] = useState(() => currencyFor(timezone));
+  // The language the app is in already: picked on the sign-in page, or kept from before.
+  const [language, setLanguage] = useState<Locale>(() => getLocale());
   const countries = useMemo(() => countryChoices(), []);
   // A country picked brings its currency, unless the currency was changed by hand; a time zone
   // picked brings its country the same way.
@@ -139,7 +156,7 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
     meta: { inline: true },
     mutationFn: () => {
       if (name.trim().length < 2) throw new Error("Enter your business name.");
-      return api.post<{ id: string }>("/companies", { name: name.trim(), trade_preset: preset, timezone, currency, country, terms_version: TERMS_VERSION, usage_reports: reports });
+      return api.post<{ id: string }>("/companies", companyBody({ name, preset, timezone, currency, country, terms: TERMS_VERSION, reports, language }));
     },
     onSuccess: () => {
       // Whether Railway is connected is settled now (useRailwayHanded): a token that waited for the
@@ -279,6 +296,14 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
                   </select>
                 </Field>
               </>
+            )}
+            {languageChoice() && (
+              // In both languages, so someone who reads only Spanish finds it on an English page.
+              <Field label="Language · Idioma" hint="Your screens, and what your clients get to start with. Change yours in Settings → Profile, theirs in Settings → Company.">
+                <select className="select" value={language} onChange={(e) => setLanguage(e.target.value as Locale)}>
+                  {LOCALES.map((l) => <option key={l} value={l} lang={l}>{LOCALE_NAMES[l]}</option>)}
+                </select>
+              </Field>
             )}
           </div>
           <PhoneQuote business={business} />
