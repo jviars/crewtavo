@@ -14,6 +14,7 @@ import documents from "./documents";
 import { ERRORS } from "./errors";
 import field from "./field";
 import hub from "./hub";
+import inbox from "./inbox";
 import { LINES } from "./lines";
 import messages from "./messages";
 import { NOTICE_WORDS, NOTICES } from "./notices";
@@ -26,7 +27,7 @@ import team from "./team";
 import visit from "./visit";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { automations, beta, booking, clientErrors, common, documents, field, hub, messages, office, print, publicPages, recurrence, server, team, visit };
+export const parts = { automations, beta, booking, clientErrors, common, documents, field, hub, inbox, messages, office, print, publicPages, recurrence, server, team, visit };
 
 let installed = false;
 

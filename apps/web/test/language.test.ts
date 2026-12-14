@@ -440,7 +440,7 @@ describe("a client page's language", () => {
 
 describe("dates and times", () => {
   it("are Spanish on the screens that are in Spanish, and English on the office's, for someone using Spanish", () => {
-    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok", "/inventory", "/inventory/locations/l1"]) {
+    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1"]) {
       expect(screenIntlLocale("es", path), path).toBe("es-US");
       expect(screenIntlLocale("en", path), path).toBe("en-US");
     }
@@ -448,6 +448,7 @@ describe("dates and times", () => {
       expect(screenIntlLocale("es", path), path).toBe("en-US");
     }
     // Settings: their own profile is in Spanish, the office's tabs aren't.
+    expect(onSpanishScreen("/messages")).toBe(true);
     expect(onSpanishScreen("/settings", "?tab=profile")).toBe(true);
     expect(onSpanishScreen("/settings", "")).toBe(true);
     expect(onSpanishScreen("/settings", "?tab=company")).toBe(false);

@@ -46,6 +46,8 @@ export const COVERED = [
   ...["TimesheetsPage.tsx", "TimeHistory.tsx", "timeChanges.ts", "clockPlace.ts", "weekData.ts", "WeekGrid.tsx", "weekHours.ts", "Mileage.tsx", "mileageWeek.ts", "TripDialog.tsx", "mileageData.ts"].map((f) => `apps/web/src/features/timesheets/${f}`),
   // The field app.
   "apps/web/src/features/field",
+  // The office's Messages screen: conversations, the thread, unknown numbers.
+  "apps/web/src/features/messages",
   // What the field app opens: receipts, materials, equipment hours, truck stock (My truck's dialogs, and Inventory's own
   // screens, which "See every truck" and a scanned shelf label open; its order screens are the office's), plans, paperwork,
   // sending an invoice.
