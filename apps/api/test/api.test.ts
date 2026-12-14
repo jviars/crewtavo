@@ -176,6 +176,11 @@ describe("routes", () => {
       expect(isClientPath("/api/public/report-stop/abc")).toBe(false);
       expect(isClientPath("/api/hub/abc/tip")).toBe(true);
       expect(isClientPath("/api/schedule")).toBe(false);
+      // Messages with a number or name in them are read by their shape.
+      expect(translateError("es", "A guide can be shared with up to 50 people, and this one has 48, so 2 more can be added. To reach more, let anyone with the link open it.")).toContain("hasta 50 personas");
+      expect(translateError("es", "ada@ isn't an email address.")).toBe("ada@ no es un correo electrónico.");
+      expect(translateError("es", "2 of these photos aren't marked OK to share, so the client may not have agreed to their photos being shown. Publish again and say so to show them.")).toMatch(/^2 de estas fotos/);
+      expect(translateError("es", "This visit can't be changed online now. Call us at 555-0100.", true)).toBe("Esta visita ya no se puede cambiar en línea. Llámenos al 555-0100.");
       // The same line off the client routes is the team's.
       expect(translateError("es", "You don't have permission to do that.")).toBe("No tienes permiso para hacer eso.");
       expect(translateError("es", "You don't have permission to do that.", true)).toBe("No tiene permiso para hacer eso.");
