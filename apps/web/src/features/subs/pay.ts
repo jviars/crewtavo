@@ -10,6 +10,7 @@ import { toUnits } from "@crewtavo/core/money";
 import { paperworkRequirements } from "@crewtavo/core/subs";
 import type { Tone } from "@/components/ui/StatusPill";
 import { addDaysIso, companyCountry, dateIn, dateLocale, formatDate, formatMoneyCents, moneyCurrency } from "@/lib/format";
+import { msg } from "@/lib/i18n";
 import type { PaperworkRow } from "./paperwork";
 
 // ---------------------------------------------------------------------------------------------
@@ -242,16 +243,19 @@ export const draftOf = (l: Pick<PayLine, "description" | "quantity" | "rate">): 
   rate: String(Number(l.rate)),
 });
 
-/** What a draft line would be saved as, or why it can't be. Only what changed is in the patch. */
+/**
+ * What a draft line would be saved as, or why it can't be (in English, marked for t(), with the field it's
+ * about, so a screen marks the right box whatever language the sentence is shown in). Only what changed is in the patch.
+ */
 export function lineChange(line: Pick<PayLine, "description" | "quantity" | "rate">, draft: LineDraft):
-  { patch: Partial<{ description: string; quantity: number; rate: number }>; problem: null } | { patch: null; problem: string } {
+  { patch: Partial<{ description: string; quantity: number; rate: number }>; problem: null } | { patch: null; problem: string; field: "description" | "quantity" | "rate" } {
   const description = draft.description.trim();
-  if (!description) return { patch: null, problem: "Say what it's for." };
-  if (description.length > 200) return { patch: null, problem: "Keep the description under 200 characters." };
+  if (!description) return { patch: null, problem: msg("Say what it's for."), field: "description" };
+  if (description.length > 200) return { patch: null, problem: msg("Keep the description under 200 characters."), field: "description" };
   const quantity = readQuantity(draft.quantity);
-  if (quantity === null) return { patch: null, problem: "Enter a quantity: a number, up to 3 decimal places." };
+  if (quantity === null) return { patch: null, problem: msg("Enter a quantity: a number, up to 3 decimal places."), field: "quantity" };
   const rate = readRate(draft.rate);
-  if (rate === null) return { patch: null, problem: "Enter a rate: a dollar amount, up to 4 decimal places." };
+  if (rate === null) return { patch: null, problem: msg("Enter a rate: a dollar amount, up to 4 decimal places."), field: "rate" };
   const patch: Partial<{ description: string; quantity: number; rate: number }> = {};
   if (description !== line.description) patch.description = description;
   if (quantity !== Number(line.quantity)) patch.quantity = quantity;

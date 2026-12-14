@@ -22,7 +22,8 @@ describe("the schedule editor", () => {
   it("says under the payments that some states cap deposits on home-improvement contracts", () => {
     const editor = readFileSync(new URL("../src/features/quotes/PaymentSchedule.tsx", import.meta.url), "utf8");
     expect(editor).toContain("The one due when they approve is the deposit.");
-    expect(editor).toContain(DEPOSIT_LAW_NOTE);
+    expect(editor).toContain("{t(DEPOSIT_LAW_NOTE)}");
+    expect(DEPOSIT_LAW_NOTE).toMatch(/^Some states cap the deposit on a home-improvement contract/);
   });
 });
 
