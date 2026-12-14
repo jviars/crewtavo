@@ -5,14 +5,17 @@
  */
 import { addCatalog } from "../index";
 import { addPatterns } from "../patterns";
+import automations from "./automations";
 import booking from "./booking";
 import common from "./common";
 import documents from "./documents";
 import { ERRORS } from "./errors";
 import field from "./field";
 import hub from "./hub";
+import messages from "./messages";
 import { NOTICE_WORDS, NOTICES } from "./notices";
 import office from "./office";
+import print from "./print";
 import publicPages from "./publicPages";
 import recurrence from "./recurrence";
 import server from "./server";
@@ -20,7 +23,7 @@ import team from "./team";
 import visit from "./visit";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { booking, common, documents, field, hub, office, publicPages, recurrence, server, team, visit };
+export const parts = { automations, booking, common, documents, field, hub, messages, office, print, publicPages, recurrence, server, team, visit };
 
 let installed = false;
 
