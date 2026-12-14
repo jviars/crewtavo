@@ -390,7 +390,9 @@ export function stripeLineItems(invoice: BillableInvoice, tipCents = 0, currency
       const each = format.moneyCents(Number(line.unit_price));
       // A name the database wrote ("Deposit for …") in the client's language; the business's own as typed.
       const name = translateLine(t.locale, line.name);
-      items.push({ description: (quantity === 1 ? name : `${name} (${format.number(quantity)} ${line.unit} × ${each})`).slice(0, 500), amount });
+      // "ea" is English; in Spanish a count is just its number, as the printed page has it.
+      const unit = t.locale === "es" && /^(ea|each)$/i.test(line.unit.trim()) ? "" : ` ${line.unit}`;
+      items.push({ description: (quantity === 1 ? name : `${name} (${format.number(quantity)}${unit} × ${each})`).slice(0, 500), amount });
     }
   } else if (cents(invoice.subtotal)) {
     const count = t.plural(lines.length, { one: "{count} item", other: "{count} items" });

@@ -160,7 +160,7 @@ describe("stripe line items in Spanish", () => {
     });
     setLanguageChoice(true);
     expect(stripeLineItems(written, 0, "USD", "Tax", client()).slice(0, 4).map((i) => i.description)).toEqual([
-      "Anticipo de Smith driveway", "Menos el anticipo (factura n.º 12)", "Visita del 14 de dic de 2026 (2 ea × $35.00)", "Deposit",
+      "Anticipo de Smith driveway", "Menos el anticipo (factura n.º 12)", "Visita del 14 de dic de 2026 (2 × $35.00)", "Deposit",
     ]);
     const long = invoice({ subject: "Deposit: Smith driveway", lines: Array.from({ length: 21 }, (_, i) => ({ name: `Line ${i}`, quantity: 1, unit: "ea", unit_price: 5, sort: i })), subtotal: 105, balance_due: 105 });
     expect(stripeLineItems(long, 0, "USD", "Tax", client())[0]!.description).toBe("Factura n.º 42: Anticipo: Smith driveway (21 partidas)");
