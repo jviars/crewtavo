@@ -14,7 +14,7 @@ export async function publicFetch<T>(path: string, body?: unknown): Promise<T> {
     throw new ApiError(t("No internet connection. Check your Wi-Fi or signal and try again.", { context: "client" }), 0);
   }
   const json = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new ApiError(translateError(getLocale(), json.error ?? t("Something went wrong. Try again.", { context: "client" })), res.status);
+  if (!res.ok) throw new ApiError(translateError(getLocale(), json.error ?? t("Something went wrong. Try again.", { context: "client" }), !path.startsWith("/public/report-stop/")), res.status);
   return json as T;
 }
 

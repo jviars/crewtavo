@@ -136,7 +136,7 @@ async function hubFetch<T>(path: string, body?: unknown, method?: "DELETE"): Pro
     throw new ApiError(t("Couldn't connect. Check your internet connection and try again."), 0);
   }
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(translateError(getLocale(), (json as { error?: string }).error ?? t("Something went wrong. Try again.", { context: "client" })), res.status);
+  if (!res.ok) throw new ApiError(translateError(getLocale(), (json as { error?: string }).error ?? t("Something went wrong. Try again.", { context: "client" }), true), res.status);
   return json as T;
 }
 
