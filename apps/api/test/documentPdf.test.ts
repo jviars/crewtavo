@@ -9,8 +9,10 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { DEFAULT_TEMPLATE, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocumentCompany, DocumentData } from "../../web/src/features/documents/types";
 import type { Env } from "../src/env";
 import { signToken } from "../src/lib/crypto";
@@ -574,4 +576,134 @@ describe("a PDF made in a process of its own, as the built server makes it", () 
     expect(has(page!, "Alex Morgan")).toBe(true);
     expect(page!.pictures).toEqual([]);
   }, 60_000);
+
+  it("writes a Spanish document in Spanish there too, though the process starts with no Spanish and the choice off", async () => {
+    installSpanish();
+    setLanguageChoice(true);
+    try {
+      const spanish: DocumentData = { ...invoice, locale: "es", payments: [], balanceDue: 4730 };
+      setPdfWorker(null);
+      const here = await sheets({ page_numbers: true }, spanish);
+      setPdfWorker(script());
+      const there = await sheets({ page_numbers: true }, spanish);
+      for (const words of ["FACTURAR A", "FACTURA", "N.º 1042", "Vence el 5 de diciembre de 2026", "Saldo pendiente $4,730.00", "Página 1 de 1"]) expect(has(there[0]!, words), words).toBe(true);
+      expect(there.map((p) => [p.width, p.height, p.text])).toEqual(here.map((p) => [p.width, p.height, p.text]));
+    } finally {
+      setLanguageChoice(false);
+    }
+    // With the choice off the same document is English there, as before.
+    const [off] = await sheets({}, { ...invoice, locale: "es" });
+    expect(has(off!, "BILL TO") && has(off!, "Balance due $4,730.00")).toBe(true);
+  }, 60_000);
 });
+
+describe("the PDF in Spanish", () => {
+  installSpanish();
+  afterEach(() => setLanguageChoice(false));
+
+  const estimate: DocumentData = {
+    ...invoice,
+    kind: "estimate",
+    number: 77,
+    locale: "es",
+    date: "2026-11-05",
+    validUntil: "2026-12-05",
+    dueOn: null,
+    title: null,
+    lines: [{ name: "Tear off and replace", description: "Both sides", quantity: 210, unit: "feet", unit_price: 2, total: 420 }],
+    subtotal: 420,
+    tax: 33.6,
+    taxRate: 0.08,
+    total: 453.6,
+    deposit: 100,
+    balanceDue: null,
+    payments: undefined,
+    notes: "Gate code 4411.",
+    signatures: { customer: { name: "Alex Morgan", image: `data:image/png;base64,${Buffer.from(png(40, 10)).toString("base64")}`, date: "2026-11-06T03:30:00Z" } },
+    contract: { sections: [{ id: "s1", title: "Garantía", html: "", place: "terms", initials: false, blocks: [{ kind: "p", html: "Dos años." }] }] },
+  };
+  /** The PDF's own title, as a viewer's tab shows it. */
+  const titleOf = async (pdf: Uint8Array) => ((await (await getDocument({ data: new Uint8Array(pdf), verbosity: 0 }).promise).getMetadata()).info as { Title?: string }).Title;
+  const make = (data: DocumentData, template: Partial<TemplateSettings> = {}) => documentPdf(env, { companyId: COMPANY_ID, template: { ...DEFAULT_TEMPLATE, ...template }, company: { ...company, taxName: "Tax", taxNumber: "12-3456789" }, data, currency: "USD", timeZone: "America/New_York" });
+
+  it("says its fixed words, dates and starter terms in Spanish, as the page does, and what the business typed as typed", async () => {
+    setLanguageChoice(true);
+    const pdf = await make(estimate, { company_signs: true, license: "RC-104882", insurer: "Blue Ridge Mutual", page_numbers: true });
+    const pages = await read(pdf);
+    const all = pages.map((p) => p.text).join(" ");
+    for (const words of [
+      "PREPARADO PARA", "ESTIMADO", "N.º 77", "5 de noviembre de 2026", "Vigente hasta el 5 de diciembre de 2026",
+      "DESCRIPCIÓN", "CANTIDAD", "PRECIO", "MONTO", "210 ft", "Subtotal", "Impuestos (8%) $33.60", "Total $453.60", "Anticipo para apartar su lugar en la agenda $100.00",
+      "Licencia RC-104882", "Asegurado por Blue Ridge Mutual", "Número de identificación fiscal 12-3456789",
+      "NOTAS", "Al firmar, acepta este estimado y los términos de las páginas que siguen.", "Términos y condiciones", "Cliente", "Representante de Arrington Paving", "Fecha", "5 nov 2026", "continuación",
+      "Página 1 de", "Pago: un anticipo",
+    ]) expect(has({ text: all } as never, words), words).toBe(true);
+    // What the business typed stays as typed: its section's title and words, the client's name and address.
+    for (const typed of ["Garantía", "Dos años.", "Gate code 4411.", "Alex Morgan", "1482 Maple Ave", "Tear off and replace", "Both sides"]) expect(has({ text: all } as never, typed), typed).toBe(true);
+    // None of the English words are left.
+    for (const english of ["Prepared for", "Estimate", "Good until", "Subtotal Total", "Deposit to get", "Terms and conditions", "Customer", "Page 1"]) expect(all.includes(english), english).toBe(false);
+    expect(await titleOf(pdf)).toBe("Cotización n.º 77");
+  });
+
+  it("prints an invoice's heading, due date and balance in Spanish, and money as in the US", async () => {
+    setLanguageChoice(true);
+    const pdf = await make({ ...invoice, locale: "es", payments: [{ label: "Pagado el 5 de noviembre de 2026", amount: 500 }] , balanceDue: 4230 });
+    const [page] = await read(pdf);
+    for (const words of ["FACTURAR A", "FACTURA", "N.º 1042", "Vence el 5 de diciembre de 2026", "Saldo pendiente $4,230.00", "Pagado el 5 de noviembre de 2026 −$500.00"]) expect(has(page!, words), words).toBe(true);
+    expect(await titleOf(pdf)).toBe("Factura n.º 1042");
+  });
+
+  it("keeps the starter terms' English when the business has changed them, and its own words as typed", async () => {
+    setLanguageChoice(true);
+    const [page] = await read(await make(estimate, { terms: "Payment: due on receipt.", customer_label: "Owner", company_label: "Crew lead" }));
+    expect(has(page!, "Payment: due on receipt.")).toBe(true);
+    expect(has(page!, "Pago: un anticipo")).toBe(false);
+    expect(has(page!, "Owner") && has(page!, "Crew lead")).toBe(true);
+  });
+
+  it("is English while language choice is off, whatever language the document has", async () => {
+    const pdf = await make(estimate);
+    const [page] = await read(pdf);
+    for (const words of ["PREPARED FOR", "ESTIMATE", "No. 77", "Good until December 5, 2026", "Deposit to get on the schedule"]) expect(has(page!, words), words).toBe(true);
+    expect(await titleOf(pdf)).toBe("Estimate 77");
+  });
+
+  it("is English for a purchase order, which goes to a supplier, even from a Spanish business", async () => {
+    setLanguageChoice(true);
+    const [page] = await read(await documentPdf(env, { companyId: COMPANY_ID, template: DEFAULT_TEMPLATE, company, data: { ...invoice, locale: "es" }, currency: "USD", paper: { kind: "Purchase order", eyebrow: "Order from" } }));
+    for (const words of ["PURCHASE ORDER", "ORDER FROM", "Subtotal", "Balance due"]) expect(has(page!, words), words).toBe(true);
+  });
+
+  it("the route answers a Spanish document in Spanish, its file named for it, and a print that can't be made on a page in Spanish", async () => {
+    setLanguageChoice(true);
+    const body = new FormData();
+    body.set("ticket", await printTicket(env, COMPANY_ID));
+    body.set("document", JSON.stringify({ template: templateSettings({}), company, currency: "USD", data: estimate }));
+    const res = await documentPdfRoutes.request("/public/documents/Estimate%2077.pdf", { method: "POST", body }, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toBe(`inline; filename="Cotizacion n. 77.pdf"; filename*=UTF-8''Cotizaci%C3%B3n%20n.%C2%BA%2077.pdf`);
+    const [page] = await read(new Uint8Array(await res.arrayBuffer()));
+    expect(has(page!, "ESTIMADO")).toBe(true);
+
+    // A document that isn't one, in a Spanish page's print: the page says so in Spanish, its language set.
+    const bad = new FormData();
+    bad.set("ticket", await printTicket(env, COMPANY_ID));
+    bad.set("document", JSON.stringify({ company, currency: "USD", data: { ...estimate, lines: "lots" } }));
+    const sorry = await documentPdfRoutes.request("/public/documents/Estimate%2077.pdf", { method: "POST", body: bad }, env);
+    const html = await sorry.text();
+    expect([sorry.status, html.includes('<html lang="es">'), html.includes("No se pudo crear el PDF"), html.includes("Esto no es un documento para imprimir. Cierre esta pestaña e intente imprimir de nuevo.")]).toEqual([400, true, true, true]);
+
+    // A print that has run out is answered in Spanish when the page said it was one (pdfPrint.ts).
+    const old = new FormData();
+    old.set("ticket", "not.a-ticket");
+    old.set("locale", "es");
+    old.set("document", "{}");
+    const runOut = await (await documentPdfRoutes.request("/public/documents/Estimate%2077.pdf", { method: "POST", body: old }, env)).text();
+    expect(runOut.includes("Esta impresión ya caducó. Cierre esta pestaña")).toBe(true);
+    // And in English with the choice off.
+    setLanguageChoice(false);
+    const off = await (await documentPdfRoutes.request("/public/documents/Estimate%2077.pdf", { method: "POST", body: old }, env)).text();
+    expect(off.includes("This print has run out. Close this tab and try Print again.") && off.includes('<html lang="en">')).toBe(true);
+  });
+});
+

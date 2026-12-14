@@ -71,7 +71,8 @@ export function openPrintablePdf(where: "new tab" | "this tab" = "new tab", othe
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const sent = JSON.stringify({ template, company, currency: moneyCurrency(), timeZone, data: contract ? { ...data, contract } : data });
   tickets().then(
-    (ticket) => post(action, target, { ticket, document: sent }),
+    // A Spanish document says so beside it, so the server answers even a print that has run out in Spanish.
+    (ticket) => post(action, target, { ticket, document: sent, ...(data.locale === "es" && { locale: "es" }) }),
     () => {
       tab?.close();
       otherwise?.();

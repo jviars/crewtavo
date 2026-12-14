@@ -17,9 +17,10 @@
 import { memberPermissions, OFFICE, taxName, taxNumber, taxNumberLabel, type Role } from "@crewtavo/core";
 import { methodExpiry, methodLabel, tipsAllowed } from "@crewtavo/core/autopay";
 import { formatter } from "@crewtavo/core/format";
+import { forClients, languageChoice, translator, type Locale, type Translate } from "@crewtavo/core/i18n";
 import type { Env } from "../env";
 import { noteFailedWrite } from "../lib/dbWrite";
-import { asJson, HttpError } from "../lib/http";
+import { asJson, HttpError, pageLocale } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import {
   cents,
@@ -478,6 +479,26 @@ async function linkedTo(ctx: Ctx, invoiceId: string): Promise<{ linked: Linked[]
   return { linked, live };
 }
 
+/**
+ * The language what a client reads on Stripe's pages is written in: the client's own, then the
+ * business's (as the Client Hub's pages are). Null while nobody may choose one, and then nothing is
+ * even asked for: what goes to Stripe is exactly what it was.
+ */
+async function clientLanguage(ctx: Ctx, clientId: string | null): Promise<Locale | null> {
+  if (!languageChoice()) return null;
+  const [client, company] = await Promise.all([
+    clientId ? ctx.admin.from("clients").select("locale").eq("company_id", ctx.companyId).eq("id", clientId).maybeSingle() : null,
+    ctx.admin.from("companies").select("locale:settings->locale").eq("id", ctx.companyId).maybeSingle(),
+  ]);
+  return pageLocale(client?.data?.locale, company.data?.locale);
+}
+
+/** What Stripe's invoice for `clientId` says on it: a translator for their language, with usted for Spanish. */
+const clientWords = async (ctx: Ctx, clientId: string | null): Promise<Translate> => forClients(translator(await clientLanguage(ctx, clientId)));
+
+/** The label beside the business's tax number on an invoice, as documents name it ("VAT number", else "Tax number"). */
+const taxNumberName = (name: string, t: Translate) => (taxNumberLabel(name) === "Tax number" ? t("Tax number") : t("{tax} number", { tax: name.trim() }));
+
 /** The client's Stripe customer: linked already, the customer with their email, or a new one. */
 async function customerFor(ctx: Ctx, clientId: string, again = false): Promise<string> {
   const link = { company_id: ctx.companyId, provider: "stripe", entity: "client", local_id: clientId };
@@ -490,7 +511,9 @@ async function customerFor(ctx: Ctx, clientId: string, again = false): Promise<s
   if (!client) throw new IntegrationError("Client not found");
   // Businesses moving from Stripe invoicing already have their clients there.
   let id = client.email ? (await stripeApi<{ data: Array<{ id: string }> }>(ctx.env, ctx.key, "GET", "/v1/customers", { email: client.email, limit: 1 })).data[0]?.id : undefined;
-  id ??= (await stripeApi<{ id: string }>(ctx.env, ctx.key, "POST", "/v1/customers", { name: client.display_name, email: client.email, phone: client.phone, metadata: { crewtavo_client_id: clientId } })).id;
+  // A Spanish client's Stripe pages and emails are in Spanish: said only for a customer made here, and only for Spanish.
+  const spanish = !id && (await clientLanguage(ctx, clientId)) === "es";
+  id ??= (await stripeApi<{ id: string }>(ctx.env, ctx.key, "POST", "/v1/customers", { name: client.display_name, email: client.email, phone: client.phone, metadata: { crewtavo_client_id: clientId }, ...(spanish && { preferred_locales: ["es"] }) })).id;
   fail((await ctx.admin.from("sync_links").upsert({ ...link, external_id: id, synced_at: new Date().toISOString() })).error);
   return id;
 }
@@ -513,6 +536,7 @@ async function createStripeInvoice(
   options: { collection?: "send_invoice" | "charge_automatically"; paymentMethod?: string; customer?: string; autopayCharge?: string; purpose?: "invoice" | "tip" } = {},
 ): Promise<(Linked & { owedBefore?: boolean; stripe?: StripeInvoice }) | null> {
   const automatic = options.collection === "charge_automatically";
+  const t = await clientWords(ctx, invoice.client_id);
   const amount = cents(invoice.balance_due) + tipCents;
   const { data: row, error } = await ctx.admin
     .from("stripe_invoices")
@@ -547,9 +571,9 @@ async function createStripeInvoice(
           }),
       description: invoice.notes?.slice(0, 1500) || undefined,
       custom_fields: [
-        { name: "Invoice", value: `#${invoice.number}` },
+        { name: t("Invoice"), value: t("#{number}", { number: String(invoice.number) }) },
         // A VAT or GST/HST number goes on the invoice Stripe shows the client, as on Crewtavo's own.
-        ...(ctx.taxNumber ? [{ name: taxNumberLabel(ctx.taxName), value: ctx.taxNumber }] : []),
+        ...(ctx.taxNumber ? [{ name: taxNumberName(ctx.taxName, t), value: ctx.taxNumber }] : []),
       ],
       metadata: {
         crewtavo_company_id: ctx.companyId, crewtavo_invoice_id: invoice.id, crewtavo_row: row.id, tip_cents: String(tipCents),
@@ -569,7 +593,7 @@ async function createStripeInvoice(
     }
     stripeId = draft.id;
     fail((await ctx.admin.from("stripe_invoices").update({ stripe_id: draft.id, livemode: draft.livemode }).eq("id", row.id)).error);
-    for (const [i, item] of stripeLineItems(invoice, tipCents, ctx.currency.toUpperCase(), ctx.taxName).entries()) {
+    for (const [i, item] of stripeLineItems(invoice, tipCents, ctx.currency.toUpperCase(), ctx.taxName, t).entries()) {
       // Not discountable either, so a discount that reached the invoice some other way has nothing to come off.
       await stripeApi(ctx.env, ctx.key, "POST", "/v1/invoiceitems", { customer, invoice: draft.id, currency: ctx.currency, amount: item.amount, description: item.description, discountable: false }, { idempotencyKey: `crewtavo-item-${row.id}-${i}` });
     }
@@ -1247,7 +1271,9 @@ export async function bookingCheckout(
   if (!ctx) throw new HttpError(501, "This business doesn't take payments online.");
   // Never company_id or invoice_id: the handler for old Checkout payments reads those.
   const metadata = { crewtavo_kind: "booking", crewtavo_company_id: companyId, crewtavo_booking_id: booking.id };
-  const name = `Deposit: ${booking.title}`.slice(0, 250);
+  // The booker isn't a client yet: the business's language, when people may choose one.
+  const t = forClients(translator(await clientLanguage(ctx, null)));
+  const name = t("Deposit: {title}", { title: booking.title }).slice(0, 250);
   const session = await stripeApi<BookingSession>(
     ctx.env, ctx.key, "POST", "/v1/checkout/sessions",
     {
@@ -2576,9 +2602,10 @@ export async function chargeTip(
   if (!ctx?.own) throw new HttpError(501, "Autopay isn't set up for this business.");
   if (!Number.isInteger(tipCents) || tipCents < minimumCharge(ctx.currency)) throw new HttpError(400, "A tip has to be at least $0.50.");
   if (method.livemode !== ctx.livemode || (method.stripe_account && ctx.account && method.stripe_account !== ctx.account)) throw new HttpError(409, "There's no saved card to add a tip to.");
-  const { data: invoice, error: invoiceError } = await admin.from("invoices").select("id, number").eq("company_id", companyId).eq("id", invoiceId).maybeSingle();
+  const { data: invoice, error: invoiceError } = await admin.from("invoices").select("id, number, client_id").eq("company_id", companyId).eq("id", invoiceId).maybeSingle();
   fail(invoiceError);
   if (!invoice) throw new HttpError(404, "Invoice not found.");
+  const t = await clientWords(ctx, invoice.client_id);
 
   // One tip at a time for an invoice (stripe_invoices_live_tip_idx).
   const { data: row, error } = await admin
@@ -2610,7 +2637,7 @@ export async function chargeTip(
       ctx.env, ctx.key, "POST", "/v1/invoices",
       {
         customer, currency: ctx.currency, collection_method: "charge_automatically", default_payment_method: method.stripe_payment_method_id, auto_advance: false,
-        pending_invoice_items_behavior: "exclude", custom_fields: [{ name: "Invoice", value: `#${invoice.number}` }],
+        pending_invoice_items_behavior: "exclude", custom_fields: [{ name: t("Invoice"), value: t("#{number}", { number: String(invoice.number) }) }],
         metadata: {
           crewtavo_company_id: companyId, crewtavo_invoice_id: invoiceId, crewtavo_row: row.id, tip_cents: String(tipCents), crewtavo_tip: "1",
           crewtavo_ip: who.ip || undefined, crewtavo_user_agent: who.userAgent?.slice(0, 400) || undefined,
@@ -2620,7 +2647,7 @@ export async function chargeTip(
     );
     stripeId = draft.id;
     fail((await admin.from("stripe_invoices").update({ stripe_id: draft.id, livemode: draft.livemode }).eq("id", row.id)).error);
-    await stripeApi(ctx.env, ctx.key, "POST", "/v1/invoiceitems", { customer, invoice: draft.id, currency: ctx.currency, amount: tipCents, description: `Tip for the crew, invoice #${invoice.number}` }, { idempotencyKey: `${key}-item` });
+    await stripeApi(ctx.env, ctx.key, "POST", "/v1/invoiceitems", { customer, invoice: draft.id, currency: ctx.currency, amount: tipCents, description: t("Tip for the crew, invoice #{number}", { number: String(invoice.number) }) }, { idempotencyKey: `${key}-item` });
     const final = await stripeApi<StripeInvoice>(ctx.env, ctx.key, "POST", `/v1/invoices/${draft.id}/finalize`, { auto_advance: false }, { idempotencyKey: `${key}-finalize` });
     fail((await admin.from("stripe_invoices").update({ status: final.status === "paid" ? "paid" : "open", number: final.number, hosted_url: final.hosted_invoice_url }).eq("id", row.id)).error);
     // Credit they had in Stripe paid the tip: booked as it is.

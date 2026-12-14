@@ -13,8 +13,9 @@
  * and in EstimateDocument (its .tsx and .module.css). The tests check the words and where key things
  * land, not that the two look alike.
  */
-import { companySignatureLabel, documentColor, letterheadSrc, ownLetterhead, printsFullSheet, type LetterheadPicture, type TemplateSettings } from "@crewtavo/core/documents";
+import { documentColor, letterheadSrc, ownLetterhead, printsFullSheet, spanishStarterTerms, type LetterheadPicture, type TemplateSettings } from "@crewtavo/core/documents";
 import { formatter, type Formatter } from "@crewtavo/core/format";
+import { translator, type Locale, type Translate } from "@crewtavo/core/i18n";
 // The pages' own measurements, words and contract blocks (apps/web), so the PDF is drawn as they are.
 import { contractBlocks } from "../../../web/src/lib/html";
 import { BODY_INSET, BODY_PAD_BOTTOM, BODY_PAD_TOP, PAGE_MARGIN, sheetOf } from "../../../web/src/features/documents/paper";
@@ -67,6 +68,12 @@ export interface DocumentInput {
   country?: string | null;
   /** Another paper than an estimate or invoice, drawn as an invoice is (services/purchaseOrders.ts). */
   paper?: PaperKind | null;
+  /**
+   * The language its fixed words, dates and starter terms are written in: the client's, as the page
+   * printed it (data.locale). It's English while nobody may choose a language (languageChoice), and
+   * for another paper, which goes to a supplier. What the business typed prints as typed.
+   */
+  language?: Locale | null;
 }
 
 /**
@@ -106,6 +113,33 @@ function shortDate(value: string | null | undefined, format: Formatter, timeZone
   return format.date(value, { ...(!day && timeZone && { timeZone }) });
 }
 
+/** A tier word on an option's card ("Better"): the standard words translate, one the business typed stays as typed (build.ts documentTierWord). */
+const tierWord = (word: string, t: Translate) => (word === "Good" ? t("Good", { context: "tier" }) : word === "Better" ? t("Better", { context: "tier" }) : word === "Best" ? t("Best", { context: "tier" }) : word);
+
+/**
+ * The words document.typ has fixed in it, in the document's language. A Spanish document hands them
+ * to it; one without them prints the English the template has, as it always did. "{page}" and
+ * "{date}" are filled in by the template, which knows the page.
+ */
+export function printWords(t: Translate) {
+  return {
+    description: t("Description"),
+    qty: t("Qty"),
+    price: t("Price"),
+    amount: t("Amount", { context: "document" }),
+    empty: t("Nothing on it yet."),
+    notes: t("Notes"),
+    options: t("Your options"),
+    date: t("Date"),
+    continued: t("continued"),
+    // Each placeholder is filled with itself, so it reaches the template as it is.
+    page: t("Page {page} of {pages}", { page: "{page}", pages: "{pages}" }),
+    initials: t("Initials"),
+    initialsDate: t("Initials · {date}", { date: "{date}" }),
+    terms: t("Terms and conditions"),
+  };
+}
+
 /** The running header's and the footer's line spacing, 1.2 of their 10.5 px. */
 const PLAIN_LINE = 1.2;
 
@@ -141,11 +175,14 @@ const MODERN = ["Figtree", "Noto Sans"];
 const CLASSIC = ["Libertinus Serif", ...MODERN];
 
 /** The document as document.typ draws it. */
-export function documentView({ template, company, data, pictures, currency, timeZone, country, paper }: DocumentInput) {
+export function documentView({ template, company, data, pictures, currency, timeZone, country, paper, language }: DocumentInput) {
+  // The translator says which language it's drawn in, English while the choice is off: never data.locale.
+  const t = translator(paper ? "en" : language);
+  const es = t.locale === "es";
   const estimate = data.kind === "estimate";
-  const kind = paper?.kind ?? (estimate ? "Estimate" : "Invoice");
+  const kind = paper?.kind ?? (estimate ? t("Estimate") : t("Invoice"));
   const color = documentColor(template, company.settings);
-  const format = formatter("en", { country, currency });
+  const format = formatter(t.locale, { country, currency });
   const money = format.moneyCents;
   const pic = (url: string | null | undefined) => (url ? pictures.get(url) ?? null : null);
   const own = ownLetterhead(template);
@@ -158,9 +195,11 @@ export function documentView({ template, company, data, pictures, currency, time
   const bottom = g.box + g.footer + BODY_PAD_BOTTOM;
   const sections = data.contract?.sections ?? [];
   const section = (s: DocumentSection) => sectionView(s, pictures, format, timeZone);
+  // Starter terms still exactly as they came print in Spanish; the business's own words print as typed.
+  const termsWords = (es && spanishStarterTerms(template.terms)) || template.terms;
 
   return {
-    title: data.number ? `${kind} ${data.number}` : kind,
+    title: data.number ? (es && !paper ? (estimate ? t("Quote #{number}", { number: data.number, context: "client" }) : t("Invoice #{number}", { number: data.number, context: "client" })) : `${kind} ${data.number}`) : kind,
     author: company.name,
     page: { width: sheet.width, height: sheet.height, top, bottom, x: g.box + g.pad, bodyTop: BODY_PAD_TOP },
     g,
@@ -168,20 +207,20 @@ export function documentView({ template, company, data, pictures, currency, time
     color,
     onColor: inkOn(color),
     textColor: readableOnWhite(color),
-    running: `${company.name} · ${kind}${data.number != null ? ` No. ${data.number}` : ""}`,
+    running: data.number != null ? t("{company} · {kind} No. {number}", { company: company.name, kind, number: data.number }) : t("{company} · {kind}", { company: company.name, kind }),
     footer: own.footer ? { own: { picture: pic(letterheadSrc(own.footer.path)), height: cutHeight(own.footer, g.boxWidth) }, words: "", numbers: template.page_numbers } : { own: null, words, numbers: template.page_numbers },
-    letterhead: own.header ? { own: { picture: pic(letterheadSrc(own.header.path)), height: cutHeight(own.header, g.boxWidth) } } : { own: null, ...letterhead(template, company, pic(company.logo)) },
+    letterhead: own.header ? { own: { picture: pic(letterheadSrc(own.header.path)), height: cutHeight(own.header, g.boxWidth) } } : { own: null, ...letterhead(template, company, pic(company.logo), t) },
     parties: {
-      eyebrow: paper?.eyebrow ?? (estimate ? "Prepared for" : "Bill to"),
+      eyebrow: paper?.eyebrow ?? (estimate ? t("Prepared for") : t("Bill to")),
       client: data.client.name,
       lines: data.client.lines,
       heading: kind,
-      meta: [data.number != null && `No. ${data.number}`, data.date && longDate(data.date, format), estimate && data.validUntil && `Good until ${longDate(data.validUntil, format)}`, !estimate && data.dueOn && `Due ${longDate(data.dueOn, format)}`].filter((m): m is string => Boolean(m)),
+      meta: [data.number != null && t("No. {number}", { number: data.number }), data.date && longDate(data.date, format), estimate && data.validUntil && t("Good until {date}", { date: longDate(data.validUntil, format) }), !estimate && data.dueOn && t("Due {date}", { date: longDate(data.dueOn, format), context: "invoice" })].filter((m): m is string => Boolean(m)),
     },
     strip: data.title || (data.facts?.length ?? 0) > 0 ? { title: data.title ?? "", facts: data.facts ?? [] } : null,
     options: (estimate && (data.options?.length ?? 0) >= 2 ? data.options! : []).map((o) => ({
       name: o.name,
-      tier: o.tier,
+      tier: o.tier && tierWord(o.tier, t),
       picture: o.picture ? pic(o.picture.src) : null,
       swatch: OPTION_COLOR[o.style] ?? OPTION_COLOR.other,
       highlights: o.highlights,
@@ -189,13 +228,15 @@ export function documentView({ template, company, data, pictures, currency, time
       total: o.total != null ? money(o.total) : null,
       chosen: o.chosen,
     })),
-    lines: data.lines.map((line) => ({ name: line.name, description: line.description ?? "", quantity: quantityLabel(line.quantity, line.unit), price: money(line.unit_price), was: line.list_price != null ? money(line.list_price) : "", amount: money(line.total) })),
-    totals: totals(data, company, money),
+    lines: data.lines.map((line) => ({ name: line.name, description: line.description ?? "", quantity: quantityLabel(line.quantity, line.unit, t.locale), price: money(line.unit_price), was: line.list_price != null ? money(line.list_price) : "", amount: money(line.total) })),
+    totals: totals(data, company, money, t),
     notes: paragraphs(data.notes),
-    terms: paper ? [] : paragraphs(template.terms),
+    terms: paper ? [] : paragraphs(termsWords),
     sections: paper ? [] : sections.filter((s) => !estimate || s.place !== "terms").map(section),
-    signatures: estimate && signsAnything(template, data.signatures) ? signatures(template, company, data.signatures, sections.some((s) => s.place === "terms"), pictures, format, timeZone) : null,
+    signatures: estimate && signsAnything(template, data.signatures) ? signatures(template, company, data.signatures, sections.some((s) => s.place === "terms"), pictures, format, t, timeZone) : null,
     termSections: estimate ? sections.filter((s) => s.place === "terms").map(section) : [],
+    // Only a Spanish document has them, so an English one is exactly what it was.
+    ...(es && { lang: t.locale, words: printWords(t) }),
   };
 }
 
@@ -203,32 +244,32 @@ export function documentView({ template, company, data, pictures, currency, time
 const cutHeight = (cut: LetterheadPicture, width: number) => (width * cut.height) / cut.width;
 
 /** Subtotal down to the total, and on an invoice its payments and what's left. */
-function totals(data: DocumentData, company: DocumentCompany, money: (n: number | null | undefined) => string) {
+function totals(data: DocumentData, company: DocumentCompany, money: (n: number | null | undefined) => string, t: Translate) {
   const estimate = data.kind === "estimate";
-  const rows: Array<{ label: string; value: string; grand?: boolean }> = [{ label: "Subtotal", value: money(data.subtotal) }];
-  if (data.discount > 0) rows.push({ label: data.discountLabel || "Discount", value: `−${money(data.discount)}` });
+  const rows: Array<{ label: string; value: string; grand?: boolean }> = [{ label: t("Subtotal"), value: money(data.subtotal) }];
+  if (data.discount > 0) rows.push({ label: data.discountLabel || t("Discount"), value: `−${money(data.discount)}` });
   for (const c of data.credits ?? []) rows.push({ label: c.label, value: `−${money(c.amount)}` });
-  if (data.tax > 0) rows.push({ label: taxLine(company, data), value: money(data.tax) });
-  if (data.taxExempt !== undefined) rows.push({ label: data.taxExempt ? `Tax exempt · ${data.taxExempt}` : "Tax exempt", value: money(0) });
-  rows.push({ label: estimate && data.repeats ? "Total per visit" : "Total", value: money(data.total), grand: true });
-  if (estimate && data.repeats) rows.push({ label: "How often", value: data.repeats });
-  if (estimate && Number(data.deposit) > 0) rows.push({ label: "Deposit to get on the schedule", value: money(data.deposit) });
+  if (data.tax > 0) rows.push({ label: taxLine(company, data, t), value: money(data.tax) });
+  if (data.taxExempt !== undefined) rows.push({ label: data.taxExempt ? t("Tax exempt · {note}", { note: data.taxExempt }) : t("Tax exempt"), value: money(0) });
+  rows.push({ label: estimate && data.repeats ? t("Total per visit") : t("Total"), value: money(data.total), grand: true });
+  if (estimate && data.repeats) rows.push({ label: t("How often"), value: data.repeats });
+  if (estimate && Number(data.deposit) > 0) rows.push({ label: t("Deposit to get on the schedule"), value: money(data.deposit) });
   if (!estimate) for (const p of data.payments ?? []) rows.push({ label: p.label, value: p.amount >= 0 ? `−${money(p.amount)}` : `+${money(-p.amount)}` });
-  if (!estimate && data.balanceDue != null) rows.push({ label: "Balance due", value: money(data.balanceDue), grand: true });
+  if (!estimate && data.balanceDue != null) rows.push({ label: t("Balance due"), value: money(data.balanceDue), grand: true });
   return rows;
 }
 
 /** The business's name, logo and details, in the template's header style (classic, centered or banner). */
-function letterhead(template: TemplateSettings, company: DocumentCompany, logo: Pic | null) {
+function letterhead(template: TemplateSettings, company: DocumentCompany, logo: Pic | null, t: Translate) {
   return {
     style: template.header === "centered" || template.header === "banner" ? template.header : "classic",
     name: company.name,
     initials: initials(company.name),
     logo,
     tagline: template.tagline.trim(),
-    license: template.show_license && template.license.trim() ? licenseLine(template.license) : "",
-    insurer: template.show_insurer && template.insurer.trim() ? `Insured by ${template.insurer.trim()}` : "",
-    taxId: taxNumberLine(company) ?? "",
+    license: template.show_license && template.license.trim() ? licenseLine(template.license, t) : "",
+    insurer: template.show_insurer && template.insurer.trim() ? t("Insured by {insurer}", { insurer: template.insurer.trim() }) : "",
+    taxId: taxNumberLine(company, t) ?? "",
     // The classic and banner headers' details, a line each; the centered one's, on one line.
     lines: [...company.address, [company.phone, company.email].filter(Boolean).join(" · "), websiteLabel(company.website)].filter(Boolean),
     line: [company.address.join(", "), company.phone, company.email, websiteLabel(company.website)].filter(Boolean).join(" · "),
@@ -286,8 +327,14 @@ function sectionView(section: DocumentSection, pictures: Pics, format: Formatter
 const signsAnything = (template: TemplateSettings, signatures: DocumentData["signatures"]) =>
   template.customer_signs || template.company_signs || Boolean(signatures?.customer?.image) || Boolean(signatures?.company?.image);
 
+/** "Customer" (the template's own, kept or emptied) is the app's word and translates; a label the business typed stays as typed. */
+const customerLabel = (template: TemplateSettings, t: Translate) => {
+  const typed = template.customer_label.trim();
+  return !typed || typed === "Customer" ? t("Customer") : typed;
+};
+
 /** The signature lines the template asks for, and any line someone already signed. */
-function signatures(template: TemplateSettings, company: DocumentCompany, signed: DocumentData["signatures"], terms: boolean, pictures: Pics, format: Formatter, timeZone?: string) {
+function signatures(template: TemplateSettings, company: DocumentCompany, signed: DocumentData["signatures"], terms: boolean, pictures: Pics, format: Formatter, t: Translate, timeZone?: string) {
   const line = (label: string, signature: DocumentSignature | null) => {
     const picture = signature?.image ? pictures.get(signature.image) ?? null : null;
     return { label, picture, name: signature?.name ?? "", date: template.sign_dates && picture && signature?.date ? shortDate(signature.date, format, timeZone) : "" };
@@ -295,11 +342,11 @@ function signatures(template: TemplateSettings, company: DocumentCompany, signed
   const customer = signed?.customer ?? null;
   const business = signed?.company ?? null;
   return {
-    intro: terms ? "By signing, you agree to this estimate and the terms on the pages that follow." : "",
+    intro: terms ? t("By signing, you agree to this estimate and the terms on the pages that follow.") : "",
     dates: template.sign_dates,
     lines: [
-      ...(template.customer_signs || customer?.image ? [line(template.customer_label.trim() || "Customer", customer)] : []),
-      ...(template.company_signs || business?.image ? [line(companySignatureLabel(template, company.name), business)] : []),
+      ...(template.customer_signs || customer?.image ? [line(customerLabel(template, t), customer)] : []),
+      ...(template.company_signs || business?.image ? [line(template.company_label.trim() || t("{company} representative", { company: company.name }), business)] : []),
     ],
   };
 }
