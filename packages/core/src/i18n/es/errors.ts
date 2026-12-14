@@ -747,7 +747,8 @@ export const ERRORS: PatternTable = [
   ["A void invoice stays void. Make a new invoice instead", "Una factura anulada sigue anulada. Mejor haz una factura nueva"],
   ["Undo the write-off before changing this invoice", "Deshaz la baja antes de cambiar esta factura"],
   ["Undo the write-off before moving this invoice back to draft", "Deshaz la baja antes de regresar esta factura a borrador"],
-  ["This invoice was made in Stripe. Make changes there", "Esta factura se hizo en Stripe. Haz los cambios allá"],
+  // A client can meet this one (a promo code on a Stripe invoice, through the API), so it keeps clear of tú and usted.
+  ["This invoice was made in Stripe. Make changes there", "Esta factura se hizo en Stripe. Los cambios se hacen allá"],
   ["This invoice is being charged automatically right now. Try again in a few minutes", "Esta factura se está cobrando automáticamente en este momento. Intenta de nuevo en unos minutos"],
   ["A bank payment for this invoice is on its way. Change it once it clears or bounces", "Hay un pago bancario de esta factura en camino. Cámbiala cuando se acredite o rebote"],
   ["A bank payment for this invoice is on its way. Remove the late fee once it clears or bounces", "Hay un pago bancario de esta factura en camino. Quita el recargo por pago tardío cuando se acredite o rebote"],

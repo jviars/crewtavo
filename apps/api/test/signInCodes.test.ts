@@ -7,6 +7,8 @@
  * in supabase/tests/sign_in_codes_test.sql and email_sign_in_codes_test.sql.
  */
 import { emailKey, isPlaceholderEmail, isSubLogin, phoneE164, subLoginEmail, subLoginMark, subSettings, textsCodesTo } from "@crewtavo/core";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
@@ -104,6 +106,8 @@ interface World {
   /** Auth can't find accounts, or can't make sign-in links. */
   accountsDown?: boolean;
   linksDown?: boolean;
+  /** The language each account saved on its profile (profiles.locale). */
+  locales?: Record<string, string>;
 }
 
 /**
@@ -304,6 +308,7 @@ function serve(world: World) {
         Promise.all(Object.entries(world.mailboxes).map(async ([id, key]) => ({ company_id: id, provider: "email", ciphertext: await encryptJson(base, { api_key: key }) }))),
       companies: async () => world.companies,
       subcontractors: async () => world.subcontractors,
+      profiles: async () => Object.entries(world.locales ?? {}).map(([user_id, locale]) => ({ user_id, locale })),
     };
     if (method === "GET" && tables[call.path]) {
       const filters = [...url.searchParams].filter(([k]) => !["select", "limit", "order"].includes(k));
@@ -320,7 +325,9 @@ function serve(world: World) {
     calls.filter((c) => c.path === "rpc/rate_limit_hit").map((c) => [c.body.p_key.replace(/[0-9a-f]{64}/, c.body.p_key.startsWith("email-code") ? "<address>" : "<number>"), c.body.p_max, c.body.p_window_seconds]);
   return { calls, texts, emails, links, limits };
 }
+installSpanish();
 afterEach(() => {
+  setLanguageChoice(false);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   // Mailboxes are remembered for a minute; each test has its own.
@@ -748,6 +755,55 @@ describe("asking for a code by email", () => {
     ]);
     const save = sent.calls.find((c) => c.path === "rpc/sign_in_codes_save")!;
     expect(JSON.stringify(save.body)).not.toMatch(/apex|203\.0\.113\.7|"\d{6}"/i);
+  });
+
+  it("writes the email in English while language choice is off, whatever language the profile holds", async () => {
+    const world = oscar();
+    world.locales = { [AL]: "es" };
+    const sent = serve(world);
+    const code = await emailCodeFor(sent, "al@apex.test");
+    expect(sent.emails()).toEqual([
+      expect.objectContaining({
+        subject: "Your sign-in code for Oscar Roofing",
+        text: `Hi Al,\n\nHere's your code to sign in to Oscar Roofing on Crewtavo:\n\n${code}\n\nIt runs out in 10 minutes. If you didn't ask for it, ignore this email.\n\nThanks,\nOscar Roofing`,
+      }),
+    ]);
+    expect(sent.emails()[0]!.html).toContain('<html lang="en-US">');
+    // Nobody's language was asked for.
+    expect(sent.calls.some((c) => c.path === "profiles")).toBe(false);
+  });
+
+  it("writes the email in English for someone using English, or with no language saved, while language choice is on", async () => {
+    setLanguageChoice(true);
+    for (const locales of [{ [AL]: "en" }, {}] as Array<Record<string, string>>) {
+      const world = oscar();
+      world.locales = locales;
+      const sent = serve(world);
+      const code = await emailCodeFor(sent, "al@apex.test");
+      expect(sent.emails()[0]).toEqual(
+        expect.objectContaining({
+          subject: "Your sign-in code for Oscar Roofing",
+          text: `Hi Al,\n\nHere's your code to sign in to Oscar Roofing on Crewtavo:\n\n${code}\n\nIt runs out in 10 minutes. If you didn't ask for it, ignore this email.\n\nThanks,\nOscar Roofing`,
+        }),
+      );
+      forgetMailbox(CO);
+    }
+  });
+
+  it("writes the email in the language of the sub it's for when language choice is on", async () => {
+    setLanguageChoice(true);
+    const world = oscar();
+    world.locales = { [AL]: "es" };
+    const sent = serve(world);
+    const code = await emailCodeFor(sent, "al@apex.test");
+    expect(sent.emails()).toEqual([
+      expect.objectContaining({
+        subject: "Tu código para iniciar sesión en Oscar Roofing",
+        text: `Hola, Al:\n\nAquí está tu código para iniciar sesión en Oscar Roofing en Crewtavo:\n\n${code}\n\nVence en 10 minutos. Si no lo pediste, ignora este correo.\n\nGracias,\nOscar Roofing`,
+      }),
+    ]);
+    expect(sent.emails()[0]!.html).toContain('<html lang="es-US">');
+    expect(sent.emails()[0]!.html).toContain(`>${code}</p>`);
   });
 
   it("sends from the company's own mailbox when it has one, before the instance's sender", async () => {
