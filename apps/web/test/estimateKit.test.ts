@@ -592,7 +592,7 @@ describe("a roof estimate's words in Spanish", () => {
       expect(measuredWhat("ridge_ft + hip_ft")).toBe("cumbreras y limatesas");
       expect(measuredWhat("ridge_ft")).toBe("cumbrera");
 
-      expect(lineDetail(shingles, 10)).toBe("24.2 cuadrados con 10 % de desperdicio · $560 por cuadrado");
+      expect(lineDetail(shingles, 10)).toBe("24.2 cuadrados con 10% de desperdicio · $560 por cuadrado");
       expect(lineDetail(drip)).toBe("210 ft de aleros y remates de frontón · $3.50 por pie");
       expect(lineDetail({ ...tearoff, formula: "(roof_squares) * 2", quantity: 44 })).toBe("22.0 cuadrados · $85 por cuadrado por cada capa");
       expect(lineDetail(line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null }))).toBe("Fijado en la visita");

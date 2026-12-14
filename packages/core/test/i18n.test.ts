@@ -367,7 +367,7 @@ describe("notifications to the team, in Spanish", () => {
 
   it("reads a sub's offers and pay, and their paperwork", () => {
     expect(es("jobs", "Smith roof, Tue Nov 3 to Thu Nov 5, 24 squares, $2,040. Answer by Mon Nov 2, 5:00 PM. Open Crewtavo to accept or decline.", "New job offer.")).toEqual({
-      title: "Smith roof, mar 3 de nov a jue 5 de nov, 24 cuadros, $2,040. Responde antes del lun, 2 de nov, 5:00 p.m. Abre Crewtavo para aceptar o rechazar.",
+      title: "Smith roof, mar 3 de nov a jue 5 de nov, 24 cuadrados, $2,040. Responde antes del lun, 2 de nov, 5:00 p.m. Abre Crewtavo para aceptar o rechazar.",
       body: "Nueva oferta de trabajo.",
     });
     expect(es("jobs", "Paid $1,200 on Nov 10", "Smith roof, by check.")).toEqual({ title: "Pagado $1,200 el 10 de nov", body: "Smith roof, con cheque." });
