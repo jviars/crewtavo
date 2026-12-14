@@ -1,7 +1,7 @@
 /** Public config, the signed-in user, onboarding (company + trade preset), the license and team invites. */
 import { ADMINS, adminLevel, currencyOffered, emailKey, getPreset, isPlaceholderEmail, isSubLogin, isTimeZoneName, memberPermissions, OFFICE, PERMISSIONS, presetCustomFields, presetServiceKey, presetSummaries, presetWeatherRules, ROLE_LABELS, seesPayRates, ROLES, settingsFor, signInPhone, STAFF, subSettings, TERMS_VERSION, WITH_SUBS, type Permission, type Role, type TradePreset } from "@crewtavo/core";
 import { countryCode, countryFor } from "@crewtavo/core/countries";
-import { LOCALES } from "@crewtavo/core/i18n";
+import { languageChoice, LOCALES } from "@crewtavo/core/i18n";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv, Env } from "../env";
@@ -17,6 +17,7 @@ import { adminClient, publishableKey, type Db } from "../lib/supabase";
 import { connectedPlans } from "../integrations/chatgptPlan";
 import { timeRates } from "../services/payRates";
 import { saveLetterheadPicture } from "../services/letterhead";
+import { addSpanishStarters } from "../services/spanishStarters";
 import { emailCodesOffered, textCodesOffered } from "../services/signInCodes";
 import { refreshErrorReports } from "../services/usageReports";
 import { removeLogo, setLogo } from "../services/logo";
@@ -338,6 +339,16 @@ account.post("/companies", requireUser, async (c) => {
   if (smsConfigured(c.env)) {
     const texting = await adminClient(c.env).rpc("texting_starters", { p_company: companyId as string });
     if (texting.error) console.error("Couldn't add texts to the starter rules", texting.error.message);
+  }
+  // While people may choose a language, the starter rules and the review message have their Spanish
+  // beside the English (a client who reads Spanish is sent it). If this fails they're English only,
+  // and Settings → Client notifications adds them.
+  if (languageChoice()) {
+    try {
+      await addSpanishStarters(adminClient(c.env), companyId as string);
+    } catch (error) {
+      console.error("Couldn't add Spanish to the starter rules", error instanceof Error ? error.message : error);
+    }
   }
   // Asked during setup: their answers, with nothing more to tell them.
   const answers = {

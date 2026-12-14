@@ -5,14 +5,18 @@
  * booked, moved, cancelled, the reminder, on the way, and any rule of the business's own.
  */
 import { describeRuleSentence } from "@crewtavo/core/automations";
+import { intlLocaleOf } from "@crewtavo/core/i18n";
+import { withSpanishStarter } from "@crewtavo/core/automationStarters";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Section } from "@/components/ui/Section";
 import { SectionSkeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { supabase, unwrap } from "@/lib/api";
+import { api, supabase, unwrap } from "@/lib/api";
+import { languageChoice, t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { RuleRow } from "../automations/AutomationsPage";
 import { ContactMessagesSwitch } from "../clients/ContactMessages";
@@ -43,7 +47,9 @@ export function ClientNotificationSettings() {
       if (row.rule) return unwrap(await supabase().from("automation_rules").update({ enabled }).eq("id", row.rule.id));
       // None yet (it was deleted): put the starter back.
       const recipe = row.n!.recipe;
-      unwrap(await supabase().from("automation_rules").insert({ ...recipe, conditions: recipe.conditions as never, actions: recipe.actions as never, enabled, company_id: company.id }));
+      // With its Spanish beside it, while people may choose a language.
+      const actions = languageChoice() ? recipe.actions.map((a) => withSpanishStarter(a) ?? a) : recipe.actions;
+      unwrap(await supabase().from("automation_rules").insert({ ...recipe, conditions: recipe.conditions as never, actions: actions as never, enabled, company_id: company.id }));
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["automation-rules", company.id] }),
   });
@@ -104,9 +110,45 @@ export function ClientNotificationSettings() {
         <div className="set-rows">{rest.map(row)}</div>
       </Section>
       <FormError error={toggle.error} />
+      {languageChoice() && <SpanishVersions />}
       <Section level={3} title="A client's other contacts">
         <ContactMessagesSwitch />
       </Section>
     </>
+  );
+}
+
+/**
+ * "Add Spanish versions": the messages here that still say exactly what Crewtavo wrote get their
+ * Spanish beside the English, for clients who read Spanish. Wording the business changed is left
+ * alone, and the answer names the rules that were added to. Only drawn while people may choose a language.
+ */
+function SpanishVersions() {
+  const { company } = useSession();
+  const queryClient = useQueryClient();
+  const add = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.post<{ rules: string[]; review: boolean }>("/api/automations/spanish-versions"),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["automation-rules", company.id] });
+      void queryClient.invalidateQueries({ queryKey: ["session"] });
+    },
+  });
+  const done = add.data;
+  return (
+    <Section level={3} title={t("Spanish")}>
+      <p className="set-note">{t("Clients who read Spanish are sent Spanish where a message has it, and English where it doesn't. This adds Spanish to the messages above that still say what Crewtavo wrote. Anything you changed is left as it is.")}</p>
+      <div>
+        <Button loading={add.isPending} onClick={() => add.mutate()}>{t("Add Spanish versions")}</Button>
+      </div>
+      <FormError error={add.error} />
+      {done && (
+        <p className="set-note" role="status">
+          {done.rules.length || done.review
+            ? t("Added Spanish to: {names}.", { names: new Intl.ListFormat(intlLocaleOf(t.locale), { type: "conjunction" }).format([...done.rules, ...(done.review ? [t("the review request")] : [])]) })
+            : t("Nothing to add. Every message that still says what Crewtavo wrote already has its Spanish.")}
+        </p>
+      )}
+    </Section>
   );
 }

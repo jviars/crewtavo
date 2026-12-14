@@ -43,6 +43,8 @@ import { DetailColumns, DetailHeader } from "@/components/ui/DetailPage";
 import { Menu } from "@/components/ui/Menu";
 import { BackLink } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
+import { LanguageTabs, SpanishNote, type MessageLanguage } from "./LanguageTabs";
+import { languageChoice } from "@/lib/i18n";
 import { DetailSkeleton } from "@/components/ui/Skeleton";
 import { NoAccess, PageError } from "@/components/ui/States";
 import { TagInput } from "@/components/ui/TagInput";
@@ -527,8 +529,26 @@ function ActionEditor({ index, count, subject, verb, campaign = false, value, on
   // Variables go into whichever field (title/subject or message) was used last.
   const [target, setTarget] = useState<"title" | "body">("body");
   const tokenTarget = target === "title" ? titleRef : bodyRef;
+  // A message the business writes in two languages: English, or Spanish (only while people may choose one).
+  const [lang, setLang] = useState<MessageLanguage>("en");
+  const spanish = languageChoice() && lang === "es" && (value.type === "send_email" || value.type === "send_sms");
+  // The Spanish version, dropped when both its fields are empty so a rule without one saves as it always has.
+  const setSpanish = (a: Action, es: { subject?: string; body?: string }): Action => {
+    if (a.type === "send_email") {
+      const next = { subject: es.subject ?? a.es?.subject ?? "", body: es.body ?? a.es?.body ?? "" };
+      const { es: _dropped, ...rest } = a;
+      return next.subject || next.body ? { ...rest, es: next } : rest;
+    }
+    if (a.type === "send_sms") {
+      const body = es.body ?? a.es?.body ?? "";
+      const { es: _dropped, ...rest } = a;
+      return body ? { ...rest, es: { body } } : rest;
+    }
+    return a;
+  };
   const insertToken = (text: string) => {
-    if (target === "title" && "title" in value) onChange({ ...value, title: text } as Action);
+    if (spanish) onChange(setSpanish(value, target === "title" ? { subject: text } : { body: text }));
+    else if (target === "title" && "title" in value) onChange({ ...value, title: text } as Action);
     else if (target === "title" && "subject" in value) onChange({ ...value, subject: text } as Action);
     else if ("body" in value) onChange({ ...value, body: text } as Action);
   };
@@ -563,8 +583,10 @@ function ActionEditor({ index, count, subject, verb, campaign = false, value, on
 
       {value.type === "send_email" && (
         <>
-          <Field label="Subject"><input ref={titleRef} className="input" value={value.subject} maxLength={200} onFocus={() => setTarget("title")} onChange={(e) => onChange({ ...value, subject: e.target.value })} /></Field>
-          <Field label="Message"><textarea ref={bodyRef} className="textarea" style={{ minHeight: 140 }} value={value.body} maxLength={8000} onFocus={() => setTarget("body")} onChange={(e) => onChange({ ...value, body: e.target.value })} /></Field>
+          <LanguageTabs value={lang} onChange={setLang} />
+          {spanish && <SpanishNote />}
+          <Field label="Subject"><input ref={titleRef} className="input" value={spanish ? value.es?.subject ?? "" : value.subject} maxLength={200} onFocus={() => setTarget("title")} onChange={(e) => onChange(spanish ? setSpanish(value, { subject: e.target.value }) : { ...value, subject: e.target.value })} /></Field>
+          <Field label="Message"><textarea ref={bodyRef} className="textarea" style={{ minHeight: 140 }} value={spanish ? value.es?.body ?? "" : value.body} maxLength={8000} onFocus={() => setTarget("body")} onChange={(e) => onChange(spanish ? setSpanish(value, { body: e.target.value }) : { ...value, body: e.target.value })} /></Field>
           <Tokens verb={verb} target={tokenTarget} onInsert={insertToken} />
           {/* A rule's own email has no unsubscribe link, so promotions belong in Campaigns. */}
           {!campaign && <p className={styles.note}>{RULE_EMAIL_HINT}</p>}
@@ -573,10 +595,17 @@ function ActionEditor({ index, count, subject, verb, campaign = false, value, on
 
       {value.type === "send_sms" && (
         <>
-          <Field label="Message" hint={`${value.body.length}/640 characters${value.body.length > 160 ? ` · sent as ${Math.ceil(value.body.length / 153)} texts` : ""}`}>
-            <textarea ref={bodyRef} className="textarea" style={{ minHeight: 80 }} value={value.body} maxLength={640} onChange={(e) => onChange({ ...value, body: e.target.value })} />
-          </Field>
-          <Tokens verb={verb} target={bodyRef} onInsert={(text) => onChange({ ...value, body: text })} />
+          <LanguageTabs value={lang} onChange={setLang} />
+          {spanish && <SpanishNote />}
+          {(() => {
+            const text = spanish ? value.es?.body ?? "" : value.body;
+            return (
+              <Field label="Message" hint={`${text.length}/640 characters${text.length > 160 ? ` · sent as ${Math.ceil(text.length / 153)} texts` : ""}`}>
+                <textarea ref={bodyRef} className="textarea" style={{ minHeight: 80 }} value={text} maxLength={640} onChange={(e) => onChange(spanish ? setSpanish(value, { body: e.target.value }) : { ...value, body: e.target.value })} />
+              </Field>
+            );
+          })()}
+          <Tokens verb={verb} target={bodyRef} onInsert={(text) => onChange(spanish ? setSpanish(value, { body: text }) : { ...value, body: text })} />
           <p className={styles.note}>{RULE_TEXT_CONSENT_HINT}{textQuietHint(verb) ? ` ${textQuietHint(verb)}` : ""}</p>
         </>
       )}

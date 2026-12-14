@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./geo": "./src/geo.ts",
+    "./automationStarters": "./src/automationStarters.ts",
     "./elevation": "./src/elevation.ts",
     "./lawn": "./src/lawn.ts",
     "./paving": "./src/paving.ts",

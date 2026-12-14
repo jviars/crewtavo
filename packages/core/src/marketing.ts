@@ -26,8 +26,9 @@ export const marketingOn = (settings: Settings) => (settings?.marketing as { ena
 export const REVIEW_GAP_DAYS = 182;
 
 /** What clients get until the business writes its own (settings.review_message). */
-export const DEFAULT_REVIEW_MESSAGE =
-  "Hi {{client.first_name}}, thank you for choosing {{company.name}}! If you have a minute, would you leave us a quick review? It really helps a small business like ours.\n\n{{link}}";
+export const DEFAULT_REVIEW_MESSAGE = msg(
+  "Hi {{client.first_name}}, thank you for choosing {{company.name}}! If you have a minute, would you leave us a quick review? It really helps a small business like ours.\n\n{{link}}",
+);
 
 /** A reminder, until the business writes its own (settings.reviews.reminder_message). */
 export const DEFAULT_REMINDER_MESSAGE =
