@@ -756,4 +756,6 @@ export default {
   "{count} invoices not marked as sent": { one: "{count} factura sin marcar como enviada", other: "{count} facturas sin marcar como enviadas" },
   "{count} invoices marked as sent, {failed} not": { one: "{count} factura marcada como enviada, {failed} no", other: "{count} facturas marcadas como enviadas, {failed} no" },
   "{failed} of {count} invoices not marked as sent": { one: "{failed} de {count} factura sin marcar como enviada", other: "{failed} de {count} facturas sin marcar como enviadas" },
+  // A list's filter: the open quotes or requests (both feminine)
+  "list::Open": "Abiertas",
 } satisfies Catalog;

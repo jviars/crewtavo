@@ -351,7 +351,7 @@ function InvoicesPageScreen() {
             label={t("Filter invoices")}
             value={filter}
             onChange={setFilter}
-            options={FILTERS.map((f) => ({ value: f.key, label: f.label, count: COUNTED.includes(f.key) ? counts.data?.[f.key] : undefined, countTone: f.key === "overdue" ? "danger" : undefined }))}
+            options={FILTERS.map((f) => ({ value: f.key, label: t(f.label), count: COUNTED.includes(f.key) ? counts.data?.[f.key] : undefined, countTone: f.key === "overdue" ? "danger" : undefined }))}
           />
         }
         search={<SearchField value={search} onChange={setSearch} placeholder={t("Search client, subject or #")} label={t("Search invoices")} />}
@@ -446,9 +446,9 @@ function InvoicesPageScreen() {
                         owed
                           ? [
                               late > 0 ? (
-                                <span className={styles.late}><Icon name="clock" size={13} /><span>{i.due_on && <span className="hide-mobile">{t("Due {date}", { date: shortDate(i.due_on, today) })} · </span>}{lateWords(late)}</span></span>
+                                <span className={styles.late}><Icon name="clock" size={13} /><span>{i.due_on && <span className="hide-mobile">{t("Due {date}", { context: "invoice", date: shortDate(i.due_on, today) })} · </span>}{lateWords(late)}</span></span>
                               ) : (
-                                <span><Icon name="clock" size={13} />{i.due_on ? t("Due {date}", { date: shortDate(i.due_on, today) }) : t("Due on receipt")}</span>
+                                <span><Icon name="clock" size={13} />{i.due_on ? t("Due {date}", { context: "invoice", date: shortDate(i.due_on, today) }) : t("Due on receipt")}</span>
                               ),
                               i.status === "partially_paid" && <EntityStatus kind="invoice" status={i.status} />,
                               // When the client last opened it in the Client Hub (hub_opens).
@@ -456,7 +456,7 @@ function InvoicesPageScreen() {
                             ]
                           : [
                               t("Issued {date}", { date: shortDate(i.issued_on, today) }),
-                              i.status === "draft" && (i.due_on ? t("Due {date}", { date: shortDate(i.due_on, today) }) : t("Due on receipt")),
+                              i.status === "draft" && (i.due_on ? t("Due {date}", { context: "invoice", date: shortDate(i.due_on, today) }) : t("Due on receipt")),
                             ]
                       }
                       aside={
