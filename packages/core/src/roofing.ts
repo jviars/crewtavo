@@ -4,6 +4,7 @@
  * of it is steep enough for a steep charge. The roof edges (eave_ft and the rest) come from
  * edgeLengths in geo.ts. Used by quote formulas like any other measurement value (FORMULA_VARIABLES).
  */
+import { msg } from "./i18n";
 import { edgeLengths, pitchFactor, pitchSlope, roofAreaSqft, ROOF_EDGES, SQFT_PER_ROOFING_SQUARE, type Feature, type FeatureCollection, type RoofEdge, type Section } from "./geo";
 
 /** Rise per 12: from here up, most crews need roof jacks and charge a steep fee. */
@@ -23,9 +24,9 @@ export const ROOF_EDGE_COLORS: Record<RoofEdge, string> = {
  * assistants.
  */
 export const ROOFING_VARIABLES = {
-  roof_sqft: "Roof surface, sq ft (each section at its pitch, before waste)",
-  squares: "Roofing squares with waste (100 sq ft of roof each)",
-  roof_squares: "Roofing squares without waste, for tear-off and labor",
+  roof_sqft: msg("Roof surface, sq ft (each section at its pitch, before waste)"),
+  squares: msg("Roofing squares with waste (100 sq ft of roof each)"),
+  roof_squares: msg("Roofing squares without waste, for tear-off and labor"),
   steep_squares: `Squares (without waste) on sections at ${STEEP_RISE}/12 or steeper`,
 } as const;
 export type RoofingVariable = keyof typeof ROOFING_VARIABLES;

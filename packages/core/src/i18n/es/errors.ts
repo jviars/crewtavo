@@ -711,10 +711,10 @@ export const ERRORS: PatternTable = [
   ["Too many signature changes. Wait a while and try again.", "Demasiados cambios de firma. Espera un rato e intenta de nuevo."],
   ["That's a lot of copies of this estimate. Wait a while and try again.", "Se pidieron muchas copias de este estimado. Espera un rato e intenta de nuevo."],
   // Autopay, charging and refunding from an invoice (routes/autopay.ts, services/autopay.ts)
-  ["Update your Stripe key on the Apps page to turn on autopay.", "Actualiza tu clave de Stripe en la página de Apps para activar el pago automático."],
+  ["Update your Stripe key on the Apps page to turn on autopay.", "Actualiza tu clave de Stripe en la página de Aplicaciones para activar el pago automático."],
   ["This server has no web address set (APP_URL), so it can't send links to clients", "Este servidor no tiene una dirección web (APP_URL), así que no puede enviar enlaces a los clientes"],
-  ["That's a lot of charges this hour. Try again later.", "Se hicieron muchos cobros en esta hora. Intenta más tarde."],
-  ["That's a lot of refunds this hour. Try again later.", "Se hicieron muchos reembolsos en esta hora. Intenta más tarde."],
+  ["That's a lot of charges this hour. Try again later.", "Son muchos cobros en esta hora. Intenta de nuevo más tarde."],
+  ["That's a lot of refunds this hour. Try again later.", "Son muchos reembolsos en esta hora. Intenta de nuevo más tarde."],
   // Promo codes (public.apply_promo_code, private.find_promo, private.promo_line_guard)
   ["Promo code not found", "No se encontró el código promocional"],
   ["Unknown document type", "Tipo de documento desconocido"],
@@ -790,4 +790,13 @@ export const ERRORS: PatternTable = [
   ["A quote with a payment schedule is for one-time work. Take the schedule off first.", "Una cotización con calendario de pagos es para trabajo de una sola vez. Primero quita el calendario de pagos."],
   ["A quote template has no client.", "Una plantilla de cotización no tiene cliente."],
   ["Give the template a name.", "Ponle un nombre a la plantilla."],
+
+  // Chunk 3b: settings (routes/email.ts, routes/autopay.ts)
+  ["Ask an owner to connect the company's email.", "Pídele a un dueño que conecte el correo de la empresa."],
+  ["Only an owner can connect, change or disconnect the company's email. Ask an owner to do it.", "Solo un dueño puede conectar, cambiar o desconectar el correo de la empresa. Pídele a un dueño que lo haga."],
+  ["Paste your Resend API key.", "Pega tu clave de API de Resend."],
+  ["Add the mail server and port.", "Agrega el servidor de correo y el puerto."],
+  ["The test email wasn't sent.", "No se envió el correo de prueba."],
+  ["Add an address to send the test to.", "Agrega una dirección a la que enviar la prueba."],
+  ["Choose 1 to 14 days.", "Elige de 1 a 14 días."],
 ];

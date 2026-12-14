@@ -381,7 +381,7 @@ export function JobDetailsDialog({ job, onClose, onSaved }: { job: JobRecord; on
         <div className="form-grid">
           <Field label={t("Default crew")}>
             <Select className="select" value={f.default_crew_id} onChange={set("default_crew_id")}>
-              <option value="">{t("None")}</option>
+              <option value="">{t("None", { context: "crew" })}</option>
               {crews.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
           </Field>

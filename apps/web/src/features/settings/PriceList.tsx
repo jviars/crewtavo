@@ -2,11 +2,11 @@
  * Products and services: prices and costs that fill quotes, with optional measurement formulas, and
  * a picture of each for the iPad's site visit (the business's own photo, else a drawing of it).
  */
-import { measuredUnit, repeatWords } from "@crewtavo/core/bookOnline";
+import { measuredUnit } from "@crewtavo/core/bookOnline";
 import { usesDepth } from "@crewtavo/core/formulas";
 import { LAWN_SAMPLE, LAWN_VARIABLE_NAMES, LAWN_VARIABLES } from "@crewtavo/core/lawn";
 import { PAVING_SAMPLE, PAVING_VARIABLE_NAMES, PAVING_VARIABLES } from "@crewtavo/core/paving";
-import { ROOFING_SAMPLE, ROOFING_VARIABLE_NAMES, ROOFING_VARIABLES } from "@crewtavo/core/roofing";
+import { ROOFING_SAMPLE, ROOFING_VARIABLE_NAMES, ROOFING_VARIABLES, STEEP_RISE } from "@crewtavo/core/roofing";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -35,6 +35,11 @@ import { groupIds } from "@crewtavo/core/dispatch";
 import { SettingsActions } from "./SettingsKit";
 import styles from "./PriceList.module.css";
 import { Select } from "@/components/ui/Select";
+import { T, t } from "@/lib/i18n";
+
+/** Examples in the formula help: code, the same in every language. */
+const FORMULA_EXAMPLE = "area_sqft * 1.1";
+const LAWN_FORMULA_EXAMPLE = "max(45, area_sqft / 1000 * 4.5) * (1 + steep_pct / 100) + trees * 2";
 
 /** A depth typed for an item: the inches, null for none, or undefined when it isn't a depth (services.default_depth_in takes over 0 up to 48). */
 export function itemDepth(text: string): number | null | undefined {
@@ -70,9 +75,9 @@ export function PriceList() {
   });
   const [needing, setNeeding] = useState<{ id: string; name: string } | null>(null);
   const add = useMutation({
-    mutationFn: async () => unwrap(await supabase().from("services").insert({ company_id: session.company.id, name: "New service", unit: "ea", unit_price: 0, sort: (services.data?.length ?? 0) + 1 })),
+    mutationFn: async () => unwrap(await supabase().from("services").insert({ company_id: session.company.id, name: t("New service"), unit: "ea", unit_price: 0, sort: (services.data?.length ?? 0) + 1 })),
     onSuccess: () => {
-      toast.success("Service added", { description: "Name it and set the price." });
+      toast.success(t("Service added"), { description: t("Name it and set the price.") });
       return refresh();
     },
   });
@@ -97,7 +102,7 @@ export function PriceList() {
   // Gone at once, with Undo. Quotes and invoices keep their lines either way.
   const deleteService = (service: Service) =>
     undoable({
-      title: "Service deleted",
+      title: t("Service deleted"),
       hide: () => {
         void queryClient.cancelQueries({ queryKey: key });
         queryClient.setQueryData<Service[]>(key, (old) => old?.filter((s) => s.id !== service.id));
@@ -113,7 +118,7 @@ export function PriceList() {
       try {
         await api.post("/formulas/evaluate", { formula: value, variables: SAMPLE });
       } catch (error) {
-        toast.error("That formula doesn't work. Check the spelling, for example area_sqft.");
+        toast.error(t("That formula doesn't work. Check the spelling, for example area_sqft."));
         return;
       }
     }
@@ -128,57 +133,57 @@ export function PriceList() {
   );
   const groups = useMemo(() => byCategory(rows), [rows]);
 
-  if (services.isPending) return <Loading label="Loading your price list"><InboxSkeleton rows={6} /></Loading>;
+  if (services.isPending) return <Loading label={t("Loading your price list")}><InboxSkeleton rows={6} /></Loading>;
   if (services.error) return <ErrorState error={services.error} onRetry={() => services.refetch()} />;
 
   const download = () =>
-    downloadCsv(`price-list-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(all, [{ key: "name", label: "Name" }, { key: "category", label: "Category" }, { key: "unit", label: "Unit" }, { key: "unit_price", label: "Price" }, { key: "unit_cost", label: "Cost" }, { key: "taxable", label: "Taxable" }, { key: "formula", label: "Formula" }]));
+    downloadCsv(`price-list-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(all, [{ key: "name", label: t("Name") }, { key: "category", label: t("Category") }, { key: "unit", label: t("Unit") }, { key: "unit_price", label: t("Price") }, { key: "unit_cost", label: t("Cost") }, { key: "taxable", label: t("Taxable") }, { key: "formula", label: t("Formula") }]));
 
   return (
     <>
       <SettingsActions>
         <Menu
-          label="More for the price list"
-          title="Price list"
+          label={t("More for the price list")}
+          title={t("Price list")}
           triggerClassName="btn btn-icon"
           items={[
-            { label: "Download as a spreadsheet", icon: "download", onSelect: download },
-            { label: "Import from a spreadsheet", icon: "upload", hidden: !canEdit, onSelect: () => setImporting(true) },
+            { label: t("Download as a spreadsheet"), icon: "download", onSelect: download },
+            { label: t("Import from a spreadsheet"), icon: "upload", hidden: !canEdit, onSelect: () => setImporting(true) },
           ]}
         />
-        {canEdit && <Button variant="primary" icon="plus" loading={add.isPending} onClick={() => add.mutate()}>Add service</Button>}
+        {canEdit && <Button variant="primary" icon="plus" loading={add.isPending} onClick={() => add.mutate()}>{t("Add service")}</Button>}
       </SettingsActions>
       {importing && <ImportPriceListDialog existing={all.map((x) => x.name)} onClose={() => setImporting(false)} />}
-      {needing && <NeedsDialog title={`What ${needing.name} needs`} target={{ table: "service_skills", column: "service_id", id: needing.id }} skills={setup.data?.skills ?? []} had={needs.data?.get(needing.id) ?? []} onClose={() => setNeeding(null)} />}
+      {needing && <NeedsDialog title={t("What {name} needs", { name: needing.name })} target={{ table: "service_skills", column: "service_id", id: needing.id }} skills={setup.data?.skills ?? []} had={needs.data?.get(needing.id) ?? []} onClose={() => setNeeding(null)} />}
 
       <div className={styles.list}>
         <Toolbar
           filters={
             <FilterTabs
-              label="Show services"
+              label={t("Show services")}
               value={show}
               onChange={setShow}
               options={[
-                { value: "active", label: "On quotes", count: counts.active },
-                { value: "hidden", label: "Hidden", count: counts.hidden, hidden: !counts.hidden && show !== "hidden" },
-                { value: "all", label: "All", count: counts.all },
+                { value: "active", label: t("On quotes"), count: counts.active },
+                { value: "hidden", label: t("Hidden"), count: counts.hidden, hidden: !counts.hidden && show !== "hidden" },
+                { value: "all", label: t("All"), count: counts.all },
               ]}
             />
           }
-          search={<SearchField value={term} onChange={setTerm} placeholder="Search services" label="Search services" />}
+          search={<SearchField value={term} onChange={setTerm} placeholder={t("Search services")} label={t("Search services")} />}
           tools={<SaveStatus status={saving.status} />}
         />
 
         {!rows.length ? (
-          <EmptyState inline title={term ? "No services match" : show === "hidden" ? "No hidden services" : "No services yet"} action={canEdit && !term && show !== "hidden" && <Button onClick={() => add.mutate()}>Add a service</Button>} />
+          <EmptyState inline title={term ? t("No services match") : show === "hidden" ? t("No hidden services") : t("No services yet")} action={canEdit && !term && show !== "hidden" && <Button onClick={() => add.mutate()}>{t("Add a service")}</Button>} />
         ) : (
           <div className={styles.table}>
             <div className={styles.head} aria-hidden="true">
-              <span className={styles.cellService}>Service</span>
-              <span className={styles.cellUnit}>Unit</span>
-              <span className={styles.cellPrice}>Price</span>
-              <span className={styles.cellCost}>Cost</span>
-              <span className={styles.cellFormula}>Formula</span>
+              <span className={styles.cellService}>{t("Service")}</span>
+              <span className={styles.cellUnit}>{t("Unit")}</span>
+              <span className={styles.cellPrice}>{t("Price")}</span>
+              <span className={styles.cellCost}>{t("Cost")}</span>
+              <span className={styles.cellFormula}>{t("Formula")}</span>
             </div>
             {groups.map((g) => (
               <Group key={g.label} label={g.label} count={groups.length > 1 ? g.rows.length : undefined}>
@@ -191,20 +196,20 @@ export function PriceList() {
         )}
 
         <details className={styles.help}>
-          <summary>How formulas work</summary>
+          <summary>{t("How formulas work")}</summary>
           <div className={styles.helpBody}>
-            <p>A formula fills in the quantity from a map measurement, for example <code>area_sqft * 1.1</code>. One that uses only the area also prices a line on a job or a quote from a size you type there. You can use area_sqft (square feet), area_sqyd (square yards), length_ft (feet), count, depth_in (inches), pitch_factor and waste, and for roofs eave_ft, rake_ft, ridge_ft, hip_ft and valley_ft (feet of lines marked as those edges on the map).</p>
-            <p>Lawns add the ground's slope and what's marked on the map as lawn items. For example, <code>max(45, area_sqft / 1000 * 4.5) * (1 + steep_pct / 100) + trees * 2</code> doubles the price of the steep part and adds $2 a tree:</p>
+            <p><T text="A formula fills in the quantity from a map measurement, for example {example}. One that uses only the area also prices a line on a job or a quote from a size you type there. You can use area_sqft (square feet), area_sqyd (square yards), length_ft (feet), count, depth_in (inches), pitch_factor and waste, and for roofs eave_ft, rake_ft, ridge_ft, hip_ft and valley_ft (feet of lines marked as those edges on the map)." example={<code>{FORMULA_EXAMPLE}</code>} /></p>
+            <p><T text="Lawns add the ground's slope and what's marked on the map as lawn items. For example, {example} doubles the price of the steep part and adds $2 a tree:" example={<code>{LAWN_FORMULA_EXAMPLE}</code>} /></p>
             <ul>
-              {LAWN_VARIABLE_NAMES.map((name) => <li key={name}><code>{name}</code> {LAWN_VARIABLES[name]}</li>)}
+              {LAWN_VARIABLE_NAMES.map((name) => <li key={name}><code>{name}</code> {t(LAWN_VARIABLES[name])}</li>)}
             </ul>
-            <p>Roofs add their surface and squares, each section at its own pitch:</p>
+            <p>{t("Roofs add their surface and squares, each section at its own pitch:")}</p>
             <ul>
-              {ROOFING_VARIABLE_NAMES.map((name) => <li key={name}><code>{name}</code> {ROOFING_VARIABLES[name]}</li>)}
+              {ROOFING_VARIABLE_NAMES.map((name) => <li key={name}><code>{name}</code> {name === "steep_squares" ? t("Squares (without waste) on sections at {rise}/12 or steeper", { rise: STEEP_RISE }) : t(ROOFING_VARIABLES[name])}</li>)}
             </ul>
-            <p>Paving takeoffs add a value for each item drawn on the map:</p>
+            <p>{t("Paving takeoffs add a value for each item drawn on the map:")}</p>
             <ul>
-              {PAVING_VARIABLE_NAMES.map((name) => <li key={name}><code>{name}</code> {PAVING_VARIABLES[name]}</li>)}
+              {PAVING_VARIABLE_NAMES.map((name) => <li key={name}><code>{name}</code> {t(PAVING_VARIABLES[name])}</li>)}
             </ul>
           </div>
         </details>
@@ -242,17 +247,21 @@ type Bookable = { formula: string | null; unit: string; unit_price: number | str
  * said here in the item's own numbers, so nobody finds a driveway booked for $2.75.
  */
 export function bookOnlineNote(s: Pick<Bookable, "formula" | "unit" | "unit_price">): string {
-  if (s.formula) return "Its price comes from a formula, so it can't be booked online.";
+  if (s.formula) return t("Its price comes from a formula, so it can't be booked online.");
   const unit = measuredUnit(s.unit);
-  if (unit) return `The booking form asks for no quantity: clients book 1 ${unit}, for ${formatMoneyCents(Number(s.unit_price))} in all.`;
-  return "Clients can book it at this price on a booking form.";
+  if (unit) return t("The booking form asks for no quantity: clients book 1 {unit}, for {price} in all.", { unit, price: formatMoneyCents(Number(s.unit_price)) });
+  return t("Clients can book it at this price on a booking form.");
 }
 
 /** The row's words for an item clients can book: "Booked online", how much of it when it's priced by a measure, and how often when it repeats. */
 export function bookedOnlineFlag(s: Bookable): string | null {
   if (!s.book_online || s.formula) return null;
   const unit = measuredUnit(s.unit);
-  return ["Booked online", unit && ` as 1 ${unit}`, s.book_every_weeks && `, ${repeatWords(s.book_every_weeks)!.toLowerCase()}`].filter(Boolean).join("");
+  const weeks = s.book_every_weeks;
+  if (!weeks) return unit ? t("Booked online as 1 {unit}", { unit }) : t("Booked online");
+  return unit
+    ? t.plural(weeks, { one: "Booked online as 1 {unit}, every week", other: "Booked online as 1 {unit}, every {count} weeks" }, { unit })
+    : t.plural(weeks, { one: "Booked online, every week", other: "Booked online, every {count} weeks" });
 }
 
 export function byCategory<T extends { category: string | null }>(rows: T[]): Array<{ label: string; rows: T[] }> {
@@ -263,7 +272,7 @@ export function byCategory<T extends { category: string | null }>(rows: T[]): Ar
   }
   const named = [...groups.entries()].filter(([label]) => label);
   const none = groups.get("");
-  return [...named.map(([label, list]) => ({ label, rows: list })), ...(none ? [{ label: named.length ? "No category" : "Services", rows: none }] : [])];
+  return [...named.map(([label, list]) => ({ label, rows: list })), ...(none ? [{ label: named.length ? t("No category") : t("Services"), rows: none }] : [])];
 }
 
 /** One category: its heading and its items, which slide in and out as they're added and deleted. */
@@ -299,7 +308,7 @@ function ServiceRow({ service: s, canEdit, needs, onChange, onFormula, onNeeds, 
   const picture = usePicture(s);
   const margin = Number(s.unit_price) > 0 && s.unit_cost != null ? Math.round(((Number(s.unit_price) - Number(s.unit_cost)) / Number(s.unit_price)) * 100) : null;
   const online = s.book_online && !s.formula;
-  const flags = [!s.active && "Hidden", !s.taxable && "Not taxed", s.add_to_every_job && "On every job", bookedOnlineFlag(s), needs && `Needs ${needs}`].filter(Boolean) as string[];
+  const flags = [!s.active && t("Hidden"), !s.taxable && t("Not taxed"), s.add_to_every_job && t("On every job"), bookedOnlineFlag(s), needs && t("Needs {skills}", { skills: needs })].filter(Boolean) as string[];
   return (
     <li className={styles.row} data-hidden={!s.active || undefined}>
       <div className={styles.cellThumb}>
@@ -307,85 +316,85 @@ function ServiceRow({ service: s, canEdit, needs, onChange, onFormula, onNeeds, 
           type="button"
           className={styles.thumb}
           disabled={!canEdit || picture.busy}
-          aria-label={s.picture ? `Change the picture of ${s.name}` : `Add a picture of ${s.name}`}
-          title={canEdit ? (s.picture ? "Change the picture" : "Add a picture") : undefined}
+          aria-label={s.picture ? t("Change the picture of {name}", { name: s.name }) : t("Add a picture of {name}", { name: s.name })}
+          title={canEdit ? (s.picture ? t("Change the picture") : t("Add a picture")) : undefined}
           onClick={picture.open}
         >
           <ServicePicture name={s.name} picture={s.picture} />
           {picture.adding ? (
             <span className={styles.thumbBusy}><Spinner size={16} /></span>
           ) : (
-            canEdit && <span className={styles.thumbHint}><Icon name="camera" size={13} />{s.picture ? "Change" : "Add"}</span>
+            canEdit && <span className={styles.thumbHint}><Icon name="camera" size={13} />{s.picture ? t("Change") : t("Add")}</span>
           )}
         </button>
         {picture.input}
       </div>
       <div className={styles.cellService}>
-        <input className={`input input-sm ${styles.name}`} defaultValue={s.name} disabled={!canEdit} maxLength={200} onBlur={(e) => { const v = e.target.value.trim(); if (!v) { e.target.value = s.name; toast.error("A service needs a name."); } else if (v !== s.name) onChange({ id: s.id, patch: { name: v } }); }} aria-label="Service name" />
+        <input className={`input input-sm ${styles.name}`} defaultValue={s.name} disabled={!canEdit} maxLength={200} onBlur={(e) => { const v = e.target.value.trim(); if (!v) { e.target.value = s.name; toast.error(t("A service needs a name.")); } else if (v !== s.name) onChange({ id: s.id, patch: { name: v } }); }} aria-label={t("Service name")} />
         <div className={styles.under}>
-          <input className={`input input-sm ${styles.category}`} defaultValue={s.category ?? ""} disabled={!canEdit} maxLength={60} placeholder="Category" onBlur={(e) => (e.target.value.trim() || null) !== s.category && onChange({ id: s.id, patch: { category: e.target.value.trim() || null } })} aria-label="Category" />
+          <input className={`input input-sm ${styles.category}`} defaultValue={s.category ?? ""} disabled={!canEdit} maxLength={60} placeholder={t("Category")} onBlur={(e) => (e.target.value.trim() || null) !== s.category && onChange({ id: s.id, patch: { category: e.target.value.trim() || null } })} aria-label={t("Category")} />
           {flags.map((f) => <span key={f} className={styles.flag}>{f}</span>)}
         </div>
       </div>
       <label className={styles.cellUnit}>
-        <span className={styles.cellLabel}>Unit</span>
-        <input className="input input-sm" defaultValue={s.unit} disabled={!canEdit} maxLength={20} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== s.unit && onChange({ id: s.id, patch: { unit: e.target.value.trim() } })} aria-label="Unit" />
+        <span className={styles.cellLabel}>{t("Unit")}</span>
+        <input className="input input-sm" defaultValue={s.unit} disabled={!canEdit} maxLength={20} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== s.unit && onChange({ id: s.id, patch: { unit: e.target.value.trim() } })} aria-label={t("Unit")} />
       </label>
       <div className={styles.cellPrice}>
-        <span className={styles.cellLabel} aria-hidden="true">Price</span>
-        {canEdit ? <MoneyInput value={Number(s.unit_price)} width={110} label="Price" onSave={(v) => onChange({ id: s.id, patch: { unit_price: v } })} /> : <span className={styles.money}>{formatMoneyCents(Number(s.unit_price))}</span>}
+        <span className={styles.cellLabel} aria-hidden="true">{t("Price")}</span>
+        {canEdit ? <MoneyInput value={Number(s.unit_price)} width={110} label={t("Price")} onSave={(v) => onChange({ id: s.id, patch: { unit_price: v } })} /> : <span className={styles.money}>{formatMoneyCents(Number(s.unit_price))}</span>}
       </div>
       <div className={styles.cellCost}>
-        <span className={styles.cellLabel} aria-hidden="true">Cost</span>
-        {canEdit ? <MoneyInput value={Number(s.unit_cost ?? 0)} width={110} label="Cost" onSave={(v) => onChange({ id: s.id, patch: { unit_cost: v || null } })} /> : s.unit_cost != null && <span className={styles.money}>{formatMoneyCents(Number(s.unit_cost))}</span>}
-        {margin !== null && <span className={styles.margin} data-tone={margin < 0 ? "danger" : undefined}>{margin}% margin</span>}
+        <span className={styles.cellLabel} aria-hidden="true">{t("Cost")}</span>
+        {canEdit ? <MoneyInput value={Number(s.unit_cost ?? 0)} width={110} label={t("Cost")} onSave={(v) => onChange({ id: s.id, patch: { unit_cost: v || null } })} /> : s.unit_cost != null && <span className={styles.money}>{formatMoneyCents(Number(s.unit_cost))}</span>}
+        {margin !== null && <span className={styles.margin} data-tone={margin < 0 ? "danger" : undefined}>{t("{percent}% margin", { percent: margin })}</span>}
       </div>
       <div className={styles.cellFormula}>
-        <span className={styles.cellLabel} aria-hidden="true">Formula</span>
-        <input className={`input input-sm ${styles.formula}`} defaultValue={s.formula ?? ""} disabled={!canEdit} placeholder="None" maxLength={300} onBlur={(e) => onFormula(s.id, e.target.value, s.formula)} aria-label="Formula" />
+        <span className={styles.cellLabel} aria-hidden="true">{t("Formula")}</span>
+        <input className={`input input-sm ${styles.formula}`} defaultValue={s.formula ?? ""} disabled={!canEdit} placeholder={t("None")} maxLength={300} onBlur={(e) => onFormula(s.id, e.target.value, s.formula)} aria-label={t("Formula")} />
         {s.formula && (
-          <Select className={`select input-sm ${styles.small}`} value={s.formula_target} disabled={!canEdit} onChange={(e) => onChange({ id: s.id, patch: { formula_target: e.target.value } })} aria-label="Formula sets">
-            <option value="quantity">Sets the quantity</option>
-            <option value="unit_price">Sets the price</option>
+          <Select className={`select input-sm ${styles.small}`} value={s.formula_target} disabled={!canEdit} onChange={(e) => onChange({ id: s.id, patch: { formula_target: e.target.value } })} aria-label={t("Formula sets")}>
+            <option value="quantity">{t("Sets the quantity")}</option>
+            <option value="unit_price">{t("Sets the price")}</option>
           </Select>
         )}
         {usesDepth(s.formula) && (
-          <label className={styles.depth} title="The depth this item's formula starts with when a drawing fills a quote. Each line's depth is shown to confirm then.">
-            Depth
+          <label className={styles.depth} title={t("The depth this item's formula starts with when a drawing fills a quote. Each line's depth is shown to confirm then.")}>
+            {t("Depth")}
             <input
               key={s.default_depth_in ?? "none"}
               className="input input-sm"
               inputMode="decimal"
               defaultValue={s.default_depth_in ?? ""}
               disabled={!canEdit}
-              placeholder="Any"
-              aria-label={`${s.name}: depth in inches`}
+              placeholder={t("Any")}
+              aria-label={t("{name}: depth in inches", { name: s.name })}
               onBlur={(e) => {
                 const depth = itemDepth(e.target.value);
                 if (depth === undefined) {
-                  toast.error("A depth is more than 0 and at most 48 inches.");
+                  toast.error(t("A depth is more than 0 and at most 48 inches."));
                   e.target.value = s.default_depth_in == null ? "" : String(s.default_depth_in);
                 } else if (depth !== (s.default_depth_in ?? null)) onChange({ id: s.id, patch: { default_depth_in: depth } });
               }}
             />
-            in
+            {t("in")}
           </label>
         )}
       </div>
       <div className={styles.cellMore}>
         {canEdit && (
           <Menu
-            label={`More for ${s.name}`}
+            label={t("More for {name}", { name: s.name })}
             title={s.name}
             triggerClassName="btn btn-sm btn-ghost btn-icon"
             items={[
-              { label: "Taxable", checkbox: true, checked: s.taxable, onSelect: () => onChange({ id: s.id, patch: { taxable: !s.taxable } }) },
-              { label: "Show on quotes", checkbox: true, checked: s.active, onSelect: () => onChange({ id: s.id, patch: { active: !s.active } }) },
+              { label: t("Taxable"), checkbox: true, checked: s.taxable, onSelect: () => onChange({ id: s.id, patch: { taxable: !s.taxable } }) },
+              { label: t("Show on quotes"), checkbox: true, checked: s.active, onSelect: () => onChange({ id: s.id, patch: { active: !s.active } }) },
               // A trip charge, say: new jobs and quotes get it as a line (20261104000100_trip_fee_minimum.sql).
-              { label: "Add to every job", description: "New jobs and quotes get it as a line, once.", checkbox: true, checked: s.add_to_every_job, onSelect: () => onChange({ id: s.id, patch: { add_to_every_job: !s.add_to_every_job } }) },
+              { label: t("Add to every job"), description: t("New jobs and quotes get it as a line, once."), checkbox: true, checked: s.add_to_every_job, onSelect: () => onChange({ id: s.id, patch: { add_to_every_job: !s.add_to_every_job } }) },
               // Booking forms that offer services list it at this price (services/formBookings.ts); a price worked out by a formula needs a measurement first.
               {
-                label: "Book online",
+                label: t("Book online"),
                 description: bookOnlineNote(s),
                 checkbox: true,
                 checked: online,
@@ -393,20 +402,20 @@ function ServiceRow({ service: s, canEdit, needs, onChange, onFormula, onNeeds, 
                 onSelect: () => onChange({ id: s.id, patch: { book_online: !s.book_online } }),
               },
               {
-                label: "Booked online, it repeats",
+                label: t("Booked online, it repeats"),
                 hidden: !online,
                 items: [null, 1, 2, 3, 4].map((weeks) => ({
-                  label: weeks ? repeatWords(weeks)! : "Once",
+                  label: weeks ? (weeks === 1 ? t("Every week") : t("Every {count} weeks", { count: weeks })) : t("Once"),
                   checked: (s.book_every_weeks ?? null) === weeks,
                   onSelect: () => onChange({ id: s.id, patch: { book_every_weeks: weeks } }),
                 })),
               },
-              { label: "Skills it needs", icon: "wrench", onSelect: onNeeds },
+              { label: t("Skills it needs"), icon: "wrench", onSelect: onNeeds },
               { separator: true },
-              { label: s.picture ? "Change picture" : "Add a picture", icon: "camera", disabled: picture.busy, onSelect: picture.open },
-              { label: "Use the drawing", icon: "undo", hidden: !s.picture, disabled: picture.busy, onSelect: picture.remove },
+              { label: s.picture ? t("Change picture") : t("Add a picture"), icon: "camera", disabled: picture.busy, onSelect: picture.open },
+              { label: t("Use the drawing"), icon: "undo", hidden: !s.picture, disabled: picture.busy, onSelect: picture.remove },
               { separator: true },
-              { label: "Delete service", icon: "trash", danger: true, onSelect: onDelete },
+              { label: t("Delete service"), icon: "trash", danger: true, onSelect: onDelete },
             ]}
           />
         )}
@@ -429,7 +438,7 @@ function usePicture(service: { id: string; name: string; picture: string | null 
   const set = useMutation({
     mutationFn: async (file: File) => {
       const jpeg = await packagePicture(file);
-      if (!jpeg) throw new Error("Crewtavo can't open that picture here. Try a JPEG or PNG.");
+      if (!jpeg) throw new Error(t("Crewtavo can't open that picture here. Try a JPEG or PNG."));
       return api.put<{ path: string; width: number; height: number }>(`/services/${service.id}/picture`, { picture: await base64Of(jpeg) });
     },
     onSuccess: saved,

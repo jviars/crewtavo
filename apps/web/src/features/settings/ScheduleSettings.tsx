@@ -17,12 +17,13 @@ import { ErrorState } from "@/components/ui/States";
 import { supabase, unwrap } from "@/lib/api";
 import { addressLine } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import { SaveBar, Suffix, SwitchRow, unsavedCount } from "./SettingsKit";
+import { SaveBar, Suffix, SwitchRow, unsavedCount, unsavedNote } from "./SettingsKit";
 import { loadSettings } from "@/lib/companySettings";
 import { Select } from "@/components/ui/Select";
 import { NumberInput } from "@/components/ui/NumberInput";
+import { msg, T, t } from "@/lib/i18n";
 
-const STEP_LABELS: Record<number, string> = { 1: "1 minute (exact)", 5: "5 minutes, like Google Calendar's app", 15: "15 minutes" };
+const STEP_LABELS: Record<number, string> = { 1: msg("1 minute (exact)"), 5: msg("5 minutes, like Google Calendar's app"), 15: msg("15 minutes") };
 
 export function ScheduleSettings() {
   const session = useSession();
@@ -44,8 +45,8 @@ export function ScheduleSettings() {
     meta: { inline: true },
     mutationFn: async () => {
       const v = f!;
-      if (!(v.speedMph >= 5 && v.speedMph <= 80)) throw new Error("Driving speed has to be between 5 and 80 mph.");
-      if (!(v.setupMin >= 0 && v.setupMin <= 120)) throw new Error("Unloading time has to be between 0 and 120 minutes.");
+      if (!(v.speedMph >= 5 && v.speedMph <= 80)) throw new Error(t("Driving speed has to be between 5 and 80 mph."));
+      if (!(v.setupMin >= 0 && v.setupMin <= 120)) throw new Error(t("Unloading time has to be between 0 and 120 minutes."));
       // Only settings.schedule, merged into the settings as they are when it saves, so a change made
       // since this page opened isn't undone.
       const schedule = { time_step: v.timeStep, auto_routes: v.autoRoutes, route_times: v.routeTimes, return_to_shop: v.returnToShop, speed_mph: v.speedMph, setup_min: Math.round(v.setupMin) };
@@ -66,48 +67,48 @@ export function ScheduleSettings() {
 
   return (
     <form className="settings-body" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-      <Section level={3} title="Calendar">
-        <Field label="Time steps" hint="Dragging a visit on the schedule snaps to this. You can always type any time, like 9:03, and any length.">
+      <Section level={3} title={t("Calendar")}>
+        <Field label={t("Time steps")} hint={t("Dragging a visit on the schedule snaps to this. You can always type any time, like 9:03, and any length.")}>
           <Select className="select set-narrow" value={f.timeStep} onChange={(e) => set("timeStep", Number(e.target.value))}>
-            {TIME_STEPS.map((s) => <option key={s} value={s}>{STEP_LABELS[s]}</option>)}
+            {TIME_STEPS.map((s) => <option key={s} value={s}>{t(STEP_LABELS[s]!)}</option>)}
           </Select>
         </Field>
       </Section>
 
-      <Section level={3} title="Routes">
+      <Section level={3} title={t("Routes")}>
         <p className="set-note">
-          On the schedule's Day view, <strong>Route</strong> puts a crew's stops in the shortest driving order and gives each a time, counting how long each visit takes and the drive between. Visits with a <strong>Fixed time</strong> keep it.
+          <T text="On the schedule's Day view, <route>Route</route> puts a crew's stops in the shortest driving order and gives each a time, counting how long each visit takes and the drive between. Visits with a <fixed>Fixed time</fixed> keep it." route={(s) => <strong>{s}</strong>} fixed={(s) => <strong>{s}</strong>} />
         </p>
         {settings.depot ? (
-          <p className="set-note set-note-icon"><Icon name="home" size={14} />Routes start at the shop: {address || "your shop address"}.</p>
+          <p className="set-note set-note-icon"><Icon name="home" size={14} />{address ? t("Routes start at the shop: {address}.", { address }) : t("Routes start at the shop: your shop address.")}</p>
         ) : (
           <div className="callout callout-warning">
             <Icon name="alert" size={16} />
-            <div className="grow">Add your shop address in <Link to="/settings?tab=company">Settings → Company</Link> so routes start and end there. Until then they start at the first stop.</div>
+            <div className="grow"><T text="Add your shop address in <company>Settings → Company</company> so routes start and end there. Until then they start at the first stop." company={(s) => <Link to="/settings?tab=company">{s}</Link>} /></div>
           </div>
         )}
         <div className="set-rows">
           <SwitchRow
-            label="Organize routes automatically"
-            hint="Each crew's next 7 days are put in order once, and new anytime visits are fitted in where they add the least driving. A day someone ordered by hand is left alone, and so is today."
+            label={t("Organize routes automatically")}
+            hint={t("Each crew's next 7 days are put in order once, and new anytime visits are fitted in where they add the least driving. A day someone ordered by hand is left alone, and so is today.")}
             checked={f.autoRoutes}
             onChange={(on) => set("autoRoutes", on)}
           />
-          <SwitchRow label="Give each stop a time" hint="Off: stops are numbered in order and left as anytime that day." checked={f.routeTimes} onChange={(on) => set("routeTimes", on)} />
-          <SwitchRow label="End the day back at the shop" checked={f.returnToShop} onChange={(on) => set("returnToShop", on)} />
+          <SwitchRow label={t("Give each stop a time")} hint={t("Off: stops are numbered in order and left as anytime that day.")} checked={f.routeTimes} onChange={(on) => set("routeTimes", on)} />
+          <SwitchRow label={t("End the day back at the shop")} checked={f.returnToShop} onChange={(on) => set("returnToShop", on)} />
         </div>
         <div className="set-grid">
-          <Field label={<>Average driving speed<span className="sr-only"> (mph)</span></>} hint="For drive times. Around 25–35 in town.">
+          <Field label={<>{t("Average driving speed")}<span className="sr-only"> (mph)</span></>} hint={t("For drive times. Around 25–35 in town.")}>
             <Suffix unit="mph"><NumberInput className="input" inputMode="numeric" min={5} max={80} value={f.speedMph} onChange={(e) => set("speedMph", Number(e.target.value))} /></Suffix>
           </Field>
-          <Field label={<>Unload and load at each stop<span className="sr-only"> (minutes)</span></>} hint="Added between stops, on top of each visit's length.">
-            <Suffix unit="min"><NumberInput className="input" inputMode="numeric" min={0} max={120} value={f.setupMin} onChange={(e) => set("setupMin", Number(e.target.value))} /></Suffix>
+          <Field label={<>{t("Unload and load at each stop")}<span className="sr-only"> {t("(minutes)")}</span></>} hint={t("Added between stops, on top of each visit's length.")}>
+            <Suffix unit={t("min")}><NumberInput className="input" inputMode="numeric" min={0} max={120} value={f.setupMin} onChange={(e) => set("setupMin", Number(e.target.value))} /></Suffix>
           </Field>
         </div>
       </Section>
       <FormError error={save.error} />
-      <SaveBar note={unsaved ? (unsaved === 1 ? "1 unsaved change" : `${unsaved} unsaved changes`) : null}>
-        <Button type="submit" variant="primary" loading={save.isPending} done={saved}>Save schedule settings</Button>
+      <SaveBar note={unsavedNote(unsaved)}>
+        <Button type="submit" variant="primary" loading={save.isPending} done={saved}>{t("Save schedule settings")}</Button>
         <FormChecks />
       </SaveBar>
     </form>

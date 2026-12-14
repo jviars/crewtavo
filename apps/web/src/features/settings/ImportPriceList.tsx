@@ -14,15 +14,16 @@ import { errorMessage } from "@/lib/errors";
 import { parseCsv } from "@/lib/csv";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { msg, t } from "@/lib/i18n";
 
 const COLUMNS = [
-  { key: "name", label: "Name", match: /^(name|item|service|product|product ?\/ ?service|item ?name)$/i },
-  { key: "description", label: "Description", match: /^(description|details)$/i },
-  { key: "unit", label: "Unit", match: /^(unit|units|unit ?of ?measure|uom)$/i },
-  { key: "unit_price", label: "Price", match: /^(price|unit ?price|rate|default ?unit ?price|sell ?price)$/i },
-  { key: "unit_cost", label: "Cost", match: /^(cost|unit ?cost|default ?unit ?cost)$/i },
-  { key: "taxable", label: "Taxable", match: /^tax(able)?$/i },
-  { key: "category", label: "Category", match: /^(category|type|group)$/i },
+  { key: "name", label: msg("Name"), match: /^(name|item|service|product|product ?\/ ?service|item ?name)$/i },
+  { key: "description", label: msg("Description"), match: /^(description|details)$/i },
+  { key: "unit", label: msg("Unit"), match: /^(unit|units|unit ?of ?measure|uom)$/i },
+  { key: "unit_price", label: msg("Price"), match: /^(price|unit ?price|rate|default ?unit ?price|sell ?price)$/i },
+  { key: "unit_cost", label: msg("Cost"), match: /^(cost|unit ?cost|default ?unit ?cost)$/i },
+  { key: "taxable", label: msg("Taxable"), match: /^tax(able)?$/i },
+  { key: "category", label: msg("Category"), match: /^(category|type|group)$/i },
 ] as const;
 type Key = (typeof COLUMNS)[number]["key"];
 
@@ -42,7 +43,7 @@ export function ImportPriceListDialog({ existing, onClose }: { existing: string[
   const load = async (file: File) => {
     setError(null);
     const parsed = parseCsv(await file.text());
-    if (parsed.length < 2) return setError("That file has no rows to import. The first row should be column names.");
+    if (parsed.length < 2) return setError(t("That file has no rows to import. The first row should be column names."));
     setRows(parsed);
     const guess: Partial<Record<Key, number>> = {};
     for (const c of COLUMNS) {
@@ -84,45 +85,45 @@ export function ImportPriceListDialog({ existing, onClose }: { existing: string[
     },
     onSuccess: (n) => {
       queryClient.invalidateQueries({ queryKey: ["services", session.company.id] });
-      toast.success(`Added ${n} ${n === 1 ? "item" : "items"} to the price list`);
+      toast.success(t.plural(n, { one: "Added {count} item to the price list", other: "Added {count} items to the price list" }));
       onClose();
     },
   });
 
   return (
-    <Dialog open onClose={onClose} title="Import a price list" size="lg">
+    <Dialog open onClose={onClose} title={t("Import a price list")} size="lg">
       <div className="dialog-body">
         {!rows.length ? (
           <>
             <label className="dropzone">
               <Icon name="upload" size={22} />
-              <strong>Choose a spreadsheet (.csv)</strong>
-              <span className="small">Column names in the first row: name, description, unit, price, cost, taxable, category.</span>
+              <strong>{t("Choose a spreadsheet (.csv)")}</strong>
+              <span className="small">{t("Column names in the first row: name, description, unit, price, cost, taxable, category.")}</span>
               <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) load(f).catch((err: unknown) => setError(errorMessage(err))); }} />
             </label>
-            <p className="set-note">From Jobber: Settings → Products & Services → Export, then choose that file here.</p>
+            <p className="set-note">{t("From Jobber: Settings → Products & Services → Export, then choose that file here.")}</p>
           </>
         ) : (
           <>
-            <p className="set-note">Which column holds each detail. Columns you don't need can stay as Don't import.</p>
+            <p className="set-note">{t("Which column holds each detail. Columns you don't need can stay as Don't import.")}</p>
             <div className="set-grid">
               {COLUMNS.map((c) => (
                 <label key={c.key} className="field">
-                  <span>{c.label}</span>
+                  <span>{t(c.label)}</span>
                   <Select className="select" value={mapping[c.key] ?? ""} onChange={(e) => setMapping({ ...mapping, [c.key]: e.target.value === "" ? undefined : Number(e.target.value) })}>
-                    <option value="">Don't import</option>
-                    {headers.map((h, i) => <option key={i} value={i}>{h || `Column ${i + 1}`}</option>)}
+                    <option value="">{t("Don't import")}</option>
+                    {headers.map((h, i) => <option key={i} value={i}>{h || t("Column {n}", { n: i + 1 })}</option>)}
                   </Select>
                 </label>
               ))}
             </div>
-            <p className="set-note"><strong>{items.length} new {items.length === 1 ? "item" : "items"}.</strong> Names already in your price list are skipped.</p>
+            <p className="set-note"><strong>{t.plural(items.length, { one: "{count} new item.", other: "{count} new items." })}</strong> {t("Names already in your price list are skipped.")}</p>
           </>
         )}
         <FormError error={error ?? run.error} />
         <div className="form-actions">
-          <Button onClick={onClose} disabled={run.isPending}>Cancel</Button>
-          <Button variant="primary" icon="upload" loading={run.isPending} slowHint={false} disabled={!items.length} onClick={() => run.mutate()}>Import {items.length || ""}</Button>
+          <Button onClick={onClose} disabled={run.isPending}>{t("Cancel")}</Button>
+          <Button variant="primary" icon="upload" loading={run.isPending} slowHint={false} disabled={!items.length} onClick={() => run.mutate()}>{items.length ? t("Import {count}", { count: items.length }) : t("Import")}</Button>
         </div>
       </div>
     </Dialog>

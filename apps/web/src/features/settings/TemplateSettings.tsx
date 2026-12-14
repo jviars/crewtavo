@@ -43,6 +43,7 @@ import { SettingsActions, SwitchRow, usePhoneLayout } from "./SettingsKit";
 import { SpanishTermsNote } from "./SpanishTerms";
 import styles from "./TemplateSettings.module.css";
 import { Select } from "@/components/ui/Select";
+import { msg, T, t } from "@/lib/i18n";
 
 type SectionId = "letterhead" | "details" | "contract" | "signatures" | "footer";
 
@@ -51,17 +52,17 @@ const NO_SECTIONS: LibrarySection[] = [];
 
 /** The tagline's placeholder, in the trade's words (companies.trade_preset). */
 const TAGLINES: Record<string, string> = {
-  roofing_exteriors: "Roofing · Siding · Gutters",
-  lawn_exterior: "Mowing · Cleanups · Snow removal",
-  paving: "Paving · Sealcoating · Striping",
-  landscaping: "Design · Planting · Patios",
-  plumbing: "Repairs · Drains · Water heaters",
-  hvac: "Heating · Cooling · Maintenance plans",
-  electrical: "Repairs · Panels · EV chargers",
-  handyman: "Repairs · Installs · Odd jobs",
-  cleaning: "Homes · Offices · Move-outs",
-  pool_service: "Weekly service · Openings · Repairs",
-  pest_control: "Pest plans · Termites · Rodents",
+  roofing_exteriors: msg("Roofing · Siding · Gutters"),
+  lawn_exterior: msg("Mowing · Cleanups · Snow removal"),
+  paving: msg("Paving · Sealcoating · Striping"),
+  landscaping: msg("Design · Planting · Patios"),
+  plumbing: msg("Repairs · Drains · Water heaters"),
+  hvac: msg("Heating · Cooling · Maintenance plans"),
+  electrical: msg("Repairs · Panels · EV chargers"),
+  handyman: msg("Repairs · Installs · Odd jobs"),
+  cleaning: msg("Homes · Offices · Move-outs"),
+  pool_service: msg("Weekly service · Openings · Repairs"),
+  pest_control: msg("Pest plans · Termites · Rodents"),
 };
 
 export function TemplateSettings() {
@@ -70,7 +71,7 @@ export function TemplateSettings() {
 
   if (templates.isPending) {
     return (
-      <Loading label="Loading your document style">
+      <Loading label={t("Loading your document style")}>
         <div className={styles.wrap}>
           <Skeleton width="55%" height={12} />
           <div className={styles.layout}>
@@ -83,7 +84,7 @@ export function TemplateSettings() {
   }
   if (templates.error) return <ErrorState error={templates.error} onRetry={() => templates.refetch()} />;
   const rows = templates.data;
-  const current = rows.find((t) => t.id === selected) ?? rows.find((t) => t.is_default) ?? rows[0] ?? null;
+  const current = rows.find((r) => r.id === selected) ?? rows.find((r) => r.is_default) ?? rows[0] ?? null;
   return <TemplateEditor key={current?.id ?? "built-in"} row={current} rows={rows} onSelect={setSelected} />;
 }
 
@@ -96,13 +97,13 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
   // A business that never saved a template starts from the built-in look, with its trade's starter terms.
   const trade = company.trade_preset;
   const saved = useMemo(() => templateSettings(row?.settings, trade), [row, trade]);
-  const [t, setT] = useState<Template>(saved);
+  const [tpl, setTpl] = useState<Template>(saved);
   const [open, setOpen] = useState<Record<SectionId, boolean>>({ letterhead: true, details: true, contract: false, signatures: true, footer: false });
   const [previewing, setPreviewing] = useState<"estimate" | "invoice">("estimate");
   const library = useContractSections();
   const [naming, setNaming] = useState<null | "new" | "rename">(null);
-  const dirty = JSON.stringify(t) !== JSON.stringify(saved);
-  const set = <K extends keyof Template>(key: K, value: Template[K]) => setT((prev) => ({ ...prev, [key]: value }));
+  const dirty = JSON.stringify(tpl) !== JSON.stringify(saved);
+  const set = <K extends keyof Template>(key: K, value: Template[K]) => setTpl((prev) => ({ ...prev, [key]: value }));
   const toggle = (id: SectionId) => setOpen((prev) => ({ ...prev, [id]: !prev[id] }));
   const reload = () => queryClient.invalidateQueries({ queryKey: templatesKey(company.id) });
 
@@ -118,9 +119,9 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
   const save = useMutation({
     // The button says it saved, except after the first save: the editor starts again on the new
     // template then, so a toast says it instead.
-    meta: { inline: true, success: (r: { first: boolean }) => (r.first ? "Document style saved" : null) },
+    meta: { inline: true, success: (r: { first: boolean }) => (r.first ? t("Document style saved") : null) },
     mutationFn: async () => {
-      const settings = templateSettings(t, trade);
+      const settings = templateSettings(tpl, trade);
       if (row) {
         unwrap(await supabase().from("document_templates").update({ settings: settings as never }).eq("id", row.id));
         return { id: row.id, settings, first: false };
@@ -130,14 +131,14 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
       return { id: created.id, settings, first: true };
     },
     onSuccess: ({ id, settings }) => {
-      setT(settings);
+      setTpl(settings);
       onSelect(id);
       return reload();
     },
   });
 
   const create = useMutation({
-    meta: { inline: true, success: (r: { name: string }) => `“${r.name}” is ready. Change it, then save.` },
+    meta: { inline: true, success: (r: { name: string }) => t("“{name}” is ready. Change it, then save.", { name: r.name }) },
     mutationFn: async (name: string) => {
       // Before the business has a template of its own, the one it's been using becomes "Standard".
       if (!row) unwrap(await supabase().from("document_templates").insert({ company_id: company.id, name: "Standard", is_default: true, settings: saved as never }));
@@ -152,7 +153,7 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
   });
 
   const rename = useMutation({
-    meta: { inline: true, success: "Document style renamed" },
+    meta: { inline: true, success: t("Document style renamed") },
     mutationFn: async (name: string) => unwrap(await supabase().from("document_templates").update({ name }).eq("id", row!.id)),
     onSuccess: () => {
       setNaming(null);
@@ -161,7 +162,7 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
   });
 
   const makeDefault = useMutation({
-    meta: { success: () => `“${row?.name}” is now used for every estimate and invoice, unless a quote picks another.` },
+    meta: { success: () => t("“{name}” is now used for every estimate and invoice, unless a quote picks another.", { name: row?.name ?? "" }) },
     mutationFn: async () => {
       // One default at a time (a unique index): the old one steps down first.
       unwrap(await supabase().from("document_templates").update({ is_default: false }).eq("company_id", company.id).eq("is_default", true));
@@ -178,7 +179,7 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
   // Gone at once, with Undo. Quotes that use it print with the default template once it's deleted for real.
   const deleteTemplate = (doomed: TemplateRow) =>
     undoable({
-      title: "Document style deleted",
+      title: t("Document style deleted"),
       hide: () => {
         void queryClient.cancelQueries({ queryKey: templatesKey(company.id) });
         queryClient.setQueryData<TemplateRow[]>(templatesKey(company.id), (old) => old?.filter((r) => r.id !== doomed.id));
@@ -194,19 +195,19 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
   const phone = usePhoneLayout();
 
   /** Leaving a template with changes that aren't saved asks first. */
-  const leave = async () => !dirty || confirm({ title: "Discard your changes?", body: "The changes you made to this style aren't saved.", confirmLabel: "Discard changes", danger: true });
+  const leave = async () => !dirty || confirm({ title: t("Discard your changes?"), body: t("The changes you made to this style aren't saved."), confirmLabel: t("Discard changes"), danger: true });
 
   // If the business's details can't load, the page still shows what the session knows.
   const doc = letterhead.data ?? documentCompany(company);
   const brand = documentColor({ color: null }, doc.settings);
-  const custom = t.color && !TEMPLATE_COLORS.some((c) => c.hex === t.color) ? t.color : null;
-  const colorName = t.color === null ? "Brand color" : TEMPLATE_COLORS.find((c) => c.hex === t.color)?.name ?? "Custom";
-  const color = documentColor(t, doc.settings);
+  const custom = tpl.color && !TEMPLATE_COLORS.some((c) => c.hex === tpl.color) ? tpl.color : null;
+  const colorName = tpl.color === null ? t("Brand color") : t(TEMPLATE_COLORS.find((c) => c.hex === tpl.color)?.name ?? msg("Custom"));
+  const color = documentColor(tpl, doc.settings);
   const logoPath = ((doc.settings as { branding?: { logo?: string | null } } | null)?.branding?.logo ?? null) || null;
   const sample = sampleDocument(company.trade_preset);
-  const name = row?.name ?? "Standard";
+  const name = row?.name ?? t("Standard");
   const isDefault = row ? row.is_default : true;
-  const own = ownLetterhead(t);
+  const own = ownLetterhead(tpl);
   // Crewtavo's header prints at the top unless the business's own letterhead has a top.
   const builtInTop = !own.header;
   const sections = library.data ?? NO_SECTIONS;
@@ -214,45 +215,45 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
   const counted = (ids: string[]) => (library.data ? inLibraryOrder(ids, library.data).length : ids.length);
   // The sample with the contract this template prints, filled in like a real estimate's (or invoice's).
   const preview = useMemo(
-    () => contractPreview({ kind: previewing, sample, template: t, library: sections, company: { name: doc.name, phone: doc.phone, timezone: company.timezone, currency: company.currency } }),
-    [previewing, sample, t, sections, doc.name, doc.phone, company.timezone, company.currency],
+    () => contractPreview({ kind: previewing, sample, template: tpl, library: sections, company: { name: doc.name, phone: doc.phone, timezone: company.timezone, currency: company.currency } }),
+    [previewing, sample, tpl, sections, doc.name, doc.phone, company.timezone, company.currency],
   );
 
   const summary: Record<SectionId, string> = {
-    letterhead: letterheadSummary(t, colorName),
-    details: [doc.name, t.show_license && t.license.trim() ? `License ${t.license.trim()}` : null].filter(Boolean).join(" · "),
-    contract: contractSummary(t.terms, counted(t.sections), counted(t.invoice_sections)),
-    signatures: t.customer_signs && t.company_signs ? "The customer and your company sign" : t.customer_signs ? "The customer signs" : t.company_signs ? "Your company signs" : "No signature lines",
-    footer: [own.footer ? "Your letterhead's bottom" : t.footer.trim(), t.page_numbers ? "Page numbers" : null].filter(Boolean).join(" · ") || "Nothing along the bottom",
+    letterhead: letterheadSummary(tpl, colorName),
+    details: [doc.name, tpl.show_license && tpl.license.trim() ? t("License {number}", { number: tpl.license.trim() }) : null].filter(Boolean).join(" · "),
+    contract: contractSummary(tpl.terms, counted(tpl.sections), counted(tpl.invoice_sections)),
+    signatures: tpl.customer_signs && tpl.company_signs ? t("The customer and your company sign") : tpl.customer_signs ? t("The customer signs") : tpl.company_signs ? t("Your company signs") : t("No signature lines"),
+    footer: [own.footer ? t("Your letterhead's bottom") : tpl.footer.trim(), tpl.page_numbers ? t("Page numbers") : null].filter(Boolean).join(" · ") || t("Nothing along the bottom"),
   };
 
   return (
     <div className={styles.wrap}>
       <SettingsActions>
         <Menu
-          label="More for this style"
+          label={t("More for this style")}
           title={name}
           triggerClassName="btn btn-icon"
           items={[
-            { label: "Print a sample", icon: "printer", kbd: "P", onSelect: () => void printDocument() },
+            { label: t("Print a sample"), icon: "printer", kbd: "P", onSelect: () => void printDocument() },
             { separator: true },
-            { label: "New style", icon: "plus", kbd: "N", onSelect: async () => { if (await leave()) setNaming("new"); } },
-            { label: "Rename", icon: "edit", hidden: !row, onSelect: () => setNaming("rename") },
-            { label: "Make it the default", icon: "check", hidden: !row || isDefault, onSelect: () => makeDefault.mutate() },
+            { label: t("New style"), icon: "plus", kbd: "N", onSelect: async () => { if (await leave()) setNaming("new"); } },
+            { label: t("Rename"), icon: "edit", hidden: !row, onSelect: () => setNaming("rename") },
+            { label: t("Make it the default"), icon: "check", hidden: !row || isDefault, onSelect: () => makeDefault.mutate() },
             { separator: true, hidden: !row || isDefault },
-            { label: "Delete style", icon: "trash", danger: true, hidden: !row || isDefault, onSelect: () => row && deleteTemplate(row) },
+            { label: t("Delete style"), icon: "trash", danger: true, hidden: !row || isDefault, onSelect: () => row && deleteTemplate(row) },
           ]}
         />
         {/* A phone floats it over the page, so it shows there only once there's something to save. */}
         {(!phone || dirty || justSaved || save.isPending) && (
-          <Button variant="primary" icon="check" loading={save.isPending} done={justSaved} disabled={!dirty && !justSaved} onClick={() => save.mutate()}>Save style</Button>
+          <Button variant="primary" icon="check" loading={save.isPending} done={justSaved} disabled={!dirty && !justSaved} onClick={() => save.mutate()}>{t("Save style")}</Button>
         )}
       </SettingsActions>
 
       <div className={styles.bar}>
         <div className={styles.tools}>
           <label className={styles.picker}>
-            <span>Style</span>
+            <span>{t("Style")}</span>
             <Select
               className="select"
               value={row?.id ?? ""}
@@ -263,187 +264,192 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
                 if (await leave()) onSelect(next || null);
               }}
             >
-              {rows.length ? rows.map((r) => <option key={r.id} value={r.id}>{r.name}{r.is_default ? " (default)" : ""}</option>) : <option value="">Standard (default)</option>}
+              {rows.length ? rows.map((r) => <option key={r.id} value={r.id}>{r.is_default ? t("{name} (default)", { name: r.name }) : r.name}</option>) : <option value="">{t("Standard (default)")}</option>}
             </Select>
           </label>
           <span className={styles.which}>
-            {isDefault ? "Used for every estimate and invoice, unless a quote picks another." : "Used on the quotes that pick it. Pick it on a quote, beside its totals."}
+            {isDefault ? t("Used for every estimate and invoice, unless a quote picks another.") : t("Used on the quotes that pick it. Pick it on a quote, beside its totals.")}
           </span>
-          {dirty && <span className={styles.dirty} aria-live="polite">Not saved yet</span>}
+          {dirty && <span className={styles.dirty} aria-live="polite">{t("Not saved yet")}</span>}
         </div>
         <FormError error={save.error} />
       </div>
 
       <div className={styles.layout}>
         <div className={styles.controls}>
-          <Fold id="letterhead" title="Letterhead" summary={summary.letterhead} open={open.letterhead} onToggle={toggle}>
+          <Fold id="letterhead" title={t("Letterhead")} summary={summary.letterhead} open={open.letterhead} onToggle={toggle}>
             <div className={styles.group}>
               {/* The fold's own heading says it: the name is for the switch. */}
-              <span className="sr-only" id="letterhead-kind">Letterhead</span>
+              <span className="sr-only" id="letterhead-kind">{t("Letterhead")}</span>
               <div className="segmented" role="group" aria-labelledby="letterhead-kind" style={{ justifySelf: "start" }}>
-                <button type="button" aria-pressed={t.letterhead === "built_in"} onClick={() => set("letterhead", "built_in")}>Crewtavo's</button>
-                <button type="button" aria-pressed={t.letterhead === "custom"} onClick={() => set("letterhead", "custom")}>Your own</button>
+                <button type="button" aria-pressed={tpl.letterhead === "built_in"} onClick={() => set("letterhead", "built_in")}>{t("Crewtavo's")}</button>
+                <button type="button" aria-pressed={tpl.letterhead === "custom"} onClick={() => set("letterhead", "custom")}>{t("Your own")}</button>
               </div>
             </div>
 
-            {t.letterhead === "custom" && (
+            {tpl.letterhead === "custom" && (
               <OwnLetterhead
-                header={t.letterhead_header}
-                footer={t.letterhead_footer}
-                onChange={(pictures) => setT((prev) => ({ ...prev, letterhead: "custom", letterhead_header: pictures.header, letterhead_footer: pictures.footer }))}
+                header={tpl.letterhead_header}
+                footer={tpl.letterhead_footer}
+                onChange={(pictures) => setTpl((prev) => ({ ...prev, letterhead: "custom", letterhead_header: pictures.header, letterhead_footer: pictures.footer }))}
               />
             )}
-            {own.footer && builtInTop && <p className={styles.note}>Your letterhead has no top, so Crewtavo's header prints at the top of the first page, in the style below.</p>}
+            {own.footer && builtInTop && <p className={styles.note}>{t("Your letterhead has no top, so Crewtavo's header prints at the top of the first page, in the style below.")}</p>}
 
             {builtInTop && (
               <>
                 <div className={styles.group}>
-                  <span className={styles.label} id="header-style">Header style</span>
+                  <span className={styles.label} id="header-style">{t("Header style")}</span>
                   <div className={styles.tiles} role="group" aria-labelledby="header-style">
                     {HEADER_STYLES.map((h) => (
-                      <button key={h.id} type="button" className={styles.tile} aria-pressed={t.header === h.id} onClick={() => set("header", h.id)}>
+                      <button key={h.id} type="button" className={styles.tile} aria-pressed={tpl.header === h.id} onClick={() => set("header", h.id)}>
                         <MiniHeader style={h.id} color={color} />
-                        {h.label}
+                        {t(h.label)}
                       </button>
                     ))}
                   </div>
                 </div>
 
                 <div className={styles.group}>
-                  <span className={styles.label}>Logo</span>
+                  <span className={styles.label}>{t("Logo")}</span>
                   {isAdmin ? (
                     <CompanyLogo path={logoPath} />
                   ) : doc.logo ? (
                     <div className="row wrap" style={{ gap: 12 }}>
-                      <span className={styles.logoTile}><img src={doc.logo} alt="Your logo" /></span>
-                      <span className="set-note">From Settings → Company. An admin can change it there.</span>
+                      <span className={styles.logoTile}><img src={doc.logo} alt={t("Your logo")} /></span>
+                      <span className="set-note">{t("From Settings → Company. An admin can change it there.")}</span>
                     </div>
                   ) : (
-                    <span className="set-note">No logo yet, so your initials go at the top. An admin can add a logo in Settings → Company.</span>
+                    <span className="set-note">{t("No logo yet, so your initials go at the top. An admin can add a logo in Settings → Company.")}</span>
                   )}
                 </div>
               </>
             )}
 
             <div className={styles.group}>
-              <span className={styles.label} id="doc-color">Color <span className={styles.labelNote}>{colorName}</span></span>
+              <span className={styles.label} id="doc-color">{t("Color")} <span className={styles.labelNote}>{colorName}</span></span>
               <div className={styles.swatches} role="group" aria-labelledby="doc-color">
-                <button type="button" className={styles.brandSwatch} style={{ "--swatch": brand } as CSSProperties} aria-pressed={t.color === null} onClick={() => set("color", null)}>
-                  Brand color
+                <button type="button" className={styles.brandSwatch} style={{ "--swatch": brand } as CSSProperties} aria-pressed={tpl.color === null} onClick={() => set("color", null)}>
+                  {t("Brand color")}
                 </button>
                 {TEMPLATE_COLORS.map((c) => (
-                  <button key={c.hex} type="button" className={styles.swatch} title={c.name} aria-label={c.name} aria-pressed={t.color === c.hex} style={{ background: c.hex, "--swatch": c.hex } as CSSProperties} onClick={() => set("color", c.hex)} />
+                  <button key={c.hex} type="button" className={styles.swatch} title={t(c.name)} aria-label={t(c.name)} aria-pressed={tpl.color === c.hex} style={{ background: c.hex, "--swatch": c.hex } as CSSProperties} onClick={() => set("color", c.hex)} />
                 ))}
-                {custom && <button type="button" className={styles.swatch} title="Custom" aria-label="Custom color" aria-pressed style={{ background: custom, "--swatch": custom } as CSSProperties} />}
+                {custom && <button type="button" className={styles.swatch} title={t("Custom")} aria-label={t("Custom color")} aria-pressed style={{ background: custom, "--swatch": custom } as CSSProperties} />}
               </div>
-              <span className="set-note">Brand color is the one in Settings → Company, also on your Client Hub.</span>
+              <span className="set-note">{t("Brand color is the one in Settings → Company, also on your Client Hub.")}</span>
             </div>
 
             <div className={styles.group}>
-              <span className={styles.label} id="lettering">Lettering</span>
+              <span className={styles.label} id="lettering">{t("Lettering")}</span>
               <div className="segmented" role="group" aria-labelledby="lettering" style={{ justifySelf: "start" }}>
-                <button type="button" aria-pressed={t.font === "modern"} onClick={() => set("font", "modern")}>Modern</button>
-                <button type="button" aria-pressed={t.font === "classic"} onClick={() => set("font", "classic")} style={{ fontFamily: CLASSIC_FONT, fontSize: 14 }}>Classic</button>
+                <button type="button" aria-pressed={tpl.font === "modern"} onClick={() => set("font", "modern")}>{t("Modern")}</button>
+                <button type="button" aria-pressed={tpl.font === "classic"} onClick={() => set("font", "classic")} style={{ fontFamily: CLASSIC_FONT, fontSize: 14 }}>{t("Classic")}</button>
               </div>
             </div>
           </Fold>
 
-          <Fold id="details" title="Business details" summary={summary.details} open={open.details} onToggle={toggle}>
-            {own.header && <p className={styles.note}>Your own letterhead prints at the top in place of these.</p>}
+          <Fold id="details" title={t("Business details")} summary={summary.details} open={open.details} onToggle={toggle}>
+            {own.header && <p className={styles.note}>{t("Your own letterhead prints at the top in place of these.")}</p>}
             <div className={styles.readonly}>
               <strong>{doc.name}</strong>
-              {doc.address.length ? doc.address.map((line, i) => <span key={i}>{line}</span>) : <span>No address yet</span>}
+              {doc.address.length ? doc.address.map((line, i) => <span key={i}>{line}</span>) : <span>{t("No address yet")}</span>}
               {(doc.phone || doc.email) && <span>{[doc.phone, doc.email].filter(Boolean).join(" · ")}</span>}
               {doc.website && <span>{websiteLabel(doc.website)}</span>}
-              {isAdmin ? <Link to="/settings?tab=company">Change in Settings → Company</Link> : <span className="small">An admin can change these in Settings → Company.</span>}
+              {isAdmin ? <Link to="/settings?tab=company">{t("Change in Settings → Company")}</Link> : <span className="small">{t("An admin can change these in Settings → Company.")}</span>}
             </div>
-            <Field label="Under the name" optional hint="A few words on what you do.">
-              <input className="input" value={t.tagline} maxLength={TEMPLATE_LIMITS.tagline} placeholder={(company.trade_preset && TAGLINES[company.trade_preset]) || "What you do, in a few words"} onChange={(e) => set("tagline", e.target.value)} />
+            <Field label={t("Under the name")} optional hint={t("A few words on what you do.")}>
+              <input className="input" value={tpl.tagline} maxLength={TEMPLATE_LIMITS.tagline} placeholder={(company.trade_preset && TAGLINES[company.trade_preset] && t(TAGLINES[company.trade_preset]!)) || t("What you do, in a few words")} onChange={(e) => set("tagline", e.target.value)} />
             </Field>
             <div className="set-grid">
-              <Field label="License number" optional>
-                <input className="input" value={t.license} maxLength={TEMPLATE_LIMITS.license} placeholder="#RC-104882" onChange={(e) => set("license", e.target.value)} />
+              <Field label={t("License number")} optional>
+                <input className="input" value={tpl.license} maxLength={TEMPLATE_LIMITS.license} placeholder={t("#RC-104882")} onChange={(e) => set("license", e.target.value)} />
               </Field>
-              <Field label="Insured by" optional>
-                <input className="input" value={t.insurer} maxLength={TEMPLATE_LIMITS.insurer} placeholder="Your insurance company" onChange={(e) => set("insurer", e.target.value)} />
+              <Field label={t("Insured by")} optional>
+                <input className="input" value={tpl.insurer} maxLength={TEMPLATE_LIMITS.insurer} placeholder={t("Your insurance company")} onChange={(e) => set("insurer", e.target.value)} />
               </Field>
             </div>
             <div className="set-rows">
-              <SwitchRow label="Show the license number" checked={t.show_license} onChange={(on) => set("show_license", on)} />
-              <SwitchRow label="Show who insures you" checked={t.show_insurer} onChange={(on) => set("show_insurer", on)} />
+              <SwitchRow label={t("Show the license number")} checked={tpl.show_license} onChange={(on) => set("show_license", on)} />
+              <SwitchRow label={t("Show who insures you")} checked={tpl.show_insurer} onChange={(on) => set("show_insurer", on)} />
             </div>
           </Fold>
 
-          <Fold id="contract" title="Contract" summary={summary.contract} open={open.contract} onToggle={toggle}>
-            <Field label="Printed above the signatures" hint="Payment, changes and your warranty, in plain words. Each line prints on its own line.">
-              <textarea className="textarea" rows={7} value={t.terms} maxLength={TEMPLATE_LIMITS.terms} onChange={(e) => set("terms", e.target.value)} />
+          <Fold id="contract" title={t("Contract")} summary={summary.contract} open={open.contract} onToggle={toggle}>
+            <Field label={t("Printed above the signatures")} hint={t("Payment, changes and your warranty, in plain words. Each line prints on its own line.")}>
+              <textarea className="textarea" rows={7} value={tpl.terms} maxLength={TEMPLATE_LIMITS.terms} onChange={(e) => set("terms", e.target.value)} />
             </Field>
-            <SpanishTermsNote terms={t.terms} />
-            {t.terms.trim() !== defaultTerms(trade) && (
-              <Button size="sm" variant="ghost" icon="undo" style={{ justifySelf: "start" }} onClick={() => set("terms", defaultTerms(trade))}>Use the suggested wording</Button>
+            <SpanishTermsNote terms={tpl.terms} />
+            {tpl.terms.trim() !== defaultTerms(trade) && (
+              <Button size="sm" variant="ghost" icon="undo" style={{ justifySelf: "start" }} onClick={() => set("terms", defaultTerms(trade))}>{t("Use the suggested wording")}</Button>
             )}
             {library.isPending ? (
               <div className={styles.group} aria-hidden="true"><Skeleton width="45%" /><Skeleton width="80%" /><Skeleton width="70%" /></div>
             ) : library.error ? (
-              <ErrorState compact title="Your contract sections couldn't load" error={library.error} onRetry={() => library.refetch()} />
+              <ErrorState compact title={t("Your contract sections couldn't load")} error={library.error} onRetry={() => library.refetch()} />
             ) : sections.length ? (
               <>
                 <SectionPicks
-                  label="Sections on estimates"
-                  hint="After the terms above, in the order of your contract terms. A package can bring more, and a quote can add more for one job."
+                  label={t("Sections on estimates")}
+                  hint={t("After the terms above, in the order of your contract terms. A package can bring more, and a quote can add more for one job.")}
                   library={sections}
-                  ids={t.sections}
+                  ids={tpl.sections}
                   showPlace
                   onChange={(ids) => set("sections", ids)}
                 />
-                <SectionPicks label="Sections on invoices" hint="Printed after the invoice's totals." library={sections} ids={t.invoice_sections} onChange={(ids) => set("invoice_sections", ids)} />
+                <SectionPicks label={t("Sections on invoices")} hint={t("Printed after the invoice's totals.")} library={sections} ids={tpl.invoice_sections} onChange={(ids) => set("invoice_sections", ids)} />
                 <p className={styles.note}>
-                  Write, change and reorder your sections in <Link to="/settings?tab=contracts">Settings → Contract terms</Link>.
+                  <T text="Write, change and reorder your sections in <contracts>Settings → Contract terms</contracts>." contracts={(s) => <Link to="/settings?tab=contracts">{s}</Link>} />
                 </p>
               </>
             ) : (
               <p className={styles.note}>
-                Add sections like payment, your warranty and the right to cancel in <Link to="/settings?tab=contracts">Settings → Contract terms</Link>, then pick the ones every estimate and invoice prints here.
+                <T text="Add sections like payment, your warranty and the right to cancel in <contracts>Settings → Contract terms</contracts>, then pick the ones every estimate and invoice prints here." contracts={(s) => <Link to="/settings?tab=contracts">{s}</Link>} />
               </p>
             )}
           </Fold>
 
-          <Fold id="signatures" title="Signatures" summary={summary.signatures} open={open.signatures} onToggle={toggle}>
+          <Fold id="signatures" title={t("Signatures")} summary={summary.signatures} open={open.signatures} onToggle={toggle}>
             <div className="set-rows">
-              <SwitchRow label="The customer signs" checked={t.customer_signs} onChange={(on) => set("customer_signs", on)}>
-                <input className={`input ${styles.rowInput}`} aria-label="Words under the customer's line" value={t.customer_label} maxLength={TEMPLATE_LIMITS.label} placeholder="Customer" disabled={!t.customer_signs} onChange={(e) => set("customer_label", e.target.value)} />
+              <SwitchRow label={t("The customer signs")} checked={tpl.customer_signs} onChange={(on) => set("customer_signs", on)}>
+                <input className={`input ${styles.rowInput}`} aria-label={t("Words under the customer's line")} value={tpl.customer_label} maxLength={TEMPLATE_LIMITS.label} placeholder={t("Customer")} disabled={!tpl.customer_signs} onChange={(e) => set("customer_label", e.target.value)} />
               </SwitchRow>
-              <SwitchRow label="Your company signs too" checked={t.company_signs} onChange={(on) => set("company_signs", on)}>
-                <input className={`input ${styles.rowInput}`} aria-label="Words under your company's line" value={t.company_label} maxLength={TEMPLATE_LIMITS.label} placeholder={`${doc.name} representative`} disabled={!t.company_signs} onChange={(e) => set("company_label", e.target.value)} />
+              <SwitchRow label={t("Your company signs too")} checked={tpl.company_signs} onChange={(on) => set("company_signs", on)}>
+                <input className={`input ${styles.rowInput}`} aria-label={t("Words under your company's line")} value={tpl.company_label} maxLength={TEMPLATE_LIMITS.label} placeholder={t("{company} representative", { company: doc.name })} disabled={!tpl.company_signs} onChange={(e) => set("company_label", e.target.value)} />
               </SwitchRow>
-              <SwitchRow label="A date beside each signature" checked={t.sign_dates} onChange={(on) => set("sign_dates", on)} />
+              <SwitchRow label={t("A date beside each signature")} checked={tpl.sign_dates} onChange={(on) => set("sign_dates", on)} />
             </div>
             <p className={styles.note}>
-              Each salesperson's signature is saved the first time they sign, so on site it's one tap. <Link to="/settings?tab=profile">Add yours in Profile</Link>.
+              {t("Each salesperson's signature is saved the first time they sign, so on site it's one tap.")} <T text="<profile>Add yours in Profile</profile>." profile={(s) => <Link to="/settings?tab=profile">{s}</Link>} />
             </p>
           </Fold>
 
-          <Fold id="footer" title="Footer" summary={summary.footer} open={open.footer} onToggle={toggle}>
+          <Fold id="footer" title={t("Footer")} summary={summary.footer} open={open.footer} onToggle={toggle}>
             {own.footer ? (
-              <p className={styles.note}>The bottom of your own letterhead prints along the bottom of the page. To print words here instead, upload your letterhead again and leave its bottom out.</p>
+              <p className={styles.note}>{t("The bottom of your own letterhead prints along the bottom of the page. To print words here instead, upload your letterhead again and leave its bottom out.")}</p>
             ) : (
-              <Field label="Along the bottom of every page" optional>
-                <input className="input" value={t.footer} maxLength={TEMPLATE_LIMITS.footer} placeholder="Licensed and insured · Family owned since 1998" onChange={(e) => set("footer", e.target.value)} />
+              <Field label={t("Along the bottom of every page")} optional>
+                <input className="input" value={tpl.footer} maxLength={TEMPLATE_LIMITS.footer} placeholder={t("Licensed and insured · Family owned since 1998")} onChange={(e) => set("footer", e.target.value)} />
               </Field>
             )}
             <div className="set-rows">
-              <SwitchRow label="Page numbers" checked={t.page_numbers} onChange={(on) => set("page_numbers", on)} />
+              <SwitchRow label={t("Page numbers")} checked={tpl.page_numbers} onChange={(on) => set("page_numbers", on)} />
             </div>
           </Fold>
         </div>
 
-        <section className={styles.preview} aria-label="Live preview">
+        <section className={styles.preview} aria-label={t("Live preview")}>
           <div className={styles.previewHead}>
-            <div className="segmented" role="group" aria-label="Sample to show">
-              <button type="button" aria-pressed={previewing === "estimate"} onClick={() => setPreviewing("estimate")}>Estimate</button>
-              <button type="button" aria-pressed={previewing === "invoice"} onClick={() => setPreviewing("invoice")}>Invoice</button>
+            <div className="segmented" role="group" aria-label={t("Sample to show")}>
+              <button type="button" aria-pressed={previewing === "estimate"} onClick={() => setPreviewing("estimate")}>{t("Estimate")}</button>
+              <button type="button" aria-pressed={previewing === "invoice"} onClick={() => setPreviewing("invoice")}>{t("Invoice")}</button>
             </div>
-            <span className={styles.previewNote}>Live preview, with a sample {previewing === "invoice" ? "invoice" : company.trade_preset === "roofing_exteriors" ? "roof estimate" : "estimate"}. {doc.paper === "a4" ? "A4" : "Letter size"}, prints and saves as a PDF.</span>
+            <span className={styles.previewNote}>{previewing === "invoice"
+              ? t("Live preview, with a sample invoice.")
+              : company.trade_preset === "roofing_exteriors"
+                ? t("Live preview, with a sample roof estimate.")
+                : t("Live preview, with a sample estimate.")}{" "}
+              {doc.paper === "a4" ? t("A4, prints and saves as a PDF.") : t("Letter size, prints and saves as a PDF.")}</span>
           </div>
           <DocumentSheet template={preview.template} company={doc} data={preview.data} />
         </section>
@@ -452,9 +458,9 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
       <PrintableDocument template={preview.template} company={doc} data={preview.data} />
       {naming === "new" && (
         <NameDialog
-          title="New style"
-          description={`It starts as a copy of “${name}”.`}
-          confirmLabel="Make the style"
+          title={t("New style")}
+          description={t("It starts as a copy of “{name}”.", { name })}
+          confirmLabel={t("Make the style")}
           pending={create.isPending}
           error={create.error}
           taken={rows.map((r) => r.name)}
@@ -464,9 +470,9 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
       )}
       {naming === "rename" && row && (
         <NameDialog
-          title="Rename style"
+          title={t("Rename style")}
           initial={row.name}
-          confirmLabel="Save name"
+          confirmLabel={t("Save name")}
           pending={rename.isPending}
           error={rename.error}
           taken={rows.filter((r) => r.id !== row.id).map((r) => r.name)}
@@ -482,14 +488,14 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
  * The Letterhead fold's line: whose letterhead prints, its color and lettering. With the business's
  * own letterhead that has no top, Crewtavo's header still prints there, so it says which style.
  */
-export function letterheadSummary(t: Pick<Template, "letterhead" | "letterhead_header" | "letterhead_footer" | "header" | "font">, colorName: string): string {
-  const own = ownLetterhead(t);
-  const style = HEADER_STYLES.find((h) => h.id === t.header)?.label ?? "Classic";
-  const lettering = `${t.font === "classic" ? "Classic" : "Modern"} lettering`;
-  if (t.letterhead !== "custom") return `${style} · ${colorName} · ${lettering}`;
-  if (own.header) return `Your own letterhead · ${colorName} · ${lettering}`;
-  if (own.footer) return `${style} header · Your letterhead's bottom · ${colorName} · ${lettering}`;
-  return "Your own letterhead, not uploaded yet";
+export function letterheadSummary(tpl: Pick<Template, "letterhead" | "letterhead_header" | "letterhead_footer" | "header" | "font">, colorName: string): string {
+  const own = ownLetterhead(tpl);
+  const style = HEADER_STYLES.find((h) => h.id === tpl.header)?.label ?? msg("Classic");
+  const lettering = tpl.font === "classic" ? t("Classic lettering") : t("Modern lettering");
+  if (tpl.letterhead !== "custom") return [t(style), colorName, lettering].join(" · ");
+  if (own.header) return [t("Your own letterhead"), colorName, lettering].join(" · ");
+  if (own.footer) return [t("{style} header", { style: t(style) }), t("Your letterhead's bottom"), colorName, lettering].join(" · ");
+  return t("Your own letterhead, not uploaded yet");
 }
 
 /** One fold of the template's settings, on a hairline: a heading that says what's chosen, and the choices. */
@@ -527,8 +533,7 @@ function SectionPicks({ label, hint, library, ids, showPlace = false, onChange }
               {s.title}
               {showPlace && (
                 <span className={styles.pickMeta}>
-                  {placeLabel(s.place)}
-                  {s.initials ? " · The customer initials it" : ""}
+                  {[t(placeLabel(s.place)), s.initials ? t("The customer initials it") : null].filter(Boolean).join(" · ")}
                 </span>
               )}
             </span>
@@ -588,12 +593,12 @@ function NameDialog({ title, description, initial = "", confirmLabel, pending, e
           if (clean && !duplicate) onSave(clean);
         }}
       >
-        <Field label="Name" error={duplicate ? "You already have a style with that name." : null} hint="Like “Storm and insurance work”.">
+        <Field label={t("Name")} error={duplicate ? t("You already have a style with that name.") : null} hint={t("Like “Storm and insurance work”.")}>
           <input className="input" value={value} maxLength={TEMPLATE_LIMITS.name} required onChange={(e) => setValue(e.target.value)} />
         </Field>
         <FormError error={error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" loading={pending} disabled={!clean || duplicate}>{confirmLabel}</Button>
         </div>
       </form>

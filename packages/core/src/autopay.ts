@@ -153,7 +153,7 @@ export const tipsAllowed = (hubTips: unknown, imported: boolean) => hubTips === 
  * keep tips received by its employees for any purposes" (29 U.S.C. 203(m)(2)(B)).
  */
 export const TIPS_LAW_NOTE =
-  "Tips belong to the crew: under federal law an employer may not keep tips its employees receive. They reach your Stripe account with the invoice's payment and show as a total on Finance, so pay them out to the people who did the work.";
+  msg("Tips belong to the crew: under federal law an employer may not keep tips its employees receive. They reach your Stripe account with the invoice's payment and show as a total on Finance, so pay them out to the people who did the work.");
 
 // ---------------------------------------------------------------------------------------------
 // Saved cards and bank accounts
@@ -262,9 +262,9 @@ export const autopayTermsShown = (s: Pick<AutopaySettings, "terms" | "timing" | 
 
 /** Said under the limit in Settings → Payments: what it means for a client paying from a bank account. */
 export const AUTOPAY_BANK_NOTE =
-  "A client's bank account is never charged more than this, even with your OK: an invoice over it is sent to them to pay, and you're told. A client who agreed while the limit was lower keeps that lower limit for their bank account.";
+  msg("A client's bank account is never charged more than this, even with your OK: an invoice over it is sent to them to pay, and you're told. A client who agreed while the limit was lower keeps that lower limit for their bank account.");
 export const AUTOPAY_NO_LIMIT_NOTE =
-  "With no limit, a client's bank account is charged for every invoice, whatever its amount, and the terms say so. Set a limit if you take bank payments.";
+  msg("With no limit, a client's bank account is charged for every invoice, whatever its amount, and the terms say so. Set a limit if you take bank payments.");
 
 const MONTH_DAY = new Map<string, Intl.DateTimeFormat>();
 /** "Nov 3" in a time zone, the way the business's country writes it ("3 Nov" in the UK). */

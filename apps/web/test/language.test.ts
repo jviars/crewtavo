@@ -368,7 +368,8 @@ describe("the language the page says it's in (<html lang>)", () => {
     for (const path of ["/roofing/r1/visit", "/roofing/r1/sign", "/roofing/r1/signed"]) expect(screenLang("es", path), path).toBe("es");
     for (const path of ["/finance", "/chat/settings", "/kb/new", "/marketing", "/roofing/r1", "/inventory/orders/o1"]) expect(screenLang("es", path), path).toBe("en");
     expect(screenLang("es", "/settings", "?tab=profile")).toBe("es");
-    expect(screenLang("es", "/settings", "?tab=company")).toBe("en");
+    expect(screenLang("es", "/settings", "?tab=company")).toBe("es");
+    expect(screenLang("es", "/settings", "?tab=team")).toBe("en");
   });
 
   it("is Spanish on the sign-in page for someone who picked Spanish there, whatever the address", () => {
@@ -447,11 +448,17 @@ describe("dates and times", () => {
     for (const path of ["/finance", "/chat/settings", "/kb/new", "/kb/insights", "/kb/p1/edit", "/equipment", "/subs", "/marketing", "/inventory/orders/o1"]) {
       expect(screenIntlLocale("es", path), path).toBe("en-US");
     }
-    // Settings: their own profile is in Spanish, the office's tabs aren't.
     expect(onSpanishScreen("/messages")).toBe(true);
-    expect(onSpanishScreen("/settings", "?tab=profile")).toBe(true);
+    // Settings: the tabs a one-person business opens are in Spanish, the rest of the office's aren't.
+    for (const tab of ["profile", "company", "payments", "schedule", "prices", "templates", "contracts", "client-notifications", "email", "calendars"]) {
+      expect(onSpanishScreen("/settings", `?tab=${tab}`), tab).toBe(true);
+    }
     expect(onSpanishScreen("/settings", "")).toBe(true);
-    expect(onSpanishScreen("/settings", "?tab=company")).toBe(false);
+    // An unknown tab opens Company or Profile.
+    expect(onSpanishScreen("/settings", "?tab=nothing")).toBe(true);
+    for (const tab of ["address", "hosting", "storage", "team", "roles", "crews", "zones", "sales-areas", "memberships", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "data", "license"]) {
+      expect(onSpanishScreen("/settings", `?tab=${tab}`), tab).toBe(false);
+    }
   });
 
   it("are Spanish on the screens before the app (setup, onboarding), which have no route of their own, only while one shows", () => {
