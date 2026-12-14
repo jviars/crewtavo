@@ -22,7 +22,7 @@ import { Section } from "@/components/ui/Section";
 import { SectionSkeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
-import { languageChoice, LOCALE_NAMES } from "@/lib/i18n";
+import { languageChoice, LOCALE_NAMES, t } from "@/lib/i18n";
 import { clockText, CURRENCIES, timeZoneChoices } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { formatPhoneTyping } from "@/lib/validate";
@@ -273,7 +273,7 @@ export function CompanySettings() {
             </Select>
           </Field>
           {languageChoice() && (
-            <Field label="Language" hint="The language your booking form, Client Hub, documents and emails start in. A client can have their own, on their page.">
+            <Field label={t("Language")} hint={t("The language your booking form, Client Hub, documents and emails start in. A client can have their own, on their page.")}>
               <Select className="select" value={f.locale} onChange={set("locale")}>
                 {(["en", "es"] as const).map((l) => <option key={l} value={l} lang={l}>{LOCALE_NAMES[l]}</option>)}
               </Select>

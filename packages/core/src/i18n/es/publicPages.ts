@@ -11,7 +11,7 @@ export default {
   "{company} will contact you soon about your request (reference #{number}).": "{company} se comunicará con usted pronto sobre su solicitud (referencia n.º {number}).",
   "Questions? Call <link>{phone}</link>": "¿Preguntas? Llame al <link>{phone}</link>",
   "Referred by {referrer}": "Referido por {referrer}",
-  "{referrer} thinks you'll like working with {company}": "A {referrer} le parece que le gustará trabajar con {company}",
+  "{referrer} thinks you'll like working with {company}": "{referrer} cree que a usted le gustará trabajar con {company}",
   "Add an email or phone number so we can reach you.": "Agregue un correo o un número de teléfono para que podamos comunicarnos con usted.",
   "Address where you need the work": "Dirección donde necesita el trabajo",
 
@@ -34,7 +34,7 @@ export default {
   "Not you?": "¿No es usted?",
   "{company} shared a guide with you": "{company} compartió una guía con usted",
   "If <strong>{email}</strong> is an address this guide was shared with, a 6-digit code is on its way there. It can take a minute, and may land in spam.": "Si <strong>{email}</strong> es una dirección con la que se compartió esta guía, un código de 6 dígitos va en camino. Puede tardar un minuto y caer en el correo no deseado.",
-  "It's for certain people. Enter the email address it was sent to, and we'll send a code there to check it's you.": "Es para ciertas personas. Escriba el correo al que se envió, y le mandaremos un código ahí para comprobar que es usted.",
+  "It's for certain people. Enter the email address it was sent to, and we'll send a code there to check it's you.": "Esta guía es solo para ciertas personas. Escriba el correo al que se envió y le mandaremos allí un código para comprobar que es usted.",
   "The 6-digit code from the email": "El código de 6 dígitos del correo",
   "Send another code": "Enviar otro código",
   "Use a different address": "Usar otro correo",
@@ -46,16 +46,16 @@ export default {
   // ShowcasePage: photos of the business's work it sends out as proof.
   "Showcase": "Muestra de trabajos",
   "photo::Before": "Antes",
-  "Before photo": "Foto del antes",
+  "Before photo": "Foto de antes",
   "photo::After": "Después",
-  "After photo": "Foto del después",
+  "After photo": "Foto de después",
   "More photos": "Más fotos",
-  "More photos photo": "Foto adicional del trabajo",
+  "Another photo of the work": "Otra foto del trabajo",
   "Photo of the work": "Foto del trabajo",
   "This showcase isn't available": "Esta muestra de trabajos no está disponible",
   "It may have been taken down by the business.": "Es posible que la empresa la haya retirado.",
   "Get a quote": "Pedir una cotización",
-  "Want work like this at your place?": "¿Quiere un trabajo como este en su casa?",
+  "Want work like this at your place?": "¿Quiere un trabajo como este en su propiedad?",
 
   // UnsubscribePage: a client leaving (or rejoining) the business's marketing email.
   "Email preferences": "Preferencias de correo",
@@ -76,5 +76,5 @@ export default {
   "Crewtavo Terms and License": "Términos y licencia de Crewtavo",
   "The Crewtavo Terms": "Los términos de Crewtavo",
   "The terms the business that runs this server agreed to when it set up Crewtavo.": "Los términos que la empresa que opera este servidor aceptó cuando configuró Crewtavo.",
-  "The English text of the terms and the license is the legally binding one.": "El texto en inglés de los términos y de la licencia es el legalmente vinculante.",
+  "The English text of the terms and the license is the legally binding one.": "El texto en inglés de los términos y de la licencia es el que tiene validez legal.",
 };

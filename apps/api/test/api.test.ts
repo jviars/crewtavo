@@ -1,13 +1,14 @@
 import { createHmac } from "node:crypto";
 import { CURRENCIES, getPreset, greetingName, LEVEL_PERMISSIONS, memberPermissions, presetServiceKey, TERMS_VERSION } from "@crewtavo/core";
-import { setLanguageChoice, translator } from "@crewtavo/core/i18n";
+import { forClients, setLanguageChoice, translator } from "@crewtavo/core/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
 import { decryptJson, encryptJson, hmacSha256Hex, signToken, verifyToken } from "../src/lib/crypto";
 import { z } from "zod";
 import { isEmail, renderEmail } from "../src/lib/email";
-import { friendlyIssue } from "../src/lib/http";
+import { friendlyIssue, isClientPath } from "../src/lib/http";
 import { cronMatches } from "../src/lib/cron";
 import { setOwnersAllowErrorReports } from "../src/lib/monitoring";
 import { ERROR_REPORTS } from "@crewtavo/core/usageReport";
@@ -147,6 +148,41 @@ describe("routes", () => {
       const signedOut = await request("/api/website-forms/enabled", { method: "POST", headers, body: "{}" });
       expect(signedOut.status).toBe(401);
       expect(await signedOut.json()).toEqual({ error: "Inicia sesión para continuar." });
+    } finally {
+      setLanguageChoice(false);
+    }
+  });
+
+  it("answers a client's request with usted, and the team's with tú, where the lines differ", async () => {
+    setLanguageChoice(true);
+    try {
+      const headers = { "Content-Type": "application/json", "X-Crewtavo-Locale": "es" };
+      // The Client Hub's and the booking form's shared "Try again" line has a client's own wording.
+      const notJson = await request("/api/public/forms/acme/quote", { method: "POST", headers, body: "not json" });
+      expect(notJson.status).toBe(400);
+      expect(await notJson.json()).toEqual({ error: "Algo salió mal. Intente de nuevo." });
+      // A field a client's form sends has a Spanish name.
+      const shortPhone = await request("/api/public/forms/acme/quote", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ name: "Ada", phone: "1", address: { line1: "12 Oak St" } }),
+      });
+      expect(await shortPhone.json()).toEqual({ error: "El texto de “teléfono” es demasiado corto." });
+      // A shared guide's page asks a stranger for a code, and answers with usted.
+      const noEmail = await request(`/api/public/guides/${"a".repeat(32)}/code`, { method: "POST", headers, body: JSON.stringify({ email: "nope" }) });
+      expect(noEmail.status).toBe(400);
+      expect(await noEmail.json()).toEqual({ error: "Escriba su correo electrónico, como nombre@ejemplo.com." });
+      // A team member's page for stopping a saved report is not a client's: tú, as the rest of the app.
+      expect(isClientPath("/api/public/report-stop/abc")).toBe(false);
+      expect(isClientPath("/api/hub/abc/tip")).toBe(true);
+      expect(isClientPath("/api/schedule")).toBe(false);
+      // The same line off the client routes is the team's.
+      expect(translateError("es", "You don't have permission to do that.")).toBe("No tienes permiso para hacer eso.");
+      expect(translateError("es", "You don't have permission to do that.", true)).toBe("No tiene permiso para hacer eso.");
+      expect(forClients(translator("es"))("Something went wrong on our end. Try again in a moment.")).toBe("Algo salió mal de nuestro lado. Intente de nuevo en un momento.");
+      // A line with no client version, and any line in English, stay as they are.
+      expect(forClients(translator("es"))("Not found")).toBe("No se encontró");
+      expect(forClients(translator("en"))("Something went wrong. Try again.")).toBe("Something went wrong. Try again.");
     } finally {
       setLanguageChoice(false);
     }

@@ -55,6 +55,8 @@ export const COVERED = [
   // the visit and the office estimate share, so all of it is covered with them.
   "apps/web/src/features/roofing/visit",
   "apps/web/src/features/roofing/estimate/rows.ts",
+  // The pages a link opens with no account: referral, unsubscribe, report stop, a shared guide, a showcase, the license page.
+  ...["LicensePage.tsx", "ReferralPage.tsx", "ReportStopPage.tsx", "SharedGuidePage.tsx", "ShowcasePage.tsx", "UnsubscribePage.tsx"].map((f) => `apps/web/src/features/public/${f}`),
   // Shared files the visit renders: the options bar and its records, the estimate list, the notes and what changed.
   ...["quotes/QuoteOptions.tsx", "quotes/options.ts", "roofing/estimate/EstimateList.tsx", "roofing/estimate/NotesThread.tsx", "roofing/estimate/ChangeList.tsx"].map((f) => `apps/web/src/features/${f}`),
 ];
@@ -252,7 +254,9 @@ export function catalogProblems() {
       if (tags(k.english).join() !== tags(line.value).join()) out.push(`${line.file}:${line.line} "${k.key}": the <tags> differ from the English`);
     }
   }
-  for (const [key, line] of lines) if (!used.has(key)) out.push(`${line.file}:${line.line} "${key}" isn't used anywhere any more`);
+  // A "client::" line is also used when its plain line is: the API answers clients with it where it has one (lib/http.ts forClients).
+  const usedByClients = (key) => key.startsWith("client::") && used.has(key.slice("client::".length));
+  for (const [key, line] of lines) if (!used.has(key) && !usedByClients(key)) out.push(`${line.file}:${line.line} "${key}" isn't used anywhere any more`);
   return out;
 }
 
