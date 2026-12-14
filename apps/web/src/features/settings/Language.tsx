@@ -4,6 +4,7 @@
  * guides and the notifications they get are in it; office screens stay in English for now.
  */
 import { useMutation } from "@tanstack/react-query";
+import { BetaTag, SpanishBetaNote } from "@/components/SpanishBeta";
 import { FormError } from "@/components/ui/Field";
 import { api } from "@/lib/api";
 import { getLocale, LOCALE_NAMES, switchLocale, t, type Locale } from "@/lib/i18n";
@@ -28,10 +29,12 @@ export function LanguageCard() {
         {(["en", "es"] as const).map((locale) => (
           <button key={locale} type="button" lang={locale} aria-pressed={current === locale} disabled={save.isPending} onClick={() => save.mutate(locale)}>
             {LOCALE_NAMES[locale]}
+            {locale === "es" && <BetaTag />}
           </button>
         ))}
       </div>
       <span className="hint">{t("My day, visits, the clock, chat, guides and your notifications. Office screens stay in English for now.")}</span>
+      <SpanishBetaNote />
       <FormError error={save.error} />
     </div>
   );

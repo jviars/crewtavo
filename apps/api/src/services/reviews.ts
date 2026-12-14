@@ -20,7 +20,7 @@
  * words already say STOP. An ask that went one way but not the other says so (`warning`), with why.
  */
 import { renderTemplate } from "@crewtavo/core";
-import { reviewWordsFor } from "@crewtavo/core/automationStarters";
+import { reminderWordsFor, reviewWordsFor } from "@crewtavo/core/automationStarters";
 import { languageChoice, translator, type Locale } from "@crewtavo/core/i18n";
 import {
   alreadyReviewed,
@@ -378,7 +378,7 @@ export async function sendDueReminders(env: Env) {
 
   const [companies, clients] = await Promise.all([
     admin.from("companies").select("id, name, phone, email, address, country, timezone, settings").in("id", [...new Set(claimed.map((r) => r.company_id))]),
-    admin.from("clients").select("id, display_name, email, phone, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at").in("id", [...new Set(claimed.map((r) => r.client_id))]),
+    admin.from("clients").select("id, display_name, email, phone, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at, locale").in("id", [...new Set(claimed.map((r) => r.client_id))]),
   ]);
   if (companies.error) throw new Error(companies.error.message);
   if (clients.error) throw new Error(clients.error.message);
@@ -427,10 +427,14 @@ export async function sendDueReminders(env: Env) {
     if (startError) throw new Error(startError.message);
     if (!held) return "lost";
     const link = await askLink(env, admin, baseUrl, row.company_id, row.id, (row as { link_token?: string | null }).link_token);
-    const text = renderTemplate(reviewSettings(settings).reminderMessage, vars(company, client!, link));
+    // In the client's language while the business sends Crewtavo's own reminder, as the ask is.
+    const words = reminderWordsFor(settings, await askLocale(admin, company.id, client!, settings));
+    const text = renderTemplate(words.text, vars(company, client!, link, words.locale));
+    const t = translator(words.locale);
+    const subject = t("A quick reminder from {company}", { context: "review", company: company.name });
     const outcome = await deliver(env, admin, {
-      companyId: row.company_id, company, client: client!, channels: plan.channels, text, subject: `A quick reminder from ${company.name}`, record: "Review reminder",
-      requestId: row.id, sentBy: null, baseUrl,
+      companyId: row.company_id, company, client: client!, channels: plan.channels, text, subject, record: "Review reminder",
+      requestId: row.id, sentBy: null, baseUrl, locale: words.locale,
     });
     // A failed reminder counts too, so it can't go round again, and Recent requests says it failed
     // and why; the next one keeps its time.

@@ -2,7 +2,7 @@
  * Automations: rules are edited straight from the browser (row-level security limits that to the
  * office). These routes run the engine, preview a rule against a real record, and retry or cancel runs.
  */
-import { ADMINS, evaluateConditions, OFFICE, renderTemplate, taskVars, triggerAllowed, triggerDef, validateRule, type Action, type Condition, type RuleShape } from "@crewtavo/core";
+import { ADMINS, evaluateConditions, messageFor, OFFICE, renderTemplate, taskVars, triggerAllowed, triggerDef, validateRule, type Action, type Condition, type RuleShape } from "@crewtavo/core";
 import { languageChoice } from "@crewtavo/core/i18n";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -36,9 +36,16 @@ const ruleSchema = z.object({
   actions: z.array(z.record(z.string(), z.unknown())).min(1).max(10),
 });
 
+/** A preview says which tab of the message editor is open: English, or Español. */
+const previewSchema = ruleSchema.extend({ lang: z.enum(["en", "es"]).optional() });
+
 /** Preview what a rule would do on the most recent matching record, without doing it. */
 automations.post("/automations/preview", requireUser, requireCompany(OFFICE, "automations"), async (c) => {
-  const rule = (await readJson(c, ruleSchema)) as unknown as RuleShape;
+  const { lang, ...shape } = await readJson(c, previewSchema);
+  const rule = shape as unknown as RuleShape;
+  // From the Español tab, an email or a text shows as a client who reads Spanish gets it: its Spanish
+  // version with the day and time in Spanish, or its English, with English dates, where it has none.
+  const inSpanish = languageChoice() && lang === "es";
   // Rules about subs' job offers (their prices) are for the office with the Subcontractors area, and
   // rules about autopay (clients' cards) for the office with the invoices area.
   if (!triggerAllowed(rule.trigger, (area) => c.var.permissions.includes(area))) {
@@ -79,6 +86,13 @@ automations.post("/automations/preview", requireUser, requireCompany(OFFICE, "au
   const vars = keptVars(ctx);
   const check = evaluateConditions(rule.conditions as Condition[], ctx.facts, ctx.subject);
   const r = (t?: string) => renderTemplate(t ?? "", vars).trim();
+  const spanishCtx = inSpanish ? await buildContext(c.env, admin, companyId, ctx.subject, ctx.id, appUrl(c), undefined, "es") : null;
+  const spanishVars = spanishCtx ? keptVars(await withAutopayLink(c.env, await withEvent(admin, spanishCtx, rule.trigger, eventId), rule.trigger, appUrl(c))) : vars;
+  const written = (a: Extract<Action, { type: "send_email" | "send_sms" }>) => {
+    const words = messageFor(a, inSpanish ? "es" : "en");
+    const fill = (t: string) => renderTemplate(t, words.locale === "es" ? spanishVars : vars).trim();
+    return { title: fill(words.subject), body: fill(words.body) };
+  };
   const warnings: string[] = [];
   const canEmail = await emailReady(c.env, companyId);
   const canText = await smsReady(c.env, companyId);
@@ -94,10 +108,10 @@ automations.post("/automations/preview", requireUser, requireCompany(OFFICE, "au
       case "send_email":
         if (!canEmail) warnings.push("Email isn't connected yet (Settings → Email), so email actions will fail until it is.");
         if (!emailTo.length) warnings.push(`${ctx.client?.display_name ?? "This client"} has no email address.`);
-        return { type: a.type, to: emailTo.join(", ") || null, title: r(a.subject), body: r(a.body) };
+        return { type: a.type, to: emailTo.join(", ") || null, ...written(a) };
       case "send_sms":
         if (!canText) warnings.push("Texting isn't set up yet (Apps → Quo or Twilio), so text actions will fail until it is.");
-        return { type: a.type, to: textTo.join(", ") || null, body: r(a.body) };
+        return { type: a.type, to: textTo.join(", ") || null, body: written(a).body };
       case "add_note":
         return { type: a.type, body: r(a.body) };
       case "create_task":

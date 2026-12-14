@@ -40,6 +40,7 @@ import { CompanyLogo } from "./CompanyLogo";
 import { contractPreview, contractSummary, inLibraryOrder, pickSection, placeLabel, useContractSections } from "./ContractSettings";
 import { OwnLetterhead } from "./OwnLetterhead";
 import { SettingsActions, SwitchRow, usePhoneLayout } from "./SettingsKit";
+import { SpanishTermsNote } from "./SpanishTerms";
 import styles from "./TemplateSettings.module.css";
 import { Select } from "@/components/ui/Select";
 
@@ -377,6 +378,7 @@ function TemplateEditor({ row, rows, onSelect }: { row: TemplateRow | null; rows
             <Field label="Printed above the signatures" hint="Payment, changes and your warranty, in plain words. Each line prints on its own line.">
               <textarea className="textarea" rows={7} value={t.terms} maxLength={TEMPLATE_LIMITS.terms} onChange={(e) => set("terms", e.target.value)} />
             </Field>
+            <SpanishTermsNote terms={t.terms} />
             {t.terms.trim() !== defaultTerms(trade) && (
               <Button size="sm" variant="ghost" icon="undo" style={{ justifySelf: "start" }} onClick={() => set("terms", defaultTerms(trade))}>Use the suggested wording</Button>
             )}

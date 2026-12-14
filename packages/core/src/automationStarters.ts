@@ -10,7 +10,7 @@
  * packages/core/test/automationStarters.test.ts. Spanish is only used while language choice is on.
  */
 import type { Action } from "./automations";
-import { DEFAULT_REVIEW_MESSAGE } from "./marketing";
+import { DEFAULT_REMINDER_MESSAGE, DEFAULT_REVIEW_MESSAGE, reviewSettings } from "./marketing";
 import { msg, translator } from "./i18n";
 
 export type StarterMessage =
@@ -161,6 +161,21 @@ export function reviewMessageFor(
   locale: string | null | undefined,
 ): string {
   return reviewWordsFor(settings, locale).text;
+}
+
+/**
+ * A review reminder's words for a client who reads `locale`: in Spanish, Crewtavo's own reminder
+ * in Spanish while the business still sends Crewtavo's English one, which it hasn't changed;
+ * the business's own reminder as it wrote it. Says which language the words are in, for the
+ * subject, the greeting, the STOP line and the footer.
+ */
+export function reminderWordsFor(settings: Record<string, unknown> | null | undefined, locale: string | null | undefined): { text: string; locale: "en" | "es" } {
+  const own = reviewSettings(settings).reminderMessage;
+  if (locale === "es" && own === DEFAULT_REMINDER_MESSAGE) {
+    const ours = spanishOf(DEFAULT_REMINDER_MESSAGE);
+    if (ours) return { text: ours, locale: "es" };
+  }
+  return { text: own, locale: "en" };
 }
 
 /**

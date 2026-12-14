@@ -223,6 +223,8 @@ label.btn:focus-within { box-shadow: var(--ring); }
 .pill.pill-quiet { background: none; }
 /* A label on something (Volume, Autopay): a quiet fill. A colored one (a change, a margin, Texts off) is colored words, with no box. */
 .chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--fill-2); color: var(--text-2); font-size: var(--fs-12); font-weight: 500; white-space: nowrap; }
+/* Beside Español while Spanish is in beta (components/SpanishBeta.tsx), as an app's Beta. */
+.beta-tag { margin-left: 6px; font-size: var(--fs-11); font-weight: 600; color: var(--quiet); }
 button.chip:hover { background: var(--fill-3); color: var(--ink); }
 .chip button { display: grid; place-items: center; width: 16px; height: 16px; margin-right: -4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; padding: 0; }
 .chip button:hover { background: var(--fill-3); }

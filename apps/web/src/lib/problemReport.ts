@@ -48,6 +48,19 @@ export function bugReportUrl(details: ProblemDetails = {}, agent = typeof naviga
   return `${ISSUES}?${new URLSearchParams(params)}`;
 }
 
+/**
+ * Where a problem with the Spanish goes: GitHub's Spanish translation form (Spanish is in beta,
+ * mostly translated by AI), with the screen filled in, its ids taken out. The one place to change
+ * if reports move somewhere that doesn't need a GitHub account.
+ */
+export function translationReportUrl(pathname?: string, version?: string): string {
+  const screen = pathname ? screenOf(pathname) : null;
+  const params = new URLSearchParams({ template: "translation.yml", title: `Spanish: ${screen ?? "a screen"}` });
+  if (screen) params.set("screen", screen);
+  if (version) params.set("version", version);
+  return `${ISSUES}?${params}`;
+}
+
 /** The release this server runs ("0.5.75"), or "" when it can't be read. */
 export async function serverVersion(): Promise<string> {
   try {

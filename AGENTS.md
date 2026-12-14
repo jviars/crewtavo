@@ -91,8 +91,16 @@ checkouts use, and don't take another checkout's ports.
 - **Pages load when opened:** add a screen to `src/routes.tsx` with its lazy loader. Keep big
   libraries (maps, PDF, editors, ONNX) behind a dynamic `import()` where they're used.
 - **Words go through `t()`** (or `msg()` for a constant at module level) so they can be translated.
-  The screens a crew uses must have no English outside `t()`: `scripts/i18n.mjs` lists them, and
+  The screens listed in `COVERED` (`scripts/i18n.mjs`) must have no English outside `t()`, and
   `node scripts/i18n.mjs missing` finds lines without their Spanish.
+- **Anything people read gets its Spanish in the same commit.** A new or changed line in `t()`, a
+  `msg()`, an email, a text, a notification (`es/notices.ts`), an error message (`es/errors.ts`) or
+  a line the database writes on a client's document (`es/lines.ts`) has its Spanish written with it:
+  usted toward clients, tú toward the team, the words in `es/GLOSSARY.md`. A new screen goes into
+  `COVERED` and `onSpanishScreen()` (`src/lib/i18n.tsx`) when it's made; an existing area goes in
+  when its chunk of `docs/spanish-support-work-left.md` lands. English stays exactly as it was:
+  translating never changes the English, and an English test expectation is never edited to make
+  Spanish fit. See `docs/spanish-support-work-left.md` for the rules and the work left.
 - **Use the kit** in `src/components/ui` and the colour and spacing tokens (`var(--…)`) rather than new
   one-off buttons, dialogs or colours.
 - **Company settings** are saved with the `merge_company_settings` database function, never by

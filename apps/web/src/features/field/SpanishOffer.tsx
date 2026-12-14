@@ -14,6 +14,9 @@ import { askedHere, deviceLocale, noteAsked, phoneSpeaksSpanish, type Locale } f
 import { useSession } from "@/lib/session";
 import { saveLanguage } from "../settings/Language";
 
+// i18n-ignore: asked in Spanish whatever the app is in, as the question above it
+const SPANISH_BETA = "El español está en beta: la mayor parte se tradujo con IA.";
+
 export function SpanishOffer() {
   const session = useSession();
   // Noted for this person only, and taken off the phone when they sign out: the next person is asked for themselves.
@@ -36,6 +39,8 @@ export function SpanishOffer() {
         <strong id="spanish-offer" lang="es">¿Usar Crewtavo en español?</strong>
         {/* i18n-ignore */}
         <div lang="en">Use Crewtavo in Spanish? You can change it later in Settings → Profile.</div>
+        {/* In beta, and mostly translated by AI: said in Spanish, to whoever would choose it. */}
+        <div className="hint" lang="es">{SPANISH_BETA}</div>
         <FormError error={answer.error} />
         <div className="field-ask-acts">
           {/* i18n-ignore: both quiet, Sí first: My day's one green button is the visit's next step. */}

@@ -2,6 +2,7 @@
 import { SIGN_IN_CODE_DIGITS, SIGN_IN_CODE_MINUTES } from "@crewtavo/core/subs";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { BetaTag } from "@/components/SpanishBeta";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
@@ -123,9 +124,9 @@ function LanguageSwitch() {
     <nav className={styles.lang} aria-label={t("Language")}>
       {LOCALES.map((locale) =>
         locale === current ? (
-          <strong key={locale} lang={locale} aria-current="true">{LOCALE_NAMES[locale]}</strong>
+          <strong key={locale} lang={locale} aria-current="true">{LOCALE_NAMES[locale]}{locale === "es" && <BetaTag />}</strong>
         ) : (
-          <button key={locale} type="button" className="link-btn" lang={locale} onClick={() => pickAtSignIn(locale)}>{LOCALE_NAMES[locale]}</button>
+          <button key={locale} type="button" className="link-btn" lang={locale} onClick={() => pickAtSignIn(locale)}>{LOCALE_NAMES[locale]}{locale === "es" && <BetaTag />}</button>
         ),
       )}
     </nav>

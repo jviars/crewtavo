@@ -1,0 +1,32 @@
+name: Traducción al español / Spanish translation
+description: Algo en español se lee mal, está equivocado o sigue en inglés. / Something in Spanish reads wrong, is wrong, or is still in English.
+labels: [spanish]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        El español de Crewtavo está en beta y la mayor parte se tradujo con IA. Gracias por ayudar a mejorarlo.
+        Crewtavo's Spanish is in beta, and most of it was translated by AI. Thanks for helping make it better.
+  - type: input
+    id: screen
+    attributes:
+      label: Pantalla / Screen
+      description: Se llena solo cuando informa desde Crewtavo. / Filled in when you report from Crewtavo.
+      placeholder: "/quotes/:id"
+  - type: textarea
+    id: says
+    attributes:
+      label: Qué dice / What it says
+      description: Copie el texto tal como aparece. No incluya nombres ni datos de sus clientes. / Copy the words as they appear. Leave out client names and contact details.
+    validations:
+      required: true
+  - type: textarea
+    id: should
+    attributes:
+      label: Qué debería decir / What it should say
+      description: Si lo sabe. / If you know.
+  - type: input
+    id: version
+    attributes:
+      label: Versión / Version
+      placeholder: "0.5.80"

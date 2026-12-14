@@ -193,12 +193,15 @@ function RulePageScreen() {
     },
   });
   const justSaved = useJustDone(save) && !isNew;
+  // The language the rule's messages are being written in, English or Spanish (only while people may
+  // choose one): every message's tabs follow it, and Test shows what a client who reads it gets.
+  const [lang, setLang] = useState<MessageLanguage>("en");
   const preview = useMutation({
     meta: { inline: true },
     mutationFn: () =>
       api.post<{ record: { type: string; id: string; label: string; path: string } | null; pass: boolean; failed: string | null; previews: Array<{ type: string; to?: string | null; title?: string; body?: string }>; warnings?: string[] }>(
         "/automations/preview",
-        { ...draft, delay_minutes: trigger?.delayable ? draft.delay_minutes : 0 },
+        { ...draft, delay_minutes: trigger?.delayable ? draft.delay_minutes : 0, ...(languageChoice() && lang === "es" && { lang }) },
       ),
   });
 
@@ -385,6 +388,8 @@ function RulePageScreen() {
                   subject={subject}
                   verb={draft.trigger}
                   campaign={Boolean(campaign)}
+                  lang={lang}
+                  onLang={setLang}
                   value={a}
                   onChange={(next) => set({ actions: draft.actions.map((x, j) => (j === i ? next : x)) })}
                   onRemove={() => set({ actions: draft.actions.filter((_, j) => j !== i) })}
@@ -522,15 +527,13 @@ function Tokens({ verb, forTask = false, target, onInsert }: { verb: string; for
   );
 }
 
-function ActionEditor({ index, count, subject, verb, campaign = false, value, onChange, onRemove, onMove }: { index: number; count: number; subject: SubjectKind; verb: string; /** The rule is an automated campaign's, whose email goes as one (tracked, with an unsubscribe link). */ campaign?: boolean; value: Action; onChange: (a: Action) => void; onRemove: () => void; onMove: (dir: -1 | 1) => void }) {
+function ActionEditor({ index, count, subject, verb, campaign = false, lang, onLang: setLang, value, onChange, onRemove, onMove }: { index: number; count: number; subject: SubjectKind; verb: string; lang: MessageLanguage; onLang: (lang: MessageLanguage) => void; /** The rule is an automated campaign's, whose email goes as one (tracked, with an unsubscribe link). */ campaign?: boolean; value: Action; onChange: (a: Action) => void; onRemove: () => void; onMove: (dir: -1 | 1) => void }) {
   const tags = useClientTags();
   const titleRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   // Variables go into whichever field (title/subject or message) was used last.
   const [target, setTarget] = useState<"title" | "body">("body");
   const tokenTarget = target === "title" ? titleRef : bodyRef;
-  // A message the business writes in two languages: English, or Spanish (only while people may choose one).
-  const [lang, setLang] = useState<MessageLanguage>("en");
   const spanish = languageChoice() && lang === "es" && (value.type === "send_email" || value.type === "send_sms");
   // The Spanish version, dropped when both its fields are empty so a rule without one saves as it always has.
   const setSpanish = (a: Action, es: { subject?: string; body?: string }): Action => {
