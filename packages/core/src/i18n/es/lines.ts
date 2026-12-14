@@ -101,6 +101,32 @@ export const LINE_GROUPS: readonly LineGroup[] = [
     from: ["private.quote_option_added"],
     lines: [["Price adjustment", "Ajuste de precio"]],
   },
+  {
+    // Home's "Needs attention": each item's title and the line under it (the database writes them in English).
+    from: ["public.dashboard"],
+    lines: [
+      ["Autopay failed: {client}", "Falló el pago automático: {client}"],
+      ["Charge needs your OK: Invoice #{number}", "El cobro necesita tu visto bueno: factura #{number}"],
+      ["Quote #{number}: changes requested", "Cotización #{number}: se pidieron cambios"],
+      ["Quote #{number} approved: convert to a job", "Cotización #{number} aprobada: conviértela en un trabajo"],
+      ["Weather hold: {title}", "En pausa por clima: {title}"],
+      ["Invoice #{number} is past due", "La factura #{number} está vencida"],
+      ["Request #{number} waiting {days} days", "Solicitud #{number} en espera desde hace {days} días"],
+      ["Estimate #{number}: book the site visit", "Estimado #{number}: agenda la visita al sitio"],
+      ["Estimate #{number}: not signed yet", "Estimado #{number}: todavía sin firmar"],
+      ["Invoice #{number} · {reason}", "Factura #{number} · {reason}"],
+      ["Invoice #{number}", "Factura #{number}"],
+      ["{amount} is over your autopay limit", "{amount} supera tu límite de pago automático"],
+      ["{amount} owing", "Saldo pendiente: {amount}"],
+      ["{title} · Nobody has it yet", "{title} · Nadie la tiene todavía"],
+      ["Nobody has it yet", "Nadie la tiene todavía"],
+      ["{client} said yes to the range · {person}", "{client} dijo que sí al rango · {person}"],
+      ["{client} said yes to the range", "{client} dijo que sí al rango"],
+      ["{client} · exact price out {days} days · {person}", "{client} · precio exacto enviado hace {days} días · {person}"],
+      ["{client} · exact price out {days} days", "{client} · precio exacto enviado hace {days} días"],
+      ["exact price out {days} days", "precio exacto enviado hace {days} días"],
+    ],
+  },
 ];
 
 /** Every shape, in order: the first that matches wins. */

@@ -133,7 +133,7 @@ describe("the toast when one of a draft's promo lines comes off", () => {
   it("knows what the draft still has, as an every-visit code has a copy on each visit", () => {
     const lineItems = source("../src/features/quotes/LineItems.tsx");
     expect(lineItems).toContain("const rest = lines.filter((l) => l.id !== line.id);");
-    expect(lineItems).toContain("removedPromoWords(key, parentId, before, after, promoJob.repeats, rest)");
+    expect(lineItems).toContain("removedPromoWords(key, parentId, before, after, promoJob.repeats, rest, t)");
   });
 });
 

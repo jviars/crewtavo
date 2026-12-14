@@ -308,3 +308,34 @@ speak to the reader. Names, titles and amounts the business typed come through e
 | On / Off (an automation in search) | Activada / Apagada | Automations are feminine |
 | Company files (a file in search) | Archivos de la empresa | |
 
+
+## Chunk 2e: the English left on the beta screens
+
+Sentences the everyday screens get from shared helpers (`es/shared.ts`). Whole sentences, tú toward the team, usted only where a client reads it.
+
+| English | Spanish | Note |
+|---|---|---|
+| Plans and files | Planos y archivos | A plan sheet is a "plano" |
+| Move to the Trash | Mover a la Papelera | "Papelera" as the rest of the app has it |
+| Version {n} | Versión {n} | "{n} versiones anteriores" for older ones |
+| Office only (a file) | Solo oficina | The crew can't see it |
+| Drawing (a map measurement) | Dibujo | "Dibujos" card on a quote or invoice; "El cliente lo ve" for the Client sees it switch |
+| sq ft / ft / squares | pies² / pies / cuadros | A roofing square is a "cuadro" |
+| OK to share (a photo) | Lista para compartir | Feminine, as "foto" is |
+| Job costing margin alert | Avísame cuando la ganancia de un trabajo baje de un margen | Settings → Job costing |
+| Receipts read with AI | Leer recibos y facturas de proveedores con IA | |
+| Tax (the generic name) | Impuesto | Only when the business hasn't named its tax; VAT and GST/HST stay as named, and a name the business typed stays as typed |
+| Late fee notice (a client reads it) | Recargo por pago tardío | No pronoun needed |
+| Payment {n} of {m} | Pago {n} de {m} | A payment schedule's row |
+| Payment schedule problems | El pago {n} necesita… / Los pagos suman {amount} menos que el total | The editor's words |
+| An automation rule in words | Cuando {algo pasa}, espera 2 días: {acción} y luego {acción}. | The trigger loses its capital after "Cuando"; conditions join with "y" |
+| Notify owners / office | Notificar a Dueños, Oficina | Role names plural, as the team page has them |
+| Where a number came from (texts) | Dieron este número en tu formulario de reservación el {fecha} y aceptaron recibir textos. | They = the client, tú to the business |
+| Turned off by {name} | Lo desactivó {name}: lo pidieron por teléfono. | |
+| Pay status (a sub's pay) | Borrador / Ofrecido / Acordado / Trabajo hecho / Pagado | |
+| Pay method | Cheque / Transferencia bancaria / Efectivo / Tarjeta o app de pago / Nómina | |
+| {a}, {b} and {n} others | {a}, {b} y {n} más | Who a message went to |
+| Billed monthly on the 15th | Mensual el 15 | With "el último día del mes" for the last day |
+| Currency names | Dólar estadounidense, Dólar canadiense, Libra esterlina, Euro… | In the Company tab's currency list |
+| Country names | The language's own, from the browser (`Intl.DisplayNames`) | Sorted in Spanish |
+| Time zone | America/New York (hora oriental) | The zone's id, then its name in Spanish |

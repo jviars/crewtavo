@@ -3,7 +3,8 @@
  * condition checks. Shared by the rule builder (web) and the engine that runs rules (API).
  */
 
-import { msg, translator, type Locale } from "./i18n";
+import { andList } from "./andList";
+import { msg, translator, type Locale, type Translate } from "./i18n";
 import { noDoubleStop } from "./regional";
 
 export type SubjectKind = "client" | "request" | "quote" | "job" | "visit" | "invoice";
@@ -71,94 +72,94 @@ const PLAN_NAME = { token: "plan.name", label: "Plan" };
 const planDate = (label: string) => [PLAN_NAME, { token: "plan.date", label }];
 
 export const TRIGGERS: TriggerDef[] = [
-  { verb: "client.created", label: "A client is added", group: "Clients", subject: "client", delayable: true },
+  { verb: "client.created", label: msg("A client is added"), group: "Clients", subject: "client", delayable: true },
   // Checked each morning from 10, in the company's time zone, for each rule on it (Marketing →
   // Campaigns' Re-engage past clients, supabase/migrations/20261031000200_automated_campaigns.sql).
   // How many days is the rule's own days_since_visit condition.
   // Its {{title}} is only the client's name again, so the token isn't offered.
-  { verb: "client.inactive", label: "A client hasn't had a visit in a while", group: "Clients", subject: "client", delayable: false, hides: ["title"] },
+  { verb: "client.inactive", label: msg("A client hasn't had a visit in a while"), group: "Clients", subject: "client", delayable: false, hides: ["title"] },
   // On the client who referred a friend, once the friend pays their first invoice (Marketing → Referrals).
   {
-    verb: "referral.earned", label: "A client earns a referral credit", group: "Clients", subject: "client", delayable: true,
+    verb: "referral.earned", label: msg("A client earns a referral credit"), group: "Clients", subject: "client", delayable: true,
     variables: [
       { token: "referral.name", label: "Friend's first name" },
       { token: "referral.credit", label: "Their credit" },
       { token: "referral.invoice", label: "Invoice the credit went on" },
     ],
   },
-  { verb: "request.created", label: "A request comes in", group: "Requests", subject: "request", delayable: true },
-  { verb: "quote.sent", label: "A quote is sent", group: "Quotes", subject: "quote", delayable: true },
-  { verb: "quote.approved", label: "A quote is approved", group: "Quotes", subject: "quote", delayable: true },
+  { verb: "request.created", label: msg("A request comes in"), group: "Requests", subject: "request", delayable: true },
+  { verb: "quote.sent", label: msg("A quote is sent"), group: "Quotes", subject: "quote", delayable: true },
+  { verb: "quote.approved", label: msg("A quote is approved"), group: "Quotes", subject: "quote", delayable: true },
   // The first time the client opens it in the Client Hub, not the office's preview (20261125100200_hub_opens.sql).
-  { verb: "quote.viewed", label: "A client opens a quote", group: "Quotes", subject: "quote", delayable: true },
-  { verb: "quote.changes_requested", label: "A client asks for changes to a quote", group: "Quotes", subject: "quote", delayable: false },
-  { verb: "quote.range_accepted", label: "A client says yes to a price range", group: "Quotes", subject: "quote", delayable: true },
-  { verb: "quote.lost", label: "A quote is marked lost", group: "Quotes", subject: "quote", delayable: true },
-  { verb: "job.created", label: "A job is created", group: "Jobs", subject: "job", delayable: true },
-  { verb: "job.completed", label: "A job is completed", group: "Jobs", subject: "job", delayable: true },
+  { verb: "quote.viewed", label: msg("A client opens a quote"), group: "Quotes", subject: "quote", delayable: true },
+  { verb: "quote.changes_requested", label: msg("A client asks for changes to a quote"), group: "Quotes", subject: "quote", delayable: false },
+  { verb: "quote.range_accepted", label: msg("A client says yes to a price range"), group: "Quotes", subject: "quote", delayable: true },
+  { verb: "quote.lost", label: msg("A quote is marked lost"), group: "Quotes", subject: "quote", delayable: true },
+  { verb: "job.created", label: msg("A job is created"), group: "Jobs", subject: "job", delayable: true },
+  { verb: "job.completed", label: msg("A job is completed"), group: "Jobs", subject: "job", delayable: true },
   // A recurring job stays active, so it's never "completed": the visit chosen in Marketing → Reviews
   // stands in, once (settings.reviews.recurring_after_visits, 3 unless changed). The verb keeps its
   // old name so rules that name it keep working (20261030000400_recurring_review_visits.sql).
-  { verb: "job.recurring_third_visit", label: "A recurring job reaches the visit set in Marketing", group: "Jobs", subject: "job", delayable: true },
+  { verb: "job.recurring_third_visit", label: msg("A recurring job reaches the visit set in Marketing"), group: "Jobs", subject: "job", delayable: true },
   // The office, an assistant or a booking puts a visit on the schedule, moves it or takes it off
   // (supabase/migrations/20261113000500_visit_notices.sql). Rules on these run ten minutes after
   // the change, with the visit as it is then, so a visit dragged twice is one message and one put
   // back is none. Not for a recurring job's whole run of visits being made or changed. A visit
   // counts as moved on another day, or with a start an hour or more away (VISIT_MOVED_WORDS).
-  { verb: "visit.scheduled", label: "A visit is booked", group: "Visits", subject: "visit", delayable: false },
+  { verb: "visit.scheduled", label: msg("A visit is booked"), group: "Visits", subject: "visit", delayable: false },
   {
-    verb: "visit.rescheduled", label: "A visit is moved", group: "Visits", subject: "visit", delayable: false,
+    verb: "visit.rescheduled", label: msg("A visit is moved"), group: "Visits", subject: "visit", delayable: false,
     variables: [{ token: "old.date", label: "Date it was on" }, { token: "old.time", label: "Time it was at" }],
   },
   // {{date}} and {{time}} are when it was to be: by now the visit has no day, or is gone.
-  { verb: "visit.cancelled", label: "A visit is cancelled", group: "Visits", subject: "visit", delayable: false },
-  { verb: "visit.reminder", label: "A visit is tomorrow", group: "Visits", subject: "visit", delayable: false },
-  { verb: "visit.en_route", label: "A crew is on the way", group: "Visits", subject: "visit", delayable: false },
-  { verb: "visit.started", label: "A visit starts", group: "Visits", subject: "visit", delayable: false },
-  { verb: "visit.completed", label: "A visit is completed", group: "Visits", subject: "visit", delayable: true },
+  { verb: "visit.cancelled", label: msg("A visit is cancelled"), group: "Visits", subject: "visit", delayable: false },
+  { verb: "visit.reminder", label: msg("A visit is tomorrow"), group: "Visits", subject: "visit", delayable: false },
+  { verb: "visit.en_route", label: msg("A crew is on the way"), group: "Visits", subject: "visit", delayable: false },
+  { verb: "visit.started", label: msg("A visit starts"), group: "Visits", subject: "visit", delayable: false },
+  { verb: "visit.completed", label: msg("A visit is completed"), group: "Visits", subject: "visit", delayable: true },
   // With Snow installed (20261113000100_snow_app.sql), for snow customers set to be told: their storm
   // is put on the schedule, and each of its visits is done.
-  { verb: "snow.scheduled", label: "A snow customer's storm is scheduled", group: "Visits", subject: "visit", delayable: false },
-  { verb: "snow.completed", label: "A snow customer's visit is completed", group: "Visits", subject: "visit", delayable: true },
+  { verb: "snow.scheduled", label: msg("A snow customer's storm is scheduled"), group: "Visits", subject: "visit", delayable: false },
+  { verb: "snow.completed", label: msg("A snow customer's visit is completed"), group: "Visits", subject: "visit", delayable: true },
   // From the Client Hub (20261105000600_visit_change_requests.sql): nothing moves until the office
   // approves. The client's own words go in notices and emails, never in a task the crew sees.
   {
-    verb: "visit.reschedule_requested", label: "A client asks to reschedule", group: "Visits", subject: "visit", delayable: false,
+    verb: "visit.reschedule_requested", label: msg("A client asks to reschedule"), group: "Visits", subject: "visit", delayable: false,
     variables: [{ token: "change.when", label: "Time they asked for" }, { token: "change.message", label: "What suits them", officeOnly: true }],
   },
   {
-    verb: "visit.cancel_requested", label: "A client asks to cancel", group: "Visits", subject: "visit", delayable: false,
+    verb: "visit.cancel_requested", label: msg("A client asks to cancel"), group: "Visits", subject: "visit", delayable: false,
     variables: [{ token: "change.reason", label: "Their reason", officeOnly: true }],
   },
-  { verb: "invoice.sent", label: "An invoice is sent", group: "Invoices", subject: "invoice", delayable: true },
-  { verb: "invoice.overdue", label: "An invoice becomes past due", group: "Invoices", subject: "invoice", delayable: true },
-  { verb: "invoice.paid", label: "An invoice is paid in full", group: "Invoices", subject: "invoice", delayable: true },
-  { verb: "payment.received", label: "A payment is received", group: "Invoices", subject: "invoice", delayable: false },
-  { ...SUB_OFFER, verb: "sub_offer.sent", label: "A job is offered to a sub", delayable: true, variables: SUB_VARIABLES },
-  { ...SUB_OFFER, verb: "sub_offer.accepted", label: "A sub takes a job offer", delayable: true, variables: SUB_VARIABLES },
+  { verb: "invoice.sent", label: msg("An invoice is sent"), group: "Invoices", subject: "invoice", delayable: true },
+  { verb: "invoice.overdue", label: msg("An invoice becomes past due"), group: "Invoices", subject: "invoice", delayable: true },
+  { verb: "invoice.paid", label: msg("An invoice is paid in full"), group: "Invoices", subject: "invoice", delayable: true },
+  { verb: "payment.received", label: msg("A payment is received"), group: "Invoices", subject: "invoice", delayable: false },
+  { ...SUB_OFFER, verb: "sub_offer.sent", label: msg("A job is offered to a sub"), delayable: true, variables: SUB_VARIABLES },
+  { ...SUB_OFFER, verb: "sub_offer.accepted", label: msg("A sub takes a job offer"), delayable: true, variables: SUB_VARIABLES },
   {
-    ...SUB_OFFER, verb: "sub_offer.declined", label: "A sub turns down a job offer", delayable: false,
+    ...SUB_OFFER, verb: "sub_offer.declined", label: msg("A sub turns down a job offer"), delayable: false,
     variables: [...SUB_VARIABLES, { token: "sub.reason", label: "Their reason", officeOnly: true }],
   },
-  { ...SUB_OFFER, verb: "sub_offer.expired", label: "A job offer to a sub runs out", delayable: false, variables: SUB_VARIABLES },
+  { ...SUB_OFFER, verb: "sub_offer.expired", label: msg("A job offer to a sub runs out"), delayable: false, variables: SUB_VARIABLES },
   {
-    ...AUTOPAY, verb: "autopay.enabled", label: "Autopay is set up", subject: "client", delayable: true,
+    ...AUTOPAY, verb: "autopay.enabled", label: msg("Autopay is set up"), subject: "client", delayable: true,
     variables: [AUTOPAY_CARD, { token: "autopay.link", label: "Change card link", officeOnly: true }],
   },
   {
-    ...AUTOPAY, verb: "autopay.failed", label: "An autopay charge fails", subject: "invoice", delayable: false,
+    ...AUTOPAY, verb: "autopay.failed", label: msg("An autopay charge fails"), subject: "invoice", delayable: false,
     variables: [AUTOPAY_CARD, { token: "autopay.reason", label: "Why it failed", officeOnly: true }, { token: "autopay.link", label: "Update card link", officeOnly: true }],
   },
   {
-    ...AUTOPAY, verb: "payment_method.expiring", label: "A saved card expires next month", subject: "client", delayable: true,
+    ...AUTOPAY, verb: "payment_method.expiring", label: msg("A saved card expires next month"), subject: "client", delayable: true,
     variables: [AUTOPAY_CARD, { token: "autopay.expires", label: "Expires" }, { token: "autopay.link", label: "Update card link", officeOnly: true }],
   },
-  { ...MEMBERSHIP, verb: "membership.started", label: "A client joins a plan", delayable: true, variables: [PLAN_NAME] },
-  { ...MEMBERSHIP, verb: "membership.renewing", label: "A plan renews soon", delayable: false, variables: planDate("Renews on") },
-  { ...MEMBERSHIP, verb: "membership.ending", label: "A plan that won't renew ends soon", delayable: false, variables: planDate("Ends on") },
-  { ...MEMBERSHIP, verb: "membership.renewed", label: "A plan renews", delayable: true, variables: planDate("Runs to") },
-  { ...MEMBERSHIP, verb: "membership.cancelled", label: "A client cancels their plan online", delayable: false, variables: planDate("Ends on") },
-  { ...MEMBERSHIP, verb: "membership.ended", label: "A plan ends", delayable: true, variables: planDate("Ended on") },
+  { ...MEMBERSHIP, verb: "membership.started", label: msg("A client joins a plan"), delayable: true, variables: [PLAN_NAME] },
+  { ...MEMBERSHIP, verb: "membership.renewing", label: msg("A plan renews soon"), delayable: false, variables: planDate("Renews on") },
+  { ...MEMBERSHIP, verb: "membership.ending", label: msg("A plan that won't renew ends soon"), delayable: false, variables: planDate("Ends on") },
+  { ...MEMBERSHIP, verb: "membership.renewed", label: msg("A plan renews"), delayable: true, variables: planDate("Runs to") },
+  { ...MEMBERSHIP, verb: "membership.cancelled", label: msg("A client cancels their plan online"), delayable: false, variables: planDate("Ends on") },
+  { ...MEMBERSHIP, verb: "membership.ended", label: msg("A plan ends"), delayable: true, variables: planDate("Ended on") },
 ];
 
 /** A membership's event (MEMBERSHIP above). */
@@ -263,41 +264,41 @@ const STATUS_CHOICES: Record<SubjectKind, Array<{ value: string; label: string }
 export const statusChoices = (subject: SubjectKind) => STATUS_CHOICES[subject];
 
 export const CONDITION_FIELDS: ConditionFieldDef[] = [
-  { field: "status", label: "Its status (when the rule runs)", kind: "status", ops: ["equals", "not_equals", "in"], subjects: "all" },
-  { field: "client.tags", label: "Client tags", kind: "tags", ops: ["includes", "excludes"], subjects: "all" },
-  { field: "client.status", label: "Client status", kind: "choice", ops: ["equals", "not_equals"], subjects: "all", choices: STATUS_CHOICES.client },
-  { field: "client.lead_source", label: "Client lead source", kind: "text", ops: ["equals", "contains", "not_equals"], subjects: "all" },
-  { field: "amount", label: "Total", kind: "money", ops: ["gte", "lte"], subjects: ["quote", "job", "invoice"] },
+  { field: "status", label: msg("Its status (when the rule runs)"), kind: "status", ops: ["equals", "not_equals", "in"], subjects: "all" },
+  { field: "client.tags", label: msg("Client tags"), kind: "tags", ops: ["includes", "excludes"], subjects: "all" },
+  { field: "client.status", label: msg("Client status"), kind: "choice", ops: ["equals", "not_equals"], subjects: "all", choices: STATUS_CHOICES.client },
+  { field: "client.lead_source", label: msg("Client lead source"), kind: "text", ops: ["equals", "contains", "not_equals"], subjects: "all" },
+  { field: "amount", label: msg("Total"), kind: "money", ops: ["gte", "lte"], subjects: ["quote", "job", "invoice"] },
   // What the client paid: an invoice a referral credit covered whole (or a 100%-off promo) is paid with $0.00 of it.
-  { field: "amount_paid", label: "Amount paid", kind: "money", ops: ["gte", "lte"], subjects: ["invoice"] },
-  { field: "line_items", label: "Line items", kind: "text", ops: ["contains"], subjects: ["quote", "job", "invoice"] },
+  { field: "amount_paid", label: msg("Amount paid"), kind: "money", ops: ["gte", "lte"], subjects: ["invoice"] },
+  { field: "line_items", label: msg("Line items"), kind: "text", ops: ["contains"], subjects: ["quote", "job", "invoice"] },
   {
-    field: "source", label: "Where the request came from", kind: "choice", ops: ["equals", "in", "not_equals"], subjects: ["request"],
+    field: "source", label: msg("Where the request came from"), kind: "choice", ops: ["equals", "in", "not_equals"], subjects: ["request"],
     choices: [
       // Website forms' messages (Apps → Website Forms) are web_form requests too.
-      { value: "web_form", label: "Booking or website form" }, { value: "hub", label: "Client Hub" }, { value: "referral", label: "Referral" },
-      { value: "phone", label: "Phone" }, { value: "email", label: "Email" }, { value: "manual", label: "Entered by staff" }, { value: "assistant", label: "AI assistant" }, { value: "api", label: "API (Zapier, Make, n8n)" },
+      { value: "web_form", label: msg("Booking or website form") }, { value: "hub", label: msg("Client Hub") }, { value: "referral", label: msg("Referral") },
+      { value: "phone", label: msg("Phone") }, { value: "email", label: msg("Email") }, { value: "manual", label: msg("Entered by staff") }, { value: "assistant", label: msg("AI assistant") }, { value: "api", label: msg("API (Zapier, Make, n8n)") },
     ],
   },
   {
-    field: "kind", label: "Type", kind: "choice", ops: ["equals", "not_equals"], subjects: ["job", "visit"],
-    choices: [{ value: "one_off", label: "One-off job" }, { value: "recurring", label: "Recurring job" }, { value: "job", label: "Job visit" }, { value: "assessment", label: "Assessment" }, { value: "task", label: "Task" }],
+    field: "kind", label: msg("Type"), kind: "choice", ops: ["equals", "not_equals"], subjects: ["job", "visit"],
+    choices: [{ value: "one_off", label: msg("One-off job") }, { value: "recurring", label: msg("Recurring job") }, { value: "job", label: msg("Job visit") }, { value: "assessment", label: msg("Assessment") }, { value: "task", label: msg("Task") }],
   },
   // The job a visit or invoice is on: Marketing → Reviews leaves recurring work to its own rule.
   {
-    field: "job_kind", label: "Job type", kind: "choice", ops: ["equals", "not_equals"], subjects: ["visit", "invoice"],
-    choices: [{ value: "one_off", label: "One-off job" }, { value: "recurring", label: "Recurring job" }],
+    field: "job_kind", label: msg("Job type"), kind: "choice", ops: ["equals", "not_equals"], subjects: ["visit", "invoice"],
+    choices: [{ value: "one_off", label: msg("One-off job") }, { value: "recurring", label: msg("Recurring job") }],
   },
   {
-    field: "invoice_kind", label: "Invoice type", kind: "choice", ops: ["equals", "not_equals"], subjects: ["invoice"],
-    choices: [{ value: "standard", label: "Standard" }, { value: "deposit", label: "Deposit" }, { value: "progress", label: "Progress billing" }, { value: "visits", label: "Visits" }],
+    field: "invoice_kind", label: msg("Invoice type"), kind: "choice", ops: ["equals", "not_equals"], subjects: ["invoice"],
+    choices: [{ value: "standard", label: msg("Standard") }, { value: "deposit", label: msg("Deposit") }, { value: "progress", label: msg("Progress billing") }, { value: "visits", label: msg("Visits") }],
   },
   // A client's last completed job visit or assessment, counted in the company's own days.
-  { field: "days_since_visit", label: "Days since their last visit", kind: "days", ops: ["gte"], subjects: ["client"] },
+  { field: "days_since_visit", label: msg("Days since their last visit"), kind: "days", ops: ["gte"], subjects: ["client"] },
   // The client has an agreement in force, the job is charged automatically, or the invoice has a charge (not called off).
   {
-    field: "autopay", label: "On autopay", kind: "choice", ops: ["equals"], subjects: ["client", "job", "invoice"],
-    choices: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }],
+    field: "autopay", label: msg("On autopay"), kind: "choice", ops: ["equals"], subjects: ["client", "job", "invoice"],
+    choices: [{ value: "yes", label: msg("Yes") }, { value: "no", label: msg("No") }],
   },
 ];
 
@@ -378,21 +379,38 @@ export function evaluateConditions(conditions: Condition[], facts: Facts, subjec
   return { pass: true };
 }
 
-function valueLabel(condition: Condition, subject: SubjectKind): string {
+function valueLabel(condition: Condition, subject: SubjectKind, t: Translate = translator("en")): string {
   const def = CONDITION_FIELDS.find((f) => f.field === condition.field);
   const choices = def?.kind === "status" ? STATUS_CHOICES[subject] : def?.choices;
-  const one = (v: string) => choices?.find((c) => c.value === v)?.label ?? v;
-  if (def?.kind === "money") return `$${Number(condition.value).toLocaleString("en-US")}`;
-  if (def?.kind === "days") return `${Number(condition.value).toLocaleString("en-US")} ${Number(condition.value) === 1 ? "day" : "days"}`;
+  const one = (v: string) => {
+    const label = choices?.find((c) => c.value === v)?.label;
+    return label ? t(label) : v;
+  };
+  if (def?.kind === "money") return "$" + Number(condition.value).toLocaleString("en-US");
+  if (def?.kind === "days") return t.plural(Number(condition.value), { one: "{count} day", other: "{count} days" }, { count: Number(condition.value).toLocaleString("en-US") });
   if (Array.isArray(condition.value)) return condition.value.map(one).join(", ");
   return one(String(condition.value));
 }
 
-export function describeCondition(condition: Condition, subject: SubjectKind): string {
+export function describeCondition(condition: Condition, subject: SubjectKind, t: Translate = translator("en")): string {
   const def = CONDITION_FIELDS.find((f) => f.field === condition.field);
-  const field = (def?.label ?? condition.field).replace(" (when the rule runs)", "");
-  return `${field} ${OP_LABELS[condition.op] ?? condition.op} ${valueLabel(condition, subject)}`;
+  const field = def ? t(def.label) : condition.field;
+  const value = valueLabel(condition, subject, t);
+  switch (condition.op) {
+    case "equals": return t("{field} is {value}", { field: fieldName(field), value });
+    case "not_equals": return t("{field} is not {value}", { field: fieldName(field), value });
+    case "in": return t("{field} is one of {value}", { field: fieldName(field), value });
+    case "includes": return t("{field} include {value}", { field: fieldName(field), value });
+    case "excludes": return t("{field} don't include {value}", { field: fieldName(field), value });
+    case "contains": return t("{field} contains {value}", { field: fieldName(field), value });
+    case "gte": return t("{field} is at least {value}", { field: fieldName(field), value });
+    case "lte": return t("{field} is at most {value}", { field: fieldName(field), value });
+    default: return `${fieldName(field)} ${condition.op} ${value}`;
+  }
 }
+
+/** A field's name in a sentence: the note about when the rule runs is only for the editor. */
+const fieldName = (label: string) => label.replace(/ \((?:when the rule runs|cuando se ejecuta la regla)\)/, "");
 
 // ---------------------------------------------------------------------------------------------
 // Actions
@@ -455,8 +473,8 @@ export function actionsForTrigger(verb: string) {
 
 /** Plural role names for "Notify owners, office": the team's levels, never a sub's (automations don't notify subs). */
 export const ROLE_GROUP_LABELS: Record<string, string> = {
-  owner: "Owners", admin: "Admins", office: "Office", estimator: "Estimators", crew_lead: "Crew leads", field_crew: "Field crew",
-  assigned: "The people on the visit",
+  owner: msg("Owners"), admin: msg("Admins"), office: msg("Office"), estimator: msg("Estimators"), crew_lead: msg("Crew leads"), field_crew: msg("Field crew"),
+  assigned: msg("The people on the visit"),
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -656,47 +674,51 @@ export function validateRule(rule: RuleShape): string[] {
 /** "owners, admins and office". */
 const listWords = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
-export function describeDelay(minutes: number): string {
+export function describeDelay(minutes: number, t: Translate = translator("en")): string {
   if (!minutes) return "";
-  if (minutes % 1440 === 0) return `${minutes / 1440} ${minutes === 1440 ? "day" : "days"}`;
-  if (minutes % 60 === 0) return `${minutes / 60} ${minutes === 60 ? "hour" : "hours"}`;
-  return `${minutes} minutes`;
+  if (minutes % 1440 === 0) return t.plural(minutes / 1440, { one: "{count} day", other: "{count} days" });
+  if (minutes % 60 === 0) return t.plural(minutes / 60, { one: "{count} hour", other: "{count} hours" });
+  // English has always said "1 minutes" here; kept as it was.
+  return t.plural(minutes, { one: "{count} minutes", other: "{count} minutes" });
 }
 
-export function describeAction(action: Action): string {
+export function describeAction(action: Action, t: Translate = translator("en")): string {
   switch (action.type) {
-    case "notify":
-      return `Notify ${(action.roles ?? []).map((r) => ROLE_GROUP_LABELS[r] ?? r).join(", ") || "selected people"}`;
+    case "notify": {
+      const roles = (action.roles ?? []).map((r) => (ROLE_GROUP_LABELS[r] ? t(ROLE_GROUP_LABELS[r]!) : r)).join(", ");
+      return roles ? t("Notify {roles}", { roles }) : t("Notify selected people");
+    }
     case "send_email":
-      return "Email the client";
+      return t("Email the client");
     case "send_sms":
-      return "Text the client";
+      return t("Text the client");
     case "add_tag":
-      return `Tag the client “${action.tag}”`;
+      return t("Tag the client “{tag}”", { tag: action.tag });
     case "remove_tag":
-      return `Remove the tag “${action.tag}”`;
+      return t("Remove the tag “{tag}”", { tag: action.tag });
     case "add_note":
-      return "Add a note to the client";
+      return t("Add a note to the client");
     case "create_task":
-      return `Create a task${action.days_from_now ? ` due in ${action.days_from_now} ${action.days_from_now === 1 ? "day" : "days"}` : ""}`;
+      return action.days_from_now ? t.plural(action.days_from_now, { one: "Create a task due in {count} day", other: "Create a task due in {count} days" }) : t("Create a task");
     case "request_review":
-      return `Ask for a review by ${action.channel === "both" ? "text and email" : action.channel === "sms" ? "text" : "email"}`;
+      return action.channel === "both" ? t("Ask for a review by text and email") : action.channel === "sms" ? t("Ask for a review by text") : t("Ask for a review by email");
     case "request_referral":
-      return "Ask for referrals by email";
+      return t("Ask for referrals by email");
     case "update_status":
-      return action.status === "lost" ? "Mark it lost" : "Archive it";
+      return action.status === "lost" ? t("Mark it lost") : t("Archive it");
     case "invite_autopay":
-      return `Invite to autopay by ${action.channel === "sms" ? "text" : "email"}`;
+      return action.channel === "sms" ? t("Invite to autopay by text") : t("Invite to autopay by email");
   }
 }
 
 /** "When a quote is sent, after 3 days, if its status is Awaiting response: email the client." */
-export function describeRuleSentence(rule: Pick<RuleShape, "trigger" | "delay_minutes" | "conditions" | "actions">): string {
+export function describeRuleSentence(rule: Pick<RuleShape, "trigger" | "delay_minutes" | "conditions" | "actions">, t: Translate = translator("en")): string {
   const trigger = triggerDef(rule.trigger);
-  const when = trigger ? `When ${trigger.label.charAt(0).toLowerCase()}${trigger.label.slice(1)}` : `When ${rule.trigger}`;
-  const delay = rule.delay_minutes ? `, wait ${describeDelay(rule.delay_minutes)}` : "";
   const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-  const ifs = rule.conditions.length && trigger ? `, if ${rule.conditions.map((c) => lowerFirst(describeCondition(c, trigger.subject))).join(" and ")}` : "";
-  const then = rule.actions.map((a) => lowerFirst(describeAction(a))).join(", then ");
-  return `${when}${delay}${ifs}: ${then}.`;
+  const when = t("When {trigger}", { trigger: trigger ? lowerFirst(t(trigger.label)) : rule.trigger });
+  const delay = rule.delay_minutes ? t(", wait {delay}", { delay: describeDelay(rule.delay_minutes, t) }) : "";
+  const conditions = trigger ? rule.conditions.map((c) => lowerFirst(describeCondition(c, trigger.subject, t))) : [];
+  const ifs = rule.conditions.length && trigger ? t(", if {conditions}", { conditions: t.locale === "en" ? conditions.join(" and ") : andList(conditions, t) }) : "";
+  const then = rule.actions.map((a) => lowerFirst(describeAction(a, t))).reduce((all, next, i) => (i === 0 ? next : t("{first}, then {next}", { first: all, next })), "");
+  return t("{when}{delay}{ifs}: {then}.", { when, delay, ifs, then });
 }

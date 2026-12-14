@@ -3,7 +3,11 @@
  * comes off once per job, on its first invoice, unless it's set to come off every visit. The words
  * the screens use for it: Marketing → Promo codes, a quote's discount line, and the job page.
  */
+import { andList } from "./andList";
+import { translator, type Translate } from "./i18n";
 import { lineTotal, toCents } from "./money";
+
+const EN = translator("en");
 
 /** How a promo code's discount comes off a job's invoices (job_line_items.discount_billing). */
 export type DiscountBilling = "once" | "every_visit";
@@ -28,7 +32,7 @@ const money = (amount: number, currency = "USD", digits = 2) =>
 const cents = (amount: number | string | null | undefined) => Math.round(Number(amount ?? 0) * 100);
 
 /** After the code on a quote: what it comes to on work that repeats. */
-export const promoRuleWords = (everyVisit: boolean) => (everyVisit ? "off every visit" : "one-time discount");
+export const promoRuleWords = (everyVisit: boolean, t: Translate = EN) => (everyVisit ? t("off every visit") : t("one-time discount"));
 
 /**
  * Whether a quote's code comes off every visit (true) or once (false), for its discount line, or null
@@ -114,15 +118,22 @@ export const wordsText = (words: Words) => words.map((w) => (typeof w === "strin
  * invoice #12."), or, while some is still to go, that it waits for the next invoice. Null when it
  * didn't move, or the person can't see where it went.
  */
-function movedWords(was: JobDiscount | null, now: JobDiscount | null, invoiceId: string): { moved: string } | { waits: string } | null {
+function movedWords(was: JobDiscount | null, now: JobDiscount | null, invoiceId: string, t: Translate = EN): { moved: string } | { waits: string } | null {
   if (!now || now.invoices === null || now.left === null) return null;
-  const code = promoCodeOf(now.name) ?? "The discount";
+  const code = promoCodeOf(now.name);
   if (was?.invoices) {
     const had = new Map(was.invoices.map((inv) => [inv.id, cents(inv.amount)]));
     const moved = now.invoices.filter((inv) => inv.id !== invoiceId && cents(inv.amount) > (had.get(inv.id) ?? 0));
-    if (moved.length) return { moved: `${code} moved to ${wordsText(invoiceList(moved))}.` };
+    if (moved.length) {
+      const list = andList(moved.map((inv) => `#${inv.number ?? ""}`), t);
+      return {
+        moved: code
+          ? t.plural(moved.length, { one: "{code} moved to invoice {list}.", other: "{code} moved to invoices {list}." }, { code, list })
+          : t.plural(moved.length, { one: "The discount moved to invoice {list}.", other: "The discount moved to invoices {list}." }, { list }),
+      };
+    }
   }
-  return cents(now.left) > 0 ? { waits: `${code} goes on the job's next invoice.` } : null;
+  return cents(now.left) > 0 ? { waits: code ? t("{code} goes on the job's next invoice.", { code }) : t("The discount goes on the job's next invoice.") } : null;
 }
 
 /**
@@ -141,21 +152,23 @@ export function removedPromoWords(
   after: readonly JobDiscount[] | null,
   repeats: boolean,
   rest: ReadonlyArray<{ discount_quote_id?: string | null; quantity: number | string; unit_price: number | string }> = [],
+  t: Translate = EN,
 ): string | null {
   const was = before?.find((d) => d.key === key) ?? null;
   const now = after?.find((d) => d.key === key) ?? null;
   const d = now ?? was;
   if (!d) return null;
-  const code = promoCodeOf(d.name) ?? "The discount";
+  const code = promoCodeOf(d.name);
   if (d.billing === "every_visit") {
     // A $0 copy (cut back so the draft isn't below $0) takes nothing off.
     if (rest.some((l) => l.discount_quote_id === key && lineTotal(l.quantity, l.unit_price) < 0)) return null;
-    return `${code} is off this invoice only.${repeats ? " Later visits still get it." : ""}`;
+    if (code) return repeats ? t("{code} is off this invoice only. Later visits still get it.", { code }) : t("{code} is off this invoice only.", { code });
+    return repeats ? t("The discount is off this invoice only. Later visits still get it.") : t("The discount is off this invoice only.");
   }
-  const went = movedWords(was, now, invoiceId);
+  const went = movedWords(was, now, invoiceId, t);
   if (!went) return null;
   if ("moved" in went) return went.moved;
-  return repeats ? `${went.waits} To drop it, remove it from the job's line items.` : null;
+  return repeats ? t("{waits} To drop it, remove it from the job's line items.", { waits: went.waits }) : null;
 }
 
 /** The once-per-job discounts an invoice holds that voiding or deleting it would give back: what the job's other invoices don't make up. */
@@ -168,12 +181,12 @@ function givenBack(invoiceId: string, discounts: readonly JobDiscount[] | null):
 }
 
 /** In the question before voiding or deleting an invoice: "The WEEKLY25 discount goes on the job's next invoice." Null when it holds none to give back. */
-export function givenBackWords(invoiceId: string, discounts: readonly JobDiscount[] | null): string | null {
+export function givenBackWords(invoiceId: string, discounts: readonly JobDiscount[] | null, t: Translate = EN): string | null {
   const back = givenBack(invoiceId, discounts);
   if (!back.length) return null;
-  if (back.length > 1) return "Its promo code discounts go on the job's next invoice.";
+  if (back.length > 1) return t("Its promo code discounts go on the job's next invoice.");
   const code = promoCodeOf(back[0]!.name);
-  return code ? `The ${code} discount goes on the job's next invoice.` : "Its one-time discount goes on the job's next invoice.";
+  return code ? t("The {code} discount goes on the job's next invoice.", { code }) : t("Its one-time discount goes on the job's next invoice.");
 }
 
 /**
@@ -181,9 +194,9 @@ export function givenBackWords(invoiceId: string, discounts: readonly JobDiscoun
  * where each once-per-job discount it gave back went ("WEEKLY25 moved to invoice #12."), or that it
  * goes on the job's next invoice. Null when it gave none back.
  */
-export function goneInvoiceWords(invoiceId: string, before: readonly JobDiscount[] | null, after: readonly JobDiscount[] | null): string | null {
+export function goneInvoiceWords(invoiceId: string, before: readonly JobDiscount[] | null, after: readonly JobDiscount[] | null, t: Translate = EN): string | null {
   const said = givenBack(invoiceId, before)
-    .map((d) => movedWords(d, after?.find((a) => a.key === d.key) ?? null, invoiceId))
+    .map((d) => movedWords(d, after?.find((a) => a.key === d.key) ?? null, invoiceId, t))
     .map((went) => (went ? ("moved" in went ? went.moved : went.waits) : null))
     .filter((w): w is string => Boolean(w));
   return said.length ? said.join(" ") : null;
@@ -193,12 +206,12 @@ export function goneInvoiceWords(invoiceId: string, before: readonly JobDiscount
  * Under a recurring job's Contract, which still counts a once-per-job discount whole: "Includes the
  * one-time WEEKLY25 discount". Null when the job has none.
  */
-export function contractDiscountNote(lines: ReadonlyArray<{ name: string; discount_billing?: string | null }>): string | null {
+export function contractDiscountNote(lines: ReadonlyArray<{ name: string; discount_billing?: string | null }>, t: Translate = EN): string | null {
   const once = lines.filter((l) => l.discount_billing === "once");
   const names = [...new Set(once.map((l) => promoCodeOf(l.name) ?? ""))];
   if (!names.length) return null;
-  if (names.length > 1) return "Includes one-time discounts";
-  return names[0] ? `Includes the one-time ${names[0]} discount` : "Includes a one-time discount";
+  if (names.length > 1) return t("Includes one-time discounts");
+  return names[0] ? t("Includes the one-time {code} discount", { code: names[0] }) : t("Includes a one-time discount");
 }
 
 /**

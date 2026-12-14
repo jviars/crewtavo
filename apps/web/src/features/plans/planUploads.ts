@@ -15,6 +15,7 @@ import { RefusedForSpace } from "../settings/storage";
 import { localPreview } from "./PlanPreview";
 import { preparePicture } from "./pictures";
 import { fileSize, isAbort, recordPlanFile, storePreview, titleFromFileName, TooLargeError, uploadPlanFile, type PlanFile, type Upload } from "./plans";
+import { t } from "@/lib/i18n";
 
 /** Where a new file goes: the request, quote or job (the database adds the property), or a property. */
 export type PlanTarget = { request_id?: string; quote_id?: string; job_id?: string; property_id?: string };
@@ -102,7 +103,7 @@ export async function addPlanFiles({ companyId, card, files, target, replaces = 
         task.dismiss();
       }
     };
-    const task = startTask({ label: `Uploading ${file.name}`, detail: fileSize(file.size), total: file.size, cancel: stop });
+    const task = startTask({ label: t("Uploading {name}", { name: file.name }), detail: fileSize(file.size), total: file.size, cancel: stop });
     const entry: PlanUpload = { key, card, name: file.name, type: file.type, size: file.size, preview: localPreview(file), progress: null, stop };
     return { key, file, control, task, entry };
   });
@@ -123,11 +124,11 @@ export async function addPlanFiles({ companyId, card, files, target, replaces = 
     const file = prepared.file;
     if (file !== picked) {
       update(uploads.map((u) => (u.key === key ? { ...u, name: file.name, size: file.size } : u)));
-      task.rename(`Uploading ${file.name}`, fileSize(file.size));
+      task.rename(t("Uploading {name}", { name: file.name }), fileSize(file.size));
       task.progress(0, file.size);
     }
     if (refused.skips(file.name, file.size)) {
-      task.fail(`${file.name} wasn't added. ${refused.first?.message ?? ""}`.trim());
+      task.fail(`${t("{name} wasn't added.", { name: file.name })} ${refused.first?.message ?? ""}`.trim());
       drop(key);
       continue;
     }
@@ -156,18 +157,18 @@ export async function addPlanFiles({ companyId, card, files, target, replaces = 
       if (error) throw new Error(error.message);
       added++;
       lastId = data.id;
-      task.done(replaces ? `New version of ${replaces.title} added` : `${file.name} added`);
+      task.done(replaces ? t("New version of {title} added", { title: replaces.title }) : t("{name} added", { name: file.name }));
       // Files show on plans cards, crews' visits and in Drive, and count toward storage.
       for (const shows of ["plans", "field-visit", "drive", "storage"]) void queryClient.invalidateQueries({ queryKey: [shows] });
     } catch (error) {
       // Stopped by the person: nothing to say.
       if (isAbort(error)) task.dismiss();
-      else if (refused.add(error, file.name, file.size)) task.fail(`${file.name} wasn't added. ${(error as ApiError).message}`);
+      else if (refused.add(error, file.name, file.size)) task.fail(`${t("{name} wasn't added.", { name: file.name })} ${(error as ApiError).message}`);
       else if (error instanceof TooLargeError) {
         task.fail(error.message);
         screen.tooLarge?.(error);
       } else {
-        const message = error instanceof Error ? error.message : "Couldn't add it.";
+        const message = error instanceof Error ? error.message : t("Couldn't add it.");
         task.fail(`${file.name}: ${message}`);
         screen.failed?.(file.name, message);
       }

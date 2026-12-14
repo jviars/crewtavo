@@ -150,7 +150,7 @@ export function ChangePricesDialog({ picked, onClose, onChanged }: { picked: rea
     if (!shown) return;
     downloadCsv(`price-change-${todayIn(company.timezone)}.csv`, toCsv(priceChangeRows(shown.preview.jobs, only), [...PRICE_CHANGE_COLUMNS]));
   };
-  const note = totals && shown?.preview.autopay ? autopayNote(totals, shown.preview.autopay.limit, (n) => (Number.isInteger(n) ? formatMoney(n) : formatMoneyCents(n))) : null;
+  const note = totals && shown?.preview.autopay ? autopayNote(totals, shown.preview.autopay.limit, (n) => (Number.isInteger(n) ? formatMoney(n) : formatMoneyCents(n)), t) : null;
 
   return (
     <Dialog open onClose={onClose} title={t("Change prices")} description={t("Raise or lower the prices on your repeating jobs. You'll see every job and line before anything changes.")} size="xl">
@@ -219,7 +219,7 @@ export function ChangePricesDialog({ picked, onClose, onChanged }: { picked: rea
             </Field>
             <Field label={t("Round new prices")}>
               <Select className="select" value={round} onChange={(e) => edit(setRound)(e.target.value as PriceRounding)}>
-                {ROUNDING_CHOICES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                {ROUNDING_CHOICES.map((r) => <option key={r.value} value={r.value}>{t(r.label)}</option>)}
               </Select>
             </Field>
           </div>
@@ -263,7 +263,7 @@ export function ChangePricesDialog({ picked, onClose, onChanged }: { picked: rea
                           </td>
                           <td className="num">
                             <span className={styles.was}>{formatMoneyCents(Number(j.old_price))}</span> <span className={styles.arrow}>→</span> <span className={styles.now}>{formatMoneyCents(Number(j.new_price))}</span>
-                            <div className={styles.cellSub}>{priceIsFor(j)}</div>
+                            <div className={styles.cellSub}>{priceIsFor(j, t)}</div>
                           </td>
                         </tr>
                       ))}

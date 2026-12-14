@@ -267,37 +267,45 @@ export const AUTOPAY_NO_LIMIT_NOTE =
   msg("With no limit, a client's bank account is charged for every invoice, whatever its amount, and the terms say so. Set a limit if you take bank payments.");
 
 const MONTH_DAY = new Map<string, Intl.DateTimeFormat>();
-/** "Nov 3" in a time zone, the way the business's country writes it ("3 Nov" in the UK). */
-function monthDay(at: Date, timeZone: string, country?: string | null): string {
-  const tag = dateTag(country);
+/** "Nov 3" in a time zone, the way the business's country writes it ("3 Nov" in the UK); in Spanish "3 de nov". */
+function monthDay(at: Date, timeZone: string, country?: string | null, language: string = "en"): string {
+  const tag = dateTag(country, language);
   let f = MONTH_DAY.get(`${tag} ${timeZone}`);
   if (!f) {
     f = new Intl.DateTimeFormat(tag, { month: "short", day: "numeric", timeZone });
     MONTH_DAY.set(`${tag} ${timeZone}`, f);
   }
-  return f.format(at);
+  if (language !== "es") return f.format(at);
+  const parts = f.formatToParts(at);
+  return `${parts.find((p) => p.type === "day")?.value ?? ""} de ${parts.find((p) => p.type === "month")?.value ?? ""}`;
+}
+
+/** When a waiting charge goes, as a kind ("right away", "tonight", "tomorrow night", "today", "tomorrow", or "on" a date) and, for a date, how it is written. */
+export function autopayDue(dueAt: string, timeZone: string, now: Date = new Date(), country?: string | null, language: string = "en"): { when: "right away" | "tonight" | "tomorrow night" | "today" | "tomorrow" | "on"; date: string } {
+  const due = new Date(dueAt);
+  if (Number.isNaN(due.getTime()) || due.getTime() <= now.getTime()) return { when: "right away", date: "" };
+  const today = localDate(now, timeZone);
+  const day = localDate(due, timeZone);
+  if (localTime(due, timeZone) === "00:00") {
+    const night = addDays(day, -1);
+    if (night === today) return { when: "tonight", date: "" };
+    if (night === addDays(today, 1)) return { when: "tomorrow night", date: "" };
+  } else {
+    if (day === today) return { when: "today", date: "" };
+    if (day === addDays(today, 1)) return { when: "tomorrow", date: "" };
+  }
+  return { when: "on", date: monthDay(due, timeZone, country, language) };
 }
 
 /**
  * When a waiting charge goes: "right away", "tonight", "tomorrow night", "on Nov 3", in the company's
  * time zone. A charge due at local midnight (the end of the day, private.autopay_due) goes on the
  * night before it; one due at another time (a retry 3 days on) is "today", "tomorrow" or its date,
- * written the way the business's country writes it.
+ * written the way the business's country writes it. Pass the reader's `t` for their language.
  */
-export function autopayDueText(dueAt: string, timeZone: string, now: Date = new Date(), country?: string | null): string {
-  const due = new Date(dueAt);
-  if (Number.isNaN(due.getTime()) || due.getTime() <= now.getTime()) return "right away";
-  const today = localDate(now, timeZone);
-  const day = localDate(due, timeZone);
-  if (localTime(due, timeZone) === "00:00") {
-    const night = addDays(day, -1);
-    if (night === today) return "tonight";
-    if (night === addDays(today, 1)) return "tomorrow night";
-  } else {
-    if (day === today) return "today";
-    if (day === addDays(today, 1)) return "tomorrow";
-  }
-  return `on ${monthDay(due, timeZone, country)}`;
+export function autopayDueText(dueAt: string, timeZone: string, now: Date = new Date(), country?: string | null, t: Translate = translator("en")): string {
+  const due = autopayDue(dueAt, timeZone, now, country, t.locale);
+  return due.when === "on" ? t("on {date}", { date: due.date }) : t(due.when);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -306,12 +314,12 @@ export function autopayDueText(dueAt: string, timeZone: string, now: Date = new 
 
 /** Office words for a charge's status (two words at most). */
 export const AUTOPAY_STATUS_TEXT: Record<string, string> = {
-  waiting: "Waiting",
-  needs_approval: "Needs your OK",
-  charging: "Charging",
-  processing: "On its way",
-  paid: "Paid",
-  failed: "Failed",
-  needs_client: "Needs client",
-  called_off: "Called off",
+  waiting: msg("Waiting"),
+  needs_approval: msg("Needs your OK"),
+  charging: msg("Charging"),
+  processing: msg("On its way"),
+  paid: msg("Paid"),
+  failed: msg("Failed"),
+  needs_client: msg("Needs client"),
+  called_off: msg("Called off"),
 };

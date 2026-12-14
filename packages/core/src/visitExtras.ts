@@ -4,6 +4,7 @@
  * change; it's billed once, on the invoice that bills its visit, and only when the visit is done.
  * The database decides all of that (create_invoice_for_job); these say it on screen.
  */
+import { translator, type Translate } from "./i18n";
 import { billingAnswers, type JobBilling } from "./jobBilling";
 import { lineTotal, toCents } from "./money";
 
@@ -60,11 +61,11 @@ export function extraBillingHint(job: JobBilling): string {
 }
 
 /** An extra's state in a few words, for a list: "On invoice #12", "Ready to invoice", "Billed when the visit is done", "Not billed". */
-export function extraStateText(state: ExtraState, invoiceNumber?: number | string | null): string {
-  if (state === "invoiced") return invoiceNumber ? `On invoice #${invoiceNumber}` : "Invoiced";
-  if (state === "ready") return "Ready to invoice";
-  if (state === "waiting") return "Billed when the visit is done";
-  return "Not billed";
+export function extraStateText(state: ExtraState, invoiceNumber?: number | string | null, t: Translate = translator("en")): string {
+  if (state === "invoiced") return invoiceNumber ? t("On invoice #{number}", { number: invoiceNumber }) : t("Invoiced");
+  if (state === "ready") return t("Ready to invoice");
+  if (state === "waiting") return t("Billed when the visit is done");
+  return t("Not billed");
 }
 
 /** The extras on each visit, by the visit's id. */

@@ -4,6 +4,7 @@
  * are exactly what it previewed (apply_price_change); these build what's asked, split a preview into
  * the groups of jobs sent to it, and say it on screen, in a CSV and to an AI assistant.
  */
+import { msg, translator, type Translate } from "./i18n";
 
 export type PriceChangeKind = "percent" | "amount";
 export type PriceRounding = "cent" | "half" | "dollar";
@@ -63,9 +64,9 @@ export interface PriceChangePreview {
 }
 
 export const ROUNDING_CHOICES: ReadonlyArray<{ value: PriceRounding; label: string }> = [
-  { value: "cent", label: "To the cent" },
-  { value: "half", label: "To 50 cents" },
-  { value: "dollar", label: "To the dollar" },
+  { value: "cent", label: msg("To the cent") },
+  { value: "half", label: msg("To 50 cents") },
+  { value: "dollar", label: msg("To the dollar") },
 ];
 
 /** What the form holds: the amount as typed, and which way. */
@@ -137,7 +138,7 @@ export function priceChangeTotals(jobs: readonly PriceChangeJob[], only?: Readon
 }
 
 /** "a visit" or "a month": what a job's price is for. */
-export const priceIsFor = (job: Pick<PriceChangeJob, "pricing" | "schedule">) => (job.pricing === "fixed" ? (job.schedule === "monthly" ? "a month" : "an invoice") : "a visit");
+export const priceIsFor = (job: Pick<PriceChangeJob, "pricing" | "schedule">, t: Translate = translator("en")) => (job.pricing === "fixed" ? (job.schedule === "monthly" ? t("a month") : t("an invoice")) : t("a visit"));
 
 /**
  * What a price change means for clients on autopay, by the rules autopay already has: nobody is
@@ -146,12 +147,16 @@ export const priceIsFor = (job: Pick<PriceChangeJob, "pricing" | "schedule">) =>
  * (a bank account is never charged over it: that invoice goes to the client to pay).
  * Null when none of the jobs is on autopay.
  */
-export function autopayNote(totals: { autopay: number; over_limit: number }, limit: number | null, money: (n: number) => string): string | null {
+export function autopayNote(totals: { autopay: number; over_limit: number }, limit: number | null, money: (n: number) => string, t: Translate = translator("en")): string | null {
   if (!totals.autopay) return null;
-  const jobs = `${totals.autopay} of these ${totals.autopay === 1 ? "jobs is" : "jobs are"} on autopay`;
-  const charged = "Their clients aren't asked to agree again: the saved card is charged the new price from the next invoice.";
+  const jobs = t.plural(totals.autopay, { one: "{count} of these jobs is on autopay", other: "{count} of these jobs are on autopay" });
+  const charged = t("Their clients aren't asked to agree again: the saved card is charged the new price from the next invoice.");
   if (!totals.over_limit || limit == null) return `${jobs}. ${charged}`;
-  return `${jobs}. ${charged} ${totals.over_limit} would go over your ${money(limit)} autopay limit, so ${totals.over_limit === 1 ? "that charge waits" : "those charges wait"} for your OK each time. A client who pays from a bank account is sent the invoice to pay instead.`;
+  const over = t.plural(totals.over_limit, {
+    one: "{count} would go over your {limit} autopay limit, so that charge waits for your OK each time. A client who pays from a bank account is sent the invoice to pay instead.",
+    other: "{count} would go over your {limit} autopay limit, so those charges wait for your OK each time. A client who pays from a bank account is sent the invoice to pay instead.",
+  }, { limit: money(limit) });
+  return `${jobs}. ${charged} ${over}`;
 }
 
 /** The preview as rows for a CSV: one for each line changed, with its job and the job's price before and after. */

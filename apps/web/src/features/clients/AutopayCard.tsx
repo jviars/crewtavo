@@ -5,7 +5,7 @@
  * charges. From here the office sends the invite, pauses it, or takes the card off. Reads go
  * through the database (RLS keeps them to the same people); actions through the API.
  */
-import { AUTOPAY_BANK_LIMIT_REASON, autopayDueText, methodExpiry, methodLabel } from "@crewtavo/core/autopay";
+import { AUTOPAY_BANK_LIMIT_REASON, autopayDue, methodExpiry, methodLabel } from "@crewtavo/core/autopay";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
@@ -112,15 +112,16 @@ const CHARGE_STATUS: Record<string, string> = {
   called_off: msg("Called off"),
 };
 
-/** When a waiting charge goes, as a whole sentence (autopayDueText says it in English: "tonight", "on Nov 3"). */
-function chargesWhen(when: string): string {
-  switch (when) {
+/** When a waiting charge goes, as a whole sentence. */
+function chargesWhen(dueAt: string, timeZone: string, country: string | null): string {
+  const due = autopayDue(dueAt, timeZone, undefined, country, t.locale);
+  switch (due.when) {
     case "right away": return t("Charges right away");
     case "tonight": return t("Charges tonight");
     case "tomorrow night": return t("Charges tomorrow night");
     case "today": return t("Charges today");
     case "tomorrow": return t("Charges tomorrow");
-    default: return t("Charges on {date}", { date: when.replace(/^on /, "") });
+    default: return t("Charges on {date}", { date: due.date });
   }
 }
 
@@ -282,7 +283,7 @@ export function AutopayCard({ client }: { client: { id: string; display_name: st
               const what = c.invoice?.number != null ? t("Invoice #{number}", { number: c.invoice.number }) : t("Next charge");
               // Over the limit for their bank account: not charged, and the invoice is theirs to pay.
               const overLimit = c.status === "called_off" && c.last_error === AUTOPAY_BANK_LIMIT_REASON;
-              const status = c.status === "waiting" ? chargesWhen(autopayDueText(c.due_at, session.company.timezone, undefined, companyCountry())) : fromCredit ? t("Paid from Stripe credit") : overLimit ? t("Theirs to pay") : c.status in CHARGE_STATUS ? t(CHARGE_STATUS[c.status]!) : c.status;
+              const status = c.status === "waiting" ? chargesWhen(c.due_at, session.company.timezone, companyCountry()) : fromCredit ? t("Paid from Stripe credit") : overLimit ? t("Theirs to pay") : c.status in CHARGE_STATUS ? t(CHARGE_STATUS[c.status]!) : c.status;
               return (
                 <RelatedRow
                   key={c.id}

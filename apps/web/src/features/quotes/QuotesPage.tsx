@@ -75,7 +75,7 @@ export async function loadQuotes({ companyId, statuses, templates, term }: { com
  */
 export function optionsNote(status: string, count: number, option: { name: string; tier: string | null } | null): string | null {
   if (!count) return null;
-  if (option && isSignedQuote(status)) return choiceLabel(option);
+  if (option && isSignedQuote(status)) return choiceLabel(option, t);
   return t.plural(count, { one: "{count} option", other: "{count} options" });
 }
 

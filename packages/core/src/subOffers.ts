@@ -5,7 +5,7 @@
  * what the database says: the offer's one line, what's wrong with a sub's insurance (it only warns),
  * the time to answer by, and why an answer didn't go through.
  */
-import { intlLocale, msg, t } from "./i18n";
+import { intlLocale, msg, t, translator, type Translate } from "./i18n";
 import { isSquareUnit } from "./jobPay";
 import { moneyPrefix } from "./money";
 import { dateTag, writtenDate, endWithStop } from "./regional";
@@ -189,21 +189,21 @@ export function insuranceWarningItems(value: unknown): InsuranceWarningItem[] {
     : [];
 }
 
-/** "workers' comp certificate", as a sentence reads a kind. Mirrors private.sub_document_words(). */
-function documentWords(kind: string | null | undefined): string {
+/** "workers' comp certificate", as a sentence reads a kind, in the app's language. Mirrors private.sub_document_words() in English. */
+function documentWords(kind: string | null | undefined, t: Translate): string {
   switch (kind) {
     case "w9":
-      return "W-9";
+      return t("W-9", { context: "document kind" });
     case "liability":
-      return "liability insurance";
+      return t("liability insurance", { context: "document kind" });
     case "workers_comp":
-      return "workers' comp certificate";
+      return t("workers' comp certificate", { context: "document kind" });
     case "wc_exemption":
-      return "workers' comp exemption";
+      return t("workers' comp exemption", { context: "document kind" });
     case "license":
-      return "license";
+      return t("license", { context: "document kind" });
     default:
-      return "document";
+      return t("document", { context: "document kind" });
   }
 }
 
@@ -215,7 +215,8 @@ const shortDate = (date: string | null, country?: string | null) => (date ? date
  * Nov 1, before the last day of work (Nov 5)", its dates the way the business's `country` writes them.
  */
 export function insuranceWarningText(item: InsuranceWarningItem, who: "office" | "sub", country?: string | null): string {
-  const doc = documentWords(item.kind);
+  // The sub's words mirror the database's, which write English; the office's are in the app's language.
+  const doc = documentWords(item.kind, who === "sub" ? translator("en") : t);
   const missing = item.requirement === "liability" ? "liability insurance" : "workers' comp certificate or exemption";
   if (who === "sub") {
     const words =
@@ -225,12 +226,13 @@ export function insuranceWarningText(item: InsuranceWarningItem, who: "office" |
       : `We haven't checked the ${doc} you sent yet.`;
     return item.waiting && item.problem !== "unverified" ? `${words} We'll check the new one you sent.` : words;
   }
+  const expires = shortDate(item.expires_on, country);
   const words =
-    item.problem === "missing" ? `No ${missing} on file.`
-    : item.problem === "expired" ? `Their ${doc} ran out${item.expires_on ? ` ${shortDate(item.expires_on, country)}` : ""}.`
-    : item.problem === "ends_before_work" ? `Their ${doc} ends ${shortDate(item.expires_on, country)}, before the last day of work (${shortDate(item.work_until, country)}).`
-    : `The ${doc} they sent hasn't been checked yet.`;
-  return item.waiting && item.problem !== "unverified" ? `${words} They've sent a new one to check.` : words;
+    item.problem === "missing" ? (item.requirement === "liability" ? t("No liability insurance on file.") : t("No workers' comp certificate or exemption on file."))
+    : item.problem === "expired" ? (item.expires_on ? t("Their {doc} ran out {date}.", { doc, date: expires }) : t("Their {doc} ran out.", { doc }))
+    : item.problem === "ends_before_work" ? t("Their {doc} ends {date}, before the last day of work ({work}).", { doc, date: expires, work: shortDate(item.work_until, country) })
+    : t("The {doc} they sent hasn't been checked yet.", { doc });
+  return item.waiting && item.problem !== "unverified" ? t("{words} They've sent a new one to check.", { words }) : words;
 }
 
 // ---------------------------------------------------------------------------------------------

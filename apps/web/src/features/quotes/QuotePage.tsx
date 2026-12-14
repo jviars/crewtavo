@@ -18,7 +18,7 @@ import { usesDepth } from "@crewtavo/core/formulas";
 import type { Json, TablesUpdate } from "@crewtavo/core/database";
 import type { TemplateSettings } from "@crewtavo/core/documents";
 import { inRangeMode, sitePriceSet } from "@crewtavo/core/estimates";
-import { optionBaseTotal, optionTotals, taxName, taxPercent, taxRateFromPercent, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
+import { optionBaseTotal, optionTotals, taxNameShown, taxPercent, taxRateFromPercent, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
 import { isPackagePicturePath } from "@crewtavo/core/presets";
 import { quotePromoRule } from "@crewtavo/core/promos";
 import { parseRule } from "@crewtavo/core/recurrence";
@@ -400,7 +400,7 @@ export function QuotePage() {
   const { id = "" } = useParams();
   const session = useSession();
   // What the business's documents call the tax ("VAT" in the UK), as they print it.
-  const tax = taxName(session.company.settings, businessCountry(session.company));
+  const tax = taxNameShown(session.company.settings, businessCountry(session.company), t);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<null | "send" | "exact" | "lost" | "template" | "plan">(null);
@@ -918,7 +918,7 @@ export function QuotePage() {
             <Icon name="check" size={16} />
             <div className="grow">
               <div>
-                {approvedLine(approval?.method === "in_person", q.approved_at ? formatDate(q.approved_at) : "", approval?.name, approval?.option ? choiceLabel(approval.option) : undefined)}
+                {approvedLine(approval?.method === "in_person", q.approved_at ? formatDate(q.approved_at) : "", approval?.name, approval?.option ? choiceLabel(approval.option, t) : undefined)}
               </div>
               {signatures}
             </div>

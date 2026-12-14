@@ -40,7 +40,8 @@ import type { Dashboard } from "./types";
 import { WebsiteSection } from "./WebsiteCard";
 import type { Week } from "./weeks";
 import { WorkflowStrip } from "./WorkflowStrip";
-import { getLocale, t } from "@/lib/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
+import { getLocale, msg, t } from "@/lib/i18n";
 
 function greeting(timeZone: string, name: string) {
   const h = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone }));
@@ -239,8 +240,8 @@ function AttentionSection({ items }: { items: Attention[] }) {
                 <InboxRow
                   key={`${item.link}-${i}`}
                   to={item.link}
-                  title={item.title}
-                  meta={item.detail ? [item.detail] : undefined}
+                  title={translateLine(t.locale, item.title)}
+                  meta={item.detail ? [translateLine(t.locale, item.detail)] : undefined}
                   avatar={<span className="rel-icon" data-tone={look.tone}><Icon name={look.icon} size={16} /></span>}
                   aside={<span className={styles.go} aria-hidden="true"><Icon name="chevronRight" size={16} /></span>}
                 />
@@ -346,7 +347,7 @@ function CollectedSection({ month, history }: { month: Dashboard["month"]; histo
       <div className={styles.panel}>
         <div className={styles.figure}><AnimatedNumber value={month.collected} format={MONEY} className={styles.big} /></div>
         {history && (
-          <ChangeLine now={month.collected} before={history.sameDaysLastMonth} compared="the same days last month" same={t("Same as last month")} vs={sameDaysLastMonth(todayIn(session.company.timezone))} />
+          <ChangeLine now={month.collected} before={history.sameDaysLastMonth} compared={msg("the same days last month")} same={t("Same as last month")} vs={sameDaysLastMonth(todayIn(session.company.timezone))} />
         )}
         {history && history.weeks.length >= MIN_WEEKS && <WeekBars weeks={history.weeks} />}
         <dl className={styles.lines}>

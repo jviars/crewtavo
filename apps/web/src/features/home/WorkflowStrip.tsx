@@ -62,14 +62,14 @@ export function workflowColumns(workflow: Dashboard["workflow"], showInvoices = 
       value: quotes.awaiting_value + (quotes.approved_value ?? 0) + quotes.draft_value, money: true, unit: t("{count} open", { count: openQuotes }),
       trend: { stage: "quoted", verb: "sent", noun: t("Quotes sent") },
       // Approved and waiting to become a job.
-      rows: quotes.approved ? [{ label: `${statusText("quote", "approved")}, ${quotes.approved}`, value: formatMoney(quotes.approved_value ?? 0) }] : [],
+      rows: quotes.approved ? [{ label: t("{status}, {count}", { status: statusText("quote", "approved"), count: quotes.approved }), value: formatMoney(quotes.approved_value ?? 0) }] : [],
       note: t("{count} open", { count: openQuotes }),
     },
     {
       key: "jobs", label: t("Jobs"), icon: "job", to: "/jobs",
       value: jobs.active, unit: t("active"),
       trend: { stage: "jobs", verb: "started", noun: t("Jobs started") },
-      rows: jobs.to_invoice > 0 ? [{ label: `${statusText("job", "requires_invoicing")}, ${jobs.to_invoice}`, value: formatMoney(jobs.to_invoice_value) }] : [],
+      rows: jobs.to_invoice > 0 ? [{ label: t("{status}, {count}", { status: statusText("job", "requires_invoicing"), count: jobs.to_invoice }), value: formatMoney(jobs.to_invoice_value) }] : [],
       note: t("{count} to invoice", { count: jobs.to_invoice }),
     },
     {
@@ -77,7 +77,7 @@ export function workflowColumns(workflow: Dashboard["workflow"], showInvoices = 
       value: invoices.awaiting_value, money: true, unit: t("awaiting"),
       trend: { stage: "invoiced", verb: "invoiced", noun: t("Invoiced") },
       rows: [
-        ...(invoices.past_due > 0 ? [{ label: `${statusText("invoice", "overdue")}, ${invoices.past_due}`, value: formatMoney(invoices.past_due_value), tone: "danger" as const }] : []),
+        ...(invoices.past_due > 0 ? [{ label: t("{status}, {count}", { status: statusText("invoice", "overdue"), count: invoices.past_due }), value: formatMoney(invoices.past_due_value), tone: "danger" as const }] : []),
         // Autopay's, only when there's one: charges that failed, and ones waiting for the office's OK.
         ...(invoices.autopay_failed ? [{ label: t("Autopay failed, {count}", { count: invoices.autopay_failed }), value: formatMoney(invoices.autopay_failed_value ?? 0), tone: "danger" as const }] : []),
         ...(invoices.autopay_approval ? [{ label: t("Needs your OK"), value: String(invoices.autopay_approval) }] : []),

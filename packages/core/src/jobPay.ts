@@ -4,23 +4,29 @@
  * The money is worked out in Postgres (supabase/migrations/20261025003001_job_pay.sql and after);
  * these are its words, the rules the screens need to agree with it, and the downloads.
  */
+import { msg, translator, type Translate } from "./i18n";
 import { toUnits } from "./money";
+
+const EN = translator("en");
 import { dateTag } from "./regional";
 import { isCorporation, taxClassificationLabel } from "./subs";
 
 export const JOB_PAY_STATUSES = [
-  { key: "draft", label: "Draft" },
-  { key: "offered", label: "Offered" },
-  { key: "accepted", label: "Agreed" },
-  { key: "declined", label: "Declined" },
-  { key: "withdrawn", label: "Withdrawn" },
-  { key: "expired", label: "Expired" },
-  { key: "done", label: "Work done" },
-  { key: "paid", label: "Paid" },
-  { key: "cancelled", label: "Cancelled" },
+  { key: "draft", label: msg("Draft", "pay status") },
+  { key: "offered", label: msg("Offered", "pay status") },
+  { key: "accepted", label: msg("Agreed", "pay status") },
+  { key: "declined", label: msg("Declined", "pay status") },
+  { key: "withdrawn", label: msg("Withdrawn", "pay status") },
+  { key: "expired", label: msg("Expired", "pay status") },
+  { key: "done", label: msg("Work done", "pay status") },
+  { key: "paid", label: msg("Paid", "pay status") },
+  { key: "cancelled", label: msg("Cancelled", "pay status") },
 ] as const;
 export type JobPayStatus = (typeof JOB_PAY_STATUSES)[number]["key"];
-export const jobPayStatusLabel = (status: string) => JOB_PAY_STATUSES.find((s) => s.key === status)?.label ?? status;
+export const jobPayStatusLabel = (status: string, t: Translate = EN) => {
+  const found = JOB_PAY_STATUSES.find((s) => s.key === status);
+  return found ? t(found.label) : status;
+};
 
 /** Pay still in play, one per payee per job. Mirrors private.job_pay_live(). */
 export const isLivePay = (status: string) => !["declined", "withdrawn", "expired", "cancelled"].includes(status);
@@ -31,18 +37,21 @@ export const isPayEditable = (status: string) => status === "draft" || status ==
 
 /** How a payment was made. A team member's is paid with their pay period; a sub may be paid through a payroll service too. */
 export const JOB_PAY_METHODS = [
-  { key: "check", label: "Check" },
-  { key: "ach", label: "Bank transfer" },
-  { key: "cash", label: "Cash" },
-  { key: "card_or_app", label: "Card or payment app" },
-  { key: "payroll", label: "Payroll" },
-  { key: "other", label: "Other" },
+  { key: "check", label: msg("Check", "pay method") },
+  { key: "ach", label: msg("Bank transfer", "pay method") },
+  { key: "cash", label: msg("Cash", "pay method") },
+  { key: "card_or_app", label: msg("Card or payment app", "pay method") },
+  { key: "payroll", label: msg("Payroll", "pay method") },
+  { key: "other", label: msg("Other", "pay method") },
 ] as const;
 export type JobPayMethod = (typeof JOB_PAY_METHODS)[number]["key"];
 /** How a sub can be paid (job_pay_mark_paid): a payroll service's contractor payments count too. */
 export const SUB_PAY_METHODS = ["check", "ach", "cash", "card_or_app", "payroll", "other"] as const satisfies readonly JobPayMethod[];
 export type SubPayMethod = (typeof SUB_PAY_METHODS)[number];
-export const jobPayMethodLabel = (method: string | null | undefined) => JOB_PAY_METHODS.find((m) => m.key === method)?.label ?? "";
+export const jobPayMethodLabel = (method: string | null | undefined, t: Translate = EN) => {
+  const found = JOB_PAY_METHODS.find((m) => m.key === method);
+  return found ? t(found.label) : "";
+};
 
 /** A pay period line's method as job pay records it. Mirrors private.payroll_method(). */
 export function payrollMethod(periodMethod: string | null | undefined): JobPayMethod {

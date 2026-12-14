@@ -4,6 +4,7 @@
  * with. Its own module so Home and Invoices can show it without loading the chart library (Charts.tsx).
  */
 import { formatNumber } from "@/lib/format";
+import { msg, t } from "@/lib/i18n";
 
 /** The change in whole percent, or a multiple from ten times up ("24×"); null without an earlier figure. */
 function changeText(now: number, before: number): { change: number; text: string } | null {
@@ -18,16 +19,18 @@ function changeText(now: number, before: number): { change: number; text: string
  * and `same` is what an unchanged figure says. `better` is "down" for figures that should shrink
  * (what's past due), so a drop shows green.
  */
-export function Change({ now, before, compared = "the previous period", same, better = "up" }: { now: number; before: number; compared?: string; same?: string; better?: "up" | "down" }) {
+export function Change({ now, before, compared = msg("the previous period"), same, better = "up" }: { now: number; before: number; compared?: string; same?: string; better?: "up" | "down" }) {
   const c = changeText(now, before);
   if (!c) return null;
-  if (c.change === 0) return <span className="chip" title={`Compared with ${compared}`}>{same ?? `Same as ${compared}`}</span>;
+  const period = t(compared);
+  const title = t("Compared with {compared}", { compared: period });
+  if (c.change === 0) return <span className="chip" title={title}>{same ?? t("Same as {compared}", { compared: period })}</span>;
   const up = c.change > 0;
   return (
-    <span className={`chip tabular ${up === (better === "up") ? "chip-green" : "chip-red"}`} title={`Compared with ${compared}`}>
-      <span className="sr-only">{up ? "Up " : "Down "}</span>
+    <span className={`chip tabular ${up === (better === "up") ? "chip-green" : "chip-red"}`} title={title}>
+      <span className="sr-only">{up ? t("Up") : t("Down")}{" "}</span>
       <span aria-hidden="true">{c.text}</span>
-      <span className="sr-only">{c.text.replace(/^[+−]/, "")} from {compared}</span>
+      <span className="sr-only">{t("{change} from {compared}", { change: c.text.replace(/^[+−]/, ""), compared: period })}</span>
     </span>
   );
 }

@@ -313,7 +313,7 @@ export function JobPage() {
   const depositInvoice = live.find((i) => i.kind === "deposit")?.number ?? null;
   // Work that repeats takes a once-per-job promo code off its first invoice only, which the job says.
   const repeats = j.kind === "recurring" || j.billing_mode === "per_visit";
-  const contractNote = repeats ? contractDiscountNote(j.lines) : null;
+  const contractNote = repeats ? contractDiscountNote(j.lines, t) : null;
   // By email, or by text when email can't reach them, as the client's page offers it: not to a client
   // who opted out or is archived. Marketing uninstalled, nobody's asked.
   const ready = { email: session.config.features.email, sms: session.config.features.sms };
@@ -468,12 +468,12 @@ export function JobPage() {
       {seesInvoices && !charging && dueMonths.data?.map((d) => (
         <div key={d.month} className="callout callout-good">
           <Icon name="invoice" size={16} />
-          <div className="grow">{t("{month} needs its invoice.", { month: monthText(d.month!) })}</div>
-          <Button size="sm" loading={invoiceMonth.isPending && invoiceMonth.variables === d.month} onClick={() => invoiceMonth.mutate(d.month!)}>{t("Invoice {month}", { month: monthText(d.month!).split(" ")[0] })}</Button>
+          <div className="grow">{t("{month} needs its invoice.", { month: monthText(d.month!, t) })}</div>
+          <Button size="sm" loading={invoiceMonth.isPending && invoiceMonth.variables === d.month} onClick={() => invoiceMonth.mutate(d.month!)}>{t("Invoice {month}", { month: monthText(d.month!, t).split(" ")[0] })}</Button>
         </div>
       ))}
       {charging && j.status !== "archived" && (
-        <div className={styles.note}><Icon name="card" size={14} /><span>{t("Charged automatically {when}.", { when: autopayDueText(charging.due_at, session.company.timezone, undefined, companyCountry()) })}</span></div>
+        <div className={styles.note}><Icon name="card" size={14} /><span>{t("Charged automatically {when}.", { when: autopayDueText(charging.due_at, session.company.timezone, undefined, companyCountry(), t) })}</span></div>
       )}
       {extras.data && extras.data.length > 0 && <ExtrasToReview jobId={j.id} extras={extras.data} visits={visits} />}
 
@@ -527,7 +527,7 @@ export function JobPage() {
                     {contractNote && <span className={styles.factNote}>{contractNote}</span>}
                   </Fact>
                 )}
-                <Fact label={t("Billing")}>{billingText(j)}</Fact>
+                <Fact label={t("Billing")}>{billingText(j, t)}</Fact>
                 <BookedOnlineFact jobId={j.id} />
                 {autopayOn && j.client && (
                   <Fact label={t("Autopay")}>

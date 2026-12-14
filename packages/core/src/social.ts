@@ -7,6 +7,7 @@
  * database decides the same way where it has to (supabase/migrations/20261031000410_social_posts.sql
  * and 20261031000420_automatic_review_posts.sql).
  */
+import { msg } from "./i18n";
 import { writtenDate } from "./regional";
 import { NAME_FOLDS, nameKey } from "./reviews";
 import { addDays, localDate, localTime, zonedTimeToUtc } from "./time";
@@ -51,9 +52,9 @@ export const SHAREABLE_TYPES = ["image/jpeg", "image/jpg", "image/pjpeg", "image
 export const canShareType = (type: string | null | undefined) => (SHAREABLE_TYPES as readonly string[]).includes((type ?? "").toLowerCase());
 
 /** Why a photo can't be marked OK to share, as set_photo_shareable says it. */
-export const FORMAT_REFUSAL = "Only JPEG and PNG photos can be posted. Save this one as a JPEG and add it again.";
-export const CLIENT_OPT_OUT = "This client asked us not to post photos of their property.";
-export const NO_CLIENT = "This photo isn't on a job, visit or client anymore, so it can't be posted.";
+export const FORMAT_REFUSAL = msg("Only JPEG and PNG photos can be posted. Save this one as a JPEG and add it again.");
+export const CLIENT_OPT_OUT = msg("This client asked us not to post photos of their property.");
+export const NO_CLIENT = msg("This photo isn't on a job, visit or client anymore, so it can't be posted.");
 export type CantShare = "format" | "client_opt_out" | "no_client";
 export const CANT_SHARE: Record<CantShare, string> = { format: FORMAT_REFUSAL, client_opt_out: CLIENT_OPT_OUT, no_client: NO_CLIENT };
 

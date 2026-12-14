@@ -151,7 +151,7 @@ export function RequestPage() {
   const salesperson = memberName(team.data?.find((m) => m.user_id === r.assigned_to));
   // The request's salesperson goes out, unless someone picks another.
   const assessment = (): VisitInput => ({ request_id: r.id, property_id: r.property?.id ?? null, title: t("Assessment: {title}", { title: r.title }), kind: "assessment", assignee_ids: r.assigned_to ? [r.assigned_to] : [], context: { label: t("Request #{number} · {client}", { number: r.number, client: r.client?.display_name ?? "" }), to: `/requests/${r.id}` } });
-  const visitWhen = (v: (typeof r.visits)[number]) => (v.starts_at ? bookingSpan(v.starts_at, v.ends_at, timeZone, companyCountry()) : v.scheduled_on ? t("{date} · anytime", { date: formatDate(v.scheduled_on) }) : t("Not scheduled"));
+  const visitWhen = (v: (typeof r.visits)[number]) => (v.starts_at ? bookingSpan(v.starts_at, v.ends_at, timeZone, companyCountry(), t) : v.scheduled_on ? t("{date} · anytime", { date: formatDate(v.scheduled_on) }) : t("Not scheduled"));
   const visitPeople = (v: (typeof r.visits)[number]) => v.assignees.map((a) => memberName(team.data?.find((m) => m.user_id === a.user_id))).filter(Boolean).join(", ");
 
   // Whoever can sell, and whoever has it now (even off the team since), with a face and their role.

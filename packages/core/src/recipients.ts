@@ -11,6 +11,7 @@
  * company that had contacts before this existed keeps it off until an owner or admin says yes.
  */
 import { isPlaceholderEmail } from "./email";
+import { translator, type Translate } from "./i18n";
 
 /** The most people one send goes to: the client, their contacts, and addresses typed in. */
 export const MAX_RECIPIENTS = 10;
@@ -163,9 +164,10 @@ export function uniqueAddresses(channel: "email" | "sms", addresses: readonly (s
 }
 
 /** "Ana Smith", "Ana Smith and Bo Lee", "Ana Smith, Bo Lee and 2 others": who a message went to, in a line. */
-export function recipientNames(recipients: ReadonlyArray<{ to: string; name?: string | null }>): string {
+export function recipientNames(recipients: ReadonlyArray<{ to: string; name?: string | null }>, t: Translate = translator("en")): string {
   const names = recipients.map((r) => r.name?.trim() || r.to);
-  if (names.length <= 2) return names.join(" and ");
-  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`;
-  return `${names[0]}, ${names[1]} and ${names.length - 2} others`;
+  if (names.length <= 1) return names.join("");
+  if (names.length === 2) return t("{first} and {second}", { first: names[0], second: names[1] });
+  if (names.length === 3) return t("{first}, {second} and {third}", { first: names[0], second: names[1], third: names[2] });
+  return t("{first}, {second} and {count} others", { first: names[0], second: names[1], count: names.length - 2 });
 }

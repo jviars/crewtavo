@@ -302,7 +302,7 @@ export function LineItems({
       unwrap(await supabase().from(table).delete().eq("id", line.id));
       const after = key && promoJob ? await readJobDiscounts(promoJob.id) : null;
       const rest = lines.filter((l) => l.id !== line.id);
-      return { line, note: key && promoJob ? removedPromoWords(key, parentId, before, after, promoJob.repeats, rest) : null };
+      return { line, note: key && promoJob ? removedPromoWords(key, parentId, before, after, promoJob.repeats, rest, t) : null };
     },
     // Gone at once (the totals follow), and put back from the toast: a new row with the same fields.
     onSuccess: ({ line, note }) => {
@@ -338,7 +338,7 @@ export function LineItems({
   const totals = useMemo(() => lineSums(shown, { optionId: viewing, shownOptionId, withOptions }), [shown, viewing, shownOptionId, withOptions]);
   const place = offers ? options : null;
   // Without options, a line group's add-ons have the tier words the Client Hub and the paper give them.
-  const tiers = useMemo(() => (table === "quote_line_items" && !offers ? optionLabels(lines) : null), [table, offers, lines]);
+  const tiers = useMemo(() => (table === "quote_line_items" && !offers ? optionLabels(lines, t) : null), [table, offers, lines]);
   const chipOf = (line: Line) => addOnLabel(line, { offers, tier: tiers?.get(line.id) });
 
   return (

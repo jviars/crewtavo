@@ -4,7 +4,7 @@
  * tomorrow for three weeks.
  * Pure: the caller reads the schedule and passes the busy times in.
  */
-import { msg, translator, type Locale } from "./i18n";
+import { msg, translator, type Locale, type Translate } from "./i18n";
 import { dateTag, endWithStop } from "./regional";
 import { scheduleSettings } from "./routing";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "./time";
@@ -251,13 +251,14 @@ export function timeZoneLabel(timeZone: string, at = new Date(), language: Local
 }
 
 /** "Tue, Jan 14, 10:00 to 11:00 AM": a time asked for or booked, start to end, as the office reads it. */
-export function bookingSpan(startsAt: string, endsAt: string | null, timeZone: string, country?: string | null): string {
-  const day = new Date(startsAt).toLocaleDateString(dateTag(country), { weekday: "short", month: "short", day: "numeric", timeZone });
-  const start = clock(Date.parse(startsAt), timeZone, country);
-  if (!endsAt) return `${day}, ${start}`;
-  const end = clock(Date.parse(endsAt), timeZone, country);
+export function bookingSpan(startsAt: string, endsAt: string | null, timeZone: string, country?: string | null, t: Translate = translator("en")): string {
+  const language = t.locale;
+  const day = new Date(startsAt).toLocaleDateString(dateTag(country, language), { weekday: "short", month: "short", day: "numeric", timeZone });
+  const start = clock(Date.parse(startsAt), timeZone, country, language);
+  if (!endsAt) return t("{day}, {start}", { day, start });
+  const end = clock(Date.parse(endsAt), timeZone, country, language);
   const half = HALF.exec(end)?.[0];
-  return `${day}, ${half && start.endsWith(half) ? start.slice(0, -half.length) : start} to ${end}`;
+  return t("{day}, {start} to {end}", { day, start: half && start.endsWith(half) ? start.slice(0, -half.length) : start, end });
 }
 
 /**
