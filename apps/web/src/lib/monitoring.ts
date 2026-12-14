@@ -1,5 +1,5 @@
 /**
- * Error reporting to Sentry, or to any Sentry-compatible service such as a self-hosted GlitchTip:
+ * Error reporting to GlitchTip, or to any Sentry-compatible service such as Sentry itself:
  * the server's own (CREWTAVO_SENTRY_DSN), or on a released server Crewtavo's, as its owners allow
  * (the API decides, in /api/config: apps/api/src/lib/monitoring.ts). The SDK (sentry.ts) is
  * downloaded only then, so it never adds to the main bundle. Before anything leaves the browser,

@@ -1,5 +1,5 @@
 /**
- * Error reporting to Sentry, or to any Sentry-compatible service such as a self-hosted GlitchTip.
+ * Error reporting to GlitchTip, or to any Sentry-compatible service such as Sentry itself.
  * server.ts starts @sentry/node (monitoring-node.ts); everything else reports through reportError(),
  * which does nothing while reporting is off. Errors only: no tracing or sessions. scrubEvent
  * (packages/core/src/privacy.ts) strips personal data first.

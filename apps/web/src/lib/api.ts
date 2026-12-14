@@ -21,7 +21,7 @@ export interface AppConfig {
   platform?: "railway" | "compose" | "server";
   mapsBrowserKey: string | null;
   turnstileSiteKey: string | null;
-  /** Error reporting (Sentry or GlitchTip), when the deployment sets CREWTAVO_SENTRY_DSN. */
+  /** Error reporting (GlitchTip or Sentry), when the deployment sets CREWTAVO_SENTRY_DSN. */
   sentry: MonitoringConfig | null;
   /**
    * `emailCodes`: a sub can get a sign-in code by email, since this Crewtavo sends email in some way
