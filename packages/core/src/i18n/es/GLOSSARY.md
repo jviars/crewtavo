@@ -93,7 +93,7 @@ Read the line in its screen before writing it: the same English can need differe
 | Roofing square, as a quantity | cuadrado / cuadrados | "24.2 cuadrados"; the concept stays "cuadrado de techo" |
 | Steep roof | Techo empinado | |
 | Layer (of old roof) | Capa | Tear-off lines: "2 capas" |
-| Waste (cutting waste on a roof) | Desperdicio | "con 10 % de desperdicio" |
+| Waste (cutting waste on a roof) | Desperdicio | "con 10% de desperdicio" (a percent takes no space before %, as es-US writes it) |
 | per (a unit price) | por | "$95 por hoja", never a/an: "$560 por cuadrado" |
 | Pitch (a roof's) | Inclinación | |
 | Tear-off | Retiro del techo viejo | |

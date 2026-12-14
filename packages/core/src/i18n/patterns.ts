@@ -160,7 +160,7 @@ export function spanishLine(text: string): string {
       return `${ES_WEEKDAYS[WEEKDAYS.indexOf(g.dy!)]} ${Number(g.d)} de ${ES_MONTHS[MONTHS.indexOf(g.mon!)]}`;
     })
     .replace(/(de \w+) to (\p{L}{3} )/gu, "$1 a $2")
-    .replace(/\b(\d[\d,.]*) squares?\b/g, (_, n: string) => `${n} ${n === "1" ? "cuadro" : "cuadros"}`)
+    .replace(/\b(\d[\d,.]*) squares?\b/g, (_, n: string) => `${n} ${n === "1" ? "cuadrado" : "cuadrados"}`)
     .replace(/\b(\d[\d,.]*) days?\b/g, (_, n: string) => `${n} ${n === "1" ? "día" : "días"}`);
 }
 
