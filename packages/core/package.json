@@ -92,6 +92,7 @@
     "./subOffers": "./src/subOffers.ts",
     "./phone": "./src/phone.ts",
     "./recipients": "./src/recipients.ts",
+    "./rainDay": "./src/rainDay.ts",
     "./marketing": "./src/marketing.ts",
     "./campaigns": "./src/campaigns.ts",
     "./reviews": "./src/reviews.ts",

@@ -16,7 +16,7 @@ import { geocodeAddress, suggestPlaces, type AddressParts } from "../services/ex
 import { bookAskedTime, nextOpenings } from "../services/onlineBooking";
 import { geocodeLater, geocodeProperty } from "../services/properties";
 import { answerVisitChange } from "../services/visitChanges";
-import { bulkVisits, createVisits, findTime, generateVisits, MAX_ROUTE_STOPS, newVisitInput, previewRoute, saveRoute, scheduleRange, shiftDay, undoRoute, updateVisit, visitChangeInput, type Scope } from "../services/schedule";
+import { bulkVisits, createVisits, findTime, generateVisits, MAX_ROUTE_STOPS, newVisitInput, previewRoute, previewShift, saveRoute, scheduleRange, shiftDay, undoRoute, updateVisit, visitChangeInput, type Scope } from "../services/schedule";
 
 export { MAX_ROUTE_STOPS } from "../services/schedule";
 
@@ -146,9 +146,16 @@ schedule.patch("/visits/:id", requireUser, requireCompany(WITH_SUBS), async (c) 
   return c.json(await updateVisit(scope(c), param(c, "id"), await readJson(c, visitChangeInput)));
 });
 
+const shiftBody = z.object({ from_date: isoDate, to_date: isoDate, crew_id: uuid.optional() });
+
 /** Rain day: move every open visit from one date to another, keeping each visit's local time. */
 schedule.post("/schedule/shift", requireUser, requireCompany(DISPATCH), async (c) => {
-  return c.json(await shiftDay(scope(c), await readJson(c, z.object({ from_date: isoDate, to_date: isoDate, crew_id: uuid.optional() }))));
+  return c.json(await shiftDay(scope(c), await readJson(c, shiftBody)));
+});
+
+/** Rain day, before moving: the visits it would move, and which clients hear by themselves and which to call. */
+schedule.post("/schedule/shift/preview", requireUser, requireCompany(DISPATCH), async (c) => {
+  return c.json(await previewShift(scope(c), c.env, await readJson(c, shiftBody)));
 });
 
 // No crew_id (or null) means the visits with no crew, never every crew's at once.

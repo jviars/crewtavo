@@ -6,10 +6,15 @@
  * schedule (private.schedules_crew).
  */
 import { addDays, daysOff, DISPATCH, localDate, localTime, scheduleSettings, weekday, workdays, zonedTimeToUtc, type Permission, type Role } from "@crewtavo/core";
+import type { Condition } from "@crewtavo/core/automations";
+import { rainDayHeard, type RainDayBusiness, type RainDayMiss, type RainDayWay } from "@crewtavo/core/rainDay";
+import { contactMessages, type RecipientContact } from "@crewtavo/core/recipients";
 import { z } from "zod";
 import type { Env } from "../env";
 import { dbError, HttpError, isoDate, must, uuid } from "../lib/http";
+import { emailReady, smsReady } from "../lib/notify";
 import { adminClient, type Db } from "../lib/supabase";
+import { stoppedNumbers } from "./recipients";
 import { materializeJob, recurringJob } from "../tasks";
 import { arrivalTime, fitQuietly } from "./routes";
 import { settingsAs } from "../lib/companySettings";
@@ -360,20 +365,35 @@ export async function scheduleRange(s: Scope, from: string, to: string, crew?: s
   return { visits: scheduled, unscheduled: must(unscheduled), crews: must(crews), events, crew_members: must(members) };
 }
 
-/** Rain day: move every open visit from one date to another, keeping each visit's local time. */
-export async function shiftDay(s: Scope, body: { from_date: string; to_date: string; crew_id?: string }): Promise<{ moved: number }> {
+export interface ShiftBody {
+  from_date: string;
+  to_date: string;
+  crew_id?: string;
+}
+
+/**
+ * The visits a rain day moves: every open one on `from_date`, one crew's or everyone's. Moving
+ * them (shiftDay) and the list of whom to call first (previewShift) both ask here, so the list is
+ * of the visits that move.
+ */
+async function rainDayVisits(s: Scope, body: ShiftBody) {
   if (!DISPATCH.includes(s.role)) throw new HttpError(403, "Your role can't move visits.");
   // Without "Schedule the whole team", a crew lead shifts their own crew (the database checks it's theirs).
   if (!s.permissions.includes("schedule") && !body.crew_id) throw new HttpError(400, "Pick your crew to move its visits.");
-  const tz = await companyTimeZone(s);
   let query = s.db
     .from("visits")
-    .select("id, starts_at, ends_at")
+    .select("id, title, kind, status, starts_at, ends_at, property_id, job:jobs(client_id, kind), request:requests(client_id), quote:quotes!visits_quote_fkey(client_id), property:properties(client_id, line1, city)")
     .eq("company_id", s.companyId)
     .eq("scheduled_on", body.from_date)
     .not("status", "in", "(completed,cancelled)");
   if (body.crew_id) query = query.eq("crew_id", body.crew_id);
-  const visits = must(await query);
+  return must(await query.order("starts_at", { nullsFirst: false }).order("title").order("id"));
+}
+
+/** Rain day: move every open visit from one date to another, keeping each visit's local time. */
+export async function shiftDay(s: Scope, body: ShiftBody): Promise<{ moved: number }> {
+  const visits = await rainDayVisits(s, body);
+  const tz = await companyTimeZone(s);
 
   const updates = visits.map((v) => {
     if (!v.starts_at) return { id: v.id, scheduled_on: body.to_date };
@@ -386,6 +406,93 @@ export async function shiftDay(s: Scope, body: { from_date: string; to_date: str
     if (error) throw dbError(error);
   }
   return { moved: updates.length };
+}
+
+/** One visit a rain day would move, and whether its client hears about it (core rainDayHeard). */
+export interface RainDayStop {
+  id: string;
+  title: string;
+  starts_at: string | null;
+  client: string | null;
+  /** A number to call: the client's, or else a contact's. */
+  phone: string | null;
+  address: string | null;
+  /** The property's access instructions ("ring the bell, gate's on the left"), when the person may read them. */
+  note: string | null;
+  heard: RainDayWay[] | null;
+  miss: RainDayMiss | null;
+}
+
+/** As many of a client's contacts as a message looks at (services/recipients.ts). */
+const CONTACTS_PER_CLIENT = 50;
+
+/**
+ * Rain day's list of whom to call before moving: the visits shiftDay would move, each with whether
+ * its client hears from the "visit moved" message by itself, and how. Changes nothing. Read with the
+ * server's client where a message is decided the same way (the rules, who texted STOP); the
+ * instructions at each property with the person's own, as only the office and the crew on the day
+ * may read them.
+ */
+export async function previewShift(s: Scope, env: Env, body: ShiftBody): Promise<{ visits: RainDayStop[] }> {
+  const visits = await rainDayVisits(s, body);
+  if (!visits.length) return { visits: [] };
+  const admin = adminClient(env);
+  const clientOf = (v: (typeof visits)[number]) => v.job?.client_id ?? v.request?.client_id ?? v.quote?.client_id ?? v.property?.client_id ?? null;
+  const clientIds = [...new Set(visits.map(clientOf).filter((id): id is string => Boolean(id)))];
+  const propertyIds = [...new Set(visits.map((v) => v.property_id).filter((id): id is string => Boolean(id)))];
+  const none = { data: [], error: null };
+  const [rules, company, clients, contacts, access, email, sms] = await Promise.all([
+    admin.from("automation_rules").select("conditions, actions").eq("company_id", s.companyId).eq("trigger", "visit.rescheduled").eq("enabled", true),
+    admin.from("companies").select("timezone, settings").eq("id", s.companyId).maybeSingle(),
+    clientIds.length
+      ? admin.from("clients").select("id, display_name, email, phone, sms_opt_out_at, status, tags, lead_source").eq("company_id", s.companyId).in("id", clientIds)
+      : none,
+    clientIds.length
+      ? admin.from("client_contacts").select("id, client_id, name, email, phone, notify_email, notify_sms").eq("company_id", s.companyId).in("client_id", clientIds).order("is_primary", { ascending: false }).order("name")
+      : none,
+    propertyIds.length ? s.db.from("property_access").select("property_id, instructions").eq("company_id", s.companyId).in("property_id", propertyIds) : none,
+    emailReady(env, s.companyId),
+    smsReady(env, s.companyId),
+  ]);
+  const co = must(company);
+  const byClient = new Map(must(clients).map((c) => [c.id, c]));
+  const contactsOf = new Map<string, RecipientContact[]>();
+  for (const c of must(contacts)) {
+    const list = contactsOf.get(c.client_id) ?? [];
+    if (list.length < CONTACTS_PER_CLIENT) list.push(c);
+    contactsOf.set(c.client_id, list);
+  }
+  // What the crew on the day may read and the office always can; a crew lead planning ahead may not.
+  const notes = new Map((access.error ? [] : access.data ?? []).map((a) => [a.property_id, a.instructions?.trim() || null]));
+  const stopped = await stoppedNumbers(admin, s.companyId, [...byClient.values()].map((c) => c.phone).concat(must(contacts).map((c) => c.phone)));
+  const business: RainDayBusiness = {
+    rules: must(rules).map((r) => ({ conditions: (r.conditions ?? []) as unknown as Condition[], actions: (Array.isArray(r.actions) ? r.actions : []) as Array<{ type: string }> })),
+    ready: { email, sms },
+    contactsOn: contactMessages(co.settings as Record<string, unknown> | null).enabled,
+    stopped,
+    to: body.to_date,
+    today: localDate(new Date(), co.timezone || "UTC"),
+  };
+
+  return {
+    visits: visits.map((v) => {
+      const id = clientOf(v);
+      const client = id ? byClient.get(id) ?? null : null;
+      const people = id ? contactsOf.get(id) ?? [] : [];
+      const heard = rainDayHeard({ kind: v.kind, status: v.status, job_kind: v.job?.kind ?? null, client: client && { ...client, tags: client.tags ?? [] }, contacts: people }, business);
+      return {
+        id: v.id,
+        title: v.title,
+        starts_at: v.starts_at,
+        client: client?.display_name ?? null,
+        phone: client?.phone?.trim() || people.find((p) => p.phone?.trim())?.phone?.trim() || null,
+        address: [v.property?.line1, v.property?.city].filter(Boolean).join(", ") || null,
+        note: (v.property_id && notes.get(v.property_id)) || null,
+        heard: heard.ways ?? null,
+        miss: heard.miss ?? null,
+      };
+    }),
+  };
 }
 
 /**

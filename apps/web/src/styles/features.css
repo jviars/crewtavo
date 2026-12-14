@@ -259,6 +259,24 @@
 .visit-pick-text { display: grid; flex: 1 1 auto; min-width: 0; }
 .visit-pick-text strong { font-weight: 600; }
 .visit-pick-sub { margin-top: 2px; font-size: var(--fs-12); color: var(--text-3); }
+
+/* Rain day: whom to call before moving, as inbox rows under the dates; the list scrolls, the buttons stay. */
+.rain-calls { margin-top: 16px; }
+.rain-lead { margin: 16px 0 4px; font-size: var(--fs-13); color: var(--text-2); }
+.rain-calls .rain-lead { margin-top: 0; }
+.rain-lead a { font-weight: 600; }
+.rain-list { max-height: min(46vh, 440px); overflow-y: auto; }
+.rain-list .il-extra { display: grid; gap: 3px; }
+.rain-why { font-size: var(--fs-12); font-weight: 600; color: var(--warning); }
+.rain-note { display: flex; align-items: flex-start; gap: 5px; font-size: var(--fs-12); color: var(--text-2); }
+.rain-note svg { flex: none; margin-top: 2px; color: var(--quiet); }
+.rain-list .il-aside .btn { white-space: nowrap; }
+/* A phone: the sheet scrolls, not the list within it, and a round call button in place of the number. */
+@media (max-width: 900px) {
+  .rain-list { max-height: none; overflow: visible; }
+  .rain-call { width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 50%; background: var(--fill-2); color: var(--green); }
+  .rain-call-number { display: none; }
+}
 /* The job picked: one row on a hairline, with Change on the right. */
 .visit-pick-row[data-picked] { align-items: center; padding: 8px 0 10px; border-bottom-color: var(--divider); cursor: default; }
 .visit-pick-row[data-picked]:hover { background: none; }
