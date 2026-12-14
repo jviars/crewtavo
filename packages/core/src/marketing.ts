@@ -595,8 +595,8 @@ export function saysHowToStop(text: string): boolean {
  * business's own words already say how to stop (saysHowToStop: "Reply STOP", not "stop by" or
  * "one-STOP shop"). Emails carry one-click unsubscribe instead.
  */
-export function withStopLine(text: string): string {
-  return saysHowToStop(text) ? text : `${text.trimEnd()}\n\n${STOP_LINE}`;
+export function withStopLine(text: string, line: string = STOP_LINE): string {
+  return saysHowToStop(text) ? text : `${text.trimEnd()}\n\n${line}`;
 }
 
 /** The characters a text can use and still be 160 to a segment (GSM 03.38's basic set); the ones after the space count as two. */

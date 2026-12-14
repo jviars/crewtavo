@@ -160,11 +160,26 @@ export function reviewMessageFor(
   settings: { review_message?: unknown; review_message_es?: unknown } | null | undefined,
   locale: string | null | undefined,
 ): string {
+  return reviewWordsFor(settings, locale).text;
+}
+
+/**
+ * The review request's words for someone who reads `locale` (reviewMessageFor), with the language
+ * they're in: a Spanish reader whose business wrote only its own English gets English, and the
+ * subject, greeting and STOP line go with the words, not with the reader.
+ */
+export function reviewWordsFor(
+  settings: { review_message?: unknown; review_message_es?: unknown } | null | undefined,
+  locale: string | null | undefined,
+): { text: string; locale: "en" | "es" } {
   const own = typeof settings?.review_message === "string" ? settings.review_message : "";
   if (locale === "es") {
     const spanish = typeof settings?.review_message_es === "string" ? settings.review_message_es : "";
-    if (spanish.trim()) return spanish;
-    if (!own.trim() || own === DEFAULT_REVIEW_MESSAGE) return spanishOf(DEFAULT_REVIEW_MESSAGE) ?? DEFAULT_REVIEW_MESSAGE;
+    if (spanish.trim()) return { text: spanish, locale: "es" };
+    if (!own.trim() || own === DEFAULT_REVIEW_MESSAGE) {
+      const ours = spanishOf(DEFAULT_REVIEW_MESSAGE);
+      if (ours) return { text: ours, locale: "es" };
+    }
   }
-  return own || DEFAULT_REVIEW_MESSAGE;
+  return { text: own || DEFAULT_REVIEW_MESSAGE, locale: "en" };
 }

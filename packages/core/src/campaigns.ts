@@ -276,11 +276,14 @@ export function automatedRuleUpdate(rule: AutomatedRuleRow | null | undefined, k
   const days = form.days ?? current?.days ?? campaign.days.default;
   const subject = form.subject ?? current?.subject ?? (campaign.starter.actions[0] as { subject: string }).subject;
   const body = form.body ?? current?.body ?? (campaign.starter.actions[0] as { body: string }).body;
+  // A Spanish version written in Automations stays: the card edits the English only.
+  const was = Array.isArray(rule?.actions) ? (rule.actions as Action[])[0] : undefined;
+  const es = was?.type === "send_email" && was.es ? { es: was.es } : {};
   const change = {
     trigger: campaign.trigger,
     conditions: campaign.conditions(days),
     delay_minutes: campaign.daysIn === "delay" ? days * 1440 : 0,
-    actions: [{ type: "send_email", subject, body }] as Action[],
+    actions: [{ type: "send_email", subject, body, ...es }] as Action[],
     ...(form.enabled === undefined ? {} : { enabled: form.enabled }),
   };
   if (!rule) {

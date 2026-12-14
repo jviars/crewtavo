@@ -111,6 +111,14 @@ describe("a card's rule", () => {
     expect(automatedRuleUpdate(starter("win_back"), "win_back", { days: 45 })).toMatchObject({ delay_minutes: 64800, description: "Emails the client 45 days after a quote is marked lost, if it still is." });
   });
 
+  it("keeps a Spanish version written in Automations when the card saves the English", () => {
+    const es = { subject: "¿Alguna pregunta?", body: "Hola {{client.first_name}}, {{link}}" };
+    const withSpanish = { ...starter("close_quotes"), actions: [{ ...email("close_quotes"), es }] };
+    expect(automatedRuleUpdate(withSpanish, "close_quotes", { days: 5, subject: "Any questions?" }).actions).toEqual([
+      { type: "send_email", subject: "Any questions?", body: email("close_quotes").body, es },
+    ]);
+  });
+
   it("doesn't change the switch unless it's told to", () => {
     expect(automatedRuleUpdate(starter("win_back"), "win_back", { body: "Hi again, {{link}}" })).not.toHaveProperty("enabled");
     expect(automatedRuleUpdate(starter("win_back"), "win_back", { enabled: true })).toMatchObject({ enabled: true });
