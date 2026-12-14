@@ -149,24 +149,61 @@ word by the `english…` tests, and no English expectation changes in a Spanish 
 Turning Spanish on is the owner's decision (rule 1). The milestones mark where a launch would make
 sense.
 
-### 1. Ready for a beta (1 chunk, about 300 strings)
+### How a chunk is run
+
+What worked on 2026-12-14, for milestones 1–3:
+
+- **One helper per chunk, in its own worktree, in waves.** Chunks whose folders don't overlap run
+  side by side (2a, 2b, 2c and 3a together; then 2d and 3b). A chunk that touches what another is
+  changing waits for the next wave.
+- **The brief** names the folders, a catalog file of the chunk's own (`es/<area>.ts`, registered in
+  `parts`), its routes for `onSpanishScreen()`, the end-of-file block in `es/errors.ts` for its
+  server errors, and the rules: the switch stays off, English output never changes (every place it
+  did is listed as file:line old → new), no migrations (stop and report instead), tests only (no
+  servers, no browser), one commit, no push.
+- **Merging.** Cherry-pick each helper's commit onto the branch, oldest wave first. The shared
+  files conflict only as lists: `COVERED`, `onSpanishScreen()`, `parts`, the glossary and the end
+  of `es/errors.ts`; keep both sides. Then `node scripts/i18n.mjs check`: a key two helpers both
+  wrote is kept once, by the glossary when they differ.
+- **Review.** Read every diff line that touches English, and a sample of the Spanish against the
+  glossary. Then the full checks, then one look at the merged screens in Spanish at 375px and
+  desktop on your own stack with the switch on locally, reverted before committing.
+- **Who.** Sonnet for screens; Haiku did the 96-string Messages screen correctly with English
+  untouched (a small chunk; its wording was a little looser), so it can take small, plain screens
+  or fill catalog lines; a larger model reviews and merges.
+
+### 1. Ready for a beta (1 chunk, about 300 strings) — built, but for package 7's runs
 
 All of it behind the switch, so nothing shows while it's off.
 
-- A Beta tag beside Español wherever a language is chosen, and one line saying the Spanish is mostly
-  translated by AI, with a **Report a translation problem** link. Where reports go is the owner's
-  choice: a GitHub issue form (needs a GitHub account) or a form on crewtavo.com that keeps them, as
-  the interest list does.
-- The Spanish starter terms, which print above a client's signature, tell the office they were
-  translated by AI and should be read before use.
-- Package 3's leftovers: review reminders in the client's language (a Spanish default and subject,
-  only while the business hasn't written its own), the rule editor's preview in the tab's language,
-  and one way of writing dates on a client's pages.
-- Errors a crew member or client can still meet in English: the Hub's server errors with no shape in
-  `es/errors.ts`, and database errors raised on the crew's and the client's paths.
-- Package 7 for crews and clients: the two Spanish Playwright runs with axe, and the layout at 375px.
-  Ask the owner before adding the test-only way to turn the switch on (package 7.2).
-- The standing rule (below) goes into AGENTS.md.
+- [x] A Beta tag beside Español wherever someone chooses Spanish for themselves, their business or
+  their team (Profile, the sign-in page, My day's question, the setup question, Company, an invite,
+  a client's language), and one line saying it's mostly translated by AI with a **Report a
+  translation problem** link (`components/SpanishBeta.tsx`). Never on a client's own pages: there
+  the business speaks, and a client tells the business.
+- [x] Reports go to a Spanish translation form on GitHub (`.github/ISSUE_TEMPLATE/translation.yml`,
+  label `spanish`, in both languages), opened by `translationReportUrl()` in
+  `apps/web/src/lib/problemReport.ts` with the screen filled in. GitHub shows the form once it's on
+  main. It needs a GitHub account, which a Spanish-speaking solo owner may not have: a form on
+  crewtavo.com that keeps reports, as the interest list does, is the owner's call, and only that
+  function changes.
+- [x] The Spanish starter terms tell the office, under the terms box, that a Spanish client gets them
+  translated by AI and should have them checked, and show them (`settings/SpanishTerms.tsx`).
+- [x] Review reminders in the client's language while the business sends Crewtavo's own reminder
+  (`reminderWordsFor`), with the Spanish subject, greeting, STOP line and footer; a reminder the
+  business wrote goes as written.
+- [x] Testing a rule from the Español tab shows its Spanish version with Spanish dates; the tab is
+  one for the whole rule now.
+- [x] Dates on a client's pages: a short date is written as es-US Intl writes it, "14 dic 2026", in
+  the Hub and in the lines the database writes ("Visita del 14 dic 2026"); a long one is "14 de
+  diciembre de 2026" on paper, as English is "December 14, 2026" there. The team's notifications
+  keep "el 10 de nov", which reads better in a sentence.
+- [x] Errors a client or crew member can still meet in English: routes/public.ts and what it calls,
+  in usted (`es/clientErrors.ts` for the `client::` lines), and the crew's paths, in tú.
+- [ ] Package 7 for crews and clients: the two Spanish Playwright runs with axe. Waiting for the
+  owner to allow the test-only way to turn the switch on (package 7.2). The layout at 375px was
+  looked at by hand with the switch on locally.
+- [x] The standing rule is in AGENTS.md.
 
 Launch point: **Beta 1, crews and clients.** Office screens stay English, as Jobber's admin screens do.
 
@@ -565,11 +602,52 @@ Don't start this until the owner says Spanish is being released.
   `npm run screenshots`, which pins `en-US` today.
 - Release notes follow the owner's release steps.
 
-## Ongoing cost
+## Upkeep
 
 Once an area is in `COVERED`, every change to it needs its Spanish in the same commit, from every
-session that works there. Tell the owner when a batch lands, so other work on staging isn't surprised
-by a failing coverage test.
+session that works there (AGENTS.md says so). Tell the owner when a chunk lands, so other work on
+staging isn't surprised by a failing coverage test.
+
+Keeping the Spanish complete costs little, because the checks fail a push that leaves a line out.
+What the checks can't see is quality: a line that's there but reads wrong, a tone that slips, a word
+that drifts from the glossary, a button that no longer fits. The upkeep is about those.
+
+What already runs on every push:
+
+- `node scripts/i18n.mjs check` and `missing`: every `t()` line has its Spanish, with the same
+  placeholders, and no key is written twice.
+- The coverage test: the files in `COVERED` have no English outside `t()`.
+- Core's i18n test: a database function whose wording changes fails until `es/lines.ts`,
+  `es/errors.ts` or `es/notices.ts` follows it.
+- The `english…` tests, which pin what English says word for word.
+
+To add, as one chunk after milestone 3, so the rest is built against them:
+
+1. **Tone.** No tú in what a client reads (`hub`, `booking`, `documents`, `print`, `publicPages`,
+   `clientErrors` and every `client::` line) and no usted toward the team: a test with a short list
+   of tell-tale forms (tienes, puedes, tu, haz… against tiene, puede, su, haga…) and an allow list.
+2. **Glossary.** For each glossary row, a catalog line whose English has the term uses the
+   glossary's Spanish (cotización, never presupuesto; cuadrilla, never equipo for a crew).
+3. **Style.** "10%" with no space, "n.º 12", dates as `patterns.ts` and es-US write them, a.m./p.m.
+   with periods, "la 1:00" and "las 2:00".
+4. **Length.** A Spanish line more than about 1.6 times its English on a button, tab, pill or
+   column head is listed for a look at 375px.
+
+And the habits:
+
+- **Browser runs.** Package 7's two Spanish runs, at 375px and desktop, in CI on staging once the
+  owner allows the test-only switch; a new screen in `COVERED` gets a line in one of them.
+- **Reports.** The Spanish translation form (`.github/ISSUE_TEMPLATE/translation.yml`, label
+  `spanish`) is read at each release. A fix changes the catalog, and adds a test where the same
+  mistake could come back.
+- **Every three months.** An agent reads the Spanish lines added since the last pass (`git log` on
+  `packages/core/src/i18n/es/`) against the glossary, with a larger model reviewing; the review
+  sheet is made again with the new lines first, for a native reader if the owner has one.
+- **A business's own two languages.** A rule or review message with a Spanish version whose English
+  is edited afterwards can say something the Spanish doesn't. The editor should say so when the
+  English changes (to build in the upkeep chunk).
+- **The website.** crewtavo.com keeps the docs twice, at `/` and `/es/`. A docs change lands in both,
+  or the Spanish page says it's behind.
 
 ## Checklist
 

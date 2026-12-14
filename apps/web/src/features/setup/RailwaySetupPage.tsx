@@ -55,13 +55,18 @@ function RailwayStage({ projectName }: { projectName: string | null }) {
   return (
     <div className={o.stack} style={{ gap: 12 }}>
       <span className={o.lbl}><Icon name="external" size={12} />{t("On Railway's screen")}</span>
-      <div className={o.mock}>
+      {/* Railway's own screen is in English, so its drawing is too; what to press is said in the person's language. */}
+      <div className={o.mock} lang="en">
         <header><RailwayMark className={o.rw} />Railway<span>railway.com</span></header>
-        <h4>{t("Authorize Crewtavo")}</h4>
-        <p>{t("Choose what Crewtavo can use, then authorize it.")}</p>
-        <label>{t("Projects")}</label>
-        <div className={o.mSel}>{projectName ?? t("Your Crewtavo project")}<Icon name="chevronDown" size={14} /><span className={o.call}><i>1</i>{t("Only this project")}</span></div>
-        <div className={o.mBtn}>{t("Authorize")}<span className={o.call}><i>2</i>{t("Press Authorize")}</span></div>
+        {/* i18n-ignore: Railway's words */}
+        <h4>Authorize Crewtavo</h4>
+        {/* i18n-ignore */}
+        <p>Choose what Crewtavo can use, then authorize it.</p>
+        {/* i18n-ignore */}
+        <label>Projects</label>
+        <div className={o.mSel}>{projectName ?? t("Your Crewtavo project")}<Icon name="chevronDown" size={14} /><span className={o.call} lang={t.locale}><i>1</i>{t("Only this project")}</span></div>
+        {/* i18n-ignore: Railway's button */}
+        <div className={o.mBtn}>Authorize<span className={o.call} lang={t.locale}><i>2</i>{t("Press Authorize")}</span></div>
         <svg className={o.ptr} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6.5 1.5L10 19z" fill="#fff" stroke="#13111c" strokeWidth="1.5" strokeLinejoin="round" /></svg>
       </div>
       <span className={o.lbl} style={{ marginTop: 18 }}><Icon name="home" size={12} />{t("Then, in Settings → Hosting")}<span className={o.tag} style={{ marginLeft: "auto" }}>{t("Example")}</span></span>
