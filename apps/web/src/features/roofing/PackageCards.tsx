@@ -11,6 +11,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { Button, cx } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { formatMoney, formatMoneyCents } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { highlightRoom, isRoofingCompany, MAX_OPTIONS, moneyText, moveItem, packageExtras, packagePriceLine, pickPackage, sameList, TIER_WORDS, type PackageStyle } from "./data";
 import styles from "./PackageCards.module.css";
@@ -113,7 +114,7 @@ export function PackagePicker(props: PackagePickerProps) {
   };
   return (
     <div className="stack-sm">
-      <div className={styles.picker} role="group" aria-label="Packages">
+      <div className={styles.picker} role="group" aria-label={t("Packages")}>
         {packages.map((p) => {
           const order = value.indexOf(p.id);
           const on = order >= 0;
@@ -127,7 +128,7 @@ export function PackagePicker(props: PackagePickerProps) {
                 <span className={styles.pickText}>
                   {p.tier && (props.highlights ? <span className={styles.pickTier}>{p.tier}</span> : <span className="chip">{p.tier}</span>)}
                   <strong>{p.name}</strong>
-                  <span className={styles.pickPrice}>{perSquare ? `${moneyText(perSquare, FORMAT)} a square` : packagePriceLine(p, roofing, FORMAT)}</span>
+                  <span className={styles.pickPrice}>{perSquare ? t("{price} a square", { price: moneyText(perSquare, FORMAT) }) : packagePriceLine(p, roofing, FORMAT)}</span>
                   {props.highlights && p.highlights.length > 0 ? (
                     <span className={styles.pickList}>
                       {p.highlights.slice(0, 3).map((h) => <span key={h}><Icon name="check" size={13} />{h}</span>)}
@@ -138,26 +139,26 @@ export function PackagePicker(props: PackagePickerProps) {
                   {flag && isExampleWarranty(p.warranty) && (
                     <span className={styles.pickFlag}>
                       <Icon name="alert" size={14} />
-                      Example warranty
+                      {t("Example warranty")}
                     </span>
                   )}
                 </span>
                 {on &&
                   (numbered ? (
-                    <span className={styles.pickNumber}><span className="sr-only">Option </span>{order + 1}</span>
+                    <span className={styles.pickNumber}><span className="sr-only">{t("Option")} </span>{order + 1}</span>
                   ) : (
                     <span className={styles.pickCheck} aria-hidden="true"><Icon name="check" size={14} bold /></span>
                   ))}
               </button>
               {fixed ? (
-                <span className={styles.pickFoot}>On the estimate now</span>
+                <span className={styles.pickFoot}>{t("On the estimate now")}</span>
               ) : many && !on && !multi ? (
-                <button type="button" className={styles.pickOffer} aria-label={`Offer ${p.name} as an option`} onClick={() => pick(p.id, true)}>
-                  <Icon name="plus" size={14} />Offer as an option
+                <button type="button" className={styles.pickOffer} aria-label={t("Offer {name} as an option", { name: p.name })} onClick={() => pick(p.id, true)}>
+                  <Icon name="plus" size={14} />{t("Offer as an option")}
                 </button>
               ) : numbered && on ? (
-                <button type="button" className={styles.pickOffer} aria-label={`Don't offer ${p.name}`} onClick={() => pick(p.id)}>
-                  <Icon name="x" size={14} />Take it off
+                <button type="button" className={styles.pickOffer} aria-label={t("Don't offer {name}", { name: p.name })} onClick={() => pick(p.id)}>
+                  <Icon name="x" size={14} />{t("Take it off")}
                 </button>
               ) : null}
             </div>
@@ -166,7 +167,7 @@ export function PackagePicker(props: PackagePickerProps) {
       </div>
       {many && (
         <p className={styles.pickNote} role="status">
-          {full ? `Up to ${MAX_OPTIONS} options. Take one off to offer another.` : value.length > 1 ? `${value.length} packages, each its own option on the estimate.` : ""}
+          {full ? t("Up to {max} options. Take one off to offer another.", { max: MAX_OPTIONS }) : value.length > 1 ? t("{count} packages, each its own option on the estimate.", { count: value.length }) : ""}
         </p>
       )}
     </div>
@@ -208,7 +209,7 @@ export function HighlightsField({ value, onChange, onCommit, disabled }: { value
   };
   return (
     <div className="field" role="group" aria-labelledby={labelId}>
-      <span id={labelId} className="field-label">Highlights <span className="optional">(optional)</span></span>
+      <span id={labelId} className="field-label">{t("Highlights")} <span className="optional">{t("(optional)")}</span></span>
       {value.length > 0 && (
         <ol ref={list} className={styles.highlights}>
           {value.map((line, i) => (
@@ -217,8 +218,8 @@ export function HighlightsField({ value, onChange, onCommit, disabled }: { value
                 className="input"
                 value={line}
                 maxLength={highlightRoom(value, i)}
-                aria-label={`Highlight ${i + 1}`}
-                placeholder="A short line about it"
+                aria-label={t("Highlight {n}", { n: i + 1 })}
+                placeholder={t("A short line about it")}
                 disabled={disabled}
                 onChange={(e) => onChange(value.map((l, j) => (j === i ? e.target.value : l)))}
                 onBlur={() => onCommit?.(value)}
@@ -229,17 +230,17 @@ export function HighlightsField({ value, onChange, onCommit, disabled }: { value
                   else e.currentTarget.blur();
                 }}
               />
-              <Button size="sm" variant="ghost" icon="chevronUp" aria-label={`Move highlight ${i + 1} up`} disabled={disabled || i === 0} onClick={() => change(moveItem(value, i, i - 1))} />
-              <Button size="sm" variant="ghost" icon="chevronDown" aria-label={`Move highlight ${i + 1} down`} disabled={disabled || i === value.length - 1} onClick={() => change(moveItem(value, i, i + 1))} />
-              <Button size="sm" variant="ghost" icon="x" aria-label={`Take highlight ${i + 1} off`} disabled={disabled} onClick={() => change(value.filter((_, j) => j !== i))} />
+              <Button size="sm" variant="ghost" icon="chevronUp" aria-label={t("Move highlight {n} up", { n: i + 1 })} disabled={disabled || i === 0} onClick={() => change(moveItem(value, i, i - 1))} />
+              <Button size="sm" variant="ghost" icon="chevronDown" aria-label={t("Move highlight {n} down", { n: i + 1 })} disabled={disabled || i === value.length - 1} onClick={() => change(moveItem(value, i, i + 1))} />
+              <Button size="sm" variant="ghost" icon="x" aria-label={t("Take highlight {n} off", { n: i + 1 })} disabled={disabled} onClick={() => change(value.filter((_, j) => j !== i))} />
             </li>
           ))}
         </ol>
       )}
       {canAdd ? (
-        <button type="button" className={`link-btn small ${styles.addLine}`} disabled={disabled} onClick={add}>Add a highlight</button>
+        <button type="button" className={`link-btn small ${styles.addLine}`} disabled={disabled} onClick={add}>{t("Add a highlight")}</button>
       ) : (
-        <span className="hint">That's as many as fit on its card.</span>
+        <span className="hint">{t("That's as many as fit on its card.")}</span>
       )}
     </div>
   );

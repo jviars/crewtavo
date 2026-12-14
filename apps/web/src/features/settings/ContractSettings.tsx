@@ -39,6 +39,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { supabase, unwrap } from "@/lib/api";
 import { ApiError } from "@/lib/errors";
 import { companyCountry, formatMoneyCents } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -417,7 +418,7 @@ export function ContractSettings() {
       {canEdit && examples.size > 0 && (
         <div className="callout callout-info">
           <Icon name="info" size={16} />
-          <span className="grow">{STARTER_NOTE}</span>
+          <span className="grow">{t(STARTER_NOTE)}</span>
         </div>
       )}
 
@@ -457,7 +458,7 @@ export function ContractSettings() {
           />
           <p className={styles.starterNote}>
             <Icon name="info" size={14} />
-            {STARTER_NOTE}
+            {t(STARTER_NOTE)}
           </p>
         </div>
       ) : (

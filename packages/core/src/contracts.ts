@@ -12,6 +12,7 @@
  * documents.ts; the paper is the web app's features/documents.
  */
 import type { TemplateSettings } from "./documents";
+import { msg } from "./i18n";
 import { moneyPrefix, toCents, type Amount } from "./money";
 import { monthFirst, writtenDate } from "./regional";
 import { isIsoDate, isTimeZoneName, localDate } from "./time";
@@ -314,8 +315,8 @@ function fnv1a64(text: string): string {
 /** A section to add to an empty library. */
 export type ContractStarter = Omit<ContractSection, "id">;
 
-/** Said wherever the example sections are offered. */
-export const STARTER_NOTE = "Example wording to start from — have your attorney review it before you use it.";
+/** Said wherever the example sections are offered: translated with t() where it is shown. */
+export const STARTER_NOTE = msg("Example wording to start from — have your attorney review it before you use it.");
 
 const terms = (title: string, body: string): ContractStarter => ({ title, body, place: "terms", initials: false });
 /** Plain words as they go into a section's HTML, with nothing read as a fill-in. */

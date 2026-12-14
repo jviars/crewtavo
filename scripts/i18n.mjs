@@ -58,7 +58,7 @@ export const COVERED = [
   // The pages a link opens with no account: referral, unsubscribe, report stop, a shared guide, a showcase, the license page.
   ...["LicensePage.tsx", "ReferralPage.tsx", "ReportStopPage.tsx", "SharedGuidePage.tsx", "ShowcasePage.tsx", "UnsubscribePage.tsx"].map((f) => `apps/web/src/features/public/${f}`),
   // Shared files the visit renders: the options bar and its records, the estimate list, the notes and what changed.
-  ...["quotes/QuoteOptions.tsx", "quotes/options.ts", "roofing/estimate/EstimateList.tsx", "roofing/estimate/NotesThread.tsx", "roofing/estimate/ChangeList.tsx"].map((f) => `apps/web/src/features/${f}`),
+  ...["quotes/QuoteOptions.tsx", "quotes/options.ts", "roofing/estimate/EstimateList.tsx", "roofing/estimate/NotesThread.tsx", "roofing/estimate/ChangeList.tsx", "roofing/estimate/data.ts", "roofing/PackageCards.tsx"].map((f) => `apps/web/src/features/${f}`),
 ];
 
 /** Where t()/msg()/<T> text is read from. */

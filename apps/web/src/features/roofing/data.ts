@@ -9,9 +9,11 @@
 import { STARTER_NOTE } from "@crewtavo/core/contracts";
 import { formulaVariables } from "@crewtavo/core/formulas";
 import { isExampleWarranty, PACKAGE_LIMITS } from "@crewtavo/core/presets";
+import { intlLocaleOf } from "@crewtavo/core/i18n";
 import { ROOFING_VARIABLE_NAMES, isRoofDrawing, savedRoofingQuantities } from "@crewtavo/core/roofing";
 import { featureOn } from "@/components/shell/nav";
 import { statusText } from "@/components/ui/StatusPill";
+import { t } from "@/lib/i18n";
 import { invoicesSettled, jobClosed, owed, sectionsOf, type FlowStep, type TakeoffRow } from "../paving/data";
 
 /** A roofing project's steps: measure, price, send the range, check and sign on site, then the job. */
@@ -335,14 +337,14 @@ export function moneyText(amount: number, format: { whole: (n: number) => string
 export function unitPrice(amount: number, unit: string, format: { whole: (n: number) => string; cents: (n: number) => string }, short = false): string {
   const price = moneyText(amount, format);
   if (WHOLE.test(unit.trim())) return price;
-  if (EACH.test(unit.trim())) return short ? price : `${price} each`;
+  if (EACH.test(unit.trim())) return short ? price : t("{price} each", { price });
   return `${price} / ${unitShort(unit)}`;
 }
 
 /** "$560 a square" for a roof priced by the square (else its price and unit), or null without one. */
 export function squarePrice(roof: { unit_price: number; unit: string } | null | undefined, format: { whole: (n: number) => string; cents: (n: number) => string }): string | null {
   if (!roof) return null;
-  return isSquareUnit(roof.unit) ? `${moneyText(roof.unit_price, format)} a square` : unitPrice(roof.unit_price, roof.unit, format);
+  return isSquareUnit(roof.unit) ? t("{price} a square", { price: moneyText(roof.unit_price, format) }) : unitPrice(roof.unit_price, roof.unit, format);
 }
 
 /**
@@ -355,9 +357,9 @@ export function packagePriceLine(
   format: { whole: (n: number) => string; cents: (n: number) => string },
 ): string {
   if (p.roof) return roofing ? squarePrice(p.roof, format)! : `${p.roof.name}, ${unitPrice(p.roof.unit_price, p.roof.unit, format)}`;
-  if (roofing) return "No roof picked yet";
+  if (roofing) return t("No roof picked yet");
   const included = p.items.filter((i) => i.kind === "included").length;
-  return included ? `${included} ${included === 1 ? "service" : "services"}` : "Nothing in it yet";
+  return included ? t.plural(included, { one: "{count} service", other: "{count} services" }, { count: included }) : t("Nothing in it yet");
 }
 
 /**
@@ -368,13 +370,19 @@ export function packagePriceLine(
 export function packageExtras(p: { highlights: readonly string[]; items: ReadonlyArray<{ kind: string }>; is_default: boolean }, roofing: boolean): string {
   const quick = roofing ? p.items.filter((i) => i.kind === "quick").length : 0;
   const extras = [
-    p.highlights.length ? `${p.highlights.length} ${p.highlights.length === 1 ? "highlight" : "highlights"}` : null,
-    quick ? `${quick} quick ${quick === 1 ? "add" : "adds"}` : null,
+    p.highlights.length ? t.plural(p.highlights.length, { one: "{count} highlight", other: "{count} highlights" }, { count: p.highlights.length }) : null,
+    quick ? t.plural(quick, { one: "{count} quick add", other: "{count} quick adds" }, { count: quick }) : null,
     // Only a roofer's new estimates start from the default package.
-    roofing && p.is_default ? "Default" : null,
+    roofing && p.is_default ? t("Default") : null,
   ].filter(Boolean);
-  return extras.length ? extras.join(" · ") : roofing ? "No quick adds" : "";
+  return extras.length ? extras.join(" · ") : roofing ? t("No quick adds") : "";
 }
+
+/** Names in a list: "A, B and C", "A, B y C" in Spanish. */
+const listOf = (names: string[]) =>
+  t.locale === "en"
+    ? names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` // i18n-ignore English only: other languages use Intl.ListFormat
+    : new Intl.ListFormat(intlLocaleOf(t.locale), { type: "conjunction" }).format(names);
 
 /**
  * What the packages page says while packages still have the example warranty setup gave them (core
@@ -384,8 +392,13 @@ export function packageExtras(p: { highlights: readonly string[]; items: Readonl
 export function exampleWarrantyNote(packages: ReadonlyArray<{ name: string; warranty: string }>): string | null {
   const names = packages.filter((p) => isExampleWarranty(p.warranty)).map((p) => p.name.trim());
   if (!names.length) return null;
-  const which = names.length === 1 ? `The warranty on ${names[0]} is` : names.length === packages.length ? "The warranties on your packages are" : `The warranties on ${names.slice(0, -1).join(", ")} and ${names.at(-1)} are`;
-  return `${which} from setup. ${STARTER_NOTE}`;
+  const which =
+    names.length === 1
+      ? t("The warranty on {name} is from setup.", { name: names[0] })
+      : names.length === packages.length
+        ? t("The warranties on your packages are from setup.")
+        : t("The warranties on {names} are from setup.", { names: listOf(names) });
+  return `${which} ${t(STARTER_NOTE)}`;
 }
 
 /** The parts of a service and a package item the quick-add chips need. */

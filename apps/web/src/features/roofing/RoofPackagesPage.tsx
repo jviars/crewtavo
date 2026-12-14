@@ -40,6 +40,7 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { packagePicture } from "@/lib/files";
 import { formatMoney, formatMoneyCents, timeAgo } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, useSession } from "@/lib/session";
 import { startTask } from "@/lib/tasks";
@@ -1130,7 +1131,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
             {isExampleWarranty(warranty) && (
               <div className="callout">
                 <Icon name="info" size={16} />
-                <div className="grow">{STARTER_NOTE}</div>
+                <div className="grow">{t(STARTER_NOTE)}</div>
               </div>
             )}
           </div>
@@ -1145,7 +1146,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
             {isExampleWarranty(pkg.warranty) && (
               <div className="callout">
                 <Icon name="info" size={16} />
-                <div className="grow">{STARTER_NOTE}</div>
+                <div className="grow">{t(STARTER_NOTE)}</div>
               </div>
             )}
           </div>

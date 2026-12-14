@@ -11,7 +11,7 @@
  * Quotes and invoices print as the business's estimate template. Add ?print=1 to print or save a PDF.
  */
 import { greetingName } from "@crewtavo/core/automations";
-import { documentColor } from "@crewtavo/core/documents";
+import { documentColor, spanishStarterTerms } from "@crewtavo/core/documents";
 import { lineTotal, regularPrice } from "@crewtavo/core/money";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -1522,7 +1522,8 @@ function InitialsCard({ sections, initials, onInitials, initialed, onInitial }: 
  */
 function TermsToRead({ contract }: { contract: QuoteContract }) {
   const id = useId();
-  const terms = contract.terms.trim();
+  // As the pages above print them: starter terms still exactly as they came read in Spanish in a Spanish Hub.
+  const terms = (t.locale === "es" && spanishStarterTerms(contract.terms)) || contract.terms.trim();
   const sections = [...contract.sections.filter((s) => s.place === "signatures"), ...contract.sections.filter((s) => s.place === "terms")];
   if (!terms && !sections.length) return null;
   return (

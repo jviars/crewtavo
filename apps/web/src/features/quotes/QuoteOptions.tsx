@@ -424,7 +424,7 @@ function EditOptionDialog({ option, onClose, onSaved }: { option: QuoteOptionRow
         <Field label={t("Warranty")} optional hint={t("One line: what it covers, and for how long.")}>
           <textarea className="textarea" rows={2} style={{ minHeight: 0 }} value={warranty} maxLength={PACKAGE_LIMITS.warranty} onChange={(e) => setWarranty(e.target.value)} />
         </Field>
-        {isExampleWarranty(warranty) && <p className="callout callout-info" style={{ margin: 0 }}>{STARTER_NOTE}</p>}
+        {isExampleWarranty(warranty) && <p className="callout callout-info" style={{ margin: 0 }}>{t(STARTER_NOTE)}</p>}
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />

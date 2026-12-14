@@ -120,6 +120,9 @@ export const defaultTerms = (trade?: string | null) => (trade && TRADE_TERMS[tra
  * English ones. Only ever printed in place of terms that are exactly a starter: words the business
  * typed or changed are its own and never translated. Kept here, beside the English, so the two
  * can't drift apart without it being seen.
+ *
+ * TODO before Spanish is turned on: have a native Spanish speaker read these (and the legal tone of
+ * "anticipo", "garantía" and "mano de obra") the way a client would.
  */
 export const DEFAULT_TERMS_ES =
   "Pago: un anticipo para apartar su lugar en la agenda, y el resto cuando termine el trabajo.\n" +
@@ -161,12 +164,13 @@ export const TRADE_TERMS_ES: Record<string, string> = {
 
 /**
  * The Spanish starter terms matching these, when they are exactly one of the English starters
- * (unchanged, fill-ins or not: the starters have none). Null for the business's own words, which
- * print as typed whatever the document's language.
+ * (unchanged, fill-ins or not: the starters have none). Compared trimmed, as the documents print
+ * them. Null for the business's own words, which print as typed whatever the document's language.
  */
 export function spanishStarterTerms(terms: string): string | null {
+  const own = terms.trim();
   for (const trade of Object.keys(TRADE_TERMS)) {
-    if (terms === TRADE_TERMS[trade]) return TRADE_TERMS_ES[trade] ?? DEFAULT_TERMS_ES;
+    if (own === TRADE_TERMS[trade]) return TRADE_TERMS_ES[trade] ?? DEFAULT_TERMS_ES;
   }
   return null;
 }
