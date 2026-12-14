@@ -35,6 +35,7 @@ import { toast, type ToastTone } from "@/lib/toast";
 import { readJobDiscounts } from "../jobs/JobDiscountNote";
 import { followedPriceOf } from "../roofing/packages";
 import styles from "./LineItems.module.css";
+import { T, t } from "@/lib/i18n";
 
 type Table = "quote_line_items" | "job_line_items" | "invoice_line_items";
 type Parent = "quote_id" | "job_id" | "invoice_id";
@@ -110,7 +111,7 @@ export function sizedBy(formula: string | null | undefined): boolean {
  */
 export function sizedPatch(rule: SizeRule, sqft: number): Pick<Line, "unit_price"> | Pick<Line, "quantity"> {
   const value = evaluateFormula(rule.formula, { area_sqft: sqft, area_sqyd: sqft / 9 });
-  if (value < 0) throw new Error("That size comes to less than zero. Check the item's formula in Settings.");
+  if (value < 0) throw new Error(t("That size comes to less than zero. Check the item's formula in Settings."));
   return rule.target === "unit_price" ? { unit_price: Math.round(value * 100) / 100 } : { quantity: Math.round(value * 1000) / 1000 };
 }
 /** The workflow color of the record the lines are on, for their toasts. */
@@ -160,8 +161,11 @@ export function lineSums(lines: readonly Line[], { optionId = null, shownOptionI
 }
 
 /** Where a line is, on a quote that offers options: "On every option", or "Only on Better". */
-export const placeName = (optionId: string | null | undefined, options: ReadonlyArray<{ id: string; name: string }>) =>
-  optionId ? `Only on ${options.find((o) => o.id === optionId)?.name ?? "one option"}` : "On every option";
+export const placeName = (optionId: string | null | undefined, options: ReadonlyArray<{ id: string; name: string }>) => {
+  if (!optionId) return t("On every option");
+  const name = options.find((o) => o.id === optionId)?.name;
+  return name ? t("Only on {name}", { name }) : t("Only on one option");
+};
 
 export function LineItems({
   table,
@@ -214,7 +218,7 @@ export function LineItems({
   const offers = table === "quote_line_items" && options.length > 0 && optionId !== null;
   const viewing = offers ? optionId : null;
   const shown = useMemo(() => visibleLines(lines, viewing), [lines, viewing]);
-  const viewingName = options.find((o) => o.id === viewing)?.name ?? "this option";
+  const viewingName = options.find((o) => o.id === viewing)?.name;
   // Where a new line goes: the option looked at, or every option.
   const [addToEvery, setAddToEvery] = useState(false);
   const services = useQuery({
@@ -249,7 +253,7 @@ export function LineItems({
       const s = services.data?.find((x) => x.id === serviceId);
       const row: Record<string, unknown> = s
         ? { service_id: s.id, name: s.name, description: s.description, unit: s.unit, unit_price: s.unit_price, taxable: s.taxable, quantity: 1 }
-        : { name: "New item", quantity: 1, unit: "ea", unit_price: 0 };
+        : { name: t("New item"), quantity: 1, unit: "ea", unit_price: 0 };
       // Sent only when this person was given it; otherwise the database fills it in from the item.
       if (table !== "invoice_line_items" && s && s.unit_cost !== undefined) row.unit_cost = s.unit_cost;
       if (table === "quote_line_items" && s) row.formula = s.formula;
@@ -274,7 +278,7 @@ export function LineItems({
   });
 
   const duplicate = useMutation({
-    meta: { success: "Line duplicated", tone },
+    meta: { success: t("Line duplicated"), tone },
     mutationFn: async (line: Line) => {
       const row: Record<string, unknown> = Object.fromEntries(COPY_FIELDS.map((k) => [k, line[k] ?? null]));
       if (table !== "invoice_line_items") row.unit_cost = line.unit_cost ?? null;
@@ -303,12 +307,12 @@ export function LineItems({
     // Gone at once (the totals follow), and put back from the toast: a new row with the same fields.
     onSuccess: ({ line, note }) => {
       onChanged();
-      toast.success("Line removed", {
+      toast.success(t("Line removed"), {
         description: note ?? line.name,
         tone,
         countdown: true,
         action: {
-          label: "Undo",
+          label: t("Undo"),
           onClick: async () => {
             const { id: _id, ...rest } = line;
             const row: Record<string, unknown> = { ...rest, company_id: company.id, [parent]: parentId };
@@ -323,7 +327,7 @@ export function LineItems({
             // Back on the option it was on (that option may have gone since: then it can't come back).
             const { error } = await supabase().from(table).insert(row as never);
             // A promo line comes back off the draft its discount moved to, but not off an invoice sent since: the database says which.
-            if (error) toast.error("Couldn't put the line back", error.code === "22023" ? { description: error.message } : undefined);
+            if (error) toast.error(t("Couldn't put the line back"), error.code === "22023" ? { description: error.message } : undefined);
             onChanged();
           },
         },
@@ -340,30 +344,30 @@ export function LineItems({
   return (
     <div className="lines">
       {editable ? (
-        <div role="table" aria-label="Line items" ref={listRef}>
+        <div role="table" aria-label={t("Line items")} ref={listRef}>
           {/* No column heads over nothing: the empty line below says there are none yet. */}
           {shown.length > 0 && <div className="lines-head" role="row">
-            <span role="columnheader">Item</span>
-            <span role="columnheader" className="num">Qty</span>
-            <span role="columnheader">Unit</span>
-            <span role="columnheader" className="num">Price</span>
-            <span role="columnheader" className="num">Total</span>
-            <span role="columnheader"><span className="sr-only">Actions</span></span>
+            <span role="columnheader">{t("Item")}</span>
+            <span role="columnheader" className="num">{t("Qty")}</span>
+            <span role="columnheader">{t("Unit")}</span>
+            <span role="columnheader" className="num">{t("Price")}</span>
+            <span role="columnheader" className="num">{t("Total")}</span>
+            <span role="columnheader"><span className="sr-only">{t("Actions")}</span></span>
           </div>}
           {shown.map((line, i) => {
             const actions = (
               <Menu
                 triggerClassName="btn btn-sm btn-ghost btn-icon line-more"
-                label={`Actions for ${line.name}`}
+                label={t("Actions for {name}", { name: line.name })}
                 title={line.name}
                 items={[
-                  { label: "Edit", icon: "edit", kbd: "E", hidden: openId === line.id, onSelect: () => setOpenId(line.id) },
-                  { label: "Duplicate", icon: "copy", hidden: isPromoLine(table, line), kbd: "D", onSelect: () => duplicate.mutate(line) },
+                  { label: t("Edit"), icon: "edit", kbd: "E", hidden: openId === line.id, onSelect: () => setOpenId(line.id) },
+                  { label: t("Duplicate"), icon: "copy", hidden: isPromoLine(table, line), kbd: "D", onSelect: () => duplicate.mutate(line) },
                   { separator: true },
-                  { label: "Move up", icon: "chevronUp", disabled: i === 0, onSelect: () => move.mutate({ id: line.id, dir: -1 }) },
-                  { label: "Move down", icon: "chevronDown", disabled: i === shown.length - 1, onSelect: () => move.mutate({ id: line.id, dir: 1 }) },
+                  { label: t("Move up"), icon: "chevronUp", disabled: i === 0, onSelect: () => move.mutate({ id: line.id, dir: -1 }) },
+                  { label: t("Move down"), icon: "chevronDown", disabled: i === shown.length - 1, onSelect: () => move.mutate({ id: line.id, dir: 1 }) },
                   { separator: true },
-                  { label: "Remove", icon: "trash", danger: true, onSelect: () => remove.mutate(line) },
+                  { label: t("Remove"), icon: "trash", danger: true, onSelect: () => remove.mutate(line) },
                 ]}
               />
             );
@@ -376,13 +380,13 @@ export function LineItems({
         </div>
       ) : (
         // As the editable list reads, without a way in: a signed quote, a paid invoice.
-        <div role="table" aria-label="Line items">
+        <div role="table" aria-label={t("Line items")}>
           {shown.length > 0 && <div className="lines-head lines-head-static" role="row">
-            <span role="columnheader">Item</span>
-            <span role="columnheader" className="num">Qty</span>
-            <span role="columnheader">Unit</span>
-            <span role="columnheader" className="num">Price</span>
-            <span role="columnheader" className="num">Total</span>
+            <span role="columnheader">{t("Item")}</span>
+            <span role="columnheader" className="num">{t("Qty")}</span>
+            <span role="columnheader">{t("Unit")}</span>
+            <span role="columnheader" className="num">{t("Price")}</span>
+            <span role="columnheader" className="num">{t("Total")}</span>
           </div>}
           {shown.map((line) => (
             <LineSummary key={line.id} line={line} withOptions={withOptions} shared={Boolean(place) && line.option_id == null} addOn={chipOf(line)} />
@@ -390,26 +394,25 @@ export function LineItems({
         </div>
       )}
       {/* One quiet line (outside the table, which has no row for it), right above the ways to add one. */}
-      {shown.length === 0 && <EmptyState inline title={!editable ? "No line items" : offers ? `Nothing on ${viewingName} yet` : "No line items yet"} />}
+      {shown.length === 0 && <EmptyState inline title={!editable ? t("No line items") : offers ? (viewingName ? t("Nothing on {name} yet", { name: viewingName }) : t("Nothing on this option yet")) : t("No line items yet")} />}
       {editable && (
         <div className="lines-add">
           <ServicePicker services={services.data ?? []} loading={services.isPending || add.isPending} pending={services.isPending} onPick={(id) => add.mutate(id)} />
-          <Button size="sm" variant="ghost" icon="plus" onClick={() => add.mutate(null)} disabled={add.isPending}>Custom item</Button>
+          <Button size="sm" variant="ghost" icon="plus" onClick={() => add.mutate(null)} disabled={add.isPending}>{t("Custom item")}</Button>
           {/* What the options bar offered before there were any: one package to price it from, or two or three side by side. */}
-          {onOfferOptions && <Button size="sm" variant="ghost" icon="package" onClick={onOfferOptions}>{lines.length ? "Offer options" : "Pick packages"}</Button>}
+          {onOfferOptions && <Button size="sm" variant="ghost" icon="package" onClick={onOfferOptions}>{lines.length ? t("Offer options") : t("Pick packages")}</Button>}
           {offers && (
-            <div className={`segmented ${styles.addTo}`} role="group" aria-label="New lines go">
-              <button type="button" aria-pressed={!addToEvery} onClick={() => setAddToEvery(false)}><span>Only on {viewingName}</span></button>
-              <button type="button" aria-pressed={addToEvery} onClick={() => setAddToEvery(true)}><span>On every option</span></button>
+            <div className={`segmented ${styles.addTo}`} role="group" aria-label={t("New lines go")}>
+              <button type="button" aria-pressed={!addToEvery} onClick={() => setAddToEvery(false)}><span>{viewingName ? t("Only on {name}", { name: viewingName }) : t("Only on this option")}</span></button>
+              <button type="button" aria-pressed={addToEvery} onClick={() => setAddToEvery(true)}><span>{t("On every option")}</span></button>
             </div>
           )}
           {showCosts && totals.costed && (
             <span className="lines-cost">
-              Cost {formatMoneyCents(totals.cost)}
-              {totals.price > 0 && (
-                <>
-                  {" · "}Margin <strong data-tone={totals.price - totals.cost < 0 ? "danger" : undefined}>{Math.round(((totals.price - totals.cost) / totals.price) * 100)}%</strong>
-                </>
+              {totals.price > 0 ? (
+                <T text="Cost {cost} · Margin <b>{margin}%</b>" cost={formatMoneyCents(totals.cost)} margin={String(Math.round(((totals.price - totals.cost) / totals.price) * 100))} b={(s) => <strong data-tone={totals.price - totals.cost < 0 ? "danger" : undefined}>{s}</strong>} />
+              ) : (
+                t("Cost {cost}", { cost: formatMoneyCents(totals.cost) })
               )}
             </span>
           )}
@@ -432,12 +435,12 @@ function ServicePicker({ services, loading, pending, onPick }: { services: Array
     // Outlined like the other ways to add: the page's next step is its only solid button.
     <Menu
       align="start"
-      label="Add from price list"
-      title="Price list"
+      label={t("Add from price list")}
+      title={t("Price list")}
       triggerClassName="btn btn-sm lines-price-list"
-      trigger={<>{loading ? <span className="spinner" style={{ width: 14, height: 14 }} /> : <Icon name="list" size={14} />}Add from price list</>}
-      search={{ value: term, onChange: setTerm, placeholder: "Search your services", label: "Search services" }}
-      footer={pending ? { text: "Loading your price list…" } : !services.length ? { text: "Your price list is empty. Add services in Settings." } : undefined}
+      trigger={<>{loading ? <span className="spinner" style={{ width: 14, height: 14 }} /> : <Icon name="list" size={14} />}{t("Add from price list")}</>}
+      search={{ value: term, onChange: setTerm, placeholder: t("Search your services"), label: t("Search services") }}
+      footer={pending ? { text: t("Loading your price list…") } : !services.length ? { text: t("Your price list is empty. Add services in Settings.") } : undefined}
       items={matches.map((s) => ({
         label: s.name,
         description: s.category ?? undefined,
@@ -459,7 +462,7 @@ function NumberField({ value, onCommit, onEdit, onUnchanged, label, step = "any"
     if (draft.trim() === "" || !Number.isFinite(n) || n < 0) {
       setDraft(String(value));
       onUnchanged?.();
-      if (draft.trim() !== "") toast.error(`${label} must be zero or more`);
+      if (draft.trim() !== "") toast.error(t("{label} must be zero or more", { label }));
       return;
     }
     const rounded = step === "0.01" ? Math.round(n * 100) / 100 : Math.round(n * 1000) / 1000;
@@ -505,8 +508,11 @@ function NumberField({ value, onCommit, onEdit, onUnchanged, label, step = "any"
  * Otherwise a group's add-on has the tier word the Client Hub and the paper give it (`tier`, core
  * optionLabels), and any other add-on is "Optional".
  */
-export const addOnLabel = (line: Pick<Line, "optional" | "selected" | "option_group">, { offers = false, tier }: { offers?: boolean; tier?: string | null } = {}) =>
-  line.optional ? `${offers && line.option_group ? "Pick one" : (tier ?? "Optional")}${line.selected ? " · chosen" : ""}` : null;
+export const addOnLabel = (line: Pick<Line, "optional" | "selected" | "option_group">, { offers = false, tier }: { offers?: boolean; tier?: string | null } = {}) => {
+  if (!line.optional) return null;
+  const label = offers && line.option_group ? t("Pick one") : (tier ?? t("Optional"));
+  return line.selected ? t("{label} · chosen", { label }) : label;
+};
 
 /** A line as it reads to the office: click anywhere on it to edit. `shared`: on every option of a quote that offers options. `addOn`: its add-on chip (addOnLabel). */
 function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { line: Line; withOptions: boolean; shared: boolean; addOn: string | null; onOpen?: () => void; actions?: React.ReactNode }) {
@@ -522,10 +528,10 @@ function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { li
         <strong>{line.name}</strong>
         {(addOn || shared || !line.taxable || line.member_priced) && (
           <span className="line-tags">
-            {line.member_priced && <span className="tag">Member price</span>}
+            {line.member_priced && <span className="tag">{t("Member price")}</span>}
             {addOn && <span className="tag">{addOn}</span>}
-            {shared && <span className="tag">On every option</span>}
-            {!line.taxable && <span className="tag">No tax</span>}
+            {shared && <span className="tag">{t("On every option")}</span>}
+            {!line.taxable && <span className="tag">{t("No tax")}</span>}
           </span>
         )}
         {line.description && <span className={cx("line-desc", onOpen ? "ellipsis-2" : "pre-wrap")}>{line.description}</span>}
@@ -533,10 +539,10 @@ function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { li
       <span className="num line-qty" role={cell}>{qty}</span>
       <span className="line-unit" role={cell}>{line.unit}</span>
       <span className="num line-price" role={cell}>
-        {regularPrice(line) !== null && <s className="muted small" style={{ display: "block" }} aria-label={`Regular price ${formatMoneyCents(regularPrice(line)!)}`}>{formatMoneyCents(regularPrice(line)!)}</s>}
+        {regularPrice(line) !== null && <s className="muted small" style={{ display: "block" }} aria-label={t("Regular price {price}", { price: formatMoneyCents(regularPrice(line)!) })}>{formatMoneyCents(regularPrice(line)!)}</s>}
         {formatMoneyCents(line.unit_price)}
       </span>
-      <span className="num total" role={cell}>{excluded ? <span className="line-out">Not included</span> : formatMoneyCents(amount)}</span>
+      <span className="num total" role={cell}>{excluded ? <span className="line-out">{t("Not included")}</span> : formatMoneyCents(amount)}</span>
     </>
   );
   if (!onOpen) {
@@ -549,7 +555,7 @@ function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { li
   return (
     <div className="line-view" role="row" data-excluded={excluded || undefined}>
       <div role="cell">
-        <button type="button" className="line-open" onClick={onOpen} aria-label={`Edit ${line.name}`}>{parts}</button>
+        <button type="button" className="line-open" onClick={onOpen} aria-label={t("Edit {name}", { name: line.name })}>{parts}</button>
       </div>
       <div role="cell">{actions}</div>
     </div>
@@ -594,7 +600,7 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
   });
   // Moved onto another option, the line leaves this list: the toast says where it went.
   const moveTo = useMutation({
-    meta: { success: (_: unknown, optionId: string | null) => (optionId && optionId !== viewing ? `Moved to ${place?.find((o) => o.id === optionId)?.name ?? "the other option"}` : null), tone: TONES[table] },
+    meta: { success: (_: unknown, optionId: string | null) => (optionId && optionId !== viewing ? (place?.find((o) => o.id === optionId)?.name ? t("Moved to {name}", { name: place.find((o) => o.id === optionId)!.name }) : t("Moved to the other option")) : null), tone: TONES[table] },
     mutationFn: async (optionId: string | null) => unwrap(await supabase().from(table).update({ option_id: optionId } as never).eq("id", line.id)),
     onSuccess: onChanged,
     onError: () => setDraft(line),
@@ -612,7 +618,7 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
     if (key === "name" && !value) {
       setDraft({ ...draft, name: line.name });
       unchanged();
-      toast.error("A line item needs a name");
+      toast.error(t("A line item needs a name"));
       return;
     }
     if (key === "unit" && !value) {
@@ -644,24 +650,24 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
   return (
     <div className="line-edit" role="row" data-excluded={excluded || undefined} data-saving={save.isPending || undefined}>
       <div className="name-cell" role="cell">
-        <input className="input" aria-label="Item name" value={draft.name} maxLength={200} onChange={(e) => { setDraft({ ...draft, name: e.target.value }); edited(); }} onBlur={commitText("name")} onKeyDown={blurOnEnter} autoFocus={Boolean(onDone)} onFocus={(e) => line.name === "New item" && e.target.select()} />
+        <input className="input" aria-label={t("Item name")} value={draft.name} maxLength={200} onChange={(e) => { setDraft({ ...draft, name: e.target.value }); edited(); }} onBlur={commitText("name")} onKeyDown={blurOnEnter} autoFocus={Boolean(onDone)} onFocus={(e) => line.name === t("New item") && e.target.select()} />
       </div>
-      <div className="num" role="cell"><span className="cell-label" aria-hidden="true">Qty</span>
-        <NumberField label="Quantity" value={Number(draft.quantity)} disabled={promo} describedBy={promo ? promoHint : undefined} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ quantity: v })} />
+      <div className="num" role="cell"><span className="cell-label" aria-hidden="true">{t("Qty")}</span>
+        <NumberField label={t("Quantity")} value={Number(draft.quantity)} disabled={promo} describedBy={promo ? promoHint : undefined} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ quantity: v })} />
       </div>
-      <div role="cell"><span className="cell-label" aria-hidden="true">Unit</span>
-        <input className="input" aria-label="Unit" value={draft.unit} maxLength={20} onChange={(e) => { setDraft({ ...draft, unit: e.target.value }); edited(); }} onBlur={commitText("unit")} onKeyDown={blurOnEnter} />
+      <div role="cell"><span className="cell-label" aria-hidden="true">{t("Unit")}</span>
+        <input className="input" aria-label={t("Unit")} value={draft.unit} maxLength={20} onChange={(e) => { setDraft({ ...draft, unit: e.target.value }); edited(); }} onBlur={commitText("unit")} onKeyDown={blurOnEnter} />
       </div>
-      <div className="num" role="cell"><span className="cell-label" aria-hidden="true">Price</span>
-        <NumberField label="Unit price" step="0.01" prefix={currencySymbol()} value={Number(draft.unit_price)} disabled={promo} describedBy={promo ? promoHint : undefined} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_price: v, ...(draft.list_price != null && v >= Number(draft.list_price) ? { list_price: null, member_priced: false } : {}) })} />
+      <div className="num" role="cell"><span className="cell-label" aria-hidden="true">{t("Price")}</span>
+        <NumberField label={t("Unit price")} step="0.01" prefix={currencySymbol()} value={Number(draft.unit_price)} disabled={promo} describedBy={promo ? promoHint : undefined} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_price: v, ...(draft.list_price != null && v >= Number(draft.list_price) ? { list_price: null, member_priced: false } : {}) })} />
       </div>
-      <div className="total" role="cell"><span className="cell-label">Total</span>{excluded ? <span className="line-out">Not included</span> : formatMoneyCents(amount)}</div>
+      <div className="total" role="cell"><span className="cell-label">{t("Total")}</span>{excluded ? <span className="line-out">{t("Not included")}</span> : formatMoneyCents(amount)}</div>
       <div role="cell" className="line-edit-actions">{actions}</div>
       <div className="wide-cell" role="cell">
         <textarea
           className="textarea"
-          aria-label="Description"
-          placeholder="Description the client will see (optional)"
+          aria-label={t("Description")}
+          placeholder={t("Description the client will see (optional)")}
           value={draft.description ?? ""}
           maxLength={4000}
           onChange={(e) => {
@@ -673,12 +679,12 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
           rows={1}
         />
         <div className="opts">
-          {promo && <span id={promoHint} className="muted">{promoCodeOf(line.name) ? `Set by promo code ${promoCodeOf(line.name)}.` : "Set by a promo code."} To take it off, remove the line.</span>}
+          {promo && <span id={promoHint} className="muted">{promoCodeOf(line.name) ? t("Set by promo code {code}. To take it off, remove the line.", { code: promoCodeOf(line.name) }) : t("Set by a promo code. To take it off, remove the line.")}</span>}
           {place && (
             <Select
               className="select input-sm"
               style={{ width: "auto", maxWidth: "100%", fontSize: 12 }}
-              aria-label="Which options it's on"
+              aria-label={t("Which options it's on")}
               value={draft.option_id ?? ""}
               disabled={moveTo.isPending}
               onChange={(e) => {
@@ -687,52 +693,52 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
                 moveTo.mutate(optionId);
               }}
             >
-              <option value="">On every option</option>
+              <option value="">{t("On every option")}</option>
               {place.map((o) => <option key={o.id} value={o.id}>{placeName(o.id, place)}</option>)}
             </Select>
           )}
           {withOptions && (
             <label>
               <input type="checkbox" checked={Boolean(draft.optional)} onChange={(e) => set({ optional: e.target.checked, selected: !e.target.checked })} />
-              {draft.option_group ? "Optional (client picks one)" : "Optional (client chooses)"}
+              {draft.option_group ? t("Optional (client picks one)") : t("Optional (client chooses)")}
             </label>
           )}
           <label>
             <input type="checkbox" checked={draft.taxable} onChange={(e) => set({ taxable: e.target.checked })} />
-            Taxable
+            {t("Taxable")}
           </label>
           {/* Not on a line that is itself money off (a price below zero). */}
           {table === "quote_line_items" && !promo && Number(draft.unit_price) >= 0 && (
-            <label style={{ gap: 6 }} title="Taken off each one's price. The client sees the regular price crossed out.">
-              Discount
-              <span style={{ width: 96 }}><NumberField label="Discount off each" step="0.01" prefix={currencySymbol()} value={lineDiscount(draft)} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set(discountedLine(draft, v))} /></span>
+            <label style={{ gap: 6 }} title={t("Taken off each one's price. The client sees the regular price crossed out.")}>
+              {t("Discount")}
+              <span style={{ width: 96 }}><NumberField label={t("Discount off each")} step="0.01" prefix={currencySymbol()} value={lineDiscount(draft)} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set(discountedLine(draft, v))} /></span>
             </label>
           )}
           {showCosts && (
             <label style={{ gap: 6 }}>
-              Unit cost
-              <span style={{ width: 96 }}><NumberField label="Unit cost" step="0.01" prefix={currencySymbol()} value={Number(draft.unit_cost ?? 0)} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_cost: v })} /></span>
+              {t("Unit cost")}
+              <span style={{ width: 96 }}><NumberField label={t("Unit cost")} step="0.01" prefix={currencySymbol()} value={Number(draft.unit_cost ?? 0)} onEdit={edited} onUnchanged={unchanged} onCommit={(v) => set({ unit_cost: v })} /></span>
             </label>
           )}
           {rule && !promo ? (
             <>
-              <label style={{ gap: 6 }} title={`${rule.target === "unit_price" ? "Price" : "Quantity"} = ${rule.formula}`}>
-                {rule.target === "unit_price" ? "Price by size" : "Quantity by size"}
+              <label style={{ gap: 6 }} title={`${rule.target === "unit_price" ? t("Price") : t("Quantity")} = ${rule.formula}`}>
+                {rule.target === "unit_price" ? t("Price by size") : t("Quantity by size")}
                 <span className="input-group" style={{ width: 132 }}>
-                  <DecimalInput className="input input-sm" aria-label="Size in square feet" inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value.replace(/[^0-9.]/g, ""))} onBlur={() => size !== sized.current && bySize(size)} onKeyDown={blurOnEnter} />
-                  <span className="addon addon-right addon-unit">sq ft</span>
+                  <DecimalInput className="input input-sm" aria-label={t("Size in square feet")} inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value.replace(/[^0-9.]/g, ""))} onBlur={() => size !== sized.current && bySize(size)} onKeyDown={blurOnEnter} />
+                  <span className="addon addon-right addon-unit">{t("sq ft")}</span>
                 </span>
               </label>
               {drawings.map((d) => (
                 <Button key={d.id} size="sm" onClick={() => { setSize(String(Number(d.total_area_sqft))); bySize(String(Number(d.total_area_sqft))); }}>
-                  {d.title}: {formatNumber(Number(d.total_area_sqft), 0)} sq ft
+                  {t("{title}: {area} sq ft", { title: d.title, area: formatNumber(Number(d.total_area_sqft), 0) })}
                 </Button>
               ))}
             </>
           ) : (
-            draft.formula && <span className="muted" title="Fills from a measurement">Formula: {draft.formula}</span>
+            draft.formula && <span className="muted" title={t("Fills from a measurement")}>{t("Formula: {formula}", { formula: draft.formula })}</span>
           )}
-          {onDone && <Button size="sm" style={{ marginLeft: "auto" }} onClick={onDone}>Done</Button>}
+          {onDone && <Button size="sm" style={{ marginLeft: "auto" }} onClick={onDone}>{t("Done")}</Button>}
         </div>
       </div>
     </div>

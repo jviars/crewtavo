@@ -694,8 +694,8 @@ describe("Charge card on an invoice", () => {
     const page = readFileSync(fileURLToPath(new URL("../src/features/invoices/InvoicePage.tsx", import.meta.url)), "utf8");
     // The server's GET /api/invoices/:id/charge says whether there's a card to press it for.
     expect(page).toContain("`/invoices/${id}/charge`");
-    expect(page).toContain("title: `Charge ${amount} to ${card}?`");
-    expect(page).toContain("confirmLabel: `Charge ${amount}`");
+    expect(page).toContain('title: t("Charge {amount} to {card}?", { amount, card }),');
+    expect(page).toContain('confirmLabel: t("Charge {amount}", { amount }),');
     // With the balance the confirm showed, so a line changed meanwhile can't raise it unasked.
     expect(page).toContain('api.post<{ results: ChargeResult[] }>("/invoices/charge", { invoices: [{ id, amount }] })');
     expect(page).toContain("if (ok) chargeCard.mutate(balance);");
@@ -809,7 +809,7 @@ describe("Charge cards on the Invoices page", () => {
   it("is in the Invoices menu only while charging saved cards is on, and sends 50 at a time", () => {
     const page = readFileSync(fileURLToPath(new URL("../src/features/invoices/InvoicesPage.tsx", import.meta.url)), "utf8");
     expect(page).toContain("const chargesCards = seesMoney && autopaySettings(company.settings, company.trade_preset).enabled;");
-    expect(page).toContain('{ label: "Charge cards", icon: "card", onSelect: () => setCharging(true), hidden: !chargesCards }');
+    expect(page).toContain('{ label: t("Charge cards"), icon: "card", onSelect: () => setCharging(true), hidden: !chargesCards }');
     const tools = readFileSync(fileURLToPath(new URL("../src/features/invoices/InvoiceTools.tsx", import.meta.url)), "utf8");
     expect(tools).toContain('chargeInChunks(batch, (body) => api.post<{ results: ChargeResult[] }>("/invoices/charge", body))');
     // Looked at again however it ends: a chunk that failed may have queued some.

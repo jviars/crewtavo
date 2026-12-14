@@ -541,16 +541,16 @@ describe("the quotes list and the contract section, as the boards draw them", ()
 
   it("ends a row's menu with archiving in red after a separator, the Menus board's row menu", () => {
     const list = src("quotes/QuotesPage.tsx");
-    const items = list.slice(list.indexOf('{ label: "Open quote"'), list.indexOf("]}", list.indexOf('{ label: "Open quote"')));
-    expect(items.indexOf('"Open quote"')).toBeLessThan(items.indexOf('"Copy link"'));
-    expect(items).toMatch(/\{ separator: true \},\s*\{ label: "Archive", icon: "archive", kbd: "E", danger: true,/);
+    const items = list.slice(list.indexOf('{ label: t("Open quote")'), list.indexOf("]}", list.indexOf('{ label: t("Open quote")')));
+    expect(items.indexOf('t("Open quote")')).toBeLessThan(items.indexOf('t("Copy link")'));
+    expect(items).toMatch(/\{ separator: true \},\s*\{ label: t\("Archive"\), icon: "archive", kbd: "E", danger: true,/);
     expect(items.match(/danger: true/g)).toHaveLength(1);
   });
 
   it("lets the Contract heading be an h3 inside a roofing step, and an h2 on the quote page", () => {
     const sections = src("quotes/QuoteSections.tsx");
     expect(sections).toContain("level = 2 }: QuoteSectionsProps");
-    expect(sections.match(/<Section title="Contract" level=\{level\}/g)).toHaveLength(3);
+    expect(sections.match(/<Section title=\{t\("Contract"\)\} level=\{level\}/g)).toHaveLength(3);
     expect(src("roofing/flow/EstimateStep.tsx")).toMatch(/<QuoteSections [^>]*level=\{3\} \/>/);
     expect(src("quotes/QuotePage.tsx")).toMatch(/<QuoteSections quote=\{q\}(?![^>]*level=)[^>]*\/>/);
   });

@@ -14,6 +14,7 @@ import { toCents } from "@crewtavo/core/money";
 import { supabase, unwrap } from "@/lib/api";
 import { formatMoneyCents } from "@/lib/format";
 import { refundable } from "./refunds";
+import { t } from "@/lib/i18n";
 
 /** The statuses an invoice is owed in (the write-off rules' own list). */
 const OWED = ["sent", "partially_paid", "overdue"];
@@ -39,7 +40,7 @@ export async function recordRefund(r: RefundRecord): Promise<RefundResult> {
   // Check again against the latest payments, in case a refund was just recorded elsewhere.
   const latest = unwrap(await db.from("payments").select("amount, method, processor").eq("invoice_id", r.invoice.id));
   const now = refundable(r.payment, latest);
-  if (r.amount > now + 0.005) throw new Error(now > 0 ? `Only ${formatMoneyCents(now)} of this payment is left to refund.` : "This payment has already been refunded.");
+  if (r.amount > now + 0.005) throw new Error(now > 0 ? t("Only {amount} of this payment is left to refund.", { amount: formatMoneyCents(now) }) : t("This payment has already been refunded."));
   const refunded = toCents(r.amount);
   unwrap(
     await db.from("payments").insert({
@@ -49,6 +50,7 @@ export async function recordRefund(r: RefundRecord): Promise<RefundResult> {
       amount: -refunded / 100,
       method: r.payment.method as "check",
       received_at: r.receivedAt,
+      // i18n-ignore: the note is kept with the payment as written, in English, whoever recorded it
       notes: r.notes ? `Refund: ${r.notes}` : "Refund",
     }),
   );
@@ -70,14 +72,14 @@ export async function recordRefund(r: RefundRecord): Promise<RefundResult> {
 export function refundToasts(result: RefundResult, takeOff: boolean): { success: string; note: { title: string; description?: string } | null } {
   if (takeOff && result.still_owed > 0) {
     return {
-      success: "Refund recorded",
+      success: t("Refund recorded"),
       note: {
-        title: "The balance wasn't taken off",
-        description: `${formatMoneyCents(result.still_owed)} is still owed on this invoice, including the refunded part. Write it off from the invoice menu if you don't want it collected.`,
+        title: t("The balance wasn't taken off"),
+        description: t("{amount} is still owed on this invoice, including the refunded part. Write it off from the invoice menu if you don't want it collected.", { amount: formatMoneyCents(result.still_owed) }),
       },
     };
   }
-  return { success: takeOff && result.written_off ? "Refund recorded and taken off the invoice" : "Refund recorded", note: null };
+  return { success: takeOff && result.written_off ? t("Refund recorded and taken off the invoice") : t("Refund recorded"), note: null };
 }
 
 /**
@@ -88,5 +90,5 @@ export function refundToasts(result: RefundResult, takeOff: boolean): { success:
 export function owedAgainNote(invoice: { status: string; due_on: string | null; balance_due: number | string }, back: number, today: string): string | null {
   if (invoice.status !== "paid" || !invoice.due_on || invoice.due_on >= today) return null;
   if (toCents(invoice.balance_due) + toCents(back) <= 0) return null;
-  return "This invoice will show as past due. The client isn't reminded today.";
+  return t("This invoice will show as past due. The client isn't reminded today.");
 }

@@ -14,6 +14,7 @@ import { supabase, unwrap } from "@/lib/api";
 import { formatMoneyCents } from "@/lib/format";
 import styles from "./invoices.module.css";
 import { editRows, lockedLines, newRow, resultWords, rowsProblem, rowsToLines, type EditResult, type EditRow, type InvoiceLine } from "./editInvoice";
+import { t } from "@/lib/i18n";
 
 const decimal = (value: string, negative = false) => value.replace(negative ? /[^0-9.-]/g : /[^0-9.]/g, "");
 
@@ -46,7 +47,7 @@ export function EditInvoiceDialog({ invoice, onClose, onSaved }: { invoice: { id
     meta: { silent: true },
   });
   const save = useMutation({
-    meta: { inline: true, success: "Invoice updated", tone: "invoice" },
+    meta: { inline: true, success: t("Invoice updated"), tone: "invoice" },
     mutationFn: () => edit(false),
     onSuccess: () => {
       onSaved();
@@ -65,51 +66,51 @@ export function EditInvoiceDialog({ invoice, onClose, onSaved }: { invoice: { id
 
   if (closed) {
     return (
-      <Dialog open onClose={onClose} title={`Edit invoice #${invoice.number}`} description="This invoice can't be edited as it stands.">
+      <Dialog open onClose={onClose} title={t("Edit invoice #{number}", { number: invoice.number })} description={t("This invoice can't be edited as it stands.")}>
         <div className="dialog-body stack">
           <FormError error={closed} />
-          <div className="form-actions"><Button onClick={onClose}>Close</Button></div>
+          <div className="form-actions"><Button onClick={onClose}>{t("Close")}</Button></div>
         </div>
       </Dialog>
     );
   }
 
   return (
-    <Dialog open onClose={onClose} title={`Edit invoice #${invoice.number}`} description="Payments on it stay as they are. The client's link shows the new lines as soon as you save." size="xl">
+    <Dialog open onClose={onClose} title={t("Edit invoice #{number}", { number: invoice.number })} description={t("Payments on it stay as they are. The client's link shows the new lines as soon as you save.")} size="xl">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (!refusal && settled && !unchanged) save.mutate(); }} className="stack">
         <div className={styles.editLines}>
           {rows.map((row, index) => (
             <div key={row.key} className={styles.editLine}>
               <div className="row wrap" style={{ gap: 8, alignItems: "flex-end" }}>
                 <label className="field grow" style={{ minWidth: 180 }}>
-                  <span className="small">Item</span>
-                  <input className="input" value={row.name} maxLength={300} onChange={(e) => change(row.key, { name: e.target.value })} aria-label={`Line ${index + 1} name`} />
+                  <span className="small">{t("Item")}</span>
+                  <input className="input" value={row.name} maxLength={300} onChange={(e) => change(row.key, { name: e.target.value })} aria-label={t("Line {n} name", { n: index + 1 })} />
                 </label>
                 <label className="field" style={{ width: 84 }}>
-                  <span className="small">Qty</span>
-                  <DecimalInput className="input" inputMode="decimal" value={row.quantity} onChange={(e) => change(row.key, { quantity: decimal(e.target.value) })} aria-label={`Line ${index + 1} quantity`} />
+                  <span className="small">{t("Qty")}</span>
+                  <DecimalInput className="input" inputMode="decimal" value={row.quantity} onChange={(e) => change(row.key, { quantity: decimal(e.target.value) })} aria-label={t("Line {n} quantity", { n: index + 1 })} />
                 </label>
                 <label className="field" style={{ width: 84 }}>
-                  <span className="small">Unit</span>
-                  <input className="input" value={row.unit} maxLength={30} onChange={(e) => change(row.key, { unit: e.target.value })} aria-label={`Line ${index + 1} unit`} />
+                  <span className="small">{t("Unit")}</span>
+                  <input className="input" value={row.unit} maxLength={30} onChange={(e) => change(row.key, { unit: e.target.value })} aria-label={t("Line {n} unit", { n: index + 1 })} />
                 </label>
                 <label className="field" style={{ width: 120 }}>
-                  <span className="small">Price</span>
-                  <DecimalInput className="input" inputMode="decimal" value={row.unit_price} placeholder="0.00" onChange={(e) => change(row.key, { unit_price: decimal(e.target.value, true) })} aria-label={`Line ${index + 1} price`} />
+                  <span className="small">{t("Price")}</span>
+                  <DecimalInput className="input" inputMode="decimal" value={row.unit_price} placeholder="0.00" onChange={(e) => change(row.key, { unit_price: decimal(e.target.value, true) })} aria-label={t("Line {n} price", { n: index + 1 })} />
                 </label>
-                <Button icon="trash" variant="ghost" aria-label={`Remove line ${index + 1}`} title="Remove this line" onClick={() => setRows((list) => list.filter((r) => r.key !== row.key))} />
+                <Button icon="trash" variant="ghost" aria-label={t("Remove line {n}", { n: index + 1 })} title={t("Remove this line")} onClick={() => setRows((list) => list.filter((r) => r.key !== row.key))} />
               </div>
               <div className="row wrap" style={{ gap: 12 }}>
-                <input className="input input-sm grow" style={{ minWidth: 180 }} value={row.description} maxLength={2000} placeholder="Description (optional)" onChange={(e) => change(row.key, { description: e.target.value })} aria-label={`Line ${index + 1} description`} />
-                <label className="checkbox"><input type="checkbox" checked={row.taxable} onChange={(e) => change(row.key, { taxable: e.target.checked })} /> Taxable</label>
+                <input className="input input-sm grow" style={{ minWidth: 180 }} value={row.description} maxLength={2000} placeholder={t("Description (optional)")} onChange={(e) => change(row.key, { description: e.target.value })} aria-label={t("Line {n} description", { n: index + 1 })} />
+                <label className="checkbox"><input type="checkbox" checked={row.taxable} onChange={(e) => change(row.key, { taxable: e.target.checked })} /> {t("Taxable")}</label>
               </div>
             </div>
           ))}
         </div>
-        <div><Button size="sm" icon="plus" onClick={() => setRows((list) => [...list, newRow(list, crypto.randomUUID())])}>Add line</Button></div>
+        <div><Button size="sm" icon="plus" onClick={() => setRows((list) => [...list, newRow(list, crypto.randomUUID())])}>{t("Add line")}</Button></div>
         {locked.length > 0 && (
           <div className={styles.pickGroup}>
-            <h3 className={styles.pickHead}>Staying as they are</h3>
+            <h3 className={styles.pickHead}>{t("Staying as they are")}</h3>
             <ul className={styles.picks} role="list">
               {locked.map(({ line, reason }) => (
                 <li key={line.id} className={styles.pick} data-static="">
@@ -126,10 +127,10 @@ export function EditInvoiceDialog({ invoice, onClose, onSaved }: { invoice: { id
         <FormError error={save.error ?? refusal} />
         <div className="form-actions">
           <span className="muted small" style={{ marginRight: "auto" }} aria-live="polite">
-            {result ? resultWords(result) : refusal ? "" : "Working out the total…"}
+            {result ? resultWords(result) : refusal ? "" : t("Working out the total…")}
           </span>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="check" loading={save.isPending} disabled={Boolean(refusal) || !settled || unchanged} title={unchanged ? "Nothing has changed yet" : undefined}>Save changes</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="check" loading={save.isPending} disabled={Boolean(refusal) || !settled || unchanged} title={unchanged ? t("Nothing has changed yet") : undefined}>{t("Save changes")}</Button>
         </div>
       </form>
     </Dialog>

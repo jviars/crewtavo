@@ -587,7 +587,6 @@ export default {
   "<b>{amount}</b> total": "<b>{amount}</b> en total",
   "Drop here to mark lost": "Suelta aquí para marcar como perdida",
   "Drop here to mark archived": "Suelta aquí para archivar",
-  "Nothing here": "Nada aquí",
   "Last change {date}": "Último cambio {date}",
   "Actions for {name} #{number}": "Acciones para {name} #{number}",
 
@@ -601,7 +600,6 @@ export default {
   "Book it": "Reservarla",
   "In person": "En persona",
   "Request created": "Solicitud creada",
-  "Pick a client, or type a name to add a new one.": "Elige un cliente, o escribe un nombre para agregar uno nuevo.",
   "Property": "Propiedad",
   "What do they need?": "¿Qué necesitan?",
   "Say what they need, like a driveway estimate.": "Di qué necesitan, como un estimado para una entrada de autos.",
@@ -639,7 +637,6 @@ export default {
   "Waiting {count} days": { one: "Esperando {count} día", other: "Esperando {count} días" },
   "Draft a quote": "Redactar una cotización",
   "Schedule assessment": "Programar evaluación",
-  "Received": "Recibida",
   "{date} via {form}": "{date} por {form}",
   "Not applied: {reason}": "No aplicado: {reason}",
   "That code isn't valid.": "Ese código no es válido.",
@@ -680,4 +677,5 @@ export default {
   "Requests from your booking and website forms, the Client Hub and referrals land here, along with ones you log by phone.": "Aquí llegan las solicitudes de tus formularios de reservas y del sitio web, del Client Hub y de referidos, junto con las que registras por teléfono.",
   "No requests have this status.": "Ninguna solicitud tiene este estado.",
   "No salesperson yet": "Aún sin vendedor",
+  "request::Received": "Recibida",
 } satisfies Catalog;

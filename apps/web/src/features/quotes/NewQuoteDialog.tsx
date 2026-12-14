@@ -9,6 +9,7 @@ import { addDaysIso, todayIn } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { ClientPicker, PropertySelect, type PickedClient } from "../clients/ClientForm";
 import { CustomFieldInputs, customFieldsToSave, useCustomFields } from "../customFields/CustomFields";
+import { t } from "@/lib/i18n";
 
 /**
  * Start a draft quote; the editor opens next for line items. It can start from a quote template
@@ -30,14 +31,14 @@ export function NewQuoteDialog({ open, onClose, onCreated, initialClient = null,
     meta: { silent: true },
     queryFn: async () => unwrap(await supabase().from("quotes").select("id, title, custom_fields").eq("company_id", company.id).eq("is_template", true).order("title")),
   });
-  const template = templates.data?.find((t) => t.id === templateId) ?? null;
+  const template = templates.data?.find((row) => row.id === templateId) ?? null;
   useEffect(() => setPropertyId(null), [client?.id]);
   // "New quote from it" on a template's page opens with that template picked.
   useEffect(() => {
     if (open && initialTemplate) setTemplateId(initialTemplate);
   }, [open, initialTemplate]);
   const create = useMutation({
-    meta: { inline: true, success: "Quote created", tone: "quote" },
+    meta: { inline: true, success: t("Quote created"), tone: "quote" },
     mutationFn: async () => {
       // Checked before anything is made, so a value that doesn't fit leaves no quote behind.
       const values = Object.keys(custom).length ? customFieldsToSave(fields, template?.custom_fields ?? {}, custom) : null;
@@ -84,30 +85,30 @@ export function NewQuoteDialog({ open, onClose, onCreated, initialClient = null,
     create.reset();
   };
   return (
-    <Dialog open={open} onClose={onClose} onExited={reset} title="New quote">
+    <Dialog open={open} onClose={onClose} onExited={reset} title={t("New quote")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (client && (template || title.trim())) create.mutate(); }}>
         {(templates.data?.length ?? 0) > 0 && (
-          <Field label="Start from" hint="A quote template brings its lines, options, contract sections and message.">
+          <Field label={t("Start from")} hint={t("A quote template brings its lines, options, contract sections and message.")}>
             <Select className="select" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
-              <option value="">A blank quote</option>
-              {templates.data!.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+              <option value="">{t("A blank quote")}</option>
+              {templates.data!.map((row) => <option key={row.id} value={row.id}>{row.title}</option>)}
             </Select>
           </Field>
         )}
-        <Field label="Client" requiredMessage="Pick a client, or type a name to add a new one.">
+        <Field label={t("Client")} requiredMessage={t("Pick a client, or type a name to add a new one.")}>
           <ClientPicker value={client} onChange={setClient} />
           <ClientRequired client={client} />
         </Field>
-        {client && <Field label="Property"><PropertySelect clientId={client.id} value={propertyId} onChange={setPropertyId} /></Field>}
-        <Field label="Title" optional={Boolean(template)} requiredMessage="Give it a title, like Driveway replacement.">
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value.trimStart())} required={!template} maxLength={200} placeholder={template?.title ?? "Driveway replacement"} />
+        {client && <Field label={t("Property")}><PropertySelect clientId={client.id} value={propertyId} onChange={setPropertyId} /></Field>}
+        <Field label={t("Title")} optional={Boolean(template)} requiredMessage={t("Give it a title, like Driveway replacement.")}>
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value.trimStart())} required={!template} maxLength={200} placeholder={template?.title ?? t("Driveway replacement")} />
         </Field>
         <CustomFieldInputs fields={fields} current={template?.custom_fields} draft={custom} onChange={setCustom} />
         <FormError error={create.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={create.isPending}>Create quote</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={create.isPending}>{t("Create quote")}</Button>
         </div>
       </form>
     </Dialog>

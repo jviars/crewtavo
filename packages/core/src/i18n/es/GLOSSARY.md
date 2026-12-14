@@ -225,3 +225,42 @@ Office screens, so tú. Business content typed by the business (names, notes, ta
 | Lot size | Tamaño del lote | |
 | Setup checklist | Lista de configuración | |
 | Workflow (Home's four columns) | Flujo de trabajo | |
+
+## Chunk 2b: quotes, invoices
+
+The office's quote and invoice screens speak with **tú**; a client's copy (print, Hub, emails) is **usted**
+and lives in `print.ts`, `hub.ts` and `documents.ts`. Quote and invoice are feminine: Enviada, Aprobada,
+Perdida, Vencida, Abierta, Pagada, Anulada. Where the visit's or a shared line says it in the masculine,
+the quote or invoice line has its own `quote::` or `invoice::` context. The office writes "#12", the
+client's documents "n.º 12".
+
+| English | Spanish | Note |
+|---|---|---|
+| Profit / Profit estimate | Ganancia / Ganancia estimada | The totals card on a quote |
+| Paper (the quote's printed view) | Papel | Toggle beside Partidas |
+| Mark approved (a quote) | Marcar como aprobada | |
+| Signed on site | Firmada en sitio | An in-person signature |
+| Lost (a quote) | Perdida | `quote::Lost` |
+| Quote template | Plantilla de cotización | |
+| Sign for {company} | Firmar por {company} | Countersigning for the business |
+| Contract / Contract terms | Contrato / Términos del contrato | |
+| New line (a row just added) | Partida nueva | A quote's or invoice's line is a partida; the column head "Item" is Artículo |
+| sq ft | pies² | "pies cuadrados" when spelled out |
+| Not included (a line left out) | No incluida | |
+| Taxable (a line's checkbox) | Con impuestos | |
+| Margin / Cost | Margen / Costo | |
+| Opened (by the client) | Abierta | "Abierta hace 2 h" |
+| Write off (an invoice) | Dar de baja | Status "Dada de baja"; "Undo write-off" is "Deshacer baja" |
+| Void (an invoice) | Anular | Status "Anulada" |
+| Pay application (a progress invoice) | Solicitud de pago | |
+| Net 15 / 30 / 45 | Neto 15 / 30 / 45 | Payment terms |
+| PO (purchase order) | OC | Short for orden de compra |
+| Late fee | Recargo por pago tardío | As in `lines.ts` |
+| Refund | Reembolsar (button), reembolso (noun) | |
+| Retainage held | Retención | "Retención del {pct}%", as in `print.ts` |
+| Payouts / Deposits (Stripe) | Depósitos | A payout's statuses are masculine: Depositado, Fallido, Pendiente, En camino |
+| Collected (money in) | Cobrado | |
+| Charge (a saved card) | Cobrar / cobro | |
+| Referral credit | Crédito por referidos | As in `hub.ts` |
+| Progress / Retainage (invoice kinds) | Avance / Retención | Deposit is Anticipo |
+| Select all {things} on this page | Seleccionar todo en esta página ({things}) | Gender-free, since the noun may be cotizaciones or clientes |

@@ -360,13 +360,13 @@ describe("a language the device can't keep", () => {
 
 describe("the language the page says it's in (<html lang>)", () => {
   it("is Spanish on the crew's screens for someone using Spanish, and English on the office's, which still are", () => {
-    for (const path of ["/field", "/field/visits/v1", "/chat", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/", "/requests", "/requests/r1", "/clients", "/clients/c1", "/clients/duplicates", "/pipeline", "/jobs", "/jobs/j1"]) {
+    for (const path of ["/field", "/field/visits/v1", "/chat", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/", "/requests", "/requests/r1", "/clients", "/clients/c1", "/clients/duplicates", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts"]) {
       expect(screenLang("es", path), path).toBe("es");
       expect(screenLang("en", path), path).toBe("en");
     }
     // The iPad site visit is the homeowner's screen, so it says their language too.
     for (const path of ["/roofing/r1/visit", "/roofing/r1/sign", "/roofing/r1/signed"]) expect(screenLang("es", path), path).toBe("es");
-    for (const path of ["/invoices/i1", "/finance", "/chat/settings", "/kb/new", "/marketing", "/roofing/r1", "/inventory/orders/o1"]) expect(screenLang("es", path), path).toBe("en");
+    for (const path of ["/finance", "/chat/settings", "/kb/new", "/marketing", "/roofing/r1", "/inventory/orders/o1"]) expect(screenLang("es", path), path).toBe("en");
     expect(screenLang("es", "/settings", "?tab=profile")).toBe("es");
     expect(screenLang("es", "/settings", "?tab=company")).toBe("en");
   });
@@ -394,14 +394,14 @@ describe("the language the page says it's in (<html lang>)", () => {
     showScreenLang("/field");
     expect(document.documentElement.lang).toBe("es");
     // Into the office: the words are English, and so is what a screen reader is told.
-    showScreenLang("/invoices");
+    showScreenLang("/finance");
     expect(document.documentElement.lang).toBe("en");
     showScreenLang("/timesheets");
     expect(document.documentElement.lang).toBe("es");
     // Opening straight onto an office screen, signed in with Spanish on the device.
     device.set(SIGNED_IN, "{}");
     device.set("crewtavo.locale", "es");
-    page.pathname = "/invoices";
+    page.pathname = "/finance";
     await startLocale();
     expect(getLocale()).toBe("es");
     expect(document.documentElement.lang).toBe("en");
@@ -440,11 +440,11 @@ describe("a client page's language", () => {
 
 describe("dates and times", () => {
   it("are Spanish on the screens that are in Spanish, and English on the office's, for someone using Spanish", () => {
-    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/oauth/consent", "/", "/requests/r1", "/clients", "/clients/c1", "/pipeline", "/jobs", "/jobs/j1"]) {
+    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/oauth/consent", "/", "/requests/r1", "/clients", "/clients/c1", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts"]) {
       expect(screenIntlLocale("es", path), path).toBe("es-US");
       expect(screenIntlLocale("en", path), path).toBe("en-US");
     }
-    for (const path of ["/invoices", "/quotes/q1", "/finance", "/chat/settings", "/kb/new", "/kb/insights", "/kb/p1/edit", "/equipment", "/subs", "/marketing", "/payouts", "/inventory/orders/o1"]) {
+    for (const path of ["/finance", "/chat/settings", "/kb/new", "/kb/insights", "/kb/p1/edit", "/equipment", "/subs", "/marketing", "/inventory/orders/o1"]) {
       expect(screenIntlLocale("es", path), path).toBe("en-US");
     }
     // Settings: their own profile is in Spanish, the office's tabs aren't.
@@ -476,7 +476,7 @@ describe("dates and times", () => {
     page.pathname = "/field";
     expect(intlLocale()).toBe("es-US");
     expect(formatDay("2026-10-15T12:00:00")).toBe("jue, 15 de oct");
-    page.pathname = "/invoices";
+    page.pathname = "/finance";
     expect(intlLocale()).toBe("en-US");
     expect(formatDay("2026-10-15T12:00:00")).toBe("Thu, Oct 15");
   });

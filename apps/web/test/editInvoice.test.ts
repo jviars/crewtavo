@@ -127,7 +127,7 @@ describe("the edit screen and the invoice page", () => {
     // Nothing is written to the lines or the payments from the screen itself.
     expect(dialog).not.toMatch(/from\("(invoice_line_items|payments|invoices)"\)/);
     // The figures shown are the preview's, never added up in the browser.
-    expect(dialog).toContain("{result ? resultWords(result) : refusal ? \"\" : \"Working out the total…\"}");
+    expect(dialog).toContain("{result ? resultWords(result) : refusal ? \"\" : t(\"Working out the total…\")}");
     expect(dialog).not.toContain("lineTotal");
   });
 
@@ -139,11 +139,11 @@ describe("the edit screen and the invoice page", () => {
   it("says why, with nothing to type in, when the database won't take the invoice as it stands", () => {
     // A deposit or progress invoice the job's final invoice has taken off, or one changed since the page loaded.
     expect(dialog).toContain("const closed = typed === first && asked === first && preview.error ? preview.error : null;");
-    expect(dialog).toContain(`description="This invoice can't be edited as it stands."`);
+    expect(dialog).toContain(`description={t("This invoice can't be edited as it stands.")}`);
   });
 
   it("is offered from the menu and under the lines of a sent invoice, with its payments left alone", () => {
-    expect(page).toContain(`{ label: "Edit invoice", icon: "edit", hidden: !editing.offered, disabled: Boolean(editing.waits), title: editing.waits ?? undefined, onSelect: () => setDialog("edit") },`);
+    expect(page).toContain(`{ label: t("Edit invoice"), icon: "edit", hidden: !editing.offered, disabled: Boolean(editing.waits), title: editing.waits ?? undefined, onSelect: () => setDialog("edit") },`);
     expect(page).toContain(`const editing = editOffer(inv, { fromStripe, charging, bankOnItsWay: Boolean(bank) || clearing });`);
     expect(page).toContain(`{dialog === "edit" && <EditInvoiceDialog invoice={{ id: inv.id, number: inv.number, updated_at: inv.updated_at, lines: inv.lines }} onClose={() => setDialog(null)} onSaved={refresh} />}`);
     // The draft's own line editor is still only for a draft.

@@ -211,7 +211,7 @@ export function ChangePricesDialog({ picked, onClose, onChanged }: { picked: rea
             </span>
           </div>
           <div className={styles.fields}>
-            <Field label={t("Lines")}>
+            <Field label={t("Lines", { context: "job" })}>
               <Select className="select" value={lineServiceId} onChange={(e) => edit(setLineServiceId)(e.target.value)}>
                 <option value="">{t("All lines")}</option>
                 {services.data?.map((s) => <option key={s.id} value={s.id}>{t("Only {name} lines", { name: s.name })}</option>)}

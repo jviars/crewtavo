@@ -4,13 +4,14 @@
  * bar are components/ui/Selection.tsx.
  */
 import { errorMessage, isNetworkError } from "./errors";
+import { msg, t } from "./i18n";
 import { toast, type ToastTone } from "./toast";
 
 /** Ids per request: well inside a URL's length for `.in("id", …)`, and the API's own limits. */
 export const BULK_CHUNK = 100;
 
 /** Said for a record a write left out: row-level security hid it, or its status moved on since the list loaded. */
-export const NOT_CHANGED = "You can't change it, or it changed since the list loaded";
+export const NOT_CHANGED = msg("You can't change it, or it changed since the list loaded");
 
 /** The picked ids that are on the page now, in the page's order. */
 export const pickedOnPage = (picked: ReadonlySet<string>, pageIds: readonly string[]) => pageIds.filter((id) => picked.has(id));
@@ -86,6 +87,20 @@ export interface BulkWords {
   many: string;
   /** How a record is named beside a reason: "#12", "Jane Doe". */
   name: (id: string) => string;
+  /**
+   * Whole sentences for the title, for a page whose words must be translated: `verb`, `one` and `many`
+   * are English pieces, and a sentence can't be built from pieces in Spanish.
+   */
+  sentences?: {
+    /** "3 quotes archived" */
+    done: (count: number) => string;
+    /** "3 quotes not archived" */
+    notDone: (count: number) => string;
+    /** "2 quotes archived, 1 not" */
+    someDone: (done: number, failed: number) => string;
+    /** "1 of 3 quotes not archived" */
+    ofNotDone: (failed: number, total: number) => string;
+  };
 }
 
 const MAX_NAMES = 5;
@@ -96,8 +111,10 @@ function reasons(failed: BulkResult["failed"], name: (id: string) => string): st
   for (const f of failed) byReason.set(f.reason, [...(byReason.get(f.reason) ?? []), name(f.id)]);
   return [...byReason]
     .map(([reason, names]) => {
-      const shown = names.slice(0, MAX_NAMES).join(", ") + (names.length > MAX_NAMES ? ` and ${names.length - MAX_NAMES} more` : "");
-      return `${shown}: ${/[.!?]$/.test(reason) ? reason : `${reason}.`}`;
+      const listed = names.slice(0, MAX_NAMES).join(", ");
+      const shown = names.length > MAX_NAMES ? t("{names} and {count} more", { names: listed, count: names.length - MAX_NAMES }) : listed;
+      const said = t(reason);
+      return `${shown}: ${/[.!?]$/.test(said) ? said : `${said}.`}`;
     })
     .join(" ");
 }
@@ -110,11 +127,12 @@ export function bulkOutcome(result: BulkResult, words: BulkWords, said = false):
   const count = (n: number) => `${n} ${n === 1 ? words.one : words.many}`;
   const done = result.done.length;
   const failed = result.failed.length;
-  if (!failed) return said ? null : { kind: "success", title: `${count(done)} ${words.verb}` };
+  const say = words.sentences;
+  if (!failed) return said ? null : { kind: "success", title: say ? say.done(done) : `${count(done)} ${words.verb}` };
   const description = reasons(result.failed, words.name);
-  if (said) return { kind: done ? "warning" : "error", title: `${failed} of ${done + failed} ${done + failed === 1 ? words.one : words.many} not ${words.verb}`, description };
-  if (!done) return { kind: "error", title: `${count(failed)} not ${words.verb}`, description };
-  return { kind: "warning", title: `${count(done)} ${words.verb}, ${failed} not`, description };
+  if (said) return { kind: done ? "warning" : "error", title: say ? say.ofNotDone(failed, done + failed) : `${failed} of ${done + failed} ${done + failed === 1 ? words.one : words.many} not ${words.verb}`, description };
+  if (!done) return { kind: "error", title: say ? say.notDone(failed) : `${count(failed)} not ${words.verb}`, description };
+  return { kind: "warning", title: say ? say.someDone(done, failed) : `${count(done)} ${words.verb}, ${failed} not`, description };
 }
 
 /** Shows bulkOutcome as a toast. */

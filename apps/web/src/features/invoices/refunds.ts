@@ -1,5 +1,6 @@
 import { toCents } from "@crewtavo/core/money";
 import { formatMoneyCents } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 interface Paid {
   amount: number;
@@ -79,11 +80,11 @@ export function stripeRefundToasts(result: StripeRefundResult, writeOff: boolean
     return {
       success: null,
       note: {
-        title: "Refunded. The balance wasn't written off",
-        description: `${formatMoneyCents(owed)} is still owed on this invoice, including the refunded part. Write it off from the invoice menu if you don't want it collected.`,
+        title: t("Refunded. The balance wasn't written off"),
+        description: t("{amount} is still owed on this invoice, including the refunded part. Write it off from the invoice menu if you don't want it collected.", { amount: formatMoneyCents(owed) }),
       },
     };
   }
-  const note = result.recorded ? null : { title: "Stripe will confirm it in a minute", description: writeOff ? "Write the balance off from the invoice menu if you don't want it collected." : undefined };
-  return { success: "Refund sent to Stripe", note };
+  const note = result.recorded ? null : { title: t("Stripe will confirm it in a minute"), description: writeOff ? t("Write the balance off from the invoice menu if you don't want it collected.") : undefined };
+  return { success: t("Refund sent to Stripe"), note };
 }
