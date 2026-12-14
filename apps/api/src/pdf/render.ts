@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { NodeCompiler } from "@myriaddreamin/typst-ts-node-compiler";
 import type { TemplateSettings } from "@crewtavo/core/documents";
+import type { Locale } from "@crewtavo/core/i18n";
 import type { DocumentCompany, DocumentData } from "../../../web/src/features/documents/types";
 import { documentView, type PaperKind, type Pic, type PdfPicture } from "./document";
 
@@ -35,6 +36,8 @@ export interface RenderJob {
   pictures: Array<[string, PdfPicture | null]>;
   /** Another paper than an estimate or invoice (document.ts PaperKind). */
   paper?: PaperKind | null;
+  /** The language it's written in, given only when it isn't English (worker.ts turns it on in its own process). */
+  language?: Locale;
 }
 
 /** Samples in each pixel, by a PNG's color type: gray, RGB, palette, gray and alpha, RGBA. */
@@ -87,8 +90,8 @@ export async function renderDocument(job: RenderJob, fontDir: string): Promise<U
     compiler.mapShadow(`${ROOT}${path}`, data);
     pictures.set(url, { path, width: picture.width, height: picture.height });
   }
-  const { template, company, data, currency, timeZone, country, paper } = job;
-  const view = documentView({ template, company, data, currency, timeZone, country, pictures, paper });
+  const { template, company, data, currency, timeZone, country, paper, language } = job;
+  const view = documentView({ template, company, data, currency, timeZone, country, pictures, paper, language });
   const doc = compiler.compile({ mainFileContent: readFileSync(TEMPLATE, "utf8"), inputs: { data: JSON.stringify(view) } });
   const result = doc.result;
   if (!result) {

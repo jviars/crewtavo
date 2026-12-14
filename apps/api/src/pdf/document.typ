@@ -10,6 +10,23 @@
 #let d = json(bytes(sys.inputs.data))
 #let g = d.g
 
+/// The words fixed in this template: English, unless the document hands in its own (a Spanish one's, document.ts printWords).
+#let W = (
+  description: "Description",
+  qty: "Qty",
+  price: "Price",
+  amount: "Amount",
+  empty: "Nothing on it yet.",
+  notes: "Notes",
+  options: "Your options",
+  date: "Date",
+  continued: "continued",
+  page: "Page {page} of {pages}",
+  initials: "Initials",
+  initialsDate: "Initials · {date}",
+  terms: "Terms and conditions",
+) + d.at("words", default: (:))
+
 /// CSS px (96 an inch) in points (72).
 #let px(n) = n * 0.75pt
 
@@ -78,7 +95,7 @@
 }
 
 #set document(title: d.title, author: d.author)
-#set text(font: d.font, size: px(12.5), fill: INK, lang: "en", hyphenate: false, overhang: false, top-edge: 0.95em, bottom-edge: -0.25em)
+#set text(font: d.font, size: px(12.5), fill: INK, lang: d.at("lang", default: "en"), hyphenate: false, overhang: false, top-edge: 0.95em, bottom-edge: -0.25em)
 #set par(leading: 0pt, spacing: 0pt, justify: false)
 #set block(spacing: 0pt)
 #set table.cell(breakable: false)
@@ -88,7 +105,7 @@
 
 /// "Page 2 of 3", in a box as wide as the widest number could be ("Page 888 of 888").
 #let numbers = if d.footer.numbers {
-  box(width: px(96), align(right, words(size: 10.5, lh: 1.2, fill: TEXT-3, context [Page #counter(page).display() of #counter(page).final().first()])))
+  box(width: px(96), align(right, words(size: 10.5, lh: 1.2, fill: TEXT-3, context W.page.replace("{page}", str(counter(page).get().first())).replace("{pages}", str(counter(page).final().first())))))
 }
 
 #set page(
@@ -106,7 +123,7 @@
           columns: (1fr, auto),
           column-gutter: px(16),
           layout(size => clamp(d.running, 1, size.width, s => t(s, size: 10.5, lh: 1.2, fill: TEXT-3))),
-          words("continued", size: 10.5, lh: 1.2, fill: TEXT-3),
+          words(W.continued, size: 10.5, lh: 1.2, fill: TEXT-3),
         ),
       ))
     }
@@ -259,7 +276,7 @@
 #if d.options.len() > 0 {
   v(px(GAP))
   block(breakable: false, {
-    eyebrow("Your options")
+    eyebrow(W.options)
     v(px(8))
     layout(size => {
       let n = d.options.len()
@@ -317,7 +334,7 @@
   inset: (x, y) => (left: if x == 0 { 0pt } else { px(10) }, right: 0pt, top: if y == 0 { 0pt } else { px(8) }, bottom: px(8)),
   stroke: (x, y) => (top: none, left: none, right: none, bottom: if y == 0 { px(1.5) + INK } else { px(1) + ROW }),
   align: (x, y) => if x == 0 { left + top } else { right + top },
-  table.header(head("Description"), head("Qty"), head("Price"), head("Amount")),
+  table.header(head(W.description), head(W.qty), head(W.price), head(W.amount)),
   ..d.lines.map(l => (
     {
       t(l.name)
@@ -335,7 +352,7 @@
     t(l.amount, weight: 600),
   )).flatten(),
 )
-#if d.lines.len() == 0 { block(inset: (y: px(14)), t("Nothing on it yet.", fill: TEXT-3)) }
+#if d.lines.len() == 0 { block(inset: (y: px(14)), t(W.empty, fill: TEXT-3)) }
 
 // Subtotal down to the total, kept together; the amounts' column at least 110 px, flush right.
 #v(px(GAP))
@@ -362,7 +379,7 @@
 #for (i, p) in d.notes.enumerate() {
   v(px(if i == 0 { GAP } else { 19.2 }))
   if i == 0 {
-    block(sticky: true, eyebrow("Notes"))
+    block(sticky: true, eyebrow(W.notes))
     v(px(4))
   }
   t(lines(p), size: 12, lh: 1.6)
@@ -385,7 +402,7 @@
     column-gutter: px(10),
     align: bottom + right,
     [],
-    words(if i.date != "" { "Initials · " + i.date } else { "Initials" }, size: 11, fill: TEXT-2),
+    words(if i.date != "" { W.initialsDate.replace("{date}", i.date) } else { W.initials }, size: 11, fill: TEXT-2),
     box(width: px(96), height: px(34), stroke: (bottom: px(1) + INK), if i.picture != none {
       let p = i.picture
       place(bottom + left, dx: px(6), dy: px(6), image(p.path, height: px(40), width: px(calc.min(84, 40 * p.width / p.height)), fit: "contain"))
@@ -454,7 +471,7 @@
           if l.date != "" { place(bottom + right, dy: -px(5), words(l.date, size: 12)) }
         })
         v(px(6))
-        grid(columns: (1fr, auto), t(l.label, size: 11, fill: TEXT-2), if sig.dates { t("Date", size: 11, fill: TEXT-2) })
+        grid(columns: (1fr, auto), t(l.label, size: 11, fill: TEXT-2), if sig.dates { t(W.date, size: 11, fill: TEXT-2) })
         v(px(2))
         t(l.name, size: 12, weight: 600)
       })
@@ -465,6 +482,6 @@
 // An estimate's terms, on pages of their own after the signatures.
 #if d.termSections.len() > 0 {
   pagebreak()
-  block(sticky: true, width: 100%, inset: (bottom: px(8)), stroke: (bottom: px(2) + color), t("Terms and conditions", size: 17, lh: 1.3, weight: 700, fill: text-color))
+  block(sticky: true, width: 100%, inset: (bottom: px(8)), stroke: (bottom: px(2) + color), t(W.terms, size: 17, lh: 1.3, weight: 700, fill: text-color))
   for s in d.termSections { section(s) }
 }

@@ -69,6 +69,17 @@ describe("printing as a PDF in Safari", () => {
     expect(JSON.parse(sent[0]!.fields.document!)).toMatchObject({ company: { name: "Arrington Paving" }, data: { number: 1042 } });
   });
 
+  it("says beside a Spanish document that it's Spanish, so the server's pages can answer in it, and says nothing for an English one", async () => {
+    for (const locale of ["es", "en", null]) {
+      sent = [];
+      const off = printableOnPage({ ...doc, data: { ...doc.data, locale } } as unknown as PrintableDocumentProps);
+      expect(openPrintablePdf()).toBe(true);
+      off();
+      await settle();
+      expect(sent[0]!.fields.locale, String(locale)).toBe(locale === "es" ? "es" : undefined);
+    }
+  });
+
   it("asks the Client Hub's link for the ticket while the Hub is up, and the sign-in again after", async () => {
     const hub = vi.fn(async () => "hub-ticket");
     const back = printTicketsFrom(hub);

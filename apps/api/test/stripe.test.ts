@@ -1,4 +1,6 @@
 import { CURRENCIES } from "@crewtavo/core";
+import { forClients, setLanguageChoice, translator } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
@@ -114,6 +116,41 @@ describe("stripe line items", () => {
   it("skips free lines", () => {
     const items = stripeLineItems(invoice({ lines: [{ name: "Mowing", quantity: 1, unit: "ea", unit_price: 50, sort: 1 }, { name: "Free edging", quantity: 1, unit: "ea", unit_price: 0, sort: 2 }], subtotal: 50, balance_due: 50 }));
     expect(items).toEqual([{ description: "Mowing", amount: 5000 }]);
+  });
+});
+
+describe("stripe line items in Spanish", () => {
+  installSpanish();
+  afterEach(() => setLanguageChoice(false));
+  const client = () => forClients(translator("es"));
+  const full = () =>
+    invoice({
+      discount_amount: 10, promo: { code: "SPRING" }, credit_amount: 15,
+      credits: [{ amount: 10, note: "Referral credit" }, { amount: 3, note: "Referral credit: thanks for referring Maria" }, { amount: 2, note: "Cortesía del jefe" }],
+      tax_rate: 0.0825, tax_amount: 12, retainage_pct: 10, retainage_amount: 16, amount_paid: 20, balance_due: 100,
+    });
+
+  it("names each fixed label for the client, and what the business typed as typed", () => {
+    setLanguageChoice(true);
+    const items = stripeLineItems(full(), 700, "USD", "Tax", client());
+    expect(items.map((i) => i.description)).toEqual([
+      "Weekly mowing (4 visit × $35.00)", "Edging", "Descuento (SPRING)", "Crédito por referidos", "Crédito por referidos: gracias por recomendar a Maria", "Cortesía del jefe",
+      "Impuestos (8.25%)", "Retención del 10%, se factura después", "Ya pagado", "Propina para la cuadrilla", "Redondeo",
+    ]);
+    // The same amounts as in English: only the words change.
+    expect(items.map((i) => i.amount)).toEqual(stripeLineItems(full(), 700, "USD", "Tax").map((i) => i.amount));
+  });
+
+  it("keeps the business's own name for its tax, and says a long invoice's summary line in Spanish", () => {
+    setLanguageChoice(true);
+    expect(stripeLineItems(invoice({ tax_rate: 0.2, tax_amount: 20, balance_due: 180 }), 0, "GBP", "VAT", client()).map((i) => i.description)).toContain("VAT (20%)");
+    const long = invoice({ lines: Array.from({ length: 21 }, (_, i) => ({ name: `Line ${i}`, quantity: 1, unit: "ea", unit_price: 5, sort: i })), subtotal: 105, balance_due: 105 });
+    expect(stripeLineItems(long, 0, "USD", "Tax", client())[0]!.description).toBe("Factura n.º 42: May mowing (21 partidas)");
+  });
+
+  it("is English while language choice is off, whatever translator it's given", () => {
+    expect(stripeLineItems(full(), 700, "USD", "Tax", client()).map((i) => i.description)).toEqual(stripeLineItems(full(), 700, "USD", "Tax").map((i) => i.description));
+    expect(stripeLineItems(full(), 700, "USD", "Tax", client()).map((i) => i.description)).toContain("Already paid");
   });
 });
 
