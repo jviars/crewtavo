@@ -7,7 +7,7 @@
  * starter terms filled in, a saved card's name ("Visa ending 4242"), when a charge goes, and the
  * one rule for tips.
  */
-import { msg } from "./i18n";
+import { msg, translator, type Translate } from "./i18n";
 import { moneyPrefix } from "./money";
 import { dateTag } from "./regional";
 import { localDate, localTime, addDays } from "./time";
@@ -167,21 +167,16 @@ function initcap(value: string): string {
   return value.toLowerCase().replace(/(^|[^a-z0-9])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
 }
 
-/** " ending 4242", or nothing when the last four aren't known. */
-const ending = (last4: string | null | undefined) => (last4 ? ` ending ${last4}` : "");
-
 /**
  * "Visa ending 4242", "Chase ending 6789", "Link". Same words as private.method_label in SQL. A
- * wallet (Apple Pay) saves the card underneath, so it reads as that card.
+ * wallet (Apple Pay) saves the card underneath, so it reads as that card. `t` is the reader's language.
  */
-export function methodLabel(m: { type: string; brand?: string | null; last4?: string | null; bank_name?: string | null; wallet?: string | null }): string {
-  if (m.type === "card") {
-    const brand = m.brand ? BRANDS[m.brand.toLowerCase()] ?? initcap(m.brand) : "Card";
-    return `${brand}${ending(m.last4)}`;
-  }
-  if (m.type === "us_bank_account") return `${m.bank_name || "Bank account"}${ending(m.last4)}`;
-  if (m.type === "link") return "Link";
-  return `${initcap((m.type || "payment method").replace(/_/g, " "))}${ending(m.last4)}`;
+export function methodLabel(m: { type: string; brand?: string | null; last4?: string | null; bank_name?: string | null; wallet?: string | null }, t: Translate = translator("en")): string {
+  const named = (name: string) => (m.last4 ? t("{method} ending {last4}", { method: name, last4: m.last4 }) : name);
+  if (m.type === "card") return named(m.brand ? BRANDS[m.brand.toLowerCase()] ?? initcap(m.brand) : t("Card"));
+  if (m.type === "us_bank_account") return named(m.bank_name || t("Bank account"));
+  if (m.type === "link") return t("Link", { context: "payment" });
+  return named(initcap((m.type || "payment method").replace(/_/g, " ")));
 }
 
 /** "08/28", or null. */
@@ -198,13 +193,10 @@ export function methodExpiry(m: { exp_month?: number | null; exp_year?: number |
  * "right after each visit" | "at the end of the day of each visit" | "2 days after each visit".
  * The same words as private.autopay_terms_shown's "We charge ..." sentence (tested on both sides).
  */
-export function autopayTimingText(s: Pick<AutopaySettings, "timing" | "days">): string {
-  if (s.timing === "now") return "right after each visit";
-  if (s.timing === "days") {
-    const days = daysOf(s.days);
-    return `${days} ${days === 1 ? "day" : "days"} after each visit`;
-  }
-  return "at the end of the day of each visit";
+export function autopayTimingText(s: Pick<AutopaySettings, "timing" | "days">, t: Translate = translator("en")): string {
+  if (s.timing === "now") return t("right after each visit");
+  if (s.timing === "days") return t.plural(daysOf(s.days), { one: "{count} day after each visit", other: "{count} days after each visit" });
+  return t("at the end of the day of each visit");
 }
 
 /** An amount as private.autopay_bank_text writes it: "$500.00", "$1,250.50", "£500.00" (core moneyPrefix). */

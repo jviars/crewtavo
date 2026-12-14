@@ -5,6 +5,7 @@
  * typical roof, what changed between the range and the signed estimate, and the exact price the
  * salesperson sets on site.
  */
+import { translator, type Translate } from "./i18n";
 import { evaluateFormula, FORMULA_VARIABLES, FormulaError, type FormulaVariable } from "./formulas";
 import { countsOn, discountSplit, inOptionBase, lineTotal, optionBaseTotal, toCents, type Amount, type OptionLine, type TotalsLine, type TotalsOptions } from "./money";
 
@@ -440,10 +441,10 @@ export const SITE_PRICE_SET = "A price was set on site for this estimate, so a p
  * across them. The server's email (services/sales.ts rangeMessage) and the office's send dialog
  * (roofing/flow/model.ts rangeIntro) both use it, so they never drift apart.
  */
-export function rangeIntroText(low: string, high: string, optionCount = 0): string {
+export function rangeIntroText(low: string, high: string, optionCount = 0, t: Translate = translator("en")): string {
   return optionCount >= 2
-    ? `Thanks for having us look at your roof. From our measurements, your new roof will cost between ${low} and ${high}, depending on the option you pick. You can see the options and let us know when you'd like us to come out:`
-    : `Thanks for having us look at your roof. From our measurements, your new roof will cost between ${low} and ${high}. You can see what's included and let us know when you'd like us to come out:`;
+    ? t("Thanks for having us look at your roof. From our measurements, your new roof will cost between {low} and {high}, depending on the option you pick. You can see the options and let us know when you'd like us to come out:", { low, high })
+    : t("Thanks for having us look at your roof. From our measurements, your new roof will cost between {low} and {high}. You can see what's included and let us know when you'd like us to come out:", { low, high });
 }
 
 /**
@@ -452,8 +453,8 @@ export function rangeIntroText(low: string, high: string, optionCount = 0): stri
  * (services/sales.ts deliver) uses it, and the roof estimate's send dialog shows it where the
  * message would go, so what's shown is what's sent.
  */
-export function quoteIntroText(amount: string): string {
-  return `Thanks for the opportunity. Here's your quote (${amount}). You can review the details, choose any options and approve it online:`;
+export function quoteIntroText(amount: string, t: Translate = translator("en")): string {
+  return t("Thanks for the opportunity. Here's your quote ({amount}). You can review the details, choose any options and approve it online:", { amount });
 }
 
 /**
@@ -463,8 +464,8 @@ export function quoteIntroText(amount: string): string {
  * options that have a price). The server's email (services/sales.ts optionsMessage) uses it, and so
  * should any screen that shows the words before they go.
  */
-export function optionsIntroText(count: number, from: string): string {
-  return `Thanks for the opportunity. Here's your quote, with ${count} options from ${from}. You can compare them, choose the one you want and approve it online:`;
+export function optionsIntroText(count: number, from: string, t: Translate = translator("en")): string {
+  return t("Thanks for the opportunity. Here's your quote, with {count} options from {from}. You can compare them, choose the one you want and approve it online:", { count, from });
 }
 
 /**

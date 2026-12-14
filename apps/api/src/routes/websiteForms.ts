@@ -45,6 +45,8 @@ import { ADMINS } from "@crewtavo/core";
 import { readApplication } from "@crewtavo/core/careers";
 import { BOT_CHECKS, cleanFields, readSubmission, siteAllowed, siteHost, webAddress, type BotCheck } from "@crewtavo/core/websiteForms";
 import { emailKey } from "@crewtavo/core/email";
+import { forClients, translator } from "@crewtavo/core/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { privacyUrl } from "@crewtavo/core/privacyPolicy";
 import { brandColor } from "@crewtavo/core/social";
 import { Hono, type Context } from "hono";
@@ -53,7 +55,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { requireCompany, requireUser } from "../lib/auth";
 import { kickAutomations, runInBackground } from "../lib/background";
-import { appUrl, asJson, dbError, HttpError, must, readJson, uuid } from "../lib/http";
+import { appUrl, asJson, dbError, HttpError, must, pageLocale, readJson, uuid } from "../lib/http";
 import { allow } from "../lib/limit";
 import { reportError } from "../lib/monitoring";
 import { emailReady } from "../lib/notify";
@@ -112,6 +114,9 @@ async function findForm(c: Ctx, key = c.req.param("key") ?? ""): Promise<FoundFo
   return { ...data, kind, bot_check: botCheck, bot_check_armed_at: data.bot_check_armed_at ?? null, company };
 }
 
+/** The language the form's pages and answers speak: the business's, while language choice is on (null: as they always were). */
+const readsIn = (company: FormCompany | null | undefined) => (company ? pageLocale(null, (company.settings as Record<string, unknown> | null)?.locale) : null);
+
 const branding = (c: Ctx, company: FormCompany) => ({ name: company.name, logo: logoImage(appUrl(c), company.id, company.settings), privacy_url: privacyUrl(company.settings as Record<string, unknown> | null), color: brandColor(company.settings) });
 
 /** Formspree's rule: a form that asks for JSON (fetch with Accept: application/json, or a JSON body) gets JSON back. */
@@ -121,9 +126,12 @@ const wantsJson = (c: Ctx) => /application\/json/i.test(c.req.header("accept") ?
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept", "Access-Control-Max-Age": "86400" };
 
 /** It wasn't sent: JSON for fetch(), or a page that says why with a way back to the form. */
-function refuse(c: Ctx, json: boolean, status: ContentfulStatusCode, message: string, company?: FormCompany | null, kind: Kind = "contact") {
+function refuse(c: Ctx, json: boolean, status: ContentfulStatusCode, said: string, company?: FormCompany | null, kind: Kind = "contact") {
+  const locale = readsIn(company);
+  const t = forClients(translator(locale));
+  const message = translateError(locale, said, true);
   if (json) return c.json({ ok: false, error: message, errors: [{ message }] }, status, CORS);
-  const page = formPage({ title: "Not sent", heading: kind === "careers" ? "Your application wasn't sent" : "Your message wasn't sent", text: message, company: company ? branding(c, company) : null, back: "Go back to the form", tone: "problem" });
+  const page = formPage({ title: t("Not sent"), heading: kind === "careers" ? t("Your application wasn't sent") : t("Your message wasn't sent"), text: message, company: company ? branding(c, company) : null, back: t("Go back to the form"), tone: "problem", locale });
   return c.html(page, status, CORS);
 }
 
@@ -368,25 +376,33 @@ async function takeApplication(c: Ctx, json: boolean, form: FoundForm, sent: Arr
 formInbox.get("/f/:key", async (c) => {
   const form = await findForm(c);
   if (!form) return c.html(formPage({ title: "Form not found", heading: "This form isn't here", text: "It may have moved, or isn't taking messages right now.", tone: "problem" }), 404);
+  const locale = readsIn(form.company);
+  const t = forClients(translator(locale));
+  const company = form.company.name;
   return c.html(formPage({
     title: form.name,
-    heading: `${form.company.name}'s ${form.name}`,
+    heading: t("{company}'s {form}", { company, form: form.name }),
     text: form.kind === "careers"
-      ? `This address takes job applications from a form on ${form.company.name}'s website. Use the form there to apply.`
-      : `This address takes messages from a form on ${form.company.name}'s website. Use the form there to send one.`,
+      ? t("This address takes job applications from a form on {company}'s website. Use the form there to apply.", { company })
+      : t("This address takes messages from a form on {company}'s website. Use the form there to send one.", { company }),
     company: branding(c, form.company),
+    locale,
   }));
 });
 
 formInbox.get("/f/:key/thanks", async (c) => {
   const form = await findForm(c);
   if (!form) return c.html(formPage({ title: "Form not found", heading: "This form isn't here", text: "It may have moved, or isn't taking messages right now.", tone: "problem" }), 404);
+  const locale = readsIn(form.company);
+  const t = forClients(translator(locale));
+  const company = form.company.name;
   return c.html(formPage({
-    title: "Thanks!",
-    heading: form.kind === "careers" ? "Thanks! Your application was sent." : "Thanks! Your message was sent.",
-    text: form.kind === "careers" ? `${form.company.name} will be in touch.` : `${form.company.name} will get back to you soon.`,
+    title: t("Thanks!"),
+    heading: form.kind === "careers" ? t("Thanks! Your application was sent.") : t("Thanks! Your message was sent."),
+    text: form.kind === "careers" ? t("{company} will be in touch.", { company }) : t("{company} will get back to you soon.", { company }),
     company: branding(c, form.company),
-    back: "Back to the website",
+    back: t("Back to the website"),
+    locale,
   }));
 });
 

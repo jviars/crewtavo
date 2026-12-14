@@ -565,7 +565,7 @@ export const STOP_LINE = "Reply STOP to opt out.";
 /** A keyword that only ever means "stop texting me", written as a text tells someone to send it. */
 const OPT_OUT_KEYWORD = "STOP|STOPALL|UNSUBSCRIBE|OPTOUT|OPT OUT";
 /** "Reply STOP", "Text STOP to end", "Reply with the word "STOP"": told to send the keyword. The words before it in any case. */
-const TOLD_TO_SEND = new RegExp(`\\b(?:reply|respond|answer|text|txt|send|type)(?: back| us)?(?: with)?(?: the word)?[ :]*["'\u201c\u2018]?(${OPT_OUT_KEYWORD})\\b`, "gi");
+const TOLD_TO_SEND = new RegExp(`\\b(?:reply|respond|answer|text|txt|send|type|responda|conteste|envíe|mande|escriba)(?: back| us)?(?: with)?(?: the word)?[ :]*["'\u201c\u2018]?(${OPT_OUT_KEYWORD})\\b`, "gi");
 /**
  * "STOP to opt out", "HELP for help, STOP to end": the keyword and what sending it does, where a
  * sentence or a part of one starts. Not in the middle of other words ("ONE-STOP to end the search",
@@ -633,12 +633,13 @@ export function smsSegments(text: string): number {
  * messaging policy: the initial message says how to opt out). On a line of its own when that fits
  * in as many segments as joining it on with a space would take, so a short text stays one segment
  * where it can; left alone only when the business's own words already say how to stop (saysHowToStop).
+ * `line` is the reader's language's STOP_LINE (the keyword stays STOP, which is what carriers read).
  */
-export function addStopLine(text: string): string {
+export function addStopLine(text: string, line: string = STOP_LINE): string {
   if (saysHowToStop(text)) return text;
   const body = text.trimEnd();
-  const tight = `${body} ${STOP_LINE}`;
-  const apart = `${body}\n\n${STOP_LINE}`;
+  const tight = `${body} ${line}`;
+  const apart = `${body}\n\n${line}`;
   return smsSegments(apart) <= smsSegments(tight) ? apart : tight;
 }
 

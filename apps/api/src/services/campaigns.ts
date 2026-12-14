@@ -28,7 +28,7 @@ import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { firstName, renderEmail } from "../lib/email";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
-import { dbError, HttpError, must } from "../lib/http";
+import { clientTranslator, dbError, HttpError, must } from "../lib/http";
 import { clientLink, KEPT_LINK } from "../lib/links";
 import { reportError } from "../lib/monitoring";
 import { emailReady, sendEmail, sendSms, smsReady } from "../lib/notify";
@@ -206,7 +206,7 @@ async function sendEmails(env: Env, admin: Db, campaign: SendingCampaign, baseUr
       // the audience was taken aren't emailed.
       const [live, client] = await Promise.all([
         admin.from("campaigns").select("status").eq("id", campaign.id).maybeSingle(),
-        r.client_id ? admin.from("clients").select("marketing_opt_out").eq("id", r.client_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+        r.client_id ? admin.from("clients").select("marketing_opt_out, locale").eq("id", r.client_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
       ]);
       if (live.error || client.error) {
         await release(admin, token, rest(index));
@@ -223,6 +223,8 @@ async function sendEmails(env: Env, admin: Db, campaign: SendingCampaign, baseUr
         continue;
       }
       const email = r.email ?? "";
+      // The footer's words and the unsubscribe link read in the client's language; what the business wrote stays as written.
+      const reads = clientTranslator(client.data.locale, company.settings);
       const vars = {
         client: { first_name: firstName(r.name), name: r.name ?? "" },
         company: { name: company.name, phone: company.phone ?? "" },
@@ -239,6 +241,7 @@ async function sendEmails(env: Env, admin: Db, campaign: SendingCampaign, baseUr
         unsubscribeUrl: unsubscribe,
         ...trackedLinks(baseUrl, r.track_token, links),
         buttons: { [vars.link]: HUB_HOME_BUTTON },
+        locale: reads.locale,
       });
       // The claim is renewed right before each email, with the links it carries (its tracked links
       // go only to these). A slow mail server can take minutes per message, so a batch can outlast
@@ -355,7 +358,7 @@ async function sendTexts(env: Env, admin: Db, campaign: SendingCampaign, baseUrl
       const [live, client, stopped] = await Promise.all([
         admin.from("campaigns").select("status").eq("id", campaign.id).maybeSingle(),
         r.client_id
-          ? admin.from("clients").select("phone, marketing_opt_out, sms_opt_out_at, marketing_texts_at").eq("id", r.client_id).maybeSingle()
+          ? admin.from("clients").select("phone, marketing_opt_out, sms_opt_out_at, marketing_texts_at, locale").eq("id", r.client_id).maybeSingle()
           : Promise.resolve({ data: null, error: null }),
         stoppedNumbers(admin, campaign.company_id, [phone]).then((keys) => ({ stopped: keys.length > 0, error: null }), (error: Error) => ({ stopped: false, error })),
       ]);
@@ -377,7 +380,8 @@ async function sendTexts(env: Env, admin: Db, campaign: SendingCampaign, baseUrl
       // {{link}} is their Client Hub, through the text's short tracked link.
       const hub = r.link_token ? await clientLink(env, baseUrl, { c: campaign.company_id, t: "client", id: r.client_id! }, CAMPAIGN_LINK_DAYS) : null;
       const link = r.link_token ? textCampaignLink(baseUrl, r.link_token) : "";
-      const body = renderCampaignText(campaign.sms_body ?? "", r.name, company, link);
+      const stopLine = clientTranslator(client.data?.locale, company.settings)("Reply STOP to opt out.");
+      const body = renderCampaignText(campaign.sms_body ?? "", r.name, company, link, stopLine);
       const { data: held, error: renewError } = await admin.rpc("renew_campaign_recipient", { p_id: r.id, p_token: token, p_links: hub ? [hub] : [] });
       if (renewError) {
         await release(admin, token, rest(index));
@@ -421,7 +425,7 @@ async function sendTexts(env: Env, admin: Db, campaign: SendingCampaign, baseUrl
           .from("messages")
           .insert({
             company_id: campaign.company_id, client_id: r.client_id, channel: "sms", direction: "out",
-            body: renderCampaignText(campaign.sms_body ?? "", r.name, company, r.link_token ? KEPT_LINK : ""),
+            body: renderCampaignText(campaign.sms_body ?? "", r.name, company, r.link_token ? KEPT_LINK : "", stopLine),
             related_type: "campaign", related_id: campaign.id, external_id: result.id ?? null, sent_by: null,
             recipients: [{ to: phone, name: r.name ?? "", ...(result.id ? { id: result.id } : {}) }],
           })

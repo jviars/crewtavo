@@ -2,6 +2,7 @@
  * iCalendar (RFC 5545) output for calendar feeds: Google, Apple and Outlook calendars subscribe to
  * these. Timed events are written in UTC; anytime visits are all-day events.
  */
+import type { Translate } from "@crewtavo/core/i18n";
 
 export interface IcsEvent {
   uid: string;
@@ -56,15 +57,30 @@ function fold(line: string): string {
   return parts.join("\r\n ");
 }
 
-export function buildCalendar(name: string, events: IcsEvent[]): string {
+/**
+ * What a client's calendar entry says about their visit, in their language: a line to read in the
+ * calendar, or null in English, where the entry is the business's name and the title it typed and
+ * nothing more (so those files are the same as ever).
+ */
+export function clientVisitDescription(t: Translate, company: string, cancelled = false): string | null {
+  if (t.locale !== "es") return null;
+  return cancelled ? `${t("Your visit with {company}.", { company })} ${t("This visit was cancelled.")}` : t("Your visit with {company}.", { company });
+}
+
+/**
+ * `language`: the language of what the file says ("es"), marked on its text so calendars know it; a
+ * file with none is written as it always was.
+ */
+export function buildCalendar(name: string, events: IcsEvent[], language?: string | null): string {
   const now = stamp(new Date());
+  const lang = language && language !== "en" ? `;LANGUAGE=${language}` : "";
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//Crewtavo//Schedule//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    `X-WR-CALNAME:${escape(name)}`,
+    `X-WR-CALNAME${lang}:${escape(name)}`,
     "REFRESH-INTERVAL;VALUE=DURATION:PT30M",
     "X-PUBLISHED-TTL:PT30M",
   ];
@@ -72,9 +88,9 @@ export function buildCalendar(name: string, events: IcsEvent[]): string {
     lines.push("BEGIN:VEVENT", `UID:${e.uid}`, `DTSTAMP:${e.updated ? stamp(e.updated) : now}`);
     if (e.start && e.end) lines.push(`DTSTART:${stamp(e.start)}`, `DTEND:${stamp(e.end)}`);
     else if (e.date) lines.push(`DTSTART;VALUE=DATE:${day(e.date)}`, `DTEND;VALUE=DATE:${nextDay(e.date)}`, "TRANSP:TRANSPARENT");
-    lines.push(`SUMMARY:${escape(e.title)}`);
+    lines.push(`SUMMARY${lang}:${escape(e.title)}`);
     if (e.location) lines.push(`LOCATION:${escape(e.location)}`);
-    if (e.description) lines.push(`DESCRIPTION:${escape(e.description)}`);
+    if (e.description) lines.push(`DESCRIPTION${lang}:${escape(e.description)}`);
     if (e.url) lines.push(`URL:${e.url}`);
     if (e.cancelled) lines.push("STATUS:CANCELLED");
     lines.push("END:VEVENT");

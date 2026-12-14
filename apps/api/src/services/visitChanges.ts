@@ -15,7 +15,7 @@ import { arrivalWindowMin, localTime, slotLabel, zonedTimeToUtc } from "@crewtav
 import type { Env } from "../env";
 import { companyFooter, firstName, renderEmail } from "../lib/email";
 import { noteFailedWrite } from "../lib/dbWrite";
-import { dbError, HttpError, must } from "../lib/http";
+import { clientTranslator, dbError, HttpError, must } from "../lib/http";
 import { emailReady, sendEmail } from "../lib/notify";
 import { adminClient } from "../lib/supabase";
 import { logoImage } from "./logo";
@@ -99,26 +99,29 @@ async function tellClient(env: Env, s: Scope, requestId: string, note: string | 
   const admin = adminClient(env);
   const [company, row] = await Promise.all([
     admin.from("companies").select("id, name, email, phone, timezone, country, settings, address").eq("id", s.companyId).maybeSingle(),
-    admin.from("visit_change_requests").select("kind, visit:visits(id, title, scheduled_on, starts_at), client:clients(id, display_name, email, phone)").eq("company_id", s.companyId).eq("id", requestId).maybeSingle(),
+    admin.from("visit_change_requests").select("kind, visit:visits(id, title, scheduled_on, starts_at), client:clients(id, display_name, email, phone, locale)").eq("company_id", s.companyId).eq("id", requestId).maybeSingle(),
   ]);
   const co = company.data;
   const visit = row.data?.visit as unknown as Pick<Visit, "id" | "title" | "scheduled_on" | "starts_at"> | null;
-  const client = row.data?.client as unknown as { id: string; display_name: string; email: string | null; phone: string | null } | null;
+  const client = row.data?.client as unknown as { id: string; display_name: string; email: string | null; phone: string | null; locale?: string | null } | null;
   if (!co || !visit || !client || !(await emailReady(env, s.companyId))) return false;
   // The client, and their contacts ticked for emails (services/recipients.ts): whoever plans around the visit.
   const people = await recipientsFor(admin, co.id, client, "email", co.settings);
   if (!people.length) return false;
+  // In the client's language (else the business's), with usted.
+  const t = clientTranslator(client.locale, co.settings);
   // The visit as it is now: moved, for an approved reschedule.
-  const when = visit.scheduled_on ? slotLabel({ date: visit.scheduled_on, starts_at: visit.starts_at }, co.timezone || "UTC", arrivalWindowMin(co.settings), co.country) : "a day still to be set";
+  const when = visit.scheduled_on ? slotLabel({ date: visit.scheduled_on, starts_at: visit.starts_at }, co.timezone || "UTC", arrivalWindowMin(co.settings), co.country, t.locale) : t("a day still to be set");
   const cancel = row.data!.kind === "cancel";
+  const title = visit.title;
   const [subject, line] =
     note === null
       ? cancel
-        ? [`Your visit on ${when} is cancelled`, `Your ${visit.title} visit on ${when} is cancelled, as you asked.`]
-        : [`Your visit is now ${when}`, endWithStop(`Your ${visit.title} visit is now ${when}`)]
-      : [`About your visit on ${when}`, `${endWithStop(`We can't ${cancel ? "cancel" : "move"} your ${visit.title} visit, so it stays on ${when}`)}${note ? `\n\n${note}` : ""}`];
-  const text = [`Hi ${firstName(client.display_name)},`, line, `Questions? Reply to this email${co.phone ? ` or call ${co.phone}` : ""}.`, co.name].join("\n\n");
-  const email = renderEmail({ companyName: co.name, logo: baseUrl ? logoImage(baseUrl, co.id, co.settings) : null, text, footer: companyFooter(co) });
+        ? [t("Your visit on {when} is cancelled", { when }), t("Your {title} visit on {when} is cancelled, as you asked.", { title, when })]
+        : [t("Your visit is now {when}", { when }), endWithStop(t("Your {title} visit is now {when}", { title, when }))]
+      : [t("About your visit on {when}", { when }), `${endWithStop(cancel ? t("We can't cancel your {title} visit, so it stays on {when}", { title, when }) : t("We can't move your {title} visit, so it stays on {when}", { title, when }))}${note ? `\n\n${note}` : ""}`];
+  const text = [t("Hi {name},", { name: firstName(client.display_name) }), line, co.phone ? t("Questions? Reply to this email or call {phone}.", { phone: co.phone }) : t("Questions? Reply to this email."), co.name].join("\n\n");
+  const email = renderEmail({ companyName: co.name, logo: baseUrl ? logoImage(baseUrl, co.id, co.settings) : null, text, footer: companyFooter(co), locale: t.locale });
   const delivery = await sendToEach(people, (person) => sendEmail(env, { to: person.to, subject, text: email.text, html: email.html, replyTo: co.email ?? undefined, fromName: co.name }, co.id));
   if (!delivery.went.length) return false;
   await noteFailedWrite(

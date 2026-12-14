@@ -19,6 +19,15 @@ export const savedLocale = (value: unknown): Locale | null => (isLocale(value) ?
 export const pageLocale = (client: unknown, business: unknown): Locale | null => (languageChoice() ? savedLocale(client) ?? savedLocale(business) ?? "en" : null);
 
 /**
+ * What a client is sent (an email, a text, a calendar file) is written for them by this: their own
+ * language first, then the business's (`settings.locale`), with usted. English while nobody may
+ * choose a language, whatever either holds. One per recipient, never the global `t`; `.locale` is
+ * the language to format its dates and money in.
+ */
+export const clientTranslator = (clientLocale: unknown, settings: unknown): Translate =>
+  forClients(translator(savedLocale(clientLocale) ?? savedLocale(settings && typeof settings === "object" ? (settings as { locale?: unknown }).locale : null) ?? "en"));
+
+/**
  * Requests a client makes: the Client Hub and the links and forms opened without signing in. They
  * are answered with usted where a line has a "client::" version. A team member's stop-a-report
  * page is the exception: it speaks to them as the app does.
