@@ -1,8 +1,8 @@
 /**
  * Setup, sign-in and starter content (chunk 3a): the screens before the app (OAuth consent,
  * onboarding, the owner's first account and spare keys, Railway and first-start setup), the template
- * builder's sample estimates, and the emails that send a password-reset or sign-in link. The owner
- * and the crew are spoken to with tú; the sample quote a client would see uses usted.
+ * builder's sample estimates, and the emails that send a password-reset or sign-in link, or a sub's sign-in code.
+ * The owner and the crew are spoken to with tú; the sample quote a client would see uses usted.
  */
 import type { Catalog } from "../index";
 
@@ -413,6 +413,10 @@ export default {
   "If you didn't ask for it, ignore this email.": "Si no lo pediste, ignora este correo.",
   "Reset your {company} password": "Restablece tu contraseña de {company}",
   "Your {company} sign-in link": "Tu enlace para iniciar sesión en {company}",
+  // apps/api/src/services/signInCodes.ts (the email with a sign-in code, packages/core/src/subs.ts signInCodeEmail)
+  "Your sign-in code for {company}": "Tu código para iniciar sesión en {company}",
+  "Hi there,": "Hola,",
+  "Here's your code to sign in to {company} on Crewtavo:": "Aquí está tu código para iniciar sesión en {company} en Crewtavo:",
   // apps/api/src/routes/recovery.ts
   "An admin": "Un administrador",
   "your company": "tu empresa",

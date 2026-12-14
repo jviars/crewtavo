@@ -28,6 +28,7 @@
  * can't be counted refuses (allowStrict). Guessing is limited too: 5 wrong tries a code, 15 a day a
  * number, address or account.
  */
+import { isLocale, languageChoice } from "@crewtavo/core/i18n";
 import { emailKey, isSubLogin, phoneE164, SIGN_IN_CODE_DIGITS, signInCodeEmail, signInCodeText } from "@crewtavo/core";
 import type { Env } from "../env";
 import { keyedHash } from "../lib/crypto";
@@ -293,19 +294,22 @@ async function emailCode(env: Env, baseUrl: string, to: string, code: string, lo
   }
   if (!(await withinBudget(env, EMAIL))) return;
   const admin = adminClient(env);
-  const [company, sub] = await Promise.all([
+  // In the language of the person it's for (their profile's), while anyone may choose one.
+  const [company, sub, profile] = await Promise.all([
     admin.from("companies").select("id, name, email, settings").eq("id", login.company_id).maybeSingle(),
     admin.from("subcontractors").select("name, contact_name").eq("id", login.subcontractor_id).maybeSingle(),
+    languageChoice() ? admin.from("profiles").select("locale").eq("user_id", login.user_id).maybeSingle() : null,
   ]);
   if (company.error || sub.error) throw dbError((company.error ?? sub.error)!);
+  const locale = languageChoice() && isLocale(profile?.data?.locale) ? profile.data.locale : "en";
   const companyName = company.data?.name ?? login.company_name;
-  const message = signInCodeEmail({ code, companyName, name: sub.data?.contact_name || sub.data?.name });
+  const message = signInCodeEmail({ code, companyName, name: sub.data?.contact_name || sub.data?.name, locale });
   const sent = await sendEmail(
     env,
     {
       to,
       subject: message.subject,
-      ...renderEmail({ companyName, logo: company.data ? logoImage(baseUrl, company.data.id, company.data.settings) : null, text: message.text, code }),
+      ...renderEmail({ companyName, logo: company.data ? logoImage(baseUrl, company.data.id, company.data.settings) : null, text: message.text, code, locale }),
       replyTo: company.data?.email ?? undefined,
       fromName: companyName,
     },

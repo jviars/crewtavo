@@ -8,7 +8,7 @@ import { greetingName } from "./automations";
 import { isCallingCode } from "./phone";
 import { dateTag } from "./regional";
 import { addDays } from "./time";
-import { msg } from "./i18n";
+import { msg, translator, type Locale } from "./i18n";
 
 export const SUB_DOCUMENT_KINDS = [
   { key: "w9", label: "W-9" },
@@ -351,9 +351,17 @@ export const signInCodeText = (code: string, companyName: string) =>
  * texting isn't there for them), from the sub's company. The code is a paragraph of its own, which the
  * email shows large (renderEmail's `code` in apps/api/src/lib/email.ts).
  */
-export function signInCodeEmail(m: { code: string; companyName: string; name?: string | null }) {
+export function signInCodeEmail(m: { code: string; companyName: string; name?: string | null; locale?: Locale | string | null }) {
+  const t = translator(m.locale);
+  const greeting = (m.name ?? "").trim() ? t("Hi {name},", { name: greetingName(m.name) }) : t("Hi there,");
   return {
-    subject: `Your sign-in code for ${m.companyName}`,
-    text: `Hi ${greetingName(m.name)},\n\nHere's your code to sign in to ${m.companyName} on Crewtavo:\n\n${m.code}\n\nIt runs out in ${SIGN_IN_CODE_MINUTES} minutes. If you didn't ask for it, ignore this email.\n\nThanks,\n${m.companyName}`,
+    subject: t("Your sign-in code for {company}", { company: m.companyName }),
+    text: [
+      greeting,
+      t("Here's your code to sign in to {company} on Crewtavo:", { company: m.companyName }),
+      m.code,
+      `${t("It runs out in {minutes} minutes.", { minutes: SIGN_IN_CODE_MINUTES })} ${t("If you didn't ask for it, ignore this email.")}`,
+      `${t("Thanks,")}\n${m.companyName}`,
+    ].join("\n\n"),
   };
 }
