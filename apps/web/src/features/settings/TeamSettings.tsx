@@ -32,7 +32,7 @@ import { AllowanceDialog } from "./StorageSettings";
 import { PASSWORD_HINT } from "../apps/catalog";
 import { SettingsActions } from "./SettingsKit";
 import styles from "./settings.module.css";
-import { languageChoice } from "@/lib/i18n";
+import { languageChoice, LOCALE_NAMES, t, type Locale } from "@/lib/i18n";
 
 export interface Member { user_id: string; role: Role; role_id: string | null; active: boolean; labor_rate: number | null; profile: { full_name: string; email: string | null; color: string | null; avatar_url: string | null; locale?: string | null } | null }
 /** Someone invited who hasn't set up their account yet, and when their latest link went out. */
@@ -431,10 +431,12 @@ function InviteDialog({ onClose, prefill }: { onClose: () => void; prefill?: { n
   const picked = choice ?? (employee ? `role:${employee.id}` : "level:field_crew");
   const admin = givesAdmin(picked, roles.data);
   const [password, setPassword] = useState("");
+  // The language someone new starts in: the business's, unless it's changed here. Only asked while anyone may choose one.
+  const [locale, setLocale] = useState<Locale>(() => ((session.company.settings as { locale?: unknown } | null)?.locale === "es" ? "es" : "en"));
   const invite = useMutation({
     meta: { inline: true },
     mutationFn: (current_password: string) =>
-      api.post<InviteSent & { invited: boolean }>("/team/invite", { email: email.trim(), full_name: name.trim() || undefined, ...accessFor(picked, roles.data), current_password: current_password || undefined }),
+      api.post<InviteSent & { invited: boolean }>("/team/invite", { email: email.trim(), full_name: name.trim() || undefined, ...accessFor(picked, roles.data), ...(languageChoice() && { locale }), current_password: current_password || undefined }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["team", session.company.id] });
       queryClient.invalidateQueries({ queryKey: ["team-invites", session.company.id] });
@@ -459,6 +461,13 @@ function InviteDialog({ onClose, prefill }: { onClose: () => void; prefill?: { n
           <Field label="Role" hint={levelHint(picked, roles.data)}>
             <RolePicker value={picked} roles={roles.data} viewerIsOwner={session.role === "owner"} onChange={setChoice} label="Role" />
           </Field>
+          {languageChoice() && (
+            <Field label={t("Language")} hint={t("For someone new to Crewtavo: their invite email and screens start in it. They can change it in their profile.")}>
+              <Select className="select" value={locale} onChange={(e) => setLocale(e.target.value === "es" ? "es" : "en")}>
+                {(["en", "es"] as const).map((l) => <option key={l} value={l} lang={l}>{LOCALE_NAMES[l]}</option>)}
+              </Select>
+            </Field>
+          )}
           {admin && <YourPassword value={password} onChange={setPassword} />}
           <FormError error={invite.error} />
           <div className="form-actions">

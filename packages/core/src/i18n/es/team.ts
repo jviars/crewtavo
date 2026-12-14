@@ -1157,4 +1157,14 @@ export default {
   "Unpaid break": "Descanso sin pago",
   "Break": "Descanso",
   "Clock left running, stopped by Crewtavo": "Reloj que quedó corriendo, parado por Crewtavo",
+
+  // The email someone invited to the team gets (apps/api services/team.ts sendInvite), and the invite's language (Settings → People)
+  "Your team": "Tu equipo",
+  "{inviter} invited you to {company} on Crewtavo, where you'll see your schedule, visits and time.": "{inviter} te invitó a {company} en Crewtavo, donde verás tu horario, tus visitas y tus horas.",
+  "Set up your account here (the link works once; if it has expired, ask for a new invite):": "Configura tu cuenta aquí (el enlace funciona una sola vez; si venció, pide una invitación nueva):",
+  "On your phone, open it in your browser and use \"Add to Home Screen\" to keep Crewtavo one tap away.": "En tu teléfono, ábrelo en el navegador y usa \"Agregar a pantalla de inicio\" para tener Crewtavo a un toque.",
+  "{inviter} gave you access to {company} on Crewtavo. Sign in with your email and password as usual:": "{inviter} te dio acceso a {company} en Crewtavo. Inicia sesión con tu correo y contraseña como siempre:",
+  "Join {company} on Crewtavo": "Únete a {company} en Crewtavo",
+  "You now have access to {company}": "Ya tienes acceso a {company}",
+  "For someone new to Crewtavo: their invite email and screens start in it. They can change it in their profile.": "Para alguien nuevo en Crewtavo: su invitación y sus pantallas empiezan en este idioma. Puede cambiarlo en su perfil.",
 } satisfies Catalog;
