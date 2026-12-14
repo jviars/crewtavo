@@ -23,8 +23,8 @@ export const CATALOG_DIR = "packages/core/src/i18n/es";
 const PATTERN_FILES = new Set(["index.ts", "notices.ts", "errors.ts", "lines.ts", "activity.ts"]);
 
 /**
- * The screens Español is offered for, which must have no English outside t(). Office screens are
- * left for later: see docs/spanish-support-plan.md.
+ * The screens Español is offered for, which must have no English outside t(). An office area joins
+ * when its Spanish is done.
  */
 export const COVERED = [
   // The shell: navigation, header, account menu, dialogs, empty states, toasts, sign-in and sign-out.
@@ -413,7 +413,18 @@ const CODE_ATTRIBUTES = /^(className|class|style|id|key|type|name|role|href|to|s
  *     where a value is being chosen for showing: a branch of `?:`, a `??`/`||` fallback, a `${}`
  *     of a template literal, a variable or a return.
  *
- * What it still can't see is listed in docs/spanish-support-plan.md ("What the coverage check can't see").
+ * What it still can't see, so some English gets past it:
+ *   - One word by itself (or lower-case words) given as an argument, kept in a list, or kept under a
+ *     key that isn't a text key: `label("Draft")`, `["Day", "Week"]`, `{ status: "Queued" }`.
+ *   - A sentence that starts lower-case and isn't in a template literal, unless it's a branch of
+ *     `?:`, a fallback, a variable or a return.
+ *   - Words given to CODE_CALLS (`join(" and ")`, `replace(x, "words")`), and words put together
+ *     with `+` from pieces of one word each.
+ *   - `t(variable)`: nothing checks that the variable's text was marked with `msg()`.
+ *   - Text that arrives from elsewhere: a file that isn't covered (a shared helper, a component
+ *     from another folder), the server, the database. Those are translated by their shape
+ *     (`es/errors.ts`, `es/notices.ts`) or not at all, so look at a screen in Spanish too.
+ *   - Anything on a line marked `i18n-ignore`.
  */
 function looseStrings(sf, found, add) {
   const seen = new Set(found.map((f) => `${f.line}:${f.text}`));

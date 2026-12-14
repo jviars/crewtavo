@@ -1,7 +1,7 @@
 /**
  * The office's screens, as they're translated: Apps (Quo and Twilio), Messages, a client's timeline
- * and the setup checklist. Most of the office is still English (docs/spanish-support-plan.md); these
- * are its newer lines, written through t() as they were added. GLOSSARY.md first.
+ * and the setup checklist. Much of the office is still English; these are its newer lines, written
+ * through t() as they were added. GLOSSARY.md first.
  */
 import type { Catalog } from "../index";
 
