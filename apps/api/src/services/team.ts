@@ -5,6 +5,7 @@
  * the one-time link to set it up, are made with the server's key.
  */
 import { adminLevel, isPlaceholderEmail, isRole, isSubLogin, memberPermissions, SUB_LOGIN_MARK, type Role } from "@crewtavo/core";
+import { isLocale, languageChoice, translator, type Locale } from "@crewtavo/core/i18n";
 import type { Env } from "../env";
 import { emailAuthLink } from "../lib/auth";
 import { renderEmail } from "../lib/email";
@@ -95,17 +96,19 @@ export async function welcomeLink(env: Env, base: string, email: string): Promis
  * hosted projects only reaches the project's own team. `adminAccount`: the account has admin-level
  * access, so its link only goes through a mailbox an owner connected (lib/notify.ts sendEmail).
  */
-export async function sendInvite(s: TeamScope, to: { email: string; name?: string | null }, link: string | null, adminAccount = false) {
+export async function sendInvite(s: TeamScope, to: { email: string; name?: string | null; locale?: unknown }, link: string | null, adminAccount = false) {
+  // In the person's own language (their profile's, or the one chosen as they were invited), while anyone may choose one.
+  const t = translator(languageChoice() && isLocale(to.locale) ? to.locale : "en");
   const company = must(await s.db.from("companies").select("name, email").eq("id", s.companyId).maybeSingle());
-  const inviter = (await s.db.from("profiles").select("full_name").eq("user_id", s.userId).maybeSingle()).data?.full_name || "Your team";
+  const inviter = (await s.db.from("profiles").select("full_name").eq("user_id", s.userId).maybeSingle()).data?.full_name || t("Your team");
   const first = to.name?.trim().split(/\s+/)[0];
-  const greeting = first ? `Hi ${first},\n\n` : "";
+  const greeting = first ? `${t("Hi {name},", { name: first })}\n\n` : "";
   const text = link
-    ? `${greeting}${inviter} invited you to ${company.name} on Crewtavo, where you'll see your schedule, visits and time.\n\nSet up your account here (the link works once; if it has expired, ask for a new invite):\n\n${link}\n\nOn your phone, open it in your browser and use "Add to Home Screen" to keep Crewtavo one tap away.`
-    : `${greeting}${inviter} gave you access to ${company.name} on Crewtavo. Sign in with your email and password as usual:\n\n${s.baseUrl}/`;
+    ? `${greeting}${t("{inviter} invited you to {company} on Crewtavo, where you'll see your schedule, visits and time.", { inviter, company: company.name })}\n\n${t("Set up your account here (the link works once; if it has expired, ask for a new invite):")}\n\n${link}\n\n${t("On your phone, open it in your browser and use \"Add to Home Screen\" to keep Crewtavo one tap away.")}`
+    : `${greeting}${t("{inviter} gave you access to {company} on Crewtavo. Sign in with your email and password as usual:", { inviter, company: company.name })}\n\n${s.baseUrl}/`;
   return sendEmail(
     s.env,
-    { to: to.email, subject: link ? `Join ${company.name} on Crewtavo` : `You now have access to ${company.name}`, ...renderEmail({ companyName: company.name, text }), replyTo: company.email ?? undefined, fromName: company.name },
+    { to: to.email, subject: link ? t("Join {company} on Crewtavo", { company: company.name }) : t("You now have access to {company}", { company: company.name }), ...renderEmail({ companyName: company.name, text, locale: t.locale }), replyTo: company.email ?? undefined, fromName: company.name },
     s.companyId,
     { adminAccount: Boolean(link) && adminAccount },
   );
@@ -118,7 +121,7 @@ export async function sendInvite(s: TeamScope, to: { email: string; name?: strin
  * needs `confirmAdmin` (the giver's password, checked before any account is made); without it,
  * as for an assistant, it's refused.
  */
-export async function invitePerson(s: TeamScope, body: { email: string; full_name?: string; role: Role; role_id?: string | null }, confirmAdmin?: () => Promise<unknown>) {
+export async function invitePerson(s: TeamScope, body: { email: string; full_name?: string; role: Role; role_id?: string | null; locale?: Locale }, confirmAdmin?: () => Promise<unknown>) {
   if (!isRole(body.role)) throw new HttpError(400, "Pick a role.");
   // A sub isn't on the team: they sign in from their page under Subs (services/subAccess.ts).
   if (body.role === "subcontractor") throw new HttpError(400, "A sub isn't invited to the team. Give them a sign-in from their page under Subs.");
@@ -168,7 +171,19 @@ export async function invitePerson(s: TeamScope, body: { email: string; full_nam
   const { error } = await s.db.from("memberships").upsert({ company_id: s.companyId, user_id: userId, role: body.role, role_id: body.role_id ?? null, active: true });
   if (error) throw dbError(error);
 
-  const sent = await sendInvite(s, { email, name: body.full_name }, link, givesAdmin);
+  // Someone new starts in the language chosen for them (Settings → People), which they can change in
+  // their profile; someone who already has an account keeps their own, and is written to in it.
+  let locale: unknown = null;
+  if (languageChoice()) {
+    if (!existing && body.locale) {
+      const saved = await admin.from("profiles").update({ locale: body.locale }).eq("user_id", userId);
+      if (saved.error) console.error("Couldn't keep the invited person's language", saved.error);
+      locale = body.locale;
+    } else if (existing) {
+      locale = (await admin.from("profiles").select("locale").eq("user_id", userId).maybeSingle()).data?.locale ?? null;
+    }
+  }
+  const sent = await sendInvite(s, { email, name: body.full_name, locale }, link, givesAdmin);
   return { user_id: userId, invited: !existing, emailed: sent.sent, reason: sent.sent ? null : sent.reason ?? null, link };
 }
 

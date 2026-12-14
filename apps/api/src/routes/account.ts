@@ -586,6 +586,8 @@ account.post("/team/invite", requireUser, requireCompany(ADMINS, "team"), async 
       full_name: z.string().trim().max(120).optional(),
       role: z.enum(ROLES).default("field_crew"),
       role_id: uuid.nullable().optional(),
+      // The language someone new starts in (services/team.ts invitePerson); ignored while nobody may choose one.
+      locale: z.enum(LOCALES).optional(),
       current_password: currentPassword,
     }),
   );
@@ -813,8 +815,8 @@ account.post("/team/:userId/invite-link", requireUser, requireCompany(ADMINS, "t
   }
 
   const link = await welcomeLink(c.env, appUrl(c), invite.email);
-  const profile = (await c.var.db.from("profiles").select("full_name").eq("user_id", targetId).maybeSingle()).data;
-  const sent = await sendInvite(teamScope(c), { email: invite.email, name: profile?.full_name }, link, adminAccount);
+  const profile = (await c.var.db.from("profiles").select("full_name, locale").eq("user_id", targetId).maybeSingle()).data;
+  const sent = await sendInvite(teamScope(c), { email: invite.email, name: profile?.full_name, locale: profile?.locale }, link, adminAccount);
   return c.json({ emailed: sent.sent, reason: sent.sent ? null : sent.reason ?? null, link });
 });
 

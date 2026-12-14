@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import type { Env } from "../src/env";
 import { NO_APP_URL } from "../src/lib/http";
 
@@ -14,6 +15,8 @@ const state = vi.hoisted(() => ({
   existing: null as string | null,
   accounts: {} as Record<string, { id: string; email: string; created_at: string; last_sign_in_at?: string; invited_at?: string; recovery_sent_at?: string; app_metadata?: Record<string, unknown> }>,
   names: {} as Record<string, string>,
+  locales: {} as Record<string, string>,
+  updates: [] as Array<{ table: string; row: unknown; who: string | null }>,
   links: [] as Array<{ type: string; email: string }>,
   lookups: [] as string[],
   upserts: [] as unknown[],
@@ -56,13 +59,20 @@ vi.mock("../src/lib/supabase", () => {
           return permissions ? { base_role: "admin", permissions } : null;
         }
         if (table === "companies") return { name: "Juliet Lawn", email: "office@juliet.test" };
-        if (table === "profiles") return { full_name: state.names[about() ?? ""] ?? "" };
+        if (table === "profiles") return { full_name: state.names[about() ?? ""] ?? "", locale: state.locales[about() ?? ""] ?? null };
         return null;
       };
       const builder: Record<string, unknown> = {};
       for (const name of ["select", "eq", "neq", "in", "limit"]) {
         builder[name] = (...args: unknown[]) => (calls.push([name, ...args]), builder);
       }
+      builder.update = (row: unknown) => {
+        const done = { table, row, who: null as string | null };
+        state.updates.push(done);
+        // Who it's for, once the chain names them.
+        queueMicrotask(() => (done.who = about()));
+        return builder;
+      };
       builder.upsert = (row: unknown) => (state.upserts.push(row), Promise.resolve({ data: null, error: null }));
       builder.maybeSingle = () => (calls.push(["maybeSingle"]), Promise.resolve({ data: result(), error: null }));
       builder.then = (resolve: (r: unknown) => unknown, reject: (e: unknown) => unknown) => Promise.resolve({ data: result(), error: null }).then(resolve, reject);
@@ -105,6 +115,9 @@ afterEach(() => {
   state.existing = null;
   state.accounts = {};
   state.names = {};
+  state.locales = {};
+  state.updates = [];
+  setLanguageChoice(false);
   state.links = [];
   state.lookups = [];
   state.upserts = [];
@@ -182,6 +195,42 @@ describe("pending invites", () => {
       expect((await request("/team/invites")).status).toBe(403);
     }
     expect(state.lookups).toEqual([]);
+  });
+});
+
+describe("the language an invite is in", () => {
+  it("starts someone new in the language chosen for them, and writes to them in it", async () => {
+    setLanguageChoice(true);
+    const res = await request("/team/invite", { email: "new@juliet.test", full_name: "Robin Lee", locale: "es" });
+    expect(res.status).toBe(201);
+    expect(state.updates).toEqual([{ table: "profiles", row: { locale: "es" }, who: "new-person" }]);
+    expect(state.sent).toEqual([expect.objectContaining({ to: "new@juliet.test", subject: "Únete a Juliet Lawn en Crewtavo" })]);
+    expect(state.sent[0]!.text).toContain("Hola, Robin:");
+    expect(state.sent[0]!.text).toContain("te invitó a Juliet Lawn en Crewtavo");
+  });
+
+  it("keeps the language of someone who already has an account, and writes to them in theirs", async () => {
+    setLanguageChoice(true);
+    samInvited();
+    state.locales[SAM] = "es";
+    state.existing = SAM;
+    await request("/team/invite", { email: "sam@juliet.test", locale: "en" });
+    expect(state.updates).toEqual([]);
+    expect(state.sent[0]!.subject).toBe("Únete a Juliet Lawn en Crewtavo");
+  });
+
+  it("resends in the language saved for them", async () => {
+    setLanguageChoice(true);
+    samInvited();
+    state.locales[SAM] = "es";
+    await request(`/team/${SAM}/invite-link`, {});
+    expect(state.sent[0]!.text).toContain("Hola, Sam:");
+  });
+
+  it("saves no language and writes in English while nobody may choose one", async () => {
+    await request("/team/invite", { email: "new@juliet.test", full_name: "Robin Lee", locale: "es" });
+    expect(state.updates).toEqual([]);
+    expect(state.sent[0]!.subject).toBe("Join Juliet Lawn on Crewtavo");
   });
 });
 
