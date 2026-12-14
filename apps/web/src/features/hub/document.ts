@@ -8,7 +8,7 @@
  */
 import { AUTOPAY_YOURS_TO_PAY } from "@crewtavo/core/autopay";
 import type { Locale } from "@crewtavo/core/i18n";
-import { translateError } from "@crewtavo/core/i18n/patterns";
+import { translateError, translateLine } from "@crewtavo/core/i18n/patterns";
 import { lateFeeNotice, type LateFee } from "@crewtavo/core/billing";
 import { depositFor, type ContractInput, type LibrarySection } from "@crewtavo/core/contracts";
 import { businessCountry } from "@crewtavo/core/countries";
@@ -585,7 +585,8 @@ export function quoteKickText({ number, client, validUntil }: { number: number; 
 }
 
 /** The small line over an invoice's page: its subject first when it has one, then its number and client. */
-export function invoiceKickText({ number, subject, client }: { number: number; subject?: string | null; client?: string | null }): string {
+export function invoiceKickText({ number, subject: written, client }: { number: number; subject?: string | null; client?: string | null }): string {
+  const subject = translateLine(t.locale, written);
   if (subject && client) return t("{subject} · Invoice #{number} for {client}", { subject, number, client });
   if (subject) return t("{subject} · Invoice #{number}", { subject, number });
   if (client) return t("Invoice #{number} for {client}", { number, client });

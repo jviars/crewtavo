@@ -13,6 +13,7 @@ import { addressLines, contractValues, depositFor, fillIn, resolveSections, sect
 import { paperSize, pickTemplate, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import type { ClientChecklist } from "@crewtavo/core/forms";
 import { translator, type Locale, type Translate } from "@crewtavo/core/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { businessCountry } from "@crewtavo/core/countries";
 import { countsOn, lineTotal, optionBaseTotal, regularPrice, optionTierLabels, optionTotals, quoteTotals, scheduleAmounts, scheduleRows, taxName, taxNumber, toCents, type Amount, type OptionLine, type ScheduleRow } from "@crewtavo/core/money";
 import { notIncluded } from "@crewtavo/core/estimates";
@@ -415,6 +416,16 @@ export function documentLines(lines: readonly DocumentQuoteLine[], shownOptionId
   return printed;
 }
 
+/**
+ * Lines as the reader reads them: a name or description the database wrote ("Deposit for …", "Visit
+ * on Dec 14, 2026") in their language (core translateLine); the business's own words as typed. The
+ * same lines, untouched, in English.
+ */
+function spokenLines(lines: DocumentLine[], t: Translate): DocumentLine[] {
+  if (t.locale === "en") return lines;
+  return lines.map((l) => ({ ...l, name: translateLine(t.locale, l.name), description: translateLine(t.locale, l.description) }));
+}
+
 /** An option as it's named to the customer: "Better · Designer shingle", or just its name without a tier. */
 export const choiceLabel = (choice: { name: string; tier?: string | null }) => `${choice.tier?.trim() ? `${choice.tier.trim()} · ` : ""}${choice.name.trim()}`;
 
@@ -453,7 +464,7 @@ export function quoteDocument(quote: DocumentQuote, lines: readonly DocumentQuot
     // No project name, package or roof size under the address: only, signing for an option, which one, and the business's fields marked to print.
     facts: [...(choice ? [choiceFact(choice, t)] : []), ...fieldFacts(quote.pdf_fields)],
     client: extras.client ?? { name: quote.client?.display_name ?? "", lines: addressLines(quote.property) },
-    lines: printed,
+    lines: spokenLines(printed, t),
     subtotal: Number(quote.subtotal ?? 0),
     discount,
     discountLabel: discount > 0 && quote.promo?.code ? promoDiscountLabel(quote.promo.code, quote.promo.every_visit, t) : undefined,
@@ -749,10 +760,10 @@ export function invoiceDocument(inv: DocumentInvoice, extras: { timeZone: string
     locale: t.locale,
     date: inv.issued_on,
     dueOn: inv.due_on,
-    title: inv.subject,
+    title: translateLine(t.locale, inv.subject),
     ...(inv.pdf_fields?.length ? { facts: fieldFacts(inv.pdf_fields) } : {}),
     client: { name: inv.client?.display_name ?? "", lines: [] },
-    lines: documentLines(inv.lines.map((l) => ({ ...l, option_id: null }))),
+    lines: spokenLines(documentLines(inv.lines.map((l) => ({ ...l, option_id: null }))), t),
     subtotal: Number(inv.subtotal),
     discount,
     discountLabel: discount > 0 && inv.promo?.code ? promoDiscountLabel(inv.promo.code, null, t) : undefined,

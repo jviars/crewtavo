@@ -148,6 +148,28 @@ describe("stripe line items in Spanish", () => {
     expect(stripeLineItems(long, 0, "USD", "Tax", client())[0]!.description).toBe("Factura n.º 42: May mowing (21 partidas)");
   });
 
+  it("says the lines the database wrote in Spanish, and leaves a line the business typed as typed", () => {
+    const written = invoice({
+      subject: "Deposit: Smith driveway",
+      lines: [
+        { name: "Deposit for Smith driveway", quantity: 1, unit: "ea", unit_price: 500, sort: 0 },
+        { name: "Less deposit (invoice #12)", quantity: 1, unit: "ea", unit_price: -100, sort: 1 },
+        { name: "Visit on Dec 14, 2026", quantity: 2, unit: "ea", unit_price: 35, sort: 2 },
+        { name: "Deposit", quantity: 1, unit: "ea", unit_price: 5, sort: 3 },
+      ],
+    });
+    setLanguageChoice(true);
+    expect(stripeLineItems(written, 0, "USD", "Tax", client()).slice(0, 4).map((i) => i.description)).toEqual([
+      "Anticipo de Smith driveway", "Menos el anticipo (factura n.º 12)", "Visita del 14 de dic de 2026 (2 ea × $35.00)", "Deposit",
+    ]);
+    const long = invoice({ subject: "Deposit: Smith driveway", lines: Array.from({ length: 21 }, (_, i) => ({ name: `Line ${i}`, quantity: 1, unit: "ea", unit_price: 5, sort: i })), subtotal: 105, balance_due: 105 });
+    expect(stripeLineItems(long, 0, "USD", "Tax", client())[0]!.description).toBe("Factura n.º 42: Anticipo: Smith driveway (21 partidas)");
+    setLanguageChoice(false);
+    expect(stripeLineItems(written, 0, "USD", "Tax", client()).slice(0, 4).map((i) => i.description)).toEqual([
+      "Deposit for Smith driveway", "Less deposit (invoice #12)", "Visit on Dec 14, 2026 (2 ea × $35.00)", "Deposit",
+    ]);
+  });
+
   it("is English while language choice is off, whatever translator it's given", () => {
     expect(stripeLineItems(full(), 700, "USD", "Tax", client()).map((i) => i.description)).toEqual(stripeLineItems(full(), 700, "USD", "Tax").map((i) => i.description));
     expect(stripeLineItems(full(), 700, "USD", "Tax", client()).map((i) => i.description)).toContain("Already paid");

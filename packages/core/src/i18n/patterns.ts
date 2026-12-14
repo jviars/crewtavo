@@ -20,6 +20,8 @@
  *                              translated
  *   line…                      an offer's line ("Smith roof, Tue Nov 3 to Thu Nov 5, 24 squares,
  *                              $2,040"): its dates, squares and days in Spanish, the rest as it is
+ *   month…                     a month and year written out ("December 2026"), in Spanish
+ *   long…                      a date with its month written out ("December 14, 2026"), in Spanish
  *   anything else              left as it is (a visit's title, a person's name, an amount)
  *
  * Notifications are read by their kind (notifications.kind): each kind's writers have their own
@@ -28,7 +30,7 @@
  * as it is: it is never matched against sentences. A notification whose title or body isn't a
  * shape its kind writes stays in English whole, rather than half translated.
  */
-import { oneOClock, translator, type Locale } from "./index";
+import { languageChoice, oneOClock, translator, type Locale } from "./index";
 
 export type PatternTable = ReadonlyArray<readonly [english: string, translation: string]>;
 
@@ -62,7 +64,7 @@ interface CompiledGroup {
   freeBody: boolean;
 }
 
-const tables: Partial<Record<Locale, { notices: CompiledGroup[]; errors: Compiled[]; words: Record<string, string> }>> = {};
+const tables: Partial<Record<Locale, { notices: CompiledGroup[]; errors: Compiled[]; lines: Compiled[]; words: Record<string, string> }>> = {};
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -74,10 +76,15 @@ const A_DAY = `(?:${WEEKDAYS.join("|")})`;
 const A_MONTH = `(?:${MONTHS.join("|")})`;
 const A_TIME = "\\d{1,2}:\\d{2} ?(?:AM|PM)";
 const A_DATE = `(?:${A_DAY},? ${A_MONTH} \\d{1,2}(?:(?:,| at) ${A_TIME})?|${A_MONTH} \\d{1,2}(?:, \\d{4})?(?:(?:,| at) ${A_TIME})?|${A_TIME}(?: ${A_DAY})?)`;
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const ES_LONG_MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const A_LONG_MONTH = `(?:${LONG_MONTHS.join("|")})`;
 
 /** What a capture will match, by its name (see the top of this file). */
 function captureSource(name: string): string {
   if (/^(when|was|date|time)/.test(name)) return A_DATE;
+  if (/^month/.test(name)) return `${A_LONG_MONTH} \\d{4}`;
+  if (/^long/.test(name)) return `${A_LONG_MONTH} \\d{1,2}, \\d{4}`;
   if (/^(count|number|days|hours)/.test(name)) return "\\d[\\d,.]*";
   return ".+?";
 }
@@ -96,11 +103,12 @@ export function compilePattern(english: string): RegExp {
 const compile = (table: PatternTable): Compiled[] => table.map(([english, translation]) => ({ re: compilePattern(english), translation }));
 
 /** Adds a language's tables: the API at start-up, the web app with its catalog. */
-export function addPatterns(locale: Locale, patterns: { notices?: readonly NoticeGroup[]; errors?: PatternTable; words?: Record<string, string> }) {
-  const now = tables[locale] ?? { notices: [], errors: [], words: {} };
+export function addPatterns(locale: Locale, patterns: { notices?: readonly NoticeGroup[]; errors?: PatternTable; lines?: PatternTable; words?: Record<string, string> }) {
+  const now = tables[locale] ?? { notices: [], errors: [], lines: [], words: {} };
   tables[locale] = {
     notices: [...now.notices, ...(patterns.notices ?? []).map((g) => ({ kind: g.kind, titles: compile(g.titles), bodies: compile(g.bodies), freeBody: g.freeBody === true }))],
     errors: [...now.errors, ...compile(patterns.errors ?? [])],
+    lines: [...now.lines, ...compile(patterns.lines ?? [])],
     words: { ...now.words, ...patterns.words },
   };
 }
@@ -133,6 +141,14 @@ export function spanishDate(text: string): string | null {
     return [weekday >= 0 ? `${ES_WEEKDAYS[weekday]}, ${day}` : day, time].filter(Boolean).join(", ");
   }
   return null;
+}
+
+/** "December 2026" → "diciembre de 2026", "December 14, 2026" → "14 de diciembre de 2026". */
+function spanishLongDate(text: string): string | null {
+  const g = text.trim().match(new RegExp(`^(?<mon>${A_LONG_MONTH})(?: (?<d>\\d{1,2}),)? (?<y>\\d{4})$`))?.groups;
+  if (!g) return null;
+  const month = ES_LONG_MONTHS[LONG_MONTHS.indexOf(g.mon!)];
+  return g.d ? `${Number(g.d)} de ${month} de ${g.y}` : `${month} de ${g.y}`;
 }
 
 /** "Smith roof, Tue Nov 3 to Thu Nov 5, 24 squares, $2,040" with its dates, squares and days in Spanish. */
@@ -169,6 +185,7 @@ function fillCaptures(translation: string, groups: Record<string, string>, local
     if (/^(when|was|date|time)/.test(name)) return (locale === "es" && spanishDate(value)) || value;
     if (/^word/.test(name)) return words[value] ?? value;
     if (/^line/.test(name)) return locale === "es" ? spanishLine(value) : value;
+    if (/^(month|long)/.test(name)) return (locale === "es" && spanishLongDate(value)) || value;
     return value;
   });
 }
@@ -211,6 +228,17 @@ export function translateError(locale: Locale | string | null | undefined, messa
   const exact = translator("es")(message);
   if (exact !== message) return exact;
   return apply("es", message, tables.es.errors) ?? message;
+}
+
+/**
+ * What the database wrote on a client's quote or invoice (an invoice's title, a line's name or
+ * description: es/lines.ts) in the client's language, or as it came: English whatever `locale`
+ * says while nobody may choose a language. A line that matches no shape (the business typed it, or
+ * changed it) is never touched.
+ */
+export function translateLine<T extends string | null | undefined>(locale: Locale | string | null | undefined, text: T): T {
+  if (locale !== "es" || !languageChoice() || !tables.es || !text) return text;
+  return (apply("es", text, tables.es.lines) ?? text) as T;
 }
 
 /** For tests: whether the errors table has a line for this text. */

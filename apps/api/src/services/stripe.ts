@@ -9,6 +9,7 @@
 import { taxLineLabel } from "@crewtavo/core";
 import { formatter } from "@crewtavo/core/format";
 import { translator, type Translate } from "@crewtavo/core/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { serviceUrl, type Env } from "../env";
 import { providerTimeout } from "../integrations/registry";
 import { hmacSha256Hex, safeEqual } from "../lib/crypto";
@@ -387,11 +388,13 @@ export function stripeLineItems(invoice: BillableInvoice, tipCents = 0, currency
       const amount = cents(Math.round(quantity * Number(line.unit_price) * 100) / 100);
       if (!amount) continue;
       const each = format.moneyCents(Number(line.unit_price));
-      items.push({ description: (quantity === 1 ? line.name : `${line.name} (${format.number(quantity)} ${line.unit} × ${each})`).slice(0, 500), amount });
+      // A name the database wrote ("Deposit for …") in the client's language; the business's own as typed.
+      const name = translateLine(t.locale, line.name);
+      items.push({ description: (quantity === 1 ? name : `${name} (${format.number(quantity)} ${line.unit} × ${each})`).slice(0, 500), amount });
     }
   } else if (cents(invoice.subtotal)) {
     const count = t.plural(lines.length, { one: "{count} item", other: "{count} items" });
-    items.push({ description: `${t("Invoice #{number}", { number: String(invoice.number), context: "client" })}${invoice.subject ? `: ${invoice.subject}` : ""} (${count})`.slice(0, 500), amount: cents(invoice.subtotal) });
+    items.push({ description: `${t("Invoice #{number}", { number: String(invoice.number), context: "client" })}${invoice.subject ? `: ${translateLine(t.locale, invoice.subject)}` : ""} (${count})`.slice(0, 500), amount: cents(invoice.subtotal) });
   }
   const discount = Math.min(Number(invoice.discount_amount), Math.max(Number(invoice.subtotal), 0));
   if (discount > 0) items.push({ description: invoice.promo?.code ? t("Discount ({code})", { code: invoice.promo.code }) : t("Discount"), amount: -cents(discount) });

@@ -12,6 +12,7 @@ import documents from "./documents";
 import { ERRORS } from "./errors";
 import field from "./field";
 import hub from "./hub";
+import { LINES } from "./lines";
 import messages from "./messages";
 import { NOTICE_WORDS, NOTICES } from "./notices";
 import office from "./office";
@@ -27,10 +28,10 @@ export const parts = { automations, booking, common, documents, field, hub, mess
 
 let installed = false;
 
-/** Makes Spanish available to t(), translator("es"), translateNotice and translateError. */
+/** Makes Spanish available to t(), translator("es"), translateNotice, translateError and translateLine. */
 export function installSpanish() {
   if (installed) return;
   installed = true;
   for (const lines of Object.values(parts)) addCatalog("es", lines);
-  addPatterns("es", { notices: NOTICES, errors: ERRORS, words: NOTICE_WORDS });
+  addPatterns("es", { notices: NOTICES, errors: ERRORS, lines: LINES, words: NOTICE_WORDS });
 }
