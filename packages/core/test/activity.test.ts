@@ -149,7 +149,7 @@ describe("the activity feed, in Spanish", () => {
     expect(es("membership.renewed", "Ana Ortiz's Gold plan renewed to December 14, 2027")).toBe("Ana Ortiz: la membresía Gold plan se renovó hasta el 14 de diciembre de 2027");
     expect(es("membership.ended", "Ana Ortiz's Gold plan ended")).toBe("Ana Ortiz: la membresía Gold plan terminó");
     expect(es("membership.ended", "Ana Ortiz's Gold plan was ended")).toBe("Ana Ortiz: se terminó la membresía Gold plan");
-    expect(es("membership.cancelled", "Ana Ortiz cancelled Gold plan from the Client Hub")).toBe("Ana Ortiz canceló Gold plan desde el Client Hub");
+    expect(es("membership.cancelled", "Ana Ortiz cancelled Gold plan from the Client Hub")).toBe("Ana Ortiz canceló Gold plan desde el Portal del cliente");
     // A date that isn't one the database spells ("14 December 2026", outside the US) is left as it came.
     expect(es("membership.renewing", "Ana Ortiz's Gold plan renews on 14 December 2026")).toBe("Ana Ortiz's Gold plan renews on 14 December 2026");
   });

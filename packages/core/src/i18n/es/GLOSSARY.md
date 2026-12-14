@@ -169,7 +169,7 @@ Read the line in its screen before writing it: the same English can need differe
 | Letterhead | Papel membretado | The paper the business prints on; its header is "Encabezado", its footer "Pie de página" |
 | Document style | Estilo de documento | |
 | Contract terms / section | Términos del contrato / sección | |
-| Late fee | Cargo por mora | |
+| Late fee | Recargo por pago tardío | |
 | Minimum charge | Cargo mínimo | |
 | Time steps | Intervalos de tiempo | The schedule's snap size |
 | Numbering / next number | Numeración / próximo número | |
@@ -235,7 +235,7 @@ Office screens, so tú. Business content typed by the business (names, notes, ta
 | Tag | Etiqueta | |
 | Contact (another person on a client) | Contacto | |
 | Primary contact | Contacto principal | |
-| Client Hub | Client Hub | Kept in English, as the rest of the catalog does |
+| Client Hub | Portal del cliente | Use the Spanish name rather than the English product label |
 | Agreed in writing (to marketing texts) | Aceptó por escrito | |
 | Autopay invite | Invitación al pago automático | |
 | Needs your OK (an autopay charge) | Necesita tu visto bueno | |

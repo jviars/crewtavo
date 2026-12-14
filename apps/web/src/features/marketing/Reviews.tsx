@@ -70,7 +70,7 @@ import { ReviewCompare } from "./ReviewCompare";
 import { useSettingsSaver } from "./useSettingsSaver";
 import { Select } from "@/components/ui/Select";
 import { languageChoice } from "@/lib/i18n";
-import { LanguageTabs, SpanishNote, type MessageLanguage } from "../automations/LanguageTabs";
+import { LanguageTabs, SpanishEditNote, SpanishNote, type MessageLanguage } from "../automations/LanguageTabs";
 
 /** Email, Text, Both: the same order wherever a review ask's channel is picked. */
 const CHANNELS: Array<{ value: AskChannel; label: string }> = [
@@ -452,6 +452,7 @@ function ReviewLink({ google }: { google: GoogleState | undefined }) {
           <div className="stack-sm">
             <LanguageTabs value={lang} onChange={setLang} />
             {spanish && <SpanishNote />}
+            {!spanish && <SpanishEditNote show={Boolean(messageEs.trim())} />}
             <MessageField label="Message" value={spanish ? messageEs : message} onChange={spanish ? setMessageEs : setMessage} tokens={REVIEW_TOKENS} maxLength={1000} minHeight={132} disabled={!canSave}
               hint={<>{`{{link}} is replaced with your review link. Texts end with “${STOP_LINE}” unless yours already says how, like “Reply STOP”.`} {REVIEW_ASK_RULES} <a href={REVIEW_ASK_POLICY_URL} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>Google's policy</a></>} />
           </div>

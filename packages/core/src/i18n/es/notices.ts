@@ -383,7 +383,7 @@ export const NOTICES: readonly NoticeGroup[] = [
       ["Invoice #{number} for the new term is ready to send or charge.", "La factura #{number} del periodo nuevo está lista para enviar o cobrar."],
       ["Its new term runs to {long}.", "Su periodo nuevo va hasta el {long}."],
       ["Its term ended on {long} and it didn't renew.", "Su periodo terminó el {long} y no se renovó."],
-      ["They cancelled from the Client Hub. It ends on {long}.", "Cancelaron desde el Client Hub. Termina el {long}."],
+      ["They cancelled from the Client Hub. It ends on {long}.", "Cancelaron desde el Portal del cliente. Termina el {long}."],
     ],
   },
 

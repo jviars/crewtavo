@@ -43,7 +43,7 @@ import { DetailColumns, DetailHeader } from "@/components/ui/DetailPage";
 import { Menu } from "@/components/ui/Menu";
 import { BackLink } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
-import { LanguageTabs, SpanishNote, type MessageLanguage } from "./LanguageTabs";
+import { LanguageTabs, SpanishEditNote, SpanishNote, type MessageLanguage } from "./LanguageTabs";
 import { languageChoice } from "@/lib/i18n";
 import { DetailSkeleton } from "@/components/ui/Skeleton";
 import { NoAccess, PageError } from "@/components/ui/States";
@@ -535,6 +535,7 @@ function ActionEditor({ index, count, subject, verb, campaign = false, lang, onL
   const [target, setTarget] = useState<"title" | "body">("body");
   const tokenTarget = target === "title" ? titleRef : bodyRef;
   const spanish = languageChoice() && lang === "es" && (value.type === "send_email" || value.type === "send_sms");
+  const hasSpanish = (value.type === "send_email" && Boolean(value.es?.subject?.trim() || value.es?.body?.trim())) || (value.type === "send_sms" && Boolean(value.es?.body?.trim()));
   // The Spanish version, dropped when both its fields are empty so a rule without one saves as it always has.
   const setSpanish = (a: Action, es: { subject?: string; body?: string }): Action => {
     if (a.type === "send_email") {
@@ -588,6 +589,7 @@ function ActionEditor({ index, count, subject, verb, campaign = false, lang, onL
         <>
           <LanguageTabs value={lang} onChange={setLang} />
           {spanish && <SpanishNote />}
+          {!spanish && <SpanishEditNote show={hasSpanish} />}
           <Field label="Subject"><input ref={titleRef} className="input" value={spanish ? value.es?.subject ?? "" : value.subject} maxLength={200} onFocus={() => setTarget("title")} onChange={(e) => onChange(spanish ? setSpanish(value, { subject: e.target.value }) : { ...value, subject: e.target.value })} /></Field>
           <Field label="Message"><textarea ref={bodyRef} className="textarea" style={{ minHeight: 140 }} value={spanish ? value.es?.body ?? "" : value.body} maxLength={8000} onFocus={() => setTarget("body")} onChange={(e) => onChange(spanish ? setSpanish(value, { body: e.target.value }) : { ...value, body: e.target.value })} /></Field>
           <Tokens verb={verb} target={tokenTarget} onInsert={insertToken} />
@@ -600,6 +602,7 @@ function ActionEditor({ index, count, subject, verb, campaign = false, lang, onL
         <>
           <LanguageTabs value={lang} onChange={setLang} />
           {spanish && <SpanishNote />}
+          {!spanish && <SpanishEditNote show={hasSpanish} />}
           {(() => {
             const text = spanish ? value.es?.body ?? "" : value.body;
             return (

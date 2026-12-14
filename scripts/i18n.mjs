@@ -7,6 +7,7 @@
  *   node scripts/i18n.mjs missing             t()/msg()/<T> text with no Spanish line, as catalog lines to fill in
  *   node scripts/i18n.mjs wrap <files...>     wraps the plain cases in t() and lists the rest
  *                                             (sentences built around {values} or <links>) for a person
+ *   node scripts/i18n.mjs check               catalog coverage and its upkeep: tone, glossary, style and length
  *
  * The tests use the same reading: packages/core/test/i18n.test.ts (every line has its Spanish) and
  * apps/web/test/i18nCoverage.test.ts (the covered screens have no English typed outside t()).
@@ -542,7 +543,7 @@ function addImport(text, file, names) {
   return `${text.slice(0, at)}\n${line}${text.slice(at)}`;
 }
 
-function main() {
+async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === "report") {
     let total = 0;
@@ -576,6 +577,8 @@ function main() {
     }
   } else if (command === "check") {
     const problems = catalogProblems();
+    const { upkeepProblems } = await import("./i18n-upkeep.mjs");
+    problems.push(...upkeepProblems());
     problems.forEach((p) => console.log(p));
     console.log(`\n${problems.length} problems`);
     process.exitCode = problems.length ? 1 : 0;
@@ -584,4 +587,4 @@ function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) void main();

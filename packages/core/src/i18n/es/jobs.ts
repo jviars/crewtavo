@@ -77,7 +77,7 @@ export default {
   "{month} needs its invoice.": "{month} necesita su factura.",
   "Invoice {month}": "Facturar {month}",
   "Charged automatically {when}.": "Se cobra automáticamente {when}.",
-  "Job costing": "Costos del trabajo",
+  "Job costing": "Costeo del trabajo",
   "At {margin}% profit, this job is below your {profit}%.": "Con {margin}% de ganancia, este trabajo está por debajo de tu {profit}%.",
   "Extra work on visits": "Trabajo extra en visitas",
   "Line item materials": "Materiales de los conceptos",

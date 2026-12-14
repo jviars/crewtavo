@@ -22,3 +22,9 @@ export function LanguageTabs({ value, onChange, label }: { value: MessageLanguag
 export function SpanishNote() {
   return <p className="set-note">{t("Clients who read Spanish are sent this version. Where it's empty, they're sent the English one.")}</p>;
 }
+
+/** Beside the English when a Spanish version exists: editing one language never rewrites the other. */
+export function SpanishEditNote({ show }: { show: boolean }) {
+  if (!languageChoice() || !show) return null;
+  return <p className="set-note">{t("Changing the English doesn't change the Spanish version. Check the Español tab too.")}</p>;
+}

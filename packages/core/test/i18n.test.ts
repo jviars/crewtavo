@@ -422,7 +422,7 @@ describe("notifications to the team, in Spanish", () => {
     });
     expect(es("membership", "Ana Ortiz won't renew Gold plan", "They cancelled from the Client Hub. It ends on March 1, 2027.")).toEqual({
       title: "Ana Ortiz no va a renovar Gold plan",
-      body: "Cancelaron desde el Client Hub. Termina el 1 de marzo de 2027.",
+      body: "Cancelaron desde el Portal del cliente. Termina el 1 de marzo de 2027.",
     });
     expect(es("membership", "Ana Ortiz's Gold plan renewed", "Invoice #12 for the new term is ready to send or charge.").body).toBe("La factura #12 del periodo nuevo está lista para enviar o cobrar.");
     expect(es("subs", "Bo Lee sent their liability insurance", "Have a look and verify it.")).toEqual({ title: "Bo Lee envió su seguro de responsabilidad civil", body: "Échale un vistazo y verifícalo." });

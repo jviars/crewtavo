@@ -140,8 +140,8 @@ export default {
   "An owner can turn it on in Apps → Quo or Apps → Twilio.": "Un dueño puede activarlo en Aplicaciones → Quo o Aplicaciones → Twilio.",
 
   // Which language a business and a client start in (features/settings/CompanySettings.tsx, features/clients/ClientForm.tsx)
-  "The language your booking form, Client Hub, documents and emails start in. A client can have their own, on their page.": "El idioma en que empiezan tu formulario de reservas, el Client Hub, los documentos y los correos. Cada cliente puede tener el suyo, en su página.",
+  "The language your booking form, Client Hub, documents and emails start in. A client can have their own, on their page.": "El idioma en que empiezan tu formulario de reservas, el Portal del cliente, los documentos y los correos. Cada cliente puede tener el suyo, en su página.",
   "Preferred language": "Idioma preferido",
-  "Their Hub, documents and emails use it.": "Su Client Hub, sus documentos y sus correos lo usan.",
+  "Their Hub, documents and emails use it.": "Su Portal del cliente, sus documentos y sus correos lo usan.",
   "The business's language": "El idioma de la empresa",
 } satisfies Catalog;

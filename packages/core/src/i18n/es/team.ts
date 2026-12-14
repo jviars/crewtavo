@@ -422,7 +422,7 @@ export default {
   "Open job": "Abrir trabajo",
   "Open estimate": "Abrir estimado",
   "Open visit": "Abrir visita",
-  "Make a showcase": "Hacer una muestra del trabajo",
+  "Make a showcase": "Hacer una muestra de trabajos",
   "Someone": "Alguien",
 
   // Timesheets (features/timesheets)

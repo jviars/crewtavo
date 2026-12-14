@@ -159,7 +159,7 @@ describe("Spanish, whole sentences", () => {
 
   it("text consent and why texts are off", () => {
     const t = es();
-    expect(textConsentLine("booking_form", "14 de dic de 2026", false, t)).toBe("Dieron este número en tu formulario de reservación el 14 de dic de 2026 y aceptaron recibir textos.");
+    expect(textConsentLine("booking_form", "14 de dic de 2026", false, t)).toBe("Dieron este número en tu formulario de reservas el 14 de dic de 2026 y aceptaron recibir textos.");
     expect(textsOffWhy({ source: "office", how: "email", note: null, set_by_name: "Sam" }, t)).toBe("Lo desactivó Sam: lo pidieron por correo.");
     expect(textsOffWhy({ source: "phrase", how: null, note: "no más", set_by_name: null }, t)).toBe("Enviaron el texto «no más».");
   });

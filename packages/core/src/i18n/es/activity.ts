@@ -301,7 +301,7 @@ export const ACTIVITY: readonly ActivityGroup[] = [
   {
     verbs: ["membership.cancelled"],
     from: ["public.hub_cancel_membership"],
-    shapes: [["{client} cancelled {plan} from the Client Hub", "{client} canceló {plan} desde el Client Hub"]],
+    shapes: [["{client} cancelled {plan} from the Client Hub", "{client} canceló {plan} desde el Portal del cliente"]],
   },
 
   // Subcontractors' offers
