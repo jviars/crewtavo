@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { statusText } from "@/components/ui/StatusPill";
 import { TagInput } from "@/components/ui/TagInput";
 import { supabase, textFilter, unwrap } from "@/lib/api";
+import { languageChoice, LOCALE_NAMES, type Locale } from "@/lib/i18n";
 import { fieldError } from "@/lib/errors";
 import { addressLine } from "@/lib/format";
 import { shopPlace } from "@/lib/maps";
@@ -31,20 +32,25 @@ export interface ClientFields {
   phone: string;
   lead_source: string;
   status: "lead" | "active" | "archived";
+  /** Their own language, empty when it's the business's (clients.locale is null then). */
+  locale: "" | Locale;
   tags: string[];
   notes: string;
   /** The custom fields typed into, by key (CustomFieldInputs). */
   custom: Record<string, string>;
 }
 
-const blank: ClientFields = { display_name: "", company_name: "", email: "", phone: "", lead_source: "", status: "lead", tags: [], notes: "", custom: {} };
-const toRow = (f: ClientFields) => ({
+const blank: ClientFields = { display_name: "", company_name: "", email: "", phone: "", lead_source: "", status: "lead", locale: "", tags: [], notes: "", custom: {} };
+/** The client row the form saves; tested in test/officeLanguage.test.ts. */
+export const toRow = (f: ClientFields) => ({
   display_name: f.display_name.trim(),
   company_name: f.company_name.trim() || null,
   email: f.email.trim() || null,
   phone: f.phone.trim() || null,
   lead_source: f.lead_source.trim() || null,
   status: f.status,
+  // Left out while nobody may choose a language, so saving a client then can't erase one already saved.
+  ...(languageChoice() && { locale: f.locale || null }),
   tags: f.tags,
   notes: f.notes.trim() || null,
 });
@@ -115,6 +121,14 @@ function ClientFieldset({ value, onChange, clientId, current, error }: { value: 
             {(["lead", "active", "archived"] as const).map((s) => <option key={s} value={s}>{statusText("client", s)}</option>)}
           </Select>
         </Field>
+        {languageChoice() && (
+          <Field label="Preferred language" optional hint="Their Hub, documents and emails use it.">
+            <Select className="select" value={value.locale} onChange={set("locale")}>
+              <option value="">The business's language</option>
+              {(["en", "es"] as const).map((l) => <option key={l} value={l} lang={l}>{LOCALE_NAMES[l]}</option>)}
+            </Select>
+          </Field>
+        )}
       </div>
       <Field label="Tags">
         <TagInput value={value.tags} onChange={(t) => onChange({ ...value, tags: t })} suggestions={tags.data} />
@@ -224,6 +238,7 @@ export function EditClientDialog({
     phone: String(client.phone ?? ""),
     lead_source: String(client.lead_source ?? ""),
     status: (client.status as ClientFields["status"]) ?? "lead",
+    locale: client.locale === "en" || client.locale === "es" ? client.locale : "",
     tags: Array.isArray(client.tags) ? (client.tags as string[]) : [],
     notes: String(client.notes ?? ""),
     custom: {},

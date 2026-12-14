@@ -12,6 +12,7 @@
  * fill the business's custom fields whose names they have (customColumns).
  */
 import { checkCustomValue, fieldForHeader, mergeCustomValues, type CustomFieldDef, type CustomValue } from "./customFields";
+import { isLocale, type Locale } from "./i18n";
 
 export const CLIENT_STATUSES = ["lead", "active", "archived"] as const;
 export type ClientStatus = (typeof CLIENT_STATUSES)[number];
@@ -24,6 +25,18 @@ export function clientStatus(value: string | null | undefined): ClientStatus | n
   if (/^(inactive|archived?|former|past|closed|no|n|false|0|lost|cancel(l)?ed|lapsed)$/.test(v)) return "archived";
   if (/^(lead|prospect|new|potential)$/.test(v)) return "lead";
   return null;
+}
+
+/**
+ * A spreadsheet's language, in Crewtavo's words: "es", "Spanish" or "español" for Spanish, "en" or
+ * "English" (or "inglés") for English. Null when it isn't one: the client follows the business's.
+ */
+export function clientLocale(value: string | null | undefined): Locale | null {
+  const v = (value ?? "").trim().toLowerCase();
+  if (!v) return null;
+  if (/^(es|spa|spanish|espanol|español)$/.test(v)) return "es";
+  if (/^(en|eng|english|ingles|inglés)$/.test(v)) return "en";
+  return isLocale(v) ? v : null;
 }
 
 export const IMPORT_TARGETS = [
@@ -46,6 +59,7 @@ export const IMPORT_TARGETS = [
   { key: "billing_region", label: "Billing state", match: /^billing ?(state|province)$/i },
   { key: "billing_postal_code", label: "Billing ZIP", match: /^billing ?(zip( ?code)?|postal( ?code)?)$/i },
   { key: "tags", label: "Tags", match: /^tags?$/i },
+  { key: "locale", label: "Language", match: /^(preferred ?)?(language|idioma|lengua)$/i },
   { key: "lead_source", label: "Lead source", match: /^(lead ?)?source|referred by$/i },
   { key: "notes", label: "Notes", match: /^(client )?notes?$/i },
 ] as const;
@@ -80,6 +94,8 @@ export interface ImportClient {
   notes: string | null;
   /** Null: active for a new client, unchanged for one already here. */
   status: ClientStatus | null;
+  /** Their language from the file, null when there isn't one (they follow the business's). */
+  locale: Locale | null;
   billing: Omit<ImportAddress, "label" | "line2" | "notes" | "custom_fields"> | null;
   properties: ImportAddress[];
   /** Its custom fields' values from the file, by key. */
@@ -202,6 +218,7 @@ export function toClients(rows: string[][], mapping: ImportMapping, custom: read
         tags: tagList(get(row, "tags")),
         notes: get(row, "notes") || null,
         status: clientStatus(get(row, "status")),
+        locale: clientLocale(get(row, "locale")),
         billing: billingLine ? { line1: billingLine, city: get(row, "billing_city") || null, region: get(row, "billing_region") || null, postal_code: get(row, "billing_postal_code") || null } : null,
         properties: [],
         custom_fields: {},
@@ -265,6 +282,8 @@ export function recordsToClients(records: readonly ImportRecord[], fields: reado
         tags: tagList(r.tags ?? []),
         notes: r.notes?.trim() || null,
         status: clientStatus(r.status),
+        // Records don't carry a language yet (the spreadsheet's Language / Idioma column does).
+        locale: null,
         billing: r.billing_address?.line1?.trim()
           ? { line1: r.billing_address.line1.trim(), city: r.billing_address.city?.trim() || null, region: r.billing_address.region?.trim() || null, postal_code: r.billing_address.postal_code?.trim() || null }
           : null,

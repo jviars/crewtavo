@@ -3,11 +3,20 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Json } from "@crewtavo/core";
-import { msg, translator, type Translate } from "@crewtavo/core/i18n";
+import { isLocale, languageChoice, msg, translator, type Locale, type Translate } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import { databaseUnreachable, reportError } from "./monitoring";
+
+/** A language saved on a client or a business, or null for none. */
+export const savedLocale = (value: unknown): Locale | null => (isLocale(value) ? value : null);
+
+/**
+ * A no-account page's language: the client's own first, then the business's. Null while nobody may
+ * choose one, so the page is exactly as it was before languages.
+ */
+export const pageLocale = (client: unknown, business: unknown): Locale | null => (languageChoice() ? savedLocale(client) ?? savedLocale(business) ?? "en" : null);
 
 /** Throw this from handlers; the error handler turns it into { error } JSON. */
 export class HttpError extends HTTPException {

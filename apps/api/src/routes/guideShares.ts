@@ -49,7 +49,7 @@ import { requireCompany, requireUser } from "../lib/auth";
 import { runInBackground } from "../lib/background";
 import { keyedHash, randomId, safeEqual, signToken, verifyToken } from "../lib/crypto";
 import { renderEmail } from "../lib/email";
-import { appUrl, dbError, HttpError, must, param, readJson, uuid } from "../lib/http";
+import { HttpError, appUrl, dbError, must, pageLocale, param, readJson, uuid } from "../lib/http";
 import { allow, allowStrict } from "../lib/limit";
 import { LINK_PAUSED, linkCanSend } from "../lib/linkBudget";
 import { emailReady, sendEmail } from "../lib/notify";
@@ -294,7 +294,11 @@ async function provenEmail(env: Env, key: string | null | undefined): Promise<st
 async function brandOf(admin: Db, companyId: string) {
   const { data: company } = await admin.from("companies").select("name, phone, website, country, settings").eq("id", companyId).maybeSingle();
   if (!company) throw new HttpError(404, GONE);
-  return { name: company.name, phone: company.phone, website: company.website, country: company.country, logo: logoImage("", companyId, company.settings)?.src ?? null, color: brandColor(company.settings), privacy_url: privacyUrl(company.settings as Record<string, unknown> | null) };
+  return {
+    name: company.name, phone: company.phone, website: company.website, country: company.country, logo: logoImage("", companyId, company.settings)?.src ?? null, color: brandColor(company.settings), privacy_url: privacyUrl(company.settings as Record<string, unknown> | null),
+    // Whoever opens the link isn't a client of record: the page takes the business's own language.
+    locale: pageLocale(null, (company.settings as Record<string, unknown> | null)?.locale),
+  };
 }
 
 guideShares.post("/public/guides/:token", async (c) => {

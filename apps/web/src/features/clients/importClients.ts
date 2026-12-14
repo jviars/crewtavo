@@ -123,7 +123,7 @@ export async function importClients(companyId: string, clients: ImportClient[], 
         await supabase().from("clients").insert(
           chunk.map(({ id, status, client: c }) => ({
             id, company_id: companyId, display_name: c.display_name, company_name: c.company_name, email: c.email, phone: c.phone,
-            lead_source: c.lead_source, tags: c.tags, notes: c.notes, billing_address: (c.billing ?? {}) as never, status: status ?? "active",
+            lead_source: c.lead_source, tags: c.tags, notes: c.notes, billing_address: (c.billing ?? {}) as never, status: status ?? "active", locale: c.locale,
             custom_fields: { ...c.custom_fields, ...(c.source_id ? { source_id: c.source_id } : {}) } as never,
           })),
         ),
