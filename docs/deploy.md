@@ -325,11 +325,11 @@ off in Settings → Your data or is still in the week after being told of them, 
 `CREWTAVO_USAGE_REPORTS=off`, and never from the demo or a development copy.
 
 To keep your errors to yourself, set `CREWTAVO_SENTRY_DSN` to a project's DSN from your own
-[GlitchTip](https://glitchtip.com) or [Sentry](https://sentry.io) (Project Settings > Client Keys): then they go there, and none to
+[GlitchTip](https://glitchtip.com) (Project > Settings > DSN) or [Sentry](https://sentry.io) (Project Settings > Client Keys): then they go there, and none to
 Crewtavo. The browser only downloads the reporting code when errors go somewhere.
 
 GlitchTip, self-hosted, works the same way, and costs nothing beyond the
-server it runs on: it accepts the Sentry SDK, so paste its DSN (Project > Settings > DSN) into
+server it runs on: it accepts the Sentry SDK, so paste its DSN into
 `CREWTAVO_SENTRY_DSN`. Any other Sentry-compatible service works too.
 
 To run GlitchTip yourself, this `docker-compose.yml` is enough (tested with GlitchTip 7). It is one
@@ -345,6 +345,7 @@ x-environment: &env
   SECRET_KEY: ${SECRET_KEY}
   PORT: 8000
   GLITCHTIP_DOMAIN: https://errors.example.com
+  ALLOWED_HOSTS: errors.example.com
   DEFAULT_FROM_EMAIL: glitchtip@example.com
   VALKEY_URL: redis://valkey:6379
 x-depends: &depends
@@ -393,8 +394,13 @@ removed before anything leaves the server or the browser (`packages/core/src/pri
   of an element clicked (never its label or text), a screen as its route (`/jobs/:id`,
   `/book/:company/:form`) and a request as its area (`/api/quotes/…`), never an address as it was.
 
-The SDK leaves IP addresses out, but you can also turn on **Prevent Storing of IP Addresses** in
-the Sentry project's security settings (GlitchTip leaves them out unless the SDK sends them) so the server never infers them.
+The SDK leaves IP addresses out, but a tracker can still note the address a report came from. In
+Sentry, turn on **Prevent Storing of IP Addresses** in the project's security settings. GlitchTip
+shortens an address (the last part becomes 0) when a project's **Scrub IP addresses** is on, which it is
+by default, and keeps none when the report reaches it from a private address. Behind Cloudflare, Caddy or
+another proxy it reads the visitor's address from `X-Forwarded-For` and `CF-Connecting-IP`, so to keep
+none at all, put a proxy of your own in front that removes those headers (in Caddy,
+`header_up -X-Forwarded-For` and `header_up -CF-Connecting-IP` inside `reverse_proxy`).
 
 ---
 
