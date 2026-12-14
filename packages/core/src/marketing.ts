@@ -12,7 +12,7 @@
  *                        (supabase/migrations/20261031000100_referral_credits.sql).
  */
 import { triggerDef, type Action, type Condition } from "./automations";
-import { msg } from "./i18n";
+import { msg, t as currentText } from "./i18n";
 import { toUnits, type Amount } from "./money";
 import { REVIEW_STOP_NOTE } from "./reviews";
 import { addDays, localDate, localTime, zonedTimeToUtc } from "./time";
@@ -665,8 +665,10 @@ export function smsKeyword(body: string | null | undefined): "stop" | "start" | 
  * Twilio's messaging policy wants a recipient "informed of the sender's identity, how a recipient's
  * phone number will be used" and "made aware of how to withdraw" before they're texted.
  */
-export const textDisclosure = (company: string) =>
-  `By giving your number you agree that ${company} may text you about this request and your visits. Msg & data rates may apply. Reply STOP to stop, HELP for help.`;
+const TEXT_DISCLOSURE = msg("By giving your number you agree that {company} may text you about this request and your visits. Msg & data rates may apply. Reply STOP to stop, HELP for help.");
+
+/** What the phone box on a public form says giving a number agrees to, in the page's language. */
+export const textDisclosure = (company: string) => currentText(TEXT_DISCLOSURE, { company });
 
 /** Where a number that gets texts came from (clients.sms_consent_source, client_contacts.sms_consent_source). */
 export type TextConsentSource = "booking_form" | "referral_form" | "website_form" | "hub" | "office";

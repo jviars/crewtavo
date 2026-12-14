@@ -4,10 +4,8 @@
  * and autopay are their own views (?view=visits, ?view=request, ?view=autopay) so the back button
  * works.
  */
-import { autopayDueText } from "@crewtavo/core/autopay";
 import type { ClientChecklist } from "@crewtavo/core/forms";
 import type { Locale } from "@crewtavo/core/i18n";
-import { friendOfferLine } from "@crewtavo/core/marketing";
 import { slotLabel, slotTime, type OpenSlot } from "@crewtavo/core/slots";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
@@ -19,9 +17,10 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { companyCountry, dateIn, dateLocale, formatDate, formatMoney, formatMoneyCents, formatTime } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { needsNewCard, waitingInvoices, yoursToPayNote, type HubAutopay, type HubInvoiceAutopay } from "./document";
+import { clientAutopayDueText, clientAutopayTiming, clientChecklistAnswerText, clientMethodText, clientReferrerLine, invoiceCardKickText, moveVisitDraft, needsNewCard, quoteCardKickText, waitingInvoices, yoursToPayNote, type HubAutopay, type HubInvoiceAutopay } from "./document";
 import { AutopayView, CARD_REQUIRED, ON_HOLD_TEXT } from "./HubAutopay";
 import { PlanCard, type HubMembership } from "./HubPlan";
+import { getLocale, msg, T, t } from "@/lib/i18n";
 
 export interface PortalVisit {
   id: string;
@@ -101,15 +100,15 @@ export const hubZone = (company: { timezone?: string | null }) => company.timezo
 /** The day a visit was finished, or its scheduled day. */
 const doneOn = (v: PortalVisit, tz: string) => (v.completed_at ? dateIn(v.completed_at, tz) : v.scheduled_on);
 
-const METHOD: Record<string, string> = { card: "card", ach: "bank transfer", cash: "cash", check: "check", other: "payment" };
+const METHOD: Record<string, string> = { card: msg("card"), ach: msg("bank transfer"), cash: msg("cash"), check: msg("check"), other: msg("payment") };
 /** The business's arrival window when it gives one; a visit's end is how long the work takes, not when they come. */
 const when = (v: PortalVisit, tz: string, windowMin = 0) =>
   !v.starts_at
-    ? "Time to be confirmed"
+    ? t("Time to be confirmed")
     : windowMin
-      ? `Arriving between ${formatTime(v.starts_at, tz)} and ${formatTime(new Date(new Date(v.starts_at).getTime() + windowMin * 60_000).toISOString(), tz)}`
-      : `Starting at ${formatTime(v.starts_at, tz)}`;
-const names = (crew: string[]) => (crew.length <= 1 ? crew[0] ?? "" : `${crew.slice(0, -1).join(", ")} and ${crew.at(-1)}`);
+      ? t("Arriving between {start} and {end}", { start: formatTime(v.starts_at, tz), end: formatTime(new Date(new Date(v.starts_at).getTime() + windowMin * 60_000).toISOString(), tz) })
+      : t("Starting at {time}", { time: formatTime(v.starts_at, tz) });
+const names = (crew: string[]) => (crew.length <= 1 ? crew[0] ?? "" : t("{others} and {last}", { others: crew.slice(0, -1).join(", "), last: crew.at(-1) }));
 
 /** The views of the client's account, each its own ?view= so the back button works. */
 export type PortalView = "home" | "visits" | "request" | "autopay";
@@ -153,19 +152,19 @@ function Section({ title, count, action, children }: { title: string; count?: nu
 /** The visit's day in words, where the business is: "Today", "Tomorrow", or "Sunday, Nov 22". */
 function dayWords(date: string, tz: string): string {
   const today = dateIn(new Date().toISOString(), tz);
-  if (date === today) return "Today";
-  if (date === new Date(Date.parse(`${today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) return "Tomorrow";
+  if (date === today) return t("Today");
+  if (date === new Date(Date.parse(`${today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) return t("Tomorrow");
   return new Date(`${date}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 /** Where a visit is on its day, as delivery apps show it: a bar for each step, filled up to this one. */
-const STEPS = ["Scheduled", "On the way", "Working", "Done"] as const;
+const STEPS = [msg("Scheduled"), msg("On the way"), msg("Working", "visit"), msg("Done", "visit")] as const;
 const stepOf = (status: string) => (status === "en_route" ? 1 : status === "in_progress" ? 2 : status === "completed" ? 3 : 0);
 function Progress({ status }: { status: string }) {
   const at = stepOf(status);
   return (
-    <ol className="hub-progress" aria-label={`Your visit: ${STEPS[at]}`}>
-      {STEPS.map((s, i) => <li key={s} data-done={i <= at || undefined} aria-current={i === at ? "step" : undefined}>{s}</li>)}
+    <ol className="hub-progress" aria-label={t("Your visit: {step}", { step: t(STEPS[at] ?? STEPS[0]) })}>
+      {STEPS.map((s, i) => <li key={s} data-done={i <= at || undefined} aria-current={i === at ? "step" : undefined}>{t(s)}</li>)}
     </ol>
   );
 }
@@ -187,7 +186,7 @@ function Crew({ token, visit }: { token: string; visit: PortalVisit }) {
           );
         })}
       </span>
-      <span className="who"><strong>{names(crew)}</strong><span>Your crew</span></span>
+      <span className="who"><strong>{names(crew)}</strong><span>{t("Your crew")}</span></span>
     </span>
   );
 }
@@ -202,7 +201,7 @@ function Photos({ token, visit, max = 4 }: { token: string; visit: PortalVisit; 
     <span className="hub-photos">
       {photos.slice(0, max).map((id, i) => (
         <a key={id} href={photoUrl(token, id, true)} target="_blank" rel="noopener" className="hub-photo">
-          <img src={photoUrl(token, id)} alt={`Photo ${i + 1} from ${visit.title}`} loading="lazy" />
+          <img src={photoUrl(token, id)} alt={t("Photo {number} from {title}", { number: i + 1, title: visit.title })} loading="lazy" />
           {more > 0 && i === max - 1 && <span className="hub-photo-more" aria-hidden="true">+{more}</span>}
         </a>
       ))}
@@ -223,7 +222,7 @@ function VisitCard({ token, visit, tz, windowMin, onMessage, onChange }: { token
     <article className="hub-card hub-visit">
       {/* When first, large (Instacart, Angi): the day, then the time or the arrival window. */}
       <div className="hub-visit-when">
-        {visit.change_requested && <span className="hub-live">Change requested</span>}
+        {visit.change_requested && <span className="hub-live">{t("Change requested", { context: "client" })}</span>}
         <strong>{dayWords(visit.scheduled_on, tz)}</strong>
         <span>{when(visit, tz, windowMin)}</span>
       </div>
@@ -231,19 +230,19 @@ function VisitCard({ token, visit, tz, windowMin, onMessage, onChange }: { token
       <div className="hub-visit-text">
         <span className="hub-title">{visit.title}</span>
         {visit.address && <span className="hub-sub">{visit.address}</span>}
-        {visit.change_requested && <span className="hub-sub">We'll let you know by email.</span>}
+        {visit.change_requested && <span className="hub-sub">{t("We'll let you know by email.")}</span>}
       </div>
       <Crew token={token} visit={visit} />
       {/* Two buttons (Client-Phone); a message and cancelling, asked for less often, as quiet words under them. */}
       <div className="hub-acts">
-        {online && <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" onClick={() => onChange(visit, "reschedule")}><Icon name="calendar" size={16} />Reschedule</button>}
-        <a className="hub-btn hub-btn-sm hub-btn-ghost" href={`/api/hub/${token}/visits/${visit.id}.ics`}><Icon name="calendarCheck" size={16} />Add to calendar</a>
-        {!online && <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" onClick={() => onMessage(visit)}><Icon name="messages" size={16} />Ask to change</button>}
+        {online && <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" onClick={() => onChange(visit, "reschedule")}><Icon name="calendar" size={16} />{t("Reschedule")}</button>}
+        <a className="hub-btn hub-btn-sm hub-btn-ghost" href={`/api/hub/${token}/visits/${visit.id}.ics`}><Icon name="calendarCheck" size={16} />{t("Add to calendar")}</a>
+        {!online && <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" onClick={() => onMessage(visit)}><Icon name="messages" size={16} />{t("Ask to change")}</button>}
       </div>
       {online && (
         <div className="hub-visit-links">
-          <button type="button" className="hub-link" onClick={() => onMessage(visit)}>Message us<span className="sr-only"> about this visit</span></button>
-          <button type="button" className="hub-link" onClick={() => onChange(visit, "cancel")}>Cancel visit</button>
+          <button type="button" className="hub-link" onClick={() => onMessage(visit)}>{t("Message us")}<span className="sr-only"> {t("about this visit")}</span></button>
+          <button type="button" className="hub-link" onClick={() => onChange(visit, "cancel")}>{t("Cancel visit")}</button>
         </div>
       )}
     </article>
@@ -263,68 +262,68 @@ function Home({ token, data, go, onMessage, onChange, hubFetch, onChanged }: { t
   // `day` is the date where the company is: a payment at 8:30 PM on Oct 16 in New York is Oct 17 in UTC.
   const recent: Array<{ at: string; day: string; icon: IconName; tone: string; title: string; detail: string; link: string | undefined; visit?: PortalVisit }> = [
     ...data.payments.map((p) => ({
-      at: p.received_at, day: dateIn(p.received_at, tz), icon: (p.auto ? "card" : "dollar") as IconName, tone: "good", title: p.invoice ? `Payment on invoice #${p.invoice}` : "Payment received",
-      detail: p.auto ? `${formatMoneyCents(p.amount)} charged automatically to ${p.card ?? "your card"}` : `${formatMoneyCents(p.amount)} by ${METHOD[p.method] ?? "payment"}`,
+      at: p.received_at, day: dateIn(p.received_at, tz), icon: (p.auto ? "card" : "dollar") as IconName, tone: "good", title: p.invoice ? t("Payment on invoice #{number}", { number: p.invoice }) : t("Payment received"),
+      detail: p.auto ? t("{amount} charged automatically to {card}", { amount: formatMoneyCents(p.amount), card: p.card ? clientMethodText(p.card) : t("your card") }) : t("{amount} by {method}", { amount: formatMoneyCents(p.amount), method: t(METHOD[p.method] ?? msg("payment")) }),
       link: p.invoice ? data.invoices.find((i) => i.number === p.invoice)?.link : undefined,
     })),
-    ...data.past_visits.map((v) => ({ at: v.completed_at ?? `${v.scheduled_on}T12:00:00Z`, day: doneOn(v, tz), icon: "check" as IconName, tone: "good", title: `${v.title} done`, detail: v.crew.length ? `by ${names(v.crew)}` : "Visit complete", link: undefined, visit: v })),
-    ...data.quotes.filter((q) => q.approved_at).map((q) => ({ at: q.approved_at!, day: dateIn(q.approved_at!, tz), icon: "quote" as IconName, tone: "plain", title: `You approved quote #${q.number}`, detail: q.title, link: q.link })),
-    ...data.quotes.filter((q) => q.range?.accepted_at).map((q) => ({ at: q.range!.accepted_at!, day: dateIn(q.range!.accepted_at!, tz), icon: "calendar" as IconName, tone: "plain", title: "You asked for a visit", detail: q.title, link: q.link })),
-    ...data.requests.map((r) => ({ at: r.created_at, day: dateIn(r.created_at, tz), icon: "requests" as IconName, tone: "plain", title: `Request #${r.number} received`, detail: r.title, link: undefined })),
+    ...data.past_visits.map((v) => ({ at: v.completed_at ?? `${v.scheduled_on}T12:00:00Z`, day: doneOn(v, tz), icon: "check" as IconName, tone: "good", title: t("{title} done", { title: v.title }), detail: v.crew.length ? t("by {crew}", { crew: names(v.crew) }) : t("Visit complete"), link: undefined, visit: v })),
+    ...data.quotes.filter((q) => q.approved_at).map((q) => ({ at: q.approved_at!, day: dateIn(q.approved_at!, tz), icon: "quote" as IconName, tone: "plain", title: t("You approved quote #{number}", { number: q.number }), detail: q.title, link: q.link })),
+    ...data.quotes.filter((q) => q.range?.accepted_at).map((q) => ({ at: q.range!.accepted_at!, day: dateIn(q.range!.accepted_at!, tz), icon: "calendar" as IconName, tone: "plain", title: t("You asked for a visit"), detail: q.title, link: q.link })),
+    ...data.requests.map((r) => ({ at: r.created_at, day: dateIn(r.created_at, tz), icon: "requests" as IconName, tone: "plain", title: t("Request #{number} received", { number: r.number }), detail: r.title, link: undefined })),
   ]
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 5);
 
   const share = async () => {
     if (!data.refer) return;
-    const text = `${data.company.name} did great work for us.${data.refer.offer ? ` ${data.refer.offer}` : ""}`;
+    const text = `${t("{company} did great work for us.", { company: data.company.name })}${data.refer.offer ? ` ${data.refer.offer}` : ""}`;
     if (navigator.share) {
       await navigator.share({ title: data.company.name, text, url: data.refer.link }).catch(() => undefined);
     } else {
-      await navigator.clipboard.writeText(data.refer.link).then(() => toast.success("Link copied. Paste it in a text or email."), () => toast.error("Couldn't copy the link."));
+      await navigator.clipboard.writeText(data.refer.link).then(() => toast.success(t("Link copied. Paste it in a text or email.")), () => toast.error(t("Couldn't copy the link.")));
     }
   };
 
   return (
     <>
       <section className="hub-hello">
-        <h1>Hi {data.client.first_name}</h1>
+        <h1>{t("Hi {name}", { name: data.client.first_name })}</h1>
         {data.client.properties[0] && (
-          <span className="hub-chip"><Icon name="pin" size={14} />{data.client.properties[0].line1}{data.client.properties.length > 1 ? ` + ${data.client.properties.length - 1} more` : ""}</span>
+          <span className="hub-chip"><Icon name="pin" size={14} />{data.client.properties[0].line1}{data.client.properties.length > 1 ? ` ${t("+{count} more", { count: data.client.properties.length - 1 })}` : ""}</span>
         )}
       </section>
 
-      <Section title={waitingCount || data.money === false ? "Waiting on you" : "All caught up"} count={waitingCount}>
+      <Section title={waitingCount || data.money === false ? t("Waiting on you") : t("All caught up")} count={waitingCount}>
         {waitingCount === 0 && (
-          <p className="hub-card hub-calm"><Icon name="check" size={18} />{data.money === false ? "No quotes are waiting on you." : "Nothing needs your attention right now."}</p>
+          <p className="hub-card hub-calm"><Icon name="check" size={18} />{data.money === false ? t("No quotes are waiting on you.") : t("Nothing needs your attention right now.")}</p>
         )}
         {waitingQuotes.map((q) =>
           q.range ? (
             <article key={q.id} className="hub-card hub-todo">
-              <span className="hub-kick">Estimate #{q.number}{q.valid_until ? ` · good until ${formatDate(q.valid_until)}` : ""}</span>
+              <span className="hub-kick">{q.valid_until ? t("Estimate #{number} · good until {date}", { number: q.number, date: formatDate(q.valid_until) }) : t("Estimate #{number}", { number: q.number })}</span>
               <strong className="hub-todo-title">{q.title}</strong>
-              <span className="hub-range-line">Between {formatMoney(q.range.low)} and {formatMoney(q.range.high)}</span>
-              <a className="hub-btn hub-btn-sm" href={q.link}>See your estimate</a>
+              <span className="hub-range-line">{t("Between {low} and {high}", { low: formatMoney(q.range.low), high: formatMoney(q.range.high) })}</span>
+              <a className="hub-btn hub-btn-sm" href={q.link}>{t("See your estimate")}</a>
             </article>
           ) : (
             <article key={q.id} className="hub-card hub-todo">
-              <span className="hub-kick">Quote #{q.number}{q.status === "changes_requested" ? " · you asked for changes" : q.valid_until ? ` · valid until ${formatDate(q.valid_until)}` : ""}</span>
+              <span className="hub-kick">{quoteCardKickText({ number: q.number, status: q.status, validUntil: q.valid_until ? formatDate(q.valid_until) : null })}</span>
               <strong className="hub-todo-title">{q.title}</strong>
-              {q.options && <span className="hub-sub">{q.options.count} options, from {formatMoneyCents(q.options.from)}</span>}
-              {!q.options && q.total !== null && <span className="hub-todo-amount">{formatMoneyCents(q.total)}{q.per_visit ? <span className="hub-sub"> per visit</span> : null}</span>}
-              <a className="hub-btn hub-btn-sm" href={q.link}>{q.options ? "See your options" : "Review and approve"}</a>
+              {q.options && <span className="hub-sub">{t.plural(q.options.count, { one: "{count} option, from {price}", other: "{count} options, from {price}" }, { price: formatMoneyCents(q.options.from) })}</span>}
+              {!q.options && q.total !== null && <span className="hub-todo-amount">{q.per_visit ? <T text="{amount} <per>per visit</per>" amount={formatMoneyCents(q.total)} per={(part) => <span className="hub-sub"> {part}</span>} /> : formatMoneyCents(q.total)}</span>}
+              <a className="hub-btn hub-btn-sm" href={q.link}>{q.options ? t("See your options") : t("Review and approve")}</a>
             </article>
           ),
         )}
         {owed.map((i) => (
           <article key={i.id} className="hub-card hub-todo">
-            <span className="hub-kick">{i.status === "overdue" && <span className="hub-tag" data-tone="danger">Overdue</span>}Invoice #{i.number}{i.due_on ? ` · ${i.status === "overdue" ? "was due" : "due"} ${formatDate(i.due_on)}` : ""}</span>
-            <strong className="hub-todo-title">{i.subject ?? "Balance due"}</strong>
+            <span className="hub-kick">{i.status === "overdue" && <span className="hub-tag" data-tone="danger">{t("Overdue", { context: "invoice" })}</span>}{invoiceCardKickText({ number: i.number, status: i.status, dueOn: i.due_on ? formatDate(i.due_on) : null })}</span>
+            <strong className="hub-todo-title">{i.subject ?? t("Balance due")}</strong>
             <span className="hub-todo-amount">{formatMoneyCents(i.balance_due)}</span>
-            {needsNewCard(i) && <span className="hub-sub">We couldn't charge your card for this one.</span>}
+            {needsNewCard(i) && <span className="hub-sub">{t("We couldn't charge your card for this one.")}</span>}
             {yoursToPayNote(i.yours_to_pay, i.balance_due) && <span className="hub-sub">{yoursToPayNote(i.yours_to_pay, i.balance_due)}</span>}
-            <a className="hub-btn hub-btn-sm" href={i.link}>Pay now</a>
-            {needsNewCard(i) && data.autopay && data.autopay.available !== false && <button type="button" className="hub-link" onClick={() => go("autopay")}>Update your card</button>}
+            <a className="hub-btn hub-btn-sm" href={i.link}>{t("Pay now")}</a>
+            {needsNewCard(i) && data.autopay && data.autopay.available !== false && <button type="button" className="hub-link" onClick={() => go("autopay")}>{t("Update your card")}</button>}
           </article>
         ))}
         {cardStep && <AutopayCard autopay={data.autopay!} timeZone={tz} go={go} />}
@@ -333,27 +332,27 @@ function Home({ token, data, go, onMessage, onChange, hubFetch, onChanged }: { t
       {data.autopay && !cardStep && <AutopayCard autopay={data.autopay} timeZone={tz} go={go} />}
 
       {(data.memberships?.length ?? 0) > 0 && (
-        <Section title={data.memberships!.length > 1 ? "Your plans" : "Your plan"}>
+        <Section title={data.memberships!.length > 1 ? t("Your plans") : t("Your plan")}>
           {data.memberships!.map((m) => <PlanCard key={m.id} token={token} membership={m} preview={data.preview} company={data.company.name} hubFetch={hubFetch} onChanged={onChanged} />)}
         </Section>
       )}
 
       {next && (
-        <Section title="Next visit" action={data.visits.length > 1 || data.past_visits.length ? <button type="button" className="hub-link" onClick={() => go("visits")}>All visits</button> : undefined}>
+        <Section title={t("Next visit")} action={data.visits.length > 1 || data.past_visits.length ? <button type="button" className="hub-link" onClick={() => go("visits")}>{t("All visits")}</button> : undefined}>
           <VisitCard token={token} visit={next} tz={tz} windowMin={data.arrival_window_min} onMessage={onMessage} onChange={onChange} />
         </Section>
       )}
 
-      <Section title="Need something?">
+      <Section title={t("Need something?")}>
         <div className="hub-actions" data-count={data.refer ? 3 : 2}>
-          <button type="button" onClick={() => go("request")}><Icon name="plus" size={22} />Request work</button>
-          <button type="button" onClick={() => onMessage()}><Icon name="messages" size={22} />Message us</button>
-          {data.refer && <button type="button" onClick={share}><Icon name="gift" size={22} />Refer a friend</button>}
+          <button type="button" onClick={() => go("request")}><Icon name="plus" size={22} />{t("Request work")}</button>
+          <button type="button" onClick={() => onMessage()}><Icon name="messages" size={22} />{t("Message us")}</button>
+          {data.refer && <button type="button" onClick={share}><Icon name="gift" size={22} />{t("Refer a friend")}</button>}
         </div>
       </Section>
 
       {recent.length > 0 && (
-        <Section title="Recent" action={!next && data.past_visits.length ? <button type="button" className="hub-link" onClick={() => go("visits")}>All visits</button> : undefined}>
+        <Section title={t("Recent")} action={!next && data.past_visits.length ? <button type="button" className="hub-link" onClick={() => go("visits")}>{t("All visits")}</button> : undefined}>
           <div className="hub-card hub-list">
             {recent.map((r, i) => {
               const body = (
@@ -375,11 +374,11 @@ function Home({ token, data, go, onMessage, onChange, hubFetch, onChanged }: { t
 
       {data.refer && (
         <section className="hub-card hub-refer">
-          <h2>Know someone who could use {data.company.name}?</h2>
-          {data.refer.offer && <p>{friendOfferLine(data.refer.offer)}</p>}
-          {data.refer.rewards && <p>{data.refer.rewards}</p>}
-          {Number(data.refer.credit_left ?? 0) > 0 && <p><strong>You have {formatMoneyCents(data.refer.credit_left)} in referral credit.</strong> It goes on your next invoice.</p>}
-          <button type="button" className="hub-btn hub-btn-sm" onClick={share}><Icon name="share" size={16} />Share my link</button>
+          <h2>{t("Know someone who could use {company}?", { company: data.company.name })}</h2>
+          {data.refer.offer && <p>{t("For your friends: “{offer}”", { offer: data.refer.offer })}</p>}
+          {data.refer.rewards && <p>{clientReferrerLine(data.refer.rewards)}</p>}
+          {Number(data.refer.credit_left ?? 0) > 0 && <p><strong>{t("You have {amount} in referral credit.", { amount: formatMoneyCents(data.refer.credit_left) })}</strong> {t("It goes on your next invoice.")}</p>}
+          <button type="button" className="hub-btn hub-btn-sm" onClick={share}><Icon name="share" size={16} />{t("Share my link")}</button>
         </section>
       )}
     </>
@@ -395,44 +394,44 @@ function Home({ token, data, go, onMessage, onChange, hubFetch, onChanged }: { t
  */
 function AutopayCard({ autopay, timeZone, go }: { autopay: HubAutopay; timeZone: string; go: (v: PortalView) => void }) {
   const open = () => go("autopay");
-  const label = autopay.method?.label ?? "your card";
+  const label = autopay.method ? clientMethodText(autopay.method.label) : t("your card");
   const onHold = autopay.available === false;
   if (autopay.status === "active" && !onHold && !autopay.reagree) {
     return (
-      <article className="hub-card hub-todo hub-autopay" aria-label="Autopay">
-        <span className="hub-autopay-head"><Icon name="card" size={18} /><strong className="hub-title">Paid automatically · {label}</strong></span>
-        <span className="hub-sub">{autopay.next_charge ? `Next charge ${autopayDueText(autopay.next_charge, timeZone, undefined, companyCountry())}` : `Charged ${autopay.timing}`}</span>
+      <article className="hub-card hub-todo hub-autopay" aria-label={t("Autopay")}>
+        <span className="hub-autopay-head"><Icon name="card" size={18} /><strong className="hub-title">{t("Paid automatically · {method}", { method: label, context: "autopay" })}</strong></span>
+        <span className="hub-sub">{autopay.next_charge ? t("Next charge {when}", { when: clientAutopayDueText(autopay.next_charge, timeZone) }) : t("Charged {timing}", { timing: clientAutopayTiming(autopay.timing) })}</span>
         <div className="hub-acts">
-          <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" onClick={open}><Icon name="card" size={16} />Change card</button>
-          <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" onClick={open}><Icon name="x" size={16} />Turn off</button>
+          <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" onClick={open}><Icon name="card" size={16} />{t("Change card")}</button>
+          <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" onClick={open}><Icon name="x" size={16} />{t("Turn off")}</button>
         </div>
       </article>
     );
   }
   if (autopay.status === "off") {
     return (
-      <article className="hub-card hub-todo" aria-label="Autopay">
-        <strong className="hub-todo-title">{autopay.card_required ? "Finish setting up: add your card" : "Pay automatically after each visit"}</strong>
-        <span className="hub-sub">{autopay.card_required ? CARD_REQUIRED : `Save a card once, and we charge it ${autopay.timing}.`}</span>
-        <button type="button" className="hub-btn hub-btn-sm" onClick={open}>{autopay.card_required ? "Add your card" : "Pay automatically"}</button>
+      <article className="hub-card hub-todo" aria-label={t("Autopay")}>
+        <strong className="hub-todo-title">{autopay.card_required ? t("Finish setting up: add your card") : t("Pay automatically after each visit")}</strong>
+        <span className="hub-sub">{autopay.card_required ? t(CARD_REQUIRED) : t("Save a card once, and we charge it {timing}.", { timing: clientAutopayTiming(autopay.timing) })}</span>
+        <button type="button" className="hub-btn hub-btn-sm" onClick={open}>{autopay.card_required ? t("Add your card") : t("Pay automatically")}</button>
       </article>
     );
   }
   // A step left (agree, or agree to today's terms), or a state to know about: one line, with what to
   // do when there's something. Active gets here only on hold, or to agree again. Amber or red words
   // only where something has gone wrong or waits.
-  const state = autopay.reagree && !onHold ? { tone: "brand", title: "Our autopay terms changed", line: "Agree to them to keep paying for your monthly plan automatically.", action: "Review and agree" }
-    : onHold || autopay.status === "active" ? { tone: "warning", title: `Autopay is on hold · ${label}`, line: ON_HOLD_TEXT, action: "Turn off" } : {
-    agree: { tone: "brand", title: autopay.imported ? `We have your ${label} on file` : `${autopay.method?.label ?? "Your card"} is saved`, line: "Agree to the terms to start paying automatically.", action: "Finish setting up" },
-    pending: { tone: "plain", title: "Your bank account is being checked", line: "This takes a few days. Charges start once it's done.", action: null },
-    paused: { tone: "warning", title: "Autopay is paused", line: "Contact us to turn it back on.", action: null },
-    needs_update: { tone: "danger", title: "Your card needs updating", line: `We couldn't charge ${label}. Until it's updated, invoices come to you to pay.`, action: "Update card" },
+  const state = autopay.reagree && !onHold ? { tone: "brand", title: t("Our autopay terms changed"), line: t("Agree to them to keep paying for your monthly plan automatically."), action: t("Review and agree") }
+    : onHold || autopay.status === "active" ? { tone: "warning", title: t("Autopay is on hold · {method}", { method: label }), line: t(ON_HOLD_TEXT), action: t("Turn off") } : {
+    agree: { tone: "brand", title: autopay.imported ? t("We have your {method} on file", { method: label }) : t("{method} is saved", { method: autopay.method ? clientMethodText(autopay.method.label) : t("Your card") }), line: t("Agree to the terms to start paying automatically."), action: t("Finish setting up") },
+    pending: { tone: "plain", title: t("Your bank account is being checked"), line: t("This takes a few days. Charges start once it's done."), action: null },
+    paused: { tone: "warning", title: t("Autopay is paused"), line: t("Contact us to turn it back on."), action: null },
+    needs_update: { tone: "danger", title: t("Your card needs updating"), line: t("We couldn't charge {method}. Until it's updated, invoices come to you to pay.", { method: label }), action: t("Update card") },
   }[autopay.status];
   return (
-    <article className="hub-card hub-todo hub-autopay" aria-label="Autopay" data-tone={state.tone}>
+    <article className="hub-card hub-todo hub-autopay" aria-label={t("Autopay")} data-tone={state.tone}>
       <span className="hub-autopay-head"><Icon name={state.tone === "danger" || state.tone === "warning" ? "alert" : "card"} size={18} /><strong className="hub-title">{state.title}</strong></span>
       <span className="hub-sub">{state.line}</span>
-      <button type="button" className={state.action && state.tone === "brand" ? "hub-btn hub-btn-sm" : "hub-btn hub-btn-sm hub-btn-ghost"} onClick={open}>{state.action ?? "See autopay"}</button>
+      <button type="button" className={state.action && state.tone === "brand" ? "hub-btn hub-btn-sm" : "hub-btn hub-btn-sm hub-btn-ghost"} onClick={open}>{state.action ?? t("See autopay")}</button>
     </article>
   );
 }
@@ -441,13 +440,13 @@ function Visits({ token, data, back, onMessage, onChange }: { token: string; dat
   const tz = hubZone(data.company);
   return (
     <>
-      <button type="button" className="hub-back" onClick={back}><Icon name="chevronLeft" size={16} />Your account</button>
-      <h1 className="hub-h1">Visits</h1>
-      <Section title="Coming up" count={data.visits.length}>
-        {data.visits.length === 0 ? <p className="hub-card hub-calm">Nothing scheduled right now.</p> : data.visits.map((v) => <VisitCard key={v.id} token={token} visit={v} tz={tz} windowMin={data.arrival_window_min} onMessage={onMessage} onChange={onChange} />)}
+      <button type="button" className="hub-back" onClick={back}><Icon name="chevronLeft" size={16} />{t("Your account")}</button>
+      <h1 className="hub-h1">{t("Visits")}</h1>
+      <Section title={t("Coming up", { context: "visits" })} count={data.visits.length}>
+        {data.visits.length === 0 ? <p className="hub-card hub-calm">{t("Nothing scheduled right now.")}</p> : data.visits.map((v) => <VisitCard key={v.id} token={token} visit={v} tz={tz} windowMin={data.arrival_window_min} onMessage={onMessage} onChange={onChange} />)}
       </Section>
       {data.past_visits.length > 0 && (
-        <Section title="Done" count={data.past_visits.length}>
+        <Section title={t("Done", { context: "visits" })} count={data.past_visits.length}>
           <div className="hub-card hub-list">
             {data.past_visits.map((v) => (
               <div key={v.id} className="hub-list-row">
@@ -463,7 +462,7 @@ function Visits({ token, data, back, onMessage, onChange }: { token: string; dat
                         {cl.answers.map((a, j) => (
                           <Fragment key={j}>
                             <dt>{a.label}</dt>
-                            <dd className="pre-wrap">{a.text}</dd>
+                            <dd className="pre-wrap">{clientChecklistAnswerText(a)}</dd>
                           </Fragment>
                         ))}
                       </dl>
@@ -491,7 +490,7 @@ function RequestWork({ token, data, hubFetch, back }: { token: string; data: Cli
   const send = useMutation({
     mutationFn: () =>
       hubFetch<{ reference: number }>(`${token}/request`, {
-        title: title.length >= 3 ? title.slice(0, 200) : details.trim().split("\n")[0].slice(0, 200) || "New request",
+        title: title.length >= 3 ? title.slice(0, 200) : details.trim().split("\n")[0].slice(0, 200) || t("New request"),
         details: details.trim() || undefined,
         property_id: propertyId || undefined,
         timing,
@@ -503,23 +502,23 @@ function RequestWork({ token, data, hubFetch, back }: { token: string; data: Cli
   if (send.isSuccess) {
     return (
       <>
-        <button type="button" className="hub-back" onClick={back}><Icon name="chevronLeft" size={16} />Your account</button>
+        <button type="button" className="hub-back" onClick={back}><Icon name="chevronLeft" size={16} />{t("Your account")}</button>
         <div className="hub-card hub-done" role="status">
           <span className="hub-done-mark"><Icon name="check" size={30} bold /></span>
-          <h2>Request sent</h2>
-          <p>{data.company.name} will get back to you with a quote or a time to come look. Your reference is #{send.data.reference}.</p>
-          <div className="hub-done-actions"><button type="button" className="hub-btn hub-btn-ghost" onClick={back}>Back to your account</button></div>
+          <h2>{t("Request sent")}</h2>
+          <p>{t("{company} will get back to you with a quote or a time to come look. Your reference is #{reference}.", { company: data.company.name, reference: send.data.reference })}</p>
+          <div className="hub-done-actions"><button type="button" className="hub-btn hub-btn-ghost" onClick={back}>{t("Back to your account")}</button></div>
         </div>
       </>
     );
   }
   return (
     <>
-      <button type="button" className="hub-back" onClick={back}><Icon name="chevronLeft" size={16} />Your account</button>
-      <h1 className="hub-h1">Request work</h1>
+      <button type="button" className="hub-back" onClick={back}><Icon name="chevronLeft" size={16} />{t("Your account")}</button>
+      <h1 className="hub-h1">{t("Request work")}</h1>
       <form className="hub-form" onSubmit={(e: FormEvent) => { e.preventDefault(); setTried(true); if (ready) send.mutate(); }}>
         <fieldset>
-          <legend>What do you need?</legend>
+          <legend>{t("What do you need?")}</legend>
           {data.services.length > 0 && (
             <div className="hub-choices">
               {data.services.map((s) => {
@@ -533,13 +532,13 @@ function RequestWork({ token, data, hubFetch, back }: { token: string; data: Cli
               })}
             </div>
           )}
-          <input className="input" value={other} onChange={(e) => setOther(e.target.value)} placeholder={data.services.length ? "Something else" : "Fall cleanup, a repair, a new estimate…"} maxLength={160} aria-label="Something else" aria-invalid={(tried && !ready) || undefined} />
+          <input className="input" value={other} onChange={(e) => setOther(e.target.value)} placeholder={data.services.length ? t("Something else") : t("Fall cleanup, a repair, a new estimate…")} maxLength={160} aria-label={t("Something else")} aria-invalid={(tried && !ready) || undefined} />
           {/* The button stays on; trying it with nothing picked says what's missing, here. */}
-          {tried && !ready && <span className="field-error" role="alert">Pick what you need, or tell us about it below.</span>}
+          {tried && !ready && <span className="field-error" role="alert">{t("Pick what you need, or tell us about it below.")}</span>}
         </fieldset>
         {data.client.properties.length > 1 && (
           <fieldset>
-            <legend>Where?</legend>
+            <legend>{t("Where?")}</legend>
             {data.client.properties.map((p) => (
               <label key={p.id} className="hub-radio" data-on={propertyId === p.id || undefined}>
                 <input type="radio" name="property" checked={propertyId === p.id} onChange={() => setPropertyId(p.id)} />
@@ -548,13 +547,13 @@ function RequestWork({ token, data, hubFetch, back }: { token: string; data: Cli
             ))}
           </fieldset>
         )}
-        <label className="field"><span>Tell us about it <span className="optional">(optional)</span></span>
-          <textarea className="textarea" rows={4} value={details} onChange={(e) => setDetails(e.target.value)} maxLength={4000} placeholder="What's going on, and anything we should know before we come out." />
+        <label className="field"><span>{t("Tell us about it")} <span className="optional">{t("(optional)")}</span></span>
+          <textarea className="textarea" rows={4} value={details} onChange={(e) => setDetails(e.target.value)} maxLength={4000} placeholder={t("What's going on, and anything we should know before we come out.")} />
         </label>
         <fieldset>
-          <legend>When would you like it done?</legend>
+          <legend>{t("When would you like it done?")}</legend>
           <div className="hub-choices three">
-            {([["asap", "As soon as possible"], ["month", "In the next month"], ["flexible", "I'm flexible"]] as const).map(([k, l]) => (
+            {([["asap", t("As soon as possible")], ["month", t("In the next month")], ["flexible", t("I'm flexible")]] as const).map(([k, l]) => (
               <label key={k} className="hub-choice" data-on={timing === k || undefined}>
                 <input type="radio" name="timing" checked={timing === k} onChange={() => setTiming(k)} />
                 {l}
@@ -562,13 +561,13 @@ function RequestWork({ token, data, hubFetch, back }: { token: string; data: Cli
             ))}
           </div>
         </fieldset>
-        <label className="field"><span>Promo code <span className="optional">(optional)</span></span>
+        <label className="field"><span>{t("Promo code")} <span className="optional">{t("(optional)")}</span></span>
           <input className="input mono" value={promo} onChange={(e) => setPromo(e.target.value.toUpperCase())} maxLength={24} autoCapitalize="characters" />
         </label>
         <FormError error={send.error} />
         {/* On a phone, kept in a bar at the bottom of the screen while the form's in view. */}
         <div className="hub-bar" data-pinned="">
-          <Button type="submit" variant="primary" size="lg" block icon="send" loading={send.isPending}>Send request</Button>
+          <Button type="submit" variant="primary" size="lg" block icon="send" loading={send.isPending}>{t("Send request")}</Button>
         </div>
       </form>
     </>
@@ -605,7 +604,7 @@ function ChangeVisitDialog({ token, data, visit, kind, hubFetch, onClose, onDone
         : { kind, ...(picked?.starts_at ? { starts_at: picked.starts_at } : { scheduled_on: picked?.date }) },
       ),
     onSuccess: () => {
-      toast.success("Request sent", { description: `${data.company.name} will let you know by email.` });
+      toast.success(t("Request sent"), { description: t("{company} will let you know by email.", { company: data.company.name }) });
       onDone();
       onClose();
     },
@@ -614,39 +613,39 @@ function ChangeVisitDialog({ token, data, visit, kind, hubFetch, onClose, onDone
     <button key={key} type="button" className={className} data-on={on || undefined} aria-pressed={on} onClick={pick}>{label}</button>
   );
   return (
-    <Dialog open onClose={onClose} title={kind === "cancel" ? "Cancel this visit?" : "Reschedule"} description={`${visit.title}, ${formatDate(visit.scheduled_on)}`}>
+    <Dialog open onClose={onClose} title={kind === "cancel" ? t("Cancel this visit?") : t("Reschedule")} description={t("{title}, {date}", { title: visit.title, date: formatDate(visit.scheduled_on) })}>
       <form className="hub-dialog-form" onSubmit={(e: FormEvent) => { e.preventDefault(); send.mutate(); }}>
         {kind === "cancel" ? (
-          <label className="field"><span>Why? <span className="optional">(optional)</span></span>
+          <label className="field"><span>{t("Why?")} <span className="optional">{t("(optional)")}</span></span>
             <textarea className="textarea" rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} autoFocus />
           </label>
         ) : open.isPending ? (
           <Skeleton height={120} radius={12} />
         ) : writing ? (
-          <Field label={open.isSuccess && !days.length ? "We don't have an open time online in the next 3 weeks. Tell us what suits you." : "Tell us what suits you"} requiredMessage="Tell us a day or time that works.">
-            <textarea className="textarea" rows={4} value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} required autoFocus placeholder="Any weekday morning after the 15th" />
+          <Field label={open.isSuccess && !days.length ? t("We don't have an open time online in the next 3 weeks. Tell us what suits you.") : t("Tell us what suits you")} requiredMessage={t("Tell us a day or time that works.")}>
+            <textarea className="textarea" rows={4} value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} required autoFocus placeholder={t("Any weekday morning after the 15th")} />
           </Field>
         ) : (
           <>
             <div className="hub-pick">
-              <strong>Day</strong>
-              <div className="hub-choices hub-days" role="group" aria-label="Day">{days.map((d) => choice(d, d === shownDay && (!open.data!.anytime || picked?.date === d), slotLabel({ date: d, starts_at: null }, tz, 0, companyCountry()), () => { setDay(d); setPicked(open.data!.anytime ? slots.find((s) => s.date === d)! : null); }))}</div>
+              <strong>{t("Day")}</strong>
+              <div className="hub-choices hub-days" role="group" aria-label={t("Day")}>{days.map((d) => choice(d, d === shownDay && (!open.data!.anytime || picked?.date === d), slotLabel({ date: d, starts_at: null }, tz, 0, companyCountry(), getLocale()), () => { setDay(d); setPicked(open.data!.anytime ? slots.find((s) => s.date === d)! : null); }))}</div>
             </div>
             {!open.data!.anytime && (
               <div className="hub-pick">
-                <strong>{open.data!.window_min ? "Arrival window" : "Time"}</strong>
-                <div className="hub-slots" role="group" aria-label="Time">{slots.filter((s) => s.date === shownDay).map((s) => choice(s.starts_at!, picked?.starts_at === s.starts_at, slotTime(s.starts_at!, tz, open.data!.window_min, companyCountry()), () => setPicked(s), "hub-slot"))}</div>
+                <strong>{open.data!.window_min ? t("Arrival window") : t("Time")}</strong>
+                <div className="hub-slots" role="group" aria-label={t("Time")}>{slots.filter((s) => s.date === shownDay).map((s) => choice(s.starts_at!, picked?.starts_at === s.starts_at, slotTime(s.starts_at!, tz, open.data!.window_min, companyCountry(), getLocale()), () => setPicked(s), "hub-slot"))}</div>
               </div>
             )}
-            <button type="button" className="hub-link hub-link-start" onClick={() => setOwnWords(true)}>None of these work? Tell us what suits you</button>
+            <button type="button" className="hub-link hub-link-start" onClick={() => setOwnWords(true)}>{t("None of these work? Tell us what suits you")}</button>
           </>
         )}
-        <span className="hub-sub">Nothing changes until {data.company.name} confirms.</span>
+        <span className="hub-sub">{t("Nothing changes until {company} confirms.", { company: data.company.name })}</span>
         <FormError error={send.error ?? open.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>{kind === "cancel" ? "Keep it" : "Back"}</Button>
+          <Button onClick={onClose}>{kind === "cancel" ? t("Keep it", { context: "client" }) : t("Back")}</Button>
           <Button type="submit" variant="primary" icon="send" loading={send.isPending} disabled={kind === "reschedule" && !writing && !picked}>
-            {kind === "cancel" ? "Ask to cancel" : "Send request"}
+            {kind === "cancel" ? t("Ask to cancel") : t("Send request")}
           </Button>
         </div>
       </form>
@@ -656,24 +655,24 @@ function ChangeVisitDialog({ token, data, visit, kind, hubFetch, onClose, onDone
 
 /** "Message us" and "Ask to change" both land in the office's message center. */
 export function MessageDialog({ token, company, visit, hubFetch, onClose }: { token: string; company: string; visit?: PortalVisit; hubFetch: Fetch; onClose: () => void }) {
-  const [message, setMessage] = useState(visit ? `Could we move the ${visit.title.toLowerCase()} visit on ${formatDate(visit.scheduled_on)}? ` : "");
+  const [message, setMessage] = useState(visit ? moveVisitDraft(visit.title, formatDate(visit.scheduled_on)) : "");
   const send = useMutation({
     mutationFn: () => hubFetch(`${token}/message`, { message: message.trim(), visit_id: visit?.id }),
     onSuccess: () => {
-      toast.success("Message sent", { description: `${company} will get back to you.` });
+      toast.success(t("Message sent"), { description: t("{company} will get back to you.", { company }) });
       onClose();
     },
   });
   return (
-    <Dialog open onClose={onClose} title={visit ? "Ask to change a visit" : `Message ${company}`} description={visit ? `${visit.title}, ${formatDate(visit.scheduled_on)}` : "They'll reply by email or text."}>
+    <Dialog open onClose={onClose} title={visit ? t("Ask to change a visit") : t("Message {company}", { company })} description={visit ? t("{title}, {date}", { title: visit.title, date: formatDate(visit.scheduled_on) }) : t("They'll reply by email or text.")}>
       <form className="hub-dialog-form" onSubmit={(e: FormEvent) => { e.preventDefault(); send.mutate(); }}>
-        <Field label={visit ? "What works better for you?" : "Your message"} requiredMessage={visit ? "Tell us a day or time that works better." : "Write your message, and we'll get back to you."}>
+        <Field label={visit ? t("What works better for you?") : t("Your message")} requiredMessage={visit ? t("Tell us a day or time that works better.") : t("Write your message, and we'll get back to you.")}>
           <textarea className="textarea" rows={5} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={4000} required autoFocus />
         </Field>
         <FormError error={send.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="send" loading={send.isPending}>Send</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="send" loading={send.isPending}>{t("Send")}</Button>
         </div>
       </form>
     </Dialog>

@@ -339,3 +339,8 @@ export function scheduleText(rule: string, months?: readonly number[] | null, t:
   const season = seasonText(months, t);
   return season ? t("{repeat}, {season}", { repeat, season: t.locale === "es" ? lowercased(season) : season }) : repeat;
 }
+
+/** The same schedule where a sentence already introduces it ("$95 a visit, every week, Tuesday"). */
+export function describeSchedule(rule: string, months?: readonly number[] | null, t: Translate = currentText): string {
+  return lowercased(scheduleText(rule, months, t));
+}

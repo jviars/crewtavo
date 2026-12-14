@@ -2948,7 +2948,7 @@ describe("checklists in the Client Hub", () => {
       ],
     });
   });
-  const cleanup = { name: "Cleanup sign-off", visit_on: "2026-10-03", answers: [{ label: "Gutters cleared", text: "Yes" }, { label: "Homeowner signature", text: "Dana Whitfield" }] };
+  const cleanup = { name: "Cleanup sign-off", visit_on: "2026-10-03", answers: [{ label: "Gutters cleared", text: "Yes", type: "check" }, { label: "Homeowner signature", text: "Dana Whitfield", type: "signature" }] };
 
   it("shows a done visit's finished checklists that are switched on, and never the internal ones", async () => {
     const home = await (await hub({ t: "client", id: CLIENT })).json();

@@ -3,12 +3,13 @@
  * booked at, and the deposit they paid on Stripe's page. Only those who can read the booking
  * (owners, admins, office, estimators) see it; for anyone else it isn't there.
  */
-import { repeatWords } from "@crewtavo/core/bookOnline";
 import { useQuery } from "@tanstack/react-query";
 import { Fact } from "@/components/ui/Section";
 import { supabase, unwrap } from "@/lib/api";
 import { formatMoneyCents } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { t } from "@/lib/i18n";
+import { bookingRepeat, bookingRepeatInText } from "./PricedBooking";
 
 export function BookedOnlineFact({ requestId, jobId }: { requestId?: string; jobId?: string }) {
   const { company } = useSession();
@@ -22,12 +23,12 @@ export function BookedOnlineFact({ requestId, jobId }: { requestId?: string; job
   });
   const b = booked.data;
   if (!b) return null;
-  const every = repeatWords(b.every_weeks);
+  const every = bookingRepeat(b.every_weeks);
   const paid = b.paid_at !== null && Number(b.deposit) > 0;
   return (
     <>
-      <Fact label="Booked online">{every && b.per_visit !== null ? `${formatMoneyCents(Number(b.per_visit))} a visit, ${every.toLowerCase()}` : formatMoneyCents(Number(b.total))}</Fact>
-      {paid && <Fact label="Deposit" tone="good">{formatMoneyCents(Number(b.deposit))} paid when booked</Fact>}
+      <Fact label={t("Booked online")}>{every && b.per_visit !== null ? t("{amount} a visit, {schedule}", { amount: formatMoneyCents(Number(b.per_visit)), schedule: bookingRepeatInText(b.every_weeks) }) : formatMoneyCents(Number(b.total))}</Fact>
+      {paid && <Fact label={t("Deposit")} tone="good">{t("{amount} paid when booked", { amount: formatMoneyCents(Number(b.deposit)) })}</Fact>}
     </>
   );
 }

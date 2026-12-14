@@ -9,6 +9,25 @@ export default {
   // Dates and time
   "just now": "hace un momento",
 
+  // Money words shared by client pages
+  "invoice::Tax": "Impuestos",
+
+  // Address labels (core countries.ts)
+  "State": "Estado",
+  "state": "estado",
+  "ZIP code": "Código postal",
+  "text::ZIP code": "código postal",
+  "Province": "Provincia",
+  "province": "provincia",
+  "Postal code": "Código postal",
+  "postal code": "código postal",
+  "County": "Condado",
+  "county": "condado",
+  "Postcode": "Código postal",
+  "postcode": "código postal",
+  "State / Province / Region": "Estado / provincia / región",
+  "state, province or region": "estado, provincia o región",
+
   // Navigation (components/shell/nav.ts)
   "Home": "Inicio",
   "Paving": "Pavimento",
@@ -501,6 +520,7 @@ export default {
   // Errors (lib/errors.ts and the rest of lib)
   "Something went wrong.": "Algo salió mal.",
   "Something went wrong. Try again.": "Algo salió mal. Intenta de nuevo.",
+  "client::Something went wrong. Try again.": "Algo salió mal. Intente de nuevo.",
   "Something went wrong. Refresh the page and try again.": "Algo salió mal. Vuelve a cargar la página e intenta de nuevo.",
   "Crewtavo's storage is full. An owner or admin can raise the limit in Settings → Storage, or empty the Trash.": "El almacenamiento de Crewtavo está lleno. El dueño o un administrador puede subir el límite en Configuración → Almacenamiento, o vaciar la Papelera.",
   "You don't have permission to do that.": "No tienes permiso para hacer eso.",
@@ -519,6 +539,7 @@ export default {
   "Something with that name already exists.": "Ya existe algo con ese nombre.",
   "That already exists.": "Eso ya existe.",
   "No internet connection. Check your Wi-Fi or signal and try again.": "No hay conexión a internet. Revisa tu Wi-Fi o tu señal e intenta de nuevo.",
+  "client::No internet connection. Check your Wi-Fi or signal and try again.": "No hay conexión a internet. Revise su Wi-Fi o su señal e intente de nuevo.",
   "{name} is larger than 15 MB.": "{name} pesa más de 15 MB.",
   "Upload failed: {reason}": "No se pudo subir: {reason}",
   "{label} ({size}) is bigger than this Crewtavo accepts.": "{label} ({size}) es más grande de lo que acepta este Crewtavo.",

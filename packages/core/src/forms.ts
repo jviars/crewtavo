@@ -207,7 +207,7 @@ export interface ClientChecklist {
   name: string;
   /** The visit's day. */
   visit_on: string | null;
-  answers: Array<{ label: string; text: string }>;
+  answers: Array<{ label: string; text: string; type?: ChecklistItemType }>;
 }
 
 /**
@@ -215,4 +215,4 @@ export interface ClientChecklist {
  * are the visit's, not the item's), drawings, or answers to items the checklist no longer has.
  */
 export const clientAnswers = (items: unknown, answers: unknown): ClientChecklist["answers"] =>
-  checklistAnswers(Array.isArray(items) ? items : [], answers).flatMap((a) => (a.text !== null && a.type !== "photo" ? [{ label: a.label, text: a.text }] : []));
+  checklistAnswers(Array.isArray(items) ? items : [], answers).flatMap((a) => (a.text !== null && a.type !== "photo" ? [{ label: a.label, text: a.text, type: a.type }] : []));

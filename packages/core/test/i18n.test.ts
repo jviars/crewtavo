@@ -389,6 +389,18 @@ describe("notifications to the team, in Spanish", () => {
     expect(translateError("es", "Pat Lee asked not to be texted, so texts to them are off. Send it by email instead.")).toBe("Pat Lee pidió no recibir mensajes de texto, así que están desactivados. Envíalo por correo.");
     expect(translateError("es", "540-555-0133 asked not to be texted, so Crewtavo can't text it.")).toBe("540-555-0133 pidió no recibir mensajes de texto, así que Crewtavo no puede enviarle.");
   });
+
+  it("reads the errors a client can meet in the Hub and on a booking form, with usted", () => {
+    expect(translateError("es", "This link has expired or isn't valid. Ask for a new one.")).toBe("Este enlace venció o no es válido. Pida uno nuevo.");
+    expect(translateError("es", "Sorry, Green Lawn doesn't serve that area yet.")).toBe("Lo sentimos, Green Lawn todavía no atiende esa zona.");
+    expect(translateError("es", "That code needs an order of at least $50.00.")).toBe("Ese código necesita un pedido de al menos $50.00.");
+    expect(translateError("es", "This invoice is being charged to your saved card right now.")).toBe("Esta factura se está cobrando a su tarjeta guardada ahora mismo.");
+    expect(translateError("es", "Your bank couldn't confirm the card's security code or ZIP code. Try again or use another card.")).toBe(
+      "Su banco no pudo confirmar el código de seguridad o el código postal de la tarjeta. Inténtelo de nuevo o use otra tarjeta.",
+    );
+    expect(translateError("es", "This plan isn't active")).toBe("Este plan no está activo.");
+    expect(translateError("es", "The options on this estimate changed. Please look it over again.")).toBe("Las opciones de este estimado cambiaron. Revíselo de nuevo.");
+  });
 });
 
 describe("Spanish as it's said", () => {

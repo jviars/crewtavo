@@ -22,8 +22,8 @@ export const CATALOG_DIR = "packages/core/src/i18n/es";
 const PATTERN_FILES = new Set(["index.ts", "notices.ts", "errors.ts"]);
 
 /**
- * The screens a team member works in, which must have no English outside t() (Español is offered
- * for these). Office screens are left for later: see docs/spanish-support-plan.md.
+ * The screens Español is offered for, which must have no English outside t(). Office screens are
+ * left for later: see docs/spanish-support-plan.md.
  */
 export const COVERED = [
   // The shell: navigation, header, account menu, dialogs, empty states, toasts, sign-in and sign-out.
@@ -31,6 +31,9 @@ export const COVERED = [
   "apps/web/src/features/auth/LoginPage.tsx",
   "apps/web/src/features/auth/textCode.ts",
   "apps/web/src/features/settings/Language.tsx",
+  // The Client Hub, and the client's side of booking. BookingAdminPage and EmbedDialog are the office's.
+  "apps/web/src/features/hub",
+  ...["BookingFormPage.tsx", "PricedBooking.tsx", "BookedOnline.tsx", "embed.ts"].map((f) => `apps/web/src/features/booking/${f}`),
   // Team chat (all of it but its settings page, an office screen: that page's voice notes and direct messages parts are files of their own, so covered), and reading guides.
   ...fs.readdirSync(path.join(ROOT, "apps/web/src/features/chat")).filter((f) => /\.tsx?$/.test(f) && f !== "ChatSettingsPage.tsx").sort().map((f) => `apps/web/src/features/chat/${f}`),
   ...["KnowledgeBasePage.tsx", "KbLanding.tsx", "SopPage.tsx", "GuideContents.tsx", "QuizDialog.tsx", "GuideFeedback.tsx", "PictureViewer.tsx", "GuideCover.tsx", "kbData.ts", "finder.ts", "quiz.ts"].map((f) => `apps/web/src/features/kb/${f}`),
@@ -45,7 +48,7 @@ export const COVERED = [
   // screens, which "See every truck" and a scanned shelf label open; its order screens are the office's), plans, paperwork,
   // sending an invoice.
   ...["jobs/ExpensesCard.tsx", "jobs/ReceiptDrafts.tsx", "jobs/receiptReading.ts", "jobs/JobMaterials.tsx", "jobs/ScopeOfWork.tsx", "plans/FieldPlans.tsx", "clients/PropertyEquipment.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "subs/paperwork.ts", "public/PaperworkPage.tsx", "quotes/SendDialog.tsx"].map((f) => `apps/web/src/features/${f}`),
-  ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts"].map((f) => `apps/web/src/lib/${f}`),
+  ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "publicApi.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts"].map((f) => `apps/web/src/lib/${f}`),
 ];
 
 /** Where t()/msg()/<T> text is read from. */

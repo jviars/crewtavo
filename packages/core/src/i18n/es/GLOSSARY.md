@@ -3,7 +3,7 @@
 Spanish as US trade crews speak it (Latin American, not Spain). The app speaks to the crew member
 with **tú** ("Marca tu entrada", "Tus visitas"). Short, plain words, as on the English screens; no
 exclamation marks. Business content (service names, checklist items, guides, notes, chat) is never
-translated.
+translated. Client-facing screens speak to the client with **usted** ("Revise su factura", "Su tarjeta").
 
 Read the line in its screen before writing it: the same English can need different Spanish
 ("Open" a visit is "Abrir"; an "Open" invoice is "Abierta"), which is what `context` is for.
@@ -64,6 +64,7 @@ Read the line in its screen before writing it: the same English can need differe
 | Chat / channel | Chat / canal | |
 | Mention | Mención | "@mencionar" |
 | Autopay | Pago automático | |
+| Card / bank account | Tarjeta / cuenta bancaria | |
 | Tip | Propina | |
 | Review (a customer's) | Reseña | |
 | Referral | Referido | |
@@ -85,5 +86,15 @@ Read the line in its screen before writing it: the same English can need differe
 | Offline / no signal | Sin conexión / sin señal | |
 | Waiting to send | Pendiente de enviar | |
 | Install (the app) | Instalar | |
+| Roofing square | Cuadrado de techo | Roof measurement unit; not "cuadrado" alone where it can be unclear |
+| Pitch (a roof's) | Inclinación | |
+| Tear-off | Retiro del techo viejo | |
+| Shingles | Tejas | Asphalt shingles in client-facing roof text |
+| Eave / rake / ridge / hip / valley | Alero / remate de frontón / cumbrera / limatesa / limahoya | Roof edges; regional words differ, so keep these consistent |
+| Booking (a client's) | Reserva | The act; the visit itself is "cita" or "visita" |
+| Payment schedule | Calendario de pagos | |
+| Good / Better / Best (service tiers) | Bueno / Mejor / El mejor | |
+| Referral credit | Crédito por referidos | |
+| Promo code | Código promocional | |
 
 Dates and times follow `es-US`: "jue, 15 de oct", "9:20 a.m.". Money stays as in the US: "$1,234.50".

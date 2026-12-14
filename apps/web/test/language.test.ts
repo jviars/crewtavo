@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { getLocale, LOCALES, setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToasts } from "../src/lib/toast";
 
@@ -16,6 +17,9 @@ const {
 } = await import("../src/lib/i18n");
 const { formatDay } = await import("../src/lib/format");
 const { api } = await import("../src/lib/api");
+const { publicFetch } = await import("../src/lib/publicApi");
+
+installSpanish();
 
 /** A device's storage, which a test can fill up (nothing more can be written). */
 function storageOf(store: Map<string, string>, state: { full: boolean }) {
@@ -119,6 +123,21 @@ describe("the language on API requests", () => {
     expect(sent[0]?.["X-Crewtavo-Locale"]).toBe("es");
     setLanguageChoice(false);
     await api.get("/try");
+    expect(sent[1]?.["X-Crewtavo-Locale"]).toBeUndefined();
+  });
+
+  it("goes with public client requests too, and a fixed server error is Spanish even before the server knows the page's language", async () => {
+    const sent: Array<Record<string, string> | undefined> = [];
+    vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(init?.headers as Record<string, string> | undefined);
+      return Response.json({ error: "That code isn't valid. Check the spelling and try again." }, { status: 400 });
+    });
+    setLocale("es");
+    await expect(publicFetch("/try")).rejects.toMatchObject({ message: "Ese código no es válido. Revise la ortografía e inténtelo de nuevo." });
+    expect(sent[0]?.["X-Crewtavo-Locale"]).toBe("es");
+    setLocale("en");
+    setLanguageChoice(false);
+    await expect(publicFetch("/try")).rejects.toMatchObject({ message: "That code isn't valid. Check the spelling and try again." });
     expect(sent[1]?.["X-Crewtavo-Locale"]).toBeUndefined();
   });
 });

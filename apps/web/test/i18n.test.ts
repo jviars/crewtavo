@@ -1,7 +1,7 @@
 /**
  * The app in Spanish (lib/i18n.tsx): sentences with links translated whole (<T>), dates, times and
- * money formatted es-US for whoever chose Spanish and en-US for everyone else, and the screens a
- * crew uses kept free of English typed outside t() (scripts/i18n.mjs COVERED; `node scripts/i18n.mjs
+ * money formatted es-US for whoever chose Spanish and en-US for everyone else, and the covered
+ * screens kept free of English typed outside t() (scripts/i18n.mjs COVERED; `node scripts/i18n.mjs
  * report` lists what's left anywhere).
  */
 import { addCatalog, setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
@@ -70,7 +70,7 @@ describe("formatting", () => {
   });
 });
 
-describe("the screens a crew uses", () => {
+describe("the screens covered for Spanish", () => {
   it("have no English typed outside t()", () => {
     const left = listFiles(COVERED).flatMap((file) => rawStrings(file).map((s) => `${file}:${s.line} [${s.kind}] ${s.text}`));
     expect(left).toEqual([]);

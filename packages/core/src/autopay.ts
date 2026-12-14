@@ -7,6 +7,7 @@
  * starter terms filled in, a saved card's name ("Visa ending 4242"), when a charge goes, and the
  * one rule for tips.
  */
+import { msg } from "./i18n";
 import { moneyPrefix } from "./money";
 import { dateTag } from "./regional";
 import { localDate, localTime, addDays } from "./time";
@@ -261,7 +262,7 @@ export function autopayBankLimit(cap: number | null, agreedTerms: string | null 
 export const AUTOPAY_BANK_LIMIT_REASON = "Over the limit for a bank account. The client pays this one themselves";
 
 /** Said to the client with such an invoice, in its email and on their page: why it's theirs to pay. */
-export const AUTOPAY_YOURS_TO_PAY = "This invoice is above the amount you agreed to have taken automatically, so it's yours to pay.";
+export const AUTOPAY_YOURS_TO_PAY = msg("This invoice is above the amount you agreed to have taken automatically, so it's yours to pay.");
 
 /** Everything a client agrees to, as the agreement keeps it (private.autopay_terms_shown): the terms, when charges go, and the bank account paragraph. */
 export const autopayTermsShown = (s: Pick<AutopaySettings, "terms" | "timing" | "days" | "max_amount">, currency?: string | null): string =>

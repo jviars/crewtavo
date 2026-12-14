@@ -1,9 +1,8 @@
 /**
- * Error messages a team member can meet on their own screens, by their English shape
- * (patterns.ts): the database's `raise exception` text and the server's HttpError sentences, as
- * the web app shows them (lib/errors.ts), and a few sentences the server sends for the field app to
- * show (a sub's insurance warning, what doesn't add up on a receipt). A message with no line here
- * shows in English. Office-only messages aren't here (docs/spanish-support-plan.md, phase 3).
+ * Error messages someone can meet on their own screens, by their English shape (patterns.ts): the
+ * database's `raise exception` text and the server's HttpError sentences, as the web app shows them
+ * (lib/errors.ts). Crew members are spoken to with tú, and clients with usted. A message with no
+ * line here shows in English. Office-only messages aren't here (docs/spanish-support-plan.md, phase 3).
  */
 import type { PatternTable } from "../patterns";
 
@@ -156,4 +155,102 @@ export const ERRORS: PatternTable = [
   ["Texts off", "Mensajes de texto desactivados"],
   ["{name} asked not to be texted, so texts to them are off. Send it by email instead.", "{name} pidió no recibir mensajes de texto, así que están desactivados. Envíalo por correo."],
   ["{phone} asked not to be texted, so Crewtavo can't text it.", "{phone} pidió no recibir mensajes de texto, así que Crewtavo no puede enviarle."],
+
+
+  // Client Hub links and public booking forms (routes/public.ts), written to the client with usted
+  ["This link has expired or isn't valid. Ask for a new one.", "Este enlace venció o no es válido. Pida uno nuevo."],
+  ["This copy of the link leaves out invoices and payments. Open the invoice in Crewtavo instead.", "Esta copia del enlace no incluye facturas ni pagos. Abra la factura en Crewtavo."],
+  ["This code is only for paying or saving a card. Ask the business for your own link to see the rest.", "Este código es solo para pagar o guardar una tarjeta. Pídale a la empresa su propio enlace para ver lo demás."],
+  ["This link has been replaced. Ask the business for a new one.", "Este enlace fue reemplazado. Pídale uno nuevo a la empresa."],
+  ["This link has been replaced. Ask {company} for a new one.", "Este enlace fue reemplazado. Pídale uno nuevo a {company}."],
+  ["This link isn't valid anymore.", "Este enlace ya no es válido."],
+  ["This quote isn't ready yet.", "Esta cotización todavía no está lista."],
+  ["This invoice isn't ready yet.", "Esta factura todavía no está lista."],
+  ["This invoice was cancelled. Contact us with any questions.", "Esta factura fue cancelada. Contáctenos si tiene preguntas."],
+  ["Too many requests. Try again later, or call us.", "Demasiadas solicitudes. Inténtelo más tarde o llámenos."],
+  ["Please complete the verification and try again.", "Complete la verificación e inténtelo de nuevo."],
+  ["Too many tries. Try again later, or call us.", "Demasiados intentos. Inténtelo más tarde o llámenos."],
+  ["Form not found.", "No se encontró el formulario."],
+  ["This form doesn't offer times online.", "Este formulario no ofrece horarios en línea."],
+  ["Sorry, {company} doesn't serve that area yet.", "Lo sentimos, {company} todavía no atiende esa zona."],
+  ["Add an email or phone number so we can reach you.", "Agregue un correo o un número de teléfono para que podamos comunicarnos con usted."],
+  ["This form doesn't take files.", "Este formulario no acepta archivos."],
+  ["Pick a time.", "Elija un horario."],
+  ["Booking not found.", "No se encontró la reserva."],
+  ["That upload has run out. Send the files to us another way.", "Esa subida venció. Envíenos los archivos de otra manera."],
+  ["Those files are bigger than this form takes. Send them to us another way.", "Esos archivos superan el tamaño que acepta este formulario. Envíenoslos de otra manera."],
+
+  // Paying, tipping and autopay in the Client Hub (routes/public.ts, services/autopay.ts, integrations/stripe.ts)
+  ["Too many tries. Wait a few minutes and try again.", "Demasiados intentos. Espere unos minutos e inténtelo de nuevo."],
+  ["Saving cards isn't working right now. Try again in a few minutes.", "No se pueden guardar tarjetas ahora. Inténtelo de nuevo en unos minutos."],
+  ["Online payments aren't working right now. Try again in a few minutes, or contact us to pay.", "Los pagos en línea no funcionan ahora. Inténtelo de nuevo en unos minutos o contáctenos para pagar."],
+  ["Online payments are busy. Try again in a minute.", "Los pagos en línea están ocupados. Inténtelo de nuevo en un minuto."],
+  ["This invoice is being charged to your saved card right now.", "Esta factura se está cobrando a su tarjeta guardada ahora mismo."],
+  ["A bank payment for this invoice is already on its way. It usually clears in a few business days.", "Ya hay un pago bancario de esta factura en camino. Normalmente se procesa en unos días hábiles."],
+  ["This invoice was cancelled, so it can't be paid.", "Esta factura fue cancelada, así que no se puede pagar."],
+  ["This invoice isn't owed anymore.", "Esta factura ya no tiene saldo pendiente."],
+  ["This invoice is already paid.", "Esta factura ya está pagada."],
+  ["This invoice can't be paid online right now. Contact us to pay it.", "Esta factura no se puede pagar en línea ahora. Contáctenos para pagarla."],
+  ["What's left on this invoice is too small to pay online. Contact us to pay it.", "Lo que queda de esta factura es demasiado poco para pagarlo en línea. Contáctenos para pagarlo."],
+  ["This invoice just changed, so its payment page is being updated. Try again in a few minutes.", "Esta factura acaba de cambiar, así que su página de pago se está actualizando. Inténtelo de nuevo en unos minutos."],
+  ["You've changed the tip a few times already. Pay with the tip you chose before, or try another in an hour.", "Ya cambió la propina varias veces. Pague con la propina que eligió antes o pruebe con otra en una hora."],
+  ["Tips aren't offered here anymore. Check the amount and pay again.", "Las propinas ya no se ofrecen aquí. Revise el monto y pague de nuevo."],
+  ["Tips aren't working right now. Try again in a few minutes.", "Las propinas no funcionan ahora. Inténtelo de nuevo en unos minutos."],
+  ["Tips are turned off.", "Las propinas están desactivadas."],
+  ["Pay the invoice first.", "Primero pague la factura."],
+  ["There's no saved card to add a tip to.", "No hay una tarjeta guardada para agregarle la propina."],
+  ["A tip was already added. Thank you.", "Ya se agregó una propina. Gracias."],
+  ["A tip for this invoice is already going through.", "Ya hay una propina para esta factura en proceso."],
+  ["Your card was declined, so the tip wasn't added.", "Su tarjeta fue rechazada, así que la propina no se agregó."],
+  ["The tip can't be added online right now. Contact us to add it.", "La propina no se puede agregar en línea ahora. Contáctenos para agregarla."],
+  ["Your tip may have gone through. Check back in a minute.", "Es posible que su propina se haya procesado. Revise en un minuto."],
+  ["Autopay is turned off from your own link, or ask us to turn it off.", "Desactive el pago automático desde su propio enlace o pídanos que lo desactivemos."],
+  ["That card isn't saved anymore.", "Esa tarjeta ya no está guardada."],
+  ["Use the autopay link we sent you to confirm.", "Use el enlace de pago automático que le enviamos para confirmarla."],
+  ["That setup isn't for this client.", "Esa configuración no es de este cliente."],
+  ["This business needs to update its Stripe key before cards can be saved.", "La empresa necesita actualizar su clave de Stripe antes de poder guardar tarjetas."],
+  ["Stripe is still opening the last page. Try again in a moment.", "Stripe todavía está abriendo la última página. Inténtelo en un momento."],
+  ["Stripe couldn't save that card. Try another one.", "Stripe no pudo guardar esa tarjeta. Pruebe con otra."],
+  ["Your bank couldn't confirm the card's security code or ZIP code. Try again or use another card.", "Su banco no pudo confirmar el código de seguridad o el código postal de la tarjeta. Inténtelo de nuevo o use otra tarjeta."],
+  ["That card was removed. Add it again to use it.", "Esa tarjeta se eliminó. Agréguela de nuevo para usarla."],
+  ["Your card was declined.", "Su tarjeta fue rechazada."],
+  ["Your card's security code is incorrect.", "El código de seguridad de su tarjeta es incorrecto."],
+  ["Your card's security code is invalid.", "El código de seguridad de su tarjeta no es válido."],
+  ["Your card number is incorrect.", "El número de su tarjeta es incorrecto."],
+  ["Your card's zip code is incorrect.", "El código postal de su tarjeta es incorrecto."],
+  ["Your card's postal code is incorrect.", "El código postal de su tarjeta es incorrecto."],
+  ["Your card's expiration month is invalid.", "El mes de vencimiento de su tarjeta no es válido."],
+  ["Your card's expiration year is invalid.", "El año de vencimiento de su tarjeta no es válido."],
+  ["Your card has expired.", "Su tarjeta venció."],
+  ["Your card has insufficient funds.", "Su tarjeta no tiene fondos suficientes."],
+  ["Your card does not support this type of purchase.", "Su tarjeta no admite este tipo de compra."],
+  ["Your card is not supported.", "Su tarjeta no es compatible."],
+
+  // Promo codes and membership cancellation in the Client Hub (private.find_promo, public.apply_promo_code, public.hub_cancel_membership)
+  ["That code isn't valid. Check the spelling and try again.", "Ese código no es válido. Revise la ortografía e inténtelo de nuevo."],
+  ["That code has already been used up.", "Ese código ya se agotó."],
+  ["That code has already been used for this account.", "Ese código ya se usó en esta cuenta."],
+  ["That code is for new customers.", "Ese código es para clientes nuevos."],
+  ["That code needs an order of at least {amount}.", "Ese código necesita un pedido de al menos {amount}."],
+  ["That code needs an order of at least {amount}. Remove the code, or change your choices.", "Ese código necesita un pedido de al menos {amount}. Quite el código o cambie sus opciones."],
+  ["A bank payment for this invoice is on its way, so its promo code can't change until it clears.", "Hay un pago bancario de esta factura en camino, así que su código promocional no puede cambiar hasta que se procese."],
+  ["This invoice already has a promo code's discount, so another code can't go on it.", "Esta factura ya tiene el descuento de un código promocional, así que no se puede agregar otro."],
+  ["This job already has a promo code's discount, so another code can't go on this invoice.", "Este trabajo ya tiene el descuento de un código promocional, así que no se puede agregar otro a esta factura."],
+  ["Your price was set with you at the visit, so a promo code can't go on it. Give us a call about the code.", "Su precio se acordó con usted durante la visita, así que no se puede aplicar un código promocional. Llámenos sobre el código."],
+  ["A promo code goes on the exact price. Mention it at the visit.", "El código promocional se aplica al precio exacto. Menciónelo durante la visita."],
+  ["Cancel your plan from your own link, or ask us to.", "Cancele su plan desde su propio enlace o pídanos que lo cancelemos."],
+  ["This plan isn't active", "Este plan no está activo."],
+  ["Call or message us to change your plan", "Llámenos o envíenos un mensaje para cambiar su plan."],
+
+  // Answers while a client approves a quote or a price range (routes/public.ts)
+  ["This quote can't be approved anymore.", "Esta cotización ya no se puede aprobar."],
+  ["The price changed. Please look it over again.", "El precio cambió. Revíselo de nuevo."],
+  ["The options on this estimate changed. Please look it over again.", "Las opciones de este estimado cambiaron. Revíselo de nuevo."],
+  ["This option isn't priced yet. Pick another one, or ask us about it.", "Esta opción todavía no tiene precio. Elija otra o pregúntenos por ella."],
+  ["Pick one of the options first.", "Primero elija una de las opciones."],
+  ["Pick one of the choices for {group}.", "Elija una de las opciones de {group}."],
+  ["This quote isn't waiting for a response.", "Esta cotización no está esperando una respuesta."],
+  ["This is a price range, not the final price. You'll sign once you've seen the exact price.", "Esto es un rango de precios, no el precio final. Firmará cuando haya visto el precio exacto."],
+  ["The price range changed since you opened this page. Please look it over again.", "El rango de precios cambió desde que abrió esta página. Revíselo de nuevo."],
+  ["This price range isn't waiting for an answer.", "Este rango de precios no está esperando una respuesta."],
 ];

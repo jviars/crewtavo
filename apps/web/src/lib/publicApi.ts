@@ -1,18 +1,20 @@
 /** Requests from no-account pages (Client Hub, booking forms, unsubscribe, referrals). */
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { ApiError, loadConfig } from "./api";
-import { OFFLINE } from "./errors";
+import { getLocale, languageChoice, t } from "./i18n";
 
 export async function publicFetch<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, body === undefined ? undefined : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const headers = { ...(languageChoice() ? { "X-Crewtavo-Locale": getLocale() } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
+    res = await fetch(`/api${path}`, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) });
   } catch {
-    throw new ApiError(OFFLINE, 0);
+    throw new ApiError(t("No internet connection. Check your Wi-Fi or signal and try again.", { context: "client" }), 0);
   }
   const json = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new ApiError(json.error ?? "Something went wrong. Try again.", res.status);
+  if (!res.ok) throw new ApiError(translateError(getLocale(), json.error ?? t("Something went wrong. Try again.", { context: "client" })), res.status);
   return json as T;
 }
 

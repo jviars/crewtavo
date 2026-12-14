@@ -107,7 +107,7 @@ describe("tips on an invoice page", () => {
     const invoiceHub = source.slice(source.indexOf("function InvoiceHub("), source.indexOf("function HubDiscount("));
     // Pay's tip block, and the tip after an automatic charge.
     expect(invoiceHub.match(/<TipChoices/g)).toHaveLength(2);
-    expect(invoiceHub).toMatch(/\{data\.tips && \(\s*<section className="hub-card hub-pad hub-tip-card no-print"[^>]*>\s*<h2[^>]*>Add a tip for the crew\?<\/h2>\s*<TipChoices/);
+    expect(invoiceHub).toMatch(/\{data\.tips && \(\s*<section className="hub-card hub-pad hub-tip-card no-print"[^>]*>\s*<h2[^>]*>\{t\("Add a tip for the crew\?"\)\}<\/h2>\s*<TipChoices/);
     expect(invoiceHub).toContain("const tipAfter = balance <= 0 && data.tips && Boolean(data.tip_after)");
     expect(invoiceHub).toMatch(/\{tipAfter && \(\s*<section ref=\{tipSection\}/);
     expect(invoiceHub.match(/hubTip\(\{ tips: data\.tips,/g)).toHaveLength(2);
@@ -132,8 +132,8 @@ describe("buttons that name the card", () => {
     expect(tip).toMatch(/<button[^>]*class="btn btn-primary btn-wrap"[^>]*>(?:(?!<\/button>).)*Add a tip to your American Express ending 1005<\/button>/);
     const autopay = readFileSync(new URL("../src/features/hub/HubAutopay.tsx", import.meta.url), "utf8");
     // Each on one line of the source, with wrap among its props.
-    expect(autopay).toMatch(/<Button [^\n]* wrap [^\n]*>Use \{method\.label\}<\/Button>/);
-    expect(autopay).toMatch(/<Button [^\n]* wrap [^\n]*>Keep \{autopay\.method\?\.label \?\? "your card"\}<\/Button>/);
+    expect(autopay).toMatch(/<Button [^\n]* wrap [^\n]*>\{t\("Use \{method\}", \{ method: clientMethodText\(method\.label\) \}\)\}<\/Button>/);
+    expect(autopay).toMatch(/<Button [^\n]* wrap [^\n]*>\{t\("Keep \{method\}", \{ method: autopay\.method \? clientMethodText\(autopay\.method\.label\) : t\("your card"\) \}\)\}<\/Button>/);
     const cards = readFileSync(new URL("../src/features/settings/StripeCards.tsx", import.meta.url), "utf8");
     expect(cards).toMatch(/<Button [^\n]* wrap [^\n]*>These clients agreed to be charged automatically<\/Button>/);
   });

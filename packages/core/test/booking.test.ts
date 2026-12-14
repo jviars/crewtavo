@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { setLanguageChoice, setLocale } from "../src/i18n";
+import { installSpanish } from "../src/i18n/es";
 import {
   askedTimeLine, BOOKING_HORIZON_DAYS, bookingDays, bookingLeadDays, bookingLength, bookingOpenings, bookingSpan, timeZoneLabel, type BookingLook,
 } from "../src/slots";
@@ -126,6 +128,19 @@ describe("how a picked time is said", () => {
     expect(timeZoneLabel("America/Los_Angeles", now)).toBe("Pacific Time (Los Angeles)");
     expect(timeZoneLabel("UTC", now)).toBe("UTC");
     expect(timeZoneLabel("Not/AZone", now)).toBe("Not/AZone");
+  });
+
+  it("names it in Spanish for a Spanish client page", () => {
+    installSpanish();
+    setLanguageChoice(true);
+    setLocale("es");
+    try {
+      expect(timeZoneLabel(NY, now, "es")).toBe("hora oriental (New York)");
+      expect(timeZoneLabel("America/Chicago", now, "es")).toBe("hora central (Chicago)");
+    } finally {
+      setLocale("en");
+      setLanguageChoice(false);
+    }
   });
 
   it("gives the office the start and the end, and whether it's booked or waiting", () => {

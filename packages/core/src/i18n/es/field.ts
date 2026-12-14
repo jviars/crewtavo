@@ -326,7 +326,7 @@ export default {
   "offer::Declined": "Rechazada",
   "offer::Ran out": "Vencida",
   "Withdrawn by the office": "Retirada por la oficina",
-  "{count} squares": { one: "{count} cuadro", other: "{count} cuadros" },
+  "{count} squares": { one: "{count} cuadrado", other: "{count} cuadrados" },
   "{count} days": { one: "{count} día", other: "{count} días" },
   "This offer isn't open any more.": "Esta oferta ya no está abierta.",
   "The office changed this offer. Have a look at it again.": "La oficina cambió esta oferta. Vuelve a revisarla.",

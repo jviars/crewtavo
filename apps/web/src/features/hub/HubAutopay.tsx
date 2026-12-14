@@ -7,7 +7,6 @@
  * While the business can't take autopay (available false), an agreement in force still shows, on
  * hold, with Turn off and nothing to set up or change.
  */
-import { autopayDueText } from "@crewtavo/core/autopay";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -15,9 +14,10 @@ import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { ApiError } from "@/lib/api";
-import { companyCountry, dateLocale, formatMoneyCents } from "@/lib/format";
+import { dateLocale, formatMoneyCents } from "@/lib/format";
 import type { ClientView, Fetch } from "./ClientPortal";
-import type { HubAutopay } from "./document";
+import { clientAutopayBankTerms, clientAutopayDueText, clientAutopayRefusal, clientAutopayTiming, clientMethodText, methodSinceText, type HubAutopay } from "./document";
+import { msg, t } from "@/lib/i18n";
 
 /** A card or bank account as the server names it ("Visa ending 4242", "08/28"). */
 type SavedMethod = NonNullable<HubAutopay["method"]>;
@@ -28,15 +28,15 @@ type Agreed = { status: "active" | "pending"; method: string };
 
 type Step = "how" | "card" | "agree";
 const STEPS: Array<{ step: Step; label: string }> = [
-  { step: "how", label: "How it works" },
-  { step: "card", label: "Add a card" },
-  { step: "agree", label: "Agree" },
+  { step: "how", label: msg("How it works") },
+  { step: "card", label: msg("Add a card") },
+  { step: "agree", label: msg("Agree") },
 ];
 
 /** What an agreement on hold says, here and on the home page's card. */
-export const ON_HOLD_TEXT = "Charges are on hold for now. Until they start again, invoices come to you to pay.";
+export const ON_HOLD_TEXT = msg("Charges are on hold for now. Until they start again, invoices come to you to pay.");
 /** What a business that needs a card on file says, on the signed quote and the home page's card. */
-export const CARD_REQUIRED = "A card on file is required for service. You'll add it on Stripe's secure page.";
+export const CARD_REQUIRED = msg("A card on file is required for service. You'll add it on Stripe's secure page.");
 
 /** "Oct 31", where the business is. */
 const shortDay = (at: string, timeZone: string) => new Date(at).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone });
@@ -145,9 +145,9 @@ export function AutopayView({ token, data, hubFetch, back, onChanged }: { token:
 
   const top = (
     <>
-      {back && <button type="button" className="hub-back" onClick={back}><Icon name="chevronLeft" size={16} />Your account</button>}
-      <h1 className="hub-h1">Pay automatically</h1>
-      {preview && <div className="callout callout-info"><Icon name="eye" size={16} /><div className="grow">Preview: your client sets up autopay here.</div></div>}
+      {back && <button type="button" className="hub-back" onClick={back}><Icon name="chevronLeft" size={16} />{t("Your account")}</button>}
+      <h1 className="hub-h1">{t("Pay automatically")}</h1>
+      {preview && <div className="callout callout-info"><Icon name="eye" size={16} /><div className="grow">{t("Preview: your client sets up autopay here.")}</div></div>}
     </>
   );
 
@@ -155,7 +155,7 @@ export function AutopayView({ token, data, hubFetch, back, onChanged }: { token:
     return (
       <>
         {top}
-        <p className="hub-card hub-calm">Autopay isn't available right now. Contact {data.company.name} to set it up.</p>
+        <p className="hub-card hub-calm">{t("Autopay isn't available right now. Contact {company} to set it up.", { company: data.company.name })}</p>
       </>
     );
   }
@@ -165,18 +165,18 @@ export function AutopayView({ token, data, hubFetch, back, onChanged }: { token:
     return (
       <>
         {top}
-        <p className="hub-card hub-calm" role="status"><Icon name="card" size={18} />Saving your card. One moment.</p>
+        <p className="hub-card hub-calm" role="status"><Icon name="card" size={18} />{t("Saving your card. One moment.")}</p>
       </>
     );
   }
 
   if (agreed || turnedOff) {
-    const title = turnedOff ? "Autopay is off" : agreed!.status === "pending" ? "Almost done" : "Autopay is set up";
+    const title = turnedOff ? t("Autopay is off") : agreed!.status === "pending" ? t("Almost done") : t("Autopay is set up");
     const text = turnedOff
-      ? "We'll send invoices to pay instead. You can set it up again anytime."
+      ? t("We'll send invoices to pay instead. You can set it up again anytime.")
       : agreed!.status === "pending"
-        ? "Your bank account is being checked. Charges start once it is."
-        : `${agreed!.method} is set up. We'll charge it after each visit.`;
+        ? t("Your bank account is being checked. Charges start once it is.")
+        : t("{method} is set up. We'll charge it after each visit.", { method: clientMethodText(agreed!.method) });
     return (
       <>
         {top}
@@ -184,7 +184,7 @@ export function AutopayView({ token, data, hubFetch, back, onChanged }: { token:
           <span className="hub-done-mark" data-tone={turnedOff ? "quiet" : undefined}><Icon name={turnedOff ? "card" : "check"} size={30} bold /></span>
           <h2>{title}</h2>
           <p>{text}</p>
-          {back && <div className="hub-done-actions"><button type="button" className="hub-btn hub-btn-ghost" onClick={back}>Back to your account</button></div>}
+          {back && <div className="hub-done-actions"><button type="button" className="hub-btn hub-btn-ghost" onClick={back}>{t("Back to your account")}</button></div>}
         </div>
       </>
     );
@@ -198,53 +198,53 @@ export function AutopayView({ token, data, hubFetch, back, onChanged }: { token:
   const terms = (
     <blockquote className="hub-terms">
       <p className="pre-wrap">{autopay.terms}</p>
-      <p>We charge {autopay.timing}.</p>
+      <p>{t("We charge {timing}.", { timing: clientAutopayTiming(autopay.timing) })}</p>
       {/* What a bank account agrees to about notice of each charge: part of what's agreed to and kept. */}
-      {autopay.bank_terms && <p>{autopay.bank_terms}</p>}
+      {autopay.bank_terms && <p>{clientAutopayBankTerms(autopay.bank_terms)}</p>}
     </blockquote>
   );
   const agreeBox = (
     <label className="checkbox">
       <input type="checkbox" checked={agree} disabled={preview} onChange={(e) => setAgree(e.target.checked)} />
-      <span>I agree to these terms</span>
+      <span>{t("I agree to these terms")}</span>
     </label>
   );
 
   // On autopay (or paused, or waiting on the bank): the card, since when, and what they can do.
   if (on && !changing && !saved && !refused) {
-    const label = autopay.method?.label ?? "Your card";
+    const label = autopay.method ? clientMethodText(autopay.method.label) : t("Your card");
     const state = onHold
-      ? ON_HOLD_TEXT
+      ? t(ON_HOLD_TEXT)
       : autopay.status === "active"
         ? autopay.next_charge
-          ? `Next charge ${autopayDueText(autopay.next_charge, tz, undefined, companyCountry())}.`
-          : `We charge it ${autopay.timing}.`
+          ? t("Next charge {when}.", { when: clientAutopayDueText(autopay.next_charge, tz) })
+          : t("We charge it {timing}.", { timing: clientAutopayTiming(autopay.timing) })
         : autopay.status === "paused"
-          ? "Autopay is paused. Contact us to turn it back on."
+          ? t("Autopay is paused. Contact us to turn it back on.")
           : autopay.status === "pending"
-            ? "Your bank account is being checked. Charges start once it is."
-            : "Your card needs updating. Until it is, invoices come to you to pay.";
+            ? t("Your bank account is being checked. Charges start once it is.")
+            : t("Your card needs updating. Until it is, invoices come to you to pay.");
     return (
       <>
         {top}
         {autopay.reagree && method && (
           // Agreed before the terms covered monthly plans: their plan's charges wait for us until they agree to today's.
           <section className="hub-card hub-pad hub-stack" aria-labelledby="autopay-reagree">
-            <h2 id="autopay-reagree" className="hub-step-title">Our autopay terms changed</h2>
-            <p className="hub-lede">They now cover your monthly plan. Agree to them to keep paying for it automatically with {method.label}.</p>
+            <h2 id="autopay-reagree" className="hub-step-title">{t("Our autopay terms changed")}</h2>
+            <p className="hub-lede">{t("They now cover your monthly plan. Agree to them to keep paying for it automatically with {method}.", { method: clientMethodText(method.label) })}</p>
             {terms}
             <form className="hub-form" onSubmit={(e: FormEvent) => { e.preventDefault(); if (agree) confirm.mutate(); }}>
               {agreeBox}
               <div className="hub-form-actions">
-                <Button type="submit" variant="primary" size="lg" icon="check" disabled={!agree || preview} loading={confirm.isPending}>Agree</Button>
+                <Button type="submit" variant="primary" size="lg" icon="check" disabled={!agree || preview} loading={confirm.isPending}>{t("Agree")}</Button>
               </div>
             </form>
           </section>
         )}
-        <section className="hub-card hub-todo hub-autopay" aria-label="Your autopay" data-tone={onHold || autopay.status === "paused" ? "warning" : autopay.status === "needs_update" ? "danger" : undefined}>
+        <section className="hub-card hub-todo hub-autopay" aria-label={t("Your autopay")} data-tone={onHold || autopay.status === "paused" ? "warning" : autopay.status === "needs_update" ? "danger" : undefined}>
           <span className="hub-autopay-head"><Icon name={autopay.method?.type === "us_bank_account" ? "bank" : "card"} size={18} /><strong className="hub-title">{label}</strong></span>
           <span className="hub-sub">
-            {[autopay.since ? `Since ${shortDay(autopay.since, tz)}` : null, autopay.method?.exp ? `Expires ${autopay.method.exp}` : null].filter(Boolean).join(" · ")}
+            {methodSinceText({ since: autopay.since ? shortDay(autopay.since, tz) : null, exp: autopay.method?.exp })}
           </span>
           <p className="hub-autopay-state">{state}</p>
           {/* Paused by the office (a new card would start it again), or on hold: only turning it off. */}
@@ -252,20 +252,20 @@ export function AutopayView({ token, data, hubFetch, back, onChanged }: { token:
           <div className="hub-acts" data-count={(autopay.status === "paused" || onHold ? 0 : 1) + (back ? 1 : 0)}>
             {autopay.status !== "paused" && !onHold && (
               <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" disabled={preview} onClick={() => { setChanging(true); goTo("card"); }}>
-                <Icon name="card" size={16} />{autopay.status === "needs_update" ? "Update card" : "Change card"}
+                <Icon name="card" size={16} />{autopay.status === "needs_update" ? t("Update card") : t("Change card")}
               </button>
             )}
-            {back && <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" disabled={preview || askOff} onClick={() => setAskOff(true)}><Icon name="x" size={16} />Turn off autopay</button>}
+            {back && <button type="button" className="hub-btn hub-btn-sm hub-btn-ghost" disabled={preview || askOff} onClick={() => setAskOff(true)}><Icon name="x" size={16} />{t("Turn off autopay")}</button>}
           </div>
         </section>
         {askOff && (
           <div className="callout callout-warning" role="group" aria-labelledby="autopay-off-title">
             <Icon name="alert" size={16} />
             <div className="grow hub-ask">
-              <div id="autopay-off-title">Turn off autopay? We'll send invoices to pay instead.</div>
+              <div id="autopay-off-title">{t("Turn off autopay? We'll send invoices to pay instead.")}</div>
               <div className="hub-form-actions">
-                <Button variant="danger" loading={off.isPending} onClick={() => off.mutate()}>Turn off autopay</Button>
-                <Button variant="ghost" onClick={() => setAskOff(false)}>Keep it on</Button>
+                <Button variant="danger" loading={off.isPending} onClick={() => off.mutate()}>{t("Turn off autopay")}</Button>
+                <Button variant="ghost" onClick={() => setAskOff(false)}>{t("Keep it on")}</Button>
               </div>
             </div>
           </div>
@@ -284,19 +284,19 @@ export function AutopayView({ token, data, hubFetch, back, onChanged }: { token:
   return (
     <>
       {top}
-      <ol className="hub-steps" aria-label="Steps">
+      <ol className="hub-steps" aria-label={t("Steps")}>
         {STEPS.map((s, i) => (
           <li key={s.step} aria-current={s.step === current ? "step" : undefined} data-done={i < at || undefined}>
             {i < at ? (
               <button type="button" onClick={() => goTo(s.step)}>
                 <span className="hub-step-n"><Icon name="check" size={13} bold /></span>
-                {s.label}
-                <span className="sr-only"> (done, go back)</span>
+                {t(s.label)}
+                <span className="sr-only"> {t("(done, go back)")}</span>
               </button>
             ) : (
               <span>
                 <span className="hub-step-n">{i + 1}</span>
-                {s.label}
+                {t(s.label)}
               </span>
             )}
           </li>
@@ -305,53 +305,53 @@ export function AutopayView({ token, data, hubFetch, back, onChanged }: { token:
 
       {current === "how" && (
         <section className="hub-card hub-pad hub-stack" aria-labelledby="autopay-how">
-          <h2 id="autopay-how" ref={heading} tabIndex={-1} className="hub-step-title">How it works</h2>
+          <h2 id="autopay-how" ref={heading} tabIndex={-1} className="hub-step-title">{t("How it works")}</h2>
           <ul className="hub-autopay-points">
-            <li><Icon name="card" size={18} /><span>We charge your card or bank account {autopay.timing}.{autopay.per_visit === null ? "" : autopay.per_visit_taxed ? ` It's ${formatMoneyCents(autopay.per_visit)} per visit, plus tax.` : ` Each visit is ${formatMoneyCents(autopay.per_visit)}.`}</span></li>
-            {nextVisit && <li><Icon name="calendar" size={18} /><span>Your next visit is {new Date(`${nextVisit}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })}.</span></li>}
-            <li><Icon name="receipt" size={18} /><span>Each charge is on its own invoice, which you can always see here.</span></li>
-            <li><Icon name="x" size={18} /><span>Turn it off anytime on this page{data.company.phone ? `, or call us at ${data.company.phone}` : ", or by calling us"}.</span></li>
+            <li><Icon name="card" size={18} /><span>{t("We charge your card or bank account {timing}.", { timing: clientAutopayTiming(autopay.timing) })}{autopay.per_visit === null ? "" : ` ${autopay.per_visit_taxed ? t("It's {price} per visit, plus tax.", { price: formatMoneyCents(autopay.per_visit) }) : t("Each visit is {price}.", { price: formatMoneyCents(autopay.per_visit) })}`}</span></li>
+            {nextVisit && <li><Icon name="calendar" size={18} /><span>{t("Your next visit is {date}.", { date: new Date(`${nextVisit}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" }) })}</span></li>}
+            <li><Icon name="receipt" size={18} /><span>{t("Each charge is on its own invoice, which you can always see here.")}</span></li>
+            <li><Icon name="x" size={18} /><span>{data.company.phone ? t("Turn it off anytime on this page, or call us at {phone}.", { phone: data.company.phone }) : t("Turn it off anytime on this page, or by calling us.")}</span></li>
           </ul>
           {terms}
           <div className="hub-form-actions">
-            <Button variant="primary" size="lg" onClick={() => goTo(method ? "agree" : "card")}>Continue</Button>
+            <Button variant="primary" size="lg" onClick={() => goTo(method ? "agree" : "card")}>{t("Continue")}</Button>
           </div>
         </section>
       )}
 
       {current === "card" && (
         <section className="hub-card hub-pad hub-stack" aria-labelledby="autopay-card">
-          <h2 id="autopay-card" ref={heading} tabIndex={-1} className="hub-step-title">Add a card or bank account</h2>
+          <h2 id="autopay-card" ref={heading} tabIndex={-1} className="hub-step-title">{t("Add a card or bank account")}</h2>
           {refused ? (
-            <div className="callout callout-danger" role="alert"><Icon name="alert" size={16} /><div className="grow">{refused}</div></div>
+            <div className="callout callout-danger" role="alert"><Icon name="alert" size={16} /><div className="grow">{clientAutopayRefusal(refused)}</div></div>
           ) : method ? (
-            <p className="hub-lede">{autopay.imported && !saved ? `${method.label}, saved with us before.` : `${method.label} is saved.`} You can use it, or add another.</p>
+            <p className="hub-lede">{autopay.imported && !saved ? t("{method}, saved with us before.", { method: clientMethodText(method.label) }) : t("{method} is saved.", { method: clientMethodText(method.label) })} {t("You can use it, or add another.")}</p>
           ) : (
-            <p className="hub-lede">You'll enter it on Stripe's secure page, then come back here. Your bank may ask you to confirm it. We never see the full card number.</p>
+            <p className="hub-lede">{t("You'll enter it on Stripe's secure page, then come back here. Your bank may ask you to confirm it. We never see the full card number.")}</p>
           )}
           <div className="hub-form-actions">
-            {method && !refused && <Button variant="primary" size="lg" icon="arrowRight" wrap onClick={() => goTo("agree")}>Use {method.label}</Button>}
+            {method && !refused && <Button variant="primary" size="lg" icon="arrowRight" wrap onClick={() => goTo("agree")}>{t("Use {method}", { method: clientMethodText(method.label) })}</Button>}
             <Button variant={method && !refused ? "secondary" : "primary"} size="lg" icon="lock" disabled={preview} loading={setup.isPending} onClick={() => setup.mutate()}>
-              {refused ? "Try another card" : method ? "Add another card" : "Add a card or bank account"}
+              {refused ? t("Try another card") : method ? t("Add another card") : t("Add a card or bank account")}
             </Button>
-            {changing && !saved && <Button size="lg" variant="ghost" wrap onClick={() => { setChanging(false); setRefused(null); setStep(null); }}>Keep {autopay.method?.label ?? "your card"}</Button>}
+            {changing && !saved && <Button size="lg" variant="ghost" wrap onClick={() => { setChanging(false); setRefused(null); setStep(null); }}>{t("Keep {method}", { method: autopay.method ? clientMethodText(autopay.method.label) : t("your card") })}</Button>}
           </div>
         </section>
       )}
 
       {current === "agree" && method && (
         <section className="hub-card hub-pad hub-stack" aria-labelledby="autopay-agree">
-          <h2 id="autopay-agree" ref={heading} tabIndex={-1} className="hub-step-title">Agree and finish</h2>
+          <h2 id="autopay-agree" ref={heading} tabIndex={-1} className="hub-step-title">{t("Agree and finish")}</h2>
           <div className="hub-autopay-method">
             <Icon name={method.type === "us_bank_account" ? "bank" : "card"} size={20} />
-            <strong>{method.label}</strong>
-            {method.exp && <span className="hub-sub">Expires {method.exp}</span>}
+            <strong>{clientMethodText(method.label)}</strong>
+            {method.exp && <span className="hub-sub">{t("Expires {exp}", { exp: method.exp })}</span>}
           </div>
           {terms}
           <form className="hub-form" onSubmit={(e: FormEvent) => { e.preventDefault(); if (agree) confirm.mutate(); }}>
             {agreeBox}
             <div className="hub-form-actions">
-              <Button type="submit" variant="primary" size="lg" icon="check" disabled={!agree || preview} loading={confirm.isPending}>Finish</Button>
+              <Button type="submit" variant="primary" size="lg" icon="check" disabled={!agree || preview} loading={confirm.isPending}>{t("Finish")}</Button>
             </div>
           </form>
         </section>
