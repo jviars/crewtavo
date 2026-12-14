@@ -2,7 +2,7 @@
  * Error messages someone can meet on their own screens, by their English shape (patterns.ts): the
  * database's `raise exception` text and the server's HttpError sentences, as the web app shows them
  * (lib/errors.ts). Crew members are spoken to with tú, and clients with usted. A message with no
- * line here shows in English. Office-only messages aren't here (docs/spanish-support-plan.md, phase 3).
+ * line here shows in English. An office screen's messages join as that screen gets its Spanish.
  */
 import type { PatternTable } from "../patterns";
 
