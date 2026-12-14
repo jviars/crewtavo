@@ -22,6 +22,7 @@ import { optionBaseTotal, optionTotals, taxName, taxPercent, taxRateFromPercent,
 import { isPackagePicturePath } from "@crewtavo/core/presets";
 import { quotePromoRule } from "@crewtavo/core/promos";
 import { parseRule } from "@crewtavo/core/recurrence";
+import { activityText } from "@crewtavo/core/i18n/patterns";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -45,7 +46,7 @@ import { EntityStatus } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { ApiError, errorMessage, isAuthError, isNetworkError, isRestarting } from "@/lib/errors";
 import { addressLine, companyCountry, currencySymbol, formatDate, formatMoney, formatMoneyCents, formatTaxRate, timeAgo, todayIn } from "@/lib/format";
-import { clientLocale, msg, T, t, type Locale } from "@/lib/i18n";
+import { clientLocale, getLocale, msg, T, t, type Locale } from "@/lib/i18n";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -889,7 +890,7 @@ export function QuotePage() {
                   {historyRows.map((a) => (
                     <li key={a.id}>
                       <Icon name={historyIcon(a.verb)} size={14} />
-                      <span>{a.summary} <time className={styles.when} dateTime={a.created_at} title={formatDate(a.created_at)}>{timeAgo(a.created_at)}</time></span>
+                      <span>{activityText(getLocale(), a)} <time className={styles.when} dateTime={a.created_at} title={formatDate(a.created_at)}>{timeAgo(a.created_at)}</time></span>
                     </li>
                   ))}
                   <li>
