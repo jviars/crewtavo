@@ -110,9 +110,11 @@ export const onReport = (fn: () => void) => {
 /**
  * While the database is out of reach every page and task meets it, often many a minute; one report
  * in this long says it's still so, with how many were held back, rather than using up the error
- * monitoring's quota. Each is still in the log.
+ * monitoring's quota. Pages (dbError) and tasks (server.ts) log each one as well.
  */
 const OUTAGE_REPORT_EVERY_MS = 10 * 60_000;
+/** Held-back reports older than this were another outage, over by now: not counted in the next. */
+const OUTAGE_OVER_MS = 60 * 60_000;
 let outageReport: { at: number; heldBack: number } | null = null;
 
 /** Report something unexpected. `context` should be ids and names of things, never people's data. */
@@ -123,7 +125,7 @@ export function reportError(error: unknown, context?: Record<string, unknown>, n
       outageReport.heldBack += 1;
       return;
     }
-    const heldBack = outageReport?.heldBack ?? 0;
+    const heldBack = outageReport && now - outageReport.at < OUTAGE_OVER_MS ? outageReport.heldBack : 0;
     outageReport = { at: now, heldBack: 0 };
     if (heldBack) context = { ...context, reports_held_back: heldBack };
   }

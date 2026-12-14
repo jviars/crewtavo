@@ -170,6 +170,13 @@ describe("the database out of reach", () => {
       expect(events).toHaveLength(3);
       expect(events[2]!.fingerprint).toEqual(["database-unreachable"]);
       expect(events[2]!.extra).toEqual({ task: "autopay", reports_held_back: 3 });
+
+      // Another outage days later: what was held back in the last one isn't counted in it.
+      reportError(outage[1], { task: "pins" }, start + 10 * 60_000 + 60_000);
+      reportError(outage[1], { task: "pins" }, start + 3 * 24 * 60 * 60_000);
+      await Sentry.flush(1000);
+      expect(events).toHaveLength(4);
+      expect(events[3]!.extra).toEqual({ task: "pins" });
     } finally {
       resetOutageReports();
       await Sentry.close();
