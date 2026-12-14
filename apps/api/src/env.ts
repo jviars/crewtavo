@@ -128,7 +128,7 @@ export interface Env {
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
 
-  /** Error reporting: a Sentry DSN, or a self-hosted GlitchTip DSN. Unset turns reporting off. */
+  /** Error reporting: a self-hosted GlitchTip DSN, or a Sentry one. Unset turns reporting off. */
   CREWTAVO_SENTRY_DSN?: string;
   /** Send the web app's errors to a different project (defaults to CREWTAVO_SENTRY_DSN). */
   CREWTAVO_SENTRY_WEB_DSN?: string;

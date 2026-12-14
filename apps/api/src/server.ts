@@ -12,7 +12,7 @@
  *   CREWTAVO_SCHEDULER=off  don't run background tasks here (for extra replicas)
  *   CREWTAVO_LOG_TASKS=1    log every background task run, even when it had nothing to do
  *   APP_URL           public address; defaults to https://$RAILWAY_PUBLIC_DOMAIN on Railway (see readEnv)
- *   CREWTAVO_SENTRY_DSN     report errors to your own Sentry or GlitchTip rather than Crewtavo's (lib/monitoring.ts)
+ *   CREWTAVO_SENTRY_DSN     report errors to your own GlitchTip or Sentry rather than Crewtavo's (lib/monitoring.ts)
  *   CREWTAVO_USAGE_REPORTS=off  no anonymous usage or error reports to Crewtavo (services/usageReports.ts)
  *   CREWTAVO_VISITOR_IP     where visitors' addresses come from, behind other proxies (lib/visitor.ts)
  *   CREWTAVO_VERSION        the release, reported by /api/health (the Docker image sets it)
