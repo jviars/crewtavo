@@ -328,6 +328,16 @@ describe("signed", () => {
     expect(copies.email?.created_at).toBe("2026-10-24T18:14:02Z");
     expect(copies.sms?.subject).toBe("Signed estimate #1042");
     expect(signedCopies([{ channel: "email", subject: "Your roof estimate from Ridgeline Roofing", created_at: "2026-10-24T18:30:00Z" }], approvedAt)).toEqual({ email: null, sms: null });
+    // A client who uses Spanish gets their copy's subject in Spanish, and it still counts as sent.
+    const spanish = signedCopies(
+      [
+        { channel: "email", subject: "Su estimado firmado de Ridgeline Roofing", created_at: "2026-10-24T18:15:00Z" },
+        { channel: "sms", subject: "Estimado firmado n.º 1042", created_at: "2026-10-24T18:21:00Z" },
+      ],
+      approvedAt,
+    );
+    expect(spanish.email?.created_at).toBe("2026-10-24T18:15:00Z");
+    expect(spanish.sms?.created_at).toBe("2026-10-24T18:21:00Z");
   });
 
   it("says when, in the business's time zone", () => {
@@ -572,8 +582,8 @@ describe("the visit's words in Spanish", () => {
     setLocale("es");
     try {
       const ready = { name: "Dana Whitfield", signature: "data:image/png;base64,AAAA", companyNeeded: true, companySignature: "data:image/png;base64,BBBB", company: "Ridgeline Roofing" };
-      expect(signBlocker({ ...ready, signature: null })).toBe("Firma arriba para terminar");
-      expect(signBlocker({ ...ready, name: " D " })).toBe("Escribe tu nombre para terminar");
+      expect(signBlocker({ ...ready, signature: null })).toBe("Firme arriba para terminar");
+      expect(signBlocker({ ...ready, name: " D " })).toBe("Escriba su nombre para terminar");
       expect(signBlocker({ ...ready, companySignature: null })).toBe("Firma por Ridgeline Roofing para terminar");
 
       const base = { client: "Dana Whitfield", amount: 19524, signedAt: approvedAt, timeZone: "America/New_York", now: new Date("2026-10-24T20:00:00Z") };
@@ -581,12 +591,12 @@ describe("the visit's words in Spanish", () => {
         const parts = signedSentence(s);
         return plain(`${parts.heading} | ${parts.text}`);
       };
-      expect(say({ ...base, method: "in_person", companySigner: "Mike Torres", byMe: true })).toBe("Firmado por $19,524.00 | Dana Whitfield y tú firmaron a las 2:14 p.m.; dale una copia a Dana antes de irte.");
-      expect(say({ ...base, method: "in_person", companySigner: "Mike Torres", byMe: false })).toBe("Firmado por $19,524.00 | Dana Whitfield y Mike Torres firmaron a las 2:14 p.m.; dale una copia a Dana antes de irte.");
-      expect(say({ ...base, method: "in_person", companySigner: null, byMe: false })).toBe("Firmado por $19,524.00 | Dana Whitfield firmó a las 2:14 p.m.; dale una copia a Dana antes de irte.");
-      expect(say({ ...base, method: null, companySigner: null, byMe: false })).toBe("Firmado por $19,524.00 | Dana Whitfield firmó en línea a las 2:14 p.m.; está guardado en el proyecto.");
-      expect(say({ ...base, method: "manual", companySigner: null, byMe: false })).toBe("Aprobado por $19,524.00 | Se marcó como aprobado a las 2:14 p.m. y está guardado en el proyecto.");
-      expect(say({ ...base, client: " ", method: "in_person", companySigner: null, byMe: true, signedAt: null })).toBe("Firmado por $19,524.00 | El cliente y tú firmaron; dale una copia a ellos antes de irte.");
+      expect(say({ ...base, method: "in_person", companySigner: "Mike Torres", byMe: true })).toBe("Firmado por un total de $19,524.00 | Dana Whitfield y tú firmaron a las 2:14 p.m.; dale una copia a Dana antes de irte.");
+      expect(say({ ...base, method: "in_person", companySigner: "Mike Torres", byMe: false })).toBe("Firmado por un total de $19,524.00 | Dana Whitfield y Mike Torres firmaron a las 2:14 p.m.; dale una copia a Dana antes de irte.");
+      expect(say({ ...base, method: "in_person", companySigner: null, byMe: false })).toBe("Firmado por un total de $19,524.00 | Dana Whitfield firmó a las 2:14 p.m.; dale una copia a Dana antes de irte.");
+      expect(say({ ...base, method: null, companySigner: null, byMe: false })).toBe("Firmado por un total de $19,524.00 | Dana Whitfield firmó en línea a las 2:14 p.m.; está guardado en el proyecto.");
+      expect(say({ ...base, method: "manual", companySigner: null, byMe: false })).toBe("Aprobado por un total de $19,524.00 | Se marcó como aprobado a las 2:14 p.m. y está guardado en el proyecto.");
+      expect(say({ ...base, client: " ", method: "in_person", companySigner: null, byMe: true, signedAt: null })).toBe("Firmado por un total de $19,524.00 | El cliente y tú firmaron; dale una copia a tu cliente antes de irte.");
 
       expect(rangeNote("above", 475, "Dana", true)).toEqual({ text: "$475 por encima del rango. Di por qué en tus notas.", short: "$475 por encima del rango" });
       expect(rangeNote("inside", 0, "Dana", true).text).toBe("Dentro del rango al que Dana dijo que sí");

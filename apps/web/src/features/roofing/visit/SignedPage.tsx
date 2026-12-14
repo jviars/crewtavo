@@ -186,7 +186,7 @@ function SignedScreen({ quote, visitLang }: { quote: EstimateQuote; visitLang: {
                 label={phone ? t("Text {them} a link at {phone}", { them, phone }) : t("Text {them} a link", { them })}
                 busy={textCopy.isPending}
                 disabled={!phone}
-                title={textCopy.isPending ? t("Sending…") : t("Text")}
+                title={textCopy.isPending ? t("Sending…") : t("Text", { context: "verb" })}
                 text={phone ?? t("No phone number for {them}: add one on their client page", { them })}
                 problem={textProblem}
                 onClick={() => textCopy.mutate()}

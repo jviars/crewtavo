@@ -133,7 +133,7 @@ describe("the language on API requests", () => {
       return Response.json({ error: "That code isn't valid. Check the spelling and try again." }, { status: 400 });
     });
     setLocale("es");
-    await expect(publicFetch("/try")).rejects.toMatchObject({ message: "Ese código no es válido. Revise la ortografía e inténtelo de nuevo." });
+    await expect(publicFetch("/try")).rejects.toMatchObject({ message: "Ese código no es válido. Revise la ortografía e intente de nuevo." });
     expect(sent[0]?.["X-Crewtavo-Locale"]).toBe("es");
     setLocale("en");
     setLanguageChoice(false);

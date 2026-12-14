@@ -436,7 +436,7 @@ function Parties({ data, level, t }: { data: DocumentData; level: number; t: Tra
           {data.number != null && <div>{t("No. {number}", { number: data.number })}</div>}
           {data.date && <div>{longDate(data.date, companyCountry(), t.locale)}</div>}
           {estimate && data.validUntil && <div>{t("Good until {date}", { date: longDate(data.validUntil, companyCountry(), t.locale) })}</div>}
-          {!estimate && data.dueOn && <div>{t("Due {date}", { date: longDate(data.dueOn, companyCountry(), t.locale) })}</div>}
+          {!estimate && data.dueOn && <div>{t("Due {date}", { date: longDate(data.dueOn, companyCountry(), t.locale), context: "invoice" })}</div>}
         </div>
       </div>
     </div>

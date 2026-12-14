@@ -320,7 +320,8 @@ export function describeRule(rule: string, t: Translate = currentText): string {
     }
   }
   const count = Number(parts.COUNT);
-  return parts.COUNT !== undefined && Number.isInteger(count) ? t("{schedule} for {count} times", { schedule: text, count }) : text;
+  // As repeatBody counts them: "every week, 1 visit", never "for 1 times".
+  return parts.COUNT !== undefined && Number.isInteger(count) ? t.plural(count, { one: "{schedule}, {count} visit", other: "{schedule}, {count} visits" }, { schedule: text }) : text;
 }
 
 /** A season as it reads: "April to October" for months in a row, else "June, July and December"; null for all year. */

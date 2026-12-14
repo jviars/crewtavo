@@ -650,7 +650,7 @@ describe("the signed copy", () => {
       expect(await res.json()).toMatchObject({ sent: true });
       const [, message] = sendEmail.mock.calls[0]!;
       expect(message.subject).toBe("Su estimado firmado de Ridgeline Roofing");
-      expect(message.text).toContain("Hola, Alex,");
+      expect(message.text).toContain("Hola, Alex:");
       expect(message.text).toContain("Aquí está su estimado firmado de Ridgeline Roofing. Puede verlo, imprimirlo o guardarlo en cualquier momento:");
       expect(message.text).toContain("Gracias,\nRidgeline Roofing");
       expect(message.html).toContain('lang="es');

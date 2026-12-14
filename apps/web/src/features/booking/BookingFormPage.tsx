@@ -525,7 +525,7 @@ function TimePicker({ path, booking, company, priced = false, postalCode, postal
   const dayName = (date: string) => slotLabel({ date, starts_at: null }, booking.timezone, 0, companyCountry(), getLocale());
   return (
     <fieldset className="field" data-invalid={invalid || undefined} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 10 }}>
-      <legend className={k.legend}>{booking.needs_ok ? t("Pick a time you'd like") : t("Pick a time")}</legend>
+      <legend className={k.legend}>{booking.needs_ok ? t("Pick a time you'd like") : t("Pick a time", { context: "client" })}</legend>
       <p className={k.note}>{booking.window_min ? t("We arrive within the window you pick. Times are in {timezone}.", { timezone: zoneLabel(booking) }) : t("Set aside about {length}. Times are in {timezone}.", { length: visitLength(booking.minutes), timezone: zoneLabel(booking) })}</p>
       {waiting ? (
         <p className={k.note}>{t("Enter your {postal} above to see the times we have open.", { postal: t(postalWord) })}</p>
@@ -540,9 +540,9 @@ function TimePicker({ path, booking, company, priced = false, postalCode, postal
       ) : (
         <>
           <div className={k.week}>
-            <button type="button" className={k.round} aria-label={t("Earlier")} disabled={w.from <= w.first || week.isFetching} onClick={() => { setDay(null); setFrom(addDays(w.from, -7) <= w.first ? w.first : addDays(w.from, -7)); }}><Icon name="chevronLeft" size={20} /></button>
+            <button type="button" className={k.round} aria-label={t("Earlier", { context: "week" })} disabled={w.from <= w.first || week.isFetching} onClick={() => { setDay(null); setFrom(addDays(w.from, -7) <= w.first ? w.first : addDays(w.from, -7)); }}><Icon name="chevronLeft" size={20} /></button>
             <span aria-live="polite"><span className="sr-only">{t("{from} to {to}", { from: dayName(w.from), to: dayName(w.to) })}</span><span aria-hidden="true">{weekWords(w.from, w.to)}</span></span>
-            <button type="button" className={k.round} aria-label={t("Later")} disabled={w.to >= w.last || week.isFetching} onClick={() => { setDay(null); setFrom(addDays(w.to, 1)); }}><Icon name="chevronRight" size={20} /></button>
+            <button type="button" className={k.round} aria-label={t("Later", { context: "week" })} disabled={w.to >= w.last || week.isFetching} onClick={() => { setDay(null); setFrom(addDays(w.to, 1)); }}><Icon name="chevronRight" size={20} /></button>
           </div>
           {days.length === 0 ? (
             <p className={k.note}>{w.to >= w.last ? t("Nothing open these days. Try earlier.") : t("Nothing open these days. Try later.")}</p>

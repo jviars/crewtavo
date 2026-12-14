@@ -18,7 +18,7 @@ export default {
   "Unauthorized": "No autorizado",
   "That's too large to send.": "Eso es demasiado grande para enviarlo.",
   "Not found.": "No se encontró.",
-  "Something this refers to no longer exists. Refresh the page and try again.": "Eso tiene que ver con algo que ya no existe. Vuelve a cargar la página e intenta de nuevo.",
+  "Something this refers to no longer exists. Refresh the page and try again.": "Eso se refiere a algo que ya no existe. Volver a cargar la página puede ayudar.",
 
 
   // The fixed words in an email's own frame (lib/email.ts): its buttons and unsubscribe link.
@@ -36,16 +36,17 @@ export default {
   "Confirm autopay": "Confirmar el pago automático",
   "Save your card": "Guardar su tarjeta",
 
-  // Validation (lib/http.ts friendlyIssue): the wording avoids gendered adjectives for the field's name.
-  "Something in the form isn't right. Check it and try again.": "Algo en el formulario no está bien. Revísalo e intenta de nuevo.",
-  "Enter a valid email address.": "Escribe un correo electrónico válido.",
+  // Validation (lib/http.ts friendlyIssue): the wording avoids gendered adjectives for the field's name, and
+  // both tú and usted, since the booking form and the Client Hub get these as well as the team.
+  "Something in the form isn't right. Check it and try again.": "Algo en el formulario no está bien.",
+  "Enter a valid email address.": "El correo electrónico no es válido.",
   "{field} is required.": "Falta el campo “{field}”.",
   "{field} is too short.": "El texto de “{field}” es demasiado corto.",
   "{field} is too long.": "El texto de “{field}” es demasiado largo.",
   "{field} is too low.": "El valor de “{field}” es demasiado bajo.",
   "{field} is too high.": "El valor de “{field}” es demasiado alto.",
-  "{field} doesn't look right.": "Revisa “{field}” e intenta de nuevo.",
-  "Check the {field} and try again.": "Revisa “{field}” e intenta de nuevo.",
+  "{field} doesn't look right.": "El valor de “{field}” no parece correcto.",
+  "Check the {field} and try again.": "El valor de “{field}” no es válido.",
 
   // The zod fields friendlyIssue knows (lib/http.ts FIELD_NAMES)
   "validation::client": "cliente",

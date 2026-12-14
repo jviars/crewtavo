@@ -9,9 +9,10 @@ import type { Catalog } from "../index";
 export default {
   // EstimateDocument.tsx: the lines table, the parties, the running header and footer.
   "Qty": "Cantidad",
-  "document::Amount": "Importe",
+  "document::Amount": "Monto",
   "Nothing on it yet.": "Aún no hay nada.",
   "Bill to": "Facturar a",
+  "invoice::Due {date}": "Vence el {date}",
   "No. {number}": "N.º {number}",
   "{company} · {kind} No. {number}": "{company} · {kind} n.º {number}",
   "{company} · {kind}": "{company} · {kind}",
@@ -33,9 +34,9 @@ export default {
   "Your choice: {choice}": "Su elección: {choice}",
   "Promo code {code}": "Código promocional {code}",
   "Promo code {code} · off every visit": "Código promocional {code} · descuento en cada visita",
-  "Promo code {code} · one-time discount": "Código promocional {code} · descuento de una sola vez",
+  "Promo code {code} · one-time discount": "Código promocional {code} · descuento único",
   // words.ts: the tax number under the letterhead.
-  "Tax number": "Número de impuestos",
+  "Tax number": "Número de identificación fiscal",
   "{tax} number": "Número de {tax}",
   // letterhead.ts: the template builder's errors, to the office with tú.
   "Couldn't make a picture of the letterhead.": "No se pudo crear la imagen del membrete.",

@@ -241,7 +241,7 @@ export function HubPage() {
   useEffect(() => printTicketsFrom(async () => (await hubFetch<{ ticket: string }>(`${token}/print-ticket`, {})).ticket), [token]);
 
   useEffect(() => {
-    if (view.data) document.title = `${view.data.kind === "quote" ? (view.data.quote.range ? t("{kind} #{number}", { kind: rangeWords({ roof: isRoofJob(view.data), options: 0, first: null }).kind, number: view.data.quote.number }) : t("Quote #{number}", { number: view.data.quote.number })) : view.data.kind === "invoice" ? t("Invoice #{number}", { number: view.data.invoice.number }) : t("Your account")} · ${view.data.company.name}`;
+    if (view.data) document.title = `${view.data.kind === "quote" ? (view.data.quote.range ? t("{kind} #{number}", { kind: rangeWords({ roof: isRoofJob(view.data), options: 0, first: null }).kind, number: view.data.quote.number }) : t("Quote #{number}", { number: view.data.quote.number, context: "client" })) : view.data.kind === "invoice" ? t("Invoice #{number}", { number: view.data.invoice.number, context: "client" }) : t("Your account")} · ${view.data.company.name}`;
   });
   useEffect(() => {
     // Once: a refresh of the page's data (after paying, say) doesn't print it again.
@@ -297,7 +297,7 @@ export function HubPage() {
             {/* Who it's from and what this is (Client-Desktop); "Your account" under it is the way back. */}
             <div className="hub-company">
               <CompanyMark company={d.company} />
-              <span className="hub-company-text"><strong>{d.company.name}</strong><span>{d.kind === "client" ? t("Your account") : d.kind === "quote" ? t("Quote #{number}", { number: d.quote.number }) : t("Invoice #{number}", { number: d.invoice.number })}</span></span>
+              <span className="hub-company-text"><strong>{d.company.name}</strong><span>{d.kind === "client" ? t("Your account") : d.kind === "quote" ? t("Quote #{number}", { number: d.quote.number, context: "client" }) : t("Invoice #{number}", { number: d.invoice.number, context: "client" })}</span></span>
             </div>
             {/* Words beside the icons on a computer; on a phone round buttons, the words still their names. */}
             {!preview && !site && <LanguageSwitch token={token} locale={d.locale ? pageLocale ?? null : null} hubFetch={hubFetch} onPicked={setPickedLocale} />}

@@ -170,7 +170,7 @@ function AssetDialog({ propertyId, asset, isOffice, visitId, onClose }: { proper
   });
 
   const save = useMutation({
-    meta: { inline: true, success: asset ? t("Equipment saved") : t("Equipment added") },
+    meta: { inline: true, success: asset ? t("Equipment saved", { context: "property" }) : t("Equipment added", { context: "property" }) },
     mutationFn: async () => {
       if (locked) return unwrap(await supabase().from("property_assets").update({ notes: f.notes.trim() || null }).eq("id", asset!.id));
       const row = {

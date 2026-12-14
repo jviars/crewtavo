@@ -427,7 +427,7 @@ describe("a document in the client's language", () => {
       { name: "Pago 1", due: "Cuando se apruebe la cotización", amount: 450 },
       { name: "Pago 2", due: "Cuando termine el trabajo", amount: 450 },
     ]);
-    expect(doc.repeats).toBe("Cada 2 semanas: martes, de abril a octubre");
+    expect(doc.repeats).toBe("Cada 2 semanas: martes (de abril a octubre)");
     // The business's own message stays as typed; only the fixed words around it translate.
     expect(doc.notes).toBe("Thanks for having us out.\n\nNo incluye: Drip edge.");
   });
@@ -437,7 +437,7 @@ describe("a document in the client's language", () => {
     const contract = { sections: [{ id: "x", title: "Warranty", html: "<p>We warranty our work.</p>", place: "terms" as const, initials: false }] };
     const doc = quoteDocument(quote, quoteLines, { locale: "es", contract });
     const html = page({}, doc);
-    for (const text of ["Descripción", "Cantidad", "Precio", "Importe", "Preparado para", "Estimado", "N.º 1042", "Vigente hasta el 21 de noviembre de 2026", "22 de octubre de 2026", "Subtotal", "Total por visita", "Frecuencia", "Calendario de pagos", "Términos y condiciones", "Al firmar, acepta este estimado", "Cliente", "Representante de Ridgeline Roofing Co.", "Página 1 de 1"]) {
+    for (const text of ["Descripción", "Cantidad", "Precio", "Monto", "Preparado para", "Estimado", "N.º 1042", "Vigente hasta el 21 de noviembre de 2026", "22 de octubre de 2026", "Subtotal", "Total por visita", "Frecuencia", "Calendario de pagos", "Términos y condiciones", "Al firmar, acepta este estimado", "Cliente", "Representante de Ridgeline Roofing Co.", "Página 1 de 1"]) {
       expect(html, text).toContain(text);
     }
     // The starter terms print in Spanish, line for line.
@@ -471,8 +471,8 @@ describe("a document in the client's language", () => {
       { timeZone: "UTC", locale: "es" },
     );
     expect(doc.payments).toEqual([
-      { label: "Retención (facturada después)", amount: 100 },
-      { label: "Pagado 6 oct 2026", amount: 500 },
+      { label: "Retención (se factura después)", amount: 100 },
+      { label: "Pagado el 6 oct 2026", amount: 500 },
       { label: "Reembolsado el 8 oct 2026", amount: -50 },
     ]);
     expect(doc.credits).toEqual([{ label: "Crédito por referidos: gracias por recomendar a Maria", amount: 50 }]);

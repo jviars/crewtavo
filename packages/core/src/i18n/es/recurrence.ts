@@ -26,7 +26,7 @@ export default {
   "Every {count} years": "Cada {count} años",
   "Custom repeat: {rule}": "Repetición personalizada: {rule}",
   "{schedule}, {count} visits": { one: "{schedule}, {count} visita", other: "{schedule}, {count} visitas" },
-  "{repeat}, {season}": "{repeat}, {season}",
+  "{repeat}, {season}": "{repeat} ({season})",
   "season::{from} to {to}": "de {from} a {to}",
 
 
@@ -47,7 +47,6 @@ export default {
   "every {count} months on the {week} {day}": "cada {count} meses: el {week} {day}",
   "every year": "cada año",
   "every {count} years": "cada {count} años",
-  "{schedule} for {count} times": "{schedule}, {count} veces",
 
   // Weekdays.
   "Monday": "lunes",

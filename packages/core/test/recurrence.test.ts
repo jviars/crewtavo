@@ -135,11 +135,12 @@ describe("a rule in Spanish", () => {
       expect(repeatText("FREQ=MONTHLY;INTERVAL=1;BYDAY=-1FR", es)).toBe("Cada mes: el último viernes");
       expect(repeatText("FREQ=MONTHLY;INTERVAL=6;BYDAY=2TU", es)).toBe("Cada 6 meses: el segundo martes");
       expect(repeatText("FREQ=MONTHLY;INTERVAL=12;BYMONTHDAY=1;COUNT=5", es)).toBe("Cada 12 meses: el día 1, 5 visitas");
-      expect(describeRule("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;COUNT=12", es)).toBe("cada 2 semanas: martes, 12 veces");
+      expect(describeRule("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;COUNT=12", es)).toBe("cada 2 semanas: martes, 12 visitas");
+      expect(describeRule("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO;COUNT=1", es)).toBe("cada semana: lunes, 1 visita");
       expect(describeRule("FREQ=YEARLY;BYMONTH=4", es)).toBe("repetición personalizada: FREQ=YEARLY;BYMONTH=4");
-      expect(scheduleText("FREQ=WEEKLY;INTERVAL=8;BYDAY=FR", [4, 5, 6, 7, 8, 9, 10], es)).toBe("Cada 8 semanas: viernes, de abril a octubre");
-      expect(describeSchedule("FREQ=WEEKLY;INTERVAL=8;BYDAY=FR", [4, 5, 6, 7, 8, 9, 10], es)).toBe("cada 8 semanas: viernes, de abril a octubre");
-      expect(scheduleText("FREQ=WEEKLY;BYDAY=MO", [6, 7, 12], es)).toBe("Cada semana: lunes, junio, julio y diciembre");
+      expect(scheduleText("FREQ=WEEKLY;INTERVAL=8;BYDAY=FR", [4, 5, 6, 7, 8, 9, 10], es)).toBe("Cada 8 semanas: viernes (de abril a octubre)");
+      expect(describeSchedule("FREQ=WEEKLY;INTERVAL=8;BYDAY=FR", [4, 5, 6, 7, 8, 9, 10], es)).toBe("cada 8 semanas: viernes (de abril a octubre)");
+      expect(scheduleText("FREQ=WEEKLY;BYDAY=MO", [6, 7, 12], es)).toBe("Cada semana: lunes (junio, julio y diciembre)");
     } finally {
       setLanguageChoice(false);
     }

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { catalogProblems, sqlFunction } from "../../../scripts/i18n.mjs";
 import { addCatalog, english, getLocale, intlLocaleOf, LOCALES, msg, setLanguageChoice, setLocale, t, translator } from "../src/i18n";
 import { installSpanish } from "../src/i18n/es";
+import { ERRORS } from "../src/i18n/es/errors";
 import { NOTICES } from "../src/i18n/es/notices";
 import { compilePattern, spanishDate, translateError, translateNotice } from "../src/i18n/patterns";
 
@@ -166,6 +167,18 @@ describe("text written in English, read by its shape", () => {
     expect("You're on Deck: stage 2: Thu Oct 15, 9:00 AM".match(compilePattern("You're on {title}: {when}"))?.groups).toEqual({ title: "Deck: stage 2", when: "Thu Oct 15, 9:00 AM" });
     expect("Fence (was Gate) moved to Mon Nov 16 (was Fri Nov 13)".match(compilePattern("{title} moved to {when} (was {was})"))?.groups).toEqual({ title: "Fence (was Gate)", when: "Mon Nov 16", was: "Fri Nov 13" });
     expect(compilePattern("{count} changes to your schedule").test("Big changes to your schedule")).toBe(false);
+  });
+
+  it("reaches every error line: none is hidden by an earlier one that its words also fit", () => {
+    // Each line's English filled in, as the server would write it; the first line that fits it wins.
+    const sample = (english: string) => english.replace(/\{(\w+)\}/g, (_, name: string) => (/^(when|was|date|time)/.test(name) ? "Thu Oct 15" : /^(count|number|days|hours)/.test(name) ? "3" : "Sample words"));
+    const patterns = ERRORS.map(([english]) => compilePattern(english));
+    const hidden = ERRORS.flatMap(([english], i) => {
+      const earlier = patterns.findIndex((re) => re.test(sample(english)));
+      return earlier < i ? [`"${english}" is caught by "${ERRORS[earlier]![0]}"`] : [];
+    });
+    expect(hidden).toEqual([]);
+    expect(translateError("es", "That code needs an order of at least $1,250.00. Remove the code, or change your choices.")).toBe("Ese código requiere un total de al menos $1,250.00. Quite el código o cambie sus opciones.");
   });
 
   it("leaves English readers' notices and errors as they are", () => {
@@ -393,10 +406,10 @@ describe("notifications to the team, in Spanish", () => {
   it("reads the errors a client can meet in the Hub and on a booking form, with usted", () => {
     expect(translateError("es", "This link has expired or isn't valid. Ask for a new one.")).toBe("Este enlace venció o no es válido. Pida uno nuevo.");
     expect(translateError("es", "Sorry, Green Lawn doesn't serve that area yet.")).toBe("Lo sentimos, Green Lawn todavía no atiende esa zona.");
-    expect(translateError("es", "That code needs an order of at least $50.00.")).toBe("Ese código necesita un pedido de al menos $50.00.");
+    expect(translateError("es", "That code needs an order of at least $50.00.")).toBe("Ese código requiere un total de al menos $50.00.");
     expect(translateError("es", "This invoice is being charged to your saved card right now.")).toBe("Esta factura se está cobrando a su tarjeta guardada ahora mismo.");
     expect(translateError("es", "Your bank couldn't confirm the card's security code or ZIP code. Try again or use another card.")).toBe(
-      "Su banco no pudo confirmar el código de seguridad o el código postal de la tarjeta. Inténtelo de nuevo o use otra tarjeta.",
+      "Su banco no pudo confirmar el código de seguridad o el código postal de la tarjeta. Intente de nuevo o use otra tarjeta.",
     );
     expect(translateError("es", "This plan isn't active")).toBe("Este plan no está activo.");
     expect(translateError("es", "The options on this estimate changed. Please look it over again.")).toBe("Las opciones de este estimado cambiaron. Revíselo de nuevo.");

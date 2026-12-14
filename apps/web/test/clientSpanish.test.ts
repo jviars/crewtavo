@@ -172,7 +172,7 @@ describe("the Client Hub in Spanish", () => {
     setLanguageChoice(true);
     setLocale("es");
     expect(clientAutopayRefusal("That card was removed. Add it again to use it.")).toBe("Esa tarjeta se eliminó. Agréguela de nuevo para usarla.");
-    expect(clientAutopayRefusal("A Stripe answer nobody has seen before.")).toBe("No pudimos guardar esa tarjeta o cuenta bancaria. Inténtelo de nuevo o use otra.");
+    expect(clientAutopayRefusal("A Stripe answer nobody has seen before.")).toBe("No pudimos guardar esa tarjeta o cuenta bancaria. Intente de nuevo o use otra.");
     setLocale("en");
     expect(clientAutopayRefusal("A Stripe answer nobody has seen before.")).toBe("A Stripe answer nobody has seen before.");
   });

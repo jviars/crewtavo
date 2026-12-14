@@ -581,7 +581,7 @@ export function quoteKickText({ number, client, validUntil }: { number: number; 
   if (client && validUntil) return t("Quote #{number} for {client} · valid until {date}", { number, client, date: validUntil });
   if (client) return t("Quote #{number} for {client}", { number, client });
   if (validUntil) return t("Quote #{number} · valid until {date}", { number, date: validUntil });
-  return t("Quote #{number}", { number });
+  return t("Quote #{number}", { number, context: "client" });
 }
 
 /** The small line over an invoice's page: its subject first when it has one, then its number and client. */
@@ -589,19 +589,19 @@ export function invoiceKickText({ number, subject, client }: { number: number; s
   if (subject && client) return t("{subject} · Invoice #{number} for {client}", { subject, number, client });
   if (subject) return t("{subject} · Invoice #{number}", { subject, number });
   if (client) return t("Invoice #{number} for {client}", { number, client });
-  return t("Invoice #{number}", { number });
+  return t("Invoice #{number}", { number, context: "client" });
 }
 
 /** The state line over a quote on the client's home: changes asked for first, else how long it's good. */
 export function quoteCardKickText({ number, status, validUntil }: { number: number; status: string; validUntil?: string | null }): string {
   if (status === "changes_requested") return t("Quote #{number} · you asked for changes", { number });
   if (validUntil) return t("Quote #{number} · valid until {date}", { number, date: validUntil });
-  return t("Quote #{number}", { number });
+  return t("Quote #{number}", { number, context: "client" });
 }
 
 /** The state line over an invoice on the client's home: when it was or is due, as one whole line. */
 export function invoiceCardKickText({ number, status, dueOn }: { number: number; status: string; dueOn?: string | null }): string {
-  if (!dueOn) return t("Invoice #{number}", { number });
+  if (!dueOn) return t("Invoice #{number}", { number, context: "client" });
   return status === "overdue" ? t("Invoice #{number} · was due {date}", { number, date: dueOn }) : t("Invoice #{number} · due {date}", { number, date: dueOn });
 }
 
@@ -768,7 +768,7 @@ export function clientMethodText(label: string): string {
   const named =
     base === "Card" ? t("Card")
       : base === "Bank account" ? t("Bank account")
-        : base === "Link" ? t("Link")
+        : base === "Link" ? t("Link", { context: "payment" })
           : base === "Your card" ? t("Your card")
             : base === "Your bank account" ? t("Your bank account")
               : base;
