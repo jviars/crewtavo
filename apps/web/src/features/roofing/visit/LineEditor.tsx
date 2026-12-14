@@ -17,12 +17,13 @@ import { countText, lineDetail, lineKind, money } from "../estimate/rows";
 import type { EstimateLine } from "../estimate/types";
 import { priceInputText, readQuantity } from "./price";
 import styles from "./visit.module.css";
+import { t } from "@/lib/i18n";
 
 const DESCRIPTION_MAX = 2000;
 
 export function LineEditor({ line, editor, onClose }: { line: EstimateLine | null; editor: EstimateEditor; onClose: () => void }) {
   return (
-    <Dialog open={Boolean(line)} onClose={onClose} title={line?.name ?? "The line"} description="What you change shows on the estimate straight away.">
+    <Dialog open={Boolean(line)} onClose={onClose} title={line?.name ?? t("The line")} description={t("What you change shows on the estimate straight away.")}>
       {line && <LineForm key={line.id} line={line} editor={editor} onClose={onClose} />}
     </Dialog>
   );
@@ -60,9 +61,9 @@ function LineForm({ line, editor, onClose }: { line: EstimateLine; editor: Estim
     <form onSubmit={save} className={styles.lineForm}>
       {counted ? (
         <div className={styles.lineField}>
-          <label htmlFor={`${id}-qty`}>How many</label>
+          <label htmlFor={`${id}-qty`}>{t("How many")}</label>
           <div className={styles.qtyRow}>
-            <button type="button" className={styles.qtyStep} aria-label="One fewer" onClick={() => step(-1)}>
+            <button type="button" className={styles.qtyStep} aria-label={t("One fewer")} onClick={() => step(-1)}>
               <Icon name="minus" size={20} bold />
             </button>
             <input
@@ -76,18 +77,18 @@ function LineForm({ line, editor, onClose }: { line: EstimateLine; editor: Estim
               onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => setQuantity(e.target.value)}
             />
-            <button type="button" className={styles.qtyStep} aria-label="One more" onClick={() => step(1)}>
+            <button type="button" className={styles.qtyStep} aria-label={t("One more")} onClick={() => step(1)}>
               <Icon name="plus" size={20} bold />
             </button>
           </div>
-          {q === null && <span className={styles.priceError} role="alert">Type how many, like 3.</span>}
+          {q === null && <span className={styles.priceError} role="alert">{t("Type how many, like 3.")}</span>}
         </div>
       ) : (
-        <p className={styles.smallNote}>{lineDetail(line)}. The amount comes from the roof's measurements.</p>
+        <p className={styles.smallNote}>{t("{detail}. The amount comes from the roof's measurements.", { detail: lineDetail(line) })}</p>
       )}
 
       <div className={styles.lineField}>
-        <label htmlFor={`${id}-price`}>{counted ? "Price for one" : "Price"}</label>
+        <label htmlFor={`${id}-price`}>{counted ? t("Price for one") : t("Price")}</label>
         <span className={styles.moneyField}>
           <span aria-hidden="true">{currencySymbol()}</span>
           <input
@@ -102,23 +103,23 @@ function LineForm({ line, editor, onClose }: { line: EstimateLine; editor: Estim
             onChange={(e) => setPrice(e.target.value)}
           />
         </span>
-        {p === null && <span className={styles.priceError} role="alert">Type the price in dollars, like {priceInputText(Number(line.unit_price))}.</span>}
+        {p === null && <span className={styles.priceError} role="alert">{t("Type the price in dollars, like {example}.", { example: priceInputText(Number(line.unit_price)) })}</span>}
       </div>
 
       <div className={styles.lineField}>
-        <label htmlFor={`${id}-words`}>Under the name on the estimate</label>
+        <label htmlFor={`${id}-words`}>{t("Under the name on the estimate")}</label>
         <textarea
           id={`${id}-words`}
           className={`textarea ${styles.lineWords}`}
           maxLength={DESCRIPTION_MAX}
-          placeholder="Optional, like “Both chimneys, step and counter flashing”"
+          placeholder={t("Optional, like “Both chimneys, step and counter flashing”")}
           value={words}
           onChange={(e) => setWords(e.target.value)}
         />
       </div>
 
       <p className={styles.lineAmount}>
-        <span>Comes to</span>
+        <span>{t("Comes to")}</span>
         <strong>{amount === null ? "—" : money(amount)}</strong>
       </p>
 
@@ -132,11 +133,11 @@ function LineForm({ line, editor, onClose }: { line: EstimateLine; editor: Estim
             onClose();
           }}
         >
-          Take it off
+          {t("Take it off")}
         </Button>
         <span className="spacer" />
-        <Button className={styles.touch} onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" className={styles.touch}>Save</Button>
+        <Button className={styles.touch} onClick={onClose}>{t("Cancel")}</Button>
+        <Button type="submit" variant="primary" className={styles.touch}>{t("Save")}</Button>
       </div>
     </form>
   );

@@ -364,7 +364,9 @@ describe("the language the page says it's in (<html lang>)", () => {
       expect(screenLang("es", path), path).toBe("es");
       expect(screenLang("en", path), path).toBe("en");
     }
-    for (const path of ["/", "/jobs", "/invoices/i1", "/clients", "/finance", "/chat/settings", "/kb/new", "/marketing", "/roofing/r1/visit", "/inventory/orders/o1"]) expect(screenLang("es", path), path).toBe("en");
+    // The iPad site visit is the homeowner's screen, so it says their language too.
+    for (const path of ["/roofing/r1/visit", "/roofing/r1/sign", "/roofing/r1/signed"]) expect(screenLang("es", path), path).toBe("es");
+    for (const path of ["/", "/jobs", "/invoices/i1", "/clients", "/finance", "/chat/settings", "/kb/new", "/marketing", "/roofing/r1", "/inventory/orders/o1"]) expect(screenLang("es", path), path).toBe("en");
     expect(screenLang("es", "/settings", "?tab=profile")).toBe("es");
     expect(screenLang("es", "/settings", "?tab=company")).toBe("en");
   });

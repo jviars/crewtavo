@@ -22,7 +22,7 @@
  * Dates and times are written the Spanish way only on screens that are in Spanish. Office screens
  * are still in English, and keep English dates for someone who uses Spanish (screenIntlLocale).
  */
-import { Fragment, useEffect, useReducer, type ReactNode } from "react";
+import { Fragment, useEffect, useReducer, useState, type ReactNode } from "react";
 import { getLocale, intlLocaleOf, isLocale, languageChoice, setLocale, t, type Locale } from "@crewtavo/core/i18n";
 import { toast } from "./toast";
 
@@ -302,6 +302,8 @@ export function forgetLanguageAtSignOut() {
 export function onSpanishScreen(pathname: string, search = ""): boolean {
   const [, first = "", second, third] = pathname.split("/");
   if (first === "field" || first === "schedule" || first === "timesheets") return true;
+  // The iPad site visit is the homeowner's screen: it wears their language (useVisitLocale).
+  if (first === "roofing" && (third === "visit" || third === "sign" || third === "signed")) return true;
   if (first === "inventory") return second === undefined || (second === "locations" && third !== undefined);
   if (first === "chat") return second !== "settings";
   if (first === "kb") return second === undefined || (second !== "new" && second !== "insights" && third === undefined);
@@ -370,6 +372,72 @@ export function useClientLocale(choice: Locale | null | undefined) {
       live = false;
     };
   }, [choice]);
+}
+
+/**
+ * The language of the iPad site visit's screens (visit, sign, signed): the homeowner's own
+ * (clientLocale), never whoever is signed in on the iPad — the screen is handed back and forth, so
+ * either side can flip it with the switch on the page. A flip is kept for the quote while the tab
+ * lives (so the three steps agree, and a refresh keeps it), never with the client and never on the
+ * device: the iPad is the crew's, and the next visit can be another language. While a visit screen
+ * is up the whole screen is in its language; leaving it puts back the language the app was in.
+ */
+export function useVisitLocale(quoteId: string, client: unknown, business: unknown): { language: Locale; setLanguage: (next: Locale) => void } {
+  const key = `crewtavo.visit-lang:${quoteId}`;
+  const [flipped, setFlipped] = useState<Locale | null>(() => {
+    try {
+      const kept = sessionStorage.getItem(key);
+      return isLocale(kept) ? kept : null;
+    } catch {
+      return null;
+    }
+  });
+  const resolved = clientLocale(client, business);
+  const language: Locale = languageChoice() ? (flipped ?? resolved) : "en";
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!languageChoice()) return;
+    const before = getLocale();
+    let applied = false;
+    let live = true;
+    const apply = () => {
+      applied = true;
+      showScreenLang(window.location.pathname, window.location.search);
+      redraw();
+    };
+    if (language === before) {
+      showScreenLang(window.location.pathname, window.location.search);
+    } else if (language === "en") {
+      setLocale("en");
+      apply();
+    } else {
+      void loadSpanish().then((loaded) => {
+        if (live && loaded) {
+          setLocale("es");
+          apply();
+        }
+      });
+    }
+    return () => {
+      live = false;
+      // The language the app was in goes back on, so the office's screens don't follow the homeowner's.
+      if (applied && getLocale() !== before) {
+        setLocale(before);
+        showScreenLang(window.location.pathname, window.location.search);
+      }
+    };
+  }, [language]);
+  return {
+    language,
+    setLanguage: (next: Locale) => {
+      setFlipped(next);
+      try {
+        sessionStorage.setItem(key, next);
+      } catch {
+        // Private mode: the flip lasts until the page unloads.
+      }
+    },
+  };
 }
 
 /** How many inEnglish runs are under way: formats are English while any is. */

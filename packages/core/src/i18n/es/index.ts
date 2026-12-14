@@ -16,9 +16,10 @@ import office from "./office";
 import recurrence from "./recurrence";
 import server from "./server";
 import team from "./team";
+import visit from "./visit";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { booking, common, documents, field, hub, office, recurrence, server, team };
+export const parts = { booking, common, documents, field, hub, office, recurrence, server, team, visit };
 
 let installed = false;
 

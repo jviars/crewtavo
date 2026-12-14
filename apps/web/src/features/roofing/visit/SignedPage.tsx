@@ -28,12 +28,16 @@ import { isSignedQuote, linesWithOptions, signingOutcome, useCanSell, useSendCop
 import { signedSentence } from "./price";
 import { VisitError, VisitFrame, VisitLoading, VisitNoAccess, whoAndWhere } from "./VisitFrame";
 import styles from "./visit.module.css";
+import { t, useVisitLocale, type Locale } from "@/lib/i18n";
 
 export function RoofSignedPage() {
   const { id = "" } = useParams();
   const canSell = useCanSell();
   const estimate = useEstimateQuote(canSell ? id : null);
   const location = useLocation();
+  // The homeowner's language, not whoever holds the iPad: these screens are handed back and forth.
+  const session = useSession();
+  const visitLang = useVisitLocale(id, estimate.data?.quote.client?.locale, session.company.settings?.locale);
 
   if (!canSell) return <VisitNoAccess />;
   // A refresh that fails while the estimate is showing keeps it on screen (with a toast): nothing
@@ -45,13 +49,13 @@ export function RoofSignedPage() {
     if (estimate.isFetching) return <VisitLoading kind="signed" />;
     // Signed on this iPad a moment ago (the tab remembers), but the estimate didn't load again to say
     // so: try again here, not back on a visit screen that looks unsigned.
-    if (estimate.error && signingOutcome(quote.id, location.state)) return <VisitError error={new Error("It's signed and saved, but this screen couldn't load it again. Check the connection and try again.")} onRetry={() => void estimate.refetch()} />;
+    if (estimate.error && signingOutcome(quote.id, location.state)) return <VisitError error={new Error(t("It's signed and saved, but this screen couldn't load it again. Check the connection and try again."))} onRetry={() => void estimate.refetch()} />;
     return <Navigate to={isEditableQuote(quote) ? visitPath(quote.id, "visit") : `/roofing/${quote.id}`} replace />;
   }
-  return <SignedScreen quote={quote} />;
+  return <SignedScreen quote={quote} visitLang={visitLang} />;
 }
 
-function SignedScreen({ quote }: { quote: EstimateQuote }) {
+function SignedScreen({ quote, visitLang }: { quote: EstimateQuote; visitLang: { language: Locale; setLanguage: (next: Locale) => void } }) {
   const session = useSession();
   const location = useLocation();
   const tz = session.company.timezone;
@@ -71,7 +75,7 @@ function SignedScreen({ quote }: { quote: EstimateQuote }) {
   const approval = readApproval(quote.approval);
   const amount = typeof quote.approval?.total === "number" ? quote.approval.total : quote.total;
   const first = firstName(quote.client?.display_name);
-  const them = first || "them";
+  const them = first || t("them", { context: "copy" });
   const email = quote.client?.email?.trim() || null;
   const phone = quote.client?.phone?.trim() || null;
   const bothSigned = Boolean(approval?.signature && approval.company);
@@ -110,6 +114,7 @@ function SignedScreen({ quote }: { quote: EstimateQuote }) {
       date: quoteDate({ sent_at: details.data?.sent_at, created_at: details.data?.created_at }, tz),
       // An approval kept from before the option was kept with it: the option shown.
       choice: details.data?.options.find((o) => o.id === details.data?.optionId) ?? null,
+      locale: visitLang.language,
     },
   );
   const print = async () => {
@@ -125,15 +130,15 @@ function SignedScreen({ quote }: { quote: EstimateQuote }) {
   const emailProblem = emailCopy.error
     ? errorMessage(emailCopy.error)
     : emailCopy.data && !emailCopy.data.sent
-      ? (emailCopy.data.reason ?? "It didn't go out. Try again.")
+      ? (emailCopy.data.reason ?? t("It didn't go out. Try again."))
       : !emailCopy.data && outcome?.email_reason
-        ? `It didn't go out when you signed. ${outcome.email_reason}`
+        ? t("It didn't go out when you signed. {reason}", { reason: outcome.email_reason })
         : null;
   const texted = Boolean(textCopy.data?.sent || copies.data?.sms);
-  const textProblem = textCopy.error ? errorMessage(textCopy.error) : textCopy.data && !textCopy.data.sent ? (textCopy.data.reason ?? "It didn't go out. Try again.") : null;
+  const textProblem = textCopy.error ? errorMessage(textCopy.error) : textCopy.data && !textCopy.data.sent ? (textCopy.data.reason ?? t("It didn't go out. Try again.")) : null;
 
   return (
-    <VisitFrame title={quote.title} subtitle={whoAndWhere(quote)} pageTitle={`Signed · ${quote.title}`} brand={documentColor(template, session.company.settings)} step={3} bare>
+    <VisitFrame title={quote.title} subtitle={whoAndWhere(quote)} pageTitle={`${t("Signed", { context: "estimate" })} · ${quote.title}`} brand={documentColor(template, session.company.settings)} step={3} language={visitLang} bare>
       <main className={styles.done}>
         <div className={styles.doneHead}>
           <span className={styles.bigCheck} aria-hidden="true"><Icon name="check" size={30} bold /></span>
@@ -144,51 +149,56 @@ function SignedScreen({ quote }: { quote: EstimateQuote }) {
         <div className={styles.actions}>
           <ActionCard
             icon="printer"
-            label={`Print a copy for ${them}`}
+            label={t("Print a copy for {them}", { them })}
             busy={printing || (copyFailed && details.isFetching)}
             disabled={!docReady && !copyFailed}
-            title={printing ? "Getting it ready…" : "Print"}
-            text="to a printer nearby"
-            problem={copyFailed ? "The copy didn't load. Check the connection, then tap to try again." : null}
+            title={printing ? t("Getting it ready…") : t("Print")}
+            text={t("to a printer nearby")}
+            problem={copyFailed ? t("The copy didn't load. Check the connection, then tap to try again.") : null}
             onClick={() => (copyFailed ? void details.refetch() : void print())}
           />
           {features.email &&
             (emailed ? (
-              <DoneCard icon="mail" title="Emailed" text={email ?? `to ${them}`} label={`Emailed to ${them}, with ${bothSigned ? "both signatures" : "the signature"}`} />
+              <DoneCard
+                icon="mail"
+                title={t("Emailed")}
+                text={email ?? t("to {them}", { them })}
+                label={bothSigned ? t("Emailed to {them}, with both signatures", { them }) : t("Emailed to {them}, with the signature", { them })}
+              />
             ) : (
               <ActionCard
                 icon="mail"
-                label={email ? `Email ${them} a copy at ${email}` : `Email ${them} a copy`}
+                label={email ? t("Email {them} a copy at {email}", { them, email }) : t("Email {them} a copy", { them })}
                 busy={emailCopy.isPending}
                 disabled={!email}
-                title={emailCopy.isPending ? "Sending…" : "Email"}
-                text={email ?? `No email address for ${them}: add one on their client page`}
+                title={emailCopy.isPending ? t("Sending…") : t("Email", { context: "verb" })}
+                text={email ?? t("No email address for {them}: add one on their client page", { them })}
                 problem={emailProblem}
                 onClick={() => emailCopy.mutate()}
               />
             ))}
           {features.sms &&
             (texted ? (
-              <DoneCard icon="phone" title="Texted a link" text={phone ?? `to ${them}`} label={`Texted ${them} a link`} />
+              <DoneCard icon="phone" title={t("Texted a link")} text={phone ?? t("to {them}", { them })} label={t("Texted {them} a link", { them })} />
             ) : (
               <ActionCard
                 icon="phone"
-                label={phone ? `Text ${them} a link at ${phone}` : `Text ${them} a link`}
+                label={phone ? t("Text {them} a link at {phone}", { them, phone }) : t("Text {them} a link", { them })}
                 busy={textCopy.isPending}
                 disabled={!phone}
-                title={textCopy.isPending ? "Sending…" : "Text"}
-                text={phone ?? `No phone number for ${them}: add one on their client page`}
+                title={textCopy.isPending ? t("Sending…") : t("Text")}
+                text={phone ?? t("No phone number for {them}: add one on their client page", { them })}
                 problem={textProblem}
                 onClick={() => textCopy.mutate()}
               />
             ))}
         </div>
 
-        <p className={styles.officeLine}>The office got a note, and the project moved to Schedule.</p>
+        <p className={styles.officeLine}>{t("The office got a note, and the project moved to Schedule.")}</p>
 
         <div className={styles.doneLinks}>
-          <Link className={`btn ${styles.touch} ${styles.ghostButton}`} to={`/roofing/${quote.id}`}>Back to the project</Link>
-          <Link className={styles.textButton} to="/roofing">Back to Roofing</Link>
+          <Link className={`btn ${styles.touch} ${styles.ghostButton}`} to={`/roofing/${quote.id}`}>{t("Back to the project")}</Link>
+          <Link className={styles.textButton} to="/roofing">{t("Back to Roofing")}</Link>
         </div>
       </main>
       {docReady && <PrintableDocument template={template} company={letter} data={data} />}

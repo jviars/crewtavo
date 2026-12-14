@@ -1,5 +1,7 @@
 import type { Section } from "@crewtavo/core/geo";
 import { lineChanges, snapshotLines, SITE_ADJUSTMENT_NAME } from "@crewtavo/core/estimates";
+import { setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import type { LineMaterials } from "@crewtavo/core/materials";
 import { optionTotals, quoteTotals } from "@crewtavo/core/money";
 import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
@@ -568,5 +570,42 @@ describe("notes and photos", () => {
     expect(plain(whenText("2025-12-01T15:00:00Z", "America/New_York", now))).toBe("Dec 1, 2025 at 10:00 AM");
     // 1 AM UTC on the 25th is still the evening of the 24th in New York.
     expect(plain(whenText("2026-10-25T01:00:00Z", "America/New_York", new Date("2026-10-25T02:00:00Z")))).toBe("today at 9:00 PM");
+  });
+});
+
+describe("a roof estimate's words in Spanish", () => {
+  it("reads its fixed words in Spanish and leaves what the business typed as typed", () => {
+    installSpanish();
+    setLanguageChoice(true);
+    setLocale("es");
+    try {
+      expect(unitPricePhrase(560, "square")).toBe("$560 por cuadrado");
+      expect(unitPricePhrase(3.5, "ft")).toBe("$3.50 por pie");
+      expect(unitPricePhrase(45, "ea")).toBe("$45 cada uno");
+      expect(unitPricePhrase(9, "sq ft")).toBe("$9 por pie cuadrado");
+      expect(unitPricePhrase(60, "hour")).toBe("$60 por hora");
+      // A unit word the roof trade uses translates; one the business typed stays as typed.
+      expect(unitPricePhrase(95, "sheet")).toBe("$95 por hoja");
+      expect(unitPricePhrase(250, "panel")).toBe("$250 por panel");
+
+      expect(measuredWhat("eave_ft + rake_ft")).toBe("aleros y remates de frontón");
+      expect(measuredWhat("ridge_ft + hip_ft")).toBe("cumbreras y limatesas");
+      expect(measuredWhat("ridge_ft")).toBe("cumbrera");
+
+      expect(lineDetail(shingles, 10)).toBe("24.2 cuadrados con 10 % de desperdicio · $560 por cuadrado");
+      expect(lineDetail(drip)).toBe("210 ft de aleros y remates de frontón · $3.50 por pie");
+      expect(lineDetail({ ...tearoff, formula: "(roof_squares) * 2", quantity: 44 })).toBe("22.0 cuadrados · $85 por cuadrado por cada capa");
+      expect(lineDetail(line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null }))).toBe("Fijado en la visita");
+
+      expect(nothingToMeasure("Ridge vent", "ridge_ft")).toBe("Este techo no tiene nada de donde medir Ridge vent. Marca cumbrera en el mapa primero y luego agrégalo.");
+      expect(countLabel(2, "Low-slope section", "square")).toBe("2 cuadrados");
+      expect(countLabel(1, "Low-slope section", "square")).toBe("1 cuadrado");
+      // What the business typed can't take a Spanish plural, so it reads as a count of one of them.
+      expect(countLabel(3, "Pipe boot", "ea")).toBe("3 × boot");
+      expect(serviceDetail({ formula: "roof_squares", unit: "square", unit_price: 560 })).toBe("$560 por cuadrado · medido del techo");
+    } finally {
+      setLocale("en");
+      setLanguageChoice(false);
+    }
   });
 });

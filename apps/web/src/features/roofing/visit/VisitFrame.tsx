@@ -24,6 +24,7 @@ import { EstimateListSkeleton } from "../estimate/EstimateList";
 import { firstName } from "../estimate/rows";
 import type { EstimateQuote } from "../estimate/types";
 import styles from "./visit.module.css";
+import { languageChoice, LOCALE_NAMES, msg, t, type Locale } from "@/lib/i18n";
 
 export interface BackLinkProps {
   to: string;
@@ -33,7 +34,7 @@ export interface BackLinkProps {
 }
 
 /** The visit's steps, as the header shows them. */
-const STEPS = ["Check it", "Sign", "Done"] as const;
+const STEPS = [msg("Check it"), msg("Sign", "verb"), msg("Done", "step")] as const;
 
 /** `hex` mixed toward black by `amount` (0 to 1). */
 function shade(hex: string, amount: number): string {
@@ -60,7 +61,7 @@ export function brandStyle(color: string): CSSProperties {
   };
 }
 
-export function VisitFrame({ title, subtitle, back, me = true, pageTitle, brand, step, bare = false, children }: {
+export function VisitFrame({ title, subtitle, back, me = true, pageTitle, brand, step, bare = false, language, children }: {
   title: ReactNode;
   subtitle?: ReactNode;
   back?: BackLinkProps | null;
@@ -74,6 +75,8 @@ export function VisitFrame({ title, subtitle, back, me = true, pageTitle, brand,
   step?: 1 | 2 | 3;
   /** Wide screens leave the header off: the screen has its own way back and heading. */
   bare?: boolean;
+  /** The screen's language and how to flip it (useVisitLocale); without it, no switch shows. */
+  language?: { language: Locale; setLanguage: (next: Locale) => void };
   children: ReactNode;
 }) {
   const { company } = useSession();
@@ -113,15 +116,16 @@ export function VisitFrame({ title, subtitle, back, me = true, pageTitle, brand,
         </div>
         <div className={`${styles.side} ${styles.sideEnd}`}>
           {step && (
-            <ol className={styles.steps} aria-label={`Step ${step} of ${STEPS.length}`}>
+            <ol className={styles.steps} aria-label={t("Step {step} of {total}", { step: step ?? 0, total: STEPS.length })}>
               {STEPS.map((label, i) => (
                 <li key={label} className={styles.stepItem} data-state={i + 1 < step ? "done" : i + 1 === step ? "on" : undefined} aria-current={i + 1 === step ? "step" : undefined}>
                   <span className={styles.stepNumber} aria-hidden="true">{i + 1 < step ? <Icon name="check" size={13} bold /> : i + 1}</span>
-                  {label}
+                  {t(label)}
                 </li>
               ))}
             </ol>
           )}
+          {language && <LanguageSwitch language={language} />}
           {me && <Me />}
         </div>
       </header>
@@ -144,13 +148,29 @@ function CompanyTile({ name, settings }: { name: string; settings: Record<string
 function Me() {
   const { profile } = useSession();
   const name = profile.full_name?.trim() || profile.email || "";
+  const first = firstName(name) || name;
   return (
-    <span className={styles.me}>
+    <span className={styles.me} aria-label={t("Signed in as {name}", { name: first })}>
       <span className={`avatar ${styles.meFace}`} style={{ background: profile.color || "var(--avatar)" }} aria-hidden="true">
         <Face name={name} photo={profile.avatar_url} />
       </span>
-      <span className={styles.meName}><span className="sr-only">Signed in as </span>{firstName(name) || name}</span>
+      <span className={styles.meName} aria-hidden="true">{first}</span>
     </span>
+  );
+}
+
+/**
+ * The visit's English / Español: the screen is the homeowner's, handed back and forth, so either
+ * side flips it for this visit. Nothing is saved with anyone: the next visit reads its own client.
+ */
+function LanguageSwitch({ language: { language, setLanguage } }: { language: { language: Locale; setLanguage: (next: Locale) => void } }) {
+  if (!languageChoice()) return null;
+  const next = language === "es" ? "en" : "es";
+  return (
+    <button type="button" className={styles.langSwitch} lang={next} aria-label={t("Language")} onClick={() => setLanguage(next)}>
+      <Icon name="globe" size={18} />
+      <span>{LOCALE_NAMES[next]}</span>
+    </button>
   );
 }
 
@@ -172,9 +192,9 @@ function Centered({ children }: { children: ReactNode }) {
 /** The app's usual no-access state, for people who don't sell. */
 export function VisitNoAccess() {
   return (
-    <VisitFrame title="Site visit" back={{ to: "/", label: "Home" }} pageTitle="Site visit">
+    <VisitFrame title={t("Site visit")} back={{ to: "/", label: t("Home") }} pageTitle={t("Site visit")}>
       <Centered>
-        <EmptyState icon="lock" title="You don't have access to this">Ask an admin if you need it.</EmptyState>
+        <EmptyState icon="lock" title={t("You don't have access to this")}>{t("Ask an admin if you need it.")}</EmptyState>
       </Centered>
     </VisitFrame>
   );
@@ -183,11 +203,11 @@ export function VisitNoAccess() {
 /** The estimate couldn't load (or doesn't exist). */
 export function VisitError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
-    <VisitFrame title="Site visit" back={{ to: "/roofing", label: "Roofing" }} pageTitle="Site visit">
+    <VisitFrame title={t("Site visit")} back={{ to: "/roofing", label: t("Roofing") }} pageTitle={t("Site visit")}>
       <Centered>
         <ErrorState error={error} onRetry={onRetry} />
         <div className={styles.centeredActions}>
-          <Link className={`btn ${styles.touch} ${styles.ghostButton}`} to="/roofing">Back to Roofing</Link>
+          <Link className={`btn ${styles.touch} ${styles.ghostButton}`} to="/roofing">{t("Back to Roofing")}</Link>
         </div>
       </Centered>
     </VisitFrame>
@@ -196,12 +216,12 @@ export function VisitError({ error, onRetry }: { error: unknown; onRetry: () => 
 
 /** An estimate that was marked lost or archived: it can't be signed until it's opened again. */
 export function VisitClosed({ quote }: { quote: Pick<EstimateQuote, "id" | "title" | "status" | "client" | "property"> }) {
-  const word = quote.status === "lost" ? "marked lost" : quote.status === "archived" ? "archived" : "closed";
+  const word = quote.status === "lost" ? t("marked lost") : quote.status === "archived" ? t("archived", { context: "estimate" }) : t("closed", { context: "estimate" });
   return (
-    <VisitFrame title={quote.title} subtitle={whoAndWhere(quote)} back={{ to: `/roofing/${quote.id}`, label: quote.title }} pageTitle={`Site visit · ${quote.title}`}>
+    <VisitFrame title={quote.title} subtitle={whoAndWhere(quote)} back={{ to: `/roofing/${quote.id}`, label: quote.title }} pageTitle={`${t("Site visit")} · ${quote.title}`}>
       <Centered>
-        <EmptyState icon="lock" title={`This estimate was ${word}`} action={<Link className={`btn btn-primary ${styles.touch}`} to={`/roofing/${quote.id}`}>Open the project</Link>}>
-          Open it again from the project first, then check it and sign here.
+        <EmptyState icon="lock" title={t("This estimate was {word}", { word })} action={<Link className={`btn btn-primary ${styles.touch}`} to={`/roofing/${quote.id}`}>{t("Open the project")}</Link>}>
+          {t("Open it again from the project first, then check it and sign here.")}
         </EmptyState>
       </Centered>
     </VisitFrame>
@@ -211,10 +231,10 @@ export function VisitClosed({ quote }: { quote: Pick<EstimateQuote, "id" | "titl
 /** Nothing on the estimate yet: it gets priced in the office first. */
 export function VisitEmpty({ quote }: { quote: Pick<EstimateQuote, "id" | "title" | "client" | "property"> }) {
   return (
-    <VisitFrame title={quote.title} subtitle={whoAndWhere(quote)} back={{ to: `/roofing/${quote.id}`, label: quote.title }} pageTitle={`Site visit · ${quote.title}`}>
+    <VisitFrame title={quote.title} subtitle={whoAndWhere(quote)} back={{ to: `/roofing/${quote.id}`, label: quote.title }} pageTitle={`${t("Site visit")} · ${quote.title}`}>
       <Centered>
-        <EmptyState icon="roofing" title="Nothing on this estimate yet" action={<Link className={`btn btn-primary ${styles.touch}`} to={`/roofing/${quote.id}`}>Open the project</Link>}>
-          Measure the roof and price it on the project first. Then check it here with the homeowner.
+        <EmptyState icon="roofing" title={t("Nothing on this estimate yet")} action={<Link className={`btn btn-primary ${styles.touch}`} to={`/roofing/${quote.id}`}>{t("Open the project")}</Link>}>
+          {t("Measure the roof and price it on the project first. Then check it here with the homeowner.")}
         </EmptyState>
       </Centered>
     </VisitFrame>
@@ -231,7 +251,7 @@ export function VisitLoading({ kind }: { kind: "visit" | "sign" | "signed" }) {
   );
   return (
     <VisitFrame title={head} back={null} me={false}>
-      <Loading label="Loading the estimate" className={styles.loading}>
+      <Loading label={t("Loading the estimate")} className={styles.loading}>
         {kind === "visit" && (
           // As the screen lays out: what to change on the left (a sheet in portrait), the paper on the right.
           <div className={styles.visit}>
