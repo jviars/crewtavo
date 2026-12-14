@@ -19,7 +19,7 @@ import { quotePromoRule } from "@crewtavo/core/promos";
 import { isReportRoof, roofReportOf } from "@crewtavo/core/roofing";
 import { brandColor } from "@crewtavo/core/social";
 import { BOOK_ONLINE_MAX } from "@crewtavo/core/bookOnline";
-import { languageChoice, LOCALES, translator, type Locale } from "@crewtavo/core/i18n";
+import { languageChoice, LOCALES, msg, translator, type Locale } from "@crewtavo/core/i18n";
 import { changeableOnline, openSlots, SLOT_DAYS, SLOT_LEAD_DAYS, slotStep, workdays, type OpenSlot } from "@crewtavo/core/slots";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
 import { visitPeople } from "@crewtavo/core/visitPeople";
@@ -123,8 +123,11 @@ export async function link(c: Parameters<typeof appUrl>[0], kinds: LinkKind[] = 
 const SITE_PATHS = /\/hub\/[^/]+(?:\/(?:pay|print-ticket|autopay\/(?:setup|finish|confirm)|(?:drawings|photos)\/[^/]+))?$/;
 export const SITE_ONLY = "This code is only for paying or saving a card. Ask the business for your own link to see the rest.";
 
-/** An invoice reached through a copy of a link made without the money. */
-export const NO_MONEY_INVOICE = "This copy of the link leaves out invoices and payments. Open the invoice in Crewtavo instead.";
+/**
+ * An invoice reached through a copy of a link made without the money. Marked with msg() so its usted
+ * version (es/clientErrors.ts) is found: the office reads it too, and the plain line speaks to the team.
+ */
+export const NO_MONEY_INVOICE = msg("This copy of the link leaves out invoices and payments. Open the invoice in Crewtavo instead.");
 
 /**
  * Stops a quote, invoice or client link the office has replaced: "Reset this client's links" on the

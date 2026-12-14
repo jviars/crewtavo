@@ -21,7 +21,7 @@
  *   line…                      an offer's line ("Smith roof, Tue Nov 3 to Thu Nov 5, 24 squares,
  *                              $2,040"): its dates, squares and days in Spanish, the rest as it is
  *   month…                     a month and year written out ("December 2026"), in Spanish
- *   long…                      a date with its month written out ("December 14, 2026"), in Spanish
+ *   long…                      a date with its month written out ("December 14, 2026", or "December 14"), in Spanish
  *   anything else              left as it is (a visit's title, a person's name, an amount)
  *
  * Notifications are read by their kind (notifications.kind): each kind's writers have their own
@@ -84,7 +84,7 @@ const A_LONG_MONTH = `(?:${LONG_MONTHS.join("|")})`;
 function captureSource(name: string): string {
   if (/^(when|was|date|time)/.test(name)) return A_DATE;
   if (/^month/.test(name)) return `${A_LONG_MONTH} \\d{4}`;
-  if (/^long/.test(name)) return `${A_LONG_MONTH} \\d{1,2}, \\d{4}`;
+  if (/^long/.test(name)) return `${A_LONG_MONTH} \\d{1,2}(?:, \\d{4})?`;
   if (/^(count|number|days|hours)/.test(name)) return "\\d[\\d,.]*";
   return ".+?";
 }
@@ -150,12 +150,13 @@ export function spanishDate(text: string, label = false): string | null {
   return null;
 }
 
-/** "December 2026" → "diciembre de 2026", "December 14, 2026" → "14 de diciembre de 2026". */
+/** "December 2026" → "diciembre de 2026", "December 14, 2026" → "14 de diciembre de 2026", "December 14" → "14 de diciembre". */
 function spanishLongDate(text: string): string | null {
-  const g = text.trim().match(new RegExp(`^(?<mon>${A_LONG_MONTH})(?: (?<d>\\d{1,2}),)? (?<y>\\d{4})$`))?.groups;
-  if (!g) return null;
+  const g = text.trim().match(new RegExp(`^(?<mon>${A_LONG_MONTH})(?: (?<d>\\d{1,2})(?:,)?)?(?: (?<y>\\d{4}))?$`))?.groups;
+  if (!g || (!g.d && !g.y)) return null;
   const month = ES_LONG_MONTHS[LONG_MONTHS.indexOf(g.mon!)];
-  return g.d ? `${Number(g.d)} de ${month} de ${g.y}` : `${month} de ${g.y}`;
+  const day = g.d ? `${Number(g.d)} de ` : "";
+  return `${day}${month}${g.y ? ` de ${g.y}` : ""}`;
 }
 
 /** "Smith roof, Tue Nov 3 to Thu Nov 5, 24 squares, $2,040" with its dates, squares and days in Spanish. */
