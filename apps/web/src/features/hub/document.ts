@@ -782,7 +782,7 @@ export function clientMethodText(label: string): string {
  * know becomes the safe whole sentence rather than staying English in the middle of the page.
  */
 export function clientAutopayRefusal(reason: string): string {
-  const translated = translateError(t.locale, reason);
+  const translated = translateError(t.locale, reason, true);
   if (t.locale !== "es" || translated !== reason) return translated;
   return t("We couldn't save that card or bank account. Try again or use another one.");
 }

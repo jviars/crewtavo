@@ -513,7 +513,7 @@ export const ERRORS: PatternTable = [
   ["Send the file first, then try again.", "Primero envía el archivo e intenta de nuevo."],
   ["That's a lot sent today. Try again tomorrow, or call the office.", "Hoy enviaste mucho. Intenta de nuevo mañana o llama a la oficina."],
   ["That file is bigger than the one you picked. Send it again.", "Ese archivo es más grande que el que elegiste. Envíalo de nuevo."],
-  ["This business has taken in a lot of files today, so it can't take more until tomorrow. Email them instead.", "Esta empresa recibió muchos archivos hoy, así que no puede recibir más hasta mañana. Mándales un correo."],
+  ["This business has taken in a lot of files today, so it can't take more until tomorrow. Email them instead.", "Esta empresa recibió muchos archivos hoy, así que no puede recibir más hasta mañana. Envíalos por correo."],
   ["Too many sign-in links. Wait a while and try again.", "Demasiados enlaces de inicio de sesión. Espera un rato e intenta de nuevo."],
   ["Say yes or no.", "Responde sí o no."],
   ["Nobody asked you about that day.", "Nadie te preguntó por ese día."],
