@@ -266,6 +266,35 @@ describe("setting up a business", () => {
     expect(rpcs.map((r) => r.name)).not.toContain("merge_company_settings");
   });
 
+  it("keeps the language asked on setup as the owner's and the one the clients' side starts in", async () => {
+    const profiles: unknown[] = [];
+    const rpcs: Array<{ name: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/auth/v1/user") return Response.json({ id: "user-1", aud: "authenticated", role: "authenticated" });
+      if (url.pathname.startsWith("/rest/v1/rpc/")) rpcs.push({ name: url.pathname.slice("/rest/v1/rpc/".length), body: JSON.parse(String(init?.body)) });
+      if (url.pathname === "/rest/v1/profiles" && init?.method === "PATCH") profiles.push({ query: url.search, body: JSON.parse(String(init.body)) });
+      return Response.json(url.pathname === "/rest/v1/rpc/create_company" ? "company-1" : []);
+    });
+    const make = (extra: Record<string, unknown>) =>
+      request("/api/companies", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ name: "Acme Lawn", timezone: "America/Chicago", terms_version: TERMS_VERSION, ...extra }) });
+    expect((await make({ usage_reports: true, locale: "es" })).status).toBe(201);
+    // One write of the setup's answers, and the owner's own language on their profile.
+    expect(rpcs.filter((r) => r.name === "merge_company_settings")).toEqual([
+      { name: "merge_company_settings", body: { p_company: "company-1", p_settings: { usage_reports: { enabled: true, asked: true }, locale: "es" } } },
+    ]);
+    expect(profiles).toEqual([{ query: "?user_id=eq.user-1", body: { locale: "es" } }]);
+    // A page that doesn't ask (language choice off) sends none: neither is set.
+    rpcs.length = 0;
+    profiles.length = 0;
+    expect((await make({})).status).toBe(201);
+    expect(rpcs.map((r) => r.name)).not.toContain("merge_company_settings");
+    expect(profiles).toEqual([]);
+    // Only a language the app has.
+    const bad = await make({ locale: "fr" });
+    expect(bad.status).toBe(400);
+  });
+
   it("takes a time zone name", async () => {
     const { rpcs, res } = create("America/Chicago");
     expect((await res).status).toBe(201);

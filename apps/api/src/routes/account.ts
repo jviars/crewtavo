@@ -289,6 +289,10 @@ account.post("/companies", requireUser, async (c) => {
       // The box on the setup's last step (ticked unless the owner unticked it); a page from before
       // it was asked sends none, and the owner hears of reports by the bell (services/usageReports.ts).
       usage_reports: z.boolean().optional(),
+      // The language asked on setup's first step, only while people may choose one: the owner's own
+      // (profiles.locale, as Settings → Profile saves it) and the one the clients' side starts in
+      // (settings.locale, Settings → Company). A page that doesn't ask sends none, and both stay unset.
+      locale: z.enum(LOCALES).optional(),
     }),
   );
   checkTermsVersion(body.terms_version);
@@ -335,13 +339,25 @@ account.post("/companies", requireUser, async (c) => {
     const texting = await adminClient(c.env).rpc("texting_starters", { p_company: companyId as string });
     if (texting.error) console.error("Couldn't add texts to the starter rules", texting.error.message);
   }
-  // Asked during setup: their answer, with nothing more to tell them.
+  // Asked during setup: their answers, with nothing more to tell them.
+  const answers = {
+    ...(body.usage_reports !== undefined && { usage_reports: { enabled: body.usage_reports, asked: true } }),
+    ...(body.locale && { locale: body.locale }),
+  };
+  if (Object.keys(answers).length) {
+    const asked = await db.rpc("merge_company_settings", { p_company: companyId as string, p_settings: answers });
+    if (asked.error) console.error("Couldn't keep the answers given during setup", asked.error.message);
+  }
   if (body.usage_reports !== undefined) {
-    const asked = await db.rpc("merge_company_settings", { p_company: companyId as string, p_settings: { usage_reports: { enabled: body.usage_reports, asked: true } } });
-    if (asked.error) console.error("Couldn't keep the answer about usage reports", asked.error.message);
     // The same answer is for the server's errors (lib/monitoring.ts).
     if (!body.usage_reports) setOwnersAllowErrorReports(false);
     void refreshErrorReports(adminClient(c.env)).catch(() => undefined);
+  }
+  // Their own screens follow once the app sees it (lib/i18n.tsx followProfile). If this fails they
+  // stay as they were, and Settings → Profile changes it.
+  if (body.locale) {
+    const theirs = await db.from("profiles").update({ locale: body.locale }).eq("user_id", c.var.userId);
+    if (theirs.error) console.error("Couldn't keep the owner's language", theirs.error.message);
   }
   // An instance on Railway: the next screens are for its web address, after connecting Railway
   // unless crewtavo.com's guided setup already did while it deployed (connectFromSetup).
