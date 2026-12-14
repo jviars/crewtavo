@@ -45,6 +45,7 @@ import { EntityStatus } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { ApiError, errorMessage, isAuthError, isNetworkError, isRestarting } from "@/lib/errors";
 import { addressLine, companyCountry, currencySymbol, formatDate, formatMoney, formatMoneyCents, formatTaxRate, timeAgo, todayIn } from "@/lib/format";
+import { clientLocale, type Locale } from "@/lib/i18n";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -137,7 +138,7 @@ async function loadQuoteRow(id: string) {
   return unwrapOne(
     await supabase()
       .from("quotes")
-      .select("id, number, title, status, message, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, deposit_percent, valid_until, recurrence_rule, active_months, starts_on, ends_on, sent_at, approved_at, approval, lost_reason, request_id, created_at, template_id, option_id, section_ids, roof_package_id, promo_code_id, promo_every_visit, promo:promo_codes(code, kind, value, description, every_visit), request:requests(promo_code, website_form_id, rejected_promo_code, promo_problem), client:clients(id, display_name, email, phone, billing_address, sms_opt_out_at, tax_exempt, tax_exempt_note), property:properties(id, line1, city, region, postal_code, lat, lng), lines:quote_line_items(kind, id, name, description, quantity, unit, unit_price, list_price, unit_cost, taxable, optional, selected, option_group, option_id, formula, sort, service_id), jobs!jobs_company_id_quote_id_fkey(id, number), change_order_for, change_job:jobs!quotes_change_order_fkey(id, number, title), package:roof_packages!quotes_roof_package_fkey(name, warranty, price_mode, markup_pct), range_low, range_high, range_accepted_at, priced_on_site_at, exact_sent_at, custom_fields, is_template, left_out, payment_schedule, drafted, opened:hub_opens(first_at, last_at)")
+      .select("id, number, title, status, message, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, deposit_percent, valid_until, recurrence_rule, active_months, starts_on, ends_on, sent_at, approved_at, approval, lost_reason, request_id, created_at, template_id, option_id, section_ids, roof_package_id, promo_code_id, promo_every_visit, promo:promo_codes(code, kind, value, description, every_visit), request:requests(promo_code, website_form_id, rejected_promo_code, promo_problem), client:clients(id, display_name, email, phone, billing_address, sms_opt_out_at, tax_exempt, tax_exempt_note, locale), property:properties(id, line1, city, region, postal_code, lat, lng), lines:quote_line_items(kind, id, name, description, quantity, unit, unit_price, list_price, unit_cost, taxable, optional, selected, option_group, option_id, formula, sort, service_id), jobs!jobs_company_id_quote_id_fkey(id, number), change_order_for, change_job:jobs!quotes_change_order_fkey(id, number, title), package:roof_packages!quotes_roof_package_fkey(name, warranty, price_mode, markup_pct), range_low, range_high, range_accepted_at, priced_on_site_at, exact_sent_at, custom_fields, is_template, left_out, payment_schedule, drafted, opened:hub_opens(first_at, last_at)")
       .eq("id", id)
       .order("sort", { referencedTable: "lines" })
       .maybeSingle(),
@@ -316,6 +317,8 @@ export function paperDocument(input: {
   viewed: string | null;
   date: string;
   contract: QuoteContract | null;
+  /** The language the copy is written in: the client's own, or English when the office flips its preview. */
+  locale?: Locale | null;
 }): DocumentData {
   const { quote: q, lines, options } = input;
   const signed = isSignedQuote(q.status);
@@ -326,6 +329,7 @@ export function paperDocument(input: {
     optionId: printed,
     options: options.length && !signed ? documentOptions(sortOptions(options), lines, moneyOf(q)) : undefined,
     contract: input.contract,
+    locale: input.locale,
   });
 }
 
@@ -1125,6 +1129,10 @@ function QuotePaper({ quote: q, options, viewed, sheet, print }: { quote: QuoteR
   const terms = useQuoteContract(input);
   const contract = useSameContent(terms.contract ?? (terms.error ? NO_CONTRACT : null));
   const ready = !isPending && contract !== null;
+  // The copy as the client will read it: in their language, with a switch for the office to read it in English.
+  const clientLang = clientLocale(q.client?.locale, session.company.settings?.locale);
+  const [englishPreview, setEnglishPreview] = useState(false);
+  const paperLang: Locale = clientLang === "es" && !englishPreview ? "es" : "en";
   const data = useMemo(
     () =>
       ready
@@ -1136,9 +1144,10 @@ function QuotePaper({ quote: q, options, viewed, sheet, print }: { quote: QuoteR
             // The day it was sent, else the day it was made, as its {Date} says it.
             date: quoteDate(q, tz),
             contract,
+            locale: paperLang,
           })
         : null,
-    [ready, q, options, viewed, tz, contract, fields],
+    [ready, q, options, viewed, tz, contract, fields, paperLang],
   );
   const paperTemplate = useMemo(() => contractTemplate(template, contract), [template, contract]);
   // While another option's contract loads, the pages stay as they were rather than blinking out.
@@ -1167,6 +1176,14 @@ function QuotePaper({ quote: q, options, viewed, sheet, print }: { quote: QuoteR
             <p className="muted small" style={{ margin: 0 }}>
               The contract didn't load, so it's not on the pages below.{" "}
               <button type="button" className="btn btn-sm btn-ghost" onClick={terms.refetch}>Try again</button>
+            </p>
+          )}
+          {clientLang === "es" && (
+            <p className="muted small" style={{ margin: 0 }}>
+              The client's copy is in Spanish.{" "}
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEnglishPreview((on) => !on)}>
+                {englishPreview ? "Preview it in Spanish" : "Preview it in English"}
+              </button>
             </p>
           )}
           {onScreen.current ? (

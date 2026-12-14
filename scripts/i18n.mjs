@@ -33,6 +33,8 @@ export const COVERED = [
   "apps/web/src/features/settings/Language.tsx",
   // The Client Hub, and the client's side of booking. BookingAdminPage and EmbedDialog are the office's.
   "apps/web/src/features/hub",
+  // The documents estimates and invoices print as (samples.ts is the template builder's English filler, the office's own).
+  ...["EstimateDocument.tsx", "build.ts", "data.ts", "letterhead.ts", "paginate.ts", "paper.ts", "pdfPrint.ts", "types.ts", "words.ts"].map((f) => `apps/web/src/features/documents/${f}`),
   ...["BookingFormPage.tsx", "PricedBooking.tsx", "BookedOnline.tsx", "embed.ts"].map((f) => `apps/web/src/features/booking/${f}`),
   // Team chat (all of it but its settings page, an office screen: that page's voice notes and direct messages parts are files of their own, so covered), and reading guides.
   ...fs.readdirSync(path.join(ROOT, "apps/web/src/features/chat")).filter((f) => /\.tsx?$/.test(f) && f !== "ChatSettingsPage.tsx").sort().map((f) => `apps/web/src/features/chat/${f}`),

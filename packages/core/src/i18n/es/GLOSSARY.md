@@ -96,5 +96,22 @@ Read the line in its screen before writing it: the same English can need differe
 | Good / Better / Best (service tiers) | Bueno / Mejor / El mejor | |
 | Referral credit | Crédito por referidos | |
 | Promo code | Código promocional | |
+| Terms and conditions | Términos y condiciones | |
+| Subtotal / Total | Subtotal / Total | |
+| Prepared for / Bill to | Preparado para / Facturar a | |
+| Page (of a document) | Página | "Página 2 de 3" |
+| Warranty | Garantía | |
+| Workmanship | Mano de obra | |
+| Insured | Asegurado | "Asegurado por {insurer}" on letterhead |
+| License (a contractor's) | Licencia | |
+| Tax | Impuestos | Generic only; a named tax (VAT, GST/HST) stays as named |
+| Tax exempt | Sin impuestos | |
+| Retainage | Retención | "Retención (se factura después)" |
+| Not included | No incluye | On an estimate |
+| Initials (a signer's) | Iniciales | |
+| Customer | Cliente | The signature line's default label |
+| How often (recurring work) | Frecuencia | "Cada 2 semanas" beside it |
+| per visit | por visita | "Total por visita" |
+| Google review | Reseña de Google | |
 
 Dates and times follow `es-US`: "jue, 15 de oct", "9:20 a.m.". Money stays as in the US: "$1,234.50".

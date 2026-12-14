@@ -12,14 +12,14 @@
 import { addressLines, contractValues, depositFor, fillIn, resolveSections, sectionsHash, type ContractInput, type ContractOption, type LibrarySection } from "@crewtavo/core/contracts";
 import { paperSize, pickTemplate, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import type { ClientChecklist } from "@crewtavo/core/forms";
-import { promoRuleWords } from "@crewtavo/core/promos";
+import { translator, type Locale, type Translate } from "@crewtavo/core/i18n";
 import { businessCountry } from "@crewtavo/core/countries";
-import { countsOn, lineTotal, optionBaseTotal, regularPrice, optionTierLabels, optionTotals, quoteTotals, scheduleAmounts, scheduleDueText, scheduleRows, taxName, taxNumber, toCents, type Amount, type OptionLine } from "@crewtavo/core/money";
-import { notIncludedText } from "@crewtavo/core/estimates";
+import { countsOn, lineTotal, optionBaseTotal, regularPrice, optionTierLabels, optionTotals, quoteTotals, scheduleAmounts, scheduleRows, taxName, taxNumber, toCents, type Amount, type OptionLine, type ScheduleRow } from "@crewtavo/core/money";
+import { notIncluded } from "@crewtavo/core/estimates";
 import { isPackagePicturePath, packagePictureSrc } from "@crewtavo/core/presets";
 import { isIsoDate } from "@crewtavo/core/time";
 import { logoUrl } from "@/lib/files";
-import { companyCountry, dateIn, formatDate, todayIn } from "@/lib/format";
+import { companyCountry, dateIn, todayIn } from "@/lib/format";
 import { escapeHtml } from "@/lib/html";
 import { scheduleText } from "../jobs/repeatText";
 import type { DocumentCompany, DocumentContract, DocumentData, DocumentLine, DocumentOption, DocumentSection, DocumentSignature } from "./types";
@@ -38,6 +38,46 @@ type Address = { line1?: string | null; line2?: string | null; city?: string | n
 export { addressLines };
 
 export { initials, inkOn, licenseLine, longDate, quantityLabel, readableOnWhite, shortDate, taxLine, taxNumberLine, websiteLabel } from "./words";
+
+/** Fixed words in English, for the office's documents and callers with no language of their own. */
+const EN = translator("en");
+
+/**
+ * When one payment in a schedule is due, in the document's language: whole sentences, with the day
+ * written as the rest of the document writes its dates. The English is core scheduleDueText's, word
+ * for word, so an English document reads as it always has.
+ */
+export function documentScheduleDueText(row: Pick<ScheduleRow, "due" | "on" | "after">, t: Translate): string {
+  const day = (iso: string) => shortDate(iso, undefined, companyCountry(), t.locale);
+  switch (row.due) {
+    case "approval":
+      return t("When the quote is approved");
+    case "date":
+      if (row.on) return t("On {date}", { date: day(row.on) });
+      return row.after != null ? t.plural(Number(row.after), { one: "{count} day after the quote is approved", other: "{count} days after the quote is approved" }) : t("On a date");
+    case "work_starts":
+      return t("When the work starts");
+    case "work_done":
+      return t("When the work is done");
+    default:
+      return t("When it's invoiced");
+  }
+}
+
+/**
+ * "Not included: Drip edge and Ridge cap." in the document's language: only the fixed words
+ * translate; the business's item names stay as typed. Null with none, as core notIncludedText.
+ */
+export function notIncludedLine(leftOut: unknown, shownOptionId: string | null, onIt: readonly string[], t: Translate): string | null {
+  const on = new Set(onIt.map((n) => n.trim().toLowerCase()));
+  const names = [...new Set(notIncluded(leftOut).filter((x) => x.option_id === null || x.option_id === shownOptionId).map((x) => x.name))].filter((n) => !on.has(n.toLowerCase()));
+  if (!names.length) return null;
+  const items = names.length === 1 ? names[0]! : t("{others} and {last}", { others: names.slice(0, -1).join(", "), last: names.at(-1) });
+  return t("Not included: {items}.", { items });
+}
+
+/** The tier word on an option's card as the document reads it: the standard words translate; one the business typed stays as typed. */
+export const documentTierWord = (word: string, t: Translate) => (word === "Good" ? t("Good", { context: "tier" }) : word === "Better" ? t("Better", { context: "tier" }) : word === "Best" ? t("Best", { context: "tier" }) : word);
 
 // ---------------------------------------------------------------------------------------------
 // A quote as a document
@@ -247,11 +287,11 @@ export interface DocumentQuote {
  * open, worked out on the total shown (core scheduleAmounts, as the database will keep it). Null
  * without one.
  */
-export function quoteSchedule(quote: Pick<DocumentQuote, "payment_schedule" | "approval" | "total">, signed: boolean): DocumentData["schedule"] {
+export function quoteSchedule(quote: Pick<DocumentQuote, "payment_schedule" | "approval" | "total">, signed: boolean, t: Translate = EN): DocumentData["schedule"] {
   const kept = signed && quote.approval && typeof quote.approval === "object" ? scheduleRows((quote.approval as { payment_schedule?: unknown }).payment_schedule) : [];
   const rows = signed ? kept.map((r) => ({ ...r, amount: Number((r as { amount?: Amount }).amount ?? 0) })) : scheduleAmounts(scheduleRows(quote.payment_schedule), quote.total).rows;
   if (!rows.length) return null;
-  return rows.map((r, i) => ({ name: `Payment ${i + 1}`, due: scheduleDueText(r, (iso) => shortDate(iso, undefined, companyCountry())), amount: r.amount }));
+  return rows.map((r, i) => ({ name: t("Payment {number}", { number: i + 1 }), due: documentScheduleDueText(r, t), amount: r.amount }));
 }
 
 /** The rate the tax was worked out at, when it's known: "VAT (20%)" in the totals. */
@@ -303,6 +343,12 @@ export type OfferedOption = Omit<DocumentOption, "chosen">;
 
 /** What a screen knows beyond the quote: who it's for, its date. */
 export interface DocumentExtras {
+  /**
+   * The language the document is written in: the client's own for their copy and the office's
+   * preview of it, English for the office's own reading. Its fixed words, schedule, repeat and
+   * promo lines follow it; what the business typed stays as typed.
+   */
+  locale?: Locale | null;
   client?: { name: string; lines: string[] };
   /** The date it's dated; else when it was sent, else when it was made. */
   date?: string | null;
@@ -372,8 +418,13 @@ export function documentLines(lines: readonly DocumentQuoteLine[], shownOptionId
 /** An option as it's named to the customer: "Better · Designer shingle", or just its name without a tier. */
 export const choiceLabel = (choice: { name: string; tier?: string | null }) => `${choice.tier?.trim() ? `${choice.tier.trim()} · ` : ""}${choice.name.trim()}`;
 
-/** "Your choice: Better · Designer shingle", in the strip of a copy being signed or signed. */
-export const choiceFact = (choice: { name: string; tier?: string | null }) => `Your choice: ${choiceLabel(choice)}`;
+/** "Your choice: Better · Designer shingle", in the strip of a copy being signed or signed, in the document's language. */
+export const choiceFact = (choice: { name: string; tier?: string | null }, t: Translate = EN) =>
+  t("Your choice: {choice}", { choice: `${choice.tier?.trim() ? `${documentTierWord(choice.tier.trim(), t)} · ` : ""}${choice.name.trim()}` });
+
+/** The discount's label in the totals: the promo's code, with its rule as part of the same whole line. */
+const promoDiscountLabel = (code: string, everyVisit: boolean | null | undefined, t: Translate) =>
+  everyVisit == null ? t("Promo code {code}", { code }) : everyVisit ? t("Promo code {code} · off every visit", { code }) : t("Promo code {code} · one-time discount", { code });
 
 /**
  * A quote as an estimate document, with its signatures once it's signed. With options, it prints
@@ -381,6 +432,7 @@ export const choiceFact = (choice: { name: string; tier?: string | null }) => `Y
  * signed for), and compares the options while the customer is still deciding.
  */
 export function quoteDocument(quote: DocumentQuote, lines: readonly DocumentQuoteLine[], extras: DocumentExtras = {}): DocumentData {
+  const t = translator(extras.locale);
   const discount = Number(quote.discount_amount ?? 0);
   // A percent of the total being signed, else never more than it: a cheaper option or a price set on site can come to less (as {Deposit} says).
   const deposit = Number(depositFor(quote.deposit_amount ?? 0, quote.total ?? 0, quote.deposit_percent));
@@ -391,27 +443,28 @@ export function quoteDocument(quote: DocumentQuote, lines: readonly DocumentQuot
   const options = !approval && !choice && count >= 2 && count <= 3 ? extras.options!.map((o) => ({ ...o, chosen: o.id === shown })) : null;
   const contract = extras.contract !== undefined ? extras.contract : signedContract(approval);
   const printed = documentLines(lines, shown);
-  const notIn = notIncludedText(quote.left_out, shown, printed.map((l) => l.name));
+  const notIn = notIncludedLine(quote.left_out, shown, printed.map((l) => l.name), t);
   return {
     kind: "estimate",
     number: quote.number,
+    locale: t.locale,
     date: extras.date ?? quote.sent_at ?? quote.created_at ?? null,
     validUntil: quote.valid_until ?? null,
     // No project name, package or roof size under the address: only, signing for an option, which one, and the business's fields marked to print.
-    facts: [...(choice ? [choiceFact(choice)] : []), ...fieldFacts(quote.pdf_fields)],
+    facts: [...(choice ? [choiceFact(choice, t)] : []), ...fieldFacts(quote.pdf_fields)],
     client: extras.client ?? { name: quote.client?.display_name ?? "", lines: addressLines(quote.property) },
     lines: printed,
     subtotal: Number(quote.subtotal ?? 0),
     discount,
-    discountLabel: discount > 0 && quote.promo?.code ? `Promo code ${quote.promo.code}${quote.promo.every_visit != null ? ` · ${promoRuleWords(quote.promo.every_visit)}` : ""}` : undefined,
+    discountLabel: discount > 0 && quote.promo?.code ? promoDiscountLabel(quote.promo.code, quote.promo.every_visit, t) : undefined,
     tax: Number(quote.tax_amount ?? 0),
     ...rateOf(quote.tax_rate),
     ...exemption(quote.client, quote.tax_amount),
     total: Number(quote.total ?? 0),
     deposit: deposit > 0 ? deposit : null,
-    schedule: quoteSchedule(quote, approval !== null),
+    schedule: quoteSchedule(quote, approval !== null, t),
     ...(extras.reviews ? { reviews: extras.reviews } : {}),
-    repeats: quote.recurrence_rule ? scheduleText(quote.recurrence_rule, quote.active_months) : null,
+    repeats: quote.recurrence_rule ? scheduleText(quote.recurrence_rule, quote.active_months, t) : null,
     notes: [quote.message?.trim(), notIn].filter(Boolean).join("\n\n") || null,
     signatures: extras.signatures ?? approvalSignatures(quote.approval, quote.approved_at),
     ...(contract ? { contract: { sections: contract.sections } } : {}),
@@ -629,31 +682,47 @@ export interface DocumentInvoice {
   checklists?: readonly ClientChecklist[];
 }
 
+/** A checklist answer in the document's language: fixed yes/no and signature words translate, while typed answers stay as typed. */
+export function checklistAnswerText(answer: { text: string; type?: string }, t: Translate): string {
+  if (answer.type === "check" || (!answer.type && (answer.text === "Yes" || answer.text === "No"))) {
+    return answer.text === "Yes" ? t("Yes") : answer.text === "No" ? t("No") : answer.text;
+  }
+  if (answer.type === "signature" && answer.text === "Signed") return t("Signed");
+  return answer.text;
+}
+
 /** Each checklist as a section of its own: its name and visit day, then a row for each answer. */
-export const checklistSections = (checklists: readonly ClientChecklist[] = []): DocumentSection[] =>
+export const checklistSections = (checklists: readonly ClientChecklist[] = [], t: Translate = EN): DocumentSection[] =>
   checklists.map((c, i) => ({
     id: `checklist-${i}`,
-    title: c.visit_on ? `${c.name} · ${formatDate(c.visit_on)}` : c.name,
-    html: `<table><tbody>${c.answers.map((a) => `<tr><td>${escapeHtml(a.label)}</td><td>${escapeHtml(a.text).replace(/\n/g, "<br>")}</td></tr>`).join("")}</tbody></table>`,
+    title: c.visit_on ? `${c.name} · ${shortDate(c.visit_on, undefined, companyCountry(), t.locale)}` : c.name,
+    html: `<table><tbody>${c.answers.map((a) => `<tr><td>${escapeHtml(a.label)}</td><td>${escapeHtml(checklistAnswerText(a, t)).replace(/\n/g, "<br>")}</td></tr>`).join("")}</tbody></table>`,
     place: "terms",
     initials: false,
   }));
+
+/** A referral credit's note in the document's language: the server's fixed shapes translate; anything else is as it came. */
+export function creditNoteLabel(note: string, t: Translate): string {
+  if (note === "Referral credit") return t("Referral credit");
+  const friend = /^Referral credit: thanks for referring (.+)$/.exec(note);
+  return friend ? t("Referral credit: thanks for referring {friend}", { friend: friend[1]! }) : note;
+}
 
 /**
  * Each credit as much of it as the invoice takes, in the order they went on, so they add up to
  * credit_amount. A void invoice keeps the credit it was sent with after the credits are given
  * back, so what no credit accounts for is one "Referral credit" line.
  */
-function invoiceCredits(credits: ReadonlyArray<{ amount: Amount; note: string }>, total: number) {
+function invoiceCredits(credits: ReadonlyArray<{ amount: Amount; note: string }>, total: number, t: Translate) {
   let left = Math.round(total * 100);
   const lines: Array<{ label: string; amount: number }> = [];
   for (const c of credits) {
     const cents = Math.min(Math.round(Number(c.amount) * 100), left);
     if (cents <= 0) break;
-    lines.push({ label: c.note, amount: cents / 100 });
+    lines.push({ label: creditNoteLabel(c.note, t), amount: cents / 100 });
     left -= cents;
   }
-  if (left > 0) lines.push({ label: "Referral credit", amount: left / 100 });
+  if (left > 0) lines.push({ label: t("Referral credit"), amount: left / 100 });
   return lines;
 }
 
@@ -663,18 +732,21 @@ function invoiceCredits(credits: ReadonlyArray<{ amount: Amount; note: string }>
  * `lateFeeNote` (core lateFeeNotice, where a late fee could still go on it) is printed as the last
  * paragraph of its notes, so the client is told about the fee before one is added.
  */
-export function invoiceDocument(inv: DocumentInvoice, extras: { timeZone: string; contract?: DocumentContract | null; lateFeeNote?: string | null }): DocumentData {
+export function invoiceDocument(inv: DocumentInvoice, extras: { timeZone: string; contract?: DocumentContract | null; lateFeeNote?: string | null; locale?: Locale | null }): DocumentData {
+  const t = translator(extras.locale);
+  const day = (at: string) => shortDate(dateIn(at, extras.timeZone), undefined, companyCountry(), t.locale);
   // Printed as deductions from the total ("−$500.00"); a refund's negative amount adds back. A
   // payment that was only a tip doesn't change what's owed, so it isn't among them.
   const payments = inv.payments
     .filter((p) => Number(p.amount) !== 0)
-    .map((p) => ({ label: `${Number(p.amount) > 0 ? "Paid" : "Refunded"} ${formatDate(dateIn(p.received_at, extras.timeZone))}`, amount: Number(p.amount) }));
-  if (Number(inv.retainage_amount) > 0) payments.unshift({ label: "Retainage (billed later)", amount: Number(inv.retainage_amount) });
+    .map((p) => ({ label: Number(p.amount) > 0 ? t("Paid {date}", { date: day(p.received_at) }) : t("Refunded {date}", { date: day(p.received_at) }), amount: Number(p.amount) }));
+  if (Number(inv.retainage_amount) > 0) payments.unshift({ label: t("Retainage (billed later)"), amount: Number(inv.retainage_amount) });
   const discount = Math.min(Number(inv.discount_amount), Math.max(Number(inv.subtotal), 0));
   return {
     kind: "invoice",
-    ...(inv.credits?.length || Number(inv.credit_amount ?? 0) > 0 ? { credits: invoiceCredits(inv.credits ?? [], Number(inv.credit_amount ?? 0)) } : {}),
+    ...(inv.credits?.length || Number(inv.credit_amount ?? 0) > 0 ? { credits: invoiceCredits(inv.credits ?? [], Number(inv.credit_amount ?? 0), t) } : {}),
     number: inv.number,
+    locale: t.locale,
     date: inv.issued_on,
     dueOn: inv.due_on,
     title: inv.subject,
@@ -683,7 +755,7 @@ export function invoiceDocument(inv: DocumentInvoice, extras: { timeZone: string
     lines: documentLines(inv.lines.map((l) => ({ ...l, option_id: null }))),
     subtotal: Number(inv.subtotal),
     discount,
-    discountLabel: discount > 0 && inv.promo?.code ? `Promo code ${inv.promo.code}` : undefined,
+    discountLabel: discount > 0 && inv.promo?.code ? promoDiscountLabel(inv.promo.code, null, t) : undefined,
     tax: Number(inv.tax_amount),
     ...rateOf(inv.tax_rate),
     ...exemption(inv.client, inv.tax_amount),
@@ -691,110 +763,11 @@ export function invoiceDocument(inv: DocumentInvoice, extras: { timeZone: string
     payments,
     balanceDue: Number(inv.balance_due),
     notes: [inv.notes?.trim(), extras.lateFeeNote?.trim()].filter(Boolean).join("\n\n") || null,
-    ...(extras.contract || inv.checklists?.length ? { contract: { sections: [...(extras.contract?.sections ?? []), ...checklistSections(inv.checklists)] } } : {}),
+    ...(extras.contract || inv.checklists?.length ? { contract: { sections: [...(extras.contract?.sections ?? []), ...checklistSections(inv.checklists, t)] } } : {}),
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Samples for the template builder
-// ---------------------------------------------------------------------------------------------
-
-function sample(lines: Array<[name: string, quantity: number, unit: string, price: number, description?: string]>, rest: Omit<DocumentData, "kind" | "lines" | "subtotal" | "discount" | "tax" | "total" | "number" | "date" | "validUntil">): DocumentData {
-  const docLines = lines.map(([name, quantity, unit, unit_price, description]) => ({ name, description: description ?? null, quantity, unit, unit_price, total: lineTotal(quantity, unit_price) }));
-  const subtotal = docLines.reduce((sum, l) => sum + toCents(l.total), 0) / 100;
-  const today = new Date();
-  const until = new Date(today.getTime() + 30 * 86_400_000);
-  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  return { kind: "estimate", number: 1042, date: iso(today), validUntil: iso(until), lines: docLines, subtotal, discount: 0, tax: 0, total: subtotal, ...rest };
-}
-
-/** A believable roof estimate, for the live preview and "Print a sample". */
-export const SAMPLE_DOCUMENT: DocumentData = sample(
-  [
-    ["Architectural shingle roof", 24.2, "square", 560, "Installed, with 10% for waste"],
-    ["Tear-off and disposal", 22, "square", 85, "One layer"],
-    ["Drip edge", 210, "ft", 3.5, "Eaves and rakes"],
-    ["Ridge cap", 64, "ft", 9, "Ridges and hips"],
-    ["Valley flashing", 38, "ft", 8],
-    ["Ridge vent", 48, "ft", 9],
-    ["Pipe boot", 3, "ea", 45],
-    ["Dumpster", 1, "ea", 450, "And cleanup"],
-    ["Building permit", 1, "ea", 250],
-  ],
-  { client: { name: "Alex Morgan", lines: ["1482 Maple Ave", "Springfield, IL 62704"] }, deposit: null },
-);
-
-/** A plain estimate for any other trade. */
-export const SAMPLE_GENERAL_DOCUMENT: DocumentData = sample(
-  [
-    ["Labor, two-person crew", 12, "hr", 95],
-    ["Materials", 1, "ea", 860, "Everything the job needs, delivered"],
-    ["Equipment rental", 1, "ea", 180],
-    ["Cleanup and haul away", 1, "ea", 150],
-  ],
-  { client: { name: "Alex Morgan", lines: ["1482 Maple Ave", "Springfield, IL 62704"] }, deposit: null },
-);
-
-const SAMPLE_CLIENT = { client: { name: "Alex Morgan", lines: ["1482 Maple Ave", "Springfield, IL 62704"] }, deposit: null };
-
-/** An estimate from each trade's price list (its preset), for the trades that have their own. */
-export const TRADE_SAMPLES: Record<string, DocumentData> = {
-  roofing_exteriors: SAMPLE_DOCUMENT,
-  plumbing: sample([
-    ["Water heater install, 50 gal gas", 1, "ea", 1850, "Remove and haul away the old tank"],
-    ["Shut-off valve replacement", 1, "ea", 185],
-    ["Labor", 1.5, "hr", 125, "Bring the gas line and venting up to code"],
-    ["Plumbing permit", 1, "ea", 125],
-  ], SAMPLE_CLIENT),
-  hvac: sample([
-    ["Central AC install, 3 ton", 1, "ea", 6500, "Matched coil, new pad and disconnect"],
-    ["Smart thermostat install", 1, "ea", 325],
-    ["New duct run", 2, "ea", 425],
-    ["Comfort maintenance plan", 12, "month", 19, "Two tune-ups a year"],
-  ], SAMPLE_CLIENT),
-  electrical: sample([
-    ["Panel upgrade, 200 amp", 1, "ea", 2850, "New panel, breakers and grounding"],
-    ["Whole-home surge protector", 1, "ea", 395],
-    ["EV charger install, Level 2", 1, "ea", 1150, "On its own 60-amp circuit"],
-    ["Electrical permit", 1, "ea", 150],
-  ], SAMPLE_CLIENT),
-  cleaning: sample([
-    ["Deep clean", 1, "visit", 325, "First visit, top to bottom"],
-    ["Bi-weekly clean", 2, "visit", 145, "Kitchen, bathrooms, dusting and floors"],
-    ["Inside oven", 1, "ea", 45],
-    ["Inside fridge", 1, "ea", 40],
-  ], SAMPLE_CLIENT),
-  pool_service: sample([
-    ["Pool opening", 1, "visit", 325, "Cover off, equipment started, water balanced"],
-    ["Weekly pool service plan", 3, "month", 165, "Chemicals included"],
-    ["Filter cleaning", 1, "ea", 125],
-    ["Salt cell cleaning", 1, "ea", 95],
-  ], SAMPLE_CLIENT),
-  pest_control: sample([
-    ["Initial treatment", 1, "visit", 199, "Inside and out"],
-    ["Quarterly pest plan", 12, "month", 45, "A visit every three months"],
-    ["Termite inspection", 1, "visit", 95],
-    ["Rodent bait station", 4, "ea", 45],
-  ], SAMPLE_CLIENT),
-  handyman: sample([
-    ["TV wall mount", 1, "ea", 149, "Wires hidden in a paintable cover"],
-    ["Drywall patch, up to 1 ft", 2, "ea", 150],
-    ["Interior door install", 1, "ea", 275],
-    ["Labor", 2, "hr", 85, "The rest of your list"],
-    ["Materials at cost", 1, "lump sum", 120],
-  ], SAMPLE_CLIENT),
-  landscaping: sample([
-    ["Landscape design plan", 1, "ea", 750],
-    ["Bed edging", 120, "ft", 8],
-    ["Shrub, 3 gal, planted", 12, "ea", 65],
-    ["Perennial, 1 gal, planted", 24, "ea", 22],
-    ["Mulch, installed", 6, "cu yd", 95, "Shredded hardwood, 3 inches deep"],
-    ["Paver patio", 240, "sq ft", 22, "Base, pavers and polymeric sand"],
-  ], SAMPLE_CLIENT),
-};
-
-/** The sample that looks like the business's own work. */
-export const sampleDocument = (trade: string | null | undefined) => (trade && TRADE_SAMPLES[trade]) || SAMPLE_GENERAL_DOCUMENT;
+export { SAMPLE_DOCUMENT, SAMPLE_GENERAL_DOCUMENT, TRADE_SAMPLES, sampleDocument } from "./samples";
 
 /**
  * A business as printed, from what the app already knows (session company, or a companies row):

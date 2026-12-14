@@ -7,6 +7,7 @@ import { addCatalog } from "../index";
 import { addPatterns } from "../patterns";
 import booking from "./booking";
 import common from "./common";
+import documents from "./documents";
 import { ERRORS } from "./errors";
 import field from "./field";
 import hub from "./hub";
@@ -17,7 +18,7 @@ import server from "./server";
 import team from "./team";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { booking, common, field, hub, office, recurrence, server, team };
+export const parts = { booking, common, documents, field, hub, office, recurrence, server, team };
 
 let installed = false;
 

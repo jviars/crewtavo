@@ -4,8 +4,12 @@
  * quantities and dates. Plain functions, so the server's PDF (apps/api/src/pdf) draws them the same
  * as the pages do; build.ts passes them on.
  */
+import { translator, type Translate } from "@crewtavo/core/i18n";
 import { taxLineLabel, taxNumberLabel, type Amount } from "@crewtavo/core/money";
 import { dateTag } from "@crewtavo/core/regional";
+
+/** Fixed words in English, for callers with no language of their own (the server's PDF until it speaks Spanish). */
+const EN = translator("en");
 
 /** "Ridgeline Roofing Co." -> "RR", for a business with no logo. */
 export function initials(name: string): string {
@@ -16,15 +20,29 @@ export function initials(name: string): string {
 /** A website as people read it: no "https://", no trailing slash. */
 export const websiteLabel = (url: string | null | undefined) => (url ?? "").trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
-/** The license line: "License #RC-104882", unless they typed the word themselves. */
-export const licenseLine = (license: string) => (/^lic/i.test(license.trim()) ? license.trim() : `License ${license.trim()}`);
+/** The license line: "License #RC-104882", unless they typed the word themselves. Only the fixed word translates. */
+export const licenseLine = (license: string, t: Translate = EN) => {
+  const clean = license.trim();
+  return /^lic/i.test(clean) ? clean : t("License {license}", { license: clean });
+};
 
-/** The business's tax number as it prints with its details: "VAT number GB123456789", "GST/HST number 123456789 RT0001". Null without one. */
-export const taxNumberLine = (company: { taxName?: string; taxNumber?: string | null }) =>
-  company.taxNumber?.trim() ? `${taxNumberLabel(company.taxName?.trim() || "Tax")} ${company.taxNumber.trim()}` : null;
+/**
+ * The business's tax number as it prints with its details: "VAT number GB123456789", "GST/HST number
+ * 123456789 RT0001". Null without one. Only the fixed words translate: the tax's own name stays as named.
+ */
+export const taxNumberLine = (company: { taxName?: string; taxNumber?: string | null }, t: Translate = EN) => {
+  if (!company.taxNumber?.trim()) return null;
+  const name = company.taxName?.trim() || "Tax";
+  // core taxNumberLabel: an acronym's own name ("VAT number"), the generic words otherwise.
+  const label = taxNumberLabel(name) === "Tax number" ? t("Tax number") : t("{tax} number", { tax: name.trim() });
+  return `${label} ${company.taxNumber.trim()}`;
+};
 
-/** The tax's line in the totals: its name and rate, "VAT (20%)", "Tax (8.875%)" (core taxLineLabel). */
-export const taxLine = (company: { taxName?: string }, data: { taxRate?: number | null }) => taxLineLabel(company.taxName?.trim() || "Tax", data.taxRate);
+/** The tax's line in the totals: its name and rate, "VAT (20%)", "Tax (8.875%)" (core taxLineLabel). Only the generic name translates. */
+export const taxLine = (company: { taxName?: string }, data: { taxRate?: number | null }, t: Translate = EN) => {
+  const name = company.taxName?.trim() || "Tax";
+  return taxLineLabel(name === "Tax" ? t("Tax", { context: "invoice" }) : name, data.taxRate);
+};
 
 // ---------------------------------------------------------------------------------------------
 // Colors on paper
@@ -83,25 +101,31 @@ function plural(word: string): string {
   return `${word}s`;
 }
 
-/** A quantity as written on the page: "24.2 sq", "210 ft", "6 sheets", or just "3" for each. */
-export function quantityLabel(quantity: Amount, unit: string | null | undefined): string {
+/**
+ * A quantity as written on the page: "24.2 sq", "210 ft", "6 sheets", or just "3" for each. In
+ * Spanish the unit is never pluralized with English endings: abbreviations read the same everywhere,
+ * and a unit the business typed is its own text, so it prints exactly as typed.
+ */
+export function quantityLabel(quantity: Amount, unit: string | null | undefined, language: string = "en"): string {
   const q = Number(quantity ?? 0);
-  const number = q.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const number = q.toLocaleString(language === "es" ? "es-US" : "en-US", { maximumFractionDigits: 2 });
   const u = (unit ?? "").trim().toLowerCase();
   if (BARE.has(u)) return number;
   const short = SHORT[u] ?? u;
+  if (language === "es") return `${number} ${short}`;
   if (ABBREVIATED.has(short) || q === 1 || /\s/.test(short) || /s$/.test(short)) return `${number} ${short}`;
   return `${number} ${plural(short)}`;
 }
 
 /**
  * "2026-10-22" or a timestamp -> "October 22, 2026", or "22 October 2026" for a business in a country
- * that writes the day first (`country`, core regional.ts dateTag); the US's way without one.
+ * that writes the day first (`country`, core regional.ts dateTag); the US's way without one. In
+ * `language` when given: Spanish writes "22 de octubre de 2026" the es-US way.
  */
-export function longDate(value: string | null | undefined, country?: string | null): string {
+export function longDate(value: string | null | undefined, country?: string | null, language?: string): string {
   if (!value) return "";
   const d = new Date(value.length === 10 ? `${value}T12:00:00` : value);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(dateTag(country), { month: "long", day: "numeric", year: "numeric" });
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(dateTag(country, language), { month: "long", day: "numeric", year: "numeric" });
 }
 
 /**
@@ -109,9 +133,9 @@ export function longDate(value: string | null | undefined, country?: string | nu
  * the date beside a signature: a moment's day where it's read, or in `timeZone` (the server's PDF says
  * whose). A day ("2026-10-24") is that day anywhere.
  */
-export function shortDate(value: string | null | undefined, timeZone?: string, country?: string | null): string {
+export function shortDate(value: string | null | undefined, timeZone?: string, country?: string | null, language?: string): string {
   if (!value) return "";
   const day = value.length === 10;
   const d = new Date(day ? `${value}T12:00:00` : value);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(dateTag(country), { month: "short", day: "numeric", year: "numeric", ...(!day && timeZone && { timeZone }) });
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(dateTag(country, language), { month: "short", day: "numeric", year: "numeric", ...(!day && timeZone && { timeZone }) });
 }

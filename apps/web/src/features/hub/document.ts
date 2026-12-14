@@ -14,19 +14,24 @@ import { depositFor, type ContractInput, type LibrarySection } from "@crewtavo/c
 import { businessCountry } from "@crewtavo/core/countries";
 import { documentColor, paperSize, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import type { ClientChecklist } from "@crewtavo/core/forms";
-import { notIncluded } from "@crewtavo/core/estimates";
 import { normalizePitch, pitchFactor } from "@crewtavo/core/geo";
-import { chosenTotals, lineTotal, optionLabels, scheduleAmounts, scheduleRows, taxLineLabel, taxName, taxNumber, toCents, type Amount, type ScheduleRow } from "@crewtavo/core/money";
-import { companyCountry, dateIn, dateLocale, formatDate, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
+import { chosenTotals, lineTotal, optionLabels, taxName, taxNumber, toCents, type Amount, type ScheduleRow } from "@crewtavo/core/money";
+import { dateIn, dateLocale, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
 import { linkToken } from "@/lib/linkToken";
 import {
+  checklistAnswerText,
+  creditNoteLabel,
+  documentScheduleDueText,
   hasContract,
   inkOn,
   invoiceDocument as buildInvoiceDocument,
   keptContract,
+  licenseLine,
   liveContract,
+  notIncludedLine,
   quoteDate,
-  shortDate,
+  quoteSchedule,
+  taxLine,
   quoteDocument as buildQuoteDocument,
   type ApprovalContract,
   type ApprovalOption,
@@ -411,45 +416,25 @@ export function hubLetterhead(company: HubCompany): DocumentCompany {
 
 /** The license line on a client page, with only its fixed word translated; a license typed with its own word stays as typed. */
 export function clientLicenseLine(license: string): string {
-  const clean = license.trim();
-  return /^lic/i.test(clean) ? clean : t("License {license}", { license: clean });
+  return licenseLine(license, t);
 }
 
 /** The tax's line in a client page's totals. Only the generic name translates; a tax the business or its country names stays as named. */
 export function clientTaxLine(company: { taxName?: string }, data: { taxRate?: number | null }): string {
-  const named = company.taxName?.trim() || "Tax";
-  return taxLineLabel(named === "Tax" ? t("Tax", { context: "invoice" }) : named, data.taxRate);
+  return taxLine(company, data, t);
 }
-
-/** A schedule's day as the client reads it: the document's English form in English, the page's language otherwise. */
-const clientScheduleDate = (iso: string) => (t.locale === "es" ? formatDate(iso) : shortDate(iso, undefined, companyCountry()));
 
 /** When one payment in a schedule is due, as a client reads it. */
 export function clientScheduleDueText(row: Pick<ScheduleRow, "due" | "on" | "after">): string {
-  switch (row.due) {
-    case "approval":
-      return t("When the quote is approved");
-    case "date":
-      if (row.on) return t("On {date}", { date: clientScheduleDate(row.on) });
-      return row.after != null ? t.plural(Number(row.after), { one: "{count} day after the quote is approved", other: "{count} days after the quote is approved" }) : t("On a date");
-    case "work_starts":
-      return t("When the work starts");
-    case "work_done":
-      return t("When the work is done");
-    default:
-      return t("When it's invoiced");
-  }
+  return documentScheduleDueText(row, t);
 }
 
 /**
- * A quote's payment schedule as the client reads it: the same amounts and signed copy as the document's
- * schedule, with its fixed words in the page's language. The office document keeps using quoteSchedule.
+ * A quote's payment schedule as the client reads it: the document's own (build.ts quoteSchedule),
+ * in the page's language.
  */
 export function hubPaymentSchedule(quote: Pick<QuoteView["quote"], "payment_schedule" | "approval"> & { total: Amount }, signed: boolean): Array<{ name: string; due: string; amount: number }> | null {
-  const kept = signed && quote.approval && typeof quote.approval === "object" ? scheduleRows(quote.approval.payment_schedule) : [];
-  const rows = signed ? kept.map((r) => ({ ...r, amount: Number((r as { amount?: Amount }).amount ?? 0) })) : scheduleAmounts(scheduleRows(quote.payment_schedule), quote.total).rows;
-  if (!rows.length) return null;
-  return rows.map((r, i) => ({ name: t("Payment {number}", { number: i + 1 }), due: clientScheduleDueText(r), amount: r.amount }));
+  return quoteSchedule(quote, signed, t) ?? null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -721,6 +706,8 @@ export function quoteDocument(view: QuoteView, paper: HubPaper = {}): DocumentDa
     : { subtotal: q.subtotal ?? 0, discount_amount: q.discount_amount ?? 0, tax_amount: q.tax_amount ?? 0, total: q.total ?? 0 };
   const signed = q.status === "approved" || q.status === "converted";
   return buildQuoteDocument({ ...q, ...amounts, approval: signed ? q.approval : null }, lines, {
+    // In the page's own language: the client reads their copy in the same words as everything around it.
+    locale: t.locale,
     // Dated the day it was sent where the business is, else the day it was made, as its {Date} says (an
     // open quote's facts say it when the server doesn't send the day it was made).
     date: quoteDate({ sent_at: q.sent_at, created_at: q.created_at ?? (view.contract?.kind === "live" ? view.contract.facts.date : null) }, tz),
@@ -747,7 +734,7 @@ export function hubInvoiceContract(view: InvoiceView): QuoteContract | null {
 export function invoiceDocument(view: InvoiceView): DocumentData {
   const tz = view.company.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const invoice = view.invoice.status === "written_off" ? { ...view.invoice, balance_due: 0 } : view.invoice;
-  return buildInvoiceDocument(invoice, { timeZone: tz, contract: hubInvoiceContract(view), lateFeeNote: view.late_fee ? lateFeeNotice(view.late_fee, formatMoneyCents) : null });
+  return buildInvoiceDocument(invoice, { timeZone: tz, locale: t.locale, contract: hubInvoiceContract(view), lateFeeNote: view.late_fee ? lateFeeNotice(view.late_fee, formatMoneyCents) : null });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -818,18 +805,12 @@ export function clientReferrerLine(text: string): string {
 
 /** A referral credit on an invoice, translating only the fixed words around the friend's name. */
 export function clientCreditLabel(label: string): string {
-  if (label === "Referral credit") return t("Referral credit");
-  const friend = /^Referral credit: thanks for referring (.+)$/.exec(label);
-  return friend ? t("Referral credit: thanks for referring {friend}", { friend: friend[1]! }) : label;
+  return creditNoteLabel(label, t);
 }
 
 /** A checklist answer shown to the client, translating fixed yes/no and signature words while typed answers stay as typed. */
 export function clientChecklistAnswerText(answer: { text: string; type?: string }): string {
-  if (answer.type === "check" || (!answer.type && (answer.text === "Yes" || answer.text === "No"))) {
-    return answer.text === "Yes" ? t("Yes") : answer.text === "No" ? t("No") : answer.text;
-  }
-  if (answer.type === "signature" && answer.text === "Signed") return t("Signed");
-  return answer.text;
+  return checklistAnswerText(answer, t);
 }
 
 /** When a charge goes ("right after each visit"), as the client reads it. Unknown older text stays as it came. */
@@ -959,11 +940,7 @@ export function maybePrice(item: { price: number; per: string | null }): string 
 
 /** What the estimate says it leaves out, with only its fixed words translated and the business's item names as typed. */
 export function clientNotIncludedText(leftOut: unknown, shownOptionId: string | null, onIt: readonly string[]): string | null {
-  const on = new Set(onIt.map((n) => n.trim().toLowerCase()));
-  const names = [...new Set(notIncluded(leftOut).filter((x) => x.option_id === null || x.option_id === shownOptionId).map((x) => x.name))].filter((n) => !on.has(n.toLowerCase()));
-  if (!names.length) return null;
-  const items = names.length === 1 ? names[0]! : t("{others} and {last}", { others: names.slice(0, -1).join(", "), last: names.at(-1) });
-  return t("Not included: {items}.", { items });
+  return notIncludedLine(leftOut, shownOptionId, onIt, t);
 }
 
 const MEASURED_WORDS: Record<string, string> = {

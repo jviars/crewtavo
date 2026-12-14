@@ -6,7 +6,9 @@
  * a browser splits it say so (asInBrowser).
  */
 import { contractInput, contractValues, resolveSections, sectionsHash } from "@crewtavo/core/contracts";
-import { DEFAULT_TEMPLATE, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
+import { DEFAULT_TERMS, DEFAULT_TEMPLATE, spanishStarterTerms, templateSettings, TRADE_TERMS, type TemplateSettings } from "@crewtavo/core/documents";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { getPreset } from "@crewtavo/core/presets";
 import { SITE_ADJUSTMENT_NAME } from "@crewtavo/core/estimates";
 import { createElement } from "react";
@@ -394,6 +396,116 @@ describe("a quote as a document", () => {
         if (service?.unit_price) expect(line.unit_price, `${trade}: ${line.name}`).toBe(service.unit_price);
       }
     }
+  });
+});
+
+describe("a document in the client's language", () => {
+  function spanish(on: boolean) {
+    installSpanish();
+    setLanguageChoice(on);
+  }
+  afterEach(() => setLanguageChoice(false));
+
+  const quote = {
+    number: 1042, message: "Thanks for having us out.", subtotal: 1000, discount_amount: 100, tax_amount: 0, total: 900, deposit_amount: 0,
+    valid_until: "2026-11-21", sent_at: "2026-10-22T14:00:00Z", created_at: "2026-10-20T14:00:00Z", approved_at: null, approval: null,
+    promo: { code: "SPRING", every_visit: true }, client: { display_name: "Alex Morgan" }, property: null,
+    recurrence_rule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU", active_months: [4, 5, 6, 7, 8, 9, 10],
+    payment_schedule: [{ kind: "percent", value: 50, due: "approval" }, { kind: "rest", due: "work_done" }],
+    left_out: [{ service_id: "s1", option_id: null, name: "Drip edge", shown: true }],
+  };
+  const quoteLines = [{ name: "Architectural shingle roof", quantity: 24.2, unit: "square", unit_price: 560, option_id: null }];
+
+  it("writes its fixed words in Spanish and leaves what the business typed as typed", () => {
+    spanish(true);
+    const doc = quoteDocument(quote, quoteLines, { locale: "es", choice: { name: "Designer shingle", tier: "Better" } });
+    expect(doc.locale).toBe("es");
+    // The standard tier word translates; the option's own name stays as typed.
+    expect(doc.facts).toEqual(["Su elección: Mejor · Designer shingle"]);
+    expect(doc.discountLabel).toBe("Código promocional SPRING · descuento en cada visita");
+    expect(doc.schedule).toEqual([
+      { name: "Pago 1", due: "Cuando se apruebe la cotización", amount: 450 },
+      { name: "Pago 2", due: "Cuando termine el trabajo", amount: 450 },
+    ]);
+    expect(doc.repeats).toBe("Cada 2 semanas: martes, de abril a octubre");
+    // The business's own message stays as typed; only the fixed words around it translate.
+    expect(doc.notes).toBe("Thanks for having us out.\n\nNo incluye: Drip edge.");
+  });
+
+  it("prints the page in Spanish: heads, parties, totals, terms, signatures and page numbers", () => {
+    spanish(true);
+    const contract = { sections: [{ id: "x", title: "Warranty", html: "<p>We warranty our work.</p>", place: "terms" as const, initials: false }] };
+    const doc = quoteDocument(quote, quoteLines, { locale: "es", contract });
+    const html = page({}, doc);
+    for (const text of ["Descripción", "Cantidad", "Precio", "Importe", "Preparado para", "Estimado", "N.º 1042", "Vigente hasta el 21 de noviembre de 2026", "22 de octubre de 2026", "Subtotal", "Total por visita", "Frecuencia", "Calendario de pagos", "Términos y condiciones", "Al firmar, acepta este estimado", "Cliente", "Representante de Ridgeline Roofing Co.", "Página 1 de 1"]) {
+      expect(html, text).toContain(text);
+    }
+    // The starter terms print in Spanish, line for line.
+    expect(html).toContain("Pago: un anticipo para apartar su lugar en la agenda");
+    expect(html).toContain("Garantía: respaldamos nuestra mano de obra");
+    // Nothing of the English frame is left, and what the business typed is unchanged.
+    expect(html).not.toContain("Terms and conditions");
+    expect(html).toContain("Architectural shingle roof");
+    expect(html).toContain("Thanks for having us out.");
+    // Quantities are never pluralized with English endings.
+    expect(html).toContain("24.2 sq");
+    expect(html).not.toContain("squares");
+  });
+
+  it("keeps the business's own terms as typed in a Spanish document", () => {
+    spanish(true);
+    const own = "Payment plans available. We are not responsible for underground utilities.";
+    const html = page({ terms: own }, quoteDocument(quote, quoteLines, { locale: "es" }));
+    expect(html).toContain(own);
+    expect(html).not.toContain("Pago: un anticipo");
+  });
+
+  it("writes an invoice's payments, credits and retainage in Spanish", () => {
+    spanish(true);
+    const doc = invoiceDocument(
+      {
+        number: 77, issued_on: "2026-10-01", due_on: null, subject: "Roof", notes: null, subtotal: 1000, discount_amount: 0, tax_amount: 0, total: 1000, retainage_amount: 100, balance_due: 400,
+        client: { display_name: "Dana" }, lines: [], payments: [{ amount: 500, received_at: "2026-10-06T03:00:00Z" }, { amount: -50, received_at: "2026-10-08T03:00:00Z" }],
+        credits: [{ amount: 50, note: "Referral credit: thanks for referring Maria" }], credit_amount: 50,
+      },
+      { timeZone: "UTC", locale: "es" },
+    );
+    expect(doc.payments).toEqual([
+      { label: "Retención (facturada después)", amount: 100 },
+      { label: "Pagado 6 oct 2026", amount: 500 },
+      { label: "Reembolsado el 8 oct 2026", amount: -50 },
+    ]);
+    expect(doc.credits).toEqual([{ label: "Crédito por referidos: gracias por recomendar a Maria", amount: 50 }]);
+    const html = page({}, doc);
+    for (const text of ["Factura", "Facturar a", "Saldo pendiente"]) expect(html, text).toContain(text);
+  });
+
+  it("stays in English while language choice is off, even for a Spanish client", () => {
+    spanish(false);
+    const doc = quoteDocument(quote, quoteLines, { locale: "es", choice: { name: "Designer shingle", tier: "Better" } });
+    expect(doc.facts).toEqual(["Your choice: Better · Designer shingle"]);
+    expect(doc.discountLabel).toBe("Promo code SPRING · off every visit");
+    expect(doc.schedule?.[0]).toMatchObject({ name: "Payment 1", due: "When the quote is approved" });
+    const html = page({}, doc);
+    expect(html).toContain("Prepared for");
+    expect(html).toContain("Page 1 of 1");
+    expect(html).not.toContain("Términos y condiciones");
+    expect(html).not.toContain("Preparado para");
+  });
+
+  it("stays in English with no locale of its own, as the office reads it", () => {
+    spanish(true);
+    const doc = quoteDocument(quote, quoteLines, { choice: { name: "Designer shingle", tier: "Better" } });
+    expect(doc.facts).toEqual(["Your choice: Better · Designer shingle"]);
+    const html = page({}, doc);
+    expect(html).toContain("Prepared for");
+    expect(html).not.toContain("Preparado para");
+  });
+
+  it("translates only exact starter terms, in every trade's own wording", () => {
+    expect(spanishStarterTerms(DEFAULT_TERMS)).toContain("anticipo para apartar su lugar");
+    expect(spanishStarterTerms(TRADE_TERMS.lawn_exterior)).toContain("después de cada visita");
+    expect(spanishStarterTerms("Payment plans available.")).toBeNull();
   });
 });
 

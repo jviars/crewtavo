@@ -29,6 +29,7 @@ import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { ApiError, errorMessage, isAuthError, isNetworkError, isRestarting } from "@/lib/errors";
 import { addDaysIso, companyCountry, currencySymbol, formatDate, formatMoneyCents, formatTaxRate, todayIn } from "@/lib/format";
+import { clientLocale, type Locale } from "@/lib/i18n";
 import { useListAnimation } from "@/lib/motion";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
@@ -87,7 +88,7 @@ function InvoicePageScreen() {
       const [row, autopay, credits, opened] = await Promise.all([
         supabase()
           .from("invoices")
-          .select("*, promo:promo_codes(code, kind, value, description), client:clients(id, display_name, email, phone, billing_address, sms_opt_out_at, tax_exempt, tax_exempt_note), job:jobs(id, number, title, po_number, kind, billing_mode, property:properties(line1, city, region, postal_code), quote:quotes!jobs_company_id_quote_id_fkey(approval, option_id, option:quote_options!quotes_option_fkey(name, warranty), package:roof_packages!quotes_roof_package_fkey(name, warranty))), lines:invoice_line_items(id, name, description, quantity, unit, unit_price, list_price, member_priced, taxable, sort, service_id, discount_quote_id, time_entry_ids, material_ids, kind), payments(id, amount, tip_amount, method, received_at, processor, processor_ref, notes, fee_amount, payout:payouts(arrival_on, status)), stripe:stripe_invoices(stripe_id, origin, status, number, hosted_url, livemode, amount_due, created_at, detached_at, processing_at, collection, purpose)")
+          .select("*, promo:promo_codes(code, kind, value, description), client:clients(id, display_name, email, phone, billing_address, sms_opt_out_at, tax_exempt, tax_exempt_note, locale), job:jobs(id, number, title, po_number, kind, billing_mode, property:properties(line1, city, region, postal_code), quote:quotes!jobs_company_id_quote_id_fkey(approval, option_id, option:quote_options!quotes_option_fkey(name, warranty), package:roof_packages!quotes_roof_package_fkey(name, warranty))), lines:invoice_line_items(id, name, description, quantity, unit, unit_price, list_price, member_priced, taxable, sort, service_id, discount_quote_id, time_entry_ids, material_ids, kind), payments(id, amount, tip_amount, method, received_at, processor, processor_ref, notes, fee_amount, payout:payouts(arrival_on, status)), stripe:stripe_invoices(stripe_id, origin, status, number, hosted_url, livemode, amount_due, created_at, detached_at, processing_at, collection, purpose)")
           .eq("id", id)
           .order("sort", { referencedTable: "lines" })
           .order("received_at", { referencedTable: "payments" })
@@ -759,7 +760,7 @@ function needsClientReason(charge: { source: string; failures: number; last_erro
  * template (its default, as the link uses), with the template's terms and its invoice sections filled
  * in for this invoice. It follows the edits above as they're saved.
  */
-function InvoicePaper({ invoice, lateFeeNote }: { invoice: DocumentInvoice & { custom_fields: unknown } & { client: { display_name: string; billing_address: unknown } | null; job: { property: unknown; quote?: InvoiceQuote | null } | null }; lateFeeNote: string | null }) {
+function InvoicePaper({ invoice, lateFeeNote }: { invoice: DocumentInvoice & { custom_fields: unknown } & { client: { display_name: string; billing_address: unknown; locale?: string | null } | null; job: { property: unknown; quote?: InvoiceQuote | null } | null }; lateFeeNote: string | null }) {
   const session = useSession();
   const { template, isPending } = useDocumentTemplate(null);
   const letterhead = useLetterhead();
@@ -773,6 +774,10 @@ function InvoicePaper({ invoice, lateFeeNote }: { invoice: DocumentInvoice & { c
   const ready = !isPending && !terms.isPending;
   // Without the contract, the terms are left off too: the template's own would print with their fill-ins unfilled.
   const contract = terms.contract ?? (terms.error ? NO_CONTRACT : null);
+  // The copy as the client will read it: in their language, with a switch for the office to read it in English.
+  const clientLang = clientLocale(invoice.client?.locale, session.company.settings?.locale);
+  const [englishPreview, setEnglishPreview] = useState(false);
+  const paperLang: Locale = clientLang === "es" && !englishPreview ? "es" : "en";
   return (
     <Section title="As it prints" flush className={styles.paperLast}>
       {ready ? (
@@ -783,10 +788,16 @@ function InvoicePaper({ invoice, lateFeeNote }: { invoice: DocumentInvoice & { c
               <button type="button" className="link-btn" onClick={terms.refetch}>Try again</button>
             </p>
           )}
+          {clientLang === "es" && (
+            <p className={styles.quiet}>
+              The client's copy prints in Spanish.{" "}
+              <button type="button" className="link-btn" onClick={() => setEnglishPreview((on) => !on)}>{englishPreview ? "Preview in Spanish" : "Preview in English"}</button>
+            </p>
+          )}
           <DocumentSheet
             template={contractTemplate(template, contract)}
             company={letterhead.data ?? documentCompany(session.company)}
-            data={invoiceDocument({ ...invoice, pdf_fields: shownCustomFields(fields, invoice.custom_fields, "pdf", companyCountry()) }, { timeZone: session.company.timezone, contract, lateFeeNote })}
+            data={invoiceDocument({ ...invoice, pdf_fields: shownCustomFields(fields, invoice.custom_fields, "pdf", companyCountry()) }, { timeZone: session.company.timezone, contract, lateFeeNote, locale: paperLang })}
           />
         </div>
       ) : (
