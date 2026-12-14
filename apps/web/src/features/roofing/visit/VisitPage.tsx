@@ -33,6 +33,7 @@ import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState } from "@/components/ui/States";
 import { companyCountry, currencySymbol } from "@/lib/format";
+import { msg, T, t, useVisitLocale, type Locale } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { useCustomFields } from "../../customFields/CustomFields";
 import { contractTemplate, documentCompany, NO_CONTRACT, quoteDate, quoteDocument, useLetterhead, useMySignature, useQuoteContract, useQuoteTemplate } from "../../documents/data";
@@ -85,6 +86,9 @@ export function RoofVisitPage() {
   const { id = "" } = useParams();
   const canSell = useCanSell();
   const estimate = useEstimateQuote(canSell ? id : null);
+  // The homeowner's language, not whoever holds the iPad: these screens are handed back and forth.
+  const session = useSession();
+  const visitLang = useVisitLocale(id, estimate.data?.quote.client?.locale, session.company.settings?.locale);
   // Once the screen is up it stays up, even if every line is taken off.
   const started = useRef(false);
   const onStarted = useCallback(() => {
@@ -99,7 +103,7 @@ export function RoofVisitPage() {
   if (isSignedQuote(quote)) return <Navigate to={visitPath(quote.id, "signed")} replace />;
   if (!isEditableQuote(quote)) return <VisitClosed quote={quote} />;
   if (!quote.lines.length && !started.current) return <VisitEmpty quote={quote} />;
-  return <VisitScreen quote={quote} takeoff={takeoff} onStarted={onStarted} />;
+  return <VisitScreen quote={quote} takeoff={takeoff} onStarted={onStarted} visitLang={visitLang} />;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -129,9 +133,9 @@ function keep(key: string, price: number | null | undefined) {
 
 type PanelTab = "items" | "lines" | "price";
 const TABS: ReadonlyArray<{ id: PanelTab; label: string }> = [
-  { id: "items", label: "Add items" },
-  { id: "lines", label: "Line items" },
-  { id: "price", label: "Price" },
+  { id: "items", label: msg("Add items") },
+  { id: "lines", label: msg("Line items") },
+  { id: "price", label: msg("Price") },
 ];
 
 /** The price's +/− steps on "Price". */
@@ -166,7 +170,7 @@ function lightUp(root: HTMLElement | null, marks: readonly string[]) {
 // The screen
 // ---------------------------------------------------------------------------------------------
 
-function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; takeoff: TakeoffRow | null; onStarted: () => void }) {
+function VisitScreen({ quote, takeoff, onStarted, visitLang }: { quote: EstimateQuote; takeoff: TakeoffRow | null; onStarted: () => void; visitLang: { language: Locale; setLanguage: (next: Locale) => void } }) {
   const session = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -331,9 +335,10 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
           // "Your choice" only once it is theirs.
           choice: choiceKnown && !looking ? choice : null,
           contract,
+          locale: visitLang.language,
         },
       ),
-    [quote, shownTotals, paperOptionId, details.data, fields, paperLines, tz, choice, choiceKnown, looking, contract],
+    [quote, shownTotals, paperOptionId, details.data, fields, paperLines, tz, choice, choiceKnown, looking, contract, visitLang.language],
   );
   const paperReady = !templatePending && Boolean(details.data);
   const paperRef = useRef<HTMLDivElement>(null);
@@ -390,13 +395,13 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
 
   // With options, only the option they chose is signed, and it needs lines of its own to be priced.
   const unpriced = shown !== null && !quote.lines.some((l) => l.option_id === shown && !l.optional && !isSiteAdjustment(l));
-  const blocker = options.length && !shown ? "Pick their option first" : looking ? "Mark their choice to go on" : !choiceKnown ? "Ask which one they want" : unpriced ? "This option has no lines yet" : null;
+  const blocker = options.length && !shown ? t("Pick their option first") : looking ? t("Mark their choice to go on") : !choiceKnown ? t("Ask which one they want") : unpriced ? t("This option has no lines yet") : null;
   // Nobody's said which yet, and the one shown first is in view: the salesperson says it's theirs.
   // It takes Review and sign's place until then.
   const confirmButton = !choiceKnown && !looking && chosenTab && (
     <button type="button" className={`btn btn-primary ${styles.bigButton}`} onClick={() => setConfirmed(true)}>
       <Icon name="check" size={20} bold />
-      They chose {labelOf(chosenTab)}
+      {t("They chose {label}", { label: labelOf(chosenTab) })}
     </button>
   );
   const ready = !blocker && !editor.busy && !invalid && !sitePrice.isPending && price > 0;
@@ -418,18 +423,18 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
   };
   const measureLink = takeoff ? `/measure?measurement=${takeoff.id}&roofing=1` : `/measure?quote=${quote.id}&roofing=1${quote.property ? `&property=${quote.property.id}` : ""}`;
 
-  const priceLabel = looking && view ? `${view.label}, if they choose it` : chosenTab ? `Price for ${labelOf(chosenTab)}` : "Price";
+  const priceLabel = looking && view ? t("{label}, if they choose it", { label: view.label }) : chosenTab ? t("Price for {label}", { label: labelOf(chosenTab) }) : t("Price");
   // In whole dollars, or with cents when it has them, rolling to each new price.
   const priceFigure = <AnimatedNumber className={styles.priceFigure} value={shownPrice} format={toCents(shownPrice) % 100 ? MONEY_CENTS : MONEY} />;
   const reviewButton = (
     <button type="button" className={`btn btn-primary ${styles.bigButton}`} disabled={!ready} aria-busy={sitePrice.isPending || undefined} onClick={review}>
       {sitePrice.isPending ? <Spinner size={20} /> : ready && <Icon name="signature" size={20} />}
-      {editor.busy ? "Saving your changes…" : (blocker ?? (invalid ? "Fix the price to go on" : "Review and sign"))}
+      {editor.busy ? t("Saving your changes…") : (blocker ?? (invalid ? t("Fix the price to go on") : t("Review and sign")))}
     </button>
   );
   const changeCount = changes?.length ?? 0;
   // Under the price: what moved it.
-  const priceWhy = looking ? null : priceSet ? `Set by hand; the estimate is ${money(estimate)}` : changesLine(changes);
+  const priceWhy = looking ? null : priceSet ? t("Set by hand; the estimate is {amount}", { amount: money(estimate) }) : changesLine(changes);
 
   // ---- The left side's three parts ----
   const linesPart = (
@@ -440,11 +445,11 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
             <Face name={latestAuthor?.name ?? "?"} photo={latestAuthor?.photo} />
           </span>
           <div className={styles.noteBody}>
-            <strong>Note from {firstName(latestAuthor?.name) || "the office"}</strong>
+            <strong>{t("Note from {name}", { name: firstName(latestAuthor?.name) || t("the office") })}</strong>
             <p className="pre-wrap">{latest.note.body}</p>
             {fromOthers.length > 1 && (
               <button type="button" className={styles.textButton} onClick={toNotes}>
-                {fromOthers.length === 2 ? "1 more note" : `${fromOthers.length - 1} more notes`} below
+                {t.plural(fromOthers.length - 1, { one: "{count} more note below", other: "{count} more notes below" })}
               </button>
             )}
           </div>
@@ -455,30 +460,34 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
 
       <section id={panelId} role={view ? "tabpanel" : undefined} className={styles.estimate} aria-labelledby={estimateId}>
         <div className={styles.estimateHead}>
-          <h2 id={estimateId}>The estimate{view ? ` · ${view.label}` : ""}</h2>
-          <p>Fix anything {office ? `${office} guessed` : "that's not right"}: − and + change it, − takes it off. Tap a line to change its price or words.</p>
+          <h2 id={estimateId}>{t("The estimate")}{view ? ` · ${view.label}` : ""}</h2>
+          <p>
+            {office
+              ? t("Fix anything {office} guessed: − and + change it, − takes it off. Tap a line to change its price or words.", { office })
+              : t("Fix anything that's not right: − and + change it, − takes it off. Tap a line to change its price or words.")}
+          </p>
         </div>
         <EstimateList quote={listed} changes={changes} size="large" editable editor={editor} quickAdds={quickAdds.data ?? []} services={services.data} takeoff={takeoff} view={view} onEdit={setEditing} />
         {services.error && (
           <p className={styles.inlineProblem} role="alert">
-            Couldn't load your price list.{" "}
-            <button type="button" className="link-btn" onClick={() => void services.refetch()}>Try again</button>
+            {t("Couldn't load your price list.")}{" "}
+            <button type="button" className="link-btn" onClick={() => void services.refetch()}>{t("Try again")}</button>
           </p>
         )}
         <div className={styles.match}>
           <span className={styles.matchText}>
-            <strong>Does the roof match?</strong>
-            <span>{takeoff ? "The roof's lines are worked out from the measurements." : "The roof hasn't been measured yet."}</span>
+            <strong>{t("Does the roof match?")}</strong>
+            <span>{takeoff ? t("The roof's lines are worked out from the measurements.") : t("The roof hasn't been measured yet.")}</span>
           </span>
           <Link className={`btn ${styles.touch}`} to={measureLink}>
             <Icon name="ruler" size={20} />
-            {takeoff ? "Fix measurements" : "Measure the roof"}
+            {takeoff ? t("Fix measurements") : t("Measure the roof")}
           </Link>
         </div>
       </section>
 
       <div id="visit-notes" className={styles.notes}>
-        <NotesThread quoteId={quote.id} composer="site" title="Your notes" hint={`For the office and crew, not ${first || "the homeowner"}`} />
+        <NotesThread quoteId={quote.id} composer="site" title={t("Your notes")} hint={t("For the office and crew, not {name}", { name: first || t("the homeowner") })} />
       </div>
     </>
   );
@@ -489,15 +498,26 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
         <p className={styles.strip} data-tone="good">
           <Icon name="check" size={20} bold />
           <span>
-            {first || "They"} said yes to <strong>{rangeWords(range.low, range.high)}</strong> on {shortDay(quote.range_accepted_at, tz)}.
+            <T
+              text={first ? "{name} said yes to <strong>{range}</strong> on {day}." : "They said yes to <strong>{range}</strong> on {day}."}
+              name={first}
+              range={rangeWords(range.low, range.high)}
+              day={shortDay(quote.range_accepted_at, tz)}
+              strong={(s) => <strong>{s}</strong>}
+            />
           </span>
         </p>
       ) : range ? (
         <p className={styles.strip}>
           <Icon name="info" size={20} />
           <span>
-            The range sent to {first || "them"}
-            {quote.range_sent_at ? ` on ${shortDay(quote.range_sent_at, tz)}` : ""} was <strong>{rangeWords(range.low, range.high)}</strong>.
+            <T
+              text={quote.range_sent_at ? "The range sent to {name} on {day} was <strong>{range}</strong>." : "The range sent to {name} was <strong>{range}</strong>."}
+              name={first || t("them", { context: "copy" })}
+              day={quote.range_sent_at ? shortDay(quote.range_sent_at, tz) : ""}
+              range={rangeWords(range.low, range.high)}
+              strong={(s) => <strong>{s}</strong>}
+            />
           </span>
         </p>
       ) : null}
@@ -505,14 +525,14 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
       <div className={styles.priceHead}>
         <span className={styles.priceLabel}>{priceLabel}</span>
         <span className={styles.price}>{money(shownPrice)}</span>
-        {shownTotals.tax > 0 && <span className={styles.withTax}>{money(shownTotals.total)} with tax</span>}
+        {shownTotals.tax > 0 && <span className={styles.withTax}>{t("{amount} with tax", { amount: money(shownTotals.total) })}</span>}
       </div>
 
       {held && position && note && (
         <>
           {optionRange && tab && (
             <p className={styles.smallNote}>
-              {labelOf(tab)} was <strong>{rangeWords(optionRange.low, optionRange.high)}</strong> of that.
+              <T text="{label} was <strong>{range}</strong> of that." label={labelOf(tab)} range={rangeWords(optionRange.low, optionRange.high)} strong={(s) => <strong>{s}</strong>} />
             </p>
           )}
           <RangeBar low={held.low} high={held.high} value={shownTotals.total} />
@@ -524,7 +544,7 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
       )}
 
       <div className={styles.setPrice}>
-        <label htmlFor={`${baseId}-price`}>Set the price</label>
+        <label htmlFor={`${baseId}-price`}>{t("Set the price")}</label>
         <span className={styles.moneyField}>
           <span aria-hidden="true">{currencySymbol()}</span>
           <input
@@ -551,17 +571,17 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
         </span>
         <span id={`${baseId}-price-note`} className={invalid ? styles.priceError : styles.priceHint} role={invalid ? "alert" : undefined}>
           {invalid
-            ? `Type the price in dollars, like ${priceInputText(rounded > 0 ? rounded : estimate)}.`
+            ? t("Type the price in dollars, like {example}.", { example: priceInputText(rounded > 0 ? rounded : estimate) })
             : looking && view
-              ? `They chose ${chosenTab ? labelOf(chosenTab) : "another option"}. Tap “They chose this one” on Line items to set ${view.label}'s price.`
+              ? t("They chose {choice}. Tap “They chose this one” on Line items to set {label}'s price.", { choice: chosenTab ? labelOf(chosenTab) : t("another option"), label: view.label })
               : promo
-                ? "A promo code is on this estimate, so it sets the price. Take it off in the office to set one here."
-                : (adjustmentNote(estimateSubtotal(quote.lines, shown), override, { onOption: shown !== null, discount: quote.discount_amount }) ?? keptNote(quote) ?? "Before tax. Type a price, or keep the estimate.")}
+                ? t("A promo code is on this estimate, so it sets the price. Take it off in the office to set one here.")
+                : (adjustmentNote(estimateSubtotal(quote.lines, shown), override, { onOption: shown !== null, discount: quote.discount_amount }) ?? keptNote(quote) ?? t("Before tax. Type a price, or keep the estimate."))}
         </span>
       </div>
       {!promo && !looking && (
         <>
-          <div className={styles.nudges} role="group" aria-label="Change the price by">
+          <div className={styles.nudges} role="group" aria-label={t("Change the price by")}>
             {NUDGES.map((by) => (
               <button key={by} type="button" className={styles.nudge} onClick={() => nudge(by)}>
                 {by < 0 ? "−" : "+"}
@@ -580,7 +600,7 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
                   setOverride(rounded);
                 }}
               >
-                Round to {money(rounded)}
+                {t("Round to {amount}", { amount: money(rounded) })}
               </button>
             )}
             <button
@@ -592,7 +612,7 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
                 setOverride(null);
               }}
             >
-              Use {money(estimate)}
+              {t("Use {amount}", { amount: money(estimate) })}
             </button>
           </div>
         </>
@@ -603,31 +623,37 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
           <div className={styles.margin} data-low={margin < LOW_MARGIN || undefined}>
             <span className={styles.marginLabel}>
               {figures.materials !== null && <AbcBadge />}
-              {figures.materials !== null ? "Margin at today's prices" : "Margin"}
+              {figures.materials !== null ? t("Margin at today's prices") : t("Margin")}
             </span>
             <strong>{margin}%</strong>
-            <button type="button" className={styles.textButton} aria-expanded="true" onClick={() => setShowMargin(false)}>Hide</button>
+            <button type="button" className={styles.textButton} aria-expanded="true" onClick={() => setShowMargin(false)}>{t("Hide")}</button>
           </div>
         ) : (
           <button type="button" className={styles.marginShow} aria-expanded="false" onClick={() => setShowMargin(true)}>
             <Icon name="eye" size={20} />
             <span>
-              <strong>Show margin</strong>
-              <span>{first || "The homeowner"} can see this screen, so it starts hidden.</span>
+              <strong>{t("Show margin")}</strong>
+              <span>{t("{name} can see this screen, so it starts hidden.", { name: first || t("The homeowner") })}</span>
             </span>
           </button>
         ))}
-      {showMargin && figures?.costPartial && <p className={styles.smallNote}>Some lines have no cost in your price list, so the real margin is lower.</p>}
+      {showMargin && figures?.costPartial && <p className={styles.smallNote}>{t("Some lines have no cost in your price list, so the real margin is lower.")}</p>}
 
       {changes && (
         <div className={styles.changed}>
-          <span className={styles.changedTitle}>You changed</span>
+          <span className={styles.changedTitle}>{t("You changed")}</span>
           <ChangeList
             changes={changes}
             size="large"
             empty={
               <p className={styles.smallNote}>
-                {priceSet ? `Only the price: ${money(price)} instead of ${money(estimate)}. The work is as ${office ? `${office} estimated it` : "it was estimated"}.` : `Nothing yet. ${office ? `${office}'s estimate` : "The estimate"} is right as it is.`}
+                {priceSet
+                  ? office
+                    ? t("Only the price: {price} instead of {estimate}. The work is as {office} estimated it.", { price: money(price), estimate: money(estimate), office })
+                    : t("Only the price: {price} instead of {estimate}. The work is as it was estimated.", { price: money(price), estimate: money(estimate) })
+                  : office
+                    ? t("Nothing yet. {office}'s estimate is right as it is.", { office })
+                    : t("Nothing yet. The estimate is right as it is.")}
               </p>
             }
           />
@@ -640,38 +666,39 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
     <VisitFrame
       title={quote.title}
       subtitle={whoAndWhere(quote)}
-      back={{ to: `/roofing/${quote.id}`, label: quote.title || "The project" }}
-      pageTitle={`Site visit · ${quote.title}`}
+      back={{ to: `/roofing/${quote.id}`, label: quote.title || t("the project") }}
+      pageTitle={`${t("Site visit")} · ${quote.title}`}
       brand={documentColor(template, session.company.settings)}
       step={1}
+      language={visitLang}
       bare
     >
       <div className={styles.visit}>
-        <section className={styles.panel} data-open={sheet || undefined} aria-label="Change the estimate">
+        <section className={styles.panel} data-open={sheet || undefined} aria-label={t("Change the estimate")}>
           <div className={styles.wideHead}>
-            <Link to={`/roofing/${quote.id}`} className={styles.back} aria-label={`Back to ${quote.title || "the project"}`}>
+            <Link to={`/roofing/${quote.id}`} className={styles.back} aria-label={t("Back to {title}", { title: quote.title || t("the project") })}>
               <span className={styles.backIcon}><Icon name="chevronLeft" size={20} /></span>
             </Link>
             <span className={styles.wideWho}>
               <strong>{quote.client?.display_name || quote.title}</strong>
-              <span>{[quote.property?.line1, "site visit"].filter(Boolean).join(" · ")}</span>
+              <span>{[quote.property?.line1, t("site visit", { context: "subtitle" })].filter(Boolean).join(" · ")}</span>
             </span>
           </div>
           <div className={styles.grab} aria-hidden="true" />
-          <div className={`segmented ${styles.panelTabs}`} role="tablist" aria-label="What to change">
-            {TABS.map((t) => (
+          <div className={`segmented ${styles.panelTabs}`} role="tablist" aria-label={t("What to change")}>
+            {TABS.map((tabItem) => (
               <button
-                key={t.id}
+                key={tabItem.id}
                 type="button"
                 role="tab"
-                id={`${baseId}-${t.id}-tab`}
+                id={`${baseId}-${tabItem.id}-tab`}
                 className={styles.panelTab}
-                aria-selected={panelTab === t.id}
-                aria-controls={`${baseId}-${t.id}`}
-                onClick={() => setPanelTab(t.id)}
+                aria-selected={panelTab === tabItem.id}
+                aria-controls={`${baseId}-${tabItem.id}`}
+                onClick={() => setPanelTab(tabItem.id)}
               >
-                {t.label}
-                {t.id === "lines" && changeCount > 0 && <span className={styles.tabCount} aria-label={`${changeCount} changed`}>{changeCount}</span>}
+                {t(tabItem.label)}
+                {tabItem.id === "lines" && changeCount > 0 && <span className={styles.tabCount} aria-label={t.plural(changeCount, { one: "{count} changed", other: "{count} changed" })}>{changeCount}</span>}
               </button>
             ))}
           </div>
@@ -691,15 +718,15 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
               {note && position && <span className={styles.bottomNote} data-where={position.where}>{note.short}</span>}
             </div>
             <button type="button" className={`btn btn-primary ${styles.touch} ${styles.bigButton}`} style={{ width: "auto" }} onClick={() => setSheet(false)}>
-              See the estimate
+              {t("See the estimate")}
             </button>
           </div>
         </section>
         {sheet && <div className={styles.scrim} aria-hidden="true" onClick={() => setSheet(false)} />}
 
-        <section className={styles.paperSide} aria-label={`The estimate ${first || "the homeowner"} signs`}>
+        <section className={styles.paperSide} aria-label={t("The estimate {name} signs", { name: first || t("the homeowner") })}>
           <div className={styles.paperBar}>
-            <button type="button" className={styles.paperPrice} aria-label={`${priceLabel}: set the price`} onClick={() => openTab("price")}>
+            <button type="button" className={styles.paperPrice} aria-label={t("{label}: set the price", { label: priceLabel })} onClick={() => openTab("price")}>
               {options.length > 0 && <span className={styles.priceLabel}>{priceLabel}</span>}
               <span className={styles.paperPriceRow}>
                 {priceFigure}
@@ -723,13 +750,15 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
             <p className={`callout ${styles.paperNote}`}>
               <Icon name="info" size={20} />
               <span>
-                This is {view.label}. {first || "They"} chose {chosenTab ? labelOf(chosenTab) : "another option"}, so it isn't the one they'd sign yet.
+                {first
+                  ? t("This is {label}. {name} chose {choice}, so it isn't the one they'd sign yet.", { label: view.label, name: first, choice: chosenTab ? labelOf(chosenTab) : t("another option") })
+                  : t("This is {label}. They chose {choice}, so it isn't the one they'd sign yet.", { label: view.label, choice: chosenTab ? labelOf(chosenTab) : t("another option") })}
               </span>
             </p>
           )}
           <p className={styles.paperHint}>
             <Icon name="eye" size={16} />
-            What {first || "they"} will sign. It changes as you do. Tap a line to change it.
+            {first ? t("What {name} will sign. It changes as you do. Tap a line to change it.", { name: first }) : t("What they will sign. It changes as you do. Tap a line to change it.")}
           </p>
           {/* Taps on the paper's lines open them (a mouse or a finger); the same lines are in Line items for the keyboard. */}
           <div ref={paperRef} className={styles.paper} onClick={(e) => onPaper(e.target)}>
@@ -737,10 +766,10 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
               <DocumentSheet template={contractTemplate(template, contract)} company={letter} data={data} />
             ) : !details.data && details.error ? (
               <div className={styles.centeredCard}>
-                <ErrorState error={details.error} title="The estimate didn't load" onRetry={() => void details.refetch()} />
+                <ErrorState error={details.error} title={t("The estimate didn't load")} onRetry={() => void details.refetch()} />
               </div>
             ) : (
-              <div className={styles.docSkeleton} role="status" aria-label="Loading the estimate" />
+              <div className={styles.docSkeleton} role="status" aria-label={t("Loading the estimate")} />
             )}
           </div>
         </section>
@@ -752,7 +781,7 @@ function VisitScreen({ quote, takeoff, onStarted }: { quote: EstimateQuote; take
         <div className={styles.bottomRow}>
           <button type="button" className={`btn ${styles.changeButton}`} onClick={() => setSheet(true)}>
             <Icon name="edit" size={20} />
-            Make changes
+            {t("Make changes")}
           </button>
           <div className={styles.bottomPrice}>
             <span className={styles.bottomLabel}>{priceLabel}</span>
@@ -778,7 +807,12 @@ function NowRail({ low, high, value, tax }: { low: number; high: number; value: 
   const at = span > 0 ? (value - low) / span : 0.5;
   const left = Math.min(98, Math.max(2, 12 + at * 76));
   const where = value > high ? "above" : value < low ? "below" : "inside";
-  const label = `${formatMoney(value)} now, ${where === "inside" ? "inside" : where} the range of ${formatMoney(low)} to ${formatMoney(high)}`;
+  const label =
+    where === "inside"
+      ? t("{amount} now, inside the range of {low} to {high}", { amount: formatMoney(value), low: formatMoney(low), high: formatMoney(high) })
+      : where === "above"
+        ? t("{amount} now, above the range of {low} to {high}", { amount: formatMoney(value), low: formatMoney(low), high: formatMoney(high) })
+        : t("{amount} now, below the range of {low} to {high}", { amount: formatMoney(value), low: formatMoney(low), high: formatMoney(high) });
   return (
     <div className={styles.rail} role="img" aria-label={label}>
       <div className={styles.railTrack}>
@@ -786,12 +820,12 @@ function NowRail({ low, high, value, tax }: { low: number; high: number; value: 
         <span className={styles.railNow} data-where={where} style={{ left: `${left.toFixed(1)}%` }}>
           {/* The amount held against the range: with tax, as the range was sent, so it reads true beside the price before tax. */}
           {/* Slid along by as much as the mark is, so the label stays over the track at either end. */}
-          <b style={{ transform: `translateX(-${left.toFixed(0)}%)` }}>{formatMoney(value)}{tax ? " with tax" : ""}</b>
+          <b style={{ transform: `translateX(-${left.toFixed(0)}%)` }}>{formatMoney(value)}{tax ? t(" with tax") : ""}</b>
         </span>
       </div>
       <div className={styles.railEnds} aria-hidden="true">
-        <span><strong>{formatMoney(low)}</strong> low</span>
-        <span>high <strong>{formatMoney(high)}</strong></span>
+        <span><strong>{formatMoney(low)}</strong> {t("low", { context: "range end" })}</span>
+        <span>{t("high", { context: "range end" })} <strong>{formatMoney(high)}</strong></span>
       </div>
     </div>
   );

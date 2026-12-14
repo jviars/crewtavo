@@ -28,6 +28,7 @@ import {
   awaitingInitials,
   choiceLabel,
   contractTemplate,
+  documentTierWord,
   documentCompany,
   hasContract,
   initialSection,
@@ -65,6 +66,7 @@ import {
 import { signBlocker } from "./price";
 import { Pad, VisitClosed, VisitError, VisitFrame, VisitLoading, VisitNoAccess } from "./VisitFrame";
 import styles from "./visit.module.css";
+import { T, t, useVisitLocale, type Locale } from "@/lib/i18n";
 
 export function RoofSignPage() {
   const { id = "" } = useParams();
@@ -72,6 +74,9 @@ export function RoofSignPage() {
   const estimate = useEstimateQuote(canSell ? id : null);
   // While it's being signed here, the estimate turns signed before this screen moves on.
   const signing = useIsMutating({ mutationKey: signingKey(id) }) > 0;
+  // The homeowner's language, not whoever holds the iPad: these screens are handed back and forth.
+  const session = useSession();
+  const visitLang = useVisitLocale(id, estimate.data?.quote.client?.locale, session.company.settings?.locale);
 
   if (!canSell) return <VisitNoAccess />;
   // A refresh that fails while the estimate is showing keeps it on screen (with a toast): nothing
@@ -81,10 +86,10 @@ export function RoofSignPage() {
   if (isSignedQuote(quote) && !signing) return <Navigate to={visitPath(quote.id, "signed")} replace />;
   if (!isSignedQuote(quote) && !isEditableQuote(quote)) return <VisitClosed quote={quote} />;
   if (!quote.lines.length) return <Navigate to={visitPath(quote.id, "visit")} replace />;
-  return <SignScreen quote={quote} takeoff={takeoff} />;
+  return <SignScreen quote={quote} takeoff={takeoff} visitLang={visitLang} />;
 }
 
-function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: TakeoffRow | null }) {
+function SignScreen({ quote, takeoff, visitLang }: { quote: EstimateQuote; takeoff: TakeoffRow | null; visitLang: { language: Locale; setLanguage: (next: Locale) => void } }) {
   const session = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -163,6 +168,10 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
   // A moment without signal: the rest of the estimate didn't load, so there's no paper to sign yet.
   const detailsFailed = !details.data && Boolean(details.error);
 
+  // What signing agrees to: the choice's own words (its tier as the document says it), the amount, and the terms clause when there's a contract.
+  const work = choice ? choiceLabel({ name: choice.name, tier: choice.tier ? documentTierWord(choice.tier, t) : null }) : t("the work");
+  const termsClause = hasContract(contract) ? t(", and {company}'s terms", { company }) : "";
+
   const saved = mine.data ?? null;
   const drawing = !saved || redraw;
   // Drawn now, else the saved one (the server uses it when nothing new is drawn).
@@ -170,23 +179,23 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
   const companyRow = template.company_signs || Boolean(saved);
   // What's still missing before signing, as the button says it: the estimate, the option, the terms, the initials, then the signatures.
   const missing = checking
-    ? "Checking it again…"
+    ? t("Checking it again…")
     : mine.isPending
-      ? "Getting your signature…"
+      ? t("Getting your signature…")
       : detailsFailed
-        ? "The estimate didn't load"
+        ? t("The estimate didn't load")
         : templatePending || !details.data
-          ? "Getting the estimate…"
+          ? t("Getting the estimate…")
           : offers && !option
-            ? "Choose their option first"
+            ? t("Choose their option first")
             : terms.error
-              ? "The terms didn't load"
+              ? t("The terms didn't load")
               : !contract
-                ? "Getting the terms…"
+                ? t("Getting the terms…")
                 : waiting.length
                   ? initials
-                    ? `Add initials to ${waiting.length === 1 ? "1 more section" : `${waiting.length} more sections`}`
-                    : "Draw your initials to finish"
+                    ? t.plural(waiting.length, { one: "Add initials to {count} more section", other: "Add initials to {count} more sections" })
+                    : t("Draw your initials to finish")
                   : signBlocker({ name, signature, companyNeeded: template.company_signs, companySignature: companyImage, company });
 
   const data = useMemo(
@@ -220,9 +229,10 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
           optionId: option?.id ?? null,
           choice,
           contract: paper,
+          locale: visitLang.language,
         },
       ),
-    [quote, totals, option, details.data, fields, lines, tz, offers, takeoff, signature, name, signedAt, companyImage, myName, choice, paper],
+    [quote, totals, option, details.data, fields, lines, tz, offers, takeoff, signature, name, signedAt, companyImage, myName, choice, paper, visitLang.language],
   );
   const docReady = !templatePending && Boolean(details.data) && paper !== null;
 
@@ -233,12 +243,12 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
   // swipe) or reloading by mistake. Signing itself moves on without asking.
   const dirty = Boolean(signature || drawn || initials) && !sign.isPending && !sign.isSuccess && !alreadySigned;
   const leaving = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
-  const leaveText = `What's drawn here will be cleared, and ${first || "the homeowner"} will sign again after.`;
+  const leaveText = t("What's drawn here will be cleared, and {name} will sign again after.", { name: first || t("the homeowner") });
   const leaveTextNow = useRef(leaveText);
   leaveTextNow.current = leaveText;
   useEffect(() => {
     if (leaving.state !== "blocked") return;
-    void confirm({ title: "Leave without signing?", body: leaveTextNow.current, confirmLabel: "Leave", cancelLabel: "Stay here" }).then((ok) => (ok ? leaving.proceed() : leaving.reset()));
+    void confirm({ title: t("Leave without signing?"), body: leaveTextNow.current, confirmLabel: t("Leave"), cancelLabel: t("Stay here") }).then((ok) => (ok ? leaving.proceed() : leaving.reset()));
   }, [leaving]);
   useEffect(() => {
     if (!dirty) return;
@@ -293,44 +303,45 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
 
   return (
     <VisitFrame
-      title="Sign together"
-      subtitle={`Hand the iPad to ${first || "the homeowner"}`}
-      back={{ to: visitPath(quote.id, "visit"), label: "Back to the price" }}
+      title={t("Sign together")}
+      subtitle={t("Hand the iPad to {name}", { name: first || t("the homeowner") })}
+      back={{ to: visitPath(quote.id, "visit"), label: t("Back to the price") }}
       me={false}
-      pageTitle={`Sign together · ${quote.title}`}
+      pageTitle={`${t("Sign together")} · ${quote.title}`}
       brand={documentColor(template, session.company.settings)}
       step={2}
+      language={visitLang}
       bare
     >
       <div className={styles.sign}>
         <div className={styles.docArea}>
           <div className={styles.docHint}>
-            <span>{first ? `${first}, look it over, then sign below.` : "Look it over, then sign below."}</span>
+            <span>{first ? t("{first}, look it over, then sign below.", { first }) : t("Look it over, then sign below.")}</span>
             <button type="button" className={`btn ${styles.touch}`} onClick={() => panel.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })}>
               <Icon name="pen" size={18} />
-              Sign now
+              {t("Sign now")}
             </button>
           </div>
           {docReady ? (
             <DocumentSheet template={contractTemplate(template, paper)} company={letter} data={data} />
           ) : detailsFailed ? (
             <div className={styles.centeredCard}>
-              <ErrorState error={details.error} title="The estimate didn't load" onRetry={() => void details.refetch()} />
+              <ErrorState error={details.error} title={t("The estimate didn't load")} onRetry={() => void details.refetch()} />
             </div>
           ) : (
-            <div className={styles.docSkeleton} role="status" aria-label="Loading the estimate" />
+            <div className={styles.docSkeleton} role="status" aria-label={t("Loading the estimate")} />
           )}
         </div>
 
-        <aside ref={panel} className={styles.signPanel} aria-label="Signatures">
+        <aside ref={panel} className={styles.signPanel} aria-label={t("Signatures")}>
           <div className={styles.signScroll}>
             <div className={styles.signIntro}>
-              <Link to={visitPath(quote.id, "visit")} className={`${styles.back} ${styles.wideOnlyFlex}`} aria-label="Back to the price">
+              <Link to={visitPath(quote.id, "visit")} className={`${styles.back} ${styles.wideOnlyFlex}`} aria-label={t("Back to the price")}>
                 <span className={styles.backIcon}><Icon name="chevronLeft" size={20} /></span>
               </Link>
               <span className={styles.signTitle}>
-                <h1>Sign for {formatMoneyCents(totals.total)}</h1>
-                {choice && <span>{choiceLabel(choice)}</span>}
+                <h1>{t("Sign for {amount}", { amount: formatMoneyCents(totals.total) })}</h1>
+                {choice && <span>{work}</span>}
               </span>
             </div>
 
@@ -338,21 +349,21 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
               <div className="callout callout-warning">
                 <Icon name="alert" size={20} />
                 <div className="grow">
-                  Choose the option {first || "they"} picked on the visit page first.{" "}
-                  <Link to={visitPath(quote.id, "visit")}>Back to the price</Link>
+                  {first ? t("Choose the option {name} picked on the visit page first.", { name: first }) : t("Choose the option they picked on the visit page first.")}{" "}
+                  <Link to={visitPath(quote.id, "visit")}>{t("Back to the price")}</Link>
                 </div>
               </div>
             )}
             {terms.error && (
               <div className="callout callout-danger" role="alert">
                 <Icon name="alert" size={20} />
-                <div className="grow">The terms didn't load. Check the connection and try again.</div>
-                <button type="button" className={styles.textButton} onClick={terms.refetch}>Try again</button>
+                <div className="grow">{t("The terms didn't load. Check the connection and try again.")}</div>
+                <button type="button" className={styles.textButton} onClick={terms.refetch}>{t("Try again")}</button>
               </div>
             )}
 
             <div className={styles.field}>
-              <label htmlFor={`${id}-name`}>Name</label>
+              <label htmlFor={`${id}-name`}>{t("Name")}</label>
               <input
                 id={`${id}-name`}
                 className={`input ${styles.bigInput}`}
@@ -368,34 +379,34 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
 
             {asking.length > 0 && (
               <div className={styles.padBlock}>
-                <span className={styles.padLabel}>Your initials</span>
+                <span className={styles.padLabel}>{t("Your initials")}</span>
                 <p className={styles.smallNote}>
-                  {asking.length === 1 ? "One section asks for them." : `${asking.length} sections ask for them.`} Draw them once, then add them to each.
+                  {t.plural(asking.length, { one: "One section asks for them.", other: "{count} sections ask for them." })} {t("Draw them once, then add them to each.")}
                 </p>
                 <div className={styles.initialsPad}>
-                  <Pad value={initials} onChange={drawInitials} label="Draw your initials" height={100} />
+                  <Pad value={initials} onChange={drawInitials} label={t("Draw your initials")} height={100} />
                 </div>
                 <ul className={styles.initialsList}>
                   {asking.map((s) => {
-                    const title = s.title.trim() || "This section";
+                    const title = s.title.trim() || t("This section");
                     const on = Boolean(initials) && initialedNow.has(s.id);
                     return (
                       <li key={s.id} className={styles.initialsRow} data-on={on || undefined}>
                         <span className={styles.initialsText}>
                           <strong>{title}</strong>
-                          <span>{s.place === "signatures" ? "Above the signatures" : "On the terms pages"}</span>
+                          <span>{s.place === "signatures" ? t("Above the signatures") : t("On the terms pages")}</span>
                         </span>
                         {on ? (
                           <>
                             <img className={styles.initialsMark} src={initials!} alt="" />
-                            <button type="button" className={styles.textButton} onClick={() => initial(s, false)}>
-                              Remove<span className="sr-only"> the initials from {title}</span>
+                            <button type="button" className={styles.textButton} aria-label={t("Remove the initials from {title}", { title })} onClick={() => initial(s, false)}>
+                              {t("Remove")}
                             </button>
                           </>
                         ) : (
-                          <button type="button" className={`btn ${styles.touch}`} disabled={!initials} onClick={() => initial(s, true)}>
+                          <button type="button" className={`btn ${styles.touch}`} aria-label={t("Add my initials to {title}", { title })} disabled={!initials} onClick={() => initial(s, true)}>
                             <Icon name="pen" size={18} />
-                            Add my initials<span className="sr-only"> to {title}</span>
+                            {t("Add my initials")}
                           </button>
                         )}
                       </li>
@@ -406,9 +417,9 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
             )}
 
             <div className={styles.padBlock}>
-              <span className={styles.padLabel}>Signature <span className={styles.padHint}>· with a finger</span></span>
-              <Pad value={signature} onChange={draw} label="Sign here with your finger" height={170} />
-              {signAgain && !signature && <p className={styles.smallNote} role="status">The price or the option changed, so please sign again.</p>}
+              <span className={styles.padLabel}>{t("Signature")} <span className={styles.padHint}>{t("· with a finger")}</span></span>
+              <Pad value={signature} onChange={draw} label={t("Sign here with your finger")} height={170} />
+              {signAgain && !signature && <p className={styles.smallNote} role="status">{t("The price or the option changed, so please sign again.")}</p>}
             </div>
 
             {companyRow &&
@@ -416,11 +427,11 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
                 <Skeleton height={68} radius={12} />
               ) : drawing ? (
                 <div className={styles.padBlock}>
-                  <span className={styles.padLabel}>{myFirst ? `${myFirst}, sign for ${company}` : `Sign for ${company}`}</span>
-                  <Pad value={drawn} onChange={setDrawn} label={`Sign for ${company}`} height={120} />
+                  <span className={styles.padLabel}>{myFirst ? t("{first}, sign for {company}", { first: myFirst, company }) : t("Sign for {company}", { company })}</span>
+                  <Pad value={drawn} onChange={setDrawn} label={t("Sign for {company}", { company })} height={120} />
                   <label className={styles.check}>
                     <input type="checkbox" checked={saveMine} onChange={(e) => setSaveMine(e.target.checked)} />
-                    Save my signature for next time
+                    {t("Save my signature for next time")}
                   </label>
                   {saved && (
                     <button
@@ -431,20 +442,20 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
                         setDrawn(null);
                       }}
                     >
-                      Use my saved signature
+                      {t("Use my saved signature")}
                     </button>
                   )}
                 </div>
               ) : (
                 <div className={styles.padBlock}>
-                  <span className={styles.padLabel}>For {company}</span>
+                  <span className={styles.padLabel}>{t("For {company}", { company })}</span>
                   <div className={styles.companyRow}>
-                    <img src={saved!} alt={`${myName || "Your"} signature`} className={styles.companyImage} />
+                    <img src={saved!} alt={myName ? t("{name}'s signature", { name: myName }) : t("Your signature")} className={styles.companyImage} />
                     <span className={styles.companyText}>
                       <strong>{myName}</strong>
-                      <span>saved signature</span>
+                      <span>{t("saved signature")}</span>
                     </span>
-                    <button type="button" className={styles.textButton} onClick={() => setRedraw(true)}>Sign again</button>
+                    <button type="button" className={styles.textButton} onClick={() => setRedraw(true)}>{t("Sign again")}</button>
                   </div>
                 </div>
               ))}
@@ -453,12 +464,16 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
             {canEmail ? (
               <label className={styles.check}>
                 <input type="checkbox" checked={emailCopy} onChange={(e) => setEmailCopy(e.target.checked)} />
-                <span>Email {first || "them"} a copy at <strong className={styles.breakable}>{email}</strong></span>
+                <span>
+                  <T text="Email {them} a copy at <strong>{email}</strong>" them={first || t("them", { context: "copy" })} email={email ?? ""} strong={(s) => <strong className={styles.breakable}>{s}</strong>} />
+                </span>
               </label>
             ) : (
               session.config.features.email && (
                 <p className={styles.smallNote}>
-                  There's no email address for {first || "this client"}, so {session.config.features.sms ? "print or text" : "print"} a copy after signing.
+                  {session.config.features.sms
+                    ? t("There's no email address for {name}, so print or text a copy after signing.", { name: first || t("this client") })
+                    : t("There's no email address for {name}, so print a copy after signing.", { name: first || t("this client") })}
                 </p>
               )
             )}
@@ -466,24 +481,24 @@ function SignScreen({ quote, takeoff }: { quote: EstimateQuote; takeoff: Takeoff
 
           <div className={styles.signFoot}>
             <p className={styles.agrees}>
-              Signing agrees to {choice ? choiceLabel(choice) : "the work"} and the price <span className={styles.wideOnly}>on the left</span>
-              <span className={styles.narrowOnly}>above</span>, {formatMoneyCents(totals.total)}{hasContract(contract) ? `, and ${company}'s terms.` : "."}
+              <span className={styles.wideOnly}>{t("Signing agrees to {work} and the price on the left, {amount}{terms}.", { work, amount: formatMoneyCents(totals.total), terms: termsClause })}</span>
+              <span className={styles.narrowOnly}>{t("Signing agrees to {work} and the price above, {amount}{terms}.", { work, amount: formatMoneyCents(totals.total), terms: termsClause })}</span>
             </p>
             <FormError error={sign.error} />
             {alreadySigned && (
               <Link className={`btn ${styles.touch}`} to={visitPath(quote.id, "signed")} replace>
-                See the signed estimate
+                {t("See the signed estimate")}
               </Link>
             )}
             {changed && (
               <button type="button" className={`btn ${styles.touch}`} onClick={checkAgain}>
                 <Icon name="refresh" size={16} />
-                Check it again
+                {t("Check it again")}
               </button>
             )}
             <button type="button" className={`btn btn-primary ${styles.bigButton}`} disabled={Boolean(missing) || sign.isPending} aria-busy={sign.isPending || undefined} onClick={submit}>
               {sign.isPending ? <Spinner size={20} /> : !missing && <Icon name="signature" size={20} />}
-              {sign.isPending ? "Signing…" : (missing ?? "Sign the estimate")}
+              {sign.isPending ? t("Signing…") : (missing ?? t("Sign the estimate"))}
             </button>
           </div>
         </aside>

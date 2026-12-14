@@ -71,6 +71,8 @@ export interface VisitDetails {
   sectionIds: string[];
   /** The client's billing address, which the contract's {Customer address} fills in with. */
   billingAddress: unknown;
+  /** The client's own language (clients.locale), which the visit's screens wear first. */
+  clientLocale: string | null;
   /** The promo code on it, which its totals are worked out with. */
   promo: { kind: string; value: number } | null;
   /** The business's own fields on it (quotes.custom_fields): the ones marked to print go on the document. */
@@ -88,7 +90,7 @@ interface DetailsRow {
   section_ids: string[] | null;
   package: { name: string; warranty: string | null } | null;
   promo: { kind: string; value: number } | null;
-  client: { billing_address: unknown } | null;
+  client: { billing_address: unknown; locale: string | null } | null;
   options: VisitOption[] | null;
   lines: Array<{ id: string; option_id: string | null }> | null;
   custom_fields: unknown;
@@ -102,7 +104,7 @@ export function useVisitDetails(quoteId: string) {
         await supabase()
           .from("quotes")
           .select(
-            "created_by, message, valid_until, deposit_amount, sent_at, created_at, option_id, section_ids, custom_fields, package:roof_packages!quotes_roof_package_fkey(name, warranty), promo:promo_codes(kind, value), client:clients(billing_address), options:quote_options!quote_options_quote_fkey(id, name, tier, picture, picture_width, picture_height, style, highlights, warranty, section_ids, sort), lines:quote_line_items(id, option_id)",
+            "created_by, message, valid_until, deposit_amount, sent_at, created_at, option_id, section_ids, custom_fields, package:roof_packages!quotes_roof_package_fkey(name, warranty), promo:promo_codes(kind, value), client:clients(billing_address, locale), options:quote_options!quote_options_quote_fkey(id, name, tier, picture, picture_width, picture_height, style, highlights, warranty, section_ids, sort), lines:quote_line_items(id, option_id)",
           )
           .eq("id", quoteId)
           .maybeSingle(),
@@ -124,6 +126,7 @@ export function useVisitDetails(quoteId: string) {
         lineOptions: Object.fromEntries((row?.lines ?? []).map((l) => [l.id, l.option_id])),
         sectionIds: row?.section_ids ?? [],
         billingAddress: row?.client?.billing_address ?? null,
+        clientLocale: typeof row?.client?.locale === "string" ? row.client.locale : null,
         promo: row?.promo ?? null,
         customFields: row?.custom_fields ?? null,
       };

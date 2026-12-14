@@ -45,6 +45,7 @@ import {
 } from "./rows";
 import type { EstimateQuote, EstimateService, QuickAddService } from "./types";
 import styles from "./table.module.css";
+import { t } from "@/lib/i18n";
 
 const TAGS: Record<RowTag, string> = { added: "Added", changed: "Changed", removed: "Taken off" };
 const SOURCE_ICONS: Record<LineSource, IconName> = { roof: "roofing", steep: "pitch", edges: "ruler", ridge: "ruler", valleys: "ruler", package: "package", added: "plus", site: "tablet" };
@@ -138,7 +139,7 @@ function Row({ row, editor, own, wastePct }: { row: EstimateRow; editor?: Estima
       <td className={styles.from}>
         <span className={styles.src} data-source={source}>
           <Icon name={SOURCE_ICONS[source]} size={12} />
-          {SOURCE_WORDS[source]}
+          {t(SOURCE_WORDS[source])}
         </span>
       </td>
       <td className={`${styles.num} ${styles.amountCell}`}>

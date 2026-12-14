@@ -10,6 +10,8 @@
  * initials) is checked and kept the same way as online, by services/contracts.ts.
  */
 import { pickTemplate } from "@crewtavo/core/documents";
+import { isLocale, translator } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { countsOn } from "@crewtavo/core/money";
 import { z } from "zod";
 import type { Env } from "../env";
@@ -80,7 +82,7 @@ const COPY_DAYS = 365;
 const CHANGED = "The option or the price changed. Check it again.";
 
 const QUOTE_FIELDS =
-  "id, number, status, title, client_id, template_id, salesperson_id, option_id, section_ids, roof_package_id, sent_at, created_at, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, approval, promo:promo_codes(kind, value), client:clients(display_name, email, phone, billing_address), property:properties(line1, city, region, postal_code), lines:quote_line_items(id, option_id, quantity, unit_price, taxable, optional, selected)";
+  "id, number, status, title, client_id, template_id, salesperson_id, option_id, section_ids, roof_package_id, sent_at, created_at, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, approval, promo:promo_codes(kind, value), client:clients(display_name, email, phone, billing_address, locale), property:properties(line1, city, region, postal_code), lines:quote_line_items(id, option_id, quantity, unit_price, taxable, optional, selected)";
 
 // ---------------------------------------------------------------------------------------------
 // Saved signatures
@@ -270,29 +272,33 @@ export async function sendSignedCopy(s: SigningScope, id: string, body: CopyBody
  * the copy kept on their timeline none (`links.kept`, lib/links KEPT_LINK).
  */
 async function deliverCopy(s: SigningScope, quote: Quote, company: Company, links: { own: string; office: string; kept: string }, body: CopyBody): Promise<{ sent: boolean; reason?: string }> {
-  const client = quote.client as { display_name: string; email: string | null; phone: string | null } | null;
-  const who = client?.display_name || "this client";
-  const intro = `Here's your signed estimate from ${company.name}. You can view, print or save it any time:`;
-  const email = (link: string) => `Hi ${firstName(client?.display_name)},\n\n${intro}\n\n${link}\n\nThanks,\n${company.name}`;
-  const sms = (link: string) => `${company.name}: Here's your signed estimate. You can view, print or save it any time: ${link}`;
+  installSpanish();
+  const client = quote.client as { display_name: string; email: string | null; phone: string | null; locale?: string | null } | null;
+  // The client's own language first, then the business's; English while nobody may choose one.
+  const businessLocale = (company.settings as Record<string, unknown> | null)?.locale;
+  const t = translator(isLocale(client?.locale) ? client!.locale : isLocale(businessLocale) ? businessLocale : null);
+  const who = client?.display_name || t("this client");
+  const intro = t("Here's your signed estimate from {company}. You can view, print or save it any time:", { company: company.name });
+  const email = (link: string) => `${t("Hi {name},", { name: firstName(client?.display_name) })}\n\n${intro}\n\n${link}\n\n${t("Thanks,")}\n${company.name}`;
+  const sms = (link: string) => t("{company}: Here's your signed estimate. You can view, print or save it any time: {link}", { company: company.name, link });
   const linkFor = (channel: "email" | "sms", to: string) => (sentToClient(channel, to, client) ? links.own : links.office);
-  const subject = `Your signed estimate from ${company.name}`;
+  const subject = t("Your signed estimate from {company}", { company: company.name });
   let result: { sent: boolean; reason?: string; id?: string };
   try {
     if (body.channel === "email") {
       const to = body.to || client?.email;
-      if (!to) return { sent: false, reason: `Add an email address for ${who} first.` };
-      if (!isEmail(to)) return { sent: false, reason: "That email address doesn't look right." };
+      if (!to) return { sent: false, reason: t("Add an email address for {who} first.", { who }) };
+      if (!isEmail(to)) return { sent: false, reason: t("That email address doesn't look right.") };
       const footer = [company.name, companyAddress(company.address as Record<string, string>), company.phone].filter(Boolean).join(" · ");
       const text = email(linkFor("email", to));
       result = await sendEmail(
         s.env,
-        { to, subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, s.companyId, company.settings), text, footer }), replyTo: company.email ?? undefined, fromName: company.name },
+        { to, subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, s.companyId, company.settings), text, footer, locale: t.locale }), replyTo: company.email ?? undefined, fromName: company.name },
         s.companyId,
       );
     } else {
       const to = body.to || client?.phone;
-      if (!to) return { sent: false, reason: `Add a phone number for ${who} first.` };
+      if (!to) return { sent: false, reason: t("Add a phone number for {who} first.", { who }) };
       // Not to their own phone after they texted STOP; another number is the office's to text.
       // A signed estimate always has its client: a quote template is never signed.
       const { data: texted } = await s.db.from("clients").select("id, phone, sms_opt_out_at").eq("id", quote.client_id!).maybeSingle();
@@ -305,14 +311,14 @@ async function deliverCopy(s: SigningScope, quote: Quote, company: Company, link
   } catch (error) {
     console.error("Couldn't send the signed copy", error);
     reportError(error, { feature: "signed copy" });
-    return { sent: false, reason: "Couldn't send it just now. Try again in a minute." };
+    return { sent: false, reason: t("Couldn't send it just now. Try again in a minute.") };
   }
   if (result.sent) {
     const logged = await s.db.from("messages").insert({
       company_id: s.companyId,
       client_id: quote.client_id,
       channel: body.channel,
-      subject: body.channel === "email" ? subject : `Signed estimate #${quote.number}`,
+      subject: body.channel === "email" ? subject : t("Signed estimate #{number}", { number: quote.number }),
       // A quote's timeline is read by estimators too: its copy leaves the money out of the Client Hub home (lib/links clientLinks).
       body: body.channel === "email" ? email(links.kept) : sms(links.kept),
       related_type: "quote",

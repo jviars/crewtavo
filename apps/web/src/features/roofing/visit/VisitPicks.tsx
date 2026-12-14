@@ -21,6 +21,7 @@ import { estimateRows, isPendingLine, lineDestination, money, ownServices, quant
 import type { EstimateLine, EstimateQuote, EstimateService, QuickAddService } from "../estimate/types";
 import { ServicePicture } from "./ServicePicture";
 import styles from "./picks.module.css";
+import { T, t } from "@/lib/i18n";
 
 export interface VisitPicksProps {
   quote: EstimateQuote;
@@ -52,10 +53,10 @@ export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, 
   const starts = useMemo(() => new Map(quickAdds.map((s) => [s.id, s.quantity])), [quickAdds]);
   const groups = useMemo(() => {
     const out: Array<{ key: string; label: string; items: EstimateService[] }> = [];
-    if (quickAdds.length) out.push({ key: QUICK, label: "For this roof", items: [...quickAdds] });
+    if (quickAdds.length) out.push({ key: QUICK, label: t("For this roof"), items: [...quickAdds] });
     const byCategory = new Map<string, EstimateService[]>();
     for (const s of services ?? []) {
-      const category = s.category?.trim() || "Everything else";
+      const category = s.category?.trim() || t("Everything else");
       byCategory.set(category, [...(byCategory.get(category) ?? []), s]);
     }
     for (const [category, items] of byCategory) out.push({ key: `category:${category}`, label: category, items });
@@ -76,18 +77,22 @@ export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, 
   const add = (s: EstimateService) => editor.addService(s, starts.get(s.id) ?? undefined, lineDestination(s, optionId, { own, lines: quote.lines, place: "every" }));
 
   if (services && services.length === 0 && !quickAdds.length) {
-    return <p className={styles.note}>Your price list is empty. Add services in <Link to="/settings?tab=prices">Settings → Price list</Link>.</p>;
+    return (
+      <p className={styles.note}>
+        <T text="Your price list is empty. Add services in <link>Settings → Price list</link>." link={(s) => <Link to="/settings?tab=prices">{s}</Link>} />
+      </p>
+    );
   }
   return (
     <div className={styles.picks}>
-      <p id={hintId} className={styles.hint}>Tap what the roof needs; tap again for one more. Hold to take one off.</p>
+      <p id={hintId} className={styles.hint}>{t("Tap what the roof needs; tap again for one more. Hold to take one off.")}</p>
       <div className={styles.search}>
         <span className={styles.searchIcon} aria-hidden="true"><Icon name="search" size={16} /></span>
         <input
           className={`input ${styles.searchInput}`}
           type="search"
-          aria-label="Search your price list"
-          placeholder="Search your price list"
+          aria-label={t("Search your price list")}
+          placeholder={t("Search your price list")}
           autoComplete="off"
           enterKeyHint="search"
           value={term}
@@ -95,7 +100,7 @@ export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, 
         />
       </div>
       {groups.length > 1 && (
-        <div className={styles.groups} role="group" aria-label="Kinds of work">
+        <div className={styles.groups} role="group" aria-label={t("Kinds of work")}>
           {groups.map((g) => {
             const on = g.items.filter((s) => rows.has(s.id)).length;
             return (
@@ -110,15 +115,23 @@ export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, 
                 }}
               >
                 {g.label}
-                {on > 0 && <span className={styles.groupCount} aria-label={`${on} on the estimate`}>{on}</span>}
+                {on > 0 && <span className={styles.groupCount} aria-label={t("{count} on the estimate", { count: on })}>{on}</span>}
               </button>
             );
           })}
         </div>
       )}
-      {view && <p className={styles.note}>They go on every option, unless they're part of {view.label}'s package.</p>}
-      {!searching && group?.key === QUICK && <p className={styles.caption}>From the package</p>}
-      {searching && <p className={styles.caption}>{shown.length ? `${shown.length === 60 ? "The first 60" : shown.length} for “${term.trim()}”` : `Nothing in your price list matches “${term.trim()}”.`}</p>}
+      {view && <p className={styles.note}>{t("They go on every option, unless they're part of {label}'s package.", { label: view.label })}</p>}
+      {!searching && group?.key === QUICK && <p className={styles.caption}>{t("From the package")}</p>}
+      {searching && (
+        <p className={styles.caption}>
+          {shown.length
+            ? shown.length === 60
+              ? t("The first 60 for “{term}”", { term: term.trim() })
+              : t("{count} for “{term}”", { count: shown.length, term: term.trim() })
+            : t("Nothing in your price list matches “{term}”.", { term: term.trim() })}
+        </p>
+      )}
 
       {!services && !quickAdds.length ? (
         <div className={styles.grid} aria-hidden="true">
@@ -141,9 +154,10 @@ const HOLD_MS = 550;
 /** What a tile that's on says under its name: "in · 44 ft", "in · 3", "in · $250". */
 function inText(row: EstimateRow, line: EstimateLine): string {
   const quantity = Number(line.quantity);
-  if (row.kind === "count") return `in · ${quantity === 1 ? money(row.amount) : (row.quantity?.split(" ")[0] ?? quantity)}`;
-  if (row.kind === "layers") return `in · ${row.quantity ?? money(row.amount)}`;
-  return `in · ${quantityText(quantity, line.unit)}`;
+  const on = t("in", { context: "on the estimate" });
+  if (row.kind === "count") return `${on} · ${quantity === 1 ? money(row.amount) : (row.quantity?.split(" ")[0] ?? quantity)}`;
+  if (row.kind === "layers") return `${on} · ${row.quantity ?? money(row.amount)}`;
+  return `${on} · ${quantityText(quantity, line.unit)}`;
 }
 
 function Tile({ service, row, price, editor, hintId, onAdd, onShow }: { service: EstimateService; row: EstimateRow | null; price: string; editor: EstimateEditor; hintId: string; onAdd: () => void; onShow?: (line: EstimateLine) => void }) {
@@ -188,14 +202,14 @@ function Tile({ service, row, price, editor, hintId, onAdd, onShow }: { service:
     if (stepper && row!.more && !saving) return editor.inc(line);
     onShow?.(line);
   };
-  const tapLabel = !line ? `Add ${service.name}` : stepper && row!.more ? `${row!.moreLabel}: ${service.name}` : `Show ${service.name} on the estimate`;
+  const tapLabel = !line ? t("Add {name}", { name: service.name }) : stepper && row!.more ? t("{action}: {name}", { action: row!.moreLabel, name: service.name }) : t("Show {name} on the estimate", { name: service.name });
 
   return (
     <button
       type="button"
       className={styles.tile}
       data-state={state}
-      aria-label={`${tapLabel}${line ? `, ${row!.quantity ?? money(row!.amount)} on it` : ""}`}
+      aria-label={`${tapLabel}${line ? `, ${t("{quantity} on it", { quantity: row!.quantity ?? money(row!.amount) })}` : ""}`}
       aria-describedby={canLess ? hintId : undefined}
       aria-keyshortcuts={canLess ? "Delete" : undefined}
       aria-busy={adding || undefined}
@@ -219,7 +233,7 @@ function Tile({ service, row, price, editor, hintId, onAdd, onShow }: { service:
         ) : state === "new" ? (
           <span className={styles.badge} data-state="new">{howMany ?? <Icon name="check" size={14} bold />}</span>
         ) : state === "in" ? (
-          <span className={styles.badge} data-state="in">{howMany && Number(line!.quantity) !== 1 ? howMany : "In"}</span>
+          <span className={styles.badge} data-state="in">{howMany && Number(line!.quantity) !== 1 ? howMany : t("In", { context: "on the estimate" })}</span>
         ) : null}
       </span>
       <span className={styles.name}>{service.name}</span>
