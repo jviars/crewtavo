@@ -142,7 +142,7 @@ describe("the Jobs list", () => {
     const jobsPage = source("../src/features/jobs/JobsPage.tsx");
     expect(jobsPage).toContain("lines:job_line_items(quantity, unit_price, discount_billing)");
     // The unit is quiet after the figure (Page-Jobs.dc.html): "$285/visit".
-    expect(jobsPage).toContain("{formatMoney(visitPrice(j.financials?.contract_total, j.lines))}<span className={styles.per}>/visit</span>");
+    expect(jobsPage).toContain("{formatMoney(visitPrice(j.financials?.contract_total, j.lines))}<span className={styles.per}>{t(\"/visit\")}</span>");
     expect(jobsPage).not.toContain("{formatMoney(j.financials?.contract_total ?? 0)}<span className={styles.per}>/visit");
   });
 });

@@ -126,6 +126,40 @@ Read the line in its screen before writing it: the same English can need differe
 | Google review | Reseña de Google | |
 | Number (of a quote, invoice or request) | n.º | Client-facing pages and documents write "Cotización n.º 12", "referencia n.º 7"; the app's own screens keep "#" ("Cotización #12") |
 
+## Chunk 2c: jobs, schedule
+
+| English | Spanish | Note |
+|---|---|---|
+| Repeating job | Trabajo recurrente | Use the wording in `recurrence.ts` for how often it repeats |
+| One-off job | Trabajo único | |
+| Archive / Archived (a job) | Archivar / Archivado | `job::Archived` |
+| Pause / Resume (a job) | Pausar / Reanudar | |
+| Void (an invoice) | Anular | "Anulada" |
+| Left to bill | Por facturar | "{amount} por facturar" |
+| Pay app (progress billing) | Solicitud de pago | |
+| Piece rate | Tarifa por pieza | A sub's pay per unit |
+| Profit / margin | Ganancia / margen | |
+| Warranty | Garantía | |
+| Route (a day's stops) | Ruta | |
+| Calendar event (another calendar's) | Evento | |
+| Rain day / weather hold | Día de lluvia | |
+| Drag (a visit onto another time) | Arrastrar | |
+| Pay (a sub's or crew member's pay on a job) | Pago | "Pago a subcontratistas", "Solicitud de pago" for pay app |
+| Job costing | Costeo del trabajo | |
+| Line item (a job's line) | Concepto | "Materiales de los conceptos" |
+| Mark work complete | Marcar trabajo terminado | |
+| Permit | Permiso | |
+| PO (purchase order) | Orden de compra (OC) | "Número de orden de compra"; "OC" in a heading |
+| Overdue (visits) | Atrasada(s) | "3 atrasadas"; a job tab "Atrasados" |
+| Season (months a job runs) | Temporada | "Meses de la temporada" |
+| Requires invoicing (a job tab) | Por facturar | |
+| Per visit / per month (price suffix) | /visita, /mes | |
+| Route stop / stop | Parada | Schedule route dialog |
+| Open slot (a free time) | Horario libre | |
+| Assessment (visit kind) | Evaluación | |
+| Task (non-job visit) | Tarea | |
+| Shortest order (route) | Orden más corto | |
+
 Dates and times follow `es-US`: "jue, 15 de oct", "9:20 a.m.". Money stays as in the US: "$1,234.50".
 
 ## Chunk 3a: setup, sign-in and starter content

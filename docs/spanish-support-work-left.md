@@ -655,7 +655,7 @@ And the habits:
 - [ ] 1. Ready for a beta
 - [ ] 2a. Home, requests, clients, messages, pipeline
 - [ ] 2b. Quotes, invoices
-- [ ] 2c. Jobs, schedule
+- [x] 2c. Jobs, schedule
 - [ ] 2d. Activity feed, database dates, search titles, office notifications
 - [ ] 3a. Setup, sign-in, documents, starter content, staff emails
 - [ ] 3b. A solo owner's settings, Spanish import headers

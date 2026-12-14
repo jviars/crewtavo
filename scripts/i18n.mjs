@@ -40,8 +40,9 @@ export const COVERED = [
   // Team chat (all of it but its settings page, an office screen: that page's voice notes and direct messages parts are files of their own, so covered), and reading guides.
   ...fs.readdirSync(path.join(ROOT, "apps/web/src/features/chat")).filter((f) => /\.tsx?$/.test(f) && f !== "ChatSettingsPage.tsx").sort().map((f) => `apps/web/src/features/chat/${f}`),
   ...["KnowledgeBasePage.tsx", "KbLanding.tsx", "SopPage.tsx", "GuideContents.tsx", "QuizDialog.tsx", "GuideFeedback.tsx", "PictureViewer.tsx", "GuideCover.tsx", "kbData.ts", "finder.ts", "quiz.ts"].map((f) => `apps/web/src/features/kb/${f}`),
-  // The schedule as a crew sees it.
-  ...["SchedulePage.tsx", "TimeGrid.tsx", "VisitDetails.tsx", "ScheduleMap.tsx"].map((f) => `apps/web/src/features/schedule/${f}`),
+  // The schedule, the crew's and the office's, and the jobs list and a job's page.
+  "apps/web/src/features/schedule",
+  "apps/web/src/features/jobs",
   // Their own profile and notifications, and timesheets.
   ...["NotificationSettings.tsx", "ProfileSettings.tsx", "SpareKeysCard.tsx", "CalendarFeedCard.tsx", "ProfilePhoto.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
   ...["TimesheetsPage.tsx", "TimeHistory.tsx", "timeChanges.ts", "clockPlace.ts", "weekData.ts", "WeekGrid.tsx", "weekHours.ts", "Mileage.tsx", "mileageWeek.ts", "TripDialog.tsx", "mileageData.ts"].map((f) => `apps/web/src/features/timesheets/${f}`),
@@ -52,7 +53,7 @@ export const COVERED = [
   // What the field app opens: receipts, materials, equipment hours, truck stock (My truck's dialogs, and Inventory's own
   // screens, which "See every truck" and a scanned shelf label open; its order screens are the office's), plans, paperwork,
   // sending an invoice.
-  ...["jobs/ExpensesCard.tsx", "jobs/ReceiptDrafts.tsx", "jobs/receiptReading.ts", "jobs/JobMaterials.tsx", "jobs/ScopeOfWork.tsx", "plans/FieldPlans.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "subs/paperwork.ts", "public/PaperworkPage.tsx", "quotes/SendDialog.tsx"].map((f) => `apps/web/src/features/${f}`),
+  ...["plans/FieldPlans.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "subs/paperwork.ts", "public/PaperworkPage.tsx", "quotes/SendDialog.tsx"].map((f) => `apps/web/src/features/${f}`),
   ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "publicApi.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts"].map((f) => `apps/web/src/lib/${f}`),
   // The iPad roofing visit: pricing with the homeowner, signing together, and the signed copy; rows.ts is the words
   // the visit and the office estimate share, so all of it is covered with them.

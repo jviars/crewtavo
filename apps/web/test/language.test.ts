@@ -360,13 +360,13 @@ describe("a language the device can't keep", () => {
 
 describe("the language the page says it's in (<html lang>)", () => {
   it("is Spanish on the crew's screens for someone using Spanish, and English on the office's, which still are", () => {
-    for (const path of ["/field", "/field/visits/v1", "/chat", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/", "/requests", "/requests/r1", "/clients", "/clients/c1", "/clients/duplicates", "/pipeline"]) {
+    for (const path of ["/field", "/field/visits/v1", "/chat", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/", "/requests", "/requests/r1", "/clients", "/clients/c1", "/clients/duplicates", "/pipeline", "/jobs", "/jobs/j1"]) {
       expect(screenLang("es", path), path).toBe("es");
       expect(screenLang("en", path), path).toBe("en");
     }
     // The iPad site visit is the homeowner's screen, so it says their language too.
     for (const path of ["/roofing/r1/visit", "/roofing/r1/sign", "/roofing/r1/signed"]) expect(screenLang("es", path), path).toBe("es");
-    for (const path of ["/jobs", "/invoices/i1", "/finance", "/chat/settings", "/kb/new", "/marketing", "/roofing/r1", "/inventory/orders/o1"]) expect(screenLang("es", path), path).toBe("en");
+    for (const path of ["/invoices/i1", "/finance", "/chat/settings", "/kb/new", "/marketing", "/roofing/r1", "/inventory/orders/o1"]) expect(screenLang("es", path), path).toBe("en");
     expect(screenLang("es", "/settings", "?tab=profile")).toBe("es");
     expect(screenLang("es", "/settings", "?tab=company")).toBe("en");
   });
@@ -401,7 +401,7 @@ describe("the language the page says it's in (<html lang>)", () => {
     // Opening straight onto an office screen, signed in with Spanish on the device.
     device.set(SIGNED_IN, "{}");
     device.set("crewtavo.locale", "es");
-    page.pathname = "/jobs";
+    page.pathname = "/invoices";
     await startLocale();
     expect(getLocale()).toBe("es");
     expect(document.documentElement.lang).toBe("en");
@@ -440,11 +440,11 @@ describe("a client page's language", () => {
 
 describe("dates and times", () => {
   it("are Spanish on the screens that are in Spanish, and English on the office's, for someone using Spanish", () => {
-    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/oauth/consent", "/", "/requests/r1", "/clients", "/clients/c1", "/pipeline"]) {
+    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/oauth/consent", "/", "/requests/r1", "/clients", "/clients/c1", "/pipeline", "/jobs", "/jobs/j1"]) {
       expect(screenIntlLocale("es", path), path).toBe("es-US");
       expect(screenIntlLocale("en", path), path).toBe("en-US");
     }
-    for (const path of ["/jobs", "/jobs/j1", "/invoices", "/quotes/q1", "/finance", "/chat/settings", "/kb/new", "/kb/insights", "/kb/p1/edit", "/equipment", "/subs", "/marketing", "/payouts", "/inventory/orders/o1"]) {
+    for (const path of ["/invoices", "/quotes/q1", "/finance", "/chat/settings", "/kb/new", "/kb/insights", "/kb/p1/edit", "/equipment", "/subs", "/marketing", "/payouts", "/inventory/orders/o1"]) {
       expect(screenIntlLocale("es", path), path).toBe("en-US");
     }
     // Settings: their own profile is in Spanish, the office's tabs aren't.
@@ -455,18 +455,18 @@ describe("dates and times", () => {
   });
 
   it("are Spanish on the screens before the app (setup, onboarding), which have no route of their own, only while one shows", () => {
-    // Without BeforeApp the office's Home path is English; with it, the setup screen on it is Spanish.
-    expect(screenIntlLocale("es", "/")).toBe("en-US");
+    // Without BeforeApp an office path that is still English stays English; with it, the setup screen shown there is Spanish.
+    expect(screenIntlLocale("es", "/finance")).toBe("en-US");
     setBeforeTheApp(true);
     try {
-      expect(screenIntlLocale("es", "/")).toBe("es-US");
-      expect(screenLang("es", "/", "", true)).toBe("es");
-      expect(screenLang("en", "/")).toBe("en");
-      expect(screenIntlLocale("en", "/")).toBe("en-US");
+      expect(screenIntlLocale("es", "/finance")).toBe("es-US");
+      expect(screenLang("es", "/finance", "", true)).toBe("es");
+      expect(screenLang("en", "/finance")).toBe("en");
+      expect(screenIntlLocale("en", "/finance")).toBe("en-US");
     } finally {
       setBeforeTheApp(false);
     }
-    expect(screenIntlLocale("es", "/")).toBe("en-US");
+    expect(screenIntlLocale("es", "/finance")).toBe("en-US");
     // session.tsx puts it under every screen it shows before the app.
     expect(readFileSync(new URL("../src/lib/session.tsx", import.meta.url), "utf8")).toContain("<Suspense fallback={<ShellSkeleton />}><BeforeApp />{children}</Suspense>");
   });

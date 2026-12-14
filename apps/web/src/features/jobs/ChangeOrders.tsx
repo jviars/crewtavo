@@ -8,17 +8,18 @@ import { supabase, unwrap } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { useSession } from "@/lib/session";
+import { t } from "@/lib/i18n";
 
 export function useStartChangeOrder(job: { id: string; title: string; client: { id: string } | null; property: { id: string } | null }) {
   const session = useSession();
   const navigate = useNavigate();
   return useMutation({
-    meta: { success: "Change order started", tone: "quote" },
+    meta: { success: t("Change order started"), tone: "quote" },
     mutationFn: async () =>
       unwrap(
         await supabase()
           .from("quotes")
-          .insert({ company_id: session.company.id, client_id: job.client!.id, property_id: job.property?.id ?? null, title: `Change order: ${job.title}`.slice(0, 200), change_order_for: job.id })
+          .insert({ company_id: session.company.id, client_id: job.client!.id, property_id: job.property?.id ?? null, title: t("Change order: {title}", { title: job.title }).slice(0, 200), change_order_for: job.id })
           .select("id")
           .single(),
       ),
@@ -34,14 +35,14 @@ export function ChangeOrders({ jobId, onStart, starting }: { jobId: string; onSt
   const listRef = useListAnimation<HTMLUListElement>();
   if (!orders.data?.length) return null;
   return (
-    <Section title="Change orders" count={orders.data.length} action={<Button icon="plus" loading={starting} onClick={onStart}>New change order</Button>}>
-      <ul className="rel" role="list" aria-label="Change orders" ref={listRef}>
+    <Section title={t("Change orders")} count={orders.data.length} action={<Button icon="plus" loading={starting} onClick={onStart}>{t("New change order")}</Button>}>
+      <ul className="rel" role="list" aria-label={t("Change orders")} ref={listRef}>
         {orders.data.map((o) => (
           <RelatedRow
             key={o.id}
             to={`/quotes/${o.id}`}
             lead={`#${o.number}`}
-            title={o.title.replace(/^Change order: /, "")}
+            title={o.title.replace(/^(Change order|Orden de cambio): /, "")}
             end={<><EntityStatus kind="quote" status={o.status === "converted" ? "approved" : o.status} /><b>{formatMoney(o.total)}</b></>}
           />
         ))}

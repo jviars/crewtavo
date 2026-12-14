@@ -30,6 +30,7 @@ import { ChangePricesDialog } from "./ChangePricesDialog";
 import { NewJobDialog, useCrews } from "./JobDialogs";
 import styles from "./jobs.module.css";
 import { Select } from "@/components/ui/Select";
+import { msg, t } from "@/lib/i18n";
 
 /**
  * Each tab's job_state values: an active job's is late, today, upcoming, unscheduled or paused, another
@@ -37,15 +38,15 @@ import { Select } from "@/components/ui/Select";
  * its own only while a link opens it (?status=late).
  */
 const FILTERS = [
-  { key: "active", label: "Active", states: ["late", "today", "upcoming", "unscheduled"] },
-  { key: "late", label: "Late", states: ["late"] },
-  { key: "today", label: "Today", states: ["today"] },
-  { key: "upcoming", label: "Upcoming", states: ["upcoming"] },
-  { key: "unscheduled", label: "Unscheduled", states: ["unscheduled"] },
-  { key: "invoice", label: "Requires invoicing", states: ["requires_invoicing"] },
-  { key: "paused", label: "Paused", states: ["paused"] },
-  { key: "completed", label: "Completed", states: ["completed"] },
-  { key: "archived", label: "Archived", states: ["archived"] },
+  { key: "active", label: msg("Active"), states: ["late", "today", "upcoming", "unscheduled"] },
+  { key: "late", label: msg("Late"), states: ["late"] },
+  { key: "today", label: msg("Today"), states: ["today"] },
+  { key: "upcoming", label: msg("Upcoming"), states: ["upcoming"] },
+  { key: "unscheduled", label: msg("Unscheduled"), states: ["unscheduled"] },
+  { key: "invoice", label: msg("Requires invoicing"), states: ["requires_invoicing"] },
+  { key: "paused", label: msg("Paused"), states: ["paused"] },
+  { key: "completed", label: msg("Completed"), states: ["completed"] },
+  { key: "archived", label: msg("Archived"), states: ["archived"] },
 ] as const;
 type FilterKey = (typeof FILTERS)[number]["key"];
 /** Active's groups, shown as tabs only when picked. */
@@ -53,9 +54,9 @@ const IN_ACTIVE = new Set<FilterKey>(["late", "today", "upcoming", "unscheduled"
 /** Lists that only grow: their tabs go without a count. */
 const UNCOUNTED = new Set<FilterKey>(["completed", "archived"]);
 const KINDS = [
-  { value: "", label: "One-off and recurring" },
-  { value: "one_off", label: "One-off only" },
-  { value: "recurring", label: "Recurring only" },
+  { value: "", label: msg("One-off and recurring") },
+  { value: "one_off", label: msg("One-off only") },
+  { value: "recurring", label: msg("Recurring only") },
 ] as const;
 type Kind = (typeof KINDS)[number]["value"];
 const JOB_COLUMNS = "id, number, title, job_state, kind, default_crew_id, pricing, invoice_schedule, paused_at, resume_on, financials:job_financials(contract_total), lines:job_line_items(quantity, unit_price, discount_billing), client:clients(display_name), property:properties(line1, city), visits(id, status, scheduled_on, starts_at, crew_id, series_day, series_total)";
@@ -64,7 +65,6 @@ const BELOW_COLUMNS = "profit_alert:job_profit_alerts!inner(below)";
 const BELOW_STATES = FILTERS.filter((f) => f.key !== "active" && f.key !== "archived").flatMap((f) => f.states);
 /** How many jobs the list shows at first, and how many more each "Load more" brings. */
 const PAGE = 200;
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /**
  * The first `limit` jobs in some states, newest first, and how many there are in all (`total`).
@@ -94,8 +94,8 @@ export async function loadJobs({ companyId, states, kind, term, below = false }:
 
 /** What an empty filter says, in the filter's own words. */
 const EMPTY_TITLES: Record<FilterKey, string> = {
-  active: "No active jobs", late: "No late jobs", today: "No jobs today", upcoming: "No upcoming jobs", unscheduled: "No unscheduled jobs",
-  paused: "No paused jobs", invoice: "No jobs to invoice", completed: "No completed jobs", archived: "No archived jobs",
+  active: msg("No active jobs"), late: msg("No late jobs"), today: msg("No jobs today"), upcoming: msg("No upcoming jobs"), unscheduled: msg("No unscheduled jobs"),
+  paused: msg("No paused jobs"), invoice: msg("No jobs to invoice"), completed: msg("No completed jobs"), archived: msg("No archived jobs"),
 };
 
 /** What a row needs of a job to say where it stands. */
@@ -121,34 +121,34 @@ export function jobProgress(j: ListedJob, today: string, timeZone: string): { wh
   const next = open.find((v) => v.scheduled_on! >= today);
   const done = j.visits.filter((v) => v.status === "completed");
   const last = [...done].sort(byDay).at(-1);
-  const series = (v: typeof next) => (v?.series_total && v.series_total > 1 ? `day ${v.series_day ?? 1} of ${v.series_total}` : null);
+  const series = (v: typeof next) => (v?.series_total && v.series_total > 1 ? t("day {day} of {total}", { day: v.series_day ?? 1, total: v.series_total }) : null);
   const base = { done: done.length, total: j.visits.length, overdue: late.length, part: null };
   switch (j.job_state) {
     case "late":
-      return { ...base, when: late[0] ? `Was due ${day(late[0].scheduled_on!)}` : null, sortKey: late[0]?.scheduled_on ?? "" };
+      return { ...base, when: late[0] ? t("Was due {day}", { day: day(late[0].scheduled_on!) }) : null, sortKey: late[0]?.scheduled_on ?? "" };
     case "today":
-      return { ...base, when: next?.starts_at ? `Today, ${formatTime(next.starts_at, timeZone)}` : "Today", part: series(next), sortKey: next?.starts_at ?? "" };
+      return { ...base, when: next?.starts_at ? t("Today, {time}", { time: formatTime(next.starts_at, timeZone) }) : t("Today"), part: series(next), sortKey: next?.starts_at ?? "" };
     case "upcoming":
       return { ...base, when: next?.scheduled_on ? day(next.scheduled_on) : null, part: series(next), sortKey: `${next?.scheduled_on ?? ""}${next?.starts_at ?? ""}` };
     case "unscheduled":
-      return { ...base, when: "Not on the calendar", sortKey: "" };
+      return { ...base, when: t("Not on the calendar"), sortKey: "" };
     case "paused":
-      return { ...base, when: j.resume_on ? `Resumes ${day(j.resume_on)}` : j.paused_at ? `Paused since ${day(dateIn(j.paused_at, timeZone))}` : null, sortKey: "" };
+      return { ...base, when: j.resume_on ? t("Resumes {day}", { day: day(j.resume_on) }) : j.paused_at ? t("Paused since {day}", { day: day(dateIn(j.paused_at, timeZone)) }) : null, sortKey: "" };
     default:
-      return { ...base, when: last?.scheduled_on ? `Last visit ${day(last.scheduled_on)}` : null, sortKey: "" };
+      return { ...base, when: last?.scheduled_on ? t("Last visit {day}", { day: day(last.scheduled_on) }) : null, sortKey: "" };
   }
 }
 
 /** The groups, what each needs first: late in red, then today, upcoming and unscheduled (amber: nobody has booked it), then the rest by state. */
 const GROUPS: Array<{ state: string; label: string; tone?: GroupTone; icon?: IconName; byWhen?: boolean }> = [
-  { state: "late", label: "Late", tone: "danger", icon: "clock", byWhen: true },
-  { state: "today", label: "Today", byWhen: true },
-  { state: "upcoming", label: "Upcoming", byWhen: true },
-  { state: "unscheduled", label: "Unscheduled", tone: "warning", icon: "calendar" },
-  { state: "requires_invoicing", label: "Requires invoicing", tone: "good", icon: "invoice" },
-  { state: "paused", label: "Paused" },
-  { state: "completed", label: "Completed" },
-  { state: "archived", label: "Archived" },
+  { state: "late", label: msg("Late"), tone: "danger", icon: "clock", byWhen: true },
+  { state: "today", label: msg("Today"), byWhen: true },
+  { state: "upcoming", label: msg("Upcoming"), byWhen: true },
+  { state: "unscheduled", label: msg("Unscheduled"), tone: "warning", icon: "calendar" },
+  { state: "requires_invoicing", label: msg("Requires invoicing"), tone: "good", icon: "invoice" },
+  { state: "paused", label: msg("Paused") },
+  { state: "completed", label: msg("Completed") },
+  { state: "archived", label: msg("Archived") },
 ];
 const ACTIVE_STATES = new Set(["late", "today", "upcoming", "unscheduled"]);
 
@@ -162,11 +162,11 @@ export function groupJobs<J extends ListedJob>(rows: readonly J[], today: string
   const groups = GROUPS.map((g) => {
     const mine = rows.filter((j) => (j.job_state ?? "") === g.state);
     const sorted = g.byWhen ? mine.map((j) => [jobProgress(j, today, timeZone).sortKey, j] as const).sort((a, b) => a[0].localeCompare(b[0])).map(([, j]) => j) : mine;
-    return { key: g.state, label: g.label, tone: g.tone, icon: g.icon, rows: sorted };
+    return { key: g.state, label: t(g.label), tone: g.tone, icon: g.icon, rows: sorted };
   }).filter((g) => g.rows.length);
   // A state the list doesn't know yet keeps its rows, at the end.
   const other = rows.filter((j) => !GROUPS.some((g) => g.state === j.job_state));
-  if (other.length) groups.push({ key: "other", label: "Other", tone: undefined, icon: undefined, rows: [...other] });
+  if (other.length) groups.push({ key: "other", label: t("Other"), tone: undefined, icon: undefined, rows: [...other] });
   if (groups.length === 1 && !ACTIVE_STATES.has(groups[0]!.key)) return [{ key: groups[0]!.key, rows: groups[0]!.rows }];
   return groups;
 }
@@ -237,7 +237,7 @@ export function JobsPage() {
   /** The picked jobs that are paused start again, as Resume job on each one's page. */
   const resume = async () => {
     const numbers = new Map(paused.map((j) => [j.id, j.number]));
-    if (!(await confirm({ title: `Resume ${plural(paused.length, "job")}?`, body: "Their visits go back on the schedule from today.", confirmLabel: "Resume" }))) return;
+    if (!(await confirm({ title: t.plural(paused.length, { one: "Resume {count} job?", other: "Resume {count} jobs?" }), body: t("Their visits go back on the schedule from today."), confirmLabel: t("Resume") }))) return;
     selection.clear();
     const result = await inChunks([...numbers.keys()], async (chunk) => unwrap(await supabase().from("jobs").update({ paused_at: null }).in("id", chunk).not("paused_at", "is", null).select("id")).map((j) => j.id));
     if (canDispatch) await remakeVisits(result.done);
@@ -247,12 +247,12 @@ export function JobsPage() {
   const archive = async () => {
     const ids = selection.ids;
     const numbers = new Map(rows.map((j) => [j.id, j.number]));
-    if (!(await confirm({ title: `Archive ${plural(ids.length, "job")}?`, body: "They move to Archived, and a recurring job's upcoming visits come off the schedule. Each can be reopened from its page.", confirmLabel: "Archive" }))) return;
+    if (!(await confirm({ title: t.plural(ids.length, { one: "Archive {count} job?", other: "Archive {count} jobs?" }), body: t("They move to Archived, and a recurring job's upcoming visits come off the schedule. Each can be reopened from its page."), confirmLabel: t("Archive") }))) return;
     selection.clear();
     archiveWithUndo<{ rows: typeof rows; total: number }>({
       key: listKey,
       ids,
-      title: `${plural(ids.length, "job")} archived`,
+      title: t.plural(ids.length, { one: "{count} job archived", other: "{count} jobs archived" }),
       tone: "job",
       // Only the Archived tab shows archived jobs, and Archive isn't offered there.
       hide: (d, gone) => ({ rows: d.rows.filter((j) => !gone.has(j.id)), total: d.total - d.rows.filter((j) => gone.has(j.id)).length }),
@@ -261,7 +261,7 @@ export function JobsPage() {
       refresh,
     });
   };
-  const kindLabel = KINDS.find((k) => k.value === kind)!.label;
+  const kindLabel = t(KINDS.find((k) => k.value === kind)!.label);
   const crewName = (id: string | null) => crews.data?.find((c) => c.id === id)?.name ?? null;
   /** Who's on it: the crews of its visits still to do, or its own crew. */
   const crewsOf = (j: (typeof rows)[number]) => {
@@ -269,39 +269,38 @@ export function JobsPage() {
     const own = crewName(j.default_crew_id);
     return names.length ? names : own ? [own] : [];
   };
-  const noun = filter === "active" && !showBelow ? "active job" : "job";
-
+  
   return (
     <>
       <PageHeader
-        title="Jobs"
+        title={t("Jobs")}
         actions={
           <>
-            {canChangePrices && <Button icon="dollar" onClick={() => setPricing(true)}>Change prices</Button>}
-            {canSell && <Button variant="primary" icon="plus" onClick={() => setParams({ new: "1" }, { replace: true })}>New job</Button>}
+            {canChangePrices && <Button icon="dollar" onClick={() => setPricing(true)}>{t("Change prices")}</Button>}
+            {canSell && <Button variant="primary" icon="plus" onClick={() => setParams({ new: "1" }, { replace: true })}>{t("New job")}</Button>}
           </>
         }
       />
       <Toolbar
         filters={
           <FilterTabs<FilterKey | "below">
-            label="Filter jobs"
+            label={t("Filter jobs")}
             value={showBelow ? "below" : filter}
             onChange={pickFilter}
             options={[
-              ...FILTERS.map((f) => ({ value: f.key, label: f.label, count: counts.data && !UNCOUNTED.has(f.key) ? counts.data[f.key] : undefined, hidden: IN_ACTIVE.has(f.key) && (filter !== f.key || showBelow) })),
+              ...FILTERS.map((f) => ({ value: f.key, label: t(f.label), count: counts.data && !UNCOUNTED.has(f.key) ? counts.data[f.key] : undefined, hidden: IN_ACTIVE.has(f.key) && (filter !== f.key || showBelow) })),
               // Jobs the hourly profit check found below the company's line, in any state but archived.
-              { value: "below" as const, label: "Below your margin", count: belowCount.data, hidden: !seesMargins || !(showBelow || (belowCount.data ?? 0) > 0) },
+              { value: "below" as const, label: t("Below your margin"), count: belowCount.data, hidden: !seesMargins || !(showBelow || (belowCount.data ?? 0) > 0) },
             ]}
           />
         }
-        search={<SearchField value={search} onChange={setSearch} placeholder="Search title, client or #" label="Search jobs" />}
+        search={<SearchField value={search} onChange={setSearch} placeholder={t("Search title, client or #")} label={t("Search jobs")} />}
         tools={
           <Menu
-            items={KINDS.map((k) => ({ label: k.label, checked: kind === k.value, onSelect: () => setKind(k.value) }))}
+            items={KINDS.map((k) => ({ label: t(k.label), checked: kind === k.value, onSelect: () => setKind(k.value) }))}
             align="end"
-            label={`Job type: ${kindLabel}`}
-            title="Job type"
+            label={t("Job type: {kind}", { kind: kindLabel })}
+            title={t("Job type")}
             triggerClassName={cx("btn btn-sm btn-ghost toolbar-btn", kind && "is-on")}
             trigger={<><Icon name="filter" size={15} /><span className="toolbar-btn-text">{kindLabel}</span></>}
           />
@@ -311,43 +310,43 @@ export function JobsPage() {
         <ErrorState error={jobs.error} onRetry={() => jobs.refetch()} />
       ) : rows.length === 0 ? (
         term || kind ? (
-          <EmptyState icon="search" title="No jobs match" action={<Button onClick={() => { setSearch(""); setKind(""); }}>Clear filters</Button>} />
+          <EmptyState icon="search" title={t("No jobs match")} action={<Button onClick={() => { setSearch(""); setKind(""); }}>{t("Clear filters")}</Button>} />
         ) : showBelow ? (
-          <EmptyState icon="job" title="No jobs below your margin" />
+          <EmptyState icon="job" title={t("No jobs below your margin")} />
         ) : (
           // New job is the page header's green button, so the empty state points to quotes instead of repeating it.
-          <EmptyState icon="job" title={EMPTY_TITLES[filter]} action={canSell && filter === "active" && <Link className="btn" to="/quotes">Go to quotes</Link>}>
-            {filter !== "active" ? null : canSell ? "Jobs come from approved quotes. For work that doesn't need one, create the job directly with New job." : "Jobs come from approved quotes."}
+          <EmptyState icon="job" title={t(EMPTY_TITLES[filter])} action={canSell && filter === "active" && <Link className="btn" to="/quotes">{t("Go to quotes")}</Link>}>
+            {filter !== "active" ? null : canSell ? t("Jobs come from approved quotes. For work that doesn't need one, create the job directly with New job.") : t("Jobs come from approved quotes.")}
           </EmptyState>
         )
       ) : (
         <>
           {canSell && (
             <SelectionBar selection={selection} noun="jobs" always>
-              <Button size="sm" icon="users" onClick={() => setAssigning(true)}>Assign crew</Button>
-              {canPause.length > 0 && <Button size="sm" icon="pause" onClick={() => setPausing(true)}>Pause</Button>}
-              {paused.length > 0 && <Button size="sm" icon="play" onClick={() => void resume()}>Resume</Button>}
-              {filter !== "archived" && <Button size="sm" icon="archive" onClick={() => void archive()}>Archive</Button>}
+              <Button size="sm" icon="users" onClick={() => setAssigning(true)}>{t("Assign crew")}</Button>
+              {canPause.length > 0 && <Button size="sm" icon="pause" onClick={() => setPausing(true)}>{t("Pause")}</Button>}
+              {paused.length > 0 && <Button size="sm" icon="play" onClick={() => void resume()}>{t("Resume")}</Button>}
+              {filter !== "archived" && <Button size="sm" icon="archive" onClick={() => void archive()}>{t("Archive")}</Button>}
             </SelectionBar>
           )}
           <InboxList
-            label="Jobs"
+            label={t("Jobs")}
             className="il-plain"
             stale={jobs.isPlaceholderData}
             foot={
               <ListFoot more={rows.length < total ? { onClick: () => setLimit((l) => l + PAGE), loading: jobs.isFetching } : undefined}>
-                {rows.length < total ? `Showing ${rows.length} of ${total}` : plural(rows.length, noun)}
+                {rows.length < total ? t("Showing {shown} of {total}", { shown: rows.length, total }) : filter === "active" && !showBelow ? t.plural(rows.length, { one: "{count} active job", other: "{count} active jobs" }) : t.plural(rows.length, { one: "{count} job", other: "{count} jobs" })}
               </ListFoot>
             }
           >
             {groupJobs(rows, today, company.timezone).map((g) => (
-              <InboxGroup key={g.key} label={g.label} count={g.label ? g.rows.length : undefined} tone={g.tone} icon={g.icon} end={g.key === "today" && <Link to="/schedule">Open schedule</Link>}>
+              <InboxGroup key={g.key} label={g.label} count={g.label ? g.rows.length : undefined} tone={g.tone} icon={g.icon} end={g.key === "today" && <Link to="/schedule">{t("Open schedule")}</Link>}>
                 {g.rows.map((j) => {
                   const p = jobProgress(j, today, company.timezone);
                   const active = ACTIVE_STATES.has(j.job_state ?? "");
                   const on = active ? crewsOf(j) : [];
                   // A late job with several visits: how many are overdue, the row's one red words.
-                  const overdue = j.job_state === "late" && p.total > 1 && p.overdue > 0 ? `${p.overdue} overdue` : null;
+                  const overdue = j.job_state === "late" && p.total > 1 && p.overdue > 0 ? t.plural(p.overdue, { one: "{count} overdue", other: "{count} overdue" }) : null;
                   return (
                     <InboxRow
                       key={j.id}
@@ -355,10 +354,10 @@ export function JobsPage() {
                       title={j.client?.display_name ?? j.title}
                       number={j.number}
                       subject={j.client ? j.title : undefined}
-                      badge={j.kind === "recurring" ? <span className={cx("tag", styles.recurring)}>Recurring</span> : undefined}
+                      badge={j.kind === "recurring" ? <span className={cx("tag", styles.recurring)}>{t("Recurring")}</span> : undefined}
                       selection={canSell ? selection : undefined}
                       id={j.id}
-                      selectLabel={`Select job #${j.number}`}
+                      selectLabel={t("Select job #{number}", { number: j.number })}
                       meta={[
                         // A mixed list (Below your margin) says each job's state; a grouped one says it in the heading.
                         showBelow && <EntityStatus kind="job" status={j.job_state ?? "active"} />,
@@ -368,17 +367,17 @@ export function JobsPage() {
                         p.when && <span className={cx(styles.when, overdue && styles.wideOnly)}><Icon name={j.job_state === "paused" ? "pause" : "calendar"} size={13} />{p.when}</span>,
                         p.part,
                         // A phone keeps the day of a multi-day visit ("day 1 of 2") over the count, so the line fits.
-                        p.total > 1 && (p.part ? <span className={styles.wideOnly}>{`${p.done} of ${p.total} done`}</span> : `${p.done} of ${p.total} done`),
+                        p.total > 1 && (p.part ? <span className={styles.wideOnly}>{t("{done} of {total} done", { done: p.done, total: p.total })}</span> : t("{done} of {total} done", { done: p.done, total: p.total })),
                         overdue && <span className={cx(styles.overdue, styles.wideOnly)}>{overdue}</span>,
                       ]}
                       aside={
                         (canSell || active) && (
                           <>
                             {/* A visit's price: a once-per-job promo code comes off the first invoice only, not every visit. A fixed price is the plan's. */}
-                            {canSell && (j.kind === "recurring" && j.pricing === "fixed" ? <span className="il-money">{formatMoney(j.financials?.contract_total ?? 0)}{j.invoice_schedule === "monthly" && <span className={styles.per}>/month</span>}</span>
-                              : j.kind === "recurring" ? <span className="il-money">{formatMoney(visitPrice(j.financials?.contract_total, j.lines))}<span className={styles.per}>/visit</span></span>
+                            {canSell && (j.kind === "recurring" && j.pricing === "fixed" ? <span className="il-money">{formatMoney(j.financials?.contract_total ?? 0)}{j.invoice_schedule === "monthly" && <span className={styles.per}>{t("/month")}</span>}</span>
+                              : j.kind === "recurring" ? <span className="il-money">{formatMoney(visitPrice(j.financials?.contract_total, j.lines))}<span className={styles.per}>{t("/visit")}</span></span>
                                 : <span className="il-money">{formatMoney(j.financials?.contract_total ?? 0)}</span>)}
-                            {active && (on.length ? <span className="il-people">{on.slice(0, 3).map((n) => <RowPerson key={n} name={n} />)}</span> : <span className="il-sub" data-tone="warning">No crew yet</span>)}
+                            {active && (on.length ? <span className="il-people">{on.slice(0, 3).map((n) => <RowPerson key={n} name={n} />)}</span> : <span className="il-sub" data-tone="warning">{t("No crew yet")}</span>)}
                           </>
                         )
                       }
@@ -458,25 +457,25 @@ function PauseJobsDialog({ jobs, left, canSchedule, onClose, onDone }: { jobs: A
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Pause jobs" description="Upcoming visits come off the schedule, and no visits, monthly invoices or plan charges are made while they're paused. Visits with work logged stay.">
+    <Dialog open onClose={onClose} title={t("Pause jobs")} description={t("Upcoming visits come off the schedule, and no visits, monthly invoices or plan charges are made while they're paused. Visits with work logged stay.")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (snow.data && going.length) pause.mutate(); }}>
-        <Field label="Resume on" optional hint="The day they start again by themselves, like the first day of next season. Leave it empty to resume them yourself.">
+        <Field label={t("Resume on")} optional hint={t("The day they start again by themselves, like the first day of next season. Leave it empty to resume them yourself.")}>
           <input className="input" type="date" value={resumeOn} min={tomorrow} onChange={(e) => setResumeOn(e.target.value)} />
         </Field>
         {kept.length > 0 && (
           <div className="callout callout-warning" role="status">
             <Icon name="snow" size={16} />
             <div className="grow">
-            {kept.length === 1 ? `Job ${name(kept[0]!.id)} is a snow customer and is left out.` : `${kept.length} snow customers are left out (${kept.slice(0, 5).map((j) => name(j.id)).join(", ")}${kept.length > 5 ? ` and ${kept.length - 5} more` : ""}).`} Snow doesn't check a paused job. To pause one anyway, use Pause job on its own page.
+            {kept.length === 1 ? t("Job {name} is a snow customer and is left out.", { name: name(kept[0]!.id) }) : kept.length > 5 ? t("{count} snow customers are left out ({names} and {more} more).", { count: kept.length, names: kept.slice(0, 5).map((j) => name(j.id)).join(", "), more: kept.length - 5 }) : t("{count} snow customers are left out ({names}).", { count: kept.length, names: kept.slice(0, 5).map((j) => name(j.id)).join(", ") })} {t("Snow doesn't check a paused job. To pause one anyway, use Pause job on its own page.")}
             </div>
           </div>
         )}
-        {left > 0 && <span className="muted small" role="status">{plural(left, "job")} picked {left === 1 ? "isn't" : "aren't"} paused: only repeating jobs that are active can be.</span>}
+        {left > 0 && <span className="muted small" role="status">{t.plural(left, { one: "{count} job picked isn't paused: only repeating jobs that are active can be.", other: "{count} jobs picked aren't paused: only repeating jobs that are active can be." })}</span>}
         <FormError error={pause.error ?? snow.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" icon="pause" loading={pause.isPending} disabled={!snow.data || !going.length}>
-            {snow.data && !going.length ? "Nothing to pause" : `Pause ${plural(snow.data ? going.length : jobs.length, "job")}`}
+            {snow.data && !going.length ? t("Nothing to pause") : t.plural(snow.data ? going.length : jobs.length, { one: "Pause {count} job", other: "Pause {count} jobs" })}
           </Button>
         </div>
       </form>
@@ -520,10 +519,12 @@ function AssignCrewDialog({ jobs, onClose, onDone }: { jobs: Array<{ id: string;
       if (count) {
         const one = count === 1;
         const choice = await choose({
-          title: one ? "Change the upcoming visit too?" : `Change the ${count} upcoming visits too?`,
-          body: `${one ? "It's" : "They're"} already on the schedule with the old crew. Change ${one ? "it" : "them"} too, and ${crewName ? `${one ? "it goes" : "they go"} to ${crewName}` : `${one ? "it has" : "they have"} no crew`}. Visits that are done or started stay as they are.`,
-          confirmLabel: one ? "Change it too" : "Change them too",
-          cancelLabel: "Only new visits",
+          title: one ? t("Change the upcoming visit too?") : t("Change the {count} upcoming visits too?", { count }),
+          body: crewName
+            ? one ? t("It's already on the schedule with the old crew. Change it too, and it goes to {crew}. Visits that are done or started stay as they are.", { crew: crewName }) : t("They're already on the schedule with the old crew. Change them too, and they go to {crew}. Visits that are done or started stay as they are.", { crew: crewName })
+            : one ? t("It's already on the schedule with the old crew. Change it too, and it has no crew. Visits that are done or started stay as they are.") : t("They're already on the schedule with the old crew. Change them too, and they have no crew. Visits that are done or started stay as they are."),
+          confirmLabel: one ? t("Change it too") : t("Change them too"),
+          cancelLabel: t("Only new visits"),
         });
         if (choice === null) return null;
         upcoming = choice;
@@ -547,33 +548,37 @@ function AssignCrewDialog({ jobs, onClose, onDone }: { jobs: Array<{ id: string;
       if (!r) return;
       const numbers = new Map(jobs.map((j) => [j.id, j.number]));
       const name = (id: string) => `#${numbers.get(id) ?? "?"}`;
-      reportBulk(r.result, { verb: crewName ? `assigned to ${crewName}` : "unassigned", one: "job", many: "jobs", name }, { tone: "job" });
+      reportBulk(r.result, { verb: crewName ? t("assigned to {crew}", { crew: crewName }) : t("unassigned"), one: "job", many: "jobs", name }, { tone: "job" });
       // The crew is set either way; say which jobs' visits kept the old one, and why.
       const visits = bulkOutcome(r.visits, { verb: "changed", one: "job", many: "jobs", name }, true);
-      if (visits) toast.warning(`Upcoming visits kept the old crew on ${plural(r.visits.failed.length, "job")}`, { description: visits.description, tone: "job" });
+      if (visits) toast.warning(t.plural(r.visits.failed.length, { one: "Upcoming visits kept the old crew on {count} job", other: "Upcoming visits kept the old crew on {count} jobs" }), { description: visits.description, tone: "job" });
       onDone();
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Assign a crew" description={`For the ${plural(jobs.length, "job")} picked. New visits go to this crew.`}>
+    <Dialog open onClose={onClose} title={t("Assign a crew")} description={t.plural(jobs.length, { one: "For the {count} job picked. New visits go to this crew.", other: "For the {count} jobs picked. New visits go to this crew." })}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (changing.length) assign.mutate(); }}>
-        <Field label="Crew">
+        <Field label={t("Crew")}>
           <Select className="select" value={crewId} onChange={(e) => setCrewId(e.target.value)} required>
-            <option value="" disabled>Choose a crew</option>
-            <option value="none">No crew</option>
+            <option value="" disabled>{t("Choose a crew")}</option>
+            <option value="none">{t("No crew")}</option>
             {crews.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         </Field>
         {crewId && changing.length < jobs.length && (
           <span className="muted small" role="status">
-            {changing.length ? `${plural(jobs.length - changing.length, "job")} ${jobs.length - changing.length === 1 ? "is" : "are"} ${target ? "on that crew" : "without a crew"} already.` : `They're all ${target ? "on that crew" : "without a crew"} already.`}
+            {changing.length
+              ? target
+                ? t.plural(jobs.length - changing.length, { one: "{count} job is on that crew already.", other: "{count} jobs are on that crew already." })
+                : t.plural(jobs.length - changing.length, { one: "{count} job is without a crew already.", other: "{count} jobs are without a crew already." })
+              : target ? t("They're all on that crew already.") : t("They're all without a crew already.")}
           </span>
         )}
         <FormError error={assign.error ?? crews.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" icon="users" loading={assign.isPending} disabled={!changing.length}>
-            {changing.length ? `Assign to ${plural(changing.length, "job")}` : "Assign crew"}
+            {changing.length ? t.plural(changing.length, { one: "Assign to {count} job", other: "Assign to {count} jobs" }) : t("Assign crew")}
           </Button>
         </div>
       </form>

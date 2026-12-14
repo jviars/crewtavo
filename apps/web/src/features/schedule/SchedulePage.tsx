@@ -327,7 +327,7 @@ export function SchedulePage() {
       ends_at: fits ? e.ends_at : null,
       color: e.source?.color ?? null,
       busy: e.busy,
-      calendar: e.source?.name ?? "Calendar",
+      calendar: e.source?.name ?? t("Calendar"),
       // A crew's own busy time marks its visits double-booked, and a person's theirs on their row.
       crew_id: e.busy && e.source?.blocks_time ? e.source.crew_id : null,
       person: e.busy && e.source?.blocks_time ? ownerOf(e) : null,

@@ -15,6 +15,7 @@ import { supabase, unwrap } from "@/lib/api";
 import styles from "./jobMoney.module.css";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { t } from "@/lib/i18n";
 
 export interface DiscountLine {
   name: string;
@@ -90,17 +91,17 @@ export function JobDiscountNote({ jobId, lines, seesInvoices, canSwitch, onChang
     // It changes every invoice still to come, so it can be undone from the toast.
     onSuccess: ({ d, everyVisit }) => {
       onChanged();
-      toast.success(everyVisit ? "Promo code now comes off every visit" : "Promo code now comes off the first invoice only", {
+      toast.success(everyVisit ? t("Promo code now comes off every visit") : t("Promo code now comes off the first invoice only"), {
         description: d.name,
         tone: "job",
         countdown: true,
         action: {
-          label: "Undo",
+          label: t("Undo"),
           onClick: async () => {
             try {
               await setBilling(d.key, !everyVisit);
             } catch {
-              toast.error("Couldn't change it back");
+              toast.error(t("Couldn't change it back"));
             }
             onChanged();
           },
@@ -112,7 +113,7 @@ export function JobDiscountNote({ jobId, lines, seesInvoices, canSwitch, onChang
 
   const shown = own.map((d) => placed.data?.find((p) => p.key === d.key) ?? d);
   return (
-    <div className={styles.discounts} role="group" aria-label="Promo code discounts">
+    <div className={styles.discounts} role="group" aria-label={t("Promo code discounts")}>
       {shown.map((d) => {
         const { rule, where } = jobDiscountWords(d, currency);
         return (
@@ -124,14 +125,14 @@ export function JobDiscountNote({ jobId, lines, seesInvoices, canSwitch, onChang
             </span>
             {canSwitch && (
               <Button size="sm" variant="ghost" loading={change.isPending && change.variables?.key === d.key} onClick={() => change.mutate(d)}>
-                {d.billing === "once" ? "Take it off every visit instead" : "Take it off the first invoice only instead"}
+                {d.billing === "once" ? t("Take it off every visit instead") : t("Take it off the first invoice only instead")}
               </Button>
             )}
           </div>
         );
       })}
       {/* A line, not a whole error block: the rule above still shows, only where it went is missing. */}
-      {placed.error && <span className="field-error" style={{ paddingTop: 8 }}>Couldn't load which invoices have it. <button type="button" className="link-btn" onClick={() => placed.refetch()}>Try again</button></span>}
+      {placed.error && <span className="field-error" style={{ paddingTop: 8 }}>{t("Couldn't load which invoices have it.")} <button type="button" className="link-btn" onClick={() => placed.refetch()}>{t("Try again")}</button></span>}
     </div>
   );
 }

@@ -135,7 +135,7 @@ export function agreedText(a: Pick<AutopayAgreement, "source" | "accepted_at" | 
 /** Where it stands, as a dot and words: colored words only for a card someone has to replace. */
 const STATE_PILL: Record<AutopayState, { label: string; tone: Tone }> = {
   none: { label: msg("Not set up"), tone: "muted" },
-  active: { label: msg("Active"), tone: "good" },
+  active: { label: msg("Active", "autopay"), tone: "good" },
   paused: { label: msg("Paused"), tone: "pending" },
   needs_update: { label: msg("Needs a new card"), tone: "warning" },
   pending: { label: msg("Bank account being checked"), tone: "info" },

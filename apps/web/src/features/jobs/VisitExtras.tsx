@@ -9,7 +9,7 @@
  * (the crew's list, without prices, is features/field/FieldExtras.tsx).
  */
 import { lineTotal } from "@crewtavo/core/money";
-import { extraBillingHint, extraState, extraStateText, extrasToReview, takesExtras, visitTakesExtras, type ExtraVisit } from "@crewtavo/core/visitExtras";
+import { extraBillingHint, extraState, extrasToReview, takesExtras, visitTakesExtras, type ExtraState, type ExtraVisit } from "@crewtavo/core/visitExtras";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/Button";
@@ -25,6 +25,7 @@ import { everyRow } from "@/lib/paging";
 import { can, hasRole, useSession } from "@/lib/session";
 import { priceListColumns } from "../quotes/LineItems";
 import styles from "./jobs.module.css";
+import { t } from "@/lib/i18n";
 
 const qty = (n: number | string) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(Number(n));
 
@@ -71,6 +72,10 @@ export function useJobExtras(jobId: string | null | undefined, enabled = true) {
   });
 }
 
+/** An extra's state in a few words, to follow its other details on a line: "on invoice #12", "ready to invoice". */
+const stateWords = (state: ExtraState, invoiceNumber?: number | string | null) =>
+  state === "invoiced" ? (invoiceNumber ? t("on invoice #{number}", { number: invoiceNumber }) : t("invoiced")) : state === "ready" ? t("ready to invoice") : state === "waiting" ? t("billed when the visit is done") : t("not billed");
+
 /** One extra as a line of text: "Mulch · 2 yd · $120.00". */
 export const extraText = (e: Pick<ExtraRow, "name" | "quantity" | "unit" | "unit_price">) =>
   `${e.name}${Number(e.quantity) !== 1 || e.unit !== "ea" ? ` · ${qty(e.quantity)} ${e.unit}` : ""} · ${formatMoneyCents(lineTotal(e.quantity, e.unit_price))}`;
@@ -80,9 +85,9 @@ export function readExtraDraft(draft: { name: string; quantity: string; price: s
   const name = draft.name.trim();
   const quantity = Number(draft.quantity);
   const price = Number(draft.price);
-  if (!name) return "Say what the extra work is.";
-  if (!(quantity > 0 && quantity <= 100_000)) return "Enter how many.";
-  if (draft.price.trim() === "" || !Number.isFinite(price)) return "Enter the price.";
+  if (!name) return t("Say what the extra work is.");
+  if (!(quantity > 0 && quantity <= 100_000)) return t("Enter how many.");
+  if (draft.price.trim() === "" || !Number.isFinite(price)) return t("Enter the price.");
   return { name, quantity: Math.round(quantity * 1000) / 1000, unit_price: Math.round(price * 100) / 100 };
 }
 
@@ -109,7 +114,7 @@ export function VisitExtrasEditor({ visitId, jobId, onChanged, titled = true }: 
         supabase().from("jobs").select("id, kind, status, billing_mode, pricing, invoice_schedule").eq("id", jobId).maybeSingle(),
         supabase().from("visits").select("id, kind, status, invoice_id").eq("id", visitId).maybeSingle(),
       ]);
-      return { job: unwrapOne(job, "This job"), visit: unwrapOne(visit, "This visit") };
+      return { job: unwrapOne(job, t("This job")), visit: unwrapOne(visit, t("This visit")) };
     },
   });
   const repeats = about.data?.job.kind === "recurring" && about.data.visit.kind === "job";
@@ -131,7 +136,7 @@ export function VisitExtrasEditor({ visitId, jobId, onChanged, titled = true }: 
     onChanged?.();
   };
   const add = useMutation({
-    meta: { inline: true, success: "Extra work added", tone: "job" },
+    meta: { inline: true, success: t("Extra work added"), tone: "job" },
     mutationFn: async (row: { name: string; quantity: number; unit_price: number }) => {
       const item = services.data?.find((s) => s.id === serviceId);
       unwrap(
@@ -150,7 +155,7 @@ export function VisitExtrasEditor({ visitId, jobId, onChanged, titled = true }: 
     },
   });
   const remove = useMutation({
-    meta: { success: "Extra work removed", tone: "job" },
+    meta: { success: t("Extra work removed"), tone: "job" },
     mutationFn: async (id: string) => unwrap(await supabase().from("visit_extras").delete().eq("id", id)),
     onSuccess: refresh,
   });
@@ -176,16 +181,16 @@ export function VisitExtrasEditor({ visitId, jobId, onChanged, titled = true }: 
     submit();
   };
   return (
-    <section className={styles.extras} aria-label="Extra work on this visit">
+    <section className={styles.extras} aria-label={t("Extra work on this visit")}>
       {titled && (
         <div className={styles.extrasHead}>
-          <span className={styles.extrasTitle}>Extra work on this visit</span>
+          <span className={styles.extrasTitle}>{t("Extra work on this visit")}</span>
           <span className={styles.extrasHint}>{extraBillingHint(about.data.job)}</span>
         </div>
       )}
       {extras.isPending && <Skeleton height={36} radius={8} />}
       {mine.length > 0 && (
-        <ul className="rel" role="list" aria-label="Extra work">
+        <ul className="rel" role="list" aria-label={t("Extra work")}>
           {mine.map((e) => {
             const state = extraState(e, about.data.visit);
             return (
@@ -193,13 +198,13 @@ export function VisitExtrasEditor({ visitId, jobId, onChanged, titled = true }: 
                 <div className="rel-body">
                   <span className="rel-head"><span className="rel-title">{e.name}</span></span>
                   <div className="rel-sub">
-                    {qty(e.quantity)} {e.unit} at {formatMoneyCents(Number(e.unit_price))}{e.taxable ? "" : " · not taxed"} · {extraStateText(state, e.invoice?.number).toLowerCase()}{e.added_in_field_at ? " · added by the crew" : ""}
+                    {[t("{quantity} {unit} at {price}", { quantity: qty(e.quantity), unit: e.unit, price: formatMoneyCents(Number(e.unit_price)) }), !e.taxable && t("not taxed"), stateWords(state, e.invoice?.number), e.added_in_field_at && t("added by the crew")].filter(Boolean).join(" · ")}
                   </div>
                 </div>
                 <span className="rel-end"><b>{formatMoneyCents(lineTotal(e.quantity, e.unit_price))}</b></span>
                 {edits && !e.invoice_id && (
                   <span className="rel-actions">
-                    <Button size="sm" variant="ghost" icon="trash" aria-label={`Remove ${e.name}`} title="Remove" loading={remove.isPending && remove.variables === e.id} onClick={() => remove.mutate(e.id)} />
+                    <Button size="sm" variant="ghost" icon="trash" aria-label={t("Remove {name}", { name: e.name })} title={t("Remove")} loading={remove.isPending && remove.variables === e.id} onClick={() => remove.mutate(e.id)} />
                   </span>
                 )}
               </li>
@@ -210,26 +215,26 @@ export function VisitExtrasEditor({ visitId, jobId, onChanged, titled = true }: 
       {edits && open && (
         <div className="stack-sm">
           <div className="row wrap" style={{ gap: 8, alignItems: "flex-end" }}>
-            <Select className="select input-sm" style={{ width: "auto", maxWidth: 220 }} value={serviceId} onChange={(e) => pick(e.target.value)} aria-label="From the price list">
-              <option value="">{services.data?.length ? "From the price list…" : "Type a line"}</option>
+            <Select className="select input-sm" style={{ width: "auto", maxWidth: 220 }} value={serviceId} onChange={(e) => pick(e.target.value)} aria-label={t("From the price list")}>
+              <option value="">{services.data?.length ? t("From the price list…") : t("Type a line")}</option>
               {services.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select>
-            <input className="input input-sm grow" style={{ minWidth: 140 }} placeholder="What was done" aria-label="Extra work" value={draft.name} maxLength={200} onKeyDown={onKey} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-            <DecimalInput className="input input-sm" style={{ width: 70 }} inputMode="decimal" aria-label="Quantity" title="Quantity" value={draft.quantity} onKeyDown={onKey} onChange={(e) => setDraft({ ...draft, quantity: e.target.value.replace(/[^0-9.]/g, "") })} />
+            <input className="input input-sm grow" style={{ minWidth: 140 }} placeholder={t("What was done")} aria-label={t("Extra work")} value={draft.name} maxLength={200} onKeyDown={onKey} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+            <DecimalInput className="input input-sm" style={{ width: 70 }} inputMode="decimal" aria-label={t("Quantity")} title={t("Quantity")} value={draft.quantity} onKeyDown={onKey} onChange={(e) => setDraft({ ...draft, quantity: e.target.value.replace(/[^0-9.]/g, "") })} />
             <span className="input-group" style={{ width: 110 }}>
               <span className="addon">{currencySymbol()}</span>
-              <DecimalInput className="input input-sm" style={{ paddingLeft: 22 }} inputMode="decimal" placeholder="Price" aria-label={`Price for each ${draft.unit || "one"}`} title="Price for each" value={draft.price} onKeyDown={onKey} onChange={(e) => setDraft({ ...draft, price: e.target.value.replace(/[^0-9.-]/g, "") })} />
+              <DecimalInput className="input input-sm" style={{ paddingLeft: 22 }} inputMode="decimal" placeholder={t("Price")} aria-label={draft.unit ? t("Price for each {unit}", { unit: draft.unit }) : t("Price for each one")} title={t("Price for each")} value={draft.price} onKeyDown={onKey} onChange={(e) => setDraft({ ...draft, price: e.target.value.replace(/[^0-9.-]/g, "") })} />
             </span>
             <label className="row small" style={{ gap: 6 }}>
               <input type="checkbox" checked={draft.taxable} onChange={(e) => setDraft({ ...draft, taxable: e.target.checked })} />
-              Taxed
+              {t("Taxed")}
             </label>
-            <Button size="sm" icon="plus" loading={add.isPending} onClick={submit}>Add</Button>
+            <Button size="sm" icon="plus" loading={add.isPending} onClick={submit}>{t("Add")}</Button>
           </div>
           <FormError error={problem ?? add.error} />
         </div>
       )}
-      {edits && !open && about.data.visit.invoice_id && <span className={styles.extrasHint}>This visit is on an invoice, so more work goes on the invoice itself.</span>}
+      {edits && !open && about.data.visit.invoice_id && <span className={styles.extrasHint}>{t("This visit is on an invoice, so more work goes on the invoice itself.")}</span>}
     </section>
   );
 }
@@ -237,11 +242,11 @@ export function VisitExtrasEditor({ visitId, jobId, onChanged, titled = true }: 
 /** The job page's Extra work for one of its visits, in a dialog of its own. */
 export function ExtraWorkDialog({ visit, jobId, onClose }: { visit: { id: string; title: string; scheduled_on: string | null }; jobId: string; onClose: () => void }) {
   return (
-    <Dialog open onClose={onClose} title="Extra work on this visit" description={`${visit.title}${visit.scheduled_on ? ` · ${formatDate(visit.scheduled_on)}` : ""}. It's billed once, with this visit, and doesn't change the job's price.`} size="lg">
+    <Dialog open onClose={onClose} title={t("Extra work on this visit")} description={t("{visit}. It's billed once, with this visit, and doesn't change the job's price.", { visit: `${visit.title}${visit.scheduled_on ? ` · ${formatDate(visit.scheduled_on)}` : ""}` })} size="lg">
       <div className="dialog-body stack">
         <VisitExtrasEditor visitId={visit.id} jobId={jobId} titled={false} />
         <div className="form-actions">
-          <Button variant="primary" onClick={onClose}>Done</Button>
+          <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
         </div>
       </div>
     </Dialog>
@@ -256,7 +261,7 @@ export function VisitExtraLines({ extras, visit }: { extras: readonly ExtraRow[]
       {extras.map((e) => (
         <span key={e.id} className={styles.extraLine}>
           <Icon name="plus" size={12} />
-          <span>{extraText(e)} <span className={styles.extraState}>· {extraStateText(extraState(e, visit), e.invoice?.number).toLowerCase()}{e.added_in_field_at ? " · added by the crew" : ""}</span></span>
+          <span>{extraText(e)} <span className={styles.extraState}>· {[stateWords(extraState(e, visit), e.invoice?.number), e.added_in_field_at && t("added by the crew")].filter(Boolean).join(" · ")}</span></span>
         </span>
       ))}
     </>
@@ -283,12 +288,12 @@ export function ExtrasToReview({ jobId, extras, visits }: { jobId: string; extra
   });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["job", jobId] });
   const move = useMutation({
-    meta: { success: "Extra work moved", tone: "job" },
+    meta: { success: t("Extra work moved"), tone: "job" },
     mutationFn: async (v: { id: string; visitId: string }) => unwrap(await supabase().from("visit_extras").update({ visit_id: v.visitId }).eq("id", v.id)),
     onSuccess: refresh,
   });
   const remove = useMutation({
-    meta: { success: "Extra work removed", tone: "job" },
+    meta: { success: t("Extra work removed"), tone: "job" },
     mutationFn: async (id: string) => unwrap(await supabase().from("visit_extras").delete().eq("id", id)),
     onSuccess: refresh,
   });
@@ -296,26 +301,28 @@ export function ExtrasToReview({ jobId, extras, visits }: { jobId: string; extra
   const byId = new Map(visits.map((v) => [v.id, v]));
   // Where one can go: the job's visits that aren't cancelled or invoiced, soonest first.
   const targets = visits.filter((v) => visitTakesExtras(v)).sort((a, b) => (a.scheduled_on ?? "9999").localeCompare(b.scheduled_on ?? "9999"));
-  const who = (id: string | null) => people.data?.find((p) => p.user_id === id)?.full_name || "The crew";
+  const who = (id: string | null) => people.data?.find((p) => p.user_id === id)?.full_name || t("The crew");
   return (
     <>
       {notBilled.length > 0 && (
         <div className="callout callout-warning">
           <Icon name="alert" size={16} />
           <div className="grow stack-sm">
-            <div>Extra work that wasn't billed</div>
+            <div>{t("Extra work that wasn't billed")}</div>
             {notBilled.map((e) => {
               const was = e.visit_id ? byId.get(e.visit_id)?.scheduled_on ?? null : e.visit_was_on;
               return (
                 <div key={e.id} className="row wrap" style={{ gap: 8 }}>
-                  <span className="grow">{extraText(e)} · its visit{was ? ` on ${formatDate(was)}` : ""} was {e.visit_id ? "cancelled" : "removed"}</span>
+                  <span className="grow">{was
+                    ? e.visit_id ? t("{extra} · its visit on {date} was cancelled", { extra: extraText(e), date: formatDate(was) }) : t("{extra} · its visit on {date} was removed", { extra: extraText(e), date: formatDate(was) })
+                    : e.visit_id ? t("{extra} · its visit was cancelled", { extra: extraText(e) }) : t("{extra} · its visit was removed", { extra: extraText(e) })}</span>
                   {edits && targets.length > 0 && (
-                    <Select className="select input-sm" style={{ width: "auto" }} value="" aria-label={`Put ${e.name} on another visit`} onChange={(ev) => ev.target.value && move.mutate({ id: e.id, visitId: ev.target.value })}>
-                      <option value="">Put on another visit…</option>
-                      {targets.slice(0, 60).map((v) => <option key={v.id} value={v.id}>{v.scheduled_on ? formatDate(v.scheduled_on) : "Not scheduled"} · {v.status === "completed" ? "done" : v.title}</option>)}
+                    <Select className="select input-sm" style={{ width: "auto" }} value="" aria-label={t("Put {name} on another visit", { name: e.name })} onChange={(ev) => ev.target.value && move.mutate({ id: e.id, visitId: ev.target.value })}>
+                      <option value="">{t("Put on another visit…")}</option>
+                      {targets.slice(0, 60).map((v) => <option key={v.id} value={v.id}>{v.scheduled_on ? formatDate(v.scheduled_on) : t("Not scheduled")} · {v.status === "completed" ? t("done") : v.title}</option>)}
                     </Select>
                   )}
-                  {edits && <Button size="sm" variant="ghost" icon="trash" loading={remove.isPending && remove.variables === e.id} onClick={() => remove.mutate(e.id)}>Remove</Button>}
+                  {edits && <Button size="sm" variant="ghost" icon="trash" loading={remove.isPending && remove.variables === e.id} onClick={() => remove.mutate(e.id)}>{t("Remove")}</Button>}
                 </div>
               );
             })}
@@ -326,16 +333,16 @@ export function ExtrasToReview({ jobId, extras, visits }: { jobId: string; extra
         <div className="callout callout-info">
           <Icon name="truck" size={16} />
           <div className="grow">
-            <div>Extra work added in the field</div>
+            <div>{t("Extra work added in the field")}</div>
             {fromField.map((e) => {
               const on = e.visit_id ? byId.get(e.visit_id)?.scheduled_on : null;
               return (
                 <div key={e.id}>
-                  {extraText(e)}{on ? ` · visit on ${formatDate(on)}` : ""} <span className="muted">· {who(e.added_in_field_by)}, {formatDateTime(e.added_in_field_at!, company.timezone)}</span>
+                  {on ? t("{extra} · visit on {date}", { extra: extraText(e), date: formatDate(on) }) : extraText(e)} <span className="muted">· {who(e.added_in_field_by)}, {formatDateTime(e.added_in_field_at!, company.timezone)}</span>
                 </div>
               );
             })}
-            <div className="muted">Look it over before the visit is invoiced. It's billed once, with that visit.</div>
+            <div className="muted">{t("Look it over before the visit is invoiced. It's billed once, with that visit.")}</div>
           </div>
         </div>
       )}
