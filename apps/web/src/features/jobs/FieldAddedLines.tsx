@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/Icon";
 import { supabase, unwrap } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { t } from "@/lib/i18n";
 
 interface FieldLine {
   id: string;
@@ -28,12 +29,12 @@ export function FieldAddedLines({ jobId, lines }: { jobId: string; lines: readon
     queryFn: async () => unwrap(await supabase().from("profiles").select("user_id, full_name").in("user_id", ids)),
   });
   if (!added.length) return null;
-  const who = (id: string | null) => people.data?.find((p) => p.user_id === id)?.full_name || "The crew";
+  const who = (id: string | null) => people.data?.find((p) => p.user_id === id)?.full_name || t("The crew");
   return (
     <div className="callout callout-info">
       <Icon name="truck" size={16} />
       <div className="grow">
-        <div>Added in the field</div>
+        <div>{t("Added in the field")}</div>
         {added.map((l) => (
           <div key={l.id}>
             {l.name} · {qty(Number(l.quantity))} {l.unit} <span className="muted">· {who(l.added_in_field_by)}, {formatDateTime(l.added_in_field_at!, company.timezone)}</span>

@@ -171,7 +171,7 @@ describe("text written in English, read by its shape", () => {
 
   it("reaches every error line: none is hidden by an earlier one that its words also fit", () => {
     // Each line's English filled in, as the server would write it; the first line that fits it wins.
-    const sample = (english: string) => english.replace(/\{(\w+)\}/g, (_, name: string) => (/^(when|was|date|time)/.test(name) ? "Thu Oct 15" : /^long/.test(name) ? "December 14" : /^(count|number|days|hours)/.test(name) ? "3" : "Sample words"));
+    const sample = (english: string) => english.replace(/\{(\w+)\}/g, (_, name: string) => (/^(when|was|date|time)/.test(name) ? "Thu Oct 15" : /^long/.test(name) ? "December 14" : /^month/.test(name) ? "October 2026" : /^(count|number|days|hours)/.test(name) ? "3" : "Sample words"));
     const patterns = ERRORS.map(([english]) => compilePattern(english));
     const hidden = ERRORS.flatMap(([english], i) => {
       const earlier = patterns.findIndex((re) => re.test(sample(english)));

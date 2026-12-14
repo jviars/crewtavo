@@ -114,8 +114,10 @@ const qty = (n: number) => new Intl.NumberFormat("en-US", { maximumFractionDigit
 /** Under a line whose material already has tickets on the job: what's there, and what happens to this line. */
 export function alreadyLoggedNote(plan: LinePlan): string | null {
   if (!plan.candidate || !(plan.already > 0)) return null;
-  const there = `${qty(plan.already)} ${plan.candidate.unit} of ${plan.candidate.name} ${plan.already === 1 ? "is" : "are"} already logged on this job`;
-  return plan.log ? `${there}. This line is logged on top of that.` : `${there}, so this line isn't logged again. Tick "Log it too" if this invoice is for more.`;
+  const values = { count: qty(plan.already), unit: plan.candidate.unit, name: plan.candidate.name };
+  return plan.log
+    ? t.plural(plan.already, { one: "{count} {unit} of {name} is already logged on this job. This line is logged on top of that.", other: "{count} {unit} of {name} are already logged on this job. This line is logged on top of that." }, values)
+    : t.plural(plan.already, { one: "{count} {unit} of {name} is already logged on this job, so this line isn't logged again. Tick \"Log it too\" if this invoice is for more.", other: "{count} {unit} of {name} are already logged on this job, so this line isn't logged again. Tick \"Log it too\" if this invoice is for more." }, values);
 }
 
 /**
@@ -123,17 +125,17 @@ export function alreadyLoggedNote(plan: LinePlan): string | null {
  * logged and the office hasn't ticked the whole expense (it counts as any expense does).
  */
 export function planWords(plan: MaterialsPlan, options: { logMaterials: boolean; ticked: boolean }): string | null {
-  if (options.ticked) return "All of it is marked as already in the job's line item costs, so job costing won't count this expense on top of them.";
+  if (options.ticked) return t("All of it is marked as already in the job's line item costs, so job costing won't count this expense on top of them.");
   if (!options.logMaterials) return null;
   const missing = plan.lines.filter((p) => p.inLines && p.amount === null).length;
-  const noAmount = missing ? ` ${missing === 1 ? "One line" : `${missing} lines`} logged against the estimate ${missing === 1 ? "shows" : "show"} no amount on the invoice, so ${missing === 1 ? "it stays" : "they stay"} in the expense: check the two below.` : "";
+  const noAmount = missing ? " " + t.plural(missing, { one: "One line logged against the estimate shows no amount on the invoice, so it stays in the expense: check the two below.", other: "{count} lines logged against the estimate show no amount on the invoice, so they stay in the expense: check the two below." }) : "";
   if (plan.inLineAmount <= 0) {
-    return `None of what's logged is on this job's estimate, so the whole ${formatMoneyCents(plan.counted)} counts as an expense.${noAmount}`;
+    return t("None of what's logged is on this job's estimate, so the whole {amount} counts as an expense.", { amount: formatMoneyCents(plan.counted) }) + noAmount;
   }
   if (plan.counted <= 0) {
-    return `In job costing, all ${formatMoneyCents(plan.inLineAmount)} counts through the job's line items (the materials on its estimate, at the line items' cost), so the expense isn't counted on top of them.${noAmount}`;
+    return t("In job costing, all {amount} counts through the job's line items (the materials on its estimate, at the line items' cost), so the expense isn't counted on top of them.", { amount: formatMoneyCents(plan.inLineAmount) }) + noAmount;
   }
-  return `In job costing, ${formatMoneyCents(plan.inLineAmount)} counts through the job's line items (the materials on its estimate, at the line items' cost) and the other ${formatMoneyCents(plan.counted)} counts as an expense. It's saved as two expenses with the same receipt, so neither part is counted twice.${noAmount}`;
+  return t("In job costing, {inLines} counts through the job's line items (the materials on its estimate, at the line items' cost) and the other {counted} counts as an expense. It's saved as two expenses with the same receipt, so neither part is counted twice.", { inLines: formatMoneyCents(plan.inLineAmount), counted: formatMoneyCents(plan.counted) }) + noAmount;
 }
 
 // ---------------------------------------------------------------------------------------------

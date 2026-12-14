@@ -14,6 +14,7 @@
  */
 import { costJobRows, jobCost, type CostedLine, type CostedMaterial, type JobCost, type JobCostRows } from "@crewtavo/core/reports";
 import { formatMoneyCents } from "@/lib/format";
+import { msg, t } from "@/lib/i18n";
 
 export interface JobCostInput {
   contract: number;
@@ -36,7 +37,7 @@ export interface JobCostInput {
 }
 
 /** The rule for logged materials, said on the Materials card and under the job's costs. */
-export const LOGGED_MATERIALS_RULE = "Once a material on this job's line items is logged, job costing counts the amount logged, at the line's cost, in place of the estimate.";
+export const LOGGED_MATERIALS_RULE = msg("Once a material on this job's line items is logged, job costing counts the amount logged, at the line's cost, in place of the estimate.");
 
 export function jobCosts(input: JobCostInput) {
   const inLines = input.expensesInLines ?? 0;
@@ -52,6 +53,17 @@ export function jobCosts(input: JobCostInput) {
  */
 export function jobPageCosts(rows: JobCostRows) {
   return described(costJobRows(rows));
+}
+
+/** The line under the costs when logged materials stand in for a line's estimate: one named material or several, and how far the log is from the estimate. */
+function materialNoteText(name: string | null, count: number, adjustment: number): string {
+  const amount = formatMoneyCents(Math.abs(adjustment));
+  if (name !== null) {
+    if (adjustment === 0) return t("Line item costs count {name} as logged, not as estimated: the same as the estimate.", { name });
+    return adjustment > 0 ? t("Line item costs count {name} as logged, not as estimated: {amount} over the estimate.", { name, amount }) : t("Line item costs count {name} as logged, not as estimated: {amount} under the estimate.", { name, amount });
+  }
+  if (adjustment === 0) return t("Line item costs count {count} materials as logged, not as estimated: the same as the estimate.", { count });
+  return adjustment > 0 ? t("Line item costs count {count} materials as logged, not as estimated: {amount} over the estimate.", { count, amount }) : t("Line item costs count {count} materials as logged, not as estimated: {amount} under the estimate.", { count, amount });
 }
 
 /** A job's costs as the costing card shows them, with the notes under it. */
@@ -78,13 +90,13 @@ function described(c: JobCost) {
     materialAdjustment: c.material_adjustment,
     /** The one line under the costs when line items count materials only. */
     note: c.actual_labor && c.left_out > 0
-      ? `Line item costs count materials only, since this job has its own labor: the ${formatMoneyCents(c.left_out)} of labor estimated in them isn't counted twice.`
+      ? t("Line item costs count materials only, since this job has its own labor: the {amount} of labor estimated in them isn't counted twice.", { amount: formatMoneyCents(c.left_out) })
       : null,
     /** Under the costs when logged materials stand in for a line's estimate. */
     materialNote: compared.length
-      ? `Line item costs count ${compared.length === 1 ? compared[0]!.name : `${compared.length} materials`} as logged, not as estimated: ${c.material_adjustment === 0 ? "the same as" : `${formatMoneyCents(Math.abs(c.material_adjustment))} ${c.material_adjustment > 0 ? "over" : "under"}`} the estimate.`
+      ? materialNoteText(compared.length === 1 ? compared[0]!.name : null, compared.length, c.material_adjustment)
       : null,
     /** Under the costs when some expenses are left out as already in the line items. */
-    expenseNote: inLines > 0 ? `${formatMoneyCents(inLines)} of expenses are marked as already in the line item costs, so they aren't counted again.` : null,
+    expenseNote: inLines > 0 ? t("{amount} of expenses are marked as already in the line item costs, so they aren't counted again.", { amount: formatMoneyCents(inLines) }) : null,
   };
 }

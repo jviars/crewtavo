@@ -89,7 +89,7 @@ describe("the Jobs page", () => {
     const page = source("../src/features/jobs/JobsPage.tsx");
     const css = source("../src/features/jobs/jobs.module.css");
     const first = page.indexOf("cx(styles.overdue, styles.phoneOnly)");
-    const done = page.indexOf("`${p.done} of ${p.total} done`");
+    const done = page.indexOf('t("{done} of {total} done"');
     const last = page.indexOf("cx(styles.overdue, styles.wideOnly)");
     expect(first).toBeGreaterThan(-1);
     expect(first).toBeLessThan(done);
@@ -105,6 +105,6 @@ describe("the Jobs page", () => {
     expect(page).toContain("<DetailColumns");
     expect(page).toContain('<button type="button" className="rel-link" onClick={() => openVisit(v)}>');
     // Danger last, after a separator.
-    expect(page.indexOf('label: "Delete job"')).toBeGreaterThan(page.lastIndexOf("{ separator: true }"));
+    expect(page.indexOf('label: t("Delete job")')).toBeGreaterThan(page.lastIndexOf("{ separator: true }"));
   });
 });

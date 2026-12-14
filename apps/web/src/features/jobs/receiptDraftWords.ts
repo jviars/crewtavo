@@ -5,6 +5,7 @@
  * sitting at "Reading…". The office's alone, so these lines are in English for now.
  */
 import { ApiError } from "@/lib/errors";
+import { msg, t } from "@/lib/i18n";
 
 /** A draft still being read after this long was cut off (a server restart): it can be read again. */
 export const STUCK_MS = 3 * 60_000;
@@ -27,14 +28,14 @@ export function draftState(draft: { status: string; created_at: string; updated_
 }
 
 /** What a draft that waits to be filled in says under its name. */
-export const TO_FILL_LINE = "To fill in";
+export const TO_FILL_LINE = msg("To fill in");
 /** Its menu's way to read it after all, once reading has been switched on. */
-export const READ_IT = "Read it";
+export const READ_IT = msg("Read it");
 
 /** What a draft waiting for its turn says under its name. */
-export const WAITING_LINE = "Waiting its turn to be read";
+export const WAITING_LINE = msg("Waiting its turn to be read");
 /** And beneath that, once: why, and that nothing needs doing. */
-export const WAITING_WHY = "That's all that can be read this hour. The rest are read by themselves while this page is open, or you can fill one in now.";
+export const WAITING_WHY = msg("That's all that can be read this hour. The rest are read by themselves while this page is open, or you can fill one in now.");
 /** How often the page asks again for the drafts waiting their turn. */
 export const WAITING_RETRY_MS = 5 * 60_000;
 
@@ -50,12 +51,14 @@ export function nextWaiting<T extends { id: string; status: string; created_at: 
 export function dropZoneOff(readingOn: boolean, admin: boolean): { hint: string } | null {
   if (readingOn) return null;
   return {
-    hint: `Photos or PDFs. Reading receipts is off, so each one waits here for you to fill in and save: none counts in job costing until it is. ${admin ? "Turn reading on in Settings → Company to have them filled in for you." : "An owner or admin can turn reading on in Settings → Company."}`,
+    hint: admin
+      ? t("Photos or PDFs. Reading receipts is off, so each one waits here for you to fill in and save: none counts in job costing until it is. Turn reading on in Settings → Company to have them filled in for you.")
+      : t("Photos or PDFs. Reading receipts is off, so each one waits here for you to fill in and save: none counts in job costing until it is. An owner or admin can turn reading on in Settings → Company."),
   };
 }
 
 /** Said on a draft the server couldn't be asked to read because it's from before this feature. */
-export const OLD_SERVER = "This server hasn't been updated to read receipts yet. Ones added after it's updated are read.";
+export const OLD_SERVER = msg("This server hasn't been updated to read receipts yet. Ones added after it's updated are read.");
 
 /**
  * Why a draft that was just added couldn't be sent to be read, to keep on it. A server from before
@@ -65,5 +68,5 @@ export const OLD_SERVER = "This server hasn't been updated to read receipts yet.
 export function unreadReason(error: unknown): string {
   if (error instanceof ApiError && (error.status === 404 || error.status === 405)) return OLD_SERVER;
   if (error instanceof ApiError && error.message) return error.message.slice(0, 500);
-  return "It couldn't be sent to be read. Check your connection and use Read again.";
+  return t("It couldn't be sent to be read. Check your connection and use Read again.");
 }

@@ -314,9 +314,10 @@ export function BeforeApp() {
 
 /**
  * Whether a screen is in Spanish for someone using it: their day and visits, chat, reading guides,
- * the schedule, timesheets, their own profile, Inventory's part and truck screens, a sub's
- * paperwork link, and the office's Home, requests, clients and sales board. Everything else (the
- * rest of the office's screens, and the ones for editing guides and setting up chat) is still in English.
+ * the schedule, the jobs list and a job's page, timesheets, their own profile, Inventory's part and
+ * truck screens, a sub's paperwork link, and the office's Home, requests, clients, messages and
+ * sales board. Everything else (the rest of the office's screens, and the ones for editing guides
+ * and setting up chat) is still in English.
  */
 export function onSpanishScreen(pathname: string, search = ""): boolean {
   // Sign-in, setting up a business and the setup steps: the screens before the app, in the language picked at sign-in.
@@ -324,7 +325,7 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   const [, first = "", second, third] = pathname.split("/");
   // Letting an AI assistant connect (a page of its own, signed in).
   if (first === "oauth") return true;
-  if (first === "field" || first === "schedule" || first === "timesheets") return true;
+  if (first === "field" || first === "schedule" || first === "timesheets" || first === "jobs") return true;
   // The office's Messages screen (routes.tsx's /messages).
   if (first === "messages") return true;
   // The office's front screens: Home ("/"), requests, clients (and a client's page) and the sales board.

@@ -15,6 +15,7 @@ import { EntityStatus } from "@/components/ui/StatusPill";
 import { supabase, unwrap } from "@/lib/api";
 import { formatDate, formatMoneyCents } from "@/lib/format";
 import styles from "./jobMoney.module.css";
+import { t } from "@/lib/i18n";
 
 export interface InstallmentRow {
   id: string;
@@ -75,14 +76,20 @@ export function dropPaymentsQuestion(rows: readonly Pick<InstallmentRow, "positi
   const made = rows.filter(live);
   const one = unmade.length === 1;
   const named = unmade.map((row) => `${schedulePaymentName(row.position, row.count)} (${formatMoneyCents(row.amount)})`).join(", ");
-  const kept = made.map((row) => `${schedulePaymentName(row.position, row.count)} (invoice #${row.invoice!.number})`).join(", ");
+  const kept = made.map((row) => t("{name} (invoice #{number})", { name: schedulePaymentName(row.position, row.count), number: row.invoice!.number })).join(", ");
+  const why = repeating
+    ? one
+      ? t("This job has a payment schedule. Invoicing it as repeating work bills the work in full as it goes, so the payment not invoiced yet would be billed twice.")
+      : t("This job has a payment schedule. Invoicing it as repeating work bills the work in full as it goes, so the payments not invoiced yet would be billed twice.")
+    : one
+      ? t("This job has a payment schedule. Invoicing after each visit bills the work in full as it goes, so the payment not invoiced yet would be billed twice.")
+      : t("This job has a payment schedule. Invoicing after each visit bills the work in full as it goes, so the payments not invoiced yet would be billed twice.");
+  const drops = one ? t("Saving drops it: {named}.", { named }) : t("Saving drops them: {named}.", { named });
+  const stays = made.length === 1 ? t("Already invoiced, and staying as it is: {kept}. Visit invoices won't take it off.", { kept }) : t("Already invoiced, and staying as they are: {kept}. Visit invoices won't take them off.", { kept });
   return {
-    title: one ? "Drop the payment still to come?" : `Drop the ${unmade.length} payments still to come?`,
-    body:
-      `This job has a payment schedule. Invoicing ${repeating ? "it as repeating work" : "after each visit"} bills the work in full as it goes, so ${one ? "the payment" : "the payments"} not invoiced yet would be billed twice. ` +
-      `Saving drops ${one ? "it" : "them"}: ${named}.` +
-      (made.length ? ` Already invoiced, and staying as ${made.length === 1 ? "it is" : "they are"}: ${kept}. Visit invoices won't take ${made.length === 1 ? "it" : "them"} off.` : ""),
-    confirmLabel: one ? "Drop it and save" : "Drop them and save",
+    title: t.plural(unmade.length, { one: "Drop the payment still to come?", other: "Drop the {count} payments still to come?" }),
+    body: [why, drops, ...(made.length ? [stays] : [])].join(" "),
+    confirmLabel: one ? t("Drop it and save") : t("Drop them and save"),
   };
 }
 
@@ -101,7 +108,7 @@ export function JobPaymentSchedule({ jobId, finalInvoice }: { jobId: string; fin
       ) as unknown as InstallmentRow[],
   });
   const invoiceNow = useMutation({
-    meta: { success: "Invoice created as a draft", tone: "invoice" },
+    meta: { success: t("Invoice created as a draft"), tone: "invoice" },
     mutationFn: async (id: string) => unwrap(await supabase().rpc("invoice_installment", { p_installment: id })) as string,
     onSuccess: (invoiceId) => {
       queryClient.invalidateQueries({ queryKey: ["job", jobId] });
@@ -111,8 +118,8 @@ export function JobPaymentSchedule({ jobId, finalInvoice }: { jobId: string; fin
   });
   if (!rows.data?.length) return null;
   return (
-    <Section className="rel-figures" title="Payment schedule" count={rows.data.length}>
-      <RelatedList label="Payment schedule">
+    <Section className="rel-figures" title={t("Payment schedule")} count={rows.data.length}>
+      <RelatedList label={t("Payment schedule")}>
         {rows.data.map((row) => {
           const shared = !!row.invoice && rows.data.some((other) => other.id !== row.id && other.invoice?.id === row.invoice?.id);
           const state = installmentState(row, finalInvoice, shared);
@@ -128,16 +135,16 @@ export function JobPaymentSchedule({ jobId, finalInvoice }: { jobId: string; fin
                     className={styles.subLine}
                     parts={[
                       state.kind === "invoiced" ? (
-                        <span className={styles.inline}><Link to={`/invoices/${state.invoice.id}`}>Invoice #{state.invoice.number}</Link><EntityStatus kind="invoice" status={state.invoice.status} /></span>
+                        <span className={styles.inline}><Link to={`/invoices/${state.invoice.id}`}>{t("Invoice #{number}", { number: state.invoice.number })}</Link><EntityStatus kind="invoice" status={state.invoice.status} /></span>
                       ) : state.kind === "final" ? (
-                        <Link to={`/invoices/${state.invoice.id}`}>On the final invoice #{state.invoice.number}</Link>
+                        <Link to={`/invoices/${state.invoice.id}`}>{t("On the final invoice #{number}", { number: state.invoice.number })}</Link>
                       ) : state.kind === "voided" ? (
-                        `Invoice #${state.invoice.number} was voided`
-                      ) : "To come",
+                        t("Invoice #{number} was voided", { number: state.invoice.number })
+                      ) : t("To come"),
                       problem && <span className={styles.danger}>{problem}</span>,
                       canInvoiceNow(state, finalInvoice) && (
                         <button type="button" className="link-btn" disabled={invoiceNow.isPending} aria-busy={(invoiceNow.isPending && invoiceNow.variables === row.id) || undefined} onClick={() => invoiceNow.mutate(row.id)}>
-                          {invoiceNow.isPending && invoiceNow.variables === row.id ? "Making it…" : state.kind === "voided" ? "Invoice it again" : "Invoice now"}
+                          {invoiceNow.isPending && invoiceNow.variables === row.id ? t("Making it…") : state.kind === "voided" ? t("Invoice it again") : t("Invoice now")}
                         </button>
                       ),
                     ]}

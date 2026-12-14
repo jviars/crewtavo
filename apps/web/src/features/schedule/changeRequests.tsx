@@ -15,6 +15,7 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { t } from "@/lib/i18n";
 
 export interface ChangeRequest {
   id: string;
@@ -55,8 +56,15 @@ export const changeLink = (r: ChangeRequest) => `/schedule?date=${r.visit?.sched
 
 /** "to move it to Tue, Nov 10, 9:00–11:00 AM", "to move it", or "to cancel it". */
 export function askedFor(r: ChangeRequest, timeZone: string, settings: unknown) {
-  if (r.kind === "cancel") return "to cancel it";
-  return r.scheduled_on ? `to move it to ${slotLabel({ date: r.scheduled_on, starts_at: r.starts_at }, timeZone, arrivalWindowMin(settings), companyCountry())}` : "to move it";
+  if (r.kind === "cancel") return t("to cancel it");
+  return r.scheduled_on ? t("to move it to {slot}", { slot: slotLabel({ date: r.scheduled_on, starts_at: r.starts_at }, timeZone, arrivalWindowMin(settings), companyCountry()) }) : t("to move it");
+}
+
+/** The whole sentence for what a client asked: "Pat asked to move it to Tue, Nov 10, 9:00–11:00 AM.", "Pat asked to cancel it.". */
+export function askedSentence(r: ChangeRequest, who: string, timeZone: string, settings: unknown) {
+  if (r.kind === "cancel") return t("{who} asked to cancel it.", { who });
+  if (!r.scheduled_on) return t("{who} asked to move it.", { who });
+  return t("{who} asked to move it to {slot}.", { who, slot: slotLabel({ date: r.scheduled_on, starts_at: r.starts_at }, timeZone, arrivalWindowMin(settings), companyCountry()) });
 }
 
 /** Answering a request from the office's own screens, then everything that shows the visit is read again. */
@@ -68,7 +76,7 @@ export function useAnswerChange(id: string | undefined, onAnswered: () => void) 
     onSuccess: (r, { approve }) => {
       // The Jobs list and job pages say Late, Today, Upcoming or Unscheduled from the visits.
       for (const key of ["schedule", "visit-changes", "visit-details", "job", "jobs", "dashboard", "field"]) queryClient.invalidateQueries({ queryKey: [key] });
-      toast.success(approve ? "Approved" : "Declined", { description: r.emailed ? "We emailed the client." : "The client wasn't emailed (no email set up, or no address). Let them know." });
+      toast.success(approve ? t("Approved") : t("Declined"), { description: r.emailed ? t("We emailed the client.") : t("The client wasn't emailed (no email set up, or no address). Let them know.") });
       onAnswered();
     },
   });
@@ -85,23 +93,23 @@ export function ChangeRequestPanel({ request, onAnswered }: { request: ChangeReq
     <div className="callout callout-info">
       <Icon name="calendar" size={16} />
       <div className="grow stack-sm">
-        <strong>Change requested</strong>
-        <span>{request.client?.display_name ?? "The client"} asked {askedFor(request, session.company.timezone, session.company.settings)}.</span>
+        <strong>{t("Change requested")}</strong>
+        <span>{askedSentence(request, request.client?.display_name ?? t("The client"), session.company.timezone, session.company.settings)}</span>
         {request.message && <span className="pre-wrap">“{request.message}”</span>}
-        {request.reason && <span className="pre-wrap">Reason: {request.reason}</span>}
-        {!timed && <span className="small">Change the date and time below and save: that approves it and tells them.</span>}
+        {request.reason && <span className="pre-wrap">{t("Reason: {reason}", { reason: request.reason })}</span>}
+        {!timed && <span className="small">{t("Change the date and time below and save: that approves it and tells them.")}</span>}
         {declining ? (
           <>
-            <textarea className="textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} placeholder="A note for them (optional)" aria-label="A note for the client" autoFocus />
+            <textarea className="textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} placeholder={t("A note for them (optional)")} aria-label={t("A note for the client")} autoFocus />
             <div className="row">
-              <Button size="sm" loading={answer.isPending} onClick={() => answer.mutate({ approve: false, note: note.trim() || undefined })}>Send decline</Button>
-              <Button size="sm" onClick={() => setDeclining(false)}>Back</Button>
+              <Button size="sm" loading={answer.isPending} onClick={() => answer.mutate({ approve: false, note: note.trim() || undefined })}>{t("Send decline")}</Button>
+              <Button size="sm" onClick={() => setDeclining(false)}>{t("Back")}</Button>
             </div>
           </>
         ) : (
           <div className="row">
-            {timed && <Button size="sm" icon="check" loading={answer.isPending} onClick={() => answer.mutate({ approve: true })}>{request.kind === "cancel" ? "Approve and cancel it" : "Approve"}</Button>}
-            <Button size="sm" onClick={() => setDeclining(true)}>Decline</Button>
+            {timed && <Button size="sm" icon="check" loading={answer.isPending} onClick={() => answer.mutate({ approve: true })}>{request.kind === "cancel" ? t("Approve and cancel it") : t("Approve")}</Button>}
+            <Button size="sm" onClick={() => setDeclining(true)}>{t("Decline")}</Button>
           </div>
         )}
         <FormError error={answer.error} />

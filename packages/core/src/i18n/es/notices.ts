@@ -205,6 +205,27 @@ export const NOTICES: readonly NoticeGroup[] = [
     bodies: [],
     freeBody: true,
   },
+
+  // Chunk 2c: jobs, schedule. What a job tells the office as its visits finish and its payments are made, with tú
+  {
+    kind: "job",
+    from: ["private.job_notify", "private.job_visits_finished", "private.visit_unstarts_work", "public.make_due_installments", "private.make_installment", "private.installment_name"],
+    titles: [
+      ["{name} is finished. Mark work complete to charge their card", "{name} está terminado. Marca el trabajo terminado para cobrar su tarjeta"],
+      ["{name} has had its last visit finished", "Se terminó la última visita de {name}"],
+      ["{name} is finished and ready to invoice", "{name} está terminado y listo para facturar"],
+      ["Payment {number} of {count} for job #{number2} wasn't sent", "No se envió el pago {number} de {count} del trabajo #{number2}"],
+      ["Payment {number} of {count} for job #{number2} couldn't be invoiced", "No se pudo facturar el pago {number} de {count} del trabajo #{number2}"],
+    ],
+    bodies: [
+      ["It's on autopay, so it wasn't marked complete for you. Pressing Mark work complete on the job charges {method}.", "Tiene pago automático, así que no se marcó terminado por ti. Si marcas el trabajo terminado, se cobra a {method}."],
+      ["Press Mark work complete on the job when it's ready to invoice.", "Marca el trabajo terminado cuando esté listo para facturar."],
+      ["Its last visit was finished, so the work was marked complete.", "Se terminó su última visita, así que el trabajo se marcó terminado."],
+      ["The visit that started the work was put back, and its invoice had been changed, so it's in Drafts for you to send or delete.", "Se regresó la visita con la que empezó el trabajo y su factura ya tenía cambios, así que está en Borradores para que la envíes o la elimines."],
+      ["{reason}. It was tried three times and won't be tried again by itself. Invoice it from the job when it's sorted out.", "{reason}. Se intentó tres veces y no se volverá a intentar solo. Factúralo desde el trabajo cuando se arregle."],
+      ["{reason}. Invoice it from the job when it's sorted out.", "{reason}. Factúralo desde el trabajo cuando se arregle."],
+    ],
+  },
 ];
 
 /** Words the database drops into those sentences (private.sub_document_words, equipment meters). */
@@ -224,4 +245,17 @@ export const NOTICE_WORDS: Record<string, string> = {
   "shop time": "tiempo en el taller",
   "a break": "descanso",
   "other work": "otro trabajo",
+  // Months, in a database error (create_invoice_for_job)
+  January: "enero",
+  February: "febrero",
+  March: "marzo",
+  April: "abril",
+  May: "mayo",
+  June: "junio",
+  July: "julio",
+  August: "agosto",
+  September: "septiembre",
+  October: "octubre",
+  November: "noviembre",
+  December: "diciembre",
 };

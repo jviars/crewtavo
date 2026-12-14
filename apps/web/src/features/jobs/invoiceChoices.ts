@@ -3,6 +3,7 @@
  * database decides the same when the invoice is made (create_invoice_for_job).
  */
 import { formatMoneyCents } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 export type InvoiceKind = "standard" | "deposit" | "progress" | "visits" | "retainage";
 
@@ -57,27 +58,27 @@ export function invoiceChoices(job: InvoiceJob): InvoiceChoice[] {
   const all: Array<InvoiceChoice & { hidden?: boolean }> = [
     {
       kind: "standard",
-      title: job.fixed ? "The job's price" : "Final invoice",
-      body: job.fixed ? "All the job's line items, once."
-        : job.finalInvoice ? `Already created: invoice #${job.finalInvoice}. Void it to bill the job again.`
-          : job.billed ? `All line items, less ${formatMoneyCents(job.billed)} already billed as deposits or progress.`
-            : "All the job's line items.",
+      title: job.fixed ? t("The job's price") : t("Final invoice"),
+      body: job.fixed ? t("All the job's line items, once.")
+        : job.finalInvoice ? t("Already created: invoice #{number}. Void it to bill the job again.", { number: job.finalInvoice })
+          : job.billed ? t("All line items, less {amount} already billed as deposits or progress.", { amount: formatMoneyCents(job.billed) })
+            : t("All the job's line items."),
     },
     {
       kind: "visits",
-      title: "Completed visits",
-      body: visits ? `${visits} completed ${visits === 1 ? "visit isn't" : "visits aren't"} invoiced yet.` : "No completed visits are waiting to be invoiced.",
+      title: t("Completed visits"),
+      body: visits ? t.plural(visits, { one: "{count} completed visit isn't invoiced yet.", other: "{count} completed visits aren't invoiced yet." }) : t("No completed visits are waiting to be invoiced."),
       hidden: !job.byVisit || (job.kind !== "recurring" && !visits),
     },
     {
       kind: "deposit",
-      title: "Deposit",
-      body: job.depositInvoice ? `Deposit already invoiced (#${job.depositInvoice}). Enter an amount only to bill another.`
-        : job.deposit ? `The quote asked for ${formatMoneyCents(job.deposit)}.`
-          : "Bill an amount up front.",
+      title: t("Deposit"),
+      body: job.depositInvoice ? t("Deposit already invoiced (#{number}). Enter an amount only to bill another.", { number: job.depositInvoice })
+        : job.deposit ? t("The quote asked for {amount}.", { amount: formatMoneyCents(job.deposit) })
+          : t("Bill an amount up front."),
     },
-    { kind: "progress", title: "Progress payment", body: "Bill part of the contract now (a pay application).", hidden: Boolean(job.finalInvoice) },
-    { kind: "retainage", title: "Retainage", body: `Bill the ${formatMoneyCents(job.retainageHeld)} held back on earlier invoices.`, hidden: !(job.retainageHeld > 0.005) },
+    { kind: "progress", title: t("Progress payment"), body: t("Bill part of the contract now (a pay application)."), hidden: Boolean(job.finalInvoice) },
+    { kind: "retainage", title: t("Retainage"), body: t("Bill the {amount} held back on earlier invoices.", { amount: formatMoneyCents(job.retainageHeld) }), hidden: !(job.retainageHeld > 0.005) },
   ];
   return all.filter((c) => !c.hidden).map(({ kind, title, body }) => ({ kind, title, body }));
 }

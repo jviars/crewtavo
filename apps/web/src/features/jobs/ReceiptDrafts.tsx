@@ -169,7 +169,7 @@ export function ReceiptDrafts({ jobId, onSaved, part = "all" }: { jobId?: string
               title={r?.vendor || d.file_name || t("Receipt")}
               sub={
                 state === "reading" ? t("Reading…")
-                  : state === "to_fill" || state === "waiting" ? [state === "waiting" ? WAITING_LINE : TO_FILL_LINE, !jobId && d.job ? t("Job #{number}", { number: d.job.number }) : null]
+                  : state === "to_fill" || state === "waiting" ? [state === "waiting" ? t(WAITING_LINE) : t(TO_FILL_LINE), !jobId && d.job ? t("Job #{number}", { number: d.job.number }) : null]
                     : state === "failed" ? [t("Couldn't be read: fill it in"), d.error ? translateError(getLocale(), d.error) : null]
                       : [r?.date ? formatDate(r.date) : null, !jobId && job ? (d.job ? t("Job #{number}", { number: job.number }) : t("Job #{number} (suggested)", { number: job.number })) : null, d.read?.problems.length ? <span className={styles.warn}>{t("{count} to check", { count: d.read.problems.length })}</span> : null]
               }
@@ -182,7 +182,7 @@ export function ReceiptDrafts({ jobId, onSaved, part = "all" }: { jobId?: string
                     label={t("Receipt actions")}
                     title={r?.vendor || d.file_name || t("Receipt")}
                     items={[
-                      { label: state === "failed" ? t("Read again") : READ_IT, icon: "refresh", hidden: !(state === "failed" || ((state === "to_fill" || state === "waiting") && on)), onSelect: () => void read(d.id) },
+                      { label: state === "failed" ? t("Read again") : t(READ_IT), icon: "refresh", hidden: !(state === "failed" || ((state === "to_fill" || state === "waiting") && on)), onSelect: () => void read(d.id) },
                       { separator: true },
                       { label: t("Discard"), icon: "trash", danger: true, onSelect: () => discard.mutate(d.id) },
                     ]}
@@ -194,7 +194,7 @@ export function ReceiptDrafts({ jobId, onSaved, part = "all" }: { jobId?: string
         })}
       </ul>
       {/* Why some wait, said once: the hour's reading is used up, and they carry on by themselves. */}
-      {firstWaiting && <p className={styles.rule} style={{ marginTop: 8 }}>{WAITING_WHY}</p>}
+      {firstWaiting && <p className={styles.rule} style={{ marginTop: 8 }}>{t(WAITING_WHY)}</p>}
     </div>
   );
   const drop = part !== "list" && (

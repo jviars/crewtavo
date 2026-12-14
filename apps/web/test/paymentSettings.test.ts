@@ -446,17 +446,17 @@ describe("jobs and the clients list", () => {
     const code = read("features/jobs/JobPage.tsx");
     expect(code).toContain("const autopayOn = seesInvoices && autopay.enabled;");
     expect(code).toContain("disabled={!autopayAllowed(j.kind, j.billing_mode, j.pricing, j.invoice_schedule)");
-    expect(code).toContain("Autopay works with recurring jobs billed per visit or at a fixed price monthly, or one-off jobs billed when the work is done.");
+    expect(code).toContain('t("Autopay works with recurring jobs billed per visit or at a fixed price monthly, or one-off jobs billed when the work is done.")');
     expect(code).toContain('supabase().from("jobs").update({ autopay: on })');
-    expect(code).toContain('title: "Mark work complete?"');
+    expect(code).toContain('title: t("Mark work complete?")');
   });
 
   it("tells a bank account being checked apart from a card that needs updating", () => {
     const code = read("features/jobs/JobPage.tsx");
     expect(code).toContain('checking: method?.status === "pending",');
-    expect(code).toContain("jobAutopay.data.checking ? `Charges start once ${j.client.display_name}'s bank account is checked.`");
+    expect(code).toContain("jobAutopay.data.checking ? t(\"Charges start once {name}'s bank account is checked.\"");
     // Checked before the card wording, which stays for one to update or none at all.
-    expect(code.indexOf("bank account is checked.`")).toBeLessThan(code.indexOf("card needs updating before it's charged."));
+    expect(code.indexOf("bank account is checked.\"")).toBeLessThan(code.indexOf("card needs updating before it's charged."));
   });
 
   it("sends invites to many clients in chunks the API takes", () => {
