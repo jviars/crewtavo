@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, FormError } from "@/components/ui/Field";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ErrorState } from "@/components/ui/States";
+import { SpanishBetaLine, languageOption } from "@/components/SpanishBeta";
 import { AGREE_TEXT, TERMS_POINTS, TERMS_REQUIRED, TERMS_VERSION, TermsText } from "@/features/legal/License";
 import { PhoneQuote, QuoteWindow, TradeCounts, usePresetDetails } from "@/features/setup/QuotePreview";
 import { SetupDone } from "@/features/setup/SetupDone";
@@ -21,7 +22,7 @@ import { SetupFrame, SetupTitle } from "@/features/setup/SetupFrame";
 import { stepAfterTerms, useSetupSteps } from "@/features/setup/SetupProgress";
 import { api } from "@/lib/api";
 import { CURRENCIES, timeZoneChoices } from "@/lib/format";
-import { LOCALE_NAMES, T, getLocale, languageChoice, t, type Locale } from "@/lib/i18n";
+import { T, getLocale, languageChoice, t, type Locale } from "@/lib/i18n";
 import { LOCALES } from "@crewtavo/core/i18n";
 import { USAGE_REPORTS_DOCS } from "@crewtavo/core/usageReport";
 import o from "@/features/setup/Onboard.module.css";
@@ -307,9 +308,9 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
             )}
             {languageChoice() && (
               // In both languages, so someone who reads only Spanish finds it on an English page.
-              <Field label={t("Language · Idioma")} hint={t("Your screens, and what your clients get to start with. Change yours in Settings → Profile, theirs in Settings → Company.")}>
+              <Field label={t("Language · Idioma")} hint={<>{t("Your screens, and what your clients get to start with. Change yours in Settings → Profile, theirs in Settings → Company.")}{language === "es" && <> <SpanishBetaLine /></>}</>}>
                 <select className="select" value={language} onChange={(e) => setLanguage(e.target.value as Locale)}>
-                  {LOCALES.map((l) => <option key={l} value={l} lang={l}>{LOCALE_NAMES[l]}</option>)}
+                  {LOCALES.map((l) => <option key={l} value={l} lang={l}>{languageOption(l)}</option>)}
                 </select>
               </Field>
             )}
