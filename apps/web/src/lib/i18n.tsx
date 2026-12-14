@@ -293,6 +293,25 @@ export function forgetLanguageAtSignOut() {
   if (typeof document !== "undefined") document.documentElement.lang = "en";
 }
 
+/** True while a screen before the app shows (BeforeApp): they have no route of their own, so the path can't say. */
+let beforeTheApp = false;
+export const setBeforeTheApp = (on: boolean) => {
+  beforeTheApp = on;
+};
+
+/**
+ * Put under a screen that shows before the app (onboarding, setup, Railway's steps): while it's
+ * there, dates and the page's language follow the person's language, as the sign-in page's do.
+ */
+export function BeforeApp() {
+  setBeforeTheApp(true);
+  useEffect(() => {
+    setBeforeTheApp(true);
+    return () => setBeforeTheApp(false);
+  }, []);
+  return null;
+}
+
 /**
  * Whether a screen is in Spanish for someone using it: their day and visits, chat, reading guides,
  * the schedule, timesheets, their own profile, Inventory's part and truck screens and a sub's
@@ -300,7 +319,11 @@ export function forgetLanguageAtSignOut() {
  * up chat) is still in English.
  */
 export function onSpanishScreen(pathname: string, search = ""): boolean {
+  // Sign-in, setting up a business and the setup steps: the screens before the app, in the language picked at sign-in.
+  if (beforeTheApp) return true;
   const [, first = "", second, third] = pathname.split("/");
+  // Letting an AI assistant connect (a page of its own, signed in).
+  if (first === "oauth") return true;
   if (first === "field" || first === "schedule" || first === "timesheets") return true;
   // The office's Messages screen (routes.tsx's /messages).
   if (first === "messages") return true;

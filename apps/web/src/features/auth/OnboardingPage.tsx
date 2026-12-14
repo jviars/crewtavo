@@ -21,7 +21,7 @@ import { SetupFrame, SetupTitle } from "@/features/setup/SetupFrame";
 import { stepAfterTerms, useSetupSteps } from "@/features/setup/SetupProgress";
 import { api } from "@/lib/api";
 import { CURRENCIES, timeZoneChoices } from "@/lib/format";
-import { getLocale, languageChoice, LOCALE_NAMES, type Locale } from "@/lib/i18n";
+import { LOCALE_NAMES, T, getLocale, languageChoice, t, type Locale } from "@/lib/i18n";
 import { LOCALES } from "@crewtavo/core/i18n";
 import { USAGE_REPORTS_DOCS } from "@crewtavo/core/usageReport";
 import o from "@/features/setup/Onboard.module.css";
@@ -87,19 +87,27 @@ const TRADE_ICONS: Record<string, IconName> = {
 };
 
 /** "21 services and 11 price formulas", "2 checklists and 2 forms": how many of a kind, in words. */
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const and = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "");
+const and = (parts: string[]) => (parts.length > 1 ? t("{list} and {last}", { list: parts.slice(0, -1).join(", "), last: parts.at(-1)! }) : parts[0] ?? "");
 
 /** The parts of a new business, in the order they're made, each ticked off in turn. */
 function buildParts(p: TradePreset | undefined, where: string) {
-  if (!p) return [{ label: "Your business", note: where }, { label: "Your services and prices" }, { label: "Checklists and forms" }];
+  if (!p) return [{ label: t("Your business"), note: where }, { label: t("Your services and prices") }, { label: t("Checklists and forms") }];
   return [
-    { label: "Your business", note: where },
-    { label: and([count(p.services.length, "service", "services"), ...(p.formulas.length ? [count(p.formulas.length, "price formula", "price formulas")] : [])]) },
-    ...(p.packages?.length ? [{ label: count(p.packages.length, "roof package", "roof packages") }] : []),
-    ...(p.checklists.length || p.intake_forms.length ? [{ label: and([...(p.checklists.length ? [count(p.checklists.length, "checklist", "checklists")] : []), ...(p.intake_forms.length ? [count(p.intake_forms.length, "form", "forms")] : [])]) }] : []),
-    ...(p.weather_rules.length ? [{ label: count(p.weather_rules.length, "weather rule", "weather rules") }] : []),
+    { label: t("Your business"), note: where },
+    { label: and([t.plural(p.services.length, { one: "{count} service", other: "{count} services" }), ...(p.formulas.length ? [t.plural(p.formulas.length, { one: "{count} price formula", other: "{count} price formulas" })] : [])]) },
+    ...(p.packages?.length ? [{ label: t.plural(p.packages.length, { one: "{count} roof package", other: "{count} roof packages" }) }] : []),
+    ...(p.checklists.length || p.intake_forms.length ? [{ label: and([...(p.checklists.length ? [t.plural(p.checklists.length, { one: "{count} checklist", other: "{count} checklists" })] : []), ...(p.intake_forms.length ? [t.plural(p.intake_forms.length, { one: "{count} form", other: "{count} forms" })] : [])]) }] : []),
+    ...(p.weather_rules.length ? [{ label: t.plural(p.weather_rules.length, { one: "{count} weather rule", other: "{count} weather rules" }) }] : []),
   ];
+}
+
+/** "Starts with 21 services, checklists and forms": what the trade brings, in a sentence. */
+function startsWith(p: TradePreset) {
+  const services = <b>{t.plural(p.services.length, { one: "{count} service", other: "{count} services" })}</b>;
+  if (p.checklists.length > 0 && p.intake_forms.length > 0) return <T text="Starts with {services}, checklists and forms" services={services} />;
+  if (p.checklists.length > 0) return <T text="Starts with {services}, checklists" services={services} />;
+  if (p.intake_forms.length > 0) return <T text="Starts with {services} and forms" services={services} />;
+  return <T text="Starts with {services}" services={services} />;
 }
 
 /** "Eastern time": a zone's name without its city, for the line under the business's name. */
@@ -155,7 +163,7 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
   const create = useMutation({
     meta: { inline: true },
     mutationFn: () => {
-      if (name.trim().length < 2) throw new Error("Enter your business name.");
+      if (name.trim().length < 2) throw new Error(t("Enter your business name."));
       return api.post<{ id: string }>("/companies", companyBody({ name, preset, timezone, currency, country, terms: TERMS_VERSION, reports, language }));
     },
     onSuccess: () => {
@@ -203,17 +211,17 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
   // General / Other and the trade picked stay in the list whatever's typed.
   const shown = presets.data?.filter((p) => p.id === "general" || p.id === preset || found.includes(p));
   const status = !search.trim() || !presets.data ? ""
-    : found.length ? `${found.length} ${found.length === 1 ? "trade matches" : "trades match"}`
-    : "No trade matches. General / Other works for any business.";
+    : found.length ? t.plural(found.length, { one: "{count} trade matches", other: "{count} trades match" })
+    : t("No trade matches. General / Other works for any business.");
 
   const quote = (shownPreset: boolean, fresh = false) => (
     <QuoteWindow business={business} owner={owner} currency={currency} preset={shownPreset ? full : undefined} tradeName={shownPreset ? trade?.name : undefined} fresh={fresh} />
   );
-  const live = " · a quote, as your clients see it";
+  const live = t("a quote, as your clients see it");
   // The same three places on every step, so the quote stays put and only what changes in it moves.
   const stage = (shownPreset: boolean, opts: { fresh?: boolean; ready?: boolean; counts?: "count" | "still"; start?: number } = {}) => (
     <div className={o.stack}>
-      {opts.ready ? <span className={o.ready}><Icon name="check" size={13} />Ready to create</span> : null}
+      {opts.ready ? <span className={o.ready}><Icon name="check" size={13} />{t("Ready to create")}</span> : null}
       {quote(shownPreset, opts.fresh)}
       {full && opts.counts ? <TradeCounts preset={full} counting={opts.counts === "count"} start={opts.start} /> : null}
     </div>
@@ -228,8 +236,8 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
     return (
       <SetupFrame at="terms" made={made} step="making" live={live} stage={stage(true, { counts: "count", start: 0.6 })}>
         <div role="status">
-          <SetupTitle>Setting up {business}</SetupTitle>
-          <p className={o.lead}>A few seconds. Crewtavo moves on by itself.</p>
+          <SetupTitle>{t("Setting up {business}", { business })}</SetupTitle>
+          <p className={o.lead}>{t("A few seconds. Crewtavo moves on by itself.")}</p>
         </div>
         <ol className={o.tasks}>
           {parts.map((part, i) => {
@@ -245,17 +253,17 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
         </ol>
         <div className={o.prog} aria-hidden="true"><i style={{ width: `${(Math.min(built, parts.length) / parts.length) * 100}%` }} /></div>
         <p className={o.after} data-on={finished || undefined}>
-          {finished && <><Icon name="check" size={15} />{next === "railway" ? "Done. Next, connect Railway." : next === "address" ? "Done. Next, your web address." : "Done."}</>}
+          {finished && <><Icon name="check" size={15} />{next === "railway" ? t("Done. Next, connect Railway.") : next === "address" ? t("Done. Next, your web address.") : t("Done.")}</>}
         </p>
       </SetupFrame>
     );
   }
 
-  const nameProblem = named && business.length < 2 ? "Enter your business name. It goes on your quotes and invoices." : null;
+  const nameProblem = named && business.length < 2 ? t("Enter your business name. It goes on your quotes and invoices.") : null;
 
   if (step === 1) {
     return (
-      <SetupFrame at="name" step="name" onSignOut={onSignOut} live={live} stage={stage(false)} caption="No logo yet? Your initials stand in, and you can add one at the end.">
+      <SetupFrame at="name" step="name" onSignOut={onSignOut} live={live} stage={stage(false)} caption={t("No logo yet? Your initials stand in, and you can add one at the end.")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -263,34 +271,34 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
             if (business.length >= 2) setStep(2);
           }}
         >
-          <SetupTitle focusRef={heading}>What's your business called?</SetupTitle>
-          <p className={o.lead}>It goes on every quote, invoice and your client page.</p>
+          <SetupTitle focusRef={heading}>{t("What's your business called?")}</SetupTitle>
+          <p className={o.lead}>{t("It goes on every quote, invoice and your client page.")}</p>
           <div className={o.form}>
-            <Field label="Business name" requiredMessage="Enter your business name. It goes on your quotes and invoices." error={nameProblem}>
-              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ridgeline Outdoor" required maxLength={200} autoFocus autoComplete="organization" />
+            <Field label={t("Business name")} requiredMessage={t("Enter your business name. It goes on your quotes and invoices.")} error={nameProblem}>
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. Ridgeline Outdoor")} required maxLength={200} autoFocus autoComplete="organization" />
             </Field>
             {!changing ? (
               <div>
                 <div className={o.loc}>
                   <Icon name="globe" size={16} />
                   <span>{countryName(country)} · {zoneShort(timezone)} · {currencyLabel(currency)}</span>
-                  <button type="button" className={o.linkish} onClick={() => setChanging(true)} aria-label="Change the country, time zone or currency">Change</button>
+                  <button type="button" className={o.linkish} onClick={() => setChanging(true)} aria-label={t("Change the country, time zone or currency")}>{t("Change")}</button>
                 </div>
-                <p className={o.picked}>Picked from this device.</p>
+                <p className={o.picked}>{t("Picked from this device.")}</p>
               </div>
             ) : (
               <>
-                <Field label="Time zone">
+                <Field label={t("Time zone")}>
                   <select ref={zonePicker} className="select" value={timezone} onChange={(e) => pickZone(e.target.value)}>
                     {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
                   </select>
                 </Field>
-                <Field label="Country">
+                <Field label={t("Country")}>
                   <select className="select" value={country} onChange={(e) => pickCountry(e.target.value)}>
                     {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
                   </select>
                 </Field>
-                <Field label="Currency">
+                <Field label={t("Currency")}>
                   <select className="select" value={currency} onChange={(e) => setCurrency(e.target.value)}>
                     {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
                   </select>
@@ -299,7 +307,7 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
             )}
             {languageChoice() && (
               // In both languages, so someone who reads only Spanish finds it on an English page.
-              <Field label="Language · Idioma" hint="Your screens, and what your clients get to start with. Change yours in Settings → Profile, theirs in Settings → Company.">
+              <Field label={t("Language · Idioma")} hint={t("Your screens, and what your clients get to start with. Change yours in Settings → Profile, theirs in Settings → Company.")}>
                 <select className="select" value={language} onChange={(e) => setLanguage(e.target.value as Locale)}>
                   {LOCALES.map((l) => <option key={l} value={l} lang={l}>{LOCALE_NAMES[l]}</option>)}
                 </select>
@@ -308,7 +316,7 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
           </div>
           <PhoneQuote business={business} />
           <div className={o.acts}>
-            <Button type="submit" variant="primary">Continue<Icon name="arrowRight" size={18} /></Button>
+            <Button type="submit" variant="primary">{t("Continue")}<Icon name="arrowRight" size={18} /></Button>
           </div>
         </form>
       </SetupFrame>
@@ -324,19 +332,19 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
         onSignOut={onSignOut}
         live={live}
         stage={stage(true, { fresh: true, counts: "count" })}
-        caption="Starting prices from the trade. Setting your own is the first thing on Home."
+        caption={t("Starting prices from the trade. Setting your own is the first thing on Home.")}
       >
         <form onSubmit={(e) => { e.preventDefault(); setStep(3); }}>
-          <SetupTitle focusRef={heading}>What kind of work do you do?</SetupTitle>
-          <p className={o.lead}>Pick what most of your work is. You'll start with its services, prices, checklists and forms, and can add services from other trades later.</p>
+          <SetupTitle focusRef={heading}>{t("What kind of work do you do?")}</SetupTitle>
+          <p className={o.lead}>{t("Pick what most of your work is. You'll start with its services, prices, checklists and forms, and can add services from other trades later.")}</p>
           <label className={o.search}>
             <Icon name="search" size={16} />
             {/* Enter only searches; it doesn't go on. */}
-            <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder="Search trades, like plumbing or pool" aria-label="Search trades" maxLength={80} />
+            <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder={t("Search trades, like plumbing or pool")} aria-label={t("Search trades")} maxLength={80} />
           </label>
           <span className={o.found} role="status">{status}</span>
           <fieldset className={o.trades}>
-            <legend className="sr-only">Trade</legend>
+            <legend className="sr-only">{t("Trade")}</legend>
             {presets.isPending && Array.from({ length: 12 }, (_, i) => <div key={i} className={o.tradeSkel} />)}
             {presets.error && <div style={{ gridColumn: "1 / -1" }}><ErrorState compact error={presets.error} onRetry={() => presets.refetch()} /></div>}
             {shown?.map((p) => (
@@ -349,8 +357,8 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
             ))}
           </fieldset>
           <div className={o.acts}>
-            {full && <p className={o.sets}>Starts with <b>{count(full.services.length, "service", "services")}</b>{full.checklists.length > 0 && ", checklists"}{full.intake_forms.length > 0 && " and forms"}</p>}
-            <Button type="submit" variant="primary" disabled={!presets.data}>Continue<Icon name="arrowRight" size={18} /></Button>
+            {full && <p className={o.sets}>{startsWith(full)}</p>}
+            <Button type="submit" variant="primary" disabled={!presets.data}>{t("Continue")}<Icon name="arrowRight" size={18} /></Button>
           </div>
         </form>
       </SetupFrame>
@@ -365,7 +373,7 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
       onSignOut={onSignOut}
       live={live}
       stage={stage(true, { ready: true, counts: "still" })}
-      caption="Nothing is made until you press Create."
+      caption={t("Nothing is made until you press Create.")}
     >
       <form
         onSubmit={(e) => {
@@ -375,9 +383,9 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
           if (agreed) create.mutate();
         }}
       >
-        <SetupTitle focusRef={heading}>The Crewtavo Terms</SetupTitle>
-        <p className={o.lead}>The short version. The full terms are one click away.</p>
-        <ul className={o.terms} aria-label="The Crewtavo Terms, in short">
+        <SetupTitle focusRef={heading}>{t("The Crewtavo Terms")}</SetupTitle>
+        <p className={o.lead}>{t("The short version. The full terms are one click away.")}</p>
+        <ul className={o.terms} aria-label={t("The Crewtavo Terms, in short")}>
           {TERMS_POINTS.map((p) => (
             <li key={p.head} className={o.term}>
               <span className={o.termIc} aria-hidden="true"><Icon name={p.icon} size={15} /></span>
@@ -396,17 +404,17 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
           <label className={o.check}>
             <input type="checkbox" checked={reports} onChange={(e) => setReports(e.target.checked)} />
             <span>
-              Send Crewtavo anonymous usage and error reports
+              {t("Send Crewtavo anonymous usage and error reports")}
               <small>
-                Which parts you use and what goes wrong, never your clients&apos; details, amounts or messages. Turn it off any time in Settings.{" "}
-                <a href={USAGE_REPORTS_DOCS} target="_blank" rel="noopener noreferrer">What's in it</a>
+                {t("Which parts you use and what goes wrong, never your clients' details, amounts or messages. Turn it off any time in Settings.")}{" "}
+                <a href={USAGE_REPORTS_DOCS} target="_blank" rel="noopener noreferrer">{t("What's in it")}</a>
               </small>
             </span>
           </label>
         </div>
         <div style={{ marginTop: 12 }}><FormError error={create.error} /></div>
         <div className={o.acts} style={{ marginTop: 14 }}>
-          <Button type="submit" variant="primary" loading={create.isPending} disabled={!presets.data}>Create {business}<Icon name="arrowRight" size={18} /></Button>
+          <Button type="submit" variant="primary" loading={create.isPending} disabled={!presets.data}>{t("Create {business}", { business })}<Icon name="arrowRight" size={18} /></Button>
         </div>
       </form>
     </SetupFrame>

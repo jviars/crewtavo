@@ -127,3 +127,35 @@ Read the line in its screen before writing it: the same English can need differe
 | Number (of a quote, invoice or request) | n.º | Client-facing pages and documents write "Cotización n.º 12", "referencia n.º 7"; the app's own screens keep "#" ("Cotización #12") |
 
 Dates and times follow `es-US`: "jue, 15 de oct", "9:20 a.m.". Money stays as in the US: "$1,234.50".
+
+## Chunk 3a: setup, sign-in and starter content
+
+The owner setting up a business is spoken to with tú; the sample quote a client would see (the setup
+preview, the template builder's sample estimates) uses usted. Starter content (services, checklists,
+forms, packages) is written as the business would write it, in `packages/core/src/presetsEs.ts`: services
+are matched by their `preset_key`, never by their Spanish name, and units, formula names and tier words
+stay English in the data.
+
+| English | Spanish | Note |
+|---|---|---|
+| Trade (the kind of work a business does) | Oficio | "Elige tu oficio"; "General / Otro" |
+| Key file (the owner's spare keys) | Archivo de llaves | One spare key: "llave de repuesto" |
+| Hosting (Railway) | Alojamiento | "Configuración → Alojamiento"; Railway, Postgres and Docker keep their names |
+| Web address | Dirección web | |
+| Logo | Logotipo | |
+| Service call | Visita de servicio | |
+| Trip charge | Cargo por traslado | |
+| Labor (a line on an estimate) | Mano de obra | |
+| Weekly mow | Corte semanal | |
+| Mulch | Mulch | As landscapers say it in the US; "mantillo" only where a business writes it so |
+| Sealcoat | Sellado asfáltico | Paving |
+| Drywall | Tablaroca | |
+| Gutter | Canaleta | |
+| Faucet | Llave (grifo) | Plumbing: "llave" |
+| Flashing | Tapajuntas | Roofing: "Tapajuntas de limahoya" |
+| Pool equipment | Equipo de la piscina | Pool trade only; the general "Equipment" stays "Maquinaria y herramientas" |
+| Pool | Piscina | |
+| Pipe boot | Sello de tubo de ventilación | |
+| Tune-up | Mantenimiento | |
+| Water heater | Calentador de agua | |
+| Estimate line "Each" | Cada uno | A sample quote's unit; a unit like "ea" keeps its own English in data |

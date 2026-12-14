@@ -9,6 +9,7 @@ import { BrandLockup } from "@/components/shell/BrandMark";
 import { Icon } from "@/components/ui/Icon";
 import { minutesLeft, setupGroups, useSetupSteps, type SetupStep } from "./SetupProgress";
 import s from "./Onboard.module.css";
+import { t } from "@/lib/i18n";
 
 /** Crewtavo's guide to these steps (crewtavo.com/docs), one heading for each. */
 export const SETUP_HELP = "https://crewtavo.com/docs/getting-started/first-sign-in/";
@@ -28,7 +29,7 @@ export function SetupFrame({ at, made, finished, alone, step, back, onSignOut, s
   onSignOut?: () => void;
   /** The preview beside the form; none makes it one column. */
   stage?: ReactNode;
-  /** What the preview shows, after "Live preview": " · a quote, as your clients see it". */
+  /** What the preview shows, after "Live preview · ": "a quote, as your clients see it". */
   live?: string;
   caption?: ReactNode;
   children: ReactNode;
@@ -45,11 +46,11 @@ export function SetupFrame({ at, made, finished, alone, step, back, onSignOut, s
         <header className={s.top}>
           <span className={s.brand}><BrandLockup size={22} /></span>
           {!alone && (finished
-            ? <span className={s.eta} data-done=""><Icon name="check" size={14} />All set</span>
-            : <span className={s.eta}><Icon name="clock" size={14} />About {left} min left</span>)}
+            ? <span className={s.eta} data-done=""><Icon name="check" size={14} />{t("All set")}</span>
+            : <span className={s.eta}><Icon name="clock" size={14} />{t("About {left} min left", { left })}</span>)}
         </header>
         {!alone && <div className={s.steps}>
-          <span className="sr-only">Step {at_ + 1} of {steps.length}</span>
+          <span className="sr-only">{t("Step {step} of {total}", { step: at_ + 1, total: steps.length })}</span>
           {groups.map((g) => {
             const first = steps.indexOf(g.steps[0]!);
             const last = steps.indexOf(g.steps.at(-1)!);
@@ -62,7 +63,7 @@ export function SetupFrame({ at, made, finished, alone, step, back, onSignOut, s
                     return <i key={x} data-state={i < done ? "done" : i === done && !made && !finished ? "now" : undefined} />;
                   })}
                 </span>
-                <span className={s.gl}>{g.label}</span>
+                <span className={s.gl}>{t(g.label)}</span>
               </div>
             );
           })}
@@ -70,19 +71,19 @@ export function SetupFrame({ at, made, finished, alone, step, back, onSignOut, s
         <main key={step ?? at} className={s.body} data-enter="">
           {back && (
             <button type="button" className={s.back} onClick={back}>
-              <Icon name="chevronLeft" size={16} />Back
+              <Icon name="chevronLeft" size={16} />{t("Back")}
             </button>
           )}
           {children}
         </main>
         <footer className={s.foot}>
-          {onSignOut ? <button type="button" onClick={onSignOut}><Icon name="logout" size={14} />Sign out</button> : <span />}
-          <a href={SETUP_HELP} target="_blank" rel="noopener noreferrer">Setup help<Icon name="external" size={12} /></a>
+          {onSignOut ? <button type="button" onClick={onSignOut}><Icon name="logout" size={14} />{t("Sign out")}</button> : <span />}
+          <a href={SETUP_HELP} target="_blank" rel="noopener noreferrer">{t("Setup help")}<Icon name="external" size={12} /></a>
         </footer>
       </div>
       {stage && (
         <aside className={s.stage} aria-hidden="true">
-          {live && <span className={s.live}><i className={s.pulse} /><b>Live preview</b>{live}</span>}
+          {live && <span className={s.live}><i className={s.pulse} /><b>{t("Live preview")}</b>{live ? ` · ${live}` : ""}</span>}
           {stage}
           {caption && <p className={s.cap}>{caption}</p>}
         </aside>

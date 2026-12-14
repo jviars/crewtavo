@@ -12,6 +12,7 @@
     "./lawn": "./src/lawn.ts",
     "./paving": "./src/paving.ts",
     "./presets": "./src/presets.ts",
+    "./presetsEs": "./src/presetsEs.ts",
     "./roofPlanes": "./src/roofPlanes.ts",
     "./roofing": "./src/roofing.ts",
     "./imagery": "./src/imagery.ts",

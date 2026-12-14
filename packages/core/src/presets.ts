@@ -229,12 +229,24 @@ export function presetWeatherRules(preset: TradePreset, idOf: (service: string |
   });
 }
 
-const EXAMPLE_WARRANTIES = new Set(
-  Object.values(PRESETS)
+/**
+ * The example warranties as a Spanish business is given them (presetsEs.ts), kept here so that
+ * isExampleWarranty still flags them until the business writes its own. Three sentences, so the
+ * web app carries them without the rest of the Spanish.
+ */
+export const SPANISH_WARRANTIES: Record<string, string> = {
+  "30-year manufacturer warranty on the shingles, 10 years on our workmanship.": "Garantía del fabricante de 30 años en las tejas y de 10 años en nuestra mano de obra.",
+  "50-year manufacturer warranty on the shingles, 15 years on our workmanship.": "Garantía del fabricante de 50 años en las tejas y de 15 años en nuestra mano de obra.",
+  "40-year manufacturer warranty on the panel finish, 20 years on our workmanship.": "Garantía del fabricante de 40 años en el acabado de los paneles y de 20 años en nuestra mano de obra.",
+};
+
+const EXAMPLE_WARRANTIES = new Set([
+  ...Object.values(PRESETS)
     .flatMap((p) => p.packages ?? [])
     .map((p) => p.warranty?.trim())
     .filter(Boolean),
-);
+  ...Object.values(SPANISH_WARRANTIES),
+]);
 
 /**
  * Whether a package's warranty is still a preset's example wording, which promises years of

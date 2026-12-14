@@ -22,8 +22,9 @@ import { onlySubs, useSessionIfAny } from "@/lib/session";
 import { authMessage, AuthLayout } from "./LoginPage";
 import { CAN_READ, CANT_CHANGE, consentDestination, keepsAccess } from "./oauthConsent";
 import styles from "./auth.module.css";
+import { msg, T, t } from "@/lib/i18n";
 
-const NO_ASSISTANTS_FOR_SUBS = "AI assistants are for a business's own team. A subcontractor's sign-in can't use one.";
+const NO_ASSISTANTS_FOR_SUBS = msg("AI assistants are for a business's own team. A subcontractor's sign-in can't use one.");
 
 export function OAuthConsentPage() {
   const [params] = useSearchParams();
@@ -88,14 +89,14 @@ export function OAuthConsentPage() {
     </AuthLayout>
   );
 
-  if (!authorizationId) return message("link", "This link is incomplete", null);
+  if (!authorizationId) return message("link", t("This link is incomplete"), null);
   if (onlySub) {
-    return message("lock", "Can't connect an AI assistant", error ?? NO_ASSISTANTS_FOR_SUBS, <Button loading={busy === "deny"} disabled={busy !== null} onClick={() => decide(false)}>Go back</Button>);
+    return message("lock", t("Can't connect an AI assistant"), error ?? NO_ASSISTANTS_FOR_SUBS, <Button loading={busy === "deny"} disabled={busy !== null} onClick={() => decide(false)}>{t("Go back")}</Button>);
   }
-  if (details.error) return message("alert", "This request can't be used", (details.error as Error).message, <Button onClick={() => details.refetch()} icon="refresh">Try again</Button>);
+  if (details.error) return message("alert", t("This request can't be used"), (details.error as Error).message, <Button onClick={() => details.refetch()} icon="refresh">{t("Try again")}</Button>);
   if (details.isPending || !details.data || !("client" in details.data))
     return shell(
-      <div className={styles.flow} aria-label="Loading" aria-busy="true">
+      <div className={styles.flow} aria-label={t("Loading")} aria-busy="true">
         <div className={styles.apps}><Skeleton width={52} height={52} radius={14} /><span className={styles.link} /><Skeleton width={52} height={52} radius={14} /></div>
         <Skeleton width="70%" height={28} style={{ justifySelf: "center", alignSelf: "center", marginTop: 22 }} />
         <div className={styles.skeletonStack}>
@@ -107,7 +108,7 @@ export function OAuthConsentPage() {
     );
 
   const { client, user, redirect_uri } = details.data;
-  const name = client.name?.trim() || "an app";
+  const name = client.name?.trim() || t("an app");
   // The address can't be faked; the name and logo can (oauthConsent.ts). So an app only gets its own
   // logo and a plain "Connect Claude?" when it leads where Claude or ChatGPT really are.
   const destination = consentDestination(redirect_uri);
@@ -129,26 +130,26 @@ export function OAuthConsentPage() {
         <span className={styles.appTile} data-us=""><BrandMark size={26} /></span>
       </div>
       <div className={styles.consentHead}>
-        <h1 className={styles.title} style={{ fontSize: "var(--fs-24)" }}>{known ? `Connect ${name}?` : `Connect an app called ${name}?`}</h1>
-        <p className={styles.sub}>Signed in as <strong>{user.email}</strong></p>
+        <h1 className={styles.title} style={{ fontSize: "var(--fs-24)" }}>{known ? t("Connect {name}?", { name }) : t("Connect an app called {name}?", { name })}</h1>
+        <p className={styles.sub}><T text="Signed in as <b>{email}</b>" email={user.email} b={(inner) => <strong>{inner}</strong>} /></p>
       </div>
       {!known && (
         <div className={`callout callout-warning ${styles.consentWarn}`} role="alert" data-destination={destination.kind}>
           <Icon name="alert" size={16} />
-          <span className={`grow ${styles.destination}`}><span className="strong">It connects to</span>{where}</span>
+          <span className={`grow ${styles.destination}`}><span className="strong">{t("It connects to")}</span>{where}</span>
         </div>
       )}
       <dl className={styles.facts}>
         {known && (
           <div className={styles.fact} data-destination={destination.kind}>
-            <dt>It connects to</dt>
+            <dt>{t("It connects to")}</dt>
             <dd className={styles.destination} data-known=""><Icon name="check" size={16} />{where}</dd>
           </div>
         )}
         <div className={styles.fact}>
-          <dt>It will be able to read</dt>
+          <dt>{t("It will be able to read")}</dt>
           <dd>
-            <ul className={styles.scopes} aria-label="It will be able to read">
+            <ul className={styles.scopes} aria-label={t("It will be able to read")}>
               <li><Icon name="check" size={14} bold />{CAN_READ}</li>
             </ul>
           </dd>
@@ -157,8 +158,8 @@ export function OAuthConsentPage() {
       <p className={styles.note} style={{ marginTop: 12 }}>{kept ? keepsAccess(kept) : CANT_CHANGE}</p>
       {error && <div className="callout callout-warning" role="alert" style={{ marginTop: 16 }}><Icon name="alert" size={16} /><span className="grow" style={{ fontWeight: 600 }}>{error}</span></div>}
       <div className={styles.acts} data-stack="">
-        <Button variant="primary" loading={busy === "allow"} disabled={busy !== null} onClick={() => decide(true)}>Allow access</Button>
-        <Button variant="ghost" loading={busy === "deny"} disabled={busy !== null} onClick={() => decide(false)}>Cancel</Button>
+        <Button variant="primary" loading={busy === "allow"} disabled={busy !== null} onClick={() => decide(true)}>{t("Allow access")}</Button>
+        <Button variant="ghost" loading={busy === "deny"} disabled={busy !== null} onClick={() => decide(false)}>{t("Cancel")}</Button>
       </div>
     </div>,
   );
