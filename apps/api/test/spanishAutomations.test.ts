@@ -359,6 +359,44 @@ describe("Spanish for the starter rules", () => {
   });
 });
 
+describe("testing a rule from the Español tab", () => {
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const token = `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub: "user-1", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 600 })}.c2ln`;
+  const rule = { name: "Remind", trigger: "visit.rescheduled", conditions: [], actions: [reminder, { type: "send_sms", body: "Hi {{client.first_name}}, see you {{date}}." }] };
+
+  /** The office previewing, with the latest rescheduled visit to test on; the client reads English. */
+  async function test(lang?: "en" | "es") {
+    world({ activity: [{ id: 5, company_id: CO, verb: "visit.rescheduled", subject_type: "visit", subject_id: VISIT, data: {} }] }, { current_role: () => "owner", role_in: () => "owner" });
+    const tables = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/auth/v1/user") return Response.json({ id: "user-1", aud: "authenticated", role: "authenticated" });
+      if (url.pathname === "/rest/v1/memberships") return Response.json({ role: "owner", role_id: null, custom_role: null, subcontractor_id: null });
+      return tables(input, init);
+    });
+    const res = await app.request(
+      "/api/automations/preview",
+      { method: "POST", headers: { Authorization: `Bearer ${token}`, "x-company-id": CO, "Content-Type": "application/json" }, body: JSON.stringify({ ...rule, ...(lang && { lang }) }) },
+      env,
+    );
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { previews: Array<{ type: string; title?: string; body?: string }> }).previews;
+  }
+
+  it("shows the Spanish version with its day and time in Spanish, and a message without one in English", async () => {
+    const [email, text] = await test("es");
+    expect(email).toMatchObject({ title: "Recordatorio: Acme Lawn irá el jueves, 29 de octubre", body: "Hola Ana, vamos a las 9:00 a.m." });
+    expect(text!.body).toBe("Hi Ana, see you Thursday, October 29.");
+  });
+
+  it("shows the English from the English tab, and from either while language choice is off", async () => {
+    const english = await test();
+    expect(english[0]).toMatchObject({ title: "Reminder: Acme Lawn is coming Thursday, October 29", body: "Hi Ana, we are coming at 9:00 AM. Total ." });
+    setLanguageChoice(false);
+    expect(await test("es")).toEqual(english);
+  });
+});
+
 describe("the Add Spanish versions button", () => {
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const token = `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub: "user-1", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 600 })}.c2ln`;

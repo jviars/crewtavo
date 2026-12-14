@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bugReportUrl, deviceName } from "../src/lib/problemReport";
+import { bugReportUrl, deviceName, translationReportUrl } from "../src/lib/problemReport";
 
 const CHROME_WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const SAFARI_IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
@@ -44,5 +44,17 @@ describe("reporting a problem on GitHub", () => {
     const url = bugReportUrl({ pathname: "/jobs", error: "x".repeat(10_000) }, CHROME_WINDOWS);
     expect(fields(url).logs!.length).toBeLessThanOrEqual(3010);
     expect(url.length).toBeLessThan(8000);
+  });
+});
+
+describe("reporting a Spanish translation problem", () => {
+  it("opens GitHub's Spanish translation form with the screen filled in and its ids taken out", () => {
+    const url = new URL(translationReportUrl("/quotes/3f2a9c1e-1111-4222-8333-444455556666", "0.5.80"));
+    expect(`${url.origin}${url.pathname}`).toBe("https://github.com/jviars/crewtavo/issues/new");
+    expect(url.searchParams.get("template")).toBe("translation.yml");
+    expect(url.searchParams.get("screen")).toBe("/quotes/:id");
+    expect(url.searchParams.get("title")).toBe("Spanish: /quotes/:id");
+    expect(url.searchParams.get("version")).toBe("0.5.80");
+    expect(new URL(translationReportUrl()).searchParams.get("title")).toBe("Spanish: a screen");
   });
 });

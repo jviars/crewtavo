@@ -76,12 +76,12 @@ describe("lines the database writes on a client's quote or invoice", () => {
         expect(out.replaceAll(sample("title"), "").replaceAll(sample("note"), "").replaceAll(sample("payment"), ""), line).not.toMatch(ENGLISH);
       }
     }
-    expect(translateLine("es", "Visit on Dec 14, 2026")).toBe("Visita del 14 de dic de 2026");
+    expect(translateLine("es", "Visit on Dec 14, 2026")).toBe("Visita del 14 dic 2026");
     expect(translateLine("es", "Weekly mowing (December 2026)")).toBe("Weekly mowing (diciembre de 2026)");
     expect(translateLine("es", "The invoice was due December 4, 2026")).toBe("La factura vencía el 4 de diciembre de 2026");
     expect(translateLine("es", "Less deposit (invoice #12)")).toBe("Menos el anticipo (factura n.º 12)");
     expect(translateLine("es", "Less On approval (invoice #14)")).toBe("Menos On approval (factura n.º 14)");
-    expect(translateLine("es", "Extra work, visit on Dec 14, 2026\nTwo beds: by the porch")).toBe("Trabajo adicional, visita del 14 de dic de 2026\nTwo beds: by the porch");
+    expect(translateLine("es", "Extra work, visit on Dec 14, 2026\nTwo beds: by the porch")).toBe("Trabajo adicional, visita del 14 dic 2026\nTwo beds: by the porch");
   });
 
   it("leaves what the business typed, and anything near a shape but not one, exactly as it is", () => {

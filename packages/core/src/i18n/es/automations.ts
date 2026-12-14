@@ -55,5 +55,7 @@ export default {
   "automation::and should arrive in about {span}": "y debería llegar en aproximadamente {span}",
   "greeting::there": "estimado cliente",
   "Hi {{client.first_name}}, thank you for choosing {{company.name}}! If you have a minute, would you leave us a quick review? It really helps a small business like ours.\n\n{{link}}": "Hola {{client.first_name}}, gracias por elegir a {{company.name}}. Si tiene un minuto, ¿nos dejaría una reseña rápida? Ayuda mucho a un negocio pequeño como el nuestro.\n\n{{link}}",
+  "Hi {{client.first_name}}, just a friendly reminder from {{company.name}}. If you have a minute, a quick review would mean a lot to a small business like ours.\n\n{{link}}": "Hola {{client.first_name}}, le escribimos de {{company.name}} para recordarle nuestra solicitud. Si tiene un minuto, una reseña rápida significaría mucho para un negocio pequeño como el nuestro.\n\n{{link}}",
+  "review::A quick reminder from {company}": "Un breve recordatorio de {company}",
 };
 

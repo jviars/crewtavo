@@ -39,8 +39,8 @@ describe("the lines the database writes, for a Spanish client", () => {
     );
     expect(doc.title).toBe("Weekly mowing (diciembre de 2026)");
     expect(doc.lines.map((l) => [l.name, l.description])).toEqual([
-      ["Weekly mowing", "Visita del 14 de dic de 2026"],
-      ["Mulch", "Trabajo adicional, visita del 14 de dic de 2026\nTwo extra beds"],
+      ["Weekly mowing", "Visita del 14 dic 2026"],
+      ["Mulch", "Trabajo adicional, visita del 14 dic 2026\nTwo extra beds"],
       ["Recargo por pago tardío", "La factura vencía el 4 de diciembre de 2026"],
       ["Edging", "Front walk only"],
     ]);

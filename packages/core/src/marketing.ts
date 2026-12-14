@@ -31,8 +31,9 @@ export const DEFAULT_REVIEW_MESSAGE = msg(
 );
 
 /** A reminder, until the business writes its own (settings.reviews.reminder_message). */
-export const DEFAULT_REMINDER_MESSAGE =
-  "Hi {{client.first_name}}, just a friendly reminder from {{company.name}}. If you have a minute, a quick review would mean a lot to a small business like ours.\n\n{{link}}";
+export const DEFAULT_REMINDER_MESSAGE = msg(
+  "Hi {{client.first_name}}, just a friendly reminder from {{company.name}}. If you have a minute, a quick review would mean a lot to a small business like ours.\n\n{{link}}",
+);
 
 /** Jobber's: two reminders, 3 and 5 days after the ask. */
 export const DEFAULT_REMINDER_DAYS: readonly number[] = [3, 5];

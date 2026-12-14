@@ -32,7 +32,8 @@ import { AllowanceDialog } from "./StorageSettings";
 import { PASSWORD_HINT } from "../apps/catalog";
 import { SettingsActions } from "./SettingsKit";
 import styles from "./settings.module.css";
-import { languageChoice, LOCALE_NAMES, t, type Locale } from "@/lib/i18n";
+import { SpanishBetaLine, languageOption } from "@/components/SpanishBeta";
+import { languageChoice, t, type Locale } from "@/lib/i18n";
 
 export interface Member { user_id: string; role: Role; role_id: string | null; active: boolean; labor_rate: number | null; profile: { full_name: string; email: string | null; color: string | null; avatar_url: string | null; locale?: string | null } | null }
 /** Someone invited who hasn't set up their account yet, and when their latest link went out. */
@@ -462,9 +463,9 @@ function InviteDialog({ onClose, prefill }: { onClose: () => void; prefill?: { n
             <RolePicker value={picked} roles={roles.data} viewerIsOwner={session.role === "owner"} onChange={setChoice} label="Role" />
           </Field>
           {languageChoice() && (
-            <Field label={t("Language")} hint={t("For someone new to Crewtavo: their invite email and screens start in it. They can change it in their profile.")}>
+            <Field label={t("Language")} hint={<>{t("For someone new to Crewtavo: their invite email and screens start in it. They can change it in their profile.")}{locale === "es" && <> <SpanishBetaLine /></>}</>}>
               <Select className="select" value={locale} onChange={(e) => setLocale(e.target.value === "es" ? "es" : "en")}>
-                {(["en", "es"] as const).map((l) => <option key={l} value={l} lang={l}>{LOCALE_NAMES[l]}</option>)}
+                {(["en", "es"] as const).map((l) => <option key={l} value={l} lang={l}>{languageOption(l)}</option>)}
               </Select>
             </Field>
           )}

@@ -129,15 +129,22 @@ const DATE_SHAPES = [
   new RegExp(`^${TIME}(?: ${DY})?$`),
 ];
 
-/** A date or time the database wrote in English, in Spanish: "Thu Oct 15, 9:00 AM" → "jue, 15 de oct, 9:00 a.m.". */
-export function spanishDate(text: string): string | null {
+/**
+ * A date or time the database wrote in English, in Spanish: "Thu Oct 15, 9:00 AM" → "jue, 15 de
+ * oct, 9:00 a.m.", "Oct 15, 2026" → "15 de oct de 2026", or as a label on a client's page (`label`,
+ * as es-US Intl writes one) "15 oct 2026".
+ */
+export function spanishDate(text: string, label = false): string | null {
   for (const shape of DATE_SHAPES) {
     const g = text.trim().match(shape)?.groups;
     if (!g) continue;
     const time = g.h ? `${g.h}:${g.mi} ${g.ampm === "AM" ? "a.m." : "p.m."}` : null;
     const weekday = g.dy ? WEEKDAYS.indexOf(g.dy) : -1;
     if (!g.mon) return weekday >= 0 ? `${time} del ${ES_WEEKDAYS_LONG[weekday]}` : time;
-    const day = `${Number(g.d)} de ${ES_MONTHS[MONTHS.indexOf(g.mon)]}${g.y ? ` de ${g.y}` : ""}`;
+    const mon = ES_MONTHS[MONTHS.indexOf(g.mon)];
+    // A label on a client's quote or invoice ("Visita del 14 dic 2026") as the browser writes a date
+    // on their page, so the page reads one way throughout; in a sentence, "el 14 de dic de 2026".
+    const day = weekday < 0 && label ? `${Number(g.d)} ${mon}${g.y ? ` ${g.y}` : ""}` : `${Number(g.d)} de ${mon}${g.y ? ` de ${g.y}` : ""}`;
     return [weekday >= 0 ? `${ES_WEEKDAYS[weekday]}, ${day}` : day, time].filter(Boolean).join(", ");
   }
   return null;
@@ -164,7 +171,7 @@ export function spanishLine(text: string): string {
     .replace(/\b(\d[\d,.]*) days?\b/g, (_, n: string) => `${n} ${n === "1" ? "día" : "días"}`);
 }
 
-function apply(locale: Locale, text: string, compiled: Compiled[]): string | null {
+function apply(locale: Locale, text: string, compiled: Compiled[], label = false): string | null {
   const words = tables[locale]?.words ?? {};
   for (const { re, translation } of compiled) {
     const found = text.match(re);
@@ -172,17 +179,17 @@ function apply(locale: Locale, text: string, compiled: Compiled[]): string | nul
     // A line with no {captures} has no groups at all.
     const groups = found.groups ?? {};
     // "9:00 a.m." ending a sentence takes no second period, and one o'clock is "la 1:15", not "las 1:15".
-    return oneOClock(fillCaptures(translation, groups, locale, words).replace(/([ap]\.m\.)\./g, "$1"));
+    return oneOClock(fillCaptures(translation, groups, locale, words, label).replace(/([ap]\.m\.)\./g, "$1"));
   }
   return null;
 }
 
 /** The translation with each {capture} in, rewritten as its name says (see the top of this file). */
-function fillCaptures(translation: string, groups: Record<string, string>, locale: Locale, words: Record<string, string>): string {
+function fillCaptures(translation: string, groups: Record<string, string>, locale: Locale, words: Record<string, string>, label = false): string {
   return translation.replace(/\{(\w+)\}/g, (whole, name: string) => {
     const value = groups[name];
     if (value === undefined) return whole;
-    if (/^(when|was|date|time)/.test(name)) return (locale === "es" && spanishDate(value)) || value;
+    if (/^(when|was|date|time)/.test(name)) return (locale === "es" && spanishDate(value, label)) || value;
     if (/^word/.test(name)) return words[value] ?? value;
     if (/^line/.test(name)) return locale === "es" ? spanishLine(value) : value;
     if (/^(month|long)/.test(name)) return (locale === "es" && spanishLongDate(value)) || value;
@@ -238,7 +245,7 @@ export function translateError(locale: Locale | string | null | undefined, messa
  */
 export function translateLine<T extends string | null | undefined>(locale: Locale | string | null | undefined, text: T): T {
   if (locale !== "es" || !languageChoice() || !tables.es || !text) return text;
-  return (apply("es", text, tables.es.lines) ?? text) as T;
+  return (apply("es", text, tables.es.lines, true) ?? text) as T;
 }
 
 /** For tests: whether the errors table has a line for this text. */
