@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { statusText } from "@/components/ui/StatusPill";
 import { TagInput } from "@/components/ui/TagInput";
 import { supabase, textFilter, unwrap } from "@/lib/api";
-import { languageChoice, LOCALE_NAMES, t, type Locale } from "@/lib/i18n";
+import { LOCALE_NAMES, languageChoice, T, t, type Locale } from "@/lib/i18n";
 import { fieldError } from "@/lib/errors";
 import { addressLine } from "@/lib/format";
 import { shopPlace } from "@/lib/maps";
@@ -55,6 +55,8 @@ export const toRow = (f: ClientFields) => ({
   notes: f.notes.trim() || null,
 });
 
+// Suggestions for what gets typed, and kept as the business's own words.
+// i18n-ignore
 export const LEAD_SOURCES = ["Referral", "Google", "Website", "Facebook", "Yard sign", "Repeat client", "Door hanger", "Nextdoor"];
 
 /** Tags already used in this company, for suggestions. */
@@ -101,22 +103,22 @@ function ClientFieldset({ value, onChange, clientId, current, error }: { value: 
     <>
       <div className="form-grid">
         {/* No leading spaces, so a name of only spaces is caught as missing. */}
-        <Field label="Name" requiredMessage="Add a name so you can find this client later."><input className="input" value={value.display_name} onChange={(e) => onChange({ ...value, display_name: e.target.value.trimStart() })} required maxLength={200} autoComplete="off" placeholder="Jordan Rivera" /></Field>
-        <Field label="Company" optional><input className="input" value={value.company_name} onChange={set("company_name")} maxLength={200} autoComplete="off" /></Field>
+        <Field label={t("Name")} requiredMessage={t("Add a name so you can find this client later.")}><input className="input" value={value.display_name} onChange={(e) => onChange({ ...value, display_name: e.target.value.trimStart() })} required maxLength={200} autoComplete="off" placeholder={t("Jordan Rivera")} /></Field>
+        <Field label={t("Company")} optional><input className="input" value={value.company_name} onChange={set("company_name")} maxLength={200} autoComplete="off" /></Field>
         <Field
-          label="Email"
+          label={t("Email")}
           optional
           error={fieldError(error, "email")}
-          hint={typo.hint ?? (duplicate.data ? <span style={{ color: "var(--warning)", fontWeight: 600 }}>Already used by <Link to={`/clients/${duplicate.data.id}`} target="_blank">{duplicate.data.display_name}</Link></span> : undefined)}
+          hint={typo.hint ?? (duplicate.data ? <span style={{ color: "var(--warning)", fontWeight: 600 }}><T text="Already used by <client>{name}</client>" name={duplicate.data.display_name} client={(s) => <Link to={`/clients/${duplicate.data!.id}`} target="_blank">{s}</Link>} /></span> : undefined)}
         >
           <input className="input" type="email" value={value.email} onChange={set("email")} onBlur={typo.onBlur} maxLength={200} autoComplete="off" />
         </Field>
-        <Field label="Phone" optional error={fieldError(error, "phone")}><input className="input" type="tel" value={value.phone} onChange={(e) => onChange({ ...value, phone: formatPhoneTyping(e.target.value) })} maxLength={40} autoComplete="off" /></Field>
-        <Field label="Lead source" optional>
-          <input className="input" value={value.lead_source} onChange={set("lead_source")} list="lead-sources" maxLength={120} placeholder="Referral, Google, yard sign…" />
+        <Field label={t("Phone")} optional error={fieldError(error, "phone")}><input className="input" type="tel" value={value.phone} onChange={(e) => onChange({ ...value, phone: formatPhoneTyping(e.target.value) })} maxLength={40} autoComplete="off" /></Field>
+        <Field label={t("Lead source")} optional>
+          <input className="input" value={value.lead_source} onChange={set("lead_source")} list="lead-sources" maxLength={120} placeholder={t("Referral, Google, yard sign…")} />
           <datalist id="lead-sources">{LEAD_SOURCES.map((s) => <option key={s} value={s} />)}</datalist>
         </Field>
-        <Field label="Status">
+        <Field label={t("Status")}>
           <Select className="select" value={value.status} onChange={set("status")}>
             {(["lead", "active", "archived"] as const).map((s) => <option key={s} value={s}>{statusText("client", s)}</option>)}
           </Select>
@@ -130,7 +132,7 @@ function ClientFieldset({ value, onChange, clientId, current, error }: { value: 
           </Field>
         )}
       </div>
-      <Field label="Tags">
+      <Field label={t("Tags")}>
         <TagInput value={value.tags} onChange={(t) => onChange({ ...value, tags: t })} suggestions={tags.data} />
       </Field>
       <CustomFieldInputs fields={custom} current={current} draft={value.custom} onChange={(draft) => onChange({ ...value, custom: draft })} />
@@ -148,11 +150,11 @@ function AddressFields({ value, onChange, required }: { value: typeof blankAddre
   return (
     <>
       {/* Suggests addresses as it's typed (near the shop): picking a house fills in the boxes below. */}
-      <Field label="Street address" optional={!required}>
-        <AddressSearch disabled={false} near={shop?.lat != null && shop.lng != null ? { lat: shop.lat, lng: shop.lng } : null} initial={value.line1} label={null} placeholder="123 Main St" required={required} maxLength={200} onEdit={(line1) => onChange({ ...value, line1 })} onPickAddress={(a) => onChange({ ...value, ...a })} />
+      <Field label={t("Street address")} optional={!required}>
+        <AddressSearch disabled={false} near={shop?.lat != null && shop.lng != null ? { lat: shop.lat, lng: shop.lng } : null} initial={value.line1} label={null} placeholder={t("123 Main St")} required={required} maxLength={200} onEdit={(line1) => onChange({ ...value, line1 })} onPickAddress={(a) => onChange({ ...value, ...a })} />
       </Field>
       <div className="form-grid-3">
-        <Field label="City"><input className="input" value={value.city} onChange={set("city")} maxLength={100} /></Field>
+        <Field label={t("City")}><input className="input" value={value.city} onChange={set("city")} maxLength={100} /></Field>
         <Field label={words.region} optional={words.regionOptional}><input className="input" value={value.region} onChange={set("region")} maxLength={REGION_MAX} /></Field>
         <Field label={words.postalCode}><input className="input" value={value.postal_code} onChange={set("postal_code")} maxLength={12} /></Field>
       </div>
@@ -175,7 +177,7 @@ export function NewClientDialog({ open, onClose, onCreated, initialName = "" }: 
     if (open) setFields({ ...blank, display_name: initialName });
   }
   const create = useMutation({
-    meta: { inline: true, success: "Client created" },
+    meta: { inline: true, success: t("Client created") },
     mutationFn: async () => {
       const client = unwrap(await supabase().from("clients").insert({ company_id: company.id, ...toRow(fields), custom_fields: customFieldsToSave(custom, {}, fields.custom) }).select("id").single());
       if (address.line1.trim()) {
@@ -200,20 +202,20 @@ export function NewClientDialog({ open, onClose, onCreated, initialName = "" }: 
         setAddress(blankAddress);
         create.reset();
       }}
-      title="New client"
+      title={t("New client")}
       size="lg"
     >
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); create.mutate(); }}>
         <ClientFieldset value={fields} onChange={setFields} error={create.error} />
         <div className="form-section">
-          <h3>Service address</h3>
+          <h3>{t("Service address")}</h3>
           <AddressFields value={address} onChange={setAddress} />
         </div>
         <FormError error={create.error} fields={["email", "phone"]} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={create.isPending}>Create client</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={create.isPending}>{t("Create client")}</Button>
         </div>
       </form>
     </Dialog>
@@ -252,7 +254,7 @@ export function EditClientDialog({
   const [exemptNote, setExemptNote] = useState(client.tax_exempt_note ?? "");
   const businessTerms = Number((company.settings as { payment_terms_days?: number }).payment_terms_days ?? 30);
   const save = useMutation({
-    meta: { inline: true, success: "Client saved" },
+    meta: { inline: true, success: t("Client saved") },
     mutationFn: async () =>
       unwrap(
         await supabase()
@@ -276,35 +278,35 @@ export function EditClientDialog({
     },
   });
   return (
-    <Dialog open={open} onClose={onClose} title="Edit client" size="lg">
+    <Dialog open={open} onClose={onClose} title={t("Edit client")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <ClientFieldset value={fields} onChange={setFields} clientId={client.id} current={client.custom_fields} error={save.error} />
-        <Field label="Internal notes" optional>
+        <Field label={t("Internal notes")} optional>
           <textarea className="textarea" value={fields.notes} onChange={(e) => setFields({ ...fields, notes: e.target.value })} maxLength={4000} />
         </Field>
         <div className="form-section">
-          <h3>Billing address</h3>
-          <p className="muted small" style={{ margin: "-8px 0 0" }}>Leave empty if it's the same as the service address.</p>
+          <h3>{t("Billing address")}</h3>
+          <p className="muted small" style={{ margin: "-8px 0 0" }}>{t("Leave empty if it's the same as the service address.")}</p>
           <AddressFields value={address} onChange={setAddress} />
         </div>
         <div className="form-section">
-          <h3>Invoices</h3>
+          <h3>{t("Invoices")}</h3>
           <div className="form-grid">
-            <Field label="Due after (days)" optional hint={`Empty: your usual ${businessTerms === 0 ? "due on receipt" : `${businessTerms} days`}. 0 means due on receipt.`}>
+            <Field label={t("Due after (days)")} optional hint={businessTerms === 0 ? t("Empty: your usual due on receipt. 0 means due on receipt.") : t.plural(businessTerms, { one: "Empty: your usual {count} day. 0 means due on receipt.", other: "Empty: your usual {count} days. 0 means due on receipt." })}>
               <NumberInput className="input" min={0} max={365} value={terms} onChange={(e) => setTerms(e.target.value)} />
             </Field>
-            {exempt && <Field label="Exemption number or note" optional><input className="input" value={exemptNote} onChange={(e) => setExemptNote(e.target.value)} maxLength={200} placeholder="Certificate number" /></Field>}
+            {exempt && <Field label={t("Exemption number or note")} optional><input className="input" value={exemptNote} onChange={(e) => setExemptNote(e.target.value)} maxLength={200} placeholder={t("Certificate number")} /></Field>}
           </div>
           <label className="switch-row" style={{ fontWeight: 400 }}>
             <input type="checkbox" className="switch" checked={exempt} onChange={(e) => setExempt(e.target.checked)} />
-            Tax exempt: no tax on their quotes and invoices
+            {t("Tax exempt: no tax on their quotes and invoices")}
           </label>
         </div>
         <FormError error={save.error} fields={["email", "phone"]} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Save changes</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Save changes")}</Button>
         </div>
       </form>
     </Dialog>
@@ -334,7 +336,7 @@ export function ClientPicker({ value, onChange, allowCreate = true }: { value: P
     },
   });
   const create = useMutation({
-    meta: { success: (c: { display_name: string }) => `Added ${c.display_name} as a new lead` },
+    meta: { success: (c: { display_name: string }) => t("Added {name} as a new lead", { name: c.display_name }) },
     mutationFn: async (name: string) => unwrap(await supabase().from("clients").insert({ company_id: company.id, display_name: name, status: "lead" }).select("id, display_name").single()),
     onSuccess: (c) => {
       queryClient.invalidateQueries({ queryKey: ["clients", company.id] });
@@ -356,15 +358,15 @@ export function ClientPicker({ value, onChange, allowCreate = true }: { value: P
   const items: MenuEntry[] = [
     ...rows.map((c) => ({
       label: c.display_name,
-      description: [c.company_name && c.company_name !== c.display_name ? c.company_name : null, c.properties[0]?.line1 ?? c.email ?? "No address yet"].filter(Boolean).join(" · "),
+      description: [c.company_name && c.company_name !== c.display_name ? c.company_name : null, c.properties[0]?.line1 ?? c.email ?? t("No address yet")].filter(Boolean).join(" · "),
       lead: <span className={styles.pickerFace}>{initials(c.display_name)}</span>,
       checked: value ? c.id === value.id : undefined,
       onSelect: () => pick(c),
     })),
     { separator: true, hidden: !canCreate || !rows.length },
-    { label: `Add “${typed}” as a new client`, icon: "plus", hidden: !canCreate, onSelect: add },
+    { label: t("Add “{name}” as a new client", { name: typed }), icon: "plus", hidden: !canCreate, onSelect: add },
   ];
-  const foot = results.isPending ? "Loading clients…" : !rows.length && !typed ? (allowCreate ? "No clients yet. Type a name to add one." : "No clients yet.") : null;
+  const foot = results.isPending ? t("Loading clients…") : !rows.length && !typed ? (allowCreate ? t("No clients yet. Type a name to add one.") : t("No clients yet.")) : null;
   // Enter in the search takes the first client (or adds the new one), as the old list did.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const field = e.target as HTMLElement;
@@ -377,14 +379,14 @@ export function ClientPicker({ value, onChange, allowCreate = true }: { value: P
     if (first) pick(first);
     else add();
   };
-  const shown = create.isPending ? { display_name: `Adding ${create.variables}…` } : value;
+  const shown = create.isPending ? { display_name: t("Adding {name}…", { name: create.variables }) } : value;
 
   return (
     <div className={styles.picker} onKeyDown={onKeyDown}>
       <Menu
         align="start"
-        label={value ? `Client: ${value.display_name}. Choose another` : "Choose a client"}
-        title="Choose a client"
+        label={value ? t("Client: {name}. Choose another", { name: value.display_name }) : t("Choose a client")}
+        title={t("Choose a client")}
         triggerClassName={`select ${styles.pickerField}`}
         trigger={
           shown ? (
@@ -395,11 +397,11 @@ export function ClientPicker({ value, onChange, allowCreate = true }: { value: P
           ) : (
             <>
               <Icon name="search" size={15} />
-              <span className={styles.pickerPlaceholder}>Choose a client</span>
+              <span className={styles.pickerPlaceholder}>{t("Choose a client")}</span>
             </>
           )
         }
-        search={{ value: term, onChange: setTerm, placeholder: "Search by name, email or phone", label: "Search clients" }}
+        search={{ value: term, onChange: setTerm, placeholder: t("Search by name, email or phone"), label: t("Search clients") }}
         footer={foot ? { text: foot } : undefined}
         items={items}
       />
@@ -419,11 +421,11 @@ export function PropertySelect({ clientId, value, onChange }: { clientId: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [properties.data]);
   if (properties.isPending) return <Skeleton height={38} radius={8} />;
-  if (!properties.data?.length) return <p className="muted small" style={{ margin: 0 }}>No service address on file.</p>;
+  if (!properties.data?.length) return <p className="muted small" style={{ margin: 0 }}>{t("No service address on file.")}</p>;
   return (
     <Select className="select" value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
       {properties.data.map((p) => <option key={p.id} value={p.id}>{p.label ? `${p.label} · ` : ""}{addressLine(p)}</option>)}
-      <option value="">No specific property</option>
+      <option value="">{t("No specific property")}</option>
     </Select>
   );
 }

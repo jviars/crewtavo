@@ -49,7 +49,7 @@ describe("sales board look", () => {
 
   it("orders a card's menu as the Menus board's row menu: open first, lost or archived last after a separator", () => {
     const menu = page.slice(page.indexOf("const actions = (c: Card)"), page.indexOf("const cards = data.data"));
-    const labels = [...menu.matchAll(/label: (?:quote \? )?"([^"]+)"/g)].map((m) => m[1]);
+    const labels = [...menu.matchAll(/label: (?:quote \? )?t\("([^"]+)"\)/g)].map((m) => m[1]);
     expect(labels[0]).toBe("Open quote");
     expect(labels.at(-1)).toBe("Mark lost");
     expect(menu.slice(menu.lastIndexOf("{ separator: true }"))).toContain("danger: true");

@@ -12,6 +12,7 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { everyRow } from "@/lib/paging";
 import { queryClient } from "@/lib/queryClient";
+import { t } from "@/lib/i18n";
 import { startTask } from "@/lib/tasks";
 
 export {
@@ -37,7 +38,6 @@ export interface ImportResult {
 }
 
 const BATCH = 200;
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * "Keep the other columns as custom fields": a text field on clients for each of `columns` with a
@@ -71,7 +71,7 @@ export async function addColumnFields(companyId: string, headers: readonly strin
 export async function importClients(companyId: string, clients: ImportClient[], { fileName, onTask }: { fileName?: string; onTask?: (taskId: number) => void } = {}): Promise<ImportResult> {
   const control = { stopped: false };
   const task = startTask({
-    label: `Importing ${plural(clients.length, "client", "clients")}`,
+    label: t.plural(clients.length, { one: "Importing {count} client", other: "Importing {count} clients" }),
     detail: fileName,
     cancel: () => {
       control.stopped = true;
@@ -157,12 +157,12 @@ export async function importClients(companyId: string, clients: ImportClient[], 
     const result = { created, matched: plan.totals.match, properties: added.length, statuses, stopped: control.stopped };
     task.done(
       result.stopped
-        ? `Stopped after ${plural(created, "new client", "new clients")}. Import the file again to add the rest.`
-        : `Imported ${plural(created, "new client", "new clients")} and ${plural(added.length, "property", "properties")}`,
+        ? t.plural(created, { one: "Stopped after {count} new client. Import the file again to add the rest.", other: "Stopped after {count} new clients. Import the file again to add the rest." })
+        : t("Imported {clients} and {properties}", { clients: t.plural(created, { one: "{count} new client", other: "{count} new clients" }), properties: t.plural(added.length, { one: "{count} property", other: "{count} properties" }) }),
     );
     return result;
   } catch (error) {
-    task.fail(created ? `The import stopped after ${plural(created, "new client", "new clients")}. ${errorMessage(error)}` : `Couldn't import the clients. ${errorMessage(error)}`);
+    task.fail(created ? t.plural(created, { one: "The import stopped after {count} new client. {reason}", other: "The import stopped after {count} new clients. {reason}" }, { reason: errorMessage(error) }) : t("Couldn't import the clients. {reason}", { reason: errorMessage(error) }));
     throw error;
   } finally {
     if (created || added.length || control.stopped) {

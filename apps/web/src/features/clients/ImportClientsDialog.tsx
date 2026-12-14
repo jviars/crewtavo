@@ -15,7 +15,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { parseCsv } from "@/lib/csv";
 import { errorMessage } from "@/lib/errors";
-import { languageChoice } from "@/lib/i18n";
+import { languageChoice, T, t } from "@/lib/i18n";
 import { companyCountry } from "@/lib/format";
 import { can, hasRole, useSession } from "@/lib/session";
 import { cancelTask, taskFraction, useTasks } from "@/lib/tasks";
@@ -54,9 +54,9 @@ export function ImportClientsDialog({ onClose }: { onClose: () => void }) {
 
   const load = async (file: File) => {
     setParseError(null);
-    if (file.size > 10_000_000) return setParseError("That file is over 10 MB. Split it into smaller files.");
+    if (file.size > 10_000_000) return setParseError(t("That file is over 10 MB. Split it into smaller files."));
     const parsed = parseCsv(await file.text());
-    if (parsed.length < 2) return setParseError("That file has no rows to import. The first row should be column names.");
+    if (parsed.length < 2) return setParseError(t("That file has no rows to import. The first row should be column names."));
     setFileName(file.name);
     setRows(parsed);
     const guessed = guessMapping(parsed[0]!);
@@ -85,10 +85,12 @@ export function ImportClientsDialog({ onClose }: { onClose: () => void }) {
     },
     onSuccess: (r: ImportResult) => {
       if (!stillOpen.current) return;
-      if (r.stopped) toast.info(`Import stopped after ${r.created} new ${r.created === 1 ? "client" : "clients"}`, { description: "Import the file again to add the rest. Clients already in aren't added twice." });
+      if (r.stopped) toast.info(t.plural(r.created, { one: "Import stopped after {count} new client", other: "Import stopped after {count} new clients" }), { description: t("Import the file again to add the rest. Clients already in aren't added twice.") });
       else {
-        toast.success(`Imported ${r.created} new ${r.created === 1 ? "client" : "clients"} and ${r.properties} ${r.properties === 1 ? "property" : "properties"}`, {
-          description: r.matched ? `${r.matched} ${r.matched === 1 ? "was" : "were"} already in Crewtavo; new properties were added to them${r.statuses ? `, and ${r.statuses} got the file's status` : ""}.` : undefined,
+        toast.success(t("Imported {clients} and {properties}", { clients: t.plural(r.created, { one: "{count} new client", other: "{count} new clients" }), properties: t.plural(r.properties, { one: "{count} property", other: "{count} properties" }) }), {
+          description: r.matched ? (r.statuses
+            ? t.plural(r.matched, { one: "{count} was already in Crewtavo; new properties were added to them, and {statuses} got the file's status.", other: "{count} were already in Crewtavo; new properties were added to them, and {statuses} got the file's status." }, { statuses: r.statuses })
+            : t.plural(r.matched, { one: "{count} was already in Crewtavo; new properties were added to them.", other: "{count} were already in Crewtavo; new properties were added to them." })) : undefined,
         });
       }
       onClose();
@@ -101,7 +103,7 @@ export function ImportClientsDialog({ onClose }: { onClose: () => void }) {
   const shown = showAll ? targets : targets.filter((t) => mapping[t.key] !== undefined || ["display_name", "status", "email", "phone", "line1"].includes(t.key));
 
   return (
-    <Dialog open onClose={onClose} title="Import clients and properties" size="lg">
+    <Dialog open onClose={onClose} title={t("Import clients and properties")} size="lg">
       <div className="dialog-body">
         {!rows.length ? (
           <>
@@ -113,50 +115,50 @@ export function ImportClientsDialog({ onClose }: { onClose: () => void }) {
               onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) load(f).catch(couldntRead); }}
             >
               <Icon name="upload" size={24} />
-              <strong>Drop your spreadsheet here, or click to choose</strong>
-              <span className="small">A .csv file with column names in the first row.</span>
+              <strong>{t("Drop your spreadsheet here, or click to choose")}</strong>
+              <span className="small">{t("A .csv file with column names in the first row.")}</span>
               <input ref={fileInput} type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) load(f).catch(couldntRead); }} />
             </label>
             <div className="callout">
               <Icon name="info" size={16} />
               <div className="grow">
-                <div style={{ fontWeight: 600 }}>Coming from Jobber?</div>
-                In Jobber, open Clients, choose Export and download the CSV; import it here. Then export Properties the same way and import that file too: each property is added to its client. Clients already here aren't duplicated.
-                {session.role === "owner" && <> Open quotes, unpaid invoices and active jobs come over in <Link to="/settings?tab=data">Settings → Your data</Link>.</>}
+                <div style={{ fontWeight: 600 }}>{t("Coming from Jobber?")}</div>
+                {t("In Jobber, open Clients, choose Export and download the CSV; import it here. Then export Properties the same way and import that file too: each property is added to its client. Clients already here aren't duplicated.")}
+                {session.role === "owner" && <> <T text="Open quotes, unpaid invoices and active jobs come over in <link>Settings → Your data</link>." link={(s) => <Link to="/settings?tab=data">{s}</Link>} /></>}
               </div>
             </div>
           </>
         ) : (
           <>
             <div className="row-between">
-              <span><strong>{fileName}</strong> <span className="muted">· {body.length} rows</span></span>
-              <Button size="sm" variant="ghost" onClick={() => { setRows([]); setMapping({}); }}>Choose another file</Button>
+              <span><strong>{fileName}</strong> <span className="muted">· {t.plural(body.length, { one: "{count} row", other: "{count} rows" })}</span></span>
+              <Button size="sm" variant="ghost" onClick={() => { setRows([]); setMapping({}); }}>{t("Choose another file")}</Button>
             </div>
             <div className="form-grid">
-              {shown.map((t) => (
-                <label key={t.key} className="field">
-                  <span>{t.label}</span>
-                  <Select className="select" value={mapping[t.key] ?? ""} onChange={(e) => setMapping({ ...mapping, [t.key]: e.target.value === "" ? undefined : Number(e.target.value) })}>
-                    <option value="">Don't import</option>
-                    {headers.map((h, i) => <option key={i} value={i}>{h || `Column ${i + 1}`}</option>)}
+              {shown.map((target) => (
+                <label key={target.key} className="field">
+                  <span>{t(target.label)}</span>
+                  <Select className="select" value={mapping[target.key] ?? ""} onChange={(e) => setMapping({ ...mapping, [target.key]: e.target.value === "" ? undefined : Number(e.target.value) })}>
+                    <option value="">{t("Don't import")}</option>
+                    {headers.map((h, i) => <option key={i} value={i}>{h || t("Column {number}", { number: i + 1 })}</option>)}
                   </Select>
                 </label>
               ))}
             </div>
-            {!showAll && <Button size="sm" variant="ghost" style={{ justifySelf: "start" }} onClick={() => setShowAll(true)}>Match more columns</Button>}
-            {columns.matched.length > 0 && <p className="muted small" style={{ margin: 0 }}>Fills your custom fields {columns.matched.map((c) => c.field.label).join(", ")}.</p>}
+            {!showAll && <Button size="sm" variant="ghost" style={{ justifySelf: "start" }} onClick={() => setShowAll(true)}>{t("Match more columns")}</Button>}
+            {columns.matched.length > 0 && <p className="muted small" style={{ margin: 0 }}>{t("Fills your custom fields {fields}.", { fields: columns.matched.map((c) => c.field.label).join(", ") })}</p>}
             {addsFields && columns.others.length > 0 && (
               <div className="stack-sm" style={{ gap: 2 }}>
                 <label className="checkbox small">
                   <input type="checkbox" checked={keepOthers} onChange={(e) => setKeepOthers(e.target.checked)} />
-                  Keep the other columns as custom fields
+                  {t("Keep the other columns as custom fields")}
                 </label>
-                <span className="muted small">Text fields on clients, for the ones with something in them: {columns.others.map((i) => headers[i]).join(", ")}</span>
+                <span className="muted small">{t("Text fields on clients, for the ones with something in them: {columns}", { columns: columns.others.map((i) => headers[i]).join(", ") })}</span>
               </div>
             )}
             <div className="table-scroll">
               <table className="table" style={{ fontSize: 13 }}>
-                <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Properties</th></tr></thead>
+                <thead><tr><th>{t("Name")}</th><th>{t("Email")}</th><th>{t("Phone")}</th><th>{t("Properties")}</th></tr></thead>
                 <tbody>
                   {clients.slice(0, 5).map((c) => (
                     <tr key={c.key}>
@@ -170,12 +172,12 @@ export function ImportClientsDialog({ onClose }: { onClose: () => void }) {
               </table>
             </div>
             <p className="muted small" style={{ margin: 0 }}>
-              {clients.length} {clients.length === 1 ? "client" : "clients"} with {propertyCount} {propertyCount === 1 ? "property" : "properties"}. Rows without a name are skipped; clients already in Crewtavo get any new properties, and the file's status, instead of a duplicate. A status column says who's active: Inactive or Former clients come in archived.
+              {t("{clients} with {properties}. Rows without a name are skipped; clients already in Crewtavo get any new properties, and the file's status, instead of a duplicate. A status column says who's active: Inactive or Former clients come in archived.", { clients: t.plural(clients.length, { one: "{count} client", other: "{count} clients" }), properties: t.plural(propertyCount, { one: "{count} property", other: "{count} properties" }) })}
             </p>
             {run.isPending && (
               <>
                 <div className="progress"><span style={{ width: `${progress}%` }} /></div>
-                <p className="muted small" style={{ margin: 0 }}>It keeps going if you close this.</p>
+                <p className="muted small" style={{ margin: 0 }}>{t("It keeps going if you close this.")}</p>
               </>
             )}
           </>
@@ -183,12 +185,12 @@ export function ImportClientsDialog({ onClose }: { onClose: () => void }) {
         <FormError error={parseError ?? run.error} />
         <div className="form-actions">
           {run.isPending && taskId !== null ? (
-            <Button onClick={() => cancelTask(taskId)} disabled={task?.stopping}>{task?.stopping ? "Stopping…" : "Stop import"}</Button>
+            <Button onClick={() => cancelTask(taskId)} disabled={task?.stopping}>{task?.stopping ? t("Stopping…") : t("Stop import")}</Button>
           ) : (
-            <Button onClick={onClose}>Cancel</Button>
+            <Button onClick={onClose}>{t("Cancel")}</Button>
           )}
           <Button variant="primary" icon="upload" loading={run.isPending} slowHint={false} disabled={!clients.length} onClick={() => run.mutate()}>
-            Import {clients.length || ""} {clients.length === 1 ? "client" : "clients"}
+            {clients.length ? t.plural(clients.length, { one: "Import {count} client", other: "Import {count} clients" }) : t("Import clients")}
           </Button>
         </div>
       </div>

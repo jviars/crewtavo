@@ -52,12 +52,17 @@ export const COVERED = [
   // What the field app opens: receipts, materials, equipment hours, truck stock (My truck's dialogs, and Inventory's own
   // screens, which "See every truck" and a scanned shelf label open; its order screens are the office's), plans, paperwork,
   // sending an invoice.
-  ...["jobs/ExpensesCard.tsx", "jobs/ReceiptDrafts.tsx", "jobs/receiptReading.ts", "jobs/JobMaterials.tsx", "jobs/ScopeOfWork.tsx", "plans/FieldPlans.tsx", "clients/PropertyEquipment.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "subs/paperwork.ts", "public/PaperworkPage.tsx", "quotes/SendDialog.tsx"].map((f) => `apps/web/src/features/${f}`),
+  ...["jobs/ExpensesCard.tsx", "jobs/ReceiptDrafts.tsx", "jobs/receiptReading.ts", "jobs/JobMaterials.tsx", "jobs/ScopeOfWork.tsx", "plans/FieldPlans.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "subs/paperwork.ts", "public/PaperworkPage.tsx", "quotes/SendDialog.tsx"].map((f) => `apps/web/src/features/${f}`),
   ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "publicApi.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts"].map((f) => `apps/web/src/lib/${f}`),
   // The iPad roofing visit: pricing with the homeowner, signing together, and the signed copy; rows.ts is the words
   // the visit and the office estimate share, so all of it is covered with them.
   "apps/web/src/features/roofing/visit",
   "apps/web/src/features/roofing/estimate/rows.ts",
+  // The office's front screens: Home, requests, clients (with a client's page, the import and duplicates) and the sales board.
+  "apps/web/src/features/home",
+  "apps/web/src/features/requests",
+  "apps/web/src/features/clients",
+  "apps/web/src/features/pipeline",
   // The pages a link opens with no account: referral, unsubscribe, report stop, a shared guide, a showcase, the license page.
   ...["LicensePage.tsx", "ReferralPage.tsx", "ReportStopPage.tsx", "SharedGuidePage.tsx", "ShowcasePage.tsx", "UnsubscribePage.tsx"].map((f) => `apps/web/src/features/public/${f}`),
   // Shared files the visit renders: the options bar and its records, the estimate list, the notes and what changed.

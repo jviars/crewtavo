@@ -134,11 +134,11 @@ export function sendingSteps(session: Pick<Session, "role" | "permissions" | "co
   return [
     {
       key: "email", show: admin && (can(session, "apps") || can(session, "settings")), done: session.config.features.email,
-      title: "Connect your email", detail: "Quotes, invoices and reminders go out from your own address.", to: "/settings?tab=email", minutes: 2, action: "Connect email",
+      title: t("Connect your email"), detail: t("Quotes, invoices and reminders go out from your own address."), to: "/settings?tab=email", minutes: 2, action: t("Connect email"),
     },
     {
       key: "texting", show: admin && can(session, "apps"), done: session.config.features.sms,
-      title: "Turn on texting", detail: t("Reminders and on-my-way texts from your own number, with Quo or your Twilio account."), to: "/apps?cat=Messaging", minutes: 5, action: t("Connect Quo or Twilio"),
+      title: t("Turn on texting"), detail: t("Reminders and on-my-way texts from your own number, with Quo or your Twilio account."), to: "/apps?cat=Messaging", minutes: 5, action: t("Connect Quo or Twilio"),
     },
   ];
 }
@@ -173,23 +173,23 @@ export function useSetup(): Setup {
   const logo = Boolean((session.company.settings.branding as { logo?: string } | undefined)?.logo);
   const wantsDomain = Boolean((session.company.settings as { own_domain_later?: boolean }).own_domain_later);
   const list: SetupStep[] = [
-    { key: "prices", show: true, done: steps.data.prices, title: "Set your prices", detail: "Your services and what you charge, so quotes and invoices fill themselves in.", to: "/settings?tab=prices", minutes: 5, action: "Set prices" },
-    { key: "payments", show: takesMoney, done: Boolean(payments.data?.connected), title: "Take payments online", detail: "Clients pay their invoices by card or bank from the link you send.", to: "/settings?tab=payments", minutes: 3, action: "Connect Stripe" },
-    { key: "logo", show: hasRole(session, "admin"), done: logo, title: "Add your logo", detail: "On your quotes, invoices and the client's portal.", to: "/settings?tab=company", minutes: 1, action: "Add logo" },
+    { key: "prices", show: true, done: steps.data.prices, title: t("Set your prices"), detail: t("Your services and what you charge, so quotes and invoices fill themselves in."), to: "/settings?tab=prices", minutes: 5, action: t("Set prices") },
+    { key: "payments", show: takesMoney, done: Boolean(payments.data?.connected), title: t("Take payments online"), detail: t("Clients pay their invoices by card or bank from the link you send."), to: "/settings?tab=payments", minutes: 3, action: t("Connect Stripe") },
+    { key: "logo", show: hasRole(session, "admin"), done: logo, title: t("Add your logo"), detail: t("On your quotes, invoices and the client's portal."), to: "/settings?tab=company", minutes: 1, action: t("Add logo") },
     // Said in setup (on Railway) that they'd like their own domain: there until the app opens at one.
-    { key: "address", show: session.role === "owner" && wantsDomain, done: !RAILWAY_HOST.test(window.location.hostname), title: "Use your own web address", detail: "Like yourbusiness.com, on every quote, invoice and your client page.", to: "/settings?tab=address", minutes: 10, action: "Set it up" },
+    { key: "address", show: session.role === "owner" && wantsDomain, done: !RAILWAY_HOST.test(window.location.hostname), title: t("Use your own web address"), detail: t("Like yourbusiness.com, on every quote, invoice and your client page."), to: "/settings?tab=address", minutes: 10, action: t("Set it up") },
     ...sendingSteps(session),
-    { key: "team", show: hasRole(session, "admin") && can(session, "team"), done: steps.data.team, title: "Invite your team", detail: "The office and your crews, each seeing what their role allows.", to: "/settings?tab=team", minutes: 3, action: "Invite people" },
-    { key: "client", show: true, done: steps.data.client, title: "Add your first client", detail: "Or bring your clients over from Jobber or a spreadsheet.", to: "/clients", minutes: 1, action: "Add a client" },
-    { key: "options", show: true, done: steps.data.options, title: "Offer options on a quote", detail: "Good, Better and Best side by side, and the client picks one.", to: "/quotes", minutes: 3, action: "Open quotes" },
+    { key: "team", show: hasRole(session, "admin") && can(session, "team"), done: steps.data.team, title: t("Invite your team"), detail: t("The office and your crews, each seeing what their role allows."), to: "/settings?tab=team", minutes: 3, action: t("Invite people") },
+    { key: "client", show: true, done: steps.data.client, title: t("Add your first client"), detail: t("Or bring your clients over from Jobber or a spreadsheet."), to: "/clients", minutes: 1, action: t("Add a client") },
+    { key: "options", show: true, done: steps.data.options, title: t("Offer options on a quote"), detail: t("Good, Better and Best side by side, and the client picks one."), to: "/quotes", minutes: 3, action: t("Open quotes") },
     // Only for work priced by area or length: a plumber's price list has nothing to measure.
-    { key: "measure", show: steps.data.measures, done: steps.data.measured, title: "Measure a property from the map", detail: "Areas, lengths and roofs drawn over the satellite view.", to: "/measure", minutes: 2, action: "Open the map" },
+    { key: "measure", show: steps.data.measures, done: steps.data.measured, title: t("Measure a property from the map"), detail: t("Areas, lengths and roofs drawn over the satellite view."), to: "/measure", minutes: 2, action: t("Open the map") },
   ].filter((s) => s.show);
   const done = list.filter((s) => s.done).length;
   if (done === list.length) return { state: "off" };
   const hide = () =>
     undoable({
-      title: "Setup checklist hidden",
+      title: t("Setup checklist hidden"),
       hide: () => setHidden(true),
       restore: () => setHidden(false),
       commit: () => storeHidden(key),
@@ -209,20 +209,20 @@ export function SetupChecklist({ steps, done, full }: { steps: SetupStep[]; done
       {full && (
         <div className={styles.progress}>
           <span className={styles.meter} aria-hidden="true"><span style={{ width: `${(done / steps.length) * 100}%` }} /></span>
-          {done} of {steps.length} done
+          {t("{done} of {total} done", { done, total: steps.length })}
         </div>
       )}
       {order.done.length > 0 && (
-        <ul className={styles.steps} role="list" aria-label="Done">
+        <ul className={styles.steps} role="list" aria-label={t("Done")}>
           {order.done.map((s) => (
             <li key={s.key}>
               <Link to={s.to} className={styles.step} data-done>
                 <span className={styles.ring} aria-hidden="true"><Icon name="check" size={12} bold /></span>
                 <span className={styles.stepText}>
-                  <span className={styles.stepTitle}>{s.title}<span className="sr-only"> (done)</span></span>
+                  <span className={styles.stepTitle}>{s.title}<span className="sr-only"> {t("(done)")}</span></span>
                 </span>
                 {/* The side column's done steps are the check and the struck title alone (Page-Home.dc.html). */}
-                {full && <span className={styles.stepEnd} aria-hidden="true">Done</span>}
+                {full && <span className={styles.stepEnd} aria-hidden="true">{t("Done")}</span>}
               </Link>
             </li>
           ))}
@@ -234,7 +234,7 @@ export function SetupChecklist({ steps, done, full }: { steps: SetupStep[]; done
           <span className={styles.stepText}>
             <span className={styles.stepTitle}>
               {order.next.title}
-              <span className={styles.upNext}>Up next</span>
+              <span className={styles.upNext}>{t("Up next")}</span>
             </span>
             <span className={styles.stepDetail}>{order.next.detail}</span>
           </span>
@@ -242,7 +242,7 @@ export function SetupChecklist({ steps, done, full }: { steps: SetupStep[]; done
         </Link>
       )}
       {order.rest.length > 0 && (
-        <ul className={styles.steps} role="list" aria-label="Still to do">
+        <ul className={styles.steps} role="list" aria-label={t("Still to do")}>
           {order.rest.map((s) => (
             <li key={s.key}>
               <Link to={s.to} className={styles.step}>
@@ -262,4 +262,4 @@ export function SetupChecklist({ steps, done, full }: { steps: SetupStep[]; done
   );
 }
 
-const minutes = (n: number) => `${n} min`;
+const minutes = (n: number) => t("{count} min", { count: n });

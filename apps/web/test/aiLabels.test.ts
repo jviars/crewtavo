@@ -26,8 +26,9 @@ describe("AI answers and drafts say they're AI's, and to check them", () => {
     expect(draftedWords({ by: "price_list", request_number: 12 }, [])[0]).toBe("Drafted from request #12 and your price list. Look it over before you send it.");
     // And on the request it was drafted for.
     const request = source("requests/RequestPage.tsx");
-    expect(request).toContain('drafted.by === "claude" ? "by AI" : "from your price list"');
-    expect(request).toContain('drafted.by === "claude" ? " It can be wrong: check it before you send it." : ""');
+    expect(request).toContain('drafted.by === "claude"');
+    expect(request).toContain("was drafted by AI when this request came in. It can be wrong: check it before you send it.");
+    expect(request).toContain("was drafted from your price list when this request came in.");
   });
 
   it("under a showcase write-up, once AI wrote it", () => {

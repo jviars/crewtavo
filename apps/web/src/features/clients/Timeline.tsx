@@ -24,19 +24,27 @@ import styles from "./clients.module.css";
 import { MessageBody } from "./MessageBody";
 import { messageFrom, messagePeople } from "./messagePeople";
 
+// i18n-ignore: icon names
 const ICON: Record<string, IconName> = { note: "note", email: "mail", sms: "messages", call: "phone" };
 
 const SELECT = "id, channel, direction, subject, body, status, created_at, sent_by, recipients, from_name, origin, call";
 
 function label(m: { channel: string; direction: string; subject: string | null; recipients?: unknown; from_name?: string | null; origin?: string | null }) {
-  if (m.channel === "note") return m.direction === "in" ? "From client" : "Note";
-  const what = m.channel === "email" ? "Email" : m.channel === "sms" ? "Text" : "Call";
+  if (m.channel === "note") return m.direction === "in" ? t("From client") : t("Note");
+  const kind = m.channel === "email" ? "email" : m.channel === "sms" ? "sms" : "call";
   // A text from a contact's phone says whose; a send says who it went to, when that was recorded.
-  if (m.direction === "in") return `${what} from ${messageFrom(m) ?? "client"}`;
+  if (m.direction === "in") {
+    const from = messageFrom(m);
+    if (kind === "email") return from ? t("Email from {name}", { name: from }) : t("Email from client");
+    if (kind === "sms") return from ? t("Text from {name}", { name: from }) : t("Text from client");
+    return from ? t("Call from {name}", { name: from }) : t("Call from client");
+  }
   const { to } = messagePeople(m);
   // Typed in the Quo app rather than sent from Crewtavo.
   if (m.channel === "sms" && m.origin === "quo") return to ? t("Text sent from Quo to {name}", { name: to }) : t("Text sent from Quo");
-  return to ? `${what} sent to ${to}` : `${what} sent`;
+  if (kind === "email") return to ? t("Email sent to {name}", { name: to }) : t("Email sent");
+  if (kind === "sms") return to ? t("Text sent to {name}", { name: to }) : t("Text sent");
+  return to ? t("Call sent to {name}", { name: to }) : t("Call sent");
 }
 
 /** Who a call was with: the contact whose phone it was, whoever it went to, else the client. */
@@ -63,7 +71,7 @@ function EntryBody({ m }: { m: { body: string | null } }) {
   return (
     <div className={styles.body}>
       <div className={long && !open ? styles.clamped : undefined}><MessageBody body={m.body} /></div>
-      {long && <button type="button" className={`link-btn ${styles.showAll} ${styles.tap}`} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show all"}</button>}
+      {long && <button type="button" className={`link-btn ${styles.showAll} ${styles.tap}`} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t("Show less") : t("Show all")}</button>}
     </div>
   );
 }
@@ -119,7 +127,7 @@ export function Timeline({ clientId, clientName }: { clientId: string; /** For a
   /** Takes the note off the list at once; it's deleted when the Undo toast leaves. */
   const removeLater = (m: Message) =>
     undoable({
-      title: "Note deleted",
+      title: t("Note deleted"),
       hide: () => {
         void queryClient.cancelQueries({ queryKey: key });
         queryClient.setQueriesData<Message[]>({ queryKey: key }, (rows) => rows?.filter((r) => r.id !== m.id));
@@ -136,14 +144,14 @@ export function Timeline({ clientId, clientName }: { clientId: string; /** For a
   const canDelete = hasRole(session, "admin", "office");
 
   return (
-    <Section title="Notes and messages">
+    <Section title={t("Notes and messages")}>
       <form className={styles.compose} onSubmit={submit}>
-        <label className="sr-only" htmlFor="note">Add a note</label>
+        <label className="sr-only" htmlFor="note">{t("Add a note")}</label>
         <textarea
           id="note"
           className="textarea"
           rows={1}
-          placeholder="Add an internal note: gate quirks, preferences, history…"
+          placeholder={t("Add an internal note: gate quirks, preferences, history…")}
           value={note}
           maxLength={4000}
           onChange={(e) => setNote(e.target.value)}
@@ -152,7 +160,7 @@ export function Timeline({ clientId, clientName }: { clientId: string; /** For a
           }}
         />
         {/* Like a message's send button: nothing to add until there's text. */}
-        <Button type="submit" loading={add.isPending} done={added} doneLabel="Added" disabled={!note.trim()}>Add note</Button>
+        <Button type="submit" loading={add.isPending} done={added} doneLabel={t("Added")} disabled={!note.trim()}>{t("Add note")}</Button>
       </form>
       {messages.isPending && (
         <div className="timeline" aria-hidden="true">
@@ -165,7 +173,7 @@ export function Timeline({ clientId, clientName }: { clientId: string; /** For a
         </div>
       )}
       {messages.error && <ErrorState compact error={messages.error} onRetry={() => messages.refetch()} />}
-      {messages.data?.length === 0 && <EmptyState inline title="No notes or messages yet" />}
+      {messages.data?.length === 0 && <EmptyState inline title={t("No notes or messages yet")} />}
       <div ref={listRef} className="timeline">
         {rows.map((m) => {
           const people = messagePeople(m);
@@ -178,8 +186,8 @@ export function Timeline({ clientId, clientName }: { clientId: string; /** For a
                 <div>
                   <span className={styles.who} title={people.toFull ?? undefined}>{call ? call.title : label(m)}</span>
                   {m.origin === "quo_import" && <span className={styles.origin} title={t("Brought in from Quo's history")}> · {t("From Quo")}</span>}
-                  {m.status === "failed" && <span className={styles.failed}><StatusPill label="Failed" tone="danger" /></span>}
-                  {people.missed && <span className={styles.missed}> · Didn't reach {people.missed}</span>}
+                  {m.status === "failed" && <span className={styles.failed}><StatusPill label={t("Failed")} tone="danger" /></span>}
+                  {people.missed && <span className={styles.missed}> · {t("Didn't reach {name}", { name: people.missed })}</span>}
                   {people.why && <span className={styles.missed}> · {people.why}</span>}
                 </div>
                 {/* An email's subject on its own line under who it went to (Page-Client.dc.html). */}
@@ -189,7 +197,7 @@ export function Timeline({ clientId, clientName }: { clientId: string; /** For a
               <span className={styles.when}>
                 <time dateTime={m.created_at} title={formatDateTime(m.created_at)}>{timeAgo(m.created_at)}</time>
                 {m.channel === "note" && m.direction === "internal" && (canDelete || m.sent_by === session.userId) && (
-                  <Button size="sm" variant="ghost" icon="trash" aria-label="Delete note" title="Delete note" onClick={() => removeLater(m)} />
+                  <Button size="sm" variant="ghost" icon="trash" aria-label={t("Delete note")} title={t("Delete note")} onClick={() => removeLater(m)} />
                 )}
               </span>
             </div>
@@ -197,7 +205,7 @@ export function Timeline({ clientId, clientName }: { clientId: string; /** For a
         })}
       </div>
       {(messages.data?.length ?? 0) > limit && (
-        <div className={styles.older}><Button size="sm" variant="ghost" onClick={() => setLimit((l) => l + 25)}>Show older</Button></div>
+        <div className={styles.older}><Button size="sm" variant="ghost" onClick={() => setLimit((l) => l + 25)}>{t("Show older")}</Button></div>
       )}
     </Section>
   );

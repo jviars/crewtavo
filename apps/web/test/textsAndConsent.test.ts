@@ -24,7 +24,7 @@ describe("the office's Texts switch", () => {
   it("goes through the server's one way to set it, asks how they asked, and says to turn texts back on only if they asked", () => {
     const control = source("../src/features/clients/TextsSwitch.tsx");
     expect(control).toContain("api.post<{ on: boolean; phone: string }>(`/clients/${clientId}/texts`");
-    expect(control).toContain('<Field label="How did they ask?">');
+    expect(control).toContain('<Field label={t("How did they ask?")}>');
     expect(TEXTS_BACK_ON_BODY).toContain("Only turn texts back on if they asked you to.");
     // A number that texted STOP is Twilio's to turn back on: the switch is locked.
     expect(control).toContain("const locked = Boolean(stop && twilioHasStop(stop.source));");
@@ -39,7 +39,7 @@ describe("agreeing to texts", () => {
     // An existing contact keeps the tick they have; emails still start ticked.
     expect(card).toContain("notify_email: contact?.notify_email ?? true,");
     expect(TEXT_TICK_HINT).toBe("Tick only if they've agreed to get texts.");
-    expect(card).toContain("{TEXT_TICK_HINT}");
+    expect(card).toContain("{t(TEXT_TICK_HINT)}");
   });
 
   it("says under a public form's phone box what giving a number agrees to, when the business texts", () => {

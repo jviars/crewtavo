@@ -195,6 +195,16 @@ export const NOTICES: readonly NoticeGroup[] = [
       ["Booked {when}. {message}", "Programada el {when}. {message}"],
     ],
   },
+
+  // Chunk 2a: home, requests, clients, pipeline
+  // A request handed to someone: the client and where, as the database writes them, are the body
+  {
+    kind: "request",
+    from: ["private.request_handed"],
+    titles: [["Request #{number} is yours: {title}", "La solicitud #{number} es tuya: {title}"]],
+    bodies: [],
+    freeBody: true,
+  },
 ];
 
 /** Words the database drops into those sentences (private.sub_document_words, equipment meters). */

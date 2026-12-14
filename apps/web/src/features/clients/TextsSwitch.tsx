@@ -19,6 +19,7 @@ import { Select } from "@/components/ui/Select";
 import { api, supabase, unwrap } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { msg, t } from "@/lib/i18n";
 
 export interface StopRow extends TextStop {
   phone_key: string;
@@ -42,9 +43,9 @@ export function useTextStops(phones: ReadonlyArray<string | null | undefined>, e
 
 /** What was asked before turning texts back on by hand. */
 export const TEXTS_BACK_ON_BODY =
-  "Only turn texts back on if they asked you to. Texting rules want that in writing, so keep their email or message if you can.";
+  msg("Only turn texts back on if they asked you to. Texting rules want that in writing, so keep their email or message if you can.");
 
-export function TextsSwitch({ clientId, contactId, name, phone, stop, since, label = "Gets texts" }: {
+export function TextsSwitch({ clientId, contactId, name, phone, stop, since, label = t("Gets texts") }: {
   clientId: string;
   contactId?: string;
   name: string;
@@ -64,7 +65,7 @@ export function TextsSwitch({ clientId, contactId, name, phone, stop, since, lab
   // Twilio has their STOP: only their START turns texts back on.
   const locked = Boolean(stop && twilioHasStop(stop.source));
   const set = useMutation({
-    meta: { success: (r: { on: boolean }) => (r.on ? "Texts turned back on" : "Texts turned off") },
+    meta: { success: (r: { on: boolean }) => (r.on ? t("Texts turned back on") : t("Texts turned off")) },
     mutationFn: (body: { on: boolean; how?: StopHow; note?: string }) => api.post<{ on: boolean; phone: string }>(`/clients/${clientId}/texts`, { ...body, ...(contactId ? { contact_id: contactId } : {}) }),
     onSuccess: () => {
       setAsking(false);
@@ -75,7 +76,7 @@ export function TextsSwitch({ clientId, contactId, name, phone, stop, since, lab
   });
   const flip = async () => {
     if (!off) return setAsking(true);
-    if (await confirm({ title: `Turn texts back on for ${name}?`, body: TEXTS_BACK_ON_BODY, confirmLabel: "They asked, turn texts on" })) set.mutate({ on: true });
+    if (await confirm({ title: t("Turn texts back on for {name}?", { name }), body: t(TEXTS_BACK_ON_BODY), confirmLabel: t("They asked, turn texts on") })) set.mutate({ on: true });
   };
   const when = stop?.stopped_at ?? since;
   return (
@@ -86,26 +87,26 @@ export function TextsSwitch({ clientId, contactId, name, phone, stop, since, lab
       </label>
       {off && (
         <span className="muted small" style={{ display: "block" }}>
-          {when ? `Off since ${formatDate(when)}. ` : ""}
+          {when ? `${t("Off since {date}.", { date: formatDate(when) })} ` : ""}
           {textsOffWhy(stop)}
         </span>
       )}
-      <Dialog open={asking} onClose={() => setAsking(false)} title={`Turn off texts for ${name}?`} size="sm">
+      <Dialog open={asking} onClose={() => setAsking(false)} title={t("Turn off texts for {name}?", { name })} size="sm">
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); set.mutate({ on: false, how, ...(note.trim() ? { note: note.trim() } : {}) }); }}>
           <p className="muted" style={{ marginTop: 0 }}>
-            Crewtavo won't text {phone} again: no reminders, visit notices, on-my-way texts, quotes, invoices or review asks. Emails still go.
+            {t("Crewtavo won't text {phone} again: no reminders, visit notices, on-my-way texts, quotes, invoices or review asks. Emails still go.", { phone })}
           </p>
-          <Field label="How did they ask?">
+          <Field label={t("How did they ask?")}>
             <Select className="input" value={how} onChange={(e) => setHow(e.target.value as StopHow)}>
               {STOP_HOWS.map((value) => <option key={value} value={value}>{STOP_HOW_LABELS[value]}</option>)}
             </Select>
           </Field>
-          <Field label="Note" optional>
-            <input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="What they said, if it helps later" />
+          <Field label={t("Note")} optional>
+            <input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder={t("What they said, if it helps later")} />
           </Field>
           <div className="form-actions">
-            <Button onClick={() => setAsking(false)}>Cancel</Button>
-            <Button type="submit" variant="primary" loading={set.isPending}>Turn texts off</Button>
+            <Button onClick={() => setAsking(false)}>{t("Cancel")}</Button>
+            <Button type="submit" variant="primary" loading={set.isPending}>{t("Turn texts off")}</Button>
           </div>
         </form>
       </Dialog>

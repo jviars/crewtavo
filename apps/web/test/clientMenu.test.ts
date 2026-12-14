@@ -49,15 +49,15 @@ describe("the client's More actions menu", () => {
   const order = (labels: string[]) => labels.map((l) => page.indexOf(l));
 
   it("keeps the record first, asking next, and the risky ones together at the end with Delete last", () => {
-    const at = order(['label: "Edit client"', 'label: "Copy Client Hub link"', 'label: "Ask for a review"', 'label: "Referrals"', 'label: "Send autopay invite"', 'label: c.status === "archived" ? "Restore client"', 'label: "Merge into another client"', "label: RESET_LINKS_LABEL, description: RESET_LINKS_NOTE", 'label: "Delete client"']);
+    const at = order(['label: t("Edit client")', 'label: t("Copy Client Hub link")', 'label: t("Ask for a review")', 'label: t("Referrals")', 'label: t("Send autopay invite")', 'label: c.status === "archived" ? t("Restore client")', 'label: t("Merge into another client")', "label: t(RESET_LINKS_LABEL), description: t(RESET_LINKS_NOTE)", 'label: t("Delete client")']);
     expect(at.every((i) => i > -1)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 
   it("says where asking stands on its sub menus, from what's cheap to read", () => {
-    expect(page).toContain('lastAsk.data ? `Asked ${formatDate(lastAsk.data)}` : "Not asked yet"');
+    expect(page).toContain('lastAsk.data ? t("Asked {date}", { date: formatDate(lastAsk.data) }) : t("Not asked yet")');
     expect(page).toContain('supabase().rpc("last_review_ask", { p_company: session.company.id, p_client: id })');
-    expect(page).toContain("referred.data ? `${referred.data} referred` : undefined");
+    expect(page).toContain('referred.data ? t("{count} referred", { count: referred.data }) : undefined');
     // Read again after an ask from here (its key starts with the one the ask refreshes).
     expect(page).toContain('queryKey: ["review-ask", id, "last"]');
   });
