@@ -159,3 +159,35 @@ stay English in the data.
 | Tune-up | Mantenimiento | |
 | Water heater | Calentador de agua | |
 | Estimate line "Each" | Cada uno | A sample quote's unit; a unit like "ea" keeps its own English in data |
+
+## Chunk 2a: home, requests, clients, pipeline
+
+Office screens, so tú. Business content typed by the business (names, notes, tags, lead sources) stays as typed.
+
+| English | Spanish | Note |
+|---|---|---|
+| Lead (a client not yet worked for) | Prospecto | "Nuevo prospecto"; the Clients list filter is "Prospectos" |
+| Pipeline (the sales board) | Embudo de ventas | The page's own name in the menu stays as the nav catalog has it |
+| Stage (a pipeline column) | Etapa | |
+| Win rate | Tasa de cierre | |
+| Won / Lost (a quote) | Ganadas / Perdidas | Quotes are feminine |
+| Mark lost / Mark approved | Marcar como perdida / Marcar como aprobada | |
+| Assessment (a visit to look at the work before quoting) | Evaluación | As in the visit catalog |
+| Archive / Restore (a client) | Archivar / Restaurar | |
+| Merge (two clients) | Combinar | "Combinar clientes"; the one kept is "el que se queda" |
+| Duplicate (a client) | Duplicado | "Posibles duplicados" |
+| Tag | Etiqueta | |
+| Contact (another person on a client) | Contacto | |
+| Primary contact | Contacto principal | |
+| Client Hub | Client Hub | Kept in English, as the rest of the catalog does |
+| Agreed in writing (to marketing texts) | Aceptó por escrito | |
+| Autopay invite | Invitación al pago automático | |
+| Needs your OK (an autopay charge) | Necesita tu visto bueno | |
+| Receivables | Cuentas por cobrar | |
+| Collected | Cobrado | |
+| Past due | Vencido | A balance ("$120 vencidos"); an invoice's status is "Vencida" |
+| Salesperson | Vendedor | |
+| Unassigned | Sin asignar | |
+| Lot size | Tamaño del lote | |
+| Setup checklist | Lista de configuración | |
+| Workflow (Home's four columns) | Flujo de trabajo | |

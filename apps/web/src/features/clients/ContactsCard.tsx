@@ -21,6 +21,7 @@ import { undoable } from "@/lib/undo";
 import { formatPhoneTyping } from "@/lib/validate";
 import styles from "./clients.module.css";
 import { TextsSwitch, useTextStops } from "./TextsSwitch";
+import { msg, T, t } from "@/lib/i18n";
 
 interface Contact {
   id: string;
@@ -37,7 +38,7 @@ interface Contact {
 }
 
 /** Under "Gets text reminders": a contact's number is often one the business was given by someone else. */
-export const TEXT_TICK_HINT = "Tick only if they've agreed to get texts.";
+export const TEXT_TICK_HINT = msg("Tick only if they've agreed to get texts.");
 
 const contactsKey = (clientId: string) => ["client", clientId, "contacts"];
 /** The order the list loads in: the primary contact first, then by name. */
@@ -71,7 +72,7 @@ export function ContactsCard({ clientId, canEdit, canSetTexts = false }: { clien
   const removeLater = (contact: Contact) => {
     const key = contactsKey(clientId);
     undoable({
-      title: "Contact removed",
+      title: t("Contact removed"),
       hide: () => {
         void queryClient.cancelQueries({ queryKey: key });
         queryClient.setQueryData<Contact[]>(key, (rows) => rows?.filter((r) => r.id !== contact.id));
@@ -87,29 +88,29 @@ export function ContactsCard({ clientId, canEdit, canSetTexts = false }: { clien
   return (
     <>
       {rows.length > 0 && (
-        <Section title="Other contacts" count={rows.length} action={canEdit && <button type="button" onClick={() => setEditing("new")}>Add contact</button>}>
-          <ul ref={listRef} className="rel" role="list" aria-label="Other contacts">
+        <Section title={t("Other contacts")} count={rows.length} action={canEdit && <button type="button" onClick={() => setEditing("new")}>{t("Add contact")}</button>}>
+          <ul ref={listRef} className="rel" role="list" aria-label={t("Other contacts")}>
             {rows.map((c) => (
               <li key={c.id} className="rel-row" style={{ alignItems: "flex-start" }}>
                 <span className="rel-lead"><RowPerson name={c.name} /></span>
                 <div className="rel-body">
                   <span className="rel-head">
                     <span className="rel-title">{c.name}</span>
-                    {(c.role || c.is_primary) && <span className="rel-detail"> · {[c.role, c.is_primary && "Primary"].filter(Boolean).join(" · ")}</span>}
+                    {(c.role || c.is_primary) && <span className="rel-detail"> · {[c.role, c.is_primary && t("Primary")].filter(Boolean).join(" · ")}</span>}
                   </span>
                   <MetaLine className={`rel-sub ${styles.reach}`} parts={[c.email && <a href={`mailto:${c.email}`}>{c.email}</a>, c.phone && <a href={`tel:${c.phone}`}>{c.phone}</a>]} />
-                  {c.phone && canSetTexts && <span className="small"><TextsSwitch clientId={clientId} contactId={c.id} name={c.name} phone={c.phone} stop={stopFor(c.phone)} label="Can be texted" /></span>}
+                  {c.phone && canSetTexts && <span className="small"><TextsSwitch clientId={clientId} contactId={c.id} name={c.name} phone={c.phone} stop={stopFor(c.phone)} label={t("Can be texted")} /></span>}
                 </div>
                 {canEdit && (
                   <span className="rel-actions">
                     <Menu
                       triggerClassName="btn btn-sm btn-ghost btn-icon"
-                      label={`Actions for ${c.name}`}
+                      label={t("Actions for {name}", { name: c.name })}
                       title={c.name}
                       items={[
-                        { label: "Edit contact", icon: "edit", onSelect: () => setEditing(c) },
+                        { label: t("Edit contact"), icon: "edit", onSelect: () => setEditing(c) },
                         { separator: true },
-                        { label: "Remove contact", icon: "trash", danger: true, onSelect: () => removeLater(c) },
+                        { label: t("Remove contact"), icon: "trash", danger: true, onSelect: () => removeLater(c) },
                       ]}
                     />
                   </span>
@@ -131,7 +132,7 @@ export function AddContact({ clientId }: { clientId: string }) {
     <>
       <button type="button" className="link-btn text-sm row" style={{ gap: 6, justifySelf: "start" }} onClick={() => setAdding(true)}>
         <Icon name="plus" size={14} bold />
-        Add another contact
+        {t("Add another contact")}
       </button>
       {adding && <ContactDialog clientId={clientId} contact={null} onClose={() => setAdding(false)} />}
     </>
@@ -154,7 +155,7 @@ function ContactDialog({ clientId, contact, onClose }: { clientId: string; conta
     notify_sms: contact?.notify_sms ?? false,
   });
   const save = useMutation({
-    meta: { inline: true, success: contact ? "Contact saved" : "Contact added" },
+    meta: { inline: true, success: contact ? t("Contact saved") : t("Contact added") },
     mutationFn: async () => {
       const row = { name: f.name.trim(), email: f.email.trim() || null, phone: f.phone.trim() || null, role: f.role.trim() || null, is_primary: f.is_primary, notify_email: f.notify_email, notify_sms: f.notify_sms };
       if (f.is_primary) unwrap(await supabase().from("client_contacts").update({ is_primary: false }).eq("client_id", clientId).neq("id", contact?.id ?? "00000000-0000-0000-0000-000000000000"));
@@ -168,29 +169,29 @@ function ContactDialog({ clientId, contact, onClose }: { clientId: string; conta
   });
   const typo = useEmailTypo(f.email, (email) => setF((was) => ({ ...was, email })));
   return (
-    <Dialog open onClose={onClose} title={contact ? "Edit contact" : "Add contact"}>
+    <Dialog open onClose={onClose} title={contact ? t("Edit contact") : t("Add contact")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <div className="form-grid">
           {/* No leading spaces, so a name of only spaces is caught as missing. */}
-          <Field label="Name" requiredMessage="Add a name for this contact."><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value.trimStart() })} required maxLength={120} /></Field>
-          <Field label="Role" optional><input className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} placeholder="Spouse, property manager…" maxLength={60} /></Field>
-          <Field label="Email" optional error={fieldError(save.error, "email")} hint={typo.hint}><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} onBlur={typo.onBlur} maxLength={200} /></Field>
-          <Field label="Phone" optional error={fieldError(save.error, "phone")}><input className="input" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: formatPhoneTyping(e.target.value) })} maxLength={40} /></Field>
+          <Field label={t("Name")} requiredMessage={t("Add a name for this contact.")}><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value.trimStart() })} required maxLength={120} /></Field>
+          <Field label={t("Role")} optional><input className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} placeholder={t("Spouse, property manager…")} maxLength={60} /></Field>
+          <Field label={t("Email")} optional error={fieldError(save.error, "email")} hint={typo.hint}><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} onBlur={typo.onBlur} maxLength={200} /></Field>
+          <Field label={t("Phone")} optional error={fieldError(save.error, "phone")}><input className="input" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: formatPhoneTyping(e.target.value) })} maxLength={40} /></Field>
         </div>
-        <label className="checkbox"><input type="checkbox" checked={f.is_primary} onChange={(e) => setF({ ...f, is_primary: e.target.checked })} /> Primary contact</label>
-        <label className="checkbox"><input type="checkbox" checked={f.notify_email} onChange={(e) => setF({ ...f, notify_email: e.target.checked })} /> Gets emailed reminders and receipts</label>
-        <label className="checkbox"><input type="checkbox" checked={f.notify_sms} onChange={(e) => setF({ ...f, notify_sms: e.target.checked })} /> Gets text reminders</label>
-        <span className="muted small">{TEXT_TICK_HINT}{contact?.notify_sms && contact.phone ? ` ${textConsentLine(contact.sms_consent_source, contact.sms_consent_at ? formatDate(contact.sms_consent_at) : null, true)}` : ""}</span>
+        <label className="checkbox"><input type="checkbox" checked={f.is_primary} onChange={(e) => setF({ ...f, is_primary: e.target.checked })} /> {t("Primary contact")}</label>
+        <label className="checkbox"><input type="checkbox" checked={f.notify_email} onChange={(e) => setF({ ...f, notify_email: e.target.checked })} /> {t("Gets emailed reminders and receipts")}</label>
+        <label className="checkbox"><input type="checkbox" checked={f.notify_sms} onChange={(e) => setF({ ...f, notify_sms: e.target.checked })} /> {t("Gets text reminders")}</label>
+        <span className="muted small">{t(TEXT_TICK_HINT)}{contact?.notify_sms && contact.phone ? ` ${textConsentLine(contact.sms_consent_source, contact.sms_consent_at ? formatDate(contact.sms_consent_at) : null, true)}` : ""}</span>
         <span className="muted small">
           {contactsOn
-            ? "Ticked, they get what the client gets about their work: a visit booked, moved or cancelled, visit reminders, on-my-way texts, quotes, invoices and receipts. Marketing emails and review requests only go to the client."
-            : <>Contacts don't get these yet. An owner or admin can turn it on in <Link to="/settings?tab=client-notifications">Settings → Client notifications</Link>.</>}
+            ? t("Ticked, they get what the client gets about their work: a visit booked, moved or cancelled, visit reminders, on-my-way texts, quotes, invoices and receipts. Marketing emails and review requests only go to the client.")
+            : <T text="Contacts don't get these yet. An owner or admin can turn it on in <link>Settings → Client notifications</link>." link={(s) => <Link to="/settings?tab=client-notifications">{s}</Link>} />}
         </span>
         <FormError error={save.error} fields={["email", "phone"]} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>{contact ? "Save contact" : "Add contact"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{contact ? t("Save contact") : t("Add contact")}</Button>
         </div>
       </form>
     </Dialog>

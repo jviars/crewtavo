@@ -4,6 +4,7 @@
  * The database adds each day up (public.workflow_by_day). Pure, so it's unit tested.
  */
 import { addDays } from "@crewtavo/core/time";
+import { t } from "@/lib/i18n";
 
 /** One of the company's days (YYYY-MM-DD) and what came into each stage on it. */
 export interface WorkflowDay {
@@ -66,6 +67,25 @@ export function stageTrends(days: WorkflowDay[], today: string, weeks = TREND_WE
 const dayNumber = (day: string, from: string) => Math.round((Date.parse(day) - Date.parse(from)) / 86_400_000);
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** "11 came in this month", "Nothing invoiced this month": each stage's own words, so the Spanish can agree with its noun. */
+function leadWords(verb: string, month: number, amount: string | undefined): string {
+  const value = amount ?? month;
+  if (verb === "sent") {
+    if (month === 0) return amount === undefined ? t("None sent this month") : t("Nothing sent this month");
+    return t.plural(month, { one: "{value} sent this month", other: "{value} sent this month" }, { value });
+  }
+  if (verb === "started") {
+    if (month === 0) return amount === undefined ? t("None started this month") : t("Nothing started this month");
+    return t.plural(month, { one: "{value} started this month", other: "{value} started this month" }, { value });
+  }
+  if (verb === "invoiced") {
+    if (month === 0) return amount === undefined ? t("None invoiced this month") : t("Nothing invoiced this month");
+    return t.plural(month, { one: "{value} invoiced this month", other: "{value} invoiced this month" }, { value });
+  }
+  if (month === 0) return amount === undefined ? t("None came in this month") : t("Nothing came in this month");
+  return t.plural(month, { one: "{value} came in this month", other: "{value} came in this month" }, { value });
+}
+
 /**
  * The words under a figure: what came in this month, and how that stands against the same days of
  * last month ("11 came in this month, 3 more than Nov 1–11"). More is green and fewer red, as with
@@ -77,11 +97,11 @@ export function cameWords(
   vs: string,
 ): { lead: string; change?: { text: string; tone?: "good" | "danger" }; after?: string } {
   const amount = money(trend.month);
-  const lead = trend.month === 0 ? `${amount === undefined ? "None" : "Nothing"} ${verb} this month` : `${amount ?? trend.month} ${verb} this month`;
+  const lead = leadWords(verb, trend.month, amount);
   if (!trend.lastMonth) return { lead };
   const diff = round(trend.month - trend.lastMonth);
-  if (diff === 0) return { lead, after: `, the same as ${vs}` };
-  const by = money(Math.abs(diff));
-  const word = diff > 0 ? "more" : by === undefined ? "fewer" : "less";
-  return { lead: `${lead}, `, change: { text: `${by ?? Math.abs(diff)} ${word}`, tone: diff > 0 ? "good" : "danger" }, after: ` than ${vs}` };
+  if (diff === 0) return { lead, after: `, ${t("the same as {when}", { when: vs })}` };
+  const by = money(Math.abs(diff)) ?? Math.abs(diff);
+  const text = diff > 0 ? t("{by} more", { by }) : money(Math.abs(diff)) === undefined ? t("{by} fewer", { by }) : t("{by} less", { by });
+  return { lead: `${lead}, `, change: { text, tone: diff > 0 ? "good" : "danger" }, after: ` ${t("than {when}", { when: vs })}` };
 }

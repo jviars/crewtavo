@@ -435,9 +435,9 @@ describe("the client's Autopay card", () => {
     expect(code).toContain("const seesMoney = isOffice && can(session, \"invoices\");");
     expect(code).toContain("{seesMoney && autopayOn && <AutopayCard client={c} />}");
     // The menu's Send autopay invite sub menu: by email or by text, each saying where it goes or why it can't.
-    expect(code).toMatch(/label: "Send autopay invite", icon: "card", hidden: !seesMoney \|\| !autopayOn,/);
-    expect(code).toMatch(/label: "By email".*autopayInvite\.mutate\("email"\), \.\.\.sendWay\(c, reach, "email"\),/);
-    expect(code).toMatch(/label: "By text".*autopayInvite\.mutate\("sms"\), \.\.\.sendWay\(c, reach, "sms"\),/);
+    expect(code).toMatch(/label: t\("Send autopay invite"\), icon: "card", hidden: !seesMoney \|\| !autopayOn,/);
+    expect(code).toMatch(/label: t\("By email"\).*autopayInvite\.mutate\("email"\), \.\.\.sendWay\(c, reach, "email"\),/);
+    expect(code).toMatch(/label: t\("By text"\).*autopayInvite\.mutate\("sms"\), \.\.\.sendWay\(c, reach, "sms"\),/);
   });
 });
 
@@ -463,7 +463,7 @@ describe("jobs and the clients list", () => {
     const code = read("features/clients/ClientsPage.tsx");
     expect(code).toContain('"/clients/autopay/invite", { client_ids: ids.slice(i, i + INVITE_CHUNK), channel }');
     expect(code).toContain("const INVITE_CHUNK = 200;");
-    expect(code).toContain("toast.success(`Sent ${r.sent}. Skipped ${r.skipped}.`)");
+    expect(code).toContain('toast.success(t("Sent {sent}. Skipped {skipped}.", { sent: r.sent, skipped: r.skipped }))');
   });
 });
 

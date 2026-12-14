@@ -4,6 +4,7 @@
  * nothing to compare with, there's no line.
  */
 import { Change } from "../finance/change";
+import { t } from "@/lib/i18n";
 import styles from "./Home.module.css";
 
 export function ChangeLine({ now, before, compared, same, vs }: { now: number; before: number; compared: string; same: string; vs: string }) {
@@ -12,7 +13,7 @@ export function ChangeLine({ now, before, compared, same, vs }: { now: number; b
   return (
     <p className={styles.delta}>
       <Change now={now} before={before} compared={compared} same={same} />
-      {changed && <span aria-hidden="true">vs. {vs}</span>}
+      {changed && <span aria-hidden="true">{t("vs. {when}", { when: vs })}</span>}
     </p>
   );
 }

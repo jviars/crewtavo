@@ -20,7 +20,7 @@ import { api, supabase, textFilter, unwrap } from "@/lib/api";
 import { inChunks, reportBulk } from "@/lib/bulk";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { dateIn, todayIn, weekStartOf } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 import { everyRow, firstRows } from "@/lib/paging";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -32,22 +32,21 @@ import { ImportClientsDialog } from "./ImportClientsDialog";
 import { Select } from "@/components/ui/Select";
 
 const FILTERS = [
-  { key: "all", label: "All" },
-  { key: "lead", label: "Leads" },
-  { key: "active", label: "Active" },
-  { key: "archived", label: "Archived" },
-  { key: "no_card", label: "Card not set up" },
+  { key: "all", label: msg("All") },
+  { key: "lead", label: msg("Leads") },
+  { key: "active", label: msg("Active") },
+  { key: "archived", label: msg("Archived") },
+  { key: "no_card", label: msg("Card not set up") },
 ] as const;
 type FilterKey = (typeof FILTERS)[number]["key"];
 const SORTS = [
-  { value: "name", label: "Name A–Z" },
-  { value: "newest", label: "Newest first" },
+  { value: "name", label: msg("Name A–Z") },
+  { value: "newest", label: msg("Newest first") },
 ] as const;
 type SortKey = (typeof SORTS)[number]["value"];
 const PAGE = 50;
 /** What POST /clients/autopay/invite takes at once. */
 const INVITE_CHUNK = 200;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * The first `limit` clients of a tab, by name or newest first, and how many it has in all (`total`).
@@ -108,7 +107,7 @@ export function groupClients(rows: readonly ClientRow[], sort: SortKey, timeZone
     else {
       const day = dateIn(c.created_at, timeZone);
       key = day >= weekStart ? "week" : day >= monthStart ? "month" : "earlier";
-      label = key === "week" ? "Added this week" : key === "month" ? "Earlier this month" : "Earlier";
+      label = key === "week" ? t("Added this week") : key === "month" ? t("Earlier this month") : t("Earlier");
     }
     if (!groups.has(key)) groups.set(key, { key, label, rows: [] });
     groups.get(key)!.rows.push(c);
@@ -212,7 +211,7 @@ export function ClientsPage() {
   });
 
   const exportCsv = useMutation({
-    meta: { success: (n: number) => `Exported ${n} ${n === 1 ? "client" : "clients"}` },
+    meta: { success: (n: number) => t.plural(n, { one: "Exported {count} client", other: "Exported {count} clients" }) },
     mutationFn: async () => {
       const rows = (await everyClient(session.company.id)).map((c) => ({
         ...c,
@@ -223,9 +222,13 @@ export function ClientsPage() {
         zip: c.properties[0]?.postal_code ?? "",
         created_at: c.created_at.slice(0, 10),
       }));
+      // The file's column names stay English, so it imports again as it is (a Spanish import is a later step).
       const csv = toCsv(rows, [
+        // i18n-ignore
         { key: "display_name", label: "Name" }, { key: "company_name", label: "Company" }, { key: "email", label: "Email" }, { key: "phone", label: "Phone" },
+        // i18n-ignore
         { key: "address", label: "Address" }, { key: "city", label: "City" }, { key: "state", label: "State" }, { key: "zip", label: "ZIP" },
+        // i18n-ignore
         { key: "status", label: "Status" }, { key: "lead_source", label: "Lead source" }, { key: "tags", label: "Tags" }, { key: "created_at", label: "Added" },
       ]);
       downloadCsv(`clients-${new Date().toISOString().slice(0, 10)}.csv`, csv);
@@ -240,17 +243,17 @@ export function ClientsPage() {
   const chosen = rows.filter((c) => selection.has(c.id));
   const words = (verb: string) => {
     const names = new Map(rows.map((c) => [c.id, c.display_name]));
-    return { verb, one: "client", many: "clients", name: (id: string) => names.get(id) ?? "A client" };
+    return { verb, one: "client", many: "clients", name: (id: string) => names.get(id) ?? t("A client") };
   };
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["clients", session.company.id] });
   const archive = async () => {
     const ids = selection.ids;
-    if (!(await confirm({ title: `Archive ${plural(ids.length, "client")}?`, body: "Archiving hides them from lists and keeps their records.", confirmLabel: "Archive" }))) return;
+    if (!(await confirm({ title: t.plural(ids.length, { one: "Archive {count} client?", other: "Archive {count} clients?" }), body: t("Archiving hides them from lists and keeps their records."), confirmLabel: t("Archive") }))) return;
     selection.clear();
     archiveWithUndo<{ rows: typeof rows; total: number }>({
       key: listKey,
       ids,
-      title: `${plural(ids.length, "client")} archived`,
+      title: t.plural(ids.length, { one: "{count} client archived", other: "{count} clients archived" }),
       // No list but Archived shows archived clients, and Archive isn't offered there.
       hide: (d, gone) => ({ rows: d.rows.filter((c) => !gone.has(c.id)), total: d.total - d.rows.filter((c) => gone.has(c.id)).length }),
       write: async (chunk) => unwrap(await supabase().from("clients").update({ status: "archived" }).in("id", chunk).neq("status", "archived").select("id")).map((c) => c.id),
@@ -281,23 +284,23 @@ export function ClientsPage() {
   return (
     <>
       <PageHeader
-        title="Clients"
+        title={t("Clients")}
         actions={
           canEdit && (
             <>
               <Menu
-                label={money ? "More actions" : "Import and export"}
-                title="Clients"
+                label={money ? t("More actions") : t("Import and export")}
+                title={t("Clients")}
                 items={[
-                  { label: "Import from a spreadsheet", icon: "upload", onSelect: () => setImporting(true) },
-                  { label: exportCsv.isPending ? "Exporting…" : "Download as spreadsheet", icon: "download", onSelect: () => exportCsv.mutate(), disabled: exportCsv.isPending },
+                  { label: t("Import from a spreadsheet"), icon: "upload", onSelect: () => setImporting(true) },
+                  { label: exportCsv.isPending ? t("Exporting…") : t("Download as spreadsheet"), icon: "download", onSelect: () => exportCsv.mutate(), disabled: exportCsv.isPending },
                   // Merging moves invoices and payments, so it's for the people who look after money.
                   { separator: true, hidden: !money },
-                  { label: "Possible duplicates", icon: "copy", end: duplicatePairs ? String(duplicatePairs) : undefined, onSelect: () => navigate("/clients/duplicates"), hidden: !money },
-                  { label: "Send autopay invites", icon: "card", onSelect: () => setInviting(true), hidden: !invites },
+                  { label: t("Possible duplicates"), icon: "copy", end: duplicatePairs ? String(duplicatePairs) : undefined, onSelect: () => navigate("/clients/duplicates"), hidden: !money },
+                  { label: t("Send autopay invites"), icon: "card", onSelect: () => setInviting(true), hidden: !invites },
                 ]}
               />
-              <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>New client</Button>
+              <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>{t("New client")}</Button>
             </>
           )
         }
@@ -306,14 +309,14 @@ export function ClientsPage() {
       <Toolbar
         filters={
           <FilterTabs
-            label="Filter clients"
+            label={t("Filter clients")}
             value={filter}
             onChange={setFilter}
             // No archived clients is nothing to see: that tab says no number (Page-Clients.dc.html).
-            options={filters.map((f) => ({ value: f.key, label: f.label, count: f.key === "archived" && !counts.data?.archived ? undefined : counts.data?.[f.key] }))}
+            options={filters.map((f) => ({ value: f.key, label: t(f.label), count: f.key === "archived" && !counts.data?.archived ? undefined : counts.data?.[f.key] }))}
           />
         }
-        search={<SearchField value={search} onChange={setSearch} placeholder="Name, email or phone" label="Search clients" />}
+        search={<SearchField value={search} onChange={setSearch} placeholder={t("Name, email or phone")} label={t("Search clients")} />}
         tools={
           <>
             {tagNames.length > 0 && (
@@ -328,7 +331,7 @@ export function ClientsPage() {
                 summary={(n) => (n ? t.plural(n, { one: "{count} tag", other: "{count} tags" }) : t("None picked"))}
               />
             )}
-            <SortMenu value={sort} onChange={(s) => setParam("sort", s === "newest" ? s : null)} options={[...SORTS]} />
+            <SortMenu value={sort} onChange={(s) => setParam("sort", s === "newest" ? s : null)} options={SORTS.map((s) => ({ ...s, label: t(s.label) }))} />
           </>
         }
       />
@@ -337,17 +340,17 @@ export function ClientsPage() {
         <ErrorState error={clients.error} onRetry={() => clients.refetch()} />
       ) : data && data.rows.length === 0 ? (
         filter === "no_card" && !term && !picked.length ? (
-          <EmptyState icon="card" title="Every active client has a card set up" />
+          <EmptyState icon="card" title={t("Every active client has a card set up")} />
         ) : isFiltered ? (
-          <EmptyState icon="search" title="No clients match" action={<Button onClick={clearFilters}>Clear filters</Button>} />
+          <EmptyState icon="search" title={t("No clients match")} action={<Button onClick={clearFilters}>{t("Clear filters")}</Button>} />
         ) : (
           <EmptyState
             icon="clients"
-            title="No clients yet"
+            title={t("No clients yet")}
             // New client in the header is the page's one green button; these are the two ways to start.
-            action={canEdit && (<><Button icon="plus" onClick={() => setCreating(true)}>Add your first client</Button><Button icon="upload" onClick={() => setImporting(true)}>Import from a spreadsheet</Button></>)}
+            action={canEdit && (<><Button icon="plus" onClick={() => setCreating(true)}>{t("Add your first client")}</Button><Button icon="upload" onClick={() => setImporting(true)}>{t("Import from a spreadsheet")}</Button></>)}
           >
-            Everyone you work for, with their properties, work, notes and messages in one place.
+            {t("Everyone you work for, with their properties, work, notes and messages in one place.")}
           </EmptyState>
         )
       ) : (
@@ -355,8 +358,8 @@ export function ClientsPage() {
           <>
             {canEdit && (
               <SelectionBar selection={selection} noun="clients" always>
-                <Button size="sm" icon="tag" onClick={() => setTagging("add")}>Add tag</Button>
-                <Button size="sm" icon="tag" disabled={!chosen.some((c) => c.tags.length)} onClick={() => setTagging("remove")}>Remove tag</Button>
+                <Button size="sm" icon="tag" onClick={() => setTagging("add")}>{t("Add tag")}</Button>
+                <Button size="sm" icon="tag" disabled={!chosen.some((c) => c.tags.length)} onClick={() => setTagging("remove")}>{t("Remove tag")}</Button>
                 {isOffice && filter === "archived" && (
                   <Button
                     size="sm"
@@ -364,22 +367,22 @@ export function ClientsPage() {
                     loading={restore.isPending}
                     onClick={async () => {
                       const ids = selection.ids;
-                      if (await confirm({ title: `Restore ${plural(ids.length, "client")}?`, body: "They show in your lists again, as active clients.", confirmLabel: "Restore" })) restore.mutate(ids);
+                      if (await confirm({ title: t.plural(ids.length, { one: "Restore {count} client?", other: "Restore {count} clients?" }), body: t("They show in your lists again, as active clients."), confirmLabel: t("Restore") })) restore.mutate(ids);
                     }}
                   >
-                    Restore
+                    {t("Restore")}
                   </Button>
                 )}
-                {isOffice && filter !== "archived" && <Button size="sm" icon="archive" onClick={() => void archive()}>Archive</Button>}
+                {isOffice && filter !== "archived" && <Button size="sm" icon="archive" onClick={() => void archive()}>{t("Archive")}</Button>}
               </SelectionBar>
             )}
             <InboxList
-              label="Clients"
+              label={t("Clients")}
               className={sort === "name" ? `il-plain ${styles.list} ${styles.byLetter}` : `il-plain ${styles.list}`}
               stale={clients.isPlaceholderData}
               foot={
                 <ListFoot more={data.rows.length < data.total ? { onClick: () => setLimit((l) => l + PAGE), loading: clients.isFetching } : undefined}>
-                  {data.rows.length < data.total ? `Showing ${data.rows.length} of ${data.total}` : plural(data.total, "client")}
+                  {data.rows.length < data.total ? t("Showing {shown} of {total}", { shown: data.rows.length, total: data.total }) : t.plural(data.total, { one: "{count} client", other: "{count} clients" })}
                 </ListFoot>
               }
             >
@@ -413,19 +416,19 @@ export function ClientsPage() {
                         aside={
                           <>
                             <EntityStatus kind="client" status={c.status} />
-                            {noCard && filter !== "no_card" && c.status === "active" && !hasCard(c) && <span className="il-sub">No card on file</span>}
+                            {noCard && filter !== "no_card" && c.status === "active" && !hasCard(c) && <span className="il-sub">{t("No card on file")}</span>}
                           </>
                         }
                         actions={
                           <>
-                            {canSell && c.status !== "archived" && <Button size="sm" onClick={() => setQuoting({ id: c.id, display_name: c.display_name })}>New quote</Button>}
-                            {(c.email || c.phone) && <Link className="btn btn-sm btn-icon" to={`/messages?client=${c.id}`} aria-label={`Message ${c.display_name}`} title="Message"><Icon name="messages" size={15} /></Link>}
-                            {c.phone && <a className="btn btn-sm btn-icon" href={`tel:${c.phone}`} aria-label={`Call ${c.display_name}`} title={`Call ${c.phone}`}><Icon name="phone" size={15} /></a>}
+                            {canSell && c.status !== "archived" && <Button size="sm" onClick={() => setQuoting({ id: c.id, display_name: c.display_name })}>{t("New quote")}</Button>}
+                            {(c.email || c.phone) && <Link className="btn btn-sm btn-icon" to={`/messages?client=${c.id}`} aria-label={t("Message {name}", { name: c.display_name })} title={t("Message")}><Icon name="messages" size={15} /></Link>}
+                            {c.phone && <a className="btn btn-sm btn-icon" href={`tel:${c.phone}`} aria-label={t("Call {name}", { name: c.display_name })} title={t("Call {number}", { number: c.phone })}><Icon name="phone" size={15} /></a>}
                           </>
                         }
                         selection={canEdit ? selection : undefined}
                         id={c.id}
-                        selectLabel={`Select ${c.display_name}`}
+                        selectLabel={t("Select {name}", { name: c.display_name })}
                       />
                     );
                   })}
@@ -502,7 +505,7 @@ function AutopayInvitesDialog({ onClose }: { onClose: () => void }) {
       return { sent, skipped };
     },
     onSuccess: (r) => {
-      toast.success(`Sent ${r.sent}. Skipped ${r.skipped}.`);
+      toast.success(t("Sent {sent}. Skipped {skipped}.", { sent: r.sent, skipped: r.skipped }));
       onClose();
     },
   });
@@ -510,41 +513,41 @@ function AutopayInvitesDialog({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     if (!reachable.length) return;
     const ok = await confirm({
-      title: `Send ${plural(reachable.length, "autopay invite")}?`,
-      body: "Each client gets a link to save a card or bank account and agree to be charged after each visit. Anyone invited in the last 7 days is skipped.",
-      confirmLabel: "Send invites",
+      title: t.plural(reachable.length, { one: "Send {count} autopay invite?", other: "Send {count} autopay invites?" }),
+      body: t("Each client gets a link to save a card or bank account and agree to be charged after each visit. Anyone invited in the last 7 days is skipped."),
+      confirmLabel: t("Send invites"),
     });
     if (ok) send.mutate();
   };
   const without = rows.length - reachable.length;
 
   return (
-    <Dialog open onClose={onClose} title="Send autopay invites" description="A link to save a card and agree to automatic charges. Clients already on autopay aren't sent one.">
+    <Dialog open onClose={onClose} title={t("Send autopay invites")} description={t("A link to save a card and agree to automatic charges. Clients already on autopay aren't sent one.")}>
       <form onSubmit={submit}>
         <div className="form-grid">
-          <Field label="Who">
+          <Field label={t("Who")}>
             <Select className="select" value={tag} onChange={(e) => setTag(e.target.value)}>
-              <option value="">All active clients not on autopay</option>
-              {tags.data?.map((t) => <option key={t} value={t}>Active clients tagged {t}</option>)}
+              <option value="">{t("All active clients not on autopay")}</option>
+              {tags.data?.map((name) => <option key={name} value={name}>{t("Active clients tagged {tag}", { tag: name })}</option>)}
             </Select>
           </Field>
-          <Field label="Send by">
+          <Field label={t("Send by")}>
             <Select className="select" value={channel} onChange={(e) => setChannel(e.target.value as "email" | "sms")}>
-              <option value="email" disabled={!features.email}>Email</option>
-              <option value="sms" disabled={!features.sms}>Text</option>
+              <option value="email" disabled={!features.email}>{t("Email")}</option>
+              <option value="sms" disabled={!features.sms}>{t("Text")}</option>
             </Select>
           </Field>
         </div>
         <span className="muted small" role="status">
           {who.isPending
-            ? "Counting clients…"
-            : `${plural(rows.length, "client")} not on autopay${tag ? `, tagged ${tag}` : ""}.${without ? ` ${without} without ${channel === "email" ? "an email address" : "a phone number"} ${without === 1 ? "is" : "are"} skipped.` : ""}`}
+            ? t("Counting clients…")
+            : `${tag ? t.plural(rows.length, { one: "{count} client not on autopay, tagged {tag}.", other: "{count} clients not on autopay, tagged {tag}." }, { tag }) : t.plural(rows.length, { one: "{count} client not on autopay.", other: "{count} clients not on autopay." })}${without ? ` ${channel === "email" ? t.plural(without, { one: "{count} without an email address is skipped.", other: "{count} without an email address are skipped." }) : t.plural(without, { one: "{count} without a phone number is skipped.", other: "{count} without a phone number are skipped." })}` : ""}`}
         </span>
         <FormError error={send.error ?? who.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" icon="send" loading={send.isPending} disabled={who.isPending || !reachable.length}>
-            {reachable.length ? `Send ${plural(reachable.length, "invite")}` : "Send invites"}
+            {reachable.length ? t.plural(reachable.length, { one: "Send {count} invite", other: "Send {count} invites" }) : t("Send invites")}
           </Button>
         </div>
       </form>
@@ -575,36 +578,36 @@ function TagClientsDialog({ mode, clients, onClose, onDone }: { mode: "add" | "r
       ),
     onSuccess: (result) => {
       const names = new Map(clients.map((c) => [c.id, c.display_name]));
-      reportBulk(result, { verb: `${mode === "add" ? "tagged" : "untagged"} ${name}`, one: "client", many: "clients", name: (id) => names.get(id) ?? "A client" });
+      reportBulk(result, { verb: `${mode === "add" ? "tagged" : "untagged"} ${name}`, one: "client", many: "clients", name: (id) => names.get(id) ?? t("A client") });
       onDone();
     },
   });
   const left = clients.length - changing.length;
   return (
-    <Dialog open onClose={onClose} title={mode === "add" ? "Add a tag" : "Remove a tag"} description={`For the ${plural(clients.length, "client")} picked.`}>
+    <Dialog open onClose={onClose} title={mode === "add" ? t("Add a tag") : t("Remove a tag")} description={t.plural(clients.length, { one: "For the {count} client picked.", other: "For the {count} clients picked." })}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (changing.length) save.mutate(); }}>
-        <Field label="Tag">
+        <Field label={t("Tag")}>
           {mode === "add" ? (
             <>
-              <input className="input" list={listId} value={tag} onChange={(e) => setTag(e.target.value)} maxLength={40} required placeholder="VIP, Spring cleanup…" autoComplete="off" />
+              <input className="input" list={listId} value={tag} onChange={(e) => setTag(e.target.value)} maxLength={40} required placeholder={t("VIP, Spring cleanup…")} autoComplete="off" />
               <datalist id={listId}>{known.data?.map((t) => <option key={t} value={t} />)}</datalist>
             </>
           ) : (
             <Select className="select" value={tag} onChange={(e) => setTag(e.target.value)}>
-              {present.map((t) => <option key={t} value={t}>{t} · {plural(clients.filter((c) => has(c, t)).length, "client")}</option>)}
+              {present.map((tg) => <option key={tg} value={tg}>{t.plural(clients.filter((c) => has(c, tg)).length, { one: "{tag} · {count} client", other: "{tag} · {count} clients" }, { tag: tg })}</option>)}
             </Select>
           )}
         </Field>
         {name && left > 0 && (
           <span className="muted small" role="status">
-            {mode === "add" ? `${plural(left, "client")} ${left === 1 ? "has" : "have"} it already.` : `${plural(left, "client")} ${left === 1 ? "doesn't have" : "don't have"} it.`}
+            {mode === "add" ? t.plural(left, { one: "{count} client has it already.", other: "{count} clients have it already." }) : t.plural(left, { one: "{count} client doesn't have it.", other: "{count} clients don't have it." })}
           </span>
         )}
         <FormError error={save.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" icon="tag" loading={save.isPending} disabled={!changing.length}>
-            {!changing.length ? (mode === "add" ? "Add tag" : "Remove tag") : mode === "add" ? `Add to ${plural(changing.length, "client")}` : `Take off ${plural(changing.length, "client")}`}
+            {!changing.length ? (mode === "add" ? t("Add tag") : t("Remove tag")) : mode === "add" ? t.plural(changing.length, { one: "Add to {count} client", other: "Add to {count} clients" }) : t.plural(changing.length, { one: "Take off {count} client", other: "Take off {count} clients" })}
           </Button>
         </div>
       </form>

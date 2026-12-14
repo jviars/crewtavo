@@ -5,7 +5,7 @@
  * charges. From here the office sends the invite, pauses it, or takes the card off. Reads go
  * through the database (RLS keeps them to the same people); actions through the API.
  */
-import { AUTOPAY_BANK_LIMIT_REASON, AUTOPAY_STATUS_TEXT, autopayDueText, methodExpiry, methodLabel } from "@crewtavo/core/autopay";
+import { AUTOPAY_BANK_LIMIT_REASON, autopayDueText, methodExpiry, methodLabel } from "@crewtavo/core/autopay";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
@@ -21,6 +21,7 @@ import { companyCountry, formatDate, formatMoneyCents } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import styles from "./clients.module.css";
+import { msg, t } from "@/lib/i18n";
 
 export interface AutopayMethod {
   id: string;
@@ -99,21 +100,45 @@ export function clientAutopayOf(methods: AutopayMethod[], agreements: AutopayAgr
   return { methods, agreements, live, method, state, since, charges, turnedOff, confirmable };
 }
 
+/** What AUTOPAY_STATUS_TEXT says, marked for the catalog. */
+const CHARGE_STATUS: Record<string, string> = {
+  waiting: msg("Waiting"),
+  needs_approval: msg("Needs your OK"),
+  charging: msg("Charging"),
+  processing: msg("On its way"),
+  paid: msg("Paid"),
+  failed: msg("Failed"),
+  needs_client: msg("Needs client"),
+  called_off: msg("Called off"),
+};
+
+/** When a waiting charge goes, as a whole sentence (autopayDueText says it in English: "tonight", "on Nov 3"). */
+function chargesWhen(when: string): string {
+  switch (when) {
+    case "right away": return t("Charges right away");
+    case "tonight": return t("Charges tonight");
+    case "tomorrow night": return t("Charges tomorrow night");
+    case "today": return t("Charges today");
+    case "tomorrow": return t("Charges tomorrow");
+    default: return t("Charges on {date}", { date: when.replace(/^on /, "") });
+  }
+}
+
 /** How the agreement was made: "Agreed Oct 31, 2026 on their client page", "Confirmed ...", "Recorded by Pat on ...". */
 export function agreedText(a: Pick<AutopayAgreement, "source" | "accepted_at" | "recorded_by_name">): string {
   const day = formatDate(a.accepted_at);
-  if (a.source === "owner") return `Recorded by ${a.recorded_by_name || "an owner"} on ${day}`;
-  if (a.source === "confirmed") return `Confirmed ${day}`;
-  return `Agreed ${day} on their client page`;
+  if (a.source === "owner") return t("Recorded by {name} on {date}", { name: a.recorded_by_name || t("an owner"), date: day });
+  if (a.source === "confirmed") return t("Confirmed {date}", { date: day });
+  return t("Agreed {date} on their client page", { date: day });
 }
 
 /** Where it stands, as a dot and words: colored words only for a card someone has to replace. */
 const STATE_PILL: Record<AutopayState, { label: string; tone: Tone }> = {
-  none: { label: "Not set up", tone: "muted" },
-  active: { label: "Active", tone: "good" },
-  paused: { label: "Paused", tone: "pending" },
-  needs_update: { label: "Needs a new card", tone: "warning" },
-  pending: { label: "Bank account being checked", tone: "info" },
+  none: { label: msg("Not set up"), tone: "muted" },
+  active: { label: msg("Active"), tone: "good" },
+  paused: { label: msg("Paused"), tone: "pending" },
+  needs_update: { label: msg("Needs a new card"), tone: "warning" },
+  pending: { label: msg("Bank account being checked"), tone: "info" },
 };
 
 /** A charge's status: plain words, but red for one that failed and amber for one waiting on the office. */
@@ -159,12 +184,12 @@ export function AutopayCard({ client }: { client: { id: string; display_name: st
     queryClient.invalidateQueries({ queryKey: ["clients", session.company.id] });
   };
   const pause = useMutation({
-    meta: { success: (_: unknown, paused: boolean) => (paused ? "Autopay paused" : "Autopay turned back on") },
+    meta: { success: (_: unknown, paused: boolean) => (paused ? t("Autopay paused") : t("Autopay turned back on")) },
     mutationFn: (paused: boolean) => api.post(`/clients/${client.id}/autopay/pause`, { paused }),
     onSettled: refresh,
   });
   const removeCard = useMutation({
-    meta: { success: "Card removed" },
+    meta: { success: t("Card removed") },
     mutationFn: (methodId: string) => api.post(`/clients/${client.id}/autopay/remove-card`, { payment_method_id: methodId }),
     onSettled: refresh,
   });
@@ -176,88 +201,88 @@ export function AutopayCard({ client }: { client: { id: string; display_name: st
       trigger={<><Icon name="send" size={14} />{label}</>}
       align="start"
       items={[
-        { label: "By email", icon: "mail", onSelect: () => invite.mutate("email"), disabled: !client.email || !features.email },
-        { label: "By text", icon: "messages", onSelect: () => invite.mutate("sms"), disabled: !client.phone || !features.sms },
+        { label: t("By email"), icon: "mail", onSelect: () => invite.mutate("email"), disabled: !client.email || !features.email },
+        { label: t("By text"), icon: "messages", onSelect: () => invite.mutate("sms"), disabled: !client.phone || !features.sms },
       ]}
     />
   );
 
   const section = (pill: ReactNode, body: ReactNode) => (
-    <Section title="Autopay" action={pill} id={`autopay-${client.id}`}>{body}</Section>
+    <Section title={t("Autopay")} action={pill} id={`autopay-${client.id}`}>{body}</Section>
   );
   if (autopay.isPending) return section(null, <div className={styles.autopay} aria-busy="true"><Skeleton width="70%" /><Skeleton width="50%" /></div>);
-  if (autopay.error) return section(null, <ErrorState compact title="Autopay couldn't load" error={autopay.error} onRetry={() => autopay.refetch()} />);
+  if (autopay.error) return section(null, <ErrorState compact title={t("Autopay couldn't load")} error={autopay.error} onRetry={() => autopay.refetch()} />);
 
   const a = autopay.data!;
   const m = a.method;
-  const label = m ? methodLabel(m) : null;
+  const label = m ? methodLabel(m, t) : null;
   const expires = m ? methodExpiry(m) : null;
   const askRemove = async () => {
     if (!m) return;
     const agreed = a.live?.payment_method_id === m.id;
     const body = [
-      agreed ? `Autopay turns off for ${client.display_name}. To turn it back on, they add a card again from their client page.` : `It's taken off ${client.display_name}'s account here.`,
-      m.source === "stripe_import" ? "It stays saved in Stripe." : "It's removed from Stripe too.",
+      agreed ? t("Autopay turns off for {client}. To turn it back on, they add a card again from their client page.", { client: client.display_name }) : t("It's taken off {client}'s account here.", { client: client.display_name }),
+      m.source === "stripe_import" ? t("It stays saved in Stripe.") : t("It's removed from Stripe too."),
     ].join(" ");
-    if (await confirm({ title: `Remove ${label}?`, body, confirmLabel: "Remove card", danger: true })) removeCard.mutate(m.id);
+    if (await confirm({ title: t("Remove {card}?", { card: label }), body, confirmLabel: t("Remove card"), danger: true })) removeCard.mutate(m.id);
   };
   const reachable = (client.email && features.email) || (client.phone && features.sms);
 
   return section(
-    <StatusPill label={STATE_PILL[a.state].label} tone={STATE_PILL[a.state].tone} />,
+    <StatusPill label={t(STATE_PILL[a.state].label)} tone={STATE_PILL[a.state].tone} />,
     <div className={styles.autopay}>
       {m && (
         <span className={styles.method}>
           <Icon name={m.type === "us_bank_account" ? "bank" : "card"} size={14} />
-          <span className="grow">{label}{expires ? ` · expires ${expires}` : ""}</span>
+          <span className="grow">{expires ? t("{card} · expires {date}", { card: label, date: expires }) : label}</span>
         </span>
       )}
       {a.live ? (
         <>
           <p>{agreedText(a.live)}</p>
-          {a.since && <p>Charged from Crewtavo since {formatDate(a.since)}</p>}
-          {a.state === "paused" && <p>Nothing is charged until you turn it back on. Invoices go out with the Pay link meanwhile.</p>}
-          {a.state === "pending" && <p>Charges start once Stripe has checked the bank account. This takes a few days.</p>}
-          {a.state === "needs_update" && <p className={styles.bad}>{m ? "The card was declined or can't be charged. They were sent a link to update it." : "The card was removed. They need to add one again from their client page."}</p>}
+          {a.since && <p>{t("Charged from Crewtavo since {date}", { date: formatDate(a.since) })}</p>}
+          {a.state === "paused" && <p>{t("Nothing is charged until you turn it back on. Invoices go out with the Pay link meanwhile.")}</p>}
+          {a.state === "pending" && <p>{t("Charges start once Stripe has checked the bank account. This takes a few days.")}</p>}
+          {a.state === "needs_update" && <p className={styles.bad}>{m ? t("The card was declined or can't be charged. They were sent a link to update it.") : t("The card was removed. They need to add one again from their client page.")}</p>}
         </>
       ) : (
         <>
-          {a.turnedOff?.revoked_via === "client" && <p>Turned off by the client on {formatDate(a.turnedOff.revoked_at!)}</p>}
+          {a.turnedOff?.revoked_via === "client" && <p>{t("Turned off by the client on {date}", { date: formatDate(a.turnedOff.revoked_at!) })}</p>}
           <p>
             {!a.confirmable
-              ? "Not set up. Send them the link to save a card and agree to be charged after each visit."
+              ? t("Not set up. Send them the link to save a card and agree to be charged after each visit.")
               : m!.source === "stripe_import"
-                ? "Saved in Stripe. Not charged until they confirm autopay."
-                : "Saved, but not charged until they agree to autopay."}
+                ? t("Saved in Stripe. Not charged until they confirm autopay.")
+                : t("Saved, but not charged until they agree to autopay.")}
           </p>
         </>
       )}
 
       {(!a.live && reachable) || a.live || m ? (
         <div className={styles.autopayActions}>
-          {!a.live && reachable && inviteMenu(a.confirmable && m?.source === "stripe_import" ? "Send Confirm autopay link" : "Send autopay invite")}
+          {!a.live && reachable && inviteMenu(a.confirmable && m?.source === "stripe_import" ? t("Send Confirm autopay link") : t("Send autopay invite"))}
           {a.live && (a.state === "paused" ? (
-            <Button size="sm" icon="play" loading={pause.isPending} onClick={() => pause.mutate(false)}>Turn back on</Button>
+            <Button size="sm" icon="play" loading={pause.isPending} onClick={() => pause.mutate(false)}>{t("Turn back on")}</Button>
           ) : (
-            <Button size="sm" icon="pause" loading={pause.isPending} onClick={() => pause.mutate(true)}>Pause</Button>
+            <Button size="sm" icon="pause" loading={pause.isPending} onClick={() => pause.mutate(true)}>{t("Pause")}</Button>
           ))}
-          {m && <Button size="sm" variant="ghost" icon="trash" loading={removeCard.isPending} onClick={askRemove}>Remove card</Button>}
+          {m && <Button size="sm" variant="ghost" icon="trash" loading={removeCard.isPending} onClick={askRemove}>{t("Remove card")}</Button>}
         </div>
       ) : null}
-      {!a.live && !reachable && <p>Add an email or phone to send the link{features.email || features.sms ? "" : ", and connect email in Settings → Email"}.</p>}
+      {!a.live && !reachable && <p>{features.email || features.sms ? t("Add an email or phone to send the link.") : t("Add an email or phone to send the link, and connect email in Settings → Email.")}</p>}
 
       {a.charges.length > 0 && (
         <div className={styles.charges}>
-          <span className={styles.chargesHead}>Recent charges</span>
-          <RelatedList label="Recent charges">
+          <span className={styles.chargesHead}>{t("Recent charges")}</span>
+          <RelatedList label={t("Recent charges")}>
             {a.charges.map((c) => {
               // Paid with nothing on the card (credit the client had in Stripe paid it all): the invoice's total, said so.
               const fromCredit = c.status === "paid" && c.charged_amount !== null && Number(c.charged_amount) === 0;
               const amount = (fromCredit ? null : c.charged_amount) ?? c.invoice?.total ?? null;
-              const what = c.invoice?.number != null ? `Invoice #${c.invoice.number}` : "Next charge";
+              const what = c.invoice?.number != null ? t("Invoice #{number}", { number: c.invoice.number }) : t("Next charge");
               // Over the limit for their bank account: not charged, and the invoice is theirs to pay.
               const overLimit = c.status === "called_off" && c.last_error === AUTOPAY_BANK_LIMIT_REASON;
-              const status = c.status === "waiting" ? `Charges ${autopayDueText(c.due_at, session.company.timezone, undefined, companyCountry())}` : fromCredit ? "Paid from Stripe credit" : overLimit ? "Theirs to pay" : AUTOPAY_STATUS_TEXT[c.status] ?? c.status;
+              const status = c.status === "waiting" ? chargesWhen(autopayDueText(c.due_at, session.company.timezone, undefined, companyCountry())) : fromCredit ? t("Paid from Stripe credit") : overLimit ? t("Theirs to pay") : c.status in CHARGE_STATUS ? t(CHARGE_STATUS[c.status]!) : c.status;
               return (
                 <RelatedRow
                   key={c.id}

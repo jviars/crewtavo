@@ -243,7 +243,6 @@ export default {
   "Railway is connected.": "Railway está conectado.",
   "That was set up while Crewtavo deployed, so it can warn you before Railway stops it. It only reaches its own project, and you can take the access back in Settings → Hosting.": "Eso se configuró mientras se instalaba Crewtavo, así que puede avisarte antes de que Railway lo detenga. Solo llega a su propio proyecto, y puedes quitarle el acceso en Configuración → Alojamiento.",
   // apps/web/src/features/setup/SetupDone.tsx
-  "Set your prices": "Pon tus precios",
   "So quotes and invoices fill themselves in.": "Para que las cotizaciones y las facturas se llenen solas.",
   "Take payments online": "Cobra en línea",
   "Clients pay by card or bank from the link you send.": "Los clientes pagan con tarjeta o con su banco desde el enlace que les envías.",

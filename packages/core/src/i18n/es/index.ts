@@ -9,15 +9,13 @@ import automations from "./automations";
 import beta from "./beta";
 import booking from "./booking";
 import clientErrors from "./clientErrors";
+import clients from "./clients";
 import common from "./common";
 import documents from "./documents";
-import { ERRORS } from "./errors";
 import field from "./field";
 import hub from "./hub";
 import inbox from "./inbox";
-import { LINES } from "./lines";
 import messages from "./messages";
-import { NOTICE_WORDS, NOTICES } from "./notices";
 import office from "./office";
 import print from "./print";
 import publicPages from "./publicPages";
@@ -26,9 +24,12 @@ import server from "./server";
 import setup from "./setup";
 import team from "./team";
 import visit from "./visit";
+import { ERRORS } from "./errors";
+import { LINES } from "./lines";
+import { NOTICE_WORDS, NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { automations, beta, booking, clientErrors, common, documents, field, hub, inbox, messages, office, print, publicPages, recurrence, server, setup, team, visit };
+export const parts = { automations, beta, booking, clientErrors, clients, common, documents, field, hub, inbox, messages, office, print, publicPages, recurrence, server, setup, team, visit };
 
 let installed = false;
 
