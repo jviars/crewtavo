@@ -55,6 +55,8 @@ export const COVERED = [
   // the visit and the office estimate share, so all of it is covered with them.
   "apps/web/src/features/roofing/visit",
   "apps/web/src/features/roofing/estimate/rows.ts",
+  // Shared files the visit renders: the options bar and its records, the estimate list, the notes and what changed.
+  ...["quotes/QuoteOptions.tsx", "quotes/options.ts", "roofing/estimate/EstimateList.tsx", "roofing/estimate/NotesThread.tsx", "roofing/estimate/ChangeList.tsx"].map((f) => `apps/web/src/features/${f}`),
 ];
 
 /** Where t()/msg()/<T> text is read from. */
