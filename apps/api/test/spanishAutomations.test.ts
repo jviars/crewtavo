@@ -163,6 +163,16 @@ describe("a message with a Spanish version", () => {
     expect(calls.find((c) => c.method === "POST" && c.path === "messages")!.body.body).toBe("Hola Ana a las 9:00 a.m.");
   });
 
+  it("says how to stop texts in Spanish, with STOP kept, and in English when the words are English", async () => {
+    world({ clients: [spanishClient()] });
+    const admin = adminClient(env);
+    const ctx = { ...(await buildContext(env, admin, CO, "visit", VISIT, BASE))!, trigger: "visit.reminder" };
+    await performAction(env, admin, ctx, { type: "send_sms", body: "Hi {{client.first_name}}.", es: { body: "Hola {{client.first_name}}." } }, "Text", BASE);
+    expect(sendSms.mock.calls[0]![1].body).toBe("Hola Ana.\n\nResponda STOP para dejar de recibir mensajes.");
+    await performAction(env, admin, ctx, { type: "send_sms", body: "Hi {{client.first_name}}." }, "Text", BASE);
+    expect(sendSms.mock.calls[1]![1].body).toBe("Hi Ana.\n\nReply STOP to opt out.");
+  });
+
   it("is sent in English to a client who reads English", async () => {
     world();
     const admin = adminClient(env);
@@ -274,6 +284,8 @@ describe("the review request in two languages", () => {
     const email = sendEmail.mock.calls[0]![1];
     expect(email.subject).toBe("¿Cómo lo hicimos? Un pequeño favor de Acme Lawn");
     expect(email.text).toContain("Hola Ana, gracias por elegir a Acme Lawn. Si tiene un minuto, ¿nos dejaría una reseña rápida?");
+    expect(email.text).toContain("Cancelar la suscripción: https://");
+    expect(email.html).toContain('<html lang="es-US">');
   });
 
   it("sends the business's Spanish message when it wrote one, and its English to everyone else", async () => {
@@ -288,7 +300,12 @@ describe("the review request in two languages", () => {
   it("sends the business's English to a Spanish client when it wrote only that", async () => {
     asking({ review_message: "Thanks {{client.first_name}}: {{link}}" });
     await ask();
-    expect(sendEmail.mock.calls[0]![1].text).toContain("Thanks Ana: https://");
+    const email = sendEmail.mock.calls[0]![1];
+    expect(email.text).toContain("Thanks Ana: https://");
+    // English words, English all through: no Spanish subject or footer around them.
+    expect(email.subject).toBe("How did we do? A quick favor from Acme Lawn");
+    expect(email.text).toContain("Unsubscribe: https://");
+    expect(email.text).not.toContain("Cancelar");
   });
 });
 

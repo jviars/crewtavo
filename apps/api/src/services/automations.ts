@@ -896,7 +896,7 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
       const kept = { ...ctx, vars: keptVars(ctx) };
       const delivery = await sendToEach(people, (person) => {
         const from = person.contact_id ? forContacts : ctx;
-        const email = renderEmail({ companyName: ctx.company.name, logo: baseUrl ? logoImage(baseUrl, ctx.company.id, ctx.company.settings) : null, text: render(words.body, from), footer: companyFooter(ctx.company) });
+        const email = renderEmail({ companyName: ctx.company.name, logo: baseUrl ? logoImage(baseUrl, ctx.company.id, ctx.company.settings) : null, text: render(words.body, from), footer: companyFooter(ctx.company), locale: words.locale });
         return sendEmail(env, { to: person.to, subject: render(words.subject, from), text: email.text, html: email.html, replyTo: ctx.company.email ?? undefined, fromName: ctx.company.name }, ctx.company.id);
       }, "The email wasn't sent.");
       if (!delivery.went.length) throw sendFailure(delivery);
@@ -955,7 +955,7 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
         const result = await textWithStopLine(
           admin, ctx.company.id, person.to, render(words.body, person.contact_id ? forContacts : ctx),
           (body) => sendSms(env, { to: person.to, body, kept: true }, ctx.company.id),
-          { promotional: Boolean(ctx.campaign?.marketing) },
+          { promotional: Boolean(ctx.campaign?.marketing), ...(words.locale === "es" && { stopLine: translator("es")("Reply STOP to opt out.") }) },
         );
         await noteRefusedText(admin, client, person.to, result, ctx.company.id);
         return result;

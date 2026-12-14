@@ -20,7 +20,7 @@
  * words already say STOP. An ask that went one way but not the other says so (`warning`), with why.
  */
 import { renderTemplate } from "@crewtavo/core";
-import { reviewMessageFor } from "@crewtavo/core/automationStarters";
+import { reviewWordsFor } from "@crewtavo/core/automationStarters";
 import { languageChoice, translator, type Locale } from "@crewtavo/core/i18n";
 import {
   alreadyReviewed,
@@ -171,16 +171,16 @@ const vars = (company: Company, client: ReviewClient, link: string, locale?: Loc
 async function deliver(
   env: Env,
   admin: Db,
-  d: { companyId: string; company: Company; client: ReviewClient; channels: SendChannel[]; text: string; subject: string; record: string; requestId: string; sentBy: string | null; baseUrl: string },
+  d: { companyId: string; company: Company; client: ReviewClient; channels: SendChannel[]; text: string; subject: string; record: string; requestId: string; sentBy: string | null; baseUrl: string; locale?: Locale },
 ): Promise<{ sent: SendChannel[]; errors: string[]; failures: Failure[] }> {
   const sent: SendChannel[] = [];
   const failures: Failure[] = [];
   for (const channel of d.channels) {
     let result: SendResult;
     // A text says how to stop them; the email has one-click unsubscribe.
-    const body = channel === "sms" ? withStopLine(d.text) : d.text;
+    const body = channel === "sms" ? withStopLine(d.text, d.locale === "es" ? translator("es")("Reply STOP to opt out.") : undefined) : d.text;
     if (channel === "email") {
-      result = await emailClient(env, { companyId: d.companyId, company: d.company, client: d.client, subject: d.subject, text: body, baseUrl: d.baseUrl, footer: companyFooter(d.company) });
+      result = await emailClient(env, { companyId: d.companyId, company: d.company, client: d.client, subject: d.subject, text: body, baseUrl: d.baseUrl, footer: companyFooter(d.company), locale: d.locale });
     } else {
       result = await sendSms(env, { to: d.client.phone!, body, kept: true }, d.companyId);
       await noteRefusedText(admin, d.client, d.client.phone!, result, d.companyId);
@@ -316,12 +316,13 @@ export async function sendReviewRequest(env: Env, admin: Db, args: ReviewArgs): 
   if (args.channel === "link") return { sent: false, link, detail: "Link created", id };
 
   // In the client's language when the business has the message in it (its own, or ours until it writes one).
-  const locale = await askLocale(admin, args.companyId, client, settings);
-  const t = translator(locale);
-  const text = renderTemplate(reviewMessageFor(settings, locale), vars(company, client, link, locale));
+  // The subject, greeting, STOP line and footer go with the words: English words, English all through.
+  const words = reviewWordsFor(settings, await askLocale(admin, args.companyId, client, settings));
+  const t = translator(words.locale);
+  const text = renderTemplate(words.text, vars(company, client, link, words.locale));
   const outcome = await deliver(env, admin, {
     companyId: args.companyId, company, client, channels, text, subject: t("How did we do? A quick favor from {company}", { context: "review", company: company.name }), record: "Review request",
-    requestId: id, sentBy: args.createdBy, baseUrl: args.baseUrl,
+    requestId: id, sentBy: args.createdBy, baseUrl: args.baseUrl, locale: words.locale,
   });
   if (!outcome.sent.length) {
     await noteFailedWrite(admin.from("review_requests").update({ status: "failed", error: outcome.errors[0] ?? null }).eq("id", id), "mark a review request failed", { company_id: args.companyId, review_request: id });

@@ -178,7 +178,7 @@ describe("words and numbers on the page", () => {
 
   it("uses the one rule on the Client Hub and the showcase page too", () => {
     const hub = readFileSync(new URL("../src/features/hub/HubPage.tsx", import.meta.url), "utf8");
-    expect(hub).toContain('import { inkOn } from "@/features/documents/words";');
+    expect(hub).toMatch(/import \{[^}]*\binkOn\b[^}]*\} from "@\/features\/documents\/words";/);
     // The Hub's own rule put white on colors as light as mid-grey (2.1:1).
     expect(hub).not.toContain("function inkOn(");
     // The showcase (and every page in the client kit) takes its brand colors from brandStyle.

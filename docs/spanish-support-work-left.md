@@ -80,7 +80,7 @@ campaign text.
 | Crew screens (everything in `COVERED`) | Built. 2,769 Spanish lines, and the report finds 0 English | none |
 | Staff notifications and errors a crew can meet | Built, translated by shape | none |
 | Client pages: Hub, booking form, documents, iPad roof visit, public pages | Built (hidden: Spanish stays off until the owner turns language choice on). Starter terms, package cards and guide-share notes included; a native speaker should read the starter terms first | none |
-| Client emails, texts, PDF and the Hub's API | Not started. Only `services/delivery.ts` uses `translator()` | about 670, plus the words in `pdf/document.typ` |
+| Client emails, texts, PDF, Stripe, automations and invoice lines | Built (hidden, as above). English is pinned word for word by `englishMessages`, `englishPrint`, `englishLines`, `englishAutomations` and `englishStarters` tests. Gaps are listed under package 3 | none in the senders package 3 names |
 | Office screens | Not started | about 17,000 |
 | The rest of the API (errors, office emails) | Not started | about 2,500. Tavo's tool descriptions stay English |
 | `packages/core` (outside the catalog) | Not started | about 1,900 |
@@ -255,6 +255,31 @@ Done when:
 - An automation with a Spanish version sends it.
 - `apps/api/test/sales.test.ts` and `hub.test.ts` have Spanish cases.
 
+Built (2026-12-14), with one change from the plan:
+
+- Item 5 needs no table and no migration. The invoice lines and titles the database writes are read by
+  their shape when a client's page, PDF, Hub or Stripe invoice shows them (`es/lines.ts`,
+  `translateLine`). The database keeps writing the same English, and older invoices read in Spanish
+  too. `packages/core/test/lines.test.ts` holds each shape against the newest text of the function
+  that writes it, so a change of wording there fails until the Spanish follows.
+- The Spanish cases live in `spanishMessages`, `spanishStripe`, `spanishAutomations` and
+  `spanishLines` tests, beside the `english…` pins, rather than in `sales.test.ts` and `hub.test.ts`.
+- Postcards print only the business's own words, so they need nothing.
+
+Left, all small:
+
+- Review reminders go in English (their message, subject and STOP line), even to a Spanish client.
+  There's no Spanish reminder message yet (`settings.reviews.reminder_message`), and the subject
+  "A quick reminder from {company}" in `services/reviews.ts` isn't wrapped in `t()`.
+- The rule editor's preview shows the English version only.
+- A business whose starter message differs from Crewtavo's wording by even one character gets no
+  Spanish from **Add Spanish versions**: it only adds to messages that are word for word a starter.
+- Three ways of writing a date can sit on one client page: "14 dic 2026" (Hub), "14 de diciembre de
+  2026" (the paper) and "14 de dic de 2026" (invoice lines). Each is correct; a native speaker's read
+  should pick one or keep them.
+- No native speaker has read any of it. Start with the starter terms, the automation starters and the
+  review request.
+
 ### 4. Server and database text the office meets
 
 1. Every `HttpError(…)` and `must(…, "… not found.")` in `apps/api/src/routes` and services goes
@@ -403,7 +428,7 @@ by a failing coverage test.
 - [x] 0. Small fixes and a refresh
 - [x] 1. Groundwork
 - [x] 2. Clients: pages
-- [ ] 3. Clients: emails, texts, PDFs, payments, database text
+- [x] 3. Clients: emails, texts, PDFs, payments, database text
 - [ ] 4. Server and database text the office meets
 - [ ] 5.1 Office: the day's office work
 - [ ] 5.2 Office: money, people and stock
