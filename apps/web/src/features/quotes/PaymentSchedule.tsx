@@ -10,7 +10,7 @@
  * (20261113001640_schedule_dates.sql). A copy or a quote from a template has its days to set again,
  * and a day already gone has to be changed before the quote is sent: both are flagged here.
  */
-import { SCHEDULE_AFTER_MAX, SCHEDULE_DUE, scheduleAmounts, scheduleDateProblem, scheduleProblem, scheduleRows, type ScheduleDue, type ScheduleRow } from "@crewtavo/core/money";
+import { DEPOSIT_LAW_NOTE, SCHEDULE_AFTER_MAX, SCHEDULE_DUE, scheduleAmounts, scheduleDateProblem, scheduleProblem, scheduleRows, type ScheduleDue, type ScheduleRow } from "@crewtavo/core/money";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -135,7 +135,7 @@ export function PaymentScheduleCard({ quote, editable, onSaved }: { quote: Sched
     const set = (i: number, change: Partial<DraftRow>) => setDraft(draft.map((d, n) => (n === i ? { ...d, ...change } : d)));
     return (
       <Section title={t("Payment schedule")} className={styles.schedule}>
-        <p className={styles.quiet}>{t("The payments have to come to the total, {total}. The one due when they approve is the deposit.", { total: formatMoneyCents(Number(quote.total ?? 0)) })} {t("Some states cap the deposit on a home-improvement contract: California at $1,000 or 10% of the contract price, whichever is less, and Maryland at one-third of it, for example. Check your state's rules before you ask for more.")}</p>
+        <p className={styles.quiet}>{t("The payments have to come to the total, {total}. The one due when they approve is the deposit.", { total: formatMoneyCents(Number(quote.total ?? 0)) })} {t(DEPOSIT_LAW_NOTE)}</p>
         {draft.map((d, i) => {
           const last = i === draft.length - 1;
           return (

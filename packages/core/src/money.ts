@@ -4,6 +4,7 @@
  * Client Hub as a client picks options, use these so the number they see is the number stored.
  * Amounts are whole cents in BigInt, rounded the way numeric round() does: half away from zero.
  */
+import { msg } from "./i18n";
 
 export type Amount = number | string | null | undefined;
 
@@ -513,8 +514,9 @@ export function scheduleAmounts<T extends ScheduleRow>(rows: readonly T[], total
  * person may not receive a deposit of more than one-third of the home improvement contract price
  * before or at the time of execution" (Bus. Reg. 8-617(b)).
  */
-export const DEPOSIT_LAW_NOTE =
-  "Some states cap the deposit on a home-improvement contract: California at $1,000 or 10% of the contract price, whichever is less, and Maryland at one-third of it, for example. Check your state's rules before you ask for more.";
+export const DEPOSIT_LAW_NOTE = msg(
+  "Some states cap the deposit on a home-improvement contract: California at $1,000 or 10% of the contract price, whichever is less, and Maryland at one-third of it, for example. Check your state's rules before you ask for more.",
+);
 
 /**
  * What's wrong with a schedule, in the editor's words (the database refuses to save it with the

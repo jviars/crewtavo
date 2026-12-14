@@ -21,12 +21,12 @@ import { supabase, unwrap } from "@/lib/api";
 import { can, hasRole, useSession } from "@/lib/session";
 import { readApproval, type ApprovalSection } from "../documents/build";
 import { isSignedQuote, useDocumentTemplate } from "../documents/data";
-import { pickSection, useContractSections } from "../settings/ContractSettings";
+import { pickSection, placeLabel as placeWords, useContractSections } from "../settings/ContractSettings";
 import styles from "./QuoteSections.module.css";
 import { T, t } from "@/lib/i18n";
 
-/** Where a section prints (settings/ContractSettings.tsx placeLabel's English, translated here). */
-const placeLabel = (place: string) => (place === "signatures" ? t("Above the signatures") : t("On the terms pages"));
+/** Where a section prints, as Contract terms names it. */
+const placeLabel = (place: string) => t(placeWords(place));
 
 const EDITABLE = ["draft", "sent", "changes_requested"];
 

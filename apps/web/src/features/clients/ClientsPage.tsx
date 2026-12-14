@@ -17,7 +17,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { EntityStatus } from "@/components/ui/StatusPill";
 import { FilterMenu, FilterTabs, SearchField, SortMenu, Toolbar } from "@/components/ui/Toolbar";
 import { api, supabase, textFilter, unwrap } from "@/lib/api";
-import { inChunks, reportBulk } from "@/lib/bulk";
+import { inChunks, reportBulk, type BulkWords } from "@/lib/bulk";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { dateIn, todayIn, weekStartOf } from "@/lib/format";
 import { msg, t } from "@/lib/i18n";
@@ -95,6 +95,41 @@ export const nameLetter = (name: string) => {
  * By name, the clients under their letter (A, B, C…), as an address book files them. Newest first,
  * under when they were added: this week, this month, earlier (in the company's time zone).
  */
+
+type Sentences = NonNullable<BulkWords["sentences"]>;
+
+/** What was done to clients, said as whole sentences (lib/bulk.ts), in the English bulkOutcome always said. */
+const CLIENT_SENTENCES: Record<"archived" | "restored", Sentences> = {
+  archived: {
+    done: (n) => t.plural(n, { one: "{count} client archived", other: "{count} clients archived" }),
+    notDone: (n) => t.plural(n, { one: "{count} client not archived", other: "{count} clients not archived" }),
+    someDone: (n, failed) => t.plural(n, { one: "{count} client archived, {failed} not", other: "{count} clients archived, {failed} not" }, { failed }),
+    ofNotDone: (failed, n) => t.plural(n, { one: "{failed} of {count} client not archived", other: "{failed} of {count} clients not archived" }, { failed }),
+  },
+  restored: {
+    done: (n) => t.plural(n, { one: "{count} client restored", other: "{count} clients restored" }),
+    notDone: (n) => t.plural(n, { one: "{count} client not restored", other: "{count} clients not restored" }),
+    someDone: (n, failed) => t.plural(n, { one: "{count} client restored, {failed} not", other: "{count} clients restored, {failed} not" }, { failed }),
+    ofNotDone: (failed, n) => t.plural(n, { one: "{failed} of {count} client not restored", other: "{failed} of {count} clients not restored" }, { failed }),
+  },
+};
+
+/** A tag put on clients or taken off them, as whole sentences. */
+const tagSentences = (tag: string, add: boolean): Sentences =>
+  add
+    ? {
+        done: (n) => t.plural(n, { one: "{count} client tagged {tag}", other: "{count} clients tagged {tag}" }, { tag }),
+        notDone: (n) => t.plural(n, { one: "{count} client not tagged {tag}", other: "{count} clients not tagged {tag}" }, { tag }),
+        someDone: (n, failed) => t.plural(n, { one: "{count} client tagged {tag}, {failed} not", other: "{count} clients tagged {tag}, {failed} not" }, { tag, failed }),
+        ofNotDone: (failed, n) => t.plural(n, { one: "{failed} of {count} client not tagged {tag}", other: "{failed} of {count} clients not tagged {tag}" }, { tag, failed }),
+      }
+    : {
+        done: (n) => t.plural(n, { one: "{count} client untagged {tag}", other: "{count} clients untagged {tag}" }, { tag }),
+        notDone: (n) => t.plural(n, { one: "{count} client not untagged {tag}", other: "{count} clients not untagged {tag}" }, { tag }),
+        someDone: (n, failed) => t.plural(n, { one: "{count} client untagged {tag}, {failed} not", other: "{count} clients untagged {tag}, {failed} not" }, { tag, failed }),
+        ofNotDone: (failed, n) => t.plural(n, { one: "{failed} of {count} client not untagged {tag}", other: "{failed} of {count} clients not untagged {tag}" }, { tag, failed }),
+      };
+
 export function groupClients(rows: readonly ClientRow[], sort: SortKey, timeZone: string): Group[] {
   const today = todayIn(timeZone);
   const weekStart = weekStartOf(today);
@@ -241,9 +276,9 @@ export function ClientsPage() {
   const rows = data?.rows ?? [];
   const selection = useSelection(rows.map((c) => c.id), `${filter}|${term}|${tagKey}|${sort}`);
   const chosen = rows.filter((c) => selection.has(c.id));
-  const words = (verb: string) => {
+  const words = (verb: "archived" | "restored") => {
     const names = new Map(rows.map((c) => [c.id, c.display_name]));
-    return { verb, one: "client", many: "clients", name: (id: string) => names.get(id) ?? t("A client") };
+    return { verb, one: "client", many: "clients", name: (id: string) => names.get(id) ?? t("A client"), sentences: CLIENT_SENTENCES[verb] };
   };
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["clients", session.company.id] });
   const archive = async () => {
@@ -578,7 +613,7 @@ function TagClientsDialog({ mode, clients, onClose, onDone }: { mode: "add" | "r
       ),
     onSuccess: (result) => {
       const names = new Map(clients.map((c) => [c.id, c.display_name]));
-      reportBulk(result, { verb: `${mode === "add" ? "tagged" : "untagged"} ${name}`, one: "client", many: "clients", name: (id) => names.get(id) ?? t("A client") });
+      reportBulk(result, { verb: `${mode === "add" ? "tagged" : "untagged"} ${name}`, one: "client", many: "clients", name: (id) => names.get(id) ?? t("A client"), sentences: tagSentences(name, mode === "add") });
       onDone();
     },
   });

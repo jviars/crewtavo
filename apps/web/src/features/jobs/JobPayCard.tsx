@@ -717,12 +717,12 @@ function LineRow({ line, editable, draft, note, saving, onDraft, onSave, onUncha
   onUnchanged: () => void;
   onRemove: () => void;
 }) {
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ text: string; field: "description" | "quantity" | "rate" } | null>(null);
   const d = draft ?? draftOf(line);
   const commit = () => {
     if (!draft) return;
     const change = lineChange(line, draft);
-    setProblem(change.problem);
+    setProblem(change.problem === null ? null : { text: change.problem, field: change.field });
     if (change.patch && Object.keys(change.patch).length) onSave(change.patch);
     else if (change.patch) onUnchanged();
   };
@@ -745,15 +745,15 @@ function LineRow({ line, editable, draft, note, saving, onDraft, onSave, onUncha
       <span className={styles.desc}>
         <input className="input input-sm" value={d.description} maxLength={200} aria-label={t("Description")} onChange={(e) => onDraft({ ...d, description: e.target.value })} onKeyDown={onKey} />
         {noteLine}
-        {problem && <span className="field-error" role="alert">{problem}</span>}
+        {problem && <span className="field-error" role="alert">{t(problem.text)}</span>}
       </span>
       <span className={styles.qty}>
-        <DecimalInput className="input input-sm tabular" inputMode="decimal" value={d.quantity} aria-label={t("Quantity for {description}", { description: line.description })} aria-invalid={problem?.includes("quantity") || undefined} onChange={(e) => onDraft({ ...d, quantity: e.target.value.replace(/[^0-9.]/g, "") })} onKeyDown={onKey} />
+        <DecimalInput className="input input-sm tabular" inputMode="decimal" value={d.quantity} aria-label={t("Quantity for {description}", { description: line.description })} aria-invalid={problem?.field === "quantity" || undefined} onChange={(e) => onDraft({ ...d, quantity: e.target.value.replace(/[^0-9.]/g, "") })} onKeyDown={onKey} />
         <span>{quantityWords(Number(d.quantity) || 0, unit).replace(/^[\d.,]+ /, "")}</span>
       </span>
       <span className={cx("input-group", styles.rate)}>
         <span className="addon">{currencySymbol()}</span>
-        <DecimalInput className="input input-sm tabular" style={{ paddingLeft: 22 }} inputMode="decimal" value={d.rate} aria-label={t("Rate for {description}", { description: line.description })} aria-invalid={problem?.includes("rate") || undefined} onChange={(e) => onDraft({ ...d, rate: e.target.value.replace(/[^0-9.]/g, "") })} onKeyDown={onKey} />
+        <DecimalInput className="input input-sm tabular" style={{ paddingLeft: 22 }} inputMode="decimal" value={d.rate} aria-label={t("Rate for {description}", { description: line.description })} aria-invalid={problem?.field === "rate" || undefined} onChange={(e) => onDraft({ ...d, rate: e.target.value.replace(/[^0-9.]/g, "") })} onKeyDown={onKey} />
       </span>
       <span className={styles.amount}>{saving ? <Skeleton width={60} style={{ marginLeft: "auto" }} /> : amount === null ? null : formatMoneyCents(amount)}</span>
       <Button className={styles.remove} size="sm" variant="ghost" icon="trash" aria-label={t("Remove {description}", { description: line.description })} onClick={onRemove} />

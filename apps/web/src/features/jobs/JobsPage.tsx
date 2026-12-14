@@ -17,7 +17,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { EntityStatus } from "@/components/ui/StatusPill";
 import { FilterTabs, SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { api, searchTerm, supabase, unwrap } from "@/lib/api";
-import { BULK_CHUNK, bulkOutcome, inChunks, reportBulk, type BulkResult } from "@/lib/bulk";
+import { BULK_CHUNK, bulkOutcome, inChunks, reportBulk, type BulkResult, type BulkWords } from "@/lib/bulk";
 import { errorMessage } from "@/lib/errors";
 import { addDaysIso, dateIn, formatDay, formatMoney, formatTime, todayIn } from "@/lib/format";
 import { titleOrClientFilter, useStatusCounts } from "@/lib/listing";
@@ -115,6 +115,47 @@ const byDay = <V extends { scheduled_on: string | null; starts_at?: string | nul
  * Where a job stands, as its row says it: when (the visit it's late on, today's time, the next day,
  * or not on the calendar; a paused job's day back), how many visits are done, and how many are overdue.
  */
+
+type Sentences = NonNullable<BulkWords["sentences"]>;
+
+/** What was done to jobs, said as whole sentences (lib/bulk.ts), in the English bulkOutcome always said. */
+const JOB_SENTENCES: Record<"resumed" | "archived" | "paused", Sentences> = {
+  resumed: {
+    done: (n) => t.plural(n, { one: "{count} job resumed", other: "{count} jobs resumed" }),
+    notDone: (n) => t.plural(n, { one: "{count} job not resumed", other: "{count} jobs not resumed" }),
+    someDone: (n, failed) => t.plural(n, { one: "{count} job resumed, {failed} not", other: "{count} jobs resumed, {failed} not" }, { failed }),
+    ofNotDone: (failed, n) => t.plural(n, { one: "{failed} of {count} job not resumed", other: "{failed} of {count} jobs not resumed" }, { failed }),
+  },
+  archived: {
+    done: (n) => t.plural(n, { one: "{count} job archived", other: "{count} jobs archived" }),
+    notDone: (n) => t.plural(n, { one: "{count} job not archived", other: "{count} jobs not archived" }),
+    someDone: (n, failed) => t.plural(n, { one: "{count} job archived, {failed} not", other: "{count} jobs archived, {failed} not" }, { failed }),
+    ofNotDone: (failed, n) => t.plural(n, { one: "{failed} of {count} job not archived", other: "{failed} of {count} jobs not archived" }, { failed }),
+  },
+  paused: {
+    done: (n) => t.plural(n, { one: "{count} job paused", other: "{count} jobs paused" }),
+    notDone: (n) => t.plural(n, { one: "{count} job not paused", other: "{count} jobs not paused" }),
+    someDone: (n, failed) => t.plural(n, { one: "{count} job paused, {failed} not", other: "{count} jobs paused, {failed} not" }, { failed }),
+    ofNotDone: (failed, n) => t.plural(n, { one: "{failed} of {count} job not paused", other: "{failed} of {count} jobs not paused" }, { failed }),
+  },
+};
+
+/** Jobs given a crew, or left without one, as whole sentences. */
+const crewSentences = (crew: string | null): Sentences =>
+  crew
+    ? {
+        done: (n) => t.plural(n, { one: "{count} job assigned to {crew}", other: "{count} jobs assigned to {crew}" }, { crew }),
+        notDone: (n) => t.plural(n, { one: "{count} job not assigned to {crew}", other: "{count} jobs not assigned to {crew}" }, { crew }),
+        someDone: (n, failed) => t.plural(n, { one: "{count} job assigned to {crew}, {failed} not", other: "{count} jobs assigned to {crew}, {failed} not" }, { crew, failed }),
+        ofNotDone: (failed, n) => t.plural(n, { one: "{failed} of {count} job not assigned to {crew}", other: "{failed} of {count} jobs not assigned to {crew}" }, { crew, failed }),
+      }
+    : {
+        done: (n) => t.plural(n, { one: "{count} job unassigned", other: "{count} jobs unassigned" }),
+        notDone: (n) => t.plural(n, { one: "{count} job not unassigned", other: "{count} jobs not unassigned" }),
+        someDone: (n, failed) => t.plural(n, { one: "{count} job unassigned, {failed} not", other: "{count} jobs unassigned, {failed} not" }, { failed }),
+        ofNotDone: (failed, n) => t.plural(n, { one: "{failed} of {count} job not unassigned", other: "{failed} of {count} jobs not unassigned" }, { failed }),
+      };
+
 export function jobProgress(j: ListedJob, today: string, timeZone: string): { when: string | null; part: string | null; done: number; total: number; overdue: number; sortKey: string } {
   const open = j.visits.filter(OPEN).filter((v) => v.scheduled_on).sort(byDay);
   const late = open.filter((v) => v.scheduled_on! < today);
@@ -241,7 +282,7 @@ export function JobsPage() {
     selection.clear();
     const result = await inChunks([...numbers.keys()], async (chunk) => unwrap(await supabase().from("jobs").update({ paused_at: null }).in("id", chunk).not("paused_at", "is", null).select("id")).map((j) => j.id));
     if (canDispatch) await remakeVisits(result.done);
-    reportBulk(result, { verb: "resumed", one: "job", many: "jobs", name: (id) => `#${numbers.get(id) ?? "?"}` }, { tone: "job" });
+    reportBulk(result, { verb: "resumed", one: "job", many: "jobs", name: (id) => `#${numbers.get(id) ?? "?"}`, sentences: JOB_SENTENCES.resumed }, { tone: "job" });
     void refresh();
   };
   const archive = async () => {
@@ -257,7 +298,7 @@ export function JobsPage() {
       // Only the Archived tab shows archived jobs, and Archive isn't offered there.
       hide: (d, gone) => ({ rows: d.rows.filter((j) => !gone.has(j.id)), total: d.total - d.rows.filter((j) => gone.has(j.id)).length }),
       write: async (chunk) => unwrap(await supabase().from("jobs").update({ status: "archived" }).in("id", chunk).neq("status", "archived").select("id")).map((j) => j.id),
-      words: { verb: "archived", one: "job", many: "jobs", name: (id) => `#${numbers.get(id) ?? "?"}` },
+      words: { verb: "archived", one: "job", many: "jobs", name: (id) => `#${numbers.get(id) ?? "?"}`, sentences: JOB_SENTENCES.archived },
       refresh,
     });
   };
@@ -452,7 +493,7 @@ function PauseJobsDialog({ jobs, left, canSchedule, onClose, onDone }: { jobs: A
       return result;
     },
     onSuccess: (result) => {
-      reportBulk(result, { verb: "paused", one: "job", many: "jobs", name }, { tone: "job" });
+      reportBulk(result, { verb: "paused", one: "job", many: "jobs", name, sentences: JOB_SENTENCES.paused }, { tone: "job" });
       onDone();
     },
   });
@@ -548,7 +589,7 @@ function AssignCrewDialog({ jobs, onClose, onDone }: { jobs: Array<{ id: string;
       if (!r) return;
       const numbers = new Map(jobs.map((j) => [j.id, j.number]));
       const name = (id: string) => `#${numbers.get(id) ?? "?"}`;
-      reportBulk(r.result, { verb: crewName ? t("assigned to {crew}", { crew: crewName }) : t("unassigned"), one: "job", many: "jobs", name }, { tone: "job" });
+      reportBulk(r.result, { verb: crewName ? `assigned to ${crewName}` : "unassigned", one: "job", many: "jobs", name, sentences: crewSentences(crewName || null) }, { tone: "job" });
       // The crew is set either way; say which jobs' visits kept the old one, and why.
       const visits = bulkOutcome(r.visits, { verb: "changed", one: "job", many: "jobs", name }, true);
       if (visits) toast.warning(t.plural(r.visits.failed.length, { one: "Upcoming visits kept the old crew on {count} job", other: "Upcoming visits kept the old crew on {count} jobs" }), { description: visits.description, tone: "job" });
