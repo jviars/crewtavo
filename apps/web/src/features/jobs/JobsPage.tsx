@@ -589,7 +589,8 @@ function AssignCrewDialog({ jobs, onClose, onDone }: { jobs: Array<{ id: string;
       if (!r) return;
       const numbers = new Map(jobs.map((j) => [j.id, j.number]));
       const name = (id: string) => `#${numbers.get(id) ?? "?"}`;
-      reportBulk(r.result, { verb: crewName ? `assigned to ${crewName}` : "unassigned", one: "job", many: "jobs", name, sentences: crewSentences(crewName || null) }, { tone: "job" });
+      // The sentences say it whole, with the crew's name; the verb is only bulk.ts's fallback.
+      reportBulk(r.result, { verb: crewName ? "assigned" : "unassigned", one: "job", many: "jobs", name, sentences: crewSentences(crewName || null) }, { tone: "job" });
       // The crew is set either way; say which jobs' visits kept the old one, and why.
       const visits = bulkOutcome(r.visits, { verb: "changed", one: "job", many: "jobs", name }, true);
       if (visits) toast.warning(t.plural(r.visits.failed.length, { one: "Upcoming visits kept the old crew on {count} job", other: "Upcoming visits kept the old crew on {count} jobs" }), { description: visits.description, tone: "job" });
