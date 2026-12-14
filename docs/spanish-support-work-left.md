@@ -1,10 +1,10 @@
 # Spanish: the work left
 
-A plan for an agent to carry out, one package at a time. Measured on 2026-12-13 against staging at
-`f6d15517`. The design (what's decided and why) is [spanish-support-plan.md](spanish-support-plan.md);
-this file says what order to do it in, what to touch, and when each piece is done. Tick its box in the
-checklist at the end in the same commit that finishes a package, so the next session knows where to
-pick up.
+A plan for an agent to carry out, one chunk at a time, in the order the milestones give. Measured on
+2026-12-13 against staging at `f6d15517`, and the milestones on 2026-12-14 at `b7c493eb`. The design
+(what's decided and why) is [spanish-support-plan.md](spanish-support-plan.md); this file says what
+order to do it in, what to touch, and when each piece is done. Tick its box in the checklist at the end
+in the same commit that finishes a chunk, so the next session knows where to pick up.
 
 ## Rules that aren't in the code
 
@@ -81,14 +81,14 @@ campaign text.
 | Staff notifications and errors a crew can meet | Built, translated by shape | none |
 | Client pages: Hub, booking form, documents, iPad roof visit, public pages | Built (hidden: Spanish stays off until the owner turns language choice on). Starter terms, package cards and guide-share notes included; a native speaker should read the starter terms first | none |
 | Client emails, texts, PDF, Stripe, automations and invoice lines | Built (hidden, as above). English is pinned word for word by `englishMessages`, `englishPrint`, `englishLines`, `englishAutomations` and `englishStarters` tests. Gaps are listed under package 3 | none in what a client is sent. Errors raised in `routes/public.ts` (about 110) and `services/sales.ts` are written in English and read in Spanish only where `es/errors.ts` has their shape; the rest are package 4's |
-| Office screens | Not started | about 17,000 |
+| Office screens | Not started | 16,838 (2026-12-14) |
 | The rest of the API (errors, office emails) | Not started | about 2,500. Tavo's tool descriptions stay English |
 | `packages/core` (outside the catalog) | Not started | about 1,900 |
 | Database errors | About 120 patterns in `es/errors.ts` | 597 distinct `raise exception` texts in `supabase/schema` |
-| Docs site (`crewtavo-website`) | No Spanish | 104 pages, about 220k words |
+| Docs site (`crewtavo-website`) | Spanish at `/es/` since 2026-12-13: all 104 docs pages, home, compare pages and blog. It says the app shows English for now | none |
 
-In all, about 23,000 English strings are left in the app. That's about 17,000 distinct ones, or about
-115k words. About 4,000 of them are sentences built from pieces (around values, links or `${}`). Those
+In all, about 21,700 English strings are left in the app (2026-12-14). Counted once per phrase, that's
+about 16,000, or about 110k words. About 4,000 of them are sentences built from pieces (around values, links or `${}`). Those
 have to be rewritten as whole sentences rather than wrapped. Since the design doc was written, the web
 app has grown from 202 screen files to 496.
 
@@ -98,11 +98,158 @@ app has grown from 202 screen files to 496.
 - Tone: `tú` in the app, `usted` toward clients (design doc §2).
 - Formats: `es-US` only, so US money and numbers with Spanish words. Spanish-speaking businesses
   outside the US (`es-MX`, `es-ES`) are out of scope.
-- The office is in scope but comes last. Each batch ships on its own, so stopping after any package
-  leaves nothing half-done.
-- A native-speaking reviewer reads the text before Spanish is turned on. One isn't needed to build.
+- The office is in scope. What a solo owner uses comes right after crews and clients (milestones 2
+  and 3), since a one-person business is its own office; the rest of the office comes after. Each
+  chunk ships on its own, so stopping after any chunk leaves nothing half-done.
+- Spanish launches as a beta (the owner, 2026-12-14): marked Beta, said to be mostly translated by
+  AI, with a way to report a translation problem. A native speaker's read is welcome but doesn't hold
+  up a launch.
 - Package 8 (the docs site) waits for the owner's decision to release, because published Spanish docs
   would show Spanish as live.
+
+## Milestones to full Spanish
+
+Measured 2026-12-14 with `node scripts/i18n.mjs report <folder>`. About 4,600 Spanish lines are done:
+about 4,300 catalog lines and about 330 patterns. About 21,700 English strings are left: 16,838 on the
+office screens, about 2,500 in the API, about 1,900 in `packages/core` and about 470 database errors.
+
+The milestones put the packages below in the order that serves the most Spanish speakers first:
+crews, then clients, then solo owners who run their own office, then the tools larger businesses use.
+Each milestone is split into chunks of about 1,000 strings or one area, and a chunk is one push to
+staging. The packages say how to do each piece; the milestones say when.
+
+| Milestone | Chunks | Strings | Done after it |
+| --- | --- | --- | --- |
+| 0. Crews and clients (packages 0–3) | done | 4,600 done | 17% |
+| 1. Ready for a beta | 1 | about 300 | 19% |
+| 2. Solo owners: the day's work | 4 | about 3,430 | 32% |
+| 3. Solo owners: setup and settings | 2 | about 1,560 | 38% |
+| 4. Trade tools | 4 | 3,333 | 50% |
+| 5. Money, people and stock | 2 | 2,253 | 59% |
+| 6. Growing the business | 3 | 2,957 | 70% |
+| 7. The rest of settings and apps | 5 | 4,206 | 86% |
+| 8. Server, shared code and database | 5 | about 3,700 | 100% of the strings |
+| 9. AI | 1 | few | |
+| 10. Finish | 1 | few | |
+
+Every screen chunk also takes:
+
+- the server and database errors its screens can show (packages 4.1 and 4.4, for its routes and the
+  functions they call), so a Spanish screen doesn't show an English error;
+- the office notifications its records send (package 4.5);
+- its folders into `COVERED` and its routes into `onSpanishScreen()`;
+- package 5's batch steps, including a look at its screens in Spanish on your own stack at 375px and
+  desktop width, with the switch on locally and never committed.
+
+Who builds: Sonnet rewires the screens (whole sentences, placeholders, plurals, tests). Haiku may fill
+catalog lines for text already in `t()`, once a trial chunk passes review (start with messages, 96
+strings, in 2a). A larger model reviews every chunk before it's pushed. English stays pinned word for
+word by the `english…` tests, and no English expectation changes in a Spanish chunk.
+
+Turning Spanish on is the owner's decision (rule 1). The milestones mark where a launch would make
+sense.
+
+### 1. Ready for a beta (1 chunk, about 300 strings)
+
+All of it behind the switch, so nothing shows while it's off.
+
+- A Beta tag beside Español wherever a language is chosen, and one line saying the Spanish is mostly
+  translated by AI, with a **Report a translation problem** link. Where reports go is the owner's
+  choice: a GitHub issue form (needs a GitHub account) or a form on crewtavo.com that keeps them, as
+  the interest list does.
+- The Spanish starter terms, which print above a client's signature, tell the office they were
+  translated by AI and should be read before use.
+- Package 3's leftovers: review reminders in the client's language (a Spanish default and subject,
+  only while the business hasn't written its own), the rule editor's preview in the tab's language,
+  and one way of writing dates on a client's pages.
+- Errors a crew member or client can still meet in English: the Hub's server errors with no shape in
+  `es/errors.ts`, and database errors raised on the crew's and the client's paths.
+- Package 7 for crews and clients: the two Spanish Playwright runs with axe, and the layout at 375px.
+  Ask the owner before adding the test-only way to turn the switch on (package 7.2).
+- The standing rule (below) goes into AGENTS.md.
+
+Launch point: **Beta 1, crews and clients.** Office screens stay English, as Jobber's admin screens do.
+
+### 2. Solo owners: the day's work (4 chunks, about 2,830 screen strings and 600 server)
+
+- 2a: home (115), requests (153), clients (545), messages (96), pipeline (60).
+- 2b: quotes (494), invoices (503).
+- 2c: jobs (707), schedule (157).
+- 2d: what the database writes about these records: the activity feed (4.6), dates the database
+  spells out (4.7), search titles (4.8) and these records' office notifications (4.5).
+
+After 2d, measure the Spanish file's size (package 5) and again after each milestone.
+
+### 3. Solo owners: setup and settings (2 chunks, about 1,260 screen strings and 300 server)
+
+- 3a: setup (324), sign-in (83), documents (75); starter content in Spanish for a business whose
+  language is `es` (package 5); password reset and sign-in emails in the person's language (4.9).
+- 3b: the settings a solo owner opens (about 780): company, logo, letterhead, templates, contracts,
+  signature, price list and its import, quote settings, next numbers, email, payments and Stripe
+  cards, client notifications, visit notices, schedule and calendar. Client import accepts Spanish
+  headers (package 5, CSV).
+
+Launch point: **Beta 2, solo owners.**
+
+### 4. Trade tools (4 chunks, 3,333 strings)
+
+In the order the owner picks, trades with the most Spanish-speaking crews first:
+
+- 4a: measure (882), with the canvas words in `measure/takeoffSheet.ts`: lawn, landscaping and paving
+  quotes from the map.
+- 4b: roofing (1,277), the office side; the iPad visit is done.
+- 4c: paving (779).
+- 4d: snow (395).
+
+### 5. Money, people and stock (2 chunks, 2,253 strings)
+
+- 5a: finance (338), metrics (395), memberships (118), plans (127).
+- 5b: timesheets (161), dispatch (100), equipment (347), inventory (192), materials (50), files (100),
+  drive (325).
+
+### 6. Growing the business (3 chunks, 2,957 strings)
+
+- 6a: marketing (1,633).
+- 6b: automations (185), the booking form's admin (240), careers (149), website (21).
+- 6c: subcontractors (729).
+
+### 7. The rest of settings and apps (5 chunks, 4,206 strings)
+
+- 7a and 7b: the rest of settings (about 1,470): web address, hosting, storage and backups, team,
+  roles and crew settings, API keys, maps, weather, custom fields, checklists, data export, the Jobber
+  import (check `jobberExport.ts` first, 4.3), usage reports and license.
+- 7c and 7d: apps (2,047).
+- 7e: knowledge base (359), assistant (205), chat (94), legal (30) and anything left; chat slugs and
+  Spanish search in the knowledge base (package 5).
+
+### 8. Server, shared code and database (5 chunks, about 3,700 strings)
+
+What the screen chunks didn't take:
+
+- 8a and 8b: the rest of the API's errors and office emails (4.1).
+- 8c and 8d: `packages/core`'s checks and labels (4.2).
+- 8e: every database error (4.4), with the test that fails when one has no Spanish, and every
+  notification kind (4.5).
+
+### 9. AI (1 chunk)
+
+Package 6: Tavo, KB Ask, Rewrite and campaign drafts in the person's language, and the Translate button.
+
+### 10. Finish (1 chunk)
+
+- `COVERED` becomes all of `apps/web/src`, so a new screen can't slip back.
+- Package 7's runs pass in CI on staging, and the layout holds at 375px across the app.
+- A native speaker reads the most-used lines, from a review sheet like the one made 2026-12-14.
+- The website's lines saying the app shows English for now change, and in-app help links go to
+  `/es/` (package 8).
+
+Launch point: **drop Beta.**
+
+### The standing rule (into AGENTS.md in milestone 1)
+
+Every change that adds words people read adds their Spanish in the same commit: usted toward
+clients, tú toward the team, words from the glossary. A new screen goes into `COVERED` when it's
+made, and an area joins `COVERED` when its chunk lands. English stays exactly as it was.
 
 ## Packages
 
@@ -411,8 +558,9 @@ Done when: both runs pass in CI on staging.
 
 Don't start this until the owner says Spanish is being released.
 
-- `crewtavo-website` (a separate repo): Spanish docs at `/es/`, starting with the crew's and clients'
-  topics. In-app help links go to `/es/` pages where they exist.
+- `crewtavo-website` (a separate repo) already has Spanish at `/es/` (2026-12-13), saying the app
+  shows English for now. At each launch those lines change, and in-app help links go to `/es/` pages
+  where they exist.
 - README and pictures: a line that the app speaks Spanish, and a `--locale es` option for
   `npm run screenshots`, which pins `en-US` today.
 - Release notes follow the owner's release steps.
@@ -425,17 +573,32 @@ by a failing coverage test.
 
 ## Checklist
 
-- [x] 0. Small fixes and a refresh
-- [x] 1. Groundwork
-- [x] 2. Clients: pages
-- [x] 3. Clients: emails, texts, PDFs, payments, database text
-- [ ] 4. Server and database text the office meets
-- [ ] 5.1 Office: the day's office work
-- [ ] 5.2 Office: money, people and stock
-- [ ] 5.3 Office: settings and setup
-- [ ] 5.4 Office: trades
-- [ ] 5.5 Office: marketing and subs
-- [ ] 5.6 Office: apps and the rest, starter content, CSV, chunk size, KB search
-- [ ] 6. AI
-- [ ] 7. Browser tests and layout
-- [ ] 8. Outside the app (held for the owner)
+- [x] 0. Crews and clients (packages 0–3)
+- [ ] 1. Ready for a beta
+- [ ] 2a. Home, requests, clients, messages, pipeline
+- [ ] 2b. Quotes, invoices
+- [ ] 2c. Jobs, schedule
+- [ ] 2d. Activity feed, database dates, search titles, office notifications
+- [ ] 3a. Setup, sign-in, documents, starter content, staff emails
+- [ ] 3b. A solo owner's settings, Spanish import headers
+- [ ] 4a. Measure
+- [ ] 4b. Roofing
+- [ ] 4c. Paving
+- [ ] 4d. Snow
+- [ ] 5a. Finance, metrics, memberships, plans
+- [ ] 5b. Timesheets, dispatch, equipment, inventory, materials, files, drive
+- [ ] 6a. Marketing
+- [ ] 6b. Automations, booking admin, careers, website
+- [ ] 6c. Subcontractors
+- [ ] 7a. Settings, first half of the rest
+- [ ] 7b. Settings, second half of the rest
+- [ ] 7c. Apps, first half
+- [ ] 7d. Apps, second half
+- [ ] 7e. Knowledge base, assistant, chat, legal, the rest
+- [ ] 8a. API errors and office emails, first half
+- [ ] 8b. API errors and office emails, second half
+- [ ] 8c. Shared code, first half
+- [ ] 8d. Shared code, second half
+- [ ] 8e. Every database error and notification kind
+- [ ] 9. AI
+- [ ] 10. Finish
