@@ -226,6 +226,142 @@ export const NOTICES: readonly NoticeGroup[] = [
       ["{reason}. Invoice it from the job when it's sorted out.", "{reason}. Factúralo desde el trabajo cuando se arregle."],
     ],
   },
+
+  // Chunk 2b: quotes, invoices
+  // A quote sent, approved or sent back for changes, over the amount the business asked to hear about
+  {
+    kind: "quote",
+    from: ["private.quote_alert"],
+    titles: [
+      ["Quote #{number} for {amount} was sent to {client}", "La cotización #{number} por {amount} se envió a {client}"],
+      ["{client} approved quote #{number} for {amount}", "{client} aprobó la cotización #{number} por {amount}"],
+      ["{client} asked for changes to quote #{number} for {amount}", "{client} pidió cambios en la cotización #{number} por {amount}"],
+    ],
+    bodies: [["{title}. It's at or above the {amount} you asked to hear about.", "{title}. Llega a {amount} o más, el monto desde el cual pediste que te avisemos."]],
+  },
+  // A client approved a quote online and the deposit isn't paid
+  {
+    kind: "invoice",
+    from: ["private.deposit_unpaid_notify", "public.tell_unpaid_deposits", "public.hub_deposit_invoice"],
+    titles: [
+      ["{client} hasn't paid the {amount} deposit on quote #{number}", "{client} no ha pagado el anticipo de {amount} de la cotización #{number}"],
+      ["{client} owes a {amount} deposit on quote #{number}", "{client} debe un anticipo de {amount} en la cotización #{number}"],
+    ],
+    bodies: [
+      ["They approved it online but the deposit isn't paid yet. Invoice #{number} is for it.", "El cliente la aprobó en línea, pero el anticipo todavía no está pagado. La factura #{number} es la del anticipo."],
+      ["They approved it online. Invoice #{number} is for the deposit: record the payment on it when it comes in.", "El cliente la aprobó en línea. La factura #{number} es la del anticipo: registra el pago ahí cuando llegue."],
+    ],
+  },
+  // A job's payment (installment) turned into an invoice that waits in Drafts
+  {
+    kind: "invoice",
+    from: ["private.make_installment", "private.installment_name"],
+    titles: [["Payment {number} of {count} for job #{number2} is ready to send", "El pago {number} de {count} del trabajo #{number2} está listo para enviar"]],
+    bodies: [["Invoice #{number} for {amount} to {client} is in Drafts.", "La factura #{number} por {amount} para {client} está en Borradores."]],
+  },
+  // A job's payment that went out by itself and couldn't be sent
+  {
+    kind: "invoice",
+    from: ["public.installment_sent", "private.installment_name", "public.make_due_installments"],
+    titles: [["Payment {number} of {count} for job #{number2} wasn't sent", "El pago {number} de {count} del trabajo #{number2} no se envió"]],
+    bodies: [["{wordReason}. It's in Drafts: send it from the invoice.", "{wordReason}. Está en Borradores: envíala desde la factura."]],
+  },
+  // A job's payment that couldn't be turned into an invoice
+  {
+    kind: "job",
+    from: ["private.make_installment", "public.make_due_installments", "private.job_notify", "private.installment_name"],
+    titles: [["Payment {number} of {count} for job #{number2} couldn't be invoiced", "El pago {number} de {count} del trabajo #{number2} no se pudo facturar"]],
+    bodies: [
+      ["{wordReason}. It was tried three times and won't be tried again by itself. Invoice it from the job when it's sorted out.", "{wordReason}. Se intentó tres veces y no se volverá a intentar solo. Factúralo desde el trabajo cuando se resuelva."],
+      ["{wordReason}. Invoice it from the job when it's sorted out.", "{wordReason}. Factúralo desde el trabajo cuando se resuelva."],
+    ],
+  },
+  // Monthly jobs waiting for their invoice (nothing goes out by itself)
+  {
+    kind: "invoice",
+    from: ["public.emit_invoice_reminders"],
+    titles: [
+      ["{job} needs its {wordMonth} invoice", "{job} necesita su factura de {wordMonth}"],
+      ["{count} monthly jobs need their {wordMonth} invoice", "{count} trabajos mensuales necesitan su factura de {wordMonth}"],
+    ],
+    bodies: [["Review and send from Invoices. Nothing goes out by itself.", "Revisa y envía desde Facturas. No sale nada por sí solo."]],
+  },
+
+  // Autopay: a client turned it off, a card went away, the Stripe account changed. (These come before
+  // "Autopay needs {client}" below, which would also read "Autopay needs setting up again for 3 clients".)
+  {
+    kind: "autopay",
+    from: ["private.autopay_notify", "private.autopay_agreement_changed", "private.autopay_method_changed", "public.autopay_account_left"],
+    titles: [
+      ["{client} turned off autopay", "{client} desactivó el pago automático"],
+      ["{client}'s card was removed", "Se eliminó la tarjeta de {client}"],
+      ["Autopay needs setting up again for 1 client", "Hay que volver a configurar el pago automático de 1 cliente"],
+      ["Autopay needs setting up again for {count} clients", "Hay que volver a configurar el pago automático de {count} clientes"],
+    ],
+    bodies: [
+      ["Their invoices go out with the Pay link again.", "Sus facturas vuelven a salir con el enlace de pago."],
+      ["It was taken off in Stripe, so autopay is paused until they add another.", "Se quitó en Stripe, así que el pago automático queda en pausa hasta que agreguen otra."],
+      ["Their saved cards were in the Stripe account you switched from: {names}", "Sus tarjetas guardadas estaban en la cuenta de Stripe de la que cambiaste: {names}"],
+    ],
+  },
+  // A charge that failed, and when it will be tried again
+  {
+    kind: "autopay",
+    from: ["private.autopay_notify", "private.autopay_charge_status"],
+    titles: [["Autopay failed: {client}", "Falló el pago automático: {client}"]],
+    bodies: [["Invoice #{number} · {wordReason}. We'll try again on {date}.", "Factura #{number} · {wordReason}. Lo intentaremos de nuevo el {date}."]],
+  },
+  // A charge that needs the client to do something
+  {
+    kind: "autopay",
+    from: ["private.autopay_notify", "private.autopay_charge_status"],
+    titles: [["Autopay needs {client}", "Pago automático: {client} tiene que actuar"]],
+    bodies: [
+      ["Their bank payment didn't go through, so autopay is paused until they update it.", "Su pago bancario no se completó, así que el pago automático queda en pausa hasta que lo actualicen."],
+      ["The card was declined, so they were sent the Pay link and a way to update their card.", "Se rechazó la tarjeta, así que se les envió el enlace de pago y una forma de actualizar su tarjeta."],
+      ["The card was declined twice, so autopay is paused until they update it.", "Se rechazó la tarjeta dos veces, así que el pago automático queda en pausa hasta que la actualicen."],
+      ["Their bank wants them to confirm the payment.", "Su banco les pide que confirmen el pago."],
+      // The reason the payment processor gave, as it gave it.
+      ["{wordReason}", "{wordReason}"],
+    ],
+  },
+  // A charge over the business's autopay limit, waiting for approval
+  {
+    kind: "autopay",
+    from: ["private.autopay_notify", "private.autopay_charge_status"],
+    titles: [["Approve a {amount} charge for {client}", "Aprueba un cobro de {amount} para {client}"]],
+    bodies: [
+      ["It's over your autopay limit, so it waits for your OK.", "Pasa de tu límite de pago automático, así que espera tu visto bueno."],
+      ["{wordReason}", "{wordReason}"],
+    ],
+  },
+  // An invoice autopay gave up on: send it the usual way
+  {
+    kind: "autopay",
+    from: ["private.autopay_notify", "private.autopay_charge_status"],
+    titles: [["Send invoice #{number} to {client} the usual way", "Envía la factura #{number} a {client} de la forma de siempre"]],
+    bodies: [["{wordReason}", "{wordReason}"]],
+  },
+  {
+    kind: "autopay",
+    from: ["private.autopay_notify", "private.autopay_charge_status"],
+    titles: [["Invoice #{number} for {client} wasn't charged", "No se cobró la factura #{number} de {client}"]],
+    bodies: [["{wordReason}. It's owed as usual; send a reminder if they need the Pay link.", "{wordReason}. Sigue pendiente como siempre; manda un recordatorio si necesitan el enlace de pago."]],
+  },
+  // An invoice over the bank-account limit: the client pays it themselves
+  {
+    kind: "autopay",
+    from: ["private.autopay_notify", "private.autopay_to_client", "public.autopay_sent"],
+    titles: [
+      ["Invoice #{number} went to {client} to pay", "La factura #{number} se envió a {client} para que la pague"],
+      ["Send invoice #{number} to {client}", "Envía la factura #{number} a {client}"],
+    ],
+    bodies: [
+      ["{amount} is over the {amount2} limit for their bank account, so it wasn't taken from it. They were sent the invoice to pay themselves.", "{amount} pasa del límite de {amount2} de su cuenta bancaria, así que no se cobró de ahí. Se les envió la factura para que la paguen ellos mismos."],
+      ["{amount} is over the {amount2} limit for their bank account, so it wasn't taken from it. It couldn't be sent to them ({reason}), so send it from the invoice.", "{amount} pasa del límite de {amount2} de su cuenta bancaria, así que no se cobró de ahí. No se les pudo enviar ({reason}), así que envíala desde la factura."],
+      ["{amount} is over the {amount2} limit for their bank account, so it wasn't taken from it. Look it over before you send it: {wordLook}.", "{amount} pasa del límite de {amount2} de su cuenta bancaria, así que no se cobró de ahí. Revísala antes de enviarla: {wordLook}."],
+    ],
+  },
 ];
 
 /** Words the database drops into those sentences (private.sub_document_words, equipment meters). */
@@ -245,7 +381,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "shop time": "tiempo en el taller",
   "a break": "descanso",
   "other work": "otro trabajo",
-  // Months, in a database error (create_invoice_for_job)
+  // Months: in a database error (create_invoice_for_job) and the invoice reminders
   January: "enero",
   February: "febrero",
   March: "marzo",
@@ -258,4 +394,19 @@ export const NOTICE_WORDS: Record<string, string> = {
   October: "octubre",
   November: "noviembre",
   December: "diciembre",
+  "The card was declined": "Se rechazó la tarjeta",
+  "Autopay was called off": "Se canceló el pago automático",
+  "Autopay was turned off": "Se desactivó el pago automático",
+  "Autopay is paused": "El pago automático está en pausa",
+  "The card was removed": "Se eliminó la tarjeta",
+  "A visit on it was reopened": "Se reabrió una visita de la factura",
+  "Merged into the next charge": "Se juntó con el próximo cobro",
+  "It couldn't be sent": "No se pudo enviar",
+  "It may not have gone out: the server stopped while sending it": "Puede que no haya salido: el servidor se detuvo al enviarla",
+  "It comes to $0.00, so there's nothing to invoice": "Da $0.00, así que no hay nada que facturar",
+  "Includes visits from before autopay started": "Incluye visitas de antes de que empezara el pago automático",
+  "Includes visits autopay didn't queue (finished while it was off, or from a voided invoice)": "Incluye visitas que el pago automático no puso en cola (terminadas mientras estaba apagado, o de una factura anulada)",
+  "Covers days from before autopay started": "Cubre días de antes de que empezara el pago automático",
+  "Their autopay terms don't mention a monthly plan": "Sus términos de pago automático no mencionan un plan mensual",
+  "Includes extra work added to a visit": "Incluye trabajo extra agregado a una visita",
 };

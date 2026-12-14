@@ -4,6 +4,7 @@
  * (jobs/JobPaymentSchedule.tsx): open, it follows the total; signed, it's what was kept with the
  * approval; on the job, each payment says where it is.
  */
+import { DEPOSIT_LAW_NOTE } from "@crewtavo/core/money";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { quoteDocument, quoteSchedule } from "@/features/documents/build";
@@ -20,7 +21,8 @@ const rows = [
 describe("the schedule editor", () => {
   it("says under the payments that some states cap deposits on home-improvement contracts", () => {
     const editor = readFileSync(new URL("../src/features/quotes/PaymentSchedule.tsx", import.meta.url), "utf8");
-    expect(editor).toContain("The one due when they approve is the deposit. {DEPOSIT_LAW_NOTE}");
+    expect(editor).toContain("The one due when they approve is the deposit.");
+    expect(editor).toContain(DEPOSIT_LAW_NOTE);
   });
 });
 

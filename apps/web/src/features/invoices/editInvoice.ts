@@ -6,6 +6,7 @@
  * (its preview), never added up here.
  */
 import { formatMoneyCents } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 export interface InvoiceLine {
   id: string;
@@ -31,10 +32,10 @@ const CREDIT = /^Less (deposit|progress billing) \(invoice #\d+\)$/;
  * credit for one of the job's deposit or progress invoices.
  */
 export function lockedReason(line: Pick<InvoiceLine, "name" | "unit_price" | "kind" | "discount_quote_id">): string | null {
-  if (line.kind === "late_fee") return "Use Remove late fee to take it off.";
-  if (line.kind) return "The minimum charge stays as it was sent.";
-  if (line.discount_quote_id) return "A promo code's discount stays as it was sent.";
-  if (Number(line.unit_price) < 0 && CREDIT.test(line.name)) return "It takes off what another of the job's invoices billed.";
+  if (line.kind === "late_fee") return t("Use Remove late fee to take it off.");
+  if (line.kind) return t("The minimum charge stays as it was sent.");
+  if (line.discount_quote_id) return t("A promo code's discount stays as it was sent.");
+  if (Number(line.unit_price) < 0 && CREDIT.test(line.name)) return t("It takes off what another of the job's invoices billed.");
   return null;
 }
 
@@ -76,10 +77,10 @@ const NUMBER = /^-?\d*\.?\d+$/;
 
 /** What stops the rows being sent, in the screen's words, or null. `locked`: how many lines stay whatever is typed. */
 export function rowsProblem(rows: readonly EditRow[], locked = 0): string | null {
-  if (!rows.length && !locked) return "An invoice needs at least one line.";
-  if (rows.some((r) => !r.name.trim())) return "Give every line a name.";
-  if (rows.some((r) => !NUMBER.test(r.quantity.trim()))) return "Enter how many for every line.";
-  if (rows.some((r) => !NUMBER.test(r.unit_price.trim()))) return "Enter a price for every line.";
+  if (!rows.length && !locked) return t("An invoice needs at least one line.");
+  if (rows.some((r) => !r.name.trim())) return t("Give every line a name.");
+  if (rows.some((r) => !NUMBER.test(r.quantity.trim()))) return t("Enter how many for every line.");
+  if (rows.some((r) => !NUMBER.test(r.unit_price.trim()))) return t("Enter a price for every line.");
   return null;
 }
 
@@ -117,10 +118,10 @@ export function resultWords(result: EditResult): string {
   const paid = Number(result.amount_paid);
   const balance = Number(result.balance_due);
   const moved = total !== Number(result.old_total);
-  const parts = [`Total ${formatMoneyCents(total)}${moved ? ` (was ${formatMoneyCents(Number(result.old_total))})` : ""}`];
-  if (paid !== 0) parts.push(`${formatMoneyCents(paid)} paid`);
-  if (result.status === "paid" && result.old_status !== "paid") parts.push("paid in full");
-  else if (balance > 0) parts.push(`${formatMoneyCents(balance)} ${result.old_status === "paid" ? "now owed" : "to pay"}`);
+  const parts = [moved ? t("Total {total} (was {old})", { total: formatMoneyCents(total), old: formatMoneyCents(Number(result.old_total)) }) : t("Total {total}", { total: formatMoneyCents(total) })];
+  if (paid !== 0) parts.push(t("{amount} paid", { amount: formatMoneyCents(paid) }));
+  if (result.status === "paid" && result.old_status !== "paid") parts.push(t("paid in full"));
+  else if (balance > 0) parts.push(result.old_status === "paid" ? t("{amount} now owed", { amount: formatMoneyCents(balance) }) : t("{amount} to pay", { amount: formatMoneyCents(balance) }));
   return parts.join(" · ");
 }
 
@@ -133,7 +134,7 @@ export function resultWords(result: EditResult): string {
  */
 export function editOffer(invoice: { status: string }, state: { fromStripe: boolean; charging: boolean; bankOnItsWay: boolean }): { offered: boolean; waits: string | null } {
   if (["draft", "void", "written_off"].includes(invoice.status) || state.fromStripe) return { offered: false, waits: null };
-  if (state.charging) return { offered: true, waits: "The card is being charged right now. Try again in a few minutes." };
-  if (state.bankOnItsWay) return { offered: true, waits: "A bank payment for this invoice is on its way. Edit it once that clears or bounces." };
+  if (state.charging) return { offered: true, waits: t("The card is being charged right now. Try again in a few minutes.") };
+  if (state.bankOnItsWay) return { offered: true, waits: t("A bank payment for this invoice is on its way. Edit it once that clears or bounces.") };
   return { offered: true, waits: null };
 }

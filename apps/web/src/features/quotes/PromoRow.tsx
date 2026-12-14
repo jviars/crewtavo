@@ -2,7 +2,7 @@
  * The discount lines in a quote's or invoice's totals: a promo code (applied, or a box to enter
  * one) or a plain dollar discount. The database checks each code's rules and recalculates totals.
  */
-import { promoRuleWords } from "@crewtavo/core/promos";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
@@ -11,9 +11,13 @@ import { MoneyInput } from "@/components/ui/MoneyInput";
 import { api } from "@/lib/api";
 import { formatMoneyCents } from "@/lib/format";
 import { offerLabel } from "../marketing/PromoCodes";
+import { getLocale, T, t } from "@/lib/i18n";
 
 /** `every_visit`: on a quote, whether it comes off every visit of recurring work or once (older pages leave it out). */
 export type AppliedPromo = { code: string; kind: string; value: number; description: string | null; every_visit?: boolean | null } | null;
+
+/** A sentence carried on after a colon, as the sentence it is. */
+const lowerFirst = (sentence: string) => `${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
 
 export function DiscountRows({
   kind,
@@ -57,7 +61,7 @@ export function DiscountRows({
   const [code, setCode] = useState("");
   const path = `/${kind === "quote" ? "quotes" : "invoices"}/${id}/promo`;
   const apply = useMutation({
-    meta: { inline: true, success: (r: { code: string }) => `${r.code} applied`, tone: kind },
+    meta: { inline: true, success: (r: { code: string }) => t("{code} applied", { code: r.code }), tone: kind },
     mutationFn: (value: string) => api.post<{ code: string; discount_amount: number }>(path, { code: value }),
     onSuccess: () => {
       setEntering(false);
@@ -66,7 +70,7 @@ export function DiscountRows({
     },
   });
   const remove = useMutation({
-    meta: { success: "Promo code removed", tone: kind },
+    meta: { success: t("Promo code removed"), tone: kind },
     mutationFn: () => api.delete(path),
     onSuccess: onChanged,
   });
@@ -77,8 +81,8 @@ export function DiscountRows({
       <div className="line" style={{ alignItems: "flex-start" }}>
         <span className="promo-applied">
           <span className="promo-code">{promo.code}</span>
-          <span className="muted small">{offerLabel(promo)}{kind === "quote" && promo.every_visit != null ? ` · ${promoRuleWords(promo.every_visit)}` : ""}</span>
-          {canChangePromo && <Button size="sm" variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>}
+          <span className="muted small">{kind === "quote" && promo.every_visit != null ? (promo.every_visit ? t("{offer} · off every visit", { offer: offerLabel(promo) }) : t("{offer} · one-time discount", { offer: offerLabel(promo) })) : offerLabel(promo)}</span>
+          {canChangePromo && <Button size="sm" variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>{t("Remove")}</Button>}
         </span>
         <span className="nowrap">−{formatMoneyCents(shown)}</span>
       </div>
@@ -89,34 +93,34 @@ export function DiscountRows({
     <>
       {(canEditDiscount || discount > 0) && (
         <div className="line">
-          <span>Discount</span>
-          {canEditDiscount ? <MoneyInput label="Discount" value={discount} max={Math.max(subtotal, 0)} onSave={onSaveDiscount} onEdit={onEditDiscount} onUnchanged={onUnchangedDiscount} /> : <span>−{formatMoneyCents(shown)}</span>}
+          <span>{t("Discount")}</span>
+          {canEditDiscount ? <MoneyInput label={t("Discount")} value={discount} max={Math.max(subtotal, 0)} onSave={onSaveDiscount} onEdit={onEditDiscount} onUnchanged={onUnchangedDiscount} /> : <span>−{formatMoneyCents(shown)}</span>}
         </div>
       )}
       {canChangePromo && suggestedCode && !entering && (
         <div className="callout callout-info" style={{ margin: "4px 0", padding: "8px 10px" }}>
-          <div className="grow small">The client entered <strong className="mono">{suggestedCode}</strong> {suggestedFrom === "website" ? "on your website form" : "when they booked"}.</div>
-          <Button size="sm" loading={apply.isPending} onClick={() => apply.mutate(suggestedCode)}>Apply</Button>
+          <div className="grow small">{suggestedFrom === "website" ? <T text="The client entered <mono>{code}</mono> on your website form." mono={(s) => <strong className="mono">{s}</strong>} code={suggestedCode} /> : <T text="The client entered <mono>{code}</mono> when they booked." mono={(s) => <strong className="mono">{s}</strong>} code={suggestedCode} />}</div>
+          <Button size="sm" loading={apply.isPending} onClick={() => apply.mutate(suggestedCode)}>{t("Apply")}</Button>
         </div>
       )}
       {canChangePromo && !suggestedCode && rejected && !entering && (
         <div className="callout" style={{ margin: "4px 0", padding: "8px 10px" }}>
           <div className="grow small muted">
-            The client entered <strong className="mono">{rejected.code}</strong> on your website form.
-            {rejected.problem ? ` It wasn't applied: ${rejected.problem.charAt(0).toLowerCase()}${rejected.problem.slice(1)}` : " It wasn't applied."}
+            <T text="The client entered <mono>{code}</mono> on your website form." mono={(s) => <strong className="mono">{s}</strong>} code={rejected.code} />{" "}
+            {rejected.problem ? t("It wasn't applied: {problem}", { problem: lowerFirst(translateError(getLocale(), rejected.problem)) }) : t("It wasn't applied.")}
           </div>
         </div>
       )}
       {canChangePromo && (
         entering ? (
           <form className="promo-entry" onSubmit={(e: FormEvent) => { e.preventDefault(); if (code.trim()) apply.mutate(code.trim()); }}>
-            <input className="input input-sm mono grow" aria-label="Promo code" placeholder="Promo code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={24} autoFocus />
+            <input className="input input-sm mono grow" aria-label={t("Promo code")} placeholder={t("Promo code")} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={24} autoFocus />
             {/* Outlined: inside the totals, the page's next step keeps the only solid button. */}
-            <Button size="sm" type="submit" loading={apply.isPending} disabled={!code.trim()}>Apply</Button>
-            <Button size="sm" variant="ghost" onClick={() => { setEntering(false); apply.reset(); }}>Cancel</Button>
+            <Button size="sm" type="submit" loading={apply.isPending} disabled={!code.trim()}>{t("Apply")}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setEntering(false); apply.reset(); }}>{t("Cancel")}</Button>
           </form>
         ) : (
-          <div className="line"><Button size="sm" variant="ghost" icon="tag" onClick={() => setEntering(true)}>Add promo code</Button></div>
+          <div className="line"><Button size="sm" variant="ghost" icon="tag" onClick={() => setEntering(true)}>{t("Add promo code")}</Button></div>
         )
       )}
       <FormError error={apply.error} />

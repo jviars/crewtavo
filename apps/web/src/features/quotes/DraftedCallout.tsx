@@ -14,6 +14,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { supabase, unwrap } from "@/lib/api";
+import { T, t } from "@/lib/i18n";
 
 export interface Drafted {
   by: "claude" | "price_list";
@@ -55,10 +56,14 @@ function cutList(value: unknown): { shown: number; of: number } | null {
 }
 
 /** Said when the price list was too long to go by whole, so a missing line isn't taken for the draft's judgement. */
-export const cutListWords = (d: Drafted): string | null =>
-  d.price_list
-    ? `Your price list has ${d.price_list.of.toLocaleString("en-US")} items, and ${d.by === "claude" ? "the AI was shown" : "this draft went by"} the first ${d.price_list.shown.toLocaleString("en-US")}. Check that nothing further down is missing.`
-    : null;
+export function cutListWords(d: Drafted): string | null {
+  if (!d.price_list) return null;
+  const total = d.price_list.of.toLocaleString("en-US");
+  const shown = d.price_list.shown.toLocaleString("en-US");
+  return d.by === "claude"
+    ? t("Your price list has {total} items, and the AI was shown the first {shown}. Check that nothing further down is missing.", { total, shown })
+    : t("Your price list has {total} items, and this draft went by the first {shown}. Check that nothing further down is missing.", { total, shown });
+}
 
 /** Whether Claude's description is still to be used: there is one, and the quote's message isn't it already. */
 export const descriptionWaiting = (d: Drafted, message: string | null | undefined) => Boolean(d.description) && (message ?? "").trim() !== d.description;
@@ -78,10 +83,18 @@ export function readyDraft<T extends { status: string; drafted?: unknown }>(quot
 
 /** What the callout says first: who drafted it, and from what. */
 export function draftedWords(d: Drafted, checkNames: readonly string[]): string[] {
-  const from = d.request_number ? `request #${d.request_number}` : "the request";
+  const number = d.request_number;
   // A draft that came with no lines isn't said to be drafted: its note says why, and to add them.
-  const out = [d.lines === 0 ? `Started from ${from}.` : d.by === "claude" ? `Written by AI: this was drafted from ${from} and your price list. It can be wrong, so check every line, quantity and price before you send it.` : `Drafted from ${from} and your price list. Look it over before you send it.`];
-  if (checkNames.length) out.push(`Check the quantity on ${checkNames.join(", ")}: the request didn't say, so it's 1.`);
+  const first =
+    d.lines === 0
+      ? number ? t("Started from request #{number}.", { number }) : t("Started from the request.")
+      : d.by === "claude"
+        ? number
+          ? t("Written by AI: this was drafted from request #{number} and your price list. It can be wrong, so check every line, quantity and price before you send it.", { number })
+          : t("Written by AI: this was drafted from the request and your price list. It can be wrong, so check every line, quantity and price before you send it.")
+        : number ? t("Drafted from request #{number} and your price list. Look it over before you send it.", { number }) : t("Drafted from the request and your price list. Look it over before you send it.");
+  const out = [first];
+  if (checkNames.length) out.push(t("Check the quantity on {names}: the request didn't say, so it's 1.", { names: checkNames.join(", ") }));
   if (d.note) out.push(d.note);
   const cut = cutListWords(d);
   if (cut) out.push(cut);
@@ -102,7 +115,7 @@ export function DraftedCallout({ quoteId, message, drafted, lines, requestId, ad
   const [showNotes, setShowNotes] = useState(false);
   const d = readDrafted(drafted);
   const useDescription = useMutation({
-    meta: { success: "Message set. Read it over before you send the quote." },
+    meta: { success: t("Message set. Read it over before you send the quote.") },
     mutationFn: async () => unwrap(await supabase().from("quotes").update({ message: d!.description! }).eq("id", quoteId)),
     onSuccess: onChanged,
   });
@@ -118,16 +131,16 @@ export function DraftedCallout({ quoteId, message, drafted, lines, requestId, ad
         {rest.map((line, i) => <span key={i} style={{ fontWeight: 400 }}>{line}</span>)}
         {d.by === "price_list" && (!d.note || d.lines === 0) && (
           <span className="small" style={{ fontWeight: 400 }}>
-            {admin ? <>Turn on <Link to="/settings?tab=company">Draft quotes with AI</Link> in Settings → Company to draft them better.</> : "An owner or admin can turn on Draft quotes with AI in Settings → Company, which drafts them better."}
+            {admin ? <T text="Turn on <link>Draft quotes with AI</link> in Settings → Company to draft them better." link={(s) => <Link to="/settings?tab=company">{s}</Link>} /> : t("An owner or admin can turn on Draft quotes with AI in Settings → Company, which drafts them better.")}
           </span>
         )}
         {descriptionWaiting(d, message) && (
           <div className="stack-sm" style={{ gap: 4, fontWeight: 400 }}>
-            <span className="small">AI suggested this message for the client. It was written from what they typed, so it isn't on the quote unless you use it:</span>
+            <span className="small">{t("AI suggested this message for the client. It was written from what they typed, so it isn't on the quote unless you use it:")}</span>
             <p className="pre-wrap small" style={{ margin: 0 }}>“{d.description}”</p>
             {canEdit && (
               <Button size="sm" style={{ justifySelf: "start" }} loading={useDescription.isPending} onClick={() => useDescription.mutate()}>
-                {(message ?? "").trim() ? "Use as the message instead" : "Use as the message"}
+                {(message ?? "").trim() ? t("Use as the message instead") : t("Use as the message")}
               </Button>
             )}
           </div>
@@ -135,12 +148,12 @@ export function DraftedCallout({ quoteId, message, drafted, lines, requestId, ad
         {d.notes && (
           <>
             <button type="button" className="link-btn small" style={{ justifySelf: "start" }} aria-expanded={showNotes} onClick={() => setShowNotes(!showNotes)}>
-              {showNotes ? "Hide what they answered" : "What they answered"}
+              {showNotes ? t("Hide what they answered") : t("What they answered")}
             </button>
             {showNotes && <p className="pre-wrap small" style={{ margin: 0, fontWeight: 400 }}>{d.notes}</p>}
           </>
         )}
-        {requestId && <Link className="small" style={{ fontWeight: 400 }} to={`/requests/${requestId}`}>Open the request</Link>}
+        {requestId && <Link className="small" style={{ fontWeight: 400 }} to={`/requests/${requestId}`}>{t("Open the request")}</Link>}
       </div>
     </div>
   );

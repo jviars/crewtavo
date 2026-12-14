@@ -45,7 +45,7 @@ import { EntityStatus } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { ApiError, errorMessage, isAuthError, isNetworkError, isRestarting } from "@/lib/errors";
 import { addressLine, companyCountry, currencySymbol, formatDate, formatMoney, formatMoneyCents, formatTaxRate, timeAgo, todayIn } from "@/lib/format";
-import { clientLocale, type Locale } from "@/lib/i18n";
+import { clientLocale, msg, T, t, type Locale } from "@/lib/i18n";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -95,7 +95,7 @@ import { SendEstimateDialog } from "../roofing/flow/SendEstimateDialog";
 import { PackagePicture } from "../roofing/PackageCards";
 import { lineSums, LineItems, visibleLines } from "./LineItems";
 import { OpenedWhen } from "./OpenedWhen";
-import { ALREADY_ANSWERED, duplicateQuote, hasOptionArt, optionsOpen, optionTabs, quoteOptionsKey, showOption, sortOptions, useQuoteOptions, viewedOption, type OptionsQuote, type QuoteOptionRow } from "./options";
+import { duplicateQuote, hasOptionArt, optionsOpen, optionTabs, quoteOptionsKey, showOption, sortOptions, useQuoteOptions, viewedOption, type OptionsQuote, type QuoteOptionRow } from "./options";
 import styles from "./QuotePage.module.css";
 import { depthLines, lineDepths, type DepthLine } from "./depths";
 import { AddOptionsDialog, QuoteOptions } from "./QuoteOptions";
@@ -114,7 +114,7 @@ export { SendDialog } from "./SendDialog";
 const EDITABLE = ["draft", "sent", "changes_requested"];
 /** Before the quote has loaded: the business's default template. */
 const NO_QUOTE = { template_id: null, approval: null };
-const LOST_REASONS = ["Price was too high", "Went with another company", "Timing didn't work", "No response", "Scope changed", "Other"];
+const LOST_REASONS = [msg("Price was too high"), msg("Went with another company"), msg("Timing didn't work"), msg("No response"), msg("Scope changed"), msg("Other")];
 /** The totals card's figures, to the cent as the quote prints them, rolling to their new values. */
 
 /**
@@ -142,7 +142,7 @@ async function loadQuoteRow(id: string) {
       .eq("id", id)
       .order("sort", { referencedTable: "lines" })
       .maybeSingle(),
-    "This quote",
+    t("This quote"),
   );
 }
 type QuoteRow = Awaited<ReturnType<typeof loadQuote>>;
@@ -205,8 +205,8 @@ export function tabTotals(q: TabQuote, lines: readonly OptionLine[], optionId: s
 
 /** What the totals card says it's for, on a quote that offers options. */
 export function totalsCaption(name: string, { shown, signed }: { shown: boolean; signed: boolean }): string {
-  if (signed) return shown ? `For ${name}, the option they chose` : `For ${name}, if they had chosen it`;
-  return shown ? `For ${name}, the option shown first` : `For ${name}, if they choose it`;
+  if (signed) return shown ? t("For {name}, the option they chose", { name }) : t("For {name}, if they had chosen it", { name });
+  return shown ? t("For {name}, the option shown first", { name }) : t("For {name}, if they choose it", { name });
 }
 
 /**
@@ -427,8 +427,8 @@ export function QuotePage() {
   const templates = useTemplates();
   // The look it prints with: the template it was signed on once it's signed, else the one it's set to.
   const { template } = useQuoteTemplate(q ?? NO_QUOTE);
-  useDocumentTitle(q ? (q.is_template ? q.title : `Quote #${q.number}`) : "Quote");
-  useRememberRecent(session.company.id, q ? { kind: "quote", id: q.id, title: q.title, subtitle: q.is_template ? "Quote template" : `Quote #${q.number} · ${q.client?.display_name ?? ""}`, path: `/quotes/${q.id}` } : null);
+  useDocumentTitle(q ? (q.is_template ? q.title : t("Quote #{number}", { number: q.number })) : t("Quote"));
+  useRememberRecent(session.company.id, q ? { kind: "quote", id: q.id, title: q.title, subtitle: q.is_template ? t("Quote template") : t("Quote #{number} · {client}", { number: q.number, client: q.client?.display_name ?? "" }), path: `/quotes/${q.id}` } : null);
 
   const history = useQuery({
     queryKey: ["quote", id, "history"],
@@ -450,7 +450,7 @@ export function QuotePage() {
   };
   const update = useMutation({
     meta: {
-      success: (_: unknown, patch: TablesUpdate<"quotes">) => (patch.status === "approved" ? "Marked approved" : patch.status === "lost" ? "Marked lost" : patch.status === "archived" ? "Quote archived" : patch.status === "draft" ? "Moved back to draft" : null),
+      success: (_: unknown, patch: TablesUpdate<"quotes">) => (patch.status === "approved" ? t("Marked approved") : patch.status === "lost" ? t("Marked lost") : patch.status === "archived" ? t("Quote archived") : patch.status === "draft" ? t("Moved back to draft") : null),
       tone: "quote",
     },
     mutationFn: async (patch: TablesUpdate<"quotes">) => unwrap(await supabase().from("quotes").update(patch).eq("id", id)),
@@ -477,15 +477,15 @@ export function QuotePage() {
   const approve = useMutation({
     meta: {
       inline: choosing !== null,
-      success: (_: unknown, v: { convert: boolean }) => (!v.convert ? "Marked approved" : quote.data?.change_order_for ? "Added to the job" : "Converted to a job"),
+      success: (_: unknown, v: { convert: boolean }) => (!v.convert ? t("Marked approved") : quote.data?.change_order_for ? t("Added to the job") : t("Converted to a job")),
       tone: choosing === "convert" ? "job" : "quote",
     },
     mutationFn: async ({ optionId, convert }: { optionId: string | null; convert: boolean }) => {
       approvedOnly.current = false;
       const current = quote.data!;
-      const now = unwrapOne(await supabase().from("quotes").select("status, option_id, change_order_for").eq("id", id).maybeSingle(), "This quote");
+      const now = unwrapOne(await supabase().from("quotes").select("status, option_id, change_order_for").eq("id", id).maybeSingle(), t("This quote"));
       const steps = approveSteps(now, optionId, convert);
-      if (!steps) throw new ApiError("This quote isn't open to approve any more. Look it over again.", 409);
+      if (!steps) throw new ApiError(t("This quote isn't open to approve any more. Look it over again."), 409);
       if (steps.includes("approve")) {
         const templates = await queryClient.fetchQuery({ ...templatesQuery(session.company.id), staleTime: 0 });
         const approval = await approvalFor(current, options, optionId, { companyId: session.company.id, name: session.profile.full_name || "Office", templates, trade: session.company.trade_preset });
@@ -494,7 +494,7 @@ export function QuotePage() {
         const saved = unwrap(
           await supabase().from("quotes").update({ status: "approved", approved_at: new Date().toISOString(), approval: approval as unknown as Json }).eq("id", id).in("status", EDITABLE).select("id"),
         );
-        if (!saved.length) throw new ApiError(`${ALREADY_ANSWERED} Look it over again.`, 409);
+        if (!saved.length) throw new ApiError(t("The client has already answered this quote. Look it over again."), 409);
       }
       if (!convert) return null;
       // A change order joins its job as it's approved.
@@ -510,13 +510,13 @@ export function QuotePage() {
     onError: (error) => {
       if (!approvedOnly.current) return;
       setChoosing(null);
-      toast.error("Marked approved, but the job wasn't made", { description: errorMessage(error), action: { label: "Try again", onClick: () => convert.mutate() } });
+      toast.error(t("Marked approved, but the job wasn't made"), { description: errorMessage(error), action: { label: t("Try again"), onClick: () => convert.mutate() } });
     },
     // Even when it didn't go through, the option they chose may have been saved.
     onSettled: refresh,
   });
   const convert = useMutation({
-    meta: { success: () => (quote.data?.change_order_for ? "Added to the job" : "Converted to a job"), tone: "job" },
+    meta: { success: () => (quote.data?.change_order_for ? t("Added to the job") : t("Converted to a job")), tone: "job" },
     mutationFn: () => api.post<{ job_id: string }>(`/quotes/${id}/convert`),
     onSuccess: (res) => {
       refresh();
@@ -524,7 +524,7 @@ export function QuotePage() {
     },
   });
   const copy = useMutation({
-    meta: { success: "Quote copied as a new draft", tone: "quote" },
+    meta: { success: t("Quote copied as a new draft"), tone: "quote" },
     mutationFn: () => duplicateQuote(id),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["quotes", session.company.id] });
@@ -538,11 +538,11 @@ export function QuotePage() {
     onSuccess: (templateId) => {
       setDialog(null);
       queryClient.invalidateQueries({ queryKey: ["quotes", session.company.id] });
-      toast.success("Saved as a quote template", { description: "New quotes can start from it.", action: { label: "Open it", onClick: () => navigate(`/quotes/${templateId}`) } });
+      toast.success(t("Saved as a quote template"), { description: t("New quotes can start from it."), action: { label: t("Open it"), onClick: () => navigate(`/quotes/${templateId}`) } });
     },
   });
   const remove = useMutation({
-    meta: { success: () => (quote.data?.is_template ? "Quote template deleted" : "Quote deleted"), tone: "quote" },
+    meta: { success: () => (quote.data?.is_template ? t("Quote template deleted") : t("Quote deleted")), tone: "quote" },
     mutationFn: async () => unwrap(await supabase().from("quotes").delete().eq("id", id)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["quotes", session.company.id] });
@@ -559,7 +559,7 @@ export function QuotePage() {
 
   if (quote.isPending || (optionRows.isPending && !optionRows.error)) return <DetailSkeleton />;
   if (quote.error || !q || optionRows.error) {
-    return <PageError error={quote.error ?? optionRows.error} onRetry={() => void Promise.all([quote.refetch(), optionRows.refetch()])} back={<BackLink to="/quotes">Quotes</BackLink>} />;
+    return <PageError error={quote.error ?? optionRows.error} onRetry={() => void Promise.all([quote.refetch(), optionRows.refetch()])} back={<BackLink to="/quotes">{t("Quotes")}</BackLink>} />;
   }
   // A quote template: its contents are edited here as a quote's are, but it's never sent, so
   // nothing about a client, sending or what comes after shows.
@@ -577,7 +577,7 @@ export function QuotePage() {
   // The picker beside the totals. A signed quote keeps the template it was signed on.
   const templateRows = templates.data ?? [];
   const frozen = signedTemplate(q) !== null;
-  const templateId = q.template_id && templateRows.some((t) => t.id === q.template_id) ? q.template_id : templateRows.find((t) => t.is_default)?.id ?? templateRows[0]?.id ?? "";
+  const templateId = q.template_id && templateRows.some((row) => row.id === q.template_id) ? q.template_id : templateRows.find((row) => row.is_default)?.id ?? templateRows[0]?.id ?? "";
   // Signing for the business is offered on approved quotes, and on jobs whose client signed online.
   const signatures = (
     <ApprovalSignatures quoteId={q.id} approval={approval} approvedAt={q.approved_at} companySigns={template.company_signs} canSign={canSell && (q.status === "approved" || Boolean(approval?.signature))} onSigned={refresh} />
@@ -586,7 +586,7 @@ export function QuotePage() {
   const expired = q.valid_until && q.valid_until < todayIn(session.company.timezone) && ["sent", "draft"].includes(q.status);
   // A change order adds to an existing job instead of becoming a new one.
   const changeJob = q.change_job as { id: string; number: number; title: string } | null;
-  const convertLabel = changeJob ? `Add to job #${changeJob.number}` : "Convert to job";
+  const convertLabel = changeJob ? t("Add to job #{number}", { number: changeJob.number }) : t("Convert to job");
 
   // With options: the one looked at, its totals and its cost. Without, the quote as it is.
   const offers = offersOptions(options, q.lines);
@@ -616,10 +616,10 @@ export function QuotePage() {
   const sendButton =
     canSell && !isTemplate && EDITABLE.includes(q.status)
       ? rangeAccepted
-        ? (bar?: boolean) => <Button key="send" className={bar ? undefined : "hide-mobile"} icon="send" onClick={() => setDialog("exact")} disabled={!q.lines.length}>Send the exact price</Button>
+        ? (bar?: boolean) => <Button key="send" className={bar ? undefined : "hide-mobile"} icon="send" onClick={() => setDialog("exact")} disabled={!q.lines.length}>{t("Send the exact price")}</Button>
         : (bar?: boolean) => (
-            <Button key="send" className={bar ? undefined : "hide-mobile"} icon="send" variant={q.status === "draft" || q.status === "changes_requested" ? "primary" : "secondary"} onClick={() => setDialog("send")} disabled={!q.lines.length} title={!q.lines.length ? "Add a line item first" : undefined}>
-              {q.status === "draft" ? "Send quote" : "Resend"}
+            <Button key="send" className={bar ? undefined : "hide-mobile"} icon="send" variant={q.status === "draft" || q.status === "changes_requested" ? "primary" : "secondary"} onClick={() => setDialog("send")} disabled={!q.lines.length} title={!q.lines.length ? t("Add a line item first") : undefined}>
+              {q.status === "draft" ? t("Send quote") : t("Resend")}
             </Button>
           )
       : null;
@@ -640,9 +640,11 @@ export function QuotePage() {
   const reopen = async () => {
     if (approvedBefore) {
       const ok = await confirm({
-        title: "Reopen an approved quote as a draft?",
-        body: `This was marked approved${q.approved_at ? ` on ${formatDate(q.approved_at)}` : ""}. As a draft it isn't approved anymore: it can be changed, and it has to be sent and approved again.`,
-        confirmLabel: "Reopen as draft",
+        title: t("Reopen an approved quote as a draft?"),
+        body: q.approved_at
+          ? t("This was marked approved on {date}. As a draft it isn't approved anymore: it can be changed, and it has to be sent and approved again.", { date: formatDate(q.approved_at) })
+          : t("This was marked approved. As a draft it isn't approved anymore: it can be changed, and it has to be sent and approved again."),
+        confirmLabel: t("Reopen as draft"),
         danger: true,
       });
       if (!ok) return;
@@ -652,17 +654,19 @@ export function QuotePage() {
   const reopenButton =
     canSell && !isTemplate && ["lost", "archived"].includes(q.status)
       ? clientSigned
-        ? (bar?: boolean) => <Button key="reopen" className={bar ? undefined : "hide-mobile"} icon="copy" loading={copy.isPending} onClick={() => copy.mutate()}>Copy as new draft</Button>
-        : (bar?: boolean) => <Button key="reopen" className={bar ? undefined : "hide-mobile"} icon="undo" loading={update.isPending} onClick={() => void reopen()}>Reopen as draft</Button>
+        ? (bar?: boolean) => <Button key="reopen" className={bar ? undefined : "hide-mobile"} icon="copy" loading={copy.isPending} onClick={() => copy.mutate()}>{t("Copy as new draft")}</Button>
+        : (bar?: boolean) => <Button key="reopen" className={bar ? undefined : "hide-mobile"} icon="undo" loading={update.isPending} onClick={() => void reopen()}>{t("Reopen as draft")}</Button>
       : null;
   // Archiving a signed quote takes it out of the work waiting to be scheduled: ask first.
   const archive = async () => {
     if (q.status === "approved") {
-      const who = approval?.name || q.client?.display_name || "The client";
+      const who = approval?.name || q.client?.display_name || t("The client");
       const ok = await confirm({
-        title: "Archive this signed quote?",
-        body: `${who} signed it${q.approved_at ? ` on ${formatDate(q.approved_at)}` : ""}, and it's waiting to become a job. Archive it only if the work isn't going ahead.`,
-        confirmLabel: "Archive it",
+        title: t("Archive this signed quote?"),
+        body: q.approved_at
+          ? t("{who} signed it on {date}, and it's waiting to become a job. Archive it only if the work isn't going ahead.", { who, date: formatDate(q.approved_at) })
+          : t("{who} signed it, and it's waiting to become a job. Archive it only if the work isn't going ahead.", { who }),
+        confirmLabel: t("Archive it"),
         danger: true,
       });
       if (!ok) return;
@@ -676,52 +680,52 @@ export function QuotePage() {
   const more: MenuEntry[] = isTemplate
     ? [
         {
-          label: "Delete template",
+          label: t("Delete template"),
           icon: "trash",
           danger: true,
           onSelect: async () => {
-            if (await confirm({ title: `Delete the template ${q.title}?`, body: "Quotes made from it stay as they are. This can't be undone.", confirmLabel: "Delete template", danger: true })) remove.mutate();
+            if (await confirm({ title: t("Delete the template {title}?", { title: q.title }), body: t("Quotes made from it stay as they are. This can't be undone."), confirmLabel: t("Delete template"), danger: true })) remove.mutate();
           },
         },
       ]
     : [
-        { label: "Preview as client", icon: "eye", kbd: "V", onSelect: () => openClientView.mutate() },
-        { label: "Print or save PDF", icon: "printer", kbd: "P", onSelect: () => printer.print() },
+        { label: t("Preview as client"), icon: "eye", kbd: "V", onSelect: () => openClientView.mutate() },
+        { label: t("Print or save PDF"), icon: "printer", kbd: "P", onSelect: () => printer.print() },
         { separator: true },
-        { label: "Copy as new draft", icon: "copy", kbd: "D", disabled: copy.isPending, onSelect: () => copy.mutate() },
-        { label: "Save as template", icon: "quote", onSelect: () => setDialog("template") },
+        { label: t("Copy as new draft"), icon: "copy", kbd: "D", disabled: copy.isPending, onSelect: () => copy.mutate() },
+        { label: t("Save as template"), icon: "quote", onSelect: () => setDialog("template") },
         { separator: true },
         { label: convertLabel, icon: "job", hidden: q.status !== "draft", disabled: settling, onSelect: startConvert },
         // An approved quote for a plan (docs/memberships.md): the client joins it, and the plan's job does the billing.
-        { label: "Add the client to a plan", icon: "star", hidden: q.status !== "approved" || !sellsPlans.length, onSelect: () => setDialog("plan") },
+        { label: t("Add the client to a plan"), icon: "star", hidden: q.status !== "approved" || !sellsPlans.length, onSelect: () => setDialog("plan") },
         {
-          label: "Mark as",
+          label: t("Mark as"),
           icon: "circle",
           hidden: !markable,
           items: [
-            { label: "Approved", icon: "thumbsUp", disabled: approve.isPending || settling, onSelect: startApprove },
-            { label: "Lost", icon: "x", onSelect: () => setDialog("lost") },
+            { label: t("Approved", { context: "quote" }), icon: "thumbsUp", disabled: approve.isPending || settling, onSelect: startApprove },
+            { label: t("Lost", { context: "quote" }), icon: "x", onSelect: () => setDialog("lost") },
           ],
         },
         { separator: true },
-        { label: "Archive", icon: "archive", hidden: ["archived", "converted"].includes(q.status), onSelect: () => void archive() },
+        { label: t("Archive"), icon: "archive", hidden: ["archived", "converted"].includes(q.status), onSelect: () => void archive() },
         {
-          label: "Delete quote",
+          label: t("Delete quote"),
           icon: "trash",
           danger: true,
           hidden: !["draft", "lost", "archived"].includes(q.status) || q.jobs.length > 0,
           onSelect: async () => {
-            if (await confirm({ title: `Delete quote #${q.number}?`, body: "Its line items are deleted too. This can't be undone.", confirmLabel: "Delete quote", danger: true })) remove.mutate();
+            if (await confirm({ title: t("Delete quote #{number}?", { number: q.number }), body: t("Its line items are deleted too. This can't be undone."), confirmLabel: t("Delete quote"), danger: true })) remove.mutate();
           },
         },
       ];
 
   const totals = (
-    <Section title="Totals" className={styles.totalsSection}>
+    <Section title={t("Totals")} className={styles.totalsSection}>
       {viewedRow && <p className={styles.totalsFor}>{totalsCaption(viewedRow.name, { shown: viewed === q.option_id, signed })}</p>}
       <div className={cx("totals", styles.sum)}>
         {/* The figures roll to their new values as lines change, rather than snapping. */}
-        <div className="line"><span>Subtotal</span><AnimatedNumber value={tab.subtotal} format={MONEY_CENTS} /></div>
+        <div className="line"><span>{t("Subtotal")}</span><AnimatedNumber value={tab.subtotal} format={MONEY_CENTS} /></div>
         <DiscountRows
           kind="quote"
           id={q.id}
@@ -739,56 +743,56 @@ export function QuotePage() {
           onChanged={refresh}
         />
         {offers && (editable || Number(q.discount_amount) > 0) && (
-          <p className={styles.note}>{q.promo ? "The promo code is worked out on whichever option they choose." : "The discount comes off whichever option they choose."}</p>
+          <p className={styles.note}>{q.promo ? t("The promo code is worked out on whichever option they choose.") : t("The discount comes off whichever option they choose.")}</p>
         )}
         {/* A tax-exempt client's quote is kept at 0% by the database, so there's no rate to type. */}
         <div className="line">
-          <span>{taxExempt ? `Tax exempt${q.client?.tax_exempt_note ? ` · ${q.client.tax_exempt_note}` : ""}` : editable ? tax : `${tax} (${formatTaxRate(q.tax_rate)})`}</span>
+          <span>{taxExempt ? (q.client?.tax_exempt_note ? t("Tax exempt · {note}", { note: q.client.tax_exempt_note }) : t("Tax exempt")) : editable ? tax : `${tax} (${formatTaxRate(q.tax_rate)})`}</span>
           {editable && !taxExempt ? (
             <span className={styles.taxCell}>
-              <MoneyInput percent label="Tax rate" width={84} value={taxPercent(q.tax_rate)} max={99.99} onSave={(v) => saveField({ tax_rate: taxRateFromPercent(v) })} onEdit={save.edited} onUnchanged={unchanged} />
+              <MoneyInput percent label={t("Tax rate")} width={84} value={taxPercent(q.tax_rate)} max={99.99} onSave={(v) => saveField({ tax_rate: taxRateFromPercent(v) })} onEdit={save.edited} onUnchanged={unchanged} />
               <AnimatedNumber value={tab.tax} format={MONEY_CENTS} />
             </span>
           ) : (
             <AnimatedNumber value={tab.tax} format={MONEY_CENTS} />
           )}
         </div>
-        <div className="line grand"><span>{q.recurrence_rule ? "Total per visit" : "Total"}</span><AnimatedNumber value={tab.total} format={MONEY_CENTS} /></div>
+        <div className="line grand"><span>{q.recurrence_rule ? t("Total per visit") : t("Total")}</span><AnimatedNumber value={tab.total} format={MONEY_CENTS} /></div>
         {!q.change_order_for && (
           <div className={cx("line", styles.howOftenRow)}>
-            <span>How often</span>
+            <span>{t("How often")}</span>
             <HowOften quote={q} editable={editable} onSaved={refresh} />
           </div>
         )}
         <div className="line">
-          <span>Deposit required</span>
+          <span>{t("Deposit required")}</span>
           {scheduled ? (
-            <span title="The payment due when they approve, in the payment schedule">{formatMoneyCents(deposit)}</span>
+            <span title={t("The payment due when they approve, in the payment schedule")}>{formatMoneyCents(deposit)}</span>
           ) : editable ? (
             <span className={styles.deposit}>
               {/* A percent follows the total as lines change, and the option and add-ons the client picks. */}
-              <span className="segmented" role="group" aria-label="Deposit as">
-                <button type="button" aria-pressed={!percentDeposit} title="An amount" onClick={() => percentDeposit && void saveField({ deposit_percent: null })}>{currencySymbol()}</button>
-                <button type="button" aria-pressed={percentDeposit} title="A percent of the total" onClick={() => !percentDeposit && void saveField({ deposit_percent: depositAsPercent(q.deposit_amount, q.total) })}>%</button>
+              <span className="segmented" role="group" aria-label={t("Deposit as")}>
+                <button type="button" aria-pressed={!percentDeposit} title={t("An amount")} onClick={() => percentDeposit && void saveField({ deposit_percent: null })}>{currencySymbol()}</button>
+                <button type="button" aria-pressed={percentDeposit} title={t("A percent of the total")} onClick={() => !percentDeposit && void saveField({ deposit_percent: depositAsPercent(q.deposit_amount, q.total) })}>%</button>
               </span>
               {percentDeposit ? (
-                <MoneyInput percent label="Deposit percent" width={84} value={Number(q.deposit_percent)} max={100} onSave={(v) => saveField({ deposit_percent: v })} onEdit={save.edited} onUnchanged={unchanged} />
+                <MoneyInput percent label={t("Deposit percent")} width={84} value={Number(q.deposit_percent)} max={100} onSave={(v) => saveField({ deposit_percent: v })} onEdit={save.edited} onUnchanged={unchanged} />
               ) : (
-                <MoneyInput label="Deposit" width={96} value={Number(q.deposit_amount)} max={cap.amount} onSave={(v) => saveField({ deposit_amount: v })} onEdit={save.edited} onUnchanged={unchanged} />
+                <MoneyInput label={t("Deposit")} width={96} value={Number(q.deposit_amount)} max={cap.amount} onSave={(v) => saveField({ deposit_amount: v })} onEdit={save.edited} onUnchanged={unchanged} />
               )}
             </span>
           ) : (
             <span>{formatMoneyCents(deposit)}{percentDeposit ? ` (${Number(q.deposit_percent)}%)` : ""}</span>
           )}
         </div>
-        {percentDeposit && editable && !scheduled && <div className="line"><span>Deposit amount</span><AnimatedNumber value={deposit} format={MONEY_CENTS} /></div>}
+        {percentDeposit && editable && !scheduled && <div className="line"><span>{t("Deposit amount")}</span><AnimatedNumber value={deposit} format={MONEY_CENTS} /></div>}
         {!percentDeposit && !scheduled && cap.name && editable && Number(q.deposit_amount) > cap.amount && (
-          <p className={styles.warn}>That's more than {cap.name} comes to ({formatMoneyCents(cap.amount)}). Lower it so it fits whichever option they choose.</p>
+          <p className={styles.warn}>{t("That's more than {name} comes to ({amount}). Lower it so it fits whichever option they choose.", { name: cap.name, amount: formatMoneyCents(cap.amount) })}</p>
         )}
         {/* A quote made from a template is valid for the usual days from then. */}
         {!isTemplate && (
           <div className="line">
-            <span>Valid until</span>
+            <span>{t("Valid until")}</span>
             <ValidUntil value={q.valid_until} editable={editable} expired={Boolean(expired)} onEdit={save.edited} onUnchanged={unchanged} onSave={(validUntil) => saveField({ valid_until: validUntil })} />
           </div>
         )}
@@ -798,12 +802,12 @@ export function QuotePage() {
 
   const margin = priceForMargin - cost;
   const profit = canSell && cost > 0 && (
-    <Section title="Profit estimate">
+    <Section title={t("Profit estimate")}>
       <div className={cx("totals", styles.sum)}>
-        <div className="line"><span>Price before tax</span><AnimatedNumber value={priceForMargin} format={MONEY_CENTS} /></div>
-        <div className="line"><span>Estimated cost</span><AnimatedNumber value={cost} format={MONEY_CENTS} /></div>
+        <div className="line"><span>{t("Price before tax")}</span><AnimatedNumber value={priceForMargin} format={MONEY_CENTS} /></div>
+        <div className="line"><span>{t("Estimated cost")}</span><AnimatedNumber value={cost} format={MONEY_CENTS} /></div>
         <div className={cx("line", styles.profit)}>
-          <span>Profit</span>
+          <span>{t("Profit")}</span>
           <span data-tone={margin < 0 ? "danger" : "good"}>
             <AnimatedNumber value={margin} format={MONEY_CENTS} /> {priceForMargin > 0 && `(${Math.round((margin / priceForMargin) * 100)}%)`}
           </span>
@@ -818,13 +822,13 @@ export function QuotePage() {
   return (
     <>
       <DetailHeader
-        crumb={isTemplate ? { to: "/quotes?status=templates", label: "Templates" } : { to: "/quotes", label: "Quotes" }}
+        crumb={isTemplate ? { to: "/quotes?status=templates", label: t("Templates") } : { to: "/quotes", label: t("Quotes") }}
         title={<h1 className="page-title">{editable ? <TitleInput value={q.title} onEdit={save.edited} onUnchanged={unchanged} onSave={(title) => saveField({ title })} /> : q.title}</h1>}
         meta={[
-          isTemplate ? "Quote template · new quotes start from it, and it's never sent" : `Quote #${q.number}`,
+          isTemplate ? t("Quote template · new quotes start from it, and it's never sent") : t("Quote #{number}", { number: q.number }),
           !isTemplate && <EntityStatus kind="quote" status={q.status} />,
           q.status === "lost" && q.lost_reason,
-          q.status === "sent" && q.sent_at && !ranged && `Sent ${timeAgo(q.sent_at)}`,
+          q.status === "sent" && q.sent_at && !ranged && t("Sent {when}", { when: timeAgo(q.sent_at), context: "quote" }),
           (q.status === "sent" || q.status === "changes_requested") && q.opened && <OpenedWhen opened={q.opened} />,
           <SaveStatus status={save.status} />,
           q.client && <ClientPreview id={q.client.id}><Link to={`/clients/${q.client.id}`} className={styles.client}>{q.client.display_name}</Link></ClientPreview>,
@@ -833,13 +837,13 @@ export function QuotePage() {
         actions={
           canSell &&
           (isTemplate ? (
-            <Button variant="primary" icon="plus" onClick={() => navigate(`/quotes?new=1&template=${q.id}`)}>New quote from it</Button>
+            <Button variant="primary" icon="plus" onClick={() => navigate(`/quotes?new=1&template=${q.id}`)}>{t("New quote from it")}</Button>
           ) : (
             mainButtons()
           ))
         }
         more={canSell ? more : undefined}
-        moreTitle={isTemplate ? q.title : `Quote #${q.number}`}
+        moreTitle={isTemplate ? q.title : t("Quote #{number}", { number: q.number })}
       />
 
       <DetailColumns
@@ -855,24 +859,24 @@ export function QuotePage() {
             <CustomFieldsCard record="quote" values={q.custom_fields} editable={canSell} onSave={async (values) => { unwrap(await supabase().from("quotes").update({ custom_fields: values }).eq("id", q.id)); refresh(); }} />
             {/* The paper's look is picked on each quote, so a quote template doesn't have one. */}
             {canSell && !isTemplate && templateRows.length > 1 && (
-              <Section title="Document style">
+              <Section title={t("Document style")}>
                 <div className={styles.styleField}>
                   <Select
                     id="quote-template"
                     className="select"
-                    aria-label="Document style"
+                    aria-label={t("Document style")}
                     aria-describedby="quote-template-note"
                     value={templateId}
                     disabled={!editable}
                     onChange={(e) => {
-                      const chosen = templateRows.find((t) => t.id === e.target.value);
+                      const chosen = templateRows.find((row) => row.id === e.target.value);
                       // The default one isn't pinned: the quote follows whichever template is the default.
                       if (chosen) void saveField({ template_id: chosen.is_default ? null : chosen.id });
                     }}
                   >
-                    {templateRows.map((t) => <option key={t.id} value={t.id}>{t.name}{t.is_default ? " (default)" : ""}</option>)}
+                    {templateRows.map((row) => <option key={row.id} value={row.id}>{row.is_default ? t("{name} (default)", { name: row.name }) : row.name}</option>)}
                   </Select>
-                  <span id="quote-template-note" className={styles.quiet}>{frozen ? "It keeps the look it was signed with." : "How it looks printed, as a PDF and on the client's link."}</span>
+                  <span id="quote-template-note" className={styles.quiet}>{frozen ? t("It keeps the look it was signed with.") : t("How it looks printed, as a PDF and on the client's link.")}</span>
                 </div>
               </Section>
             )}
@@ -880,7 +884,7 @@ export function QuotePage() {
             {canSell && !isTemplate && <WorksheetsCard quoteId={q.id} editable={editable} />}
             {canSell && !isTemplate && <MeasurementsCard quoteId={q.id} propertyId={q.property?.id ?? null} lat={q.property?.lat ?? null} lng={q.property?.lng ?? null} editable={editable} onApplied={refresh} />}
             {historyRows && (
-              <Section title="History">
+              <Section title={t("History")}>
                 <ul className={styles.history}>
                   {historyRows.map((a) => (
                     <li key={a.id}>
@@ -890,7 +894,7 @@ export function QuotePage() {
                   ))}
                   <li>
                     <Icon name="plus" size={14} />
-                    <span>Quote created <time className={styles.when} dateTime={q.created_at} title={formatDate(q.created_at)}>{timeAgo(q.created_at)}</time></span>
+                    <span><T text="Quote created {when}" when={<time className={styles.when} dateTime={q.created_at} title={formatDate(q.created_at)}>{timeAgo(q.created_at)}</time>} /></span>
                   </li>
                 </ul>
               </Section>
@@ -902,9 +906,9 @@ export function QuotePage() {
           <div className="callout callout-warning">
             <Icon name="messages" size={16} />
             <div className="grow">
-              <div>{q.client?.display_name ?? "The client"} asked for changes</div>
+              <div>{t("{client} asked for changes", { client: q.client?.display_name ?? t("The client") })}</div>
               {changeRequest && <q className={styles.said}>{changeRequest.body}</q>}
-              <span className={styles.calloutNote}>Update the quote, then resend it.</span>
+              <span className={styles.calloutNote}>{t("Update the quote, then resend it.")}</span>
             </div>
           </div>
         )}
@@ -913,9 +917,7 @@ export function QuotePage() {
             <Icon name="check" size={16} />
             <div className="grow">
               <div>
-                {approval?.method === "in_person" ? "Signed on site" : "Approved"} {q.approved_at ? formatDate(q.approved_at) : ""}
-                {approval?.name ? ` by ${approval.name}` : ""}
-                {approval?.option ? `, for ${choiceLabel(approval.option)}` : ""}
+                {approvedLine(approval?.method === "in_person", q.approved_at ? formatDate(q.approved_at) : "", approval?.name, approval?.option ? choiceLabel(approval.option) : undefined)}
               </div>
               {signatures}
             </div>
@@ -926,10 +928,9 @@ export function QuotePage() {
             <Icon name="archive" size={16} />
             <div className="grow">
               <div>
-                {approval?.method === "in_person" ? "Signed on site" : "Signed"} {q.approved_at ? formatDate(q.approved_at) : ""}
-                {approval?.name ? ` by ${approval.name}` : ""}, then archived
+                {signedThenArchivedLine(approval?.method === "in_person", q.approved_at ? formatDate(q.approved_at) : "", approval?.name)}
               </div>
-              <span className={styles.calloutNote}>It stays as they signed it. To do this work after all, copy it as a new draft and send that to sign.</span>
+              <span className={styles.calloutNote}>{t("It stays as they signed it. To do this work after all, copy it as a new draft and send that to sign.")}</span>
               {signatures}
             </div>
           </div>
@@ -938,8 +939,8 @@ export function QuotePage() {
           <div className="callout callout-info">
             <Icon name="job" size={16} />
             <div className="grow">
-              <div>Change order for <Link to={`/jobs/${changeJob.id}`}>job #{changeJob.number}</Link>: {changeJob.title}</div>
-              {q.status === "converted" ? "It's been added to the job." : "Once the client approves it, its items are added to the job and its total goes up."}
+              <div><T text="Change order for <job>job #{number}</job>: {title}" job={(children) => <Link to={`/jobs/${changeJob.id}`}>{children}</Link>} number={changeJob.number} title={changeJob.title} /></div>
+              {q.status === "converted" ? t("It's been added to the job.") : t("Once the client approves it, its items are added to the job and its total goes up.")}
             </div>
           </div>
         )}
@@ -947,7 +948,7 @@ export function QuotePage() {
           <div className="callout callout-info">
             <Icon name="job" size={16} />
             <div className="grow">
-              <div>Converted to <Link to={`/jobs/${q.jobs[0].id}`}>job #{q.jobs[0].number}</Link>.</div>
+              <div><T text="Converted to <job>job #{number}</job>." job={(children) => <Link to={`/jobs/${q.jobs[0].id}`}>{children}</Link>} number={q.jobs[0].number} /></div>
               {approval && signatures}
             </div>
           </div>
@@ -958,9 +959,9 @@ export function QuotePage() {
             <Icon name="clock" size={16} />
             <div className="grow">
               {rangeAccepted
-                ? `${q.client?.display_name ?? "The client"} said yes to the range, ${formatMoney(q.range_low)} to ${formatMoney(q.range_high)}, on ${dayText(q.range_accepted_at!, session.company.timezone)}. Book the site visit: the exact price is set there.`
-                : `Sent ${timeAgo(q.sent_at)} as a price range, ${formatMoney(q.range_low)} to ${formatMoney(q.range_high)}. ${q.client?.display_name ?? "The client"} sees the range, not this exact price, until it's priced on site.`}
-              {expired ? " This quote has expired; update the date before resending." : ""}
+                ? t("{client} said yes to the range, {low} to {high}, on {day}. Book the site visit: the exact price is set there.", { client: q.client?.display_name ?? t("The client"), low: formatMoney(q.range_low), high: formatMoney(q.range_high), day: dayText(q.range_accepted_at!, session.company.timezone) })
+                : t("Sent {when} as a price range, {low} to {high}. {client} sees the range, not this exact price, until it's priced on site.", { when: timeAgo(q.sent_at), low: formatMoney(q.range_low), high: formatMoney(q.range_high), client: q.client?.display_name ?? t("The client") })}
+              {expired ? <> {t("This quote has expired; update the date before resending.")}</> : null}
             </div>
           </div>
         )}
@@ -968,8 +969,8 @@ export function QuotePage() {
           <div className="callout callout-warning">
             <Icon name="calendar" size={16} />
             <div className="grow">
-              <div>This quote expired {formatDate(q.valid_until)}</div>
-              {q.status === "draft" ? "Update the date in Totals before you send it." : "Update the date in Totals before you resend it."}
+              <div>{t("This quote expired {date}", { date: formatDate(q.valid_until) })}</div>
+              {q.status === "draft" ? t("Update the date in Totals before you send it.") : t("Update the date in Totals before you resend it.")}
             </div>
           </div>
         )}
@@ -977,12 +978,12 @@ export function QuotePage() {
         {/* Without options there's no bar: they're offered from the lines' add row instead. */}
         <QuoteOptions quote={q} options={options} lines={q.lines} viewing={viewing} onView={setViewing} mode="office" onChanged={refresh} panelId={panelId} invite={false} />
         <Section
-          title="Line items"
+          title={t("Line items")}
           className={styles.linesSection}
           action={
-            <div className={cx("segmented", styles.viewSwitch)} role="group" aria-label="Show the estimate as">
-              <button type="button" aria-pressed={view === "lines"} aria-controls={panelId} onClick={() => setView("lines")}>Lines</button>
-              <button type="button" aria-pressed={view === "paper"} aria-controls={panelId} onClick={() => setView("paper")}>Paper</button>
+            <div className={cx("segmented", styles.viewSwitch)} role="group" aria-label={t("Show the estimate as")}>
+              <button type="button" aria-pressed={view === "lines"} aria-controls={panelId} onClick={() => setView("lines")}>{t("Lines")}</button>
+              <button type="button" aria-pressed={view === "paper"} aria-controls={panelId} onClick={() => setView("paper")}>{t("Paper")}</button>
             </div>
           }
         >
@@ -1066,6 +1067,32 @@ export function QuotePage() {
       )}
     </>
   );
+}
+
+/** What the approved callout says: who approved it and which option, as whole sentences. */
+function approvedLine(onSite: boolean, date: string, name: string | undefined, option: string | undefined): string {
+  if (onSite) {
+    if (name && option) return t("Signed on site {date} by {name}, for {option}", { date, name, option });
+    if (name) return t("Signed on site {date} by {name}", { date, name });
+    if (option) return t("Signed on site {date}, for {option}", { date, option });
+    return t("Signed on site {date}", { date });
+  }
+  if (name && option) return t("Approved {date} by {name}, for {option}", { date, name, option });
+  if (name) return t("Approved {date} by {name}", { date, name });
+  if (option) return t("Approved {date}, for {option}", { date, option });
+  return t("Approved {date}", { date });
+}
+
+/** What the callout on a quote the client signed and the office archived says. */
+function signedThenArchivedLine(onSite: boolean, date: string, name: string | undefined): string {
+  if (onSite) return name ? t("Signed on site {date} by {name}, then archived", { date, name }) : t("Signed on site {date}, then archived", { date });
+  return name ? t("Signed {date} by {name}, then archived", { date, name }) : t("Signed {date}, then archived", { date });
+}
+
+/** A line the drawing filled in: its price or quantity, and the depth it was worked out at. */
+function measuredLine(price: boolean, value: number | undefined, depth: number | null | undefined): string {
+  if (depth != null) return price ? t("price {value} at {depth} in deep", { value, depth }) : t("qty {value} at {depth} in deep", { value, depth });
+  return price ? t("price {value}", { value }) : t("qty {value}", { value });
 }
 
 /** The small icon before a line of a quote's history, from what happened. */
@@ -1163,7 +1190,7 @@ function QuotePaper({ quote: q, options, viewed, sheet, print }: { quote: QuoteR
     if (printable && print > printing) setPrinting(print);
   }, [printable, print, printing]);
   useEffect(() => {
-    if (print > printing && terms.error) toast.error("The contract didn't load, so it can't print yet", { action: { label: "Try again", onClick: terms.refetch } });
+    if (print > printing && terms.error) toast.error(t("The contract didn't load, so it can't print yet"), { action: { label: t("Try again"), onClick: terms.refetch } });
     // Once for each print asked for while it can't load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [print, Boolean(terms.error)]);
@@ -1171,18 +1198,18 @@ function QuotePaper({ quote: q, options, viewed, sheet, print }: { quote: QuoteR
   return (
     <>
       {sheet && (
-        <section className={cx("stack", styles.paper)} aria-label="The estimate as it prints">
+        <section className={cx("stack", styles.paper)} aria-label={t("The estimate as it prints")}>
           {terms.error && (
             <p className="muted small" style={{ margin: 0 }}>
-              The contract didn't load, so it's not on the pages below.{" "}
-              <button type="button" className="btn btn-sm btn-ghost" onClick={terms.refetch}>Try again</button>
+              {t("The contract didn't load, so it's not on the pages below.")}{" "}
+              <button type="button" className="btn btn-sm btn-ghost" onClick={terms.refetch}>{t("Try again")}</button>
             </p>
           )}
           {clientLang === "es" && (
             <p className="muted small" style={{ margin: 0 }}>
-              The client's copy is in Spanish.{" "}
+              {t("The client's copy is in Spanish.")}{" "}
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEnglishPreview((on) => !on)}>
-                {englishPreview ? "Preview it in Spanish" : "Preview it in English"}
+                {englishPreview ? t("Preview it in Spanish") : t("Preview it in English")}
               </button>
             </p>
           )}
@@ -1224,8 +1251,8 @@ function ChooseOptionDialog({ choices, initial, shownId, pricedOnSite, action, c
     <Dialog
       open
       onClose={onClose}
-      title="Which option did they choose?"
-      description={action === "convert" ? "It's marked approved with that option, and its lines become the job's." : "It's marked approved with that option and its price. The approval keeps the option and its contract terms."}
+      title={t("Which option did they choose?")}
+      description={action === "convert" ? t("It's marked approved with that option, and its lines become the job's.") : t("It's marked approved with that option and its price. The approval keeps the option and its contract terms.")}
       size="lg"
     >
       <form
@@ -1234,7 +1261,7 @@ function ChooseOptionDialog({ choices, initial, shownId, pricedOnSite, action, c
           if (picked) onChoose(picked);
         }}
       >
-        <div className={styles.choices} role="radiogroup" aria-label="Options">
+        <div className={styles.choices} role="radiogroup" aria-label={t("Options")}>
           {choices.map(({ option, tier, total, priced }) => (
             <label key={option.id} className={styles.choice} data-on={picked === option.id || undefined} data-disabled={!priced || undefined}>
               <input type="radio" name={group} value={option.id} checked={picked === option.id} disabled={!priced} onChange={() => setPicked(option.id)} />
@@ -1244,24 +1271,24 @@ function ChooseOptionDialog({ choices, initial, shownId, pricedOnSite, action, c
                 {(tier || option.id === shownId) && (
                   <span className={styles.choiceChips}>
                     {tier && <span className="chip">{tier}</span>}
-                    {option.id === shownId && <span className="chip chip-green">Shown first</span>}
+                    {option.id === shownId && <span className="chip chip-green">{t("Shown first")}</span>}
                   </span>
                 )}
                 <strong className={styles.choiceName}>{option.name}</strong>
-                <span className={styles.choiceTotal}>{priced && total !== null ? formatMoneyCents(total) : "No lines of its own yet"}</span>
+                <span className={styles.choiceTotal}>{priced && total !== null ? formatMoneyCents(total) : t("No lines of its own yet")}</span>
               </span>
             </label>
           ))}
         </div>
-        {!anyPriced && <p className="muted" style={{ margin: 0 }}>None of the options has lines of its own yet. Add them first.</p>}
+        {!anyPriced && <p className="muted" style={{ margin: 0 }}>{t("None of the options has lines of its own yet. Add them first.")}</p>}
         {pricedOnSite && picked && picked !== shownId && (
-          <p className="callout callout-warning" style={{ margin: 0 }}>The price set on site was for {nameOf(shownId)}. Choosing {nameOf(picked)} clears it.</p>
+          <p className="callout callout-warning" style={{ margin: 0 }}>{t("The price set on site was for {shown}. Choosing {picked} clears it.", { shown: nameOf(shownId), picked: nameOf(picked) })}</p>
         )}
         <FormError error={error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" icon={action === "convert" ? "job" : "check"} loading={pending} disabled={!picked}>
-            {action === "convert" ? convertLabel : "Mark approved"}
+            {action === "convert" ? convertLabel : t("Mark approved")}
           </Button>
         </div>
       </form>
@@ -1288,7 +1315,7 @@ function ApprovalSignatures({ quoteId, approval, approvedAt, companySigns, canSi
   const needsCompany = companySigns && canSign && !approval?.company;
   const mine = useMySignature({ enabled: needsCompany });
   const countersign = useMutation({
-    meta: { inline: drawing, success: `Signed for ${company.name}`, tone: "quote" },
+    meta: { inline: drawing, success: t("Signed for {name}", { name: company.name }), tone: "quote" },
     mutationFn: (body: { signature?: string; save_signature?: boolean }) => api.post<{ ok: true }>(`/quotes/${quoteId}/countersign`, body),
     onSuccess: (_, body) => {
       if (body.save_signature && body.signature) queryClient.setQueryData(mySignatureKey(company.id, userId), body.signature);
@@ -1300,16 +1327,16 @@ function ApprovalSignatures({ quoteId, approval, approvedAt, companySigns, canSi
   if (!customer && !approval?.company && !needsCompany) return null;
   return (
     <div className="row wrap" style={{ gap: 16, marginTop: 10, alignItems: "flex-start" }}>
-      {customer && <SignatureTile image={customer.signature!} name={customer.name || "The client"} caption={`Signed ${formatDate(customer.signed_at ?? approvedAt)}`} />}
+      {customer && <SignatureTile image={customer.signature!} name={customer.name || t("The client")} caption={t("Signed {date}", { date: formatDate(customer.signed_at ?? approvedAt) })} />}
       {approval?.company ? (
-        <SignatureTile image={approval.company.signature} name={approval.company.name || company.name} caption={`For ${company.name}`} />
+        <SignatureTile image={approval.company.signature} name={approval.company.name || company.name} caption={t("For {name}", { name: company.name })} />
       ) : (
         needsCompany && (
           <div className="stack-sm" style={{ gap: 6, alignSelf: "center" }}>
             <Button size="sm" icon="signature" loading={countersign.isPending || mine.isPending} onClick={() => (mine.data ? countersign.mutate({}) : setDrawing(true))}>
-              Sign for {company.name}
+              {t("Sign for {name}", { name: company.name })}
             </Button>
-            <span className="small" style={{ fontWeight: 400 }}>{mine.data ? "With your saved signature." : "The business's line is still blank."}</span>
+            <span className="small" style={{ fontWeight: 400 }}>{mine.data ? t("With your saved signature.") : t("The business's line is still blank.")}</span>
           </div>
         )
       )}
@@ -1323,7 +1350,7 @@ function ApprovalSignatures({ quoteId, approval, approvedAt, companySigns, canSi
 function SignatureTile({ image, name, caption }: { image: string; name: string; caption: string }) {
   return (
     <div className="stack-sm" style={{ gap: 2 }}>
-      <img src={image} alt={`Signature of ${name}`} style={{ height: 56, width: 180, objectFit: "contain", background: "#fff", borderRadius: 8, padding: 4, border: "1px solid var(--border)" }} />
+      <img src={image} alt={t("Signature of {name}", { name })} style={{ height: 56, width: 180, objectFit: "contain", background: "#fff", borderRadius: 8, padding: 4, border: "1px solid var(--border)" }} />
       <span className="small" style={{ fontWeight: 600 }}>{name}</span>
       <span className="small" style={{ fontWeight: 400 }}>{caption}</span>
     </div>
@@ -1334,7 +1361,7 @@ function CountersignDialog({ companyName, pending, error, onClose, onSign }: { c
   const [signature, setSignature] = useState<string | null>(null);
   const [keep, setKeep] = useState(true);
   return (
-    <Dialog open onClose={onClose} title={`Sign for ${companyName}`} description="Your signature goes on the business's line of this estimate." size="sm">
+    <Dialog open onClose={onClose} title={t("Sign for {name}", { name: companyName })} description={t("Your signature goes on the business's line of this estimate.")} size="sm">
       <form
         className="stack"
         onSubmit={(e: FormEvent) => {
@@ -1342,15 +1369,15 @@ function CountersignDialog({ companyName, pending, error, onClose, onSign }: { c
           if (signature) onSign({ signature, save_signature: keep });
         }}
       >
-        <SignaturePad value={signature} onChange={setSignature} label="Sign with your finger or mouse" />
+        <SignaturePad value={signature} onChange={setSignature} label={t("Sign with your finger or mouse")} />
         <label className="checkbox">
           <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-          Save my signature for next time
+          {t("Save my signature for next time")}
         </label>
         <FormError error={error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="signature" loading={pending} disabled={!signature}>Sign for {companyName}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="signature" loading={pending} disabled={!signature}>{t("Sign for {name}", { name: companyName })}</Button>
         </div>
       </form>
     </Dialog>
@@ -1361,20 +1388,20 @@ function CountersignDialog({ companyName, pending, error, onClose, onSign }: { c
 function SaveTemplateDialog({ title, pending, error, onClose, onSave }: { title: string; pending: boolean; error: unknown; onClose: () => void; onSave: (name: string) => void }) {
   const [name, setName] = useState(title);
   return (
-    <Dialog open onClose={onClose} title="Save as quote template" description="New quotes can start from it, with its lines, options, contract sections and message. The client and dates stay on this quote." size="sm">
+    <Dialog open onClose={onClose} title={t("Save as quote template")} description={t("New quotes can start from it, with its lines, options, contract sections and message. The client and dates stay on this quote.")} size="sm">
       <form
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (name.trim()) onSave(name.trim());
         }}
       >
-        <Field label="Template name" requiredMessage="Give it a name, like Spring cleanup.">
+        <Field label={t("Template name")} requiredMessage={t("Give it a name, like Spring cleanup.")}>
           <input className="input" value={name} onChange={(e) => setName(e.target.value.trimStart())} required maxLength={200} autoFocus />
         </Field>
         <FormError error={error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={pending}>Save template</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={pending}>{t("Save template")}</Button>
         </div>
       </form>
     </Dialog>
@@ -1386,7 +1413,7 @@ function LostDialog({ onClose, onSave }: { onClose: () => void; onSave: (reason:
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   return (
-    <Dialog open onClose={onClose} title="Mark quote as lost" size="sm">
+    <Dialog open onClose={onClose} title={t("Mark quote as lost")} size="sm">
       <form
         onSubmit={async (e: FormEvent) => {
           e.preventDefault();
@@ -1394,16 +1421,16 @@ function LostDialog({ onClose, onSave }: { onClose: () => void; onSave: (reason:
           await onSave([reason, note.trim()].filter(Boolean).join(": ")).finally(() => setSaving(false));
         }}
       >
-        <Field label="Reason">
+        <Field label={t("Reason")}>
           <Select className="select" value={reason} onChange={(e) => setReason(e.target.value)}>
-            {LOST_REASONS.map((r) => <option key={r}>{r}</option>)}
+            {LOST_REASONS.map((r) => <option key={r} value={r}>{t(r)}</option>)}
           </Select>
         </Field>
-        <Field label="Note" optional><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} /></Field>
+        <Field label={t("Note")} optional><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} /></Field>
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           {/* Not a deletion: a lost quote can be reopened, so it isn't red. */}
-          <Button type="submit" variant="primary" loading={saving}>Mark lost</Button>
+          <Button type="submit" variant="primary" loading={saving}>{t("Mark lost")}</Button>
         </div>
       </form>
     </Dialog>
@@ -1436,7 +1463,7 @@ function TitleInput({ value, onEdit, onUnchanged, onSave }: { value: string; onE
     <textarea
       ref={box}
       className={cx("title-input", styles.titleBox)}
-      aria-label="Quote title"
+      aria-label={t("Quote title")}
       rows={1}
       value={draft}
       maxLength={200}
@@ -1488,7 +1515,7 @@ function ValidUntil({ value, editable, expired = false, onEdit, onUnchanged, onS
     }
   }, [picking]);
 
-  if (!editable) return value ? <span data-tone={expired ? "warning" : undefined}>{formatDate(value)}</span> : <span className="muted">No end date</span>;
+  if (!editable) return value ? <span data-tone={expired ? "warning" : undefined}>{formatDate(value)}</span> : <span className="muted">{t("No end date")}</span>;
   if (picking) {
     return (
       <input
@@ -1496,7 +1523,7 @@ function ValidUntil({ value, editable, expired = false, onEdit, onUnchanged, onS
         className="input input-sm"
         style={{ width: 150 }}
         type="date"
-        aria-label="Valid until"
+        aria-label={t("Valid until")}
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
@@ -1522,13 +1549,13 @@ function ValidUntil({ value, editable, expired = false, onEdit, onUnchanged, onS
   // The date as picked, while it saves.
   return draft ? (
     <span ref={shown} className={styles.validUntil}>
-      <Button size="sm" variant="ghost" className={styles.validUntilDate} data-tone={expired ? "warning" : undefined} aria-label={`Valid until ${formatDate(draft)}${expired ? ", expired" : ""}. Change the date`} onClick={() => setPicking(true)}>{formatDate(draft)}</Button>
+      <Button size="sm" variant="ghost" className={styles.validUntilDate} data-tone={expired ? "warning" : undefined} aria-label={expired ? t("Valid until {date}, expired. Change the date", { date: formatDate(draft) }) : t("Valid until {date}. Change the date", { date: formatDate(draft) })} onClick={() => setPicking(true)}>{formatDate(draft)}</Button>
       <Button
         size="sm"
         variant="ghost"
         icon="x"
-        aria-label="Remove the end date"
-        title="No end date"
+        aria-label={t("Remove the end date")}
+        title={t("No end date")}
         onClick={() => {
           setDraft("");
           onSave(null);
@@ -1537,8 +1564,8 @@ function ValidUntil({ value, editable, expired = false, onEdit, onUnchanged, onS
     </span>
   ) : (
     <span ref={shown} className={styles.validUntil}>
-      <span className="muted">No end date</span>
-      <Button size="sm" variant="ghost" icon="calendar" onClick={() => setPicking(true)}>Set date</Button>
+      <span className="muted">{t("No end date")}</span>
+      <Button size="sm" variant="ghost" icon="calendar" onClick={() => setPicking(true)}>{t("Set date")}</Button>
     </span>
   );
 }
@@ -1552,15 +1579,15 @@ type QuoteSchedule = Pick<QuoteRow, "id" | "recurrence_rule" | "active_months" |
 function HowOften({ quote, editable, onSaved }: { quote: QuoteSchedule; editable: boolean; onSaved: () => void }) {
   const [open, setOpen] = useState(false);
   const text = quote.recurrence_rule ? scheduleText(quote.recurrence_rule, quote.active_months) : null;
-  if (!editable) return text ? <span className={styles.howOften}>{text}</span> : <span className="muted">One time</span>;
+  if (!editable) return text ? <span className={styles.howOften}>{text}</span> : <span className="muted">{t("One time")}</span>;
   return (
     <span className={styles.validUntil}>
       {text ? (
-        <Button size="sm" variant="ghost" className={cx(styles.validUntilDate, styles.howOften)} aria-label={`${text}. Change how often`} onClick={() => setOpen(true)}>{text}</Button>
+        <Button size="sm" variant="ghost" className={cx(styles.validUntilDate, styles.howOften)} aria-label={t("{text}. Change how often", { text })} onClick={() => setOpen(true)}>{text}</Button>
       ) : (
         <>
-          <span className="muted">One time</span>
-          <Button size="sm" variant="ghost" icon="refresh" onClick={() => setOpen(true)}>Repeat</Button>
+          <span className="muted">{t("One time")}</span>
+          <Button size="sm" variant="ghost" icon="refresh" onClick={() => setOpen(true)}>{t("Repeat")}</Button>
         </>
       )}
       {open && <HowOftenDialog quote={quote} onClose={() => setOpen(false)} onSaved={onSaved} />}
@@ -1592,17 +1619,17 @@ function HowOftenDialog({ quote, onClose, onSaved }: { quote: QuoteSchedule; onC
     },
   });
   return (
-    <Dialog open onClose={onClose} title="How often" description="For work that repeats, like mowing. Their quote says how often and prices it per visit. As a job, its visits are scheduled." size="lg">
+    <Dialog open onClose={onClose} title={t("How often")} description={t("For work that repeats, like mowing. Their quote says how often and prices it per visit. As a job, its visits are scheduled.")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <div className="segmented" role="group" aria-label="How often">
-          <button type="button" aria-pressed={!repeats} onClick={() => setRepeats(false)}>One time</button>
-          <button type="button" aria-pressed={repeats} onClick={() => setRepeats(true)}>Repeats</button>
+        <div className="segmented" role="group" aria-label={t("How often")}>
+          <button type="button" aria-pressed={!repeats} onClick={() => setRepeats(false)}>{t("One time")}</button>
+          <button type="button" aria-pressed={repeats} onClick={() => setRepeats(true)}>{t("Repeats")}</button>
         </div>
         {repeats && <RecurrenceEditor value={recurrence} onChange={setRecurrence} />}
         <FormError error={save.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>
@@ -1618,23 +1645,23 @@ function MessageCard({ value, editable, onEdit, onUnchanged, onSave }: { value: 
     onSuccess: (res) => {
       setDraft(res.text);
       onSave(res.text);
-      toast.success("Message polished", { description: "Review it before sending." });
+      toast.success(t("Message polished"), { description: t("Review it before sending.") });
     },
   });
-  const title = <>Message to client <span className={styles.titleNote}>shown above the line items</span></>;
+  const title = <>{t("Message to client")} <span className={styles.titleNote}>{t("shown above the line items")}</span></>;
   if (!editable) {
     return value ? <Section title={title}><p className={cx("pre-wrap", styles.message)}>{value}</p></Section> : null;
   }
   return (
     <Section
       title={title}
-      action={config.features.ai && <Button size="sm" icon="sparkle" loading={polish.isPending} disabled={draft.trim().length < 3} onClick={() => polish.mutate()}>Polish with AI</Button>}
+      action={config.features.ai && <Button size="sm" icon="sparkle" loading={polish.isPending} disabled={draft.trim().length < 3} onClick={() => polish.mutate()}>{t("Polish with AI")}</Button>}
     >
       <div className={styles.messageField}>
         <textarea
           id="quote-message"
           className="textarea"
-          aria-label="Message to client"
+          aria-label={t("Message to client")}
           value={draft}
           maxLength={4000}
           onChange={(e) => {
@@ -1642,7 +1669,7 @@ function MessageCard({ value, editable, onEdit, onUnchanged, onSave }: { value: 
             onEdit();
           }}
           onBlur={() => (draft !== (value ?? "") ? onSave(draft) : onUnchanged())}
-          placeholder="Thanks for having us out. Here's what we recommend…"
+          placeholder={t("Thanks for having us out. Here's what we recommend…")}
         />
         {config.features.ai && <UsingChatGptPlan />}
       </div>
@@ -1658,7 +1685,7 @@ function MessageCard({ value, editable, onEdit, onUnchanged, onSave }: { value: 
 function MeasurementsCard({ quoteId, propertyId, lat, lng, editable, onApplied }: { quoteId: string; propertyId: string | null; lat: number | null; lng: number | null; editable: boolean; onApplied: () => void }) {
   const [asking, setAsking] = useState<{ measurementId: string; lines: DepthLine[] } | null>(null);
   const apply = useMutation({
-    meta: { inline: true, success: (r: { lines: unknown[] }) => (r.lines.length ? "Quantities filled from the drawing" : null), tone: "quote" },
+    meta: { inline: true, success: (r: { lines: unknown[] }) => (r.lines.length ? t("Quantities filled from the drawing") : null), tone: "quote" },
     mutationFn: ({ measurementId, depths }: { measurementId: string; depths?: Record<string, number> }) =>
       api.post<{ lines: Array<{ name: string; field?: string; value?: number; depth_in?: number | null; error?: string }> }>(`/quotes/${quoteId}/apply-measurement`, {
         measurement_id: measurementId,
@@ -1696,19 +1723,19 @@ function MeasurementsCard({ quoteId, propertyId, lat, lng, editable, onApplied }
       editable
       rowExtra={(m) =>
         editable && (
-          <Button size="sm" style={{ justifySelf: "start" }} loading={(start.isPending && start.variables === m.id) || (!asking && apply.isPending && apply.variables?.measurementId === m.id)} onClick={() => start.mutate(m.id)}>Fill quantities</Button>
+          <Button size="sm" style={{ justifySelf: "start" }} loading={(start.isPending && start.variables === m.id) || (!asking && apply.isPending && apply.variables?.measurementId === m.id)} onClick={() => start.mutate(m.id)}>{t("Fill quantities")}</Button>
         )
       }
     >
       {!asking && <FormError error={apply.error} />}
       {apply.data && (
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12 }}>
-          {apply.data.lines.map((l, i) => <li key={`${i}-${l.name}`}>{l.name}: {l.error ? <span className="error-text">{l.error}</span> : `${l.field === "unit_price" ? "price" : "qty"} ${l.value}${l.depth_in != null ? ` at ${l.depth_in} in deep` : ""}`}</li>)}
-          {apply.data.lines.length === 0 && <li className="muted">No lines on this quote use a formula.</li>}
+          {apply.data.lines.map((l, i) => <li key={`${i}-${l.name}`}>{l.name}: {l.error ? <span className="error-text">{l.error}</span> : measuredLine(l.field === "unit_price", l.value, l.depth_in)}</li>)}
+          {apply.data.lines.length === 0 && <li className="muted">{t("No lines on this quote use a formula.")}</li>}
         </ul>
       )}
       {asking && (
-        <Dialog open onClose={() => setAsking(null)} title="Depth for each line">
+        <Dialog open onClose={() => setAsking(null)} title={t("Depth for each line")}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1716,9 +1743,9 @@ function MeasurementsCard({ quoteId, propertyId, lat, lng, editable, onApplied }
               if (depths) apply.mutate({ measurementId: asking.measurementId, depths });
             }}
           >
-            <p className="muted" style={{ margin: 0 }}>These lines work out their amount from a depth. Each starts with its price list item's own depth, or the drawing's. Check them, then fill the quantities.</p>
+            <p className="muted" style={{ margin: 0 }}>{t("These lines work out their amount from a depth. Each starts with its price list item's own depth, or the drawing's. Check them, then fill the quantities.")}</p>
             {asking.lines.map((line, i) => (
-              <Field key={line.id} label={`${line.name} (inches deep)`}>
+              <Field key={line.id} label={t("{name} (inches deep)", { name: line.name })}>
                 <DecimalInput
                   className="input"
                   inputMode="decimal"
@@ -1729,11 +1756,11 @@ function MeasurementsCard({ quoteId, propertyId, lat, lng, editable, onApplied }
                 />
               </Field>
             ))}
-            {!lineDepths(asking.lines) && <span className="muted small">Each depth is more than 0 and at most 48 inches.</span>}
+            {!lineDepths(asking.lines) && <span className="muted small">{t("Each depth is more than 0 and at most 48 inches.")}</span>}
             <FormError error={apply.error} />
             <div className="form-actions">
-              <Button onClick={() => setAsking(null)}>Cancel</Button>
-              <Button type="submit" variant="primary" disabled={!lineDepths(asking.lines)} loading={apply.isPending}>Fill quantities</Button>
+              <Button onClick={() => setAsking(null)}>{t("Cancel")}</Button>
+              <Button type="submit" variant="primary" disabled={!lineDepths(asking.lines)} loading={apply.isPending}>{t("Fill quantities")}</Button>
             </div>
           </form>
         </Dialog>

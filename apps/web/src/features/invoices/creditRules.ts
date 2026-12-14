@@ -4,6 +4,7 @@
  * payment or past due, with no payments, and Stripe isn't billing it as it is (made in Stripe, a
  * bank payment on its way, or autopay charging it). A deposit or a retainage release doesn't take one.
  */
+import { t } from "@/lib/i18n";
 
 export interface CreditInvoice {
   status: string;
@@ -29,6 +30,7 @@ export const creditRoom = (inv: { subtotal: number | string; discount_amount: nu
 };
 
 /** "QuickBooks" for an invoice already in an accounting app, whose copy there a credit put on by hand updates. */
+// i18n-ignore: product names
 export const BOOKS: Record<string, string> = { quickbooks: "QuickBooks", zoho_books: "Zoho Books" };
 
 /**
@@ -37,7 +39,7 @@ export const BOOKS: Record<string, string> = { quickbooks: "QuickBooks", zoho_bo
  * or nothing to pay.
  */
 export function paidWords(amountPaid: number, credit: number, lastPaidOn: string | null): string {
-  if (amountPaid <= 0 && credit > 0) return "Covered by a referral credit.";
-  if (amountPaid <= 0) return "Nothing to pay.";
-  return `Paid in full${lastPaidOn ? ` on ${lastPaidOn}` : ""}.`;
+  if (amountPaid <= 0 && credit > 0) return t("Covered by a referral credit.");
+  if (amountPaid <= 0) return t("Nothing to pay.");
+  return lastPaidOn ? t("Paid in full on {date}.", { date: lastPaidOn }) : t("Paid in full.");
 }

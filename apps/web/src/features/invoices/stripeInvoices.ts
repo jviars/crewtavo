@@ -1,4 +1,5 @@
 import { dateLocale, formatMoneyCents } from "@/lib/format";
+import { msg, t } from "@/lib/i18n";
 
 interface StripeInvoiceRow {
   origin: string;
@@ -20,7 +21,7 @@ export const paidInStripe = (rows: StripeInvoiceRow[]) =>
  * booked here once the invoice is paid.
  */
 export const RECORD_IN_STRIPE =
-  "This invoice was made in Stripe, so record its payments there. If the client paid all of it, mark it paid in Stripe. If they paid part, issue a credit note in Stripe for what they paid, so Stripe asks for only the rest. Either way it shows up here once the invoice is paid there.";
+  msg("This invoice was made in Stripe, so record its payments there. If the client paid all of it, mark it paid in Stripe. If they paid part, issue a credit note in Stripe for what they paid, so Stripe asks for only the rest. Either way it shows up here once the invoice is paid there.");
 
 /** Past this, a bank payment has cleared or bounced (as in the API's integrations/stripe.ts). */
 const CLEARING_DAYS = 30;
@@ -43,9 +44,12 @@ export function bankPayment<T extends StripeInvoiceRow>(rows: T[], now = Date.no
 export function bankPaymentNote(bank: { amount_due: number; processing_at?: string | null; left: boolean }, timeZone: string): string {
   const amount = formatMoneyCents(bank.amount_due);
   if (bank.left) {
-    return `A bank payment of ${amount} was still clearing in the Stripe account Crewtavo used before, so it won't show up here on its own. Check it in that Stripe account, and record it here once it clears.`;
+    return t("A bank payment of {amount} was still clearing in the Stripe account Crewtavo used before, so it won't show up here on its own. Check it in that Stripe account, and record it here once it clears.", { amount });
   }
-  return `A bank payment of ${amount} for this invoice is on its way through Stripe${started(bank.processing_at, timeZone)}. It usually clears in a few business days and shows up here when it does. If you record another payment, the client may end up paying twice.`;
+  const at = started(bank.processing_at, timeZone);
+  return at
+    ? t("A bank payment of {amount} for this invoice is on its way through Stripe (started {date}). It usually clears in a few business days and shows up here when it does. If you record another payment, the client may end up paying twice.", { amount, date: at })
+    : t("A bank payment of {amount} for this invoice is on its way through Stripe. It usually clears in a few business days and shows up here when it does. If you record another payment, the client may end up paying twice.", { amount });
 }
 
 /**
@@ -55,13 +59,21 @@ export function bankPaymentNote(bank: { amount_due: number; processing_at?: stri
  * bounces. `bank` is the charge's Stripe invoice once that says so, for how much and since when.
  */
 export function autopayBankNote(card: string, bank: { amount_due: number; processing_at?: string | null } | null, timeZone: string): string {
-  const amount = bank ? ` of ${formatMoneyCents(bank.amount_due)}` : "";
-  return `A bank payment${amount} from ${card} is on its way through Stripe${started(bank?.processing_at, timeZone)}. It usually clears in a few business days and shows up here when it does. Record any other payment once it clears or bounces.`;
+  const at = started(bank?.processing_at, timeZone);
+  const amount = bank ? formatMoneyCents(bank.amount_due) : "";
+  if (amount) {
+    return at
+      ? t("A bank payment of {amount} from {card} is on its way through Stripe (started {date}). It usually clears in a few business days and shows up here when it does. Record any other payment once it clears or bounces.", { amount, card, date: at })
+      : t("A bank payment of {amount} from {card} is on its way through Stripe. It usually clears in a few business days and shows up here when it does. Record any other payment once it clears or bounces.", { amount, card });
+  }
+  return at
+    ? t("A bank payment from {card} is on its way through Stripe (started {date}). It usually clears in a few business days and shows up here when it does. Record any other payment once it clears or bounces.", { card, date: at })
+    : t("A bank payment from {card} is on its way through Stripe. It usually clears in a few business days and shows up here when it does. Record any other payment once it clears or bounces.", { card });
 }
 
-/** " (started Oct 3)", the day where the company is, or nothing when it isn't known. */
+/** "Oct 3", the day where the company is, or nothing when it isn't known. */
 const started = (at: string | null | undefined, timeZone: string) =>
-  at ? ` (started ${new Date(at).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone })})` : "";
+  at ? new Date(at).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone }) : "";
 
 /**
  * How a payment's amount reads in the invoice's payments. One that's only a tip (the client's
@@ -71,6 +83,6 @@ const started = (at: string | null | undefined, timeZone: string) =>
 export function paymentAmount(p: { amount: number; tip_amount: number }): { amount: string; tip: string | null; back: boolean } {
   const amount = Number(p.amount);
   const tip = Number(p.tip_amount);
-  if (!amount) return { amount: `Tip ${formatMoneyCents(tip)}`, tip: null, back: tip < 0 };
-  return { amount: formatMoneyCents(amount), tip: tip > 0 ? `+ ${formatMoneyCents(tip)} tip` : null, back: amount < 0 };
+  if (!amount) return { amount: t("Tip {amount}", { amount: formatMoneyCents(tip) }), tip: null, back: tip < 0 };
+  return { amount: formatMoneyCents(amount), tip: tip > 0 ? t("+ {amount} tip", { amount: formatMoneyCents(tip) }) : null, back: amount < 0 };
 }

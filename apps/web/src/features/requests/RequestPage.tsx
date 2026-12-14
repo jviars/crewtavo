@@ -251,7 +251,7 @@ export function RequestPage() {
               <Fact label={t("Phone")}>{r.client?.phone && <a href={`tel:${r.client.phone}`}>{r.client.phone}</a>}</Fact>
               <Fact label={t("Property")}>{r.property && <MapsLink place={r.property} className={styles.address}>{addressLine(r.property)}</MapsLink>}</Fact>
               <Fact label={t("Salesperson")}>{salesPicker}</Fact>
-              <Fact label={t("Received")}>{r.form ? t("{date} via {form}", { date: formatDateTime(r.created_at), form: r.form.name }) : formatDateTime(r.created_at)}</Fact>
+              <Fact label={t("Received", { context: "request" })}>{r.form ? t("{date} via {form}", { date: formatDateTime(r.created_at), form: r.form.name }) : formatDateTime(r.created_at)}</Fact>
               <BookedOnlineFact requestId={r.id} />
               <Fact label={t("Promo code")}>
                 {r.promo_code ? (

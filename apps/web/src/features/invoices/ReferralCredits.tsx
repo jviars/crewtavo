@@ -16,6 +16,7 @@ import { supabase, unwrap } from "@/lib/api";
 import { formatMoneyCents } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { creditRoom, creditsChangeable, takesCredit, type CreditInvoice } from "./creditRules";
+import { t, T } from "@/lib/i18n";
 
 export interface InvoiceCredit {
   id: string;
@@ -52,7 +53,7 @@ export function ReferralCredits({
     queryFn: async () => unwrap(await supabase().rpc("referral_credits_for", { p_company: session.company.id, p_client: invoice.client_id })),
   });
   const remove = useMutation({
-    meta: { success: "Credit taken off this invoice. It goes on their next one.", tone: "invoice" },
+    meta: { success: t("Credit taken off this invoice. It goes on their next one."), tone: "invoice" },
     mutationFn: async (credit: string) => unwrap(await supabase().rpc("remove_referral_credit", { p_credit: credit })),
     onSuccess: () => {
       onChanged();
@@ -60,7 +61,7 @@ export function ReferralCredits({
     },
   });
   const apply = useMutation({
-    meta: { success: (put: number) => `${creditMoney(put, session.company.currency)} referral credit applied`, tone: "invoice" },
+    meta: { success: (put: number) => t("{amount} referral credit applied", { amount: creditMoney(put, session.company.currency) }), tone: "invoice" },
     mutationFn: async (referral: string) => Number(unwrap(await supabase().rpc("apply_referral_credit", { p_referral: referral, p_invoice: invoice.id }))),
     onSuccess: () => {
       onChanged();
@@ -76,15 +77,15 @@ export function ReferralCredits({
         return (
           <div key={c.id} className="line" style={{ alignItems: "flex-start" }}>
             <span className="promo-applied">
-              <span>Referral credit</span>
+              <span>{t("Referral credit")}</span>
               {friend ? (
                 <span className="muted small">
-                  for referring {friend.referred_client_id ? <Link to={`/clients/${friend.referred_client_id}`}>{friend.referred_name}</Link> : friend.referred_name}
+                  {friend.referred_client_id ? <T text="for referring <link>{name}</link>" link={(s) => <Link to={`/clients/${friend.referred_client_id}`}>{s}</Link>} name={friend.referred_name} /> : t("for referring {name}", { name: friend.referred_name })}
                 </span>
               ) : (
                 <span className="muted small">{c.note.replace(/^Referral credit:\s*/, "")}</span>
               )}
-              {changeable && <Button size="sm" variant="ghost" loading={remove.isPending && remove.variables === c.id} onClick={() => remove.mutate(c.id)}>Remove</Button>}
+              {changeable && <Button size="sm" variant="ghost" loading={remove.isPending && remove.variables === c.id} onClick={() => remove.mutate(c.id)}>{t("Remove")}</Button>}
             </span>
             <span className="nowrap">−{formatMoneyCents(Number(c.amount))}</span>
           </div>
@@ -93,8 +94,8 @@ export function ReferralCredits({
       {released > 0 && (
         <div className="line" style={{ alignItems: "flex-start" }}>
           <span className="promo-applied">
-            <span>Referral credit</span>
-            <span className="muted small">Given back when this invoice was voided</span>
+            <span>{t("Referral credit")}</span>
+            <span className="muted small">{t("Given back when this invoice was voided")}</span>
           </span>
           <span className="nowrap">−{formatMoneyCents(released)}</span>
         </div>
@@ -102,11 +103,11 @@ export function ReferralCredits({
       {canTake && left.length > 0 && (
         <div className="line">
           <Menu
-            trigger={<><Icon name="gift" size={16} />Apply referral credit</>}
+            trigger={<><Icon name="gift" size={16} />{t("Apply referral credit")}</>}
             triggerClassName="btn btn-sm btn-ghost"
-            label="Apply referral credit"
+            label={t("Apply referral credit")}
             align="start"
-            items={left.map((r) => ({ label: `${r.friend}'s referral · ${creditMoney(Number(r.credit_left), session.company.currency)} left`, icon: "gift" as const, onSelect: () => apply.mutate(r.referral_id) }))}
+            items={left.map((r) => ({ label: t("{friend}'s referral · {amount} left", { friend: r.friend, amount: creditMoney(Number(r.credit_left), session.company.currency) }), icon: "gift" as const, onSelect: () => apply.mutate(r.referral_id) }))}
           />
         </div>
       )}

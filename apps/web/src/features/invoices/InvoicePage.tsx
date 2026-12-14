@@ -29,7 +29,7 @@ import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { ApiError, errorMessage, isAuthError, isNetworkError, isRestarting } from "@/lib/errors";
 import { addDaysIso, companyCountry, currencySymbol, formatDate, formatMoneyCents, formatTaxRate, todayIn } from "@/lib/format";
-import { clientLocale, type Locale } from "@/lib/i18n";
+import { clientLocale, msg, t, type Locale } from "@/lib/i18n";
 import { useListAnimation } from "@/lib/motion";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
@@ -59,20 +59,39 @@ import { CustomFieldsCard, useCustomFields } from "../customFields/CustomFields"
 import styles from "./invoices.module.css";
 import { Select } from "@/components/ui/Select";
 
-const METHODS: Record<string, string> = { check: "Check", cash: "Cash", card: "Card", ach: "Bank transfer", other: "Other" };
+const METHODS: Record<string, string> = { check: msg("Check"), cash: msg("Cash"), card: msg("Card"), ach: msg("Bank transfer"), other: msg("Other") };
+/** How soon autopay goes, in words (core's autopayDueText writes it in English): "right away", "tomorrow", "on Dec 5". */
+function dueWhen(dueAt: string, timeZone: string, country: string | null): string {
+  const when = autopayDueText(dueAt, timeZone, undefined, country);
+  switch (when) {
+    case "right away":
+      return t("right away");
+    case "tonight":
+      return t("tonight");
+    case "tomorrow night":
+      return t("tomorrow night");
+    case "today":
+      return t("today");
+    case "tomorrow":
+      return t("tomorrow");
+    default:
+      return when.startsWith("on ") ? t("on {date}", { date: when.slice(3) }) : when;
+  }
+}
 /** A charge still going, or waiting on someone: the database lets an invoice have one at a time. */
 const LIVE_CHARGES = new Set(["waiting", "needs_approval", "charging", "processing", "failed", "needs_client"]);
 
 export function InvoicePage() {
   const session = useSession();
-  return hasRole(session, "admin", "office") && can(session, "invoices") ? <InvoicePageScreen /> : <NoAccess title="Invoice" />;
+  return hasRole(session, "admin", "office") && can(session, "invoices") ? <InvoicePageScreen /> : <NoAccess title={t("Invoice")} />;
 }
 
 function InvoicePageScreen() {
   const { id = "" } = useParams();
   const session = useSession();
   // What the business's documents call the tax ("VAT" in the UK), as they print it.
-  const tax = taxName(session.company.settings, businessCountry(session.company));
+  const taxText = taxName(session.company.settings, businessCountry(session.company));
+  const tax = taxText === "Tax" ? t("Tax") : taxText;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<null | "send" | "payment" | "work" | "edit">(null);
@@ -103,7 +122,7 @@ function InvoicePageScreen() {
         // When the client opened it in the Client Hub, if they have: a nicety the page doesn't fail over.
         supabase().from("hub_opens").select("first_at, last_at").eq("invoice_id", id).maybeSingle(),
       ]);
-      return { ...unwrapOne(row, "This invoice"), autopay: unwrap(autopay), credits: unwrap(credits), opened: opened.data ?? null };
+      return { ...unwrapOne(row, t("This invoice")), autopay: unwrap(autopay), credits: unwrap(credits), opened: opened.data ?? null };
     },
     // While it's being charged (or was just approved), look again every few seconds until Stripe
     // answers; and while it's on its way to the client instead (over a bank account's limit), until it has gone.
@@ -129,8 +148,8 @@ function InvoicePageScreen() {
     meta: { silent: true },
     queryFn: () => api.get<{ manual: { card: string } | null }>(`/invoices/${id}/charge`),
   });
-  useDocumentTitle(inv ? `Invoice #${inv.number}` : "Invoice");
-  useRememberRecent(session.company.id, inv ? { kind: "invoice", id: inv.id, title: `Invoice #${inv.number}`, subtitle: inv.client?.display_name, path: `/invoices/${inv.id}` } : null);
+  useDocumentTitle(inv ? t("Invoice #{number}", { number: inv.number }) : t("Invoice"));
+  useRememberRecent(session.company.id, inv ? { kind: "invoice", id: inv.id, title: t("Invoice #{number}", { number: inv.number }), subtitle: inv.client?.display_name, path: `/invoices/${inv.id}` } : null);
 
   const refresh = () => {
     // On a job's invoice, every invoice page and the job's: a change here can move the job's promo
@@ -150,7 +169,7 @@ function InvoicePageScreen() {
   };
   // Status changes, from the header and its menu. Voided, the toast says where a promo discount went.
   const update = useMutation({
-    meta: { success: (_: unknown, p: TablesUpdate<"invoices">) => (p.status === "sent" ? "Invoice marked as sent" : p.status === "draft" ? "Invoice moved back to draft" : null), tone: "invoice" },
+    meta: { success: (_: unknown, p: TablesUpdate<"invoices">) => (p.status === "sent" ? t("Invoice marked as sent") : p.status === "draft" ? t("Invoice moved back to draft") : null), tone: "invoice" },
     mutationFn: async (patch: TablesUpdate<"invoices">) => {
       const change = async () => unwrap(await supabase().from("invoices").update(patch).eq("id", id));
       if (patch.status === "void") return followingPromo(change);
@@ -158,7 +177,7 @@ function InvoicePageScreen() {
       return null;
     },
     onSuccess: (note, patch) => {
-      if (patch.status === "void") toast.success("Invoice voided", { description: note ?? undefined, tone: "invoice" });
+      if (patch.status === "void") toast.success(t("Invoice voided"), { description: note ?? undefined, tone: "invoice" });
       refresh();
     },
   });
@@ -178,14 +197,14 @@ function InvoicePageScreen() {
   const unchanged = () => save.status === "edited" && save.reset();
   // Written off: what's left isn't counted as owed any more (or is again, undone).
   const writeOff = useMutation({
-    meta: { success: (_: unknown, on: boolean) => (on ? "Invoice written off" : "Write-off undone"), tone: "invoice" },
+    meta: { success: (_: unknown, on: boolean) => (on ? t("Invoice written off") : t("Write-off undone")), tone: "invoice" },
     mutationFn: async (on: boolean) => unwrap(await supabase().from("invoices").update({ status: on ? "written_off" : "sent" }).eq("id", id)),
     onSuccess: refresh,
   });
   const remove = useMutation({
     mutationFn: () => followingPromo(async () => unwrap(await supabase().from("invoices").delete().eq("id", id))),
     onSuccess: (note) => {
-      toast.success("Draft invoice deleted", { description: note ?? undefined, tone: "invoice" });
+      toast.success(t("Draft invoice deleted"), { description: note ?? undefined, tone: "invoice" });
       if (inv?.job) refreshJobInvoices(queryClient, { jobId: inv.job.id, clientId: inv.client_id, gone: id });
       queryClient.invalidateQueries({ queryKey: ["invoices", session.company.id] });
       navigate("/invoices", { replace: true });
@@ -194,7 +213,7 @@ function InvoicePageScreen() {
   // Undone from its toast (see takeOff below), which also says when it fails.
   // Remove late fee: the fee line comes off and late fees are off for it (the database does both, and says why when it can't).
   const removeLateFee = useMutation({
-    meta: { success: "Late fee removed", tone: "invoice" },
+    meta: { success: t("Late fee removed"), tone: "invoice" },
     mutationFn: async () => unwrap(await supabase().rpc("remove_late_fee", { p_invoice: id })),
     onSuccess: refresh,
   });
@@ -216,7 +235,7 @@ function InvoicePageScreen() {
   // Approve charge: a charge over the autopay limit goes ahead, and the server starts on it at once.
   // Never on a bank account over its limit: the server says the invoice went to the client instead.
   const approveCharge = useMutation({
-    meta: { success: (r: { to_client?: boolean }) => (r.to_client ? "Not charged. It's going to the client to pay" : "Charging it now"), tone: "invoice" },
+    meta: { success: (r: { to_client?: boolean }) => (r.to_client ? t("Not charged. It's going to the client to pay") : t("Charging it now")), tone: "invoice" },
     mutationFn: (chargeId: string) => api.post<{ to_client?: boolean }>(`/autopay/charges/${chargeId}/approve`, {}),
     onSuccess: refreshSoon,
   });
@@ -224,11 +243,11 @@ function InvoicePageScreen() {
   // as soon as it's queued, so a second press can't queue another. It sends the balance the office
   // confirmed: if a line changed it since, the server says so (changed) and the page shows the new one.
   const chargeCard = useMutation({
-    meta: { success: (r: { results: ChargeResult[] }) => (r.results[0]?.outcome === "queued" ? "Charging it now" : null), tone: "invoice" },
+    meta: { success: (r: { results: ChargeResult[] }) => (r.results[0]?.outcome === "queued" ? t("Charging it now") : null), tone: "invoice" },
     mutationFn: (amount: number) => api.post<{ results: ChargeResult[] }>("/invoices/charge", { invoices: [{ id, amount }] }),
     onSuccess: ({ results }) => {
       const r = results[0];
-      if (r && r.outcome !== "queued") toast.error("Not charged", { description: chargeOutcomeText(r) });
+      if (r && r.outcome !== "queued") toast.error(t("Not charged"), { description: chargeOutcomeText(r) });
       queryClient.setQueryData(["invoice", id, "charge"], { manual: null });
       refreshSoon();
     },
@@ -243,7 +262,7 @@ function InvoicePageScreen() {
   });
 
   if (invoice.isPending) return <DetailSkeleton />;
-  if (invoice.error || !inv) return <PageError error={invoice.error} onRetry={() => invoice.refetch()} back={<BackLink to="/invoices">Invoices</BackLink>} />;
+  if (invoice.error || !inv) return <PageError error={invoice.error} onRetry={() => invoice.refetch()} back={<BackLink to="/invoices">{t("Invoices")}</BackLink>} />;
 
   const draft = inv.status === "draft";
   const isVoid = inv.status === "void";
@@ -272,7 +291,7 @@ function InvoicePageScreen() {
   const charge = inv.autopay.find((a) => a.status !== "called_off") ?? null;
   // The task holds it: Stripe is charging it, and the database refuses changes to it meanwhile.
   const charging = charge?.status === "charging";
-  const card = charge?.method ? methodLabel(charge.method) : "the saved card";
+  const card = charge?.method ? methodLabel(charge.method, t) : t("the saved card");
   // Its bank payment is on its way: it settles or bounces on its own, so payments, voiding and moving
   // it back to draft wait until then (the database holds them back too), and this says why. Not in a
   // Stripe account Crewtavo has since left: Crewtavo won't hear how that one ends, so the office
@@ -282,7 +301,7 @@ function InvoicePageScreen() {
   const clearingNote = clearing ? autopayBankNote(card, bank, session.company.timezone) : null;
   // Any other bank payment on its way: said next to Record payment, and asked about before recording one.
   const bankNote = bank && balance > 0 && !clearing ? bankPaymentNote(bank, session.company.timezone) : null;
-  const clientName = inv.client?.display_name ?? "The client";
+  const clientName = inv.client?.display_name ?? t("The client");
   // Over the limit, or with visits autopay didn't queue itself: the draft waits for the office.
   const asking = charge?.status === "needs_approval" && draft;
   // A bank account is never charged more than the limit, so there's no OK to give for one: the
@@ -317,9 +336,15 @@ function InvoicePageScreen() {
   const chargeNow = async (card: string) => {
     const amount = formatMoneyCents(balance);
     const ok = await confirm({
-      title: `Charge ${amount} to ${card}?`,
-      body: `Invoice #${inv.number}${inv.client ? ` for ${inv.client.display_name}` : ""}. It's charged in the next minute or so, and this page shows when it goes through.${draft ? " The draft is marked as sent, without an email." : ""}`,
-      confirmLabel: `Charge ${amount}`,
+      title: t("Charge {amount} to {card}?", { amount, card }),
+      body: [
+        inv.client ? t("Invoice #{number} for {client}.", { number: inv.number, client: inv.client.display_name }) : t("Invoice #{number}.", { number: inv.number }),
+        t("It's charged in the next minute or so, and this page shows when it goes through."),
+        draft ? t("The draft is marked as sent, without an email.") : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      confirmLabel: t("Charge {amount}", { amount }),
     });
     if (ok) chargeCard.mutate(balance);
   };
@@ -331,7 +356,7 @@ function InvoicePageScreen() {
   const takeOff = (payment: Loaded["payments"][number]) => {
     const key = ["invoice", id];
     undoable({
-      title: "Payment removed",
+      title: t("Payment removed"),
       description: owedAgainNote(inv, Number(payment.amount), today) ?? undefined,
       tone: "invoice",
       hide: () => {
@@ -349,8 +374,8 @@ function InvoicePageScreen() {
   // One green button: Send invoice on a draft (unless it waits for an OK to charge), Record payment on one still owed.
   const sendFirst = draft && !asking;
   const owes = !draft && !isVoid && balance > 0;
-  const sendTitle = !inv.lines.length ? "Add a line item first" : charging ? `Charging ${card} now` : undefined;
-  const recordTitle = paysInStripe ? "Made in Stripe: record its payments there" : charging ? `Charging ${card} now` : (clearingNote ?? bankNote ?? undefined);
+  const sendTitle = !inv.lines.length ? t("Add a line item first") : charging ? t("Charging {card} now", { card }) : undefined;
+  const recordTitle = paysInStripe ? t("Made in Stripe: record its payments there") : charging ? t("Charging {card} now", { card }) : (clearingNote ?? bankNote ?? undefined);
   // The past-due note shows (with its reminder): the phone's bar says "Send a reminder" for Resend too.
   const lateShown = daysLate > 0 && !bank && !clearing;
   // A phone keeps the main actions in a bar above the tab bar, when there's a green one to put in it.
@@ -358,98 +383,98 @@ function InvoicePageScreen() {
   const sendButton = (inBar: boolean) =>
     !isVoid && !writtenOff && (
       <Button className={inBar ? (sendFirst ? undefined : styles.barQuiet) : bar ? "hide-mobile" : undefined} icon="send" variant={sendFirst ? "primary" : "secondary"} disabled={!inv.lines.length || charging} title={sendTitle} onClick={() => setDialog("send")}>
-        {draft ? "Send invoice" : inBar && lateShown ? "Send a reminder" : "Resend"}
+        {draft ? t("Send invoice") : inBar && lateShown ? t("Send a reminder") : t("Resend")}
       </Button>
     );
   const recordButton = (inBar: boolean) =>
     owes && (
       <Button className={inBar ? (manual && !isVoid && !writtenOff ? styles.barWide : undefined) : "hide-mobile"} variant="primary" icon="dollar" disabled={paysInStripe || charging || clearing} title={recordTitle} onClick={() => setDialog("payment")}>
-        Record payment
+        {t("Record payment")}
       </Button>
     );
 
   return (
     <>
       <DetailHeader
-        crumb={{ to: "/invoices", label: "Invoices" }}
-        title={`Invoice #${inv.number}`}
+        crumb={{ to: "/invoices", label: t("Invoices") }}
+        title={t("Invoice #{number}", { number: inv.number })}
         status={<EntityStatus kind="invoice" status={inv.status} />}
         meta={[
           inv.client && <ClientPreview id={inv.client.id}><Link to={`/clients/${inv.client.id}`} className={styles.client}>{inv.client.display_name}</Link></ClientPreview>,
-          inv.job && <Link to={`/jobs/${inv.job.id}`} className={styles.job}>Job #{inv.job.number}: {inv.job.title}</Link>,
-          inv.kind === "progress" && <span className="tag">Pay application {inv.pay_app_number}</span>,
-          inv.kind === "deposit" && <span className="tag">Deposit</span>,
-          inv.kind === "retainage" && <span className="tag">Retainage</span>,
-          inv.kind === "visits" && <span className="tag">Completed visits</span>,
+          inv.job && <Link to={`/jobs/${inv.job.id}`} className={styles.job}>{t("Job #{number}: {title}", { number: inv.job.number, title: inv.job.title })}</Link>,
+          inv.kind === "progress" && <span className="tag">{t("Pay application {number}", { number: inv.pay_app_number })}</span>,
+          inv.kind === "deposit" && <span className="tag">{t("Deposit")}</span>,
+          inv.kind === "retainage" && <span className="tag">{t("Retainage")}</span>,
+          inv.kind === "visits" && <span className="tag">{t("Completed visits")}</span>,
           ["sent", "partially_paid", "overdue"].includes(inv.status) && inv.opened && <OpenedWhen opened={inv.opened} />,
           <SaveStatus status={save.status} />,
         ]}
         actions={
           <>
             {sendButton(false)}
-            {manual && <Button className={bar ? "hide-mobile" : undefined} icon="card" loading={chargeCard.isPending} onClick={() => void chargeNow(manual.card)}>Charge card</Button>}
+            {manual && <Button className={bar ? "hide-mobile" : undefined} icon="card" loading={chargeCard.isPending} onClick={() => void chargeNow(manual.card)}>{t("Charge card")}</Button>}
             {recordButton(false)}
           </>
         }
         // While it's being charged, or its bank payment is on its way, the menu leaves out what the database refuses until it's done.
         more={[
-          { label: "Preview as client", icon: "eye", kbd: "V", onSelect: () => openClientView.mutate(false) },
-          { label: "Print or save PDF", icon: "printer", kbd: "P", onSelect: () => openClientView.mutate(true) },
+          { label: t("Preview as client"), icon: "eye", kbd: "V", onSelect: () => openClientView.mutate(false) },
+          { label: t("Print or save PDF"), icon: "printer", kbd: "P", onSelect: () => openClientView.mutate(true) },
           { separator: true },
-          { label: "Mark as sent", icon: "check", hidden: !draft || !inv.lines.length || charging, onSelect: () => update.mutate({ status: "sent" }) },
-          { label: "Record payment", icon: "dollar", hidden: !draft || !inv.lines.length || charging || clearing, onSelect: () => setDialog("payment") },
-          { label: "Edit invoice", icon: "edit", hidden: !editing.offered, disabled: Boolean(editing.waits), title: editing.waits ?? undefined, onSelect: () => setDialog("edit") },
-          { label: "Move back to draft", icon: "undo", hidden: draft || isVoid || writtenOff || inv.payments.length > 0 || fromStripe || charging || clearing, onSelect: () => update.mutate({ status: "draft", sent_at: null }) },
+          { label: t("Mark as sent"), icon: "check", hidden: !draft || !inv.lines.length || charging, onSelect: () => update.mutate({ status: "sent" }) },
+          { label: t("Record payment"), icon: "dollar", hidden: !draft || !inv.lines.length || charging || clearing, onSelect: () => setDialog("payment") },
+          { label: t("Edit invoice"), icon: "edit", hidden: !editing.offered, disabled: Boolean(editing.waits), title: editing.waits ?? undefined, onSelect: () => setDialog("edit") },
+          { label: t("Move back to draft"), icon: "undo", hidden: draft || isVoid || writtenOff || inv.payments.length > 0 || fromStripe || charging || clearing, onSelect: () => update.mutate({ status: "draft", sent_at: null }) },
           {
-            label: "Remove late fee",
+            label: t("Remove late fee"),
             icon: "x",
             hidden: !fees.remove || charging,
             // The client is paying the amount with the fee in it.
             disabled: Boolean(bank) || clearing,
             onSelect: async () => {
               const ok = await confirm({
-                title: `Remove the ${formatMoneyCents(feeTotal)} late fee?`,
-                body: `It comes off invoice #${inv.number}, and no late fee is added to this invoice again.`,
-                confirmLabel: "Remove late fee",
+                title: t("Remove the {amount} late fee?", { amount: formatMoneyCents(feeTotal) }),
+                body: t("It comes off invoice #{number}, and no late fee is added to this invoice again.", { number: inv.number }),
+                confirmLabel: t("Remove late fee"),
               });
               if (ok) removeLateFee.mutate();
             },
           },
           {
-            label: "Write off",
+            label: t("Write off"),
             icon: "archive",
             hidden: draft || isVoid || writtenOff || inv.status === "paid" || balance <= 0 || charging,
             // A bank payment on its way may still pay it.
             disabled: Boolean(bank) || clearing,
             onSelect: async () => {
               const ok = await confirm({
-                title: `Write off invoice #${inv.number}?`,
-                body: `${formatMoneyCents(balance)} stops counting as owed: it comes off your unpaid invoices and receivables, and no more reminders go out. The invoice still counts toward what you've invoiced. If ${inv.client?.display_name ?? "the client"} pays later, record the payment here. You can undo this.`,
-                confirmLabel: "Write off",
+                title: t("Write off invoice #{number}?", { number: inv.number }),
+                body: t("{amount} stops counting as owed: it comes off your unpaid invoices and receivables, and no more reminders go out. The invoice still counts toward what you've invoiced. If {client} pays later, record the payment here. You can undo this.", { amount: formatMoneyCents(balance), client: inv.client?.display_name ?? t("the client") }),
+                confirmLabel: t("Write off"),
               });
               if (ok) writeOff.mutate(true);
             },
           },
-          { label: "Undo write-off", icon: "undo", hidden: !writtenOff, onSelect: () => writeOff.mutate(false) },
+          { label: t("Undo write-off"), icon: "undo", hidden: !writtenOff, onSelect: () => writeOff.mutate(false) },
           { separator: true },
           {
-            label: "Void invoice",
+            label: t("Void invoice"),
             icon: "x",
             danger: true,
             hidden: isVoid || paid !== 0 || charging || clearing,
             onSelect: async () => {
               const promo = await givenBack();
-              if (await confirm({ title: `Void invoice #${inv.number}?`, body: `It stays on record but no longer counts as owed. Visits it covered can be invoiced again.${promo ? ` ${promo}` : ""}`, confirmLabel: "Void invoice", danger: true })) update.mutate({ status: "void" });
+              if (await confirm({ title: t("Void invoice #{number}?", { number: inv.number }), body: [t("It stays on record but no longer counts as owed. Visits it covered can be invoiced again."), promo].filter(Boolean).join(" "), confirmLabel: t("Void invoice"), danger: true })) update.mutate({ status: "void" });
             },
           },
           {
-            label: "Delete draft",
+            label: t("Delete draft"),
             icon: "trash",
             danger: true,
             hidden: !draft || paid !== 0 || charging || clearing,
             onSelect: async () => {
               const promo = await givenBack();
-              if (await confirm({ title: `Delete draft invoice #${inv.number}?`, body: `This can't be undone.${promo ? ` ${promo}` : ""}`, confirmLabel: "Delete", danger: true })) remove.mutate();
+              if (await confirm({ title: t("Delete draft invoice #{number}?", { number: inv.number }), body: [t("This can't be undone."), promo].filter(Boolean).join(" "), confirmLabel: t("Delete"), danger: true })) remove.mutate();
             },
           },
         ]}
@@ -457,7 +482,7 @@ function InvoicePageScreen() {
         {/* A phone opens on what's owed (Mobile-Sales.dc.html, Invoice), and Totals leaves it out there; a desktop has it in Totals. */}
         {!isVoid && (
           <div className={styles.hero}>
-            <span className={styles.heroLabel}>{writtenOff ? statusText("invoice", "written_off") : "Balance due"}</span>
+            <span className={styles.heroLabel}>{writtenOff ? statusText("invoice", "written_off") : t("Balance due")}</span>
             <span className={styles.heroValue} data-tone={balance > 0 && daysLate > 0 ? "danger" : writtenOff ? "muted" : undefined}>{formatMoneyCents(balance)}</span>
           </div>
         )}
@@ -468,9 +493,9 @@ function InvoicePageScreen() {
         className={styles.cols}
         side={
           <>
-            <Section title="Totals">
+            <Section title={t("Totals")}>
               <div className={`totals ${styles.totals}`}>
-                <div className="line"><span>Subtotal</span><AnimatedNumber value={Number(inv.subtotal)} format={MONEY_CENTS} /></div>
+                <div className="line"><span>{t("Subtotal")}</span><AnimatedNumber value={Number(inv.subtotal)} format={MONEY_CENTS} /></div>
                 <DiscountRows
                   kind="invoice"
                   id={inv.id}
@@ -488,45 +513,45 @@ function InvoicePageScreen() {
                 />
                 <ReferralCredits invoice={inv} onChanged={refresh} />
                 <div className="line">
-                  <span>{taxExempt ? `Tax exempt${inv.client?.tax_exempt_note ? ` · ${inv.client.tax_exempt_note}` : ""}` : `${tax}${editable ? "" : ` (${formatTaxRate(inv.tax_rate)})`}`}</span>
+                  <span>{taxExempt ? [t("Tax exempt"), inv.client?.tax_exempt_note].filter(Boolean).join(" · ") : `${tax}${editable ? "" : ` (${formatTaxRate(inv.tax_rate)})`}`}</span>
                   {/* A tax-exempt client is never charged tax: the database keeps the rate at 0. */}
-                  {editable && !taxExempt ? <MoneyInput percent label="Tax rate" value={taxPercent(inv.tax_rate)} max={99.99} onSave={(v) => saveField({ tax_rate: taxRateFromPercent(v) })} onEdit={save.edited} onUnchanged={unchanged} /> : <AnimatedNumber value={Number(inv.tax_amount)} format={MONEY_CENTS} />}
+                  {editable && !taxExempt ? <MoneyInput percent label={t("Tax rate")} value={taxPercent(inv.tax_rate)} max={99.99} onSave={(v) => saveField({ tax_rate: taxRateFromPercent(v) })} onEdit={save.edited} onUnchanged={unchanged} /> : <AnimatedNumber value={Number(inv.tax_amount)} format={MONEY_CENTS} />}
                 </div>
-                {editable && !taxExempt && <div className="line"><span>{tax} amount</span><AnimatedNumber value={Number(inv.tax_amount)} format={MONEY_CENTS} /></div>}
-                <div className="line" data-total=""><span>Total</span><AnimatedNumber value={Number(inv.total)} format={MONEY_CENTS} /></div>
-                {Number(inv.retainage_amount) > 0 && <div className="line"><span>Retainage held ({Number(inv.retainage_pct)}%)</span><span>−<AnimatedNumber value={Number(inv.retainage_amount)} format={MONEY_CENTS} /></span></div>}
-                {paid !== 0 && <div className="line"><span>Paid</span><span>−<AnimatedNumber value={paid} format={MONEY_CENTS} /></span></div>}
+                {editable && !taxExempt && <div className="line"><span>{t("{tax} amount", { tax })}</span><AnimatedNumber value={Number(inv.tax_amount)} format={MONEY_CENTS} /></div>}
+                <div className="line" data-total=""><span>{t("Total")}</span><AnimatedNumber value={Number(inv.total)} format={MONEY_CENTS} /></div>
+                {Number(inv.retainage_amount) > 0 && <div className="line"><span>{t("Retainage held ({pct}%)", { pct: Number(inv.retainage_pct) })}</span><span>−<AnimatedNumber value={Number(inv.retainage_amount)} format={MONEY_CENTS} /></span></div>}
+                {paid !== 0 && <div className="line"><span>{t("Paid")}</span><span>−<AnimatedNumber value={paid} format={MONEY_CENTS} /></span></div>}
               </div>
               {/* A void or written-off invoice's figure is quiet, under its status: on record, not owed. */}
               <div className={styles.due} data-repeated={!isVoid || undefined}>
-                <span className={styles.dueLabel}>{isVoid ? statusText("invoice", "void") : writtenOff ? statusText("invoice", "written_off") : "Balance due"}</span>
+                <span className={styles.dueLabel}>{isVoid ? statusText("invoice", "void") : writtenOff ? statusText("invoice", "written_off") : t("Balance due")}</span>
                 <span className={styles.dueValue} data-tone={balance > 0 && daysLate > 0 ? "danger" : writtenOff || isVoid ? "muted" : undefined}><AnimatedNumber value={balance} format={MONEY_CENTS} /></span>
               </div>
             </Section>
-            <Section title="Dates">
+            <Section title={t("Dates")}>
               <Facts>
-                <Fact label="Issued">
-                  {draft ? <input className="input input-sm" type="date" style={{ width: 150 }} value={inv.issued_on} onChange={(e) => e.target.value && saveField({ issued_on: e.target.value })} aria-label="Issued on" /> : formatDate(inv.issued_on)}
+                <Fact label={t("Issued")}>
+                  {draft ? <input className="input input-sm" type="date" style={{ width: 150 }} value={inv.issued_on} onChange={(e) => e.target.value && saveField({ issued_on: e.target.value })} aria-label={t("Issued on")} /> : formatDate(inv.issued_on)}
                 </Fact>
-                <Fact label="Due" tone={daysLate > 0 ? "danger" : undefined}>
-                  {draft ? <input className="input input-sm" type="date" style={{ width: 150 }} value={inv.due_on ?? ""} min={inv.issued_on} onChange={(e) => saveField({ due_on: e.target.value || null })} aria-label="Due on" /> : inv.due_on ? formatDate(inv.due_on) : "On receipt"}
+                <Fact label={t("Due")} tone={daysLate > 0 ? "danger" : undefined}>
+                  {draft ? <input className="input input-sm" type="date" style={{ width: 150 }} value={inv.due_on ?? ""} min={inv.issued_on} onChange={(e) => saveField({ due_on: e.target.value || null })} aria-label={t("Due on")} /> : inv.due_on ? formatDate(inv.due_on) : t("On receipt")}
                 </Fact>
-                <Fact label="Sent">{inv.sent_at && formatDate(inv.sent_at)}</Fact>
-                <Fact label="PO">{inv.job?.po_number}</Fact>
+                <Fact label={t("Sent")}>{inv.sent_at && formatDate(inv.sent_at)}</Fact>
+                <Fact label={t("PO")}>{inv.job?.po_number}</Fact>
               </Facts>
               {(draft || fees.tick || fees.note) && (
                 <div className={styles.after}>
                   {draft && (
-                    <div className={styles.terms} role="group" aria-label="Payment terms">
-                      {[["On receipt", 0], ["Net 15", 15], ["Net 30", 30], ["Net 45", 45]].map(([l, d]) => (
-                        <button key={l} type="button" aria-pressed={inv.due_on === addDaysIso(inv.issued_on, Number(d))} onClick={() => saveField({ due_on: addDaysIso(inv.issued_on, Number(d)) })}>{l}</button>
+                    <div className={styles.terms} role="group" aria-label={t("Payment terms")}>
+                      {[[msg("On receipt"), 0], [msg("Net 15"), 15], [msg("Net 30"), 30], [msg("Net 45"), 45]].map(([l, d]) => (
+                        <button key={l} type="button" aria-pressed={inv.due_on === addDaysIso(inv.issued_on, Number(d))} onClick={() => saveField({ due_on: addDaysIso(inv.issued_on, Number(d)) })}>{t(String(l))}</button>
                       ))}
                     </div>
                   )}
                   {/* Late fees for this invoice: off with a tick before one goes on, and said once one was taken off. */}
                   {fees.tick && (
                     <label className="checkbox small">
-                      <input type="checkbox" checked={Boolean(inv.no_late_fee)} disabled={edit.isPending} onChange={(e) => saveField({ no_late_fee: e.target.checked })} /> No late fee on this invoice
+                      <input type="checkbox" checked={Boolean(inv.no_late_fee)} disabled={edit.isPending} onChange={(e) => saveField({ no_late_fee: e.target.checked })} /> {t("No late fee on this invoice")}
                     </label>
                   )}
                   {fees.note && <span className="muted small">{fees.note}</span>}
@@ -541,32 +566,36 @@ function InvoicePageScreen() {
       >
         {/* What someone must notice on this invoice: one line each, over its lines. */}
         <div className={styles.notes}>
-          {isVoid && <div className="callout"><Icon name="x" size={16} /><div className="grow">This invoice is void and isn't owed.</div></div>}
+          {isVoid && <div className="callout"><Icon name="x" size={16} /><div className="grow">{t("This invoice is void and isn't owed.")}</div></div>}
           {writtenOff && (
             <div className="callout">
               <Icon name="archive" size={16} />
               <div className="grow">
                 {refundedOff
-                  ? `Refunded and taken off${inv.written_off_at ? ` on ${formatDate(inv.written_off_at)}` : ""}: the ${formatMoneyCents(balance)} given back isn't counted as owed.`
-                  : `Written off${inv.written_off_at ? ` on ${formatDate(inv.written_off_at)}` : ""}: ${formatMoneyCents(balance)} isn't counted as owed. If the client pays after all, record it and the invoice is marked paid.`}
+                  ? inv.written_off_at
+                    ? t("Refunded and taken off on {date}: the {amount} given back isn't counted as owed.", { date: formatDate(inv.written_off_at), amount: formatMoneyCents(balance) })
+                    : t("Refunded and taken off: the {amount} given back isn't counted as owed.", { amount: formatMoneyCents(balance) })
+                  : inv.written_off_at
+                    ? t("Written off on {date}: {amount} isn't counted as owed. If the client pays after all, record it and the invoice is marked paid.", { date: formatDate(inv.written_off_at), amount: formatMoneyCents(balance) })
+                    : t("Written off: {amount} isn't counted as owed. If the client pays after all, record it and the invoice is marked paid.", { amount: formatMoneyCents(balance) })}
               </div>
-              <Button size="sm" icon="undo" disabled={writeOff.isPending} onClick={() => writeOff.mutate(false)}>Undo write-off</Button>
+              <Button size="sm" icon="undo" disabled={writeOff.isPending} onClick={() => writeOff.mutate(false)}>{t("Undo write-off")}</Button>
             </div>
           )}
           {inv.status === "paid" && (
             <div className="callout callout-good">
               <Icon name="check" size={16} />
               <div className="grow">
-                {charge?.status === "paid" ? `Paid automatically with ${card} on ${formatDate(charge.charged_at ?? lastPayment?.received_at)}.` : paidWords(paid, Number(inv.credit_amount), lastPayment?.received_at ? formatDate(lastPayment.received_at) : null)}
+                {charge?.status === "paid" ? t("Paid automatically with {card} on {date}.", { card, date: formatDate(charge.charged_at ?? lastPayment?.received_at) }) : paidWords(paid, Number(inv.credit_amount), lastPayment?.received_at ? formatDate(lastPayment.received_at) : null)}
               </div>
             </div>
           )}
-          {charging && <div className="callout callout-info"><Icon name="card" size={16} /><div className="grow">Charging {card} now.</div></div>}
+          {charging && <div className="callout callout-info"><Icon name="card" size={16} /><div className="grow">{t("Charging {card} now.", { card })}</div></div>}
           {/* Approved, or on its way back to the task after a moment's wait. */}
           {(charge?.status === "waiting" || onNewCard) && charge && (
             <div className="callout callout-info">
               <Icon name="card" size={16} />
-              <div className="grow">{charge.approved_at ? `Charging ${card} in the next few minutes.` : `Charged automatically to ${card} ${autopayDueText(charge.due_at, session.company.timezone, undefined, companyCountry())}.`}</div>
+              <div className="grow">{charge.approved_at ? t("Charging {card} in the next few minutes.", { card }) : t("Charged automatically to {card} {when}.", { card, when: dueWhen(charge.due_at, session.company.timezone, companyCountry()) })}</div>
             </div>
           )}
           {bankNote && <div className="callout callout-info"><Icon name="clock" size={16} /><div className="grow">{bankNote}</div></div>}
@@ -577,8 +606,8 @@ function InvoicePageScreen() {
               <Icon name="card" size={16} />
               <div className="grow">{noOk ? bankLimitText(balance, cap!, card, clientName, charge.last_error ? "held" : "waiting", charge.last_error) : approvalText(charge, balance, cap)}</div>
               <div className="row wrap" style={{ gap: 6 }}>
-                {!noOk && <Button size="sm" variant="primary" icon="check" loading={approveCharge.isPending} disabled={callOffCharge.isPending} onClick={() => approveCharge.mutate(charge.id)}>Approve charge</Button>}
-                <Button size="sm" icon="send" loading={callOffCharge.isPending} disabled={approveCharge.isPending || !inv.lines.length} onClick={() => callOffCharge.mutate(charge.id)}>{noOk ? "Send it now" : "Send it the usual way"}</Button>
+                {!noOk && <Button size="sm" variant="primary" icon="check" loading={approveCharge.isPending} disabled={callOffCharge.isPending} onClick={() => approveCharge.mutate(charge.id)}>{t("Approve charge")}</Button>}
+                <Button size="sm" icon="send" loading={callOffCharge.isPending} disabled={approveCharge.isPending || !inv.lines.length} onClick={() => callOffCharge.mutate(charge.id)}>{noOk ? t("Send it now") : t("Send it the usual way")}</Button>
               </div>
             </div>
           )}
@@ -586,9 +615,9 @@ function InvoicePageScreen() {
           {toClient && (
             <div className="callout callout-info">
               <Icon name="card" size={16} />
-              <div className="grow">{bankLimitText(balance, Number(toClient.bank_limit), toClient.method ? methodLabel(toClient.method) : "their bank account", clientName, toClient.send_state, toClient.send_error)}</div>
+              <div className="grow">{bankLimitText(balance, Number(toClient.bank_limit), toClient.method ? methodLabel(toClient.method, t) : t("their bank account"), clientName, toClient.send_state, toClient.send_error)}</div>
               {toClient.send_state !== "waiting" && toClient.send_state !== "sending" && (
-                <Button size="sm" icon="send" disabled={!inv.lines.length} onClick={() => setDialog("send")}>{toClient.send_state === "sent" ? "Send again" : draft ? "Send invoice" : "Send a reminder"}</Button>
+                <Button size="sm" icon="send" disabled={!inv.lines.length} onClick={() => setDialog("send")}>{toClient.send_state === "sent" ? t("Send again") : draft ? t("Send invoice") : t("Send a reminder")}</Button>
               )}
             </div>
           )}
@@ -597,10 +626,14 @@ function InvoicePageScreen() {
               <Icon name="card" size={16} />
               <div className="grow">
                 {charge.status === "failed"
-                  ? `Autopay failed${charge.last_error ? `: ${clause(charge.last_error)}` : ""}. ${clientName} was sent the Pay link and a way to update their card. We'll try again ${autopayDueText(charge.due_at, session.company.timezone, undefined, companyCountry())}.`
-                  : `Autopay needs ${clientName}: ${needsClientReason(charge)}.`}
+                  ? [
+                      charge.last_error ? t("Autopay failed: {reason}.", { reason: clause(charge.last_error) }) : t("Autopay failed."),
+                      t("{client} was sent the Pay link and a way to update their card.", { client: clientName }),
+                      t("We'll try again {when}.", { when: dueWhen(charge.due_at, session.company.timezone, companyCountry()) }),
+                    ].join(" ")
+                  : t("Autopay needs {client}: {reason}.", { client: inv.client?.display_name ?? t("the client"), reason: needsClientReason(charge) })}
               </div>
-              <Button size="sm" icon="send" onClick={() => setDialog("send")}>Send a reminder</Button>
+              <Button size="sm" icon="send" onClick={() => setDialog("send")}>{t("Send a reminder")}</Button>
             </div>
           )}
           {/* Up front, rather than refused once someone has filled in a payment. */}
@@ -608,25 +641,29 @@ function InvoicePageScreen() {
           {lateShown && (
             <div className="callout callout-danger">
               <Icon name="clock" size={16} />
-              <div className="grow"><strong>{daysLate} {daysLate === 1 ? "day" : "days"} past due.</strong> {formatMoneyCents(balance)} is still owed.{lateFeeDay ? ` A ${formatMoneyCents(lateFeeAmount(balance, lateFee!))} late fee goes on ${formatDate(lateFeeDay)}.` : ""}{inv.past_due_notice_pending ? " It was paid and is owed again, so the client isn't reminded today." : ""}</div>
+              <div className="grow">
+                <strong>{t.plural(daysLate, { one: "{count} day past due.", other: "{count} days past due." })}</strong> {t("{amount} is still owed.", { amount: formatMoneyCents(balance) })}
+                {lateFeeDay ? ` ${t("A {fee} late fee goes on {date}.", { fee: formatMoneyCents(lateFeeAmount(balance, lateFee!)), date: formatDate(lateFeeDay) })}` : ""}
+                {inv.past_due_notice_pending ? ` ${t("It was paid and is owed again, so the client isn't reminded today.")}` : ""}
+              </div>
               {/* A failed charge's callout above has the reminder already. */}
-              {!chargeFailed && <Button size="sm" icon="send" className={bar ? "hide-mobile" : undefined} onClick={() => setDialog("send")}>Send a reminder</Button>}
+              {!chargeFailed && <Button size="sm" icon="send" className={bar ? "hide-mobile" : undefined} onClick={() => setDialog("send")}>{t("Send a reminder")}</Button>}
             </div>
           )}
-          {!isVoid && balance < 0 && <div className="callout callout-info"><Icon name="info" size={16} /><div className="grow">The client paid {formatMoneyCents(-balance)} more than they owed. Record a refund, or keep it as a credit for their next invoice.</div></div>}
+          {!isVoid && balance < 0 && <div className="callout callout-info"><Icon name="info" size={16} /><div className="grow">{t("The client paid {amount} more than they owed. Record a refund, or keep it as a credit for their next invoice.", { amount: formatMoneyCents(-balance) })}</div></div>}
         </div>
         {draft && <SubjectField value={inv.subject} onEdit={save.edited} onUnchanged={unchanged} onSave={(subject) => saveField({ subject })} />}
         <Section
-          title="Line items"
+          title={t("Line items")}
           count={inv.lines.length || undefined}
           // A draft's editor is its own box; a sent invoice's lines are a phone's inset card.
           flush={editable}
           action={
             // Sent: its lines change through Edit invoice, in one step, with its payments left as they are.
             editing.offered ? (
-              <Button size="sm" icon="edit" disabled={Boolean(editing.waits)} onClick={() => setDialog("edit")}>Edit invoice</Button>
+              <Button size="sm" icon="edit" disabled={Boolean(editing.waits)} onClick={() => setDialog("edit")}>{t("Edit invoice")}</Button>
             ) : editable && inv.job && ["standard", "visits"].includes(inv.kind) ? (
-              <Button size="sm" icon="clock" onClick={() => setDialog("work")}>Add logged hours and materials</Button>
+              <Button size="sm" icon="clock" onClick={() => setDialog("work")}>{t("Add logged hours and materials")}</Button>
             ) : undefined
           }
         >
@@ -644,7 +681,7 @@ function InvoicePageScreen() {
           </div>
           {/* A phone reads a sent invoice's lines as the kit's rows: the item, how many at what, its total (Mobile-Sales.dc.html). */}
           {!editable && (
-            <ul className={`rel ${styles.phoneOnly}`} role="list" aria-label="Line items">
+            <ul className={`rel ${styles.phoneOnly}`} role="list" aria-label={t("Line items")}>
               {inv.lines.map((l) => (
                 <RelatedRow key={l.id} title={l.name} sub={[`${formatQuantity(Number(l.quantity))} ${l.unit} × ${formatMoneyCents(Number(l.unit_price))}`, l.description]} end={<b>{formatMoneyCents(lineTotal(l.quantity, l.unit_price))}</b>} />
               ))}
@@ -653,8 +690,8 @@ function InvoicePageScreen() {
           {editing.waits && <p className={styles.quiet}>{editing.waits}</p>}
         </Section>
         <NotesSection value={inv.notes} editable={!isVoid} onEdit={save.edited} onUnchanged={unchanged} onSave={(notes) => saveField({ notes })} />
-        <Section title="Payments" count={inv.payments.length || undefined}>
-          <ul className="rel" role="list" aria-label="Payments" ref={paymentRows}>
+        <Section title={t("Payments")} count={inv.payments.length || undefined}>
+          <ul className="rel" role="list" aria-label={t("Payments")} ref={paymentRows}>
             {inv.payments.map((p) => {
               const shown = paymentAmount(p);
               return (
@@ -663,10 +700,10 @@ function InvoicePageScreen() {
                   lead={<span className="rel-icon" data-tone={shown.back ? "danger" : "good"}><Icon name={shown.back ? "undo" : "dollar"} size={15} /></span>}
                   title={<>{shown.amount}{shown.tip && <span className={styles.tip}> {shown.tip}</span>}</>}
                   sub={[
-                    `${METHODS[p.method] ?? p.method}${p.processor ? ` via ${p.processor === "stripe" ? "Stripe" : p.processor}` : ""}`,
+                    p.processor ? t("{method} via {processor}", { method: METHODS[p.method] ? t(METHODS[p.method]) : p.method, processor: p.processor === "stripe" ? "Stripe" : p.processor }) : METHODS[p.method] ? t(METHODS[p.method]) : p.method,
                     p.notes,
-                    Number(p.fee_amount) > 0 && `${formatMoneyCents(p.fee_amount)} fee`,
-                    p.payout && `${p.payout.status === "paid" ? "Deposited" : "Arrives"} ${formatDate(p.payout.arrival_on)}`,
+                    Number(p.fee_amount) > 0 && t("{amount} fee", { amount: formatMoneyCents(p.fee_amount) }),
+                    p.payout && (p.payout.status === "paid" ? t("Deposited {date}", { date: formatDate(p.payout.arrival_on) }) : t("Arrives {date}", { date: formatDate(p.payout.arrival_on) })),
                   ]}
                   end={formatDate(p.received_at)}
                   actions={
@@ -678,26 +715,26 @@ function InvoicePageScreen() {
                     !p.processor ? (
                       <Menu
                         triggerClassName="btn btn-sm btn-ghost btn-icon"
-                        label="Payment actions"
+                        label={t("Payment actions")}
                         title={shown.amount}
                         items={[
                           // Hidden once it's all been refunded.
-                          { label: "Record a refund", icon: "undo", hidden: refundable(p, inv.payments) <= 0, onSelect: () => setRefunding({ id: p.id, amount: Number(p.amount), method: p.method }) },
+                          { label: t("Record a refund"), icon: "undo", hidden: refundable(p, inv.payments) <= 0, onSelect: () => setRefunding({ id: p.id, amount: Number(p.amount), method: p.method }) },
                           { separator: true },
-                          { label: "Remove payment", icon: "trash", danger: true, onSelect: () => takeOff(p) },
+                          { label: t("Remove payment"), icon: "trash", danger: true, onSelect: () => takeOff(p) },
                         ]}
                       />
                     ) : (
                       stripeCharge(p) && (
                         <Menu
                           triggerClassName="btn btn-sm btn-ghost btn-icon"
-                          label="Payment actions"
+                          label={t("Payment actions")}
                           title={shown.amount}
                           items={[
                             // The menu can't explain a turned-off item itself, so it says why above it.
-                            { heading: "Needs a new Stripe key", hidden: canRefund },
+                            { heading: t("Needs a new Stripe key"), hidden: canRefund },
                             // Hidden once it's all been refunded.
-                            { label: "Refund", icon: "undo", hidden: stripeRefundable(p, inv.payments) <= 0, disabled: !canRefund, title: canRefund ? undefined : "Your Stripe key can't make refunds. Update it on the Apps page.", onSelect: () => setStripeRefund(p) },
+                            { label: t("Refund"), icon: "undo", hidden: stripeRefundable(p, inv.payments) <= 0, disabled: !canRefund, title: canRefund ? undefined : t("Your Stripe key can't make refunds. Update it on the Apps page."), onSelect: () => setStripeRefund(p) },
                           ]}
                         />
                       )
@@ -707,7 +744,7 @@ function InvoicePageScreen() {
               );
             })}
           </ul>
-          {inv.payments.length === 0 && <EmptyState inline title="No payments yet" />}
+          {inv.payments.length === 0 && <EmptyState inline title={t("No payments yet")} />}
         </Section>
         {/* What the client's copy says about a late fee, where one could still go on this invoice. */}
         <InvoicePaper invoice={inv} lateFeeNote={lateFeeCouldApply(inv, lateFee, fromStripe) ? lateFeeNotice(lateFee, formatMoneyCents) : null} />
@@ -716,7 +753,7 @@ function InvoicePageScreen() {
       {bar && (
         <ActionBar>
           {owes && sendButton(true)}
-          {manual && <Button className={styles.barQuiet} icon="card" loading={chargeCard.isPending} onClick={() => void chargeNow(manual.card)}>Charge card</Button>}
+          {manual && <Button className={styles.barQuiet} icon="card" loading={chargeCard.isPending} onClick={() => void chargeNow(manual.card)}>{t("Charge card")}</Button>}
           {owes ? recordButton(true) : sendButton(true)}
         </ActionBar>
       )}
@@ -747,11 +784,11 @@ const CONFIRM_CODES = new Set(["authentication_required", "invoice_payment_inten
  * bank asking them to confirm the payment; else what Stripe said.
  */
 function needsClientReason(charge: { source: string; failures: number; last_error: string | null; decline_code: string | null; method: { type: string } | null }): string {
-  if (charge.failures > 0 && (charge.method?.type === "us_bank_account" || charge.decline_code === "bank_failed")) return "their bank payment didn't go through, so autopay is paused until they update it";
+  if (charge.failures > 0 && (charge.method?.type === "us_bank_account" || charge.decline_code === "bank_failed")) return t("their bank payment didn't go through, so autopay is paused until they update it");
   // Charge card isn't tried again, and one decline the office asked for doesn't pause autopay.
-  if (charge.failures > 0 && charge.source === "manual") return "the card was declined, so they were sent the Pay link and a way to update their card";
-  if (charge.failures >= 2) return "the card was declined twice, so autopay is paused until they update it";
-  if (CONFIRM_CODES.has(charge.decline_code ?? "") || !charge.last_error) return "their bank wants them to confirm the payment";
+  if (charge.failures > 0 && charge.source === "manual") return t("the card was declined, so they were sent the Pay link and a way to update their card");
+  if (charge.failures >= 2) return t("the card was declined twice, so autopay is paused until they update it");
+  if (CONFIRM_CODES.has(charge.decline_code ?? "") || !charge.last_error) return t("their bank wants them to confirm the payment");
   return clause(charge.last_error);
 }
 
@@ -779,19 +816,19 @@ function InvoicePaper({ invoice, lateFeeNote }: { invoice: DocumentInvoice & { c
   const [englishPreview, setEnglishPreview] = useState(false);
   const paperLang: Locale = clientLang === "es" && !englishPreview ? "es" : "en";
   return (
-    <Section title="As it prints" flush className={styles.paperLast}>
+    <Section title={t("As it prints")} flush className={styles.paperLast}>
       {ready ? (
         <div className={styles.paper}>
           {terms.error && (
             <p className={styles.quiet}>
-              The terms didn't load, so they're not on the pages below. The client's copy has them.{" "}
-              <button type="button" className="link-btn" onClick={terms.refetch}>Try again</button>
+              {t("The terms didn't load, so they're not on the pages below. The client's copy has them.")}{" "}
+              <button type="button" className="link-btn" onClick={terms.refetch}>{t("Try again")}</button>
             </p>
           )}
           {clientLang === "es" && (
             <p className={styles.quiet}>
-              The client's copy prints in Spanish.{" "}
-              <button type="button" className="link-btn" onClick={() => setEnglishPreview((on) => !on)}>{englishPreview ? "Preview in Spanish" : "Preview in English"}</button>
+              {t("The client's copy prints in Spanish.")}{" "}
+              <button type="button" className="link-btn" onClick={() => setEnglishPreview((on) => !on)}>{englishPreview ? t("Preview in Spanish") : t("Preview in English")}</button>
             </p>
           )}
           <DocumentSheet
@@ -808,30 +845,39 @@ function InvoicePaper({ invoice, lateFeeNote }: { invoice: DocumentInvoice & { c
 }
 
 // Stripe's invoice states in Crewtavo's words where there's one for it.
-const STRIPE_STATUS: Record<string, string> = {
-  open: statusText("invoice", "sent"),
-  processing: "Bank payment on its way",
-  paid: statusText("invoice", "paid"),
-  void: statusText("invoice", "void"),
-  uncollectible: "Written off in Stripe",
-};
+function stripeStatusText(status: string): string {
+  switch (status) {
+    case "open":
+      return statusText("invoice", "sent");
+    case "processing":
+      return t("Bank payment on its way");
+    case "paid":
+      return statusText("invoice", "paid");
+    case "void":
+      return statusText("invoice", "void");
+    case "uncollectible":
+      return t("Written off in Stripe");
+    default:
+      return status;
+  }
+}
 
 /** Where this invoice is in Stripe, with a way to open it there or copy its payment page. Autopay's are charged to the saved card or bank account. */
 function StripeSection({ stripe }: { stripe: { stripe_id: string | null; origin: string; status: string; number: string | null; hosted_url: string | null; livemode: boolean; collection: string } }) {
   const dashboard = `https://dashboard.stripe.com/${stripe.livemode ? "" : "test/"}invoices/${stripe.stripe_id}`;
   return (
-    <Section title="Stripe" action={<a href={dashboard} target="_blank" rel="noreferrer">Open in Stripe <Icon name="external" size={14} /></a>}>
+    <Section title="Stripe" action={<a href={dashboard} target="_blank" rel="noreferrer">{t("Open in Stripe")} <Icon name="external" size={14} /></a>}>
       <Facts>
-        <Fact label={stripe.origin === "stripe" ? "Made in Stripe" : "Invoice"}>{stripe.number}</Fact>
-        <Fact label="Status">{STRIPE_STATUS[stripe.status] ?? stripe.status}</Fact>
-        {stripe.collection === "charge_automatically" && <Fact label="Charged">Automatically</Fact>}
+        <Fact label={stripe.origin === "stripe" ? t("Made in Stripe") : t("Invoice")}>{stripe.number}</Fact>
+        <Fact label={t("Status")}>{stripeStatusText(stripe.status)}</Fact>
+        {stripe.collection === "charge_automatically" && <Fact label={t("Charged")}>{t("Automatically")}</Fact>}
         {stripe.hosted_url && stripe.status === "open" && (
-          <Fact label="Payment link">
-            <button type="button" className="link-btn" aria-label="Copy payment link" onClick={() => copyText(stripe.hosted_url!, "Payment link copied")}>Copy</button>
+          <Fact label={t("Payment link")}>
+            <button type="button" className="link-btn" aria-label={t("Copy payment link")} onClick={() => copyText(stripe.hosted_url!, t("Payment link copied"))}>{t("Copy")}</button>
           </Fact>
         )}
       </Facts>
-      {!stripe.livemode && <p className={styles.quiet}>Test mode: no real money moves.</p>}
+      {!stripe.livemode && <p className={styles.quiet}>{t("Test mode: no real money moves.")}</p>}
     </Section>
   );
 }
@@ -842,8 +888,8 @@ function SubjectField({ value, onEdit, onUnchanged, onSave }: { value: string | 
   useEffect(() => setDraft(value ?? ""), [value]);
   return (
     <label className={`field ${styles.subject}`}>
-      <span>Subject <span className="optional">(shown at the top of the invoice)</span></span>
-      <input className="input" value={draft} maxLength={200} onChange={(e) => { setDraft(e.target.value); onEdit(); }} onBlur={() => (draft.trim() !== (value ?? "") ? onSave(draft.trim() || null) : onUnchanged())} placeholder="Spring cleanup, May services…" />
+      <span>{t("Subject")} <span className="optional">{t("(shown at the top of the invoice)")}</span></span>
+      <input className="input" value={draft} maxLength={200} onChange={(e) => { setDraft(e.target.value); onEdit(); }} onBlur={() => (draft.trim() !== (value ?? "") ? onSave(draft.trim() || null) : onUnchanged())} placeholder={t("Spring cleanup, May services…")} />
     </label>
   );
 }
@@ -852,10 +898,10 @@ function SubjectField({ value, onEdit, onUnchanged, onSave }: { value: string | 
 function NotesSection({ value, editable, onEdit, onUnchanged, onSave }: { value: string | null; editable: boolean; onEdit: () => void; onUnchanged: () => void; onSave: (v: string | null) => void }) {
   const [draft, setDraft] = useState(value ?? "");
   useEffect(() => setDraft(value ?? ""), [value]);
-  if (!editable) return value ? <Section title="Note to client"><p className={`pre-wrap ${styles.note}`}>{value}</p></Section> : null;
+  if (!editable) return value ? <Section title={t("Note to client")}><p className={`pre-wrap ${styles.note}`}>{value}</p></Section> : null;
   return (
-    <Section title="Note to client" flush>
-      <textarea className={`textarea ${styles.noteInput}`} aria-label="Note to client" value={draft} maxLength={4000} onChange={(e) => { setDraft(e.target.value); onEdit(); }} onBlur={() => (draft.trim() !== (value ?? "") ? onSave(draft.trim() || null) : onUnchanged())} placeholder="Thank you for your business. Checks payable to…" />
+    <Section title={t("Note to client")} flush>
+      <textarea className={`textarea ${styles.noteInput}`} aria-label={t("Note to client")} value={draft} maxLength={4000} onChange={(e) => { setDraft(e.target.value); onEdit(); }} onBlur={() => (draft.trim() !== (value ?? "") ? onSave(draft.trim() || null) : onUnchanged())} placeholder={t("Thank you for your business. Checks payable to…")} />
     </Section>
   );
 }
@@ -877,7 +923,7 @@ function PaymentDialog({ invoice, bank, onClose, onSaved }: { invoice: { id: str
   // The payment's id, made once: sent twice, it's still one payment (recordPayment.ts).
   const [paymentId] = useState(() => crypto.randomUUID());
   const save = useMutation({
-    meta: { inline: true, success: "Payment recorded", tone: "invoice" },
+    meta: { inline: true, success: t("Payment recorded"), tone: "invoice" },
     mutationFn: () =>
       recordPayment({
         id: paymentId,
@@ -896,34 +942,34 @@ function PaymentDialog({ invoice, bank, onClose, onSaved }: { invoice: { id: str
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Record payment" description={`Balance due ${formatMoneyCents(invoice.balance)}`}>
+    <Dialog open onClose={onClose} title={t("Record payment")} description={t("Balance due {amount}", { amount: formatMoneyCents(invoice.balance) })}>
       <form
         onSubmit={async (e: FormEvent) => {
           e.preventDefault();
-          if (bank && !(await confirm({ title: "A bank payment is still clearing", body: bank, confirmLabel: "Record it anyway" }))) return;
+          if (bank && !(await confirm({ title: t("A bank payment is still clearing"), body: bank, confirmLabel: t("Record it anyway") }))) return;
           save.mutate();
         }}
       >
         <div className="form-grid">
-          <Field label="Amount" requiredMessage="Enter the amount you received." error={tooMuch ? `More than the ${formatMoneyCents(invoice.balance)} balance.` : null}>
+          <Field label={t("Amount")} requiredMessage={t("Enter the amount you received.")} error={tooMuch ? t("More than the {amount} balance.", { amount: formatMoneyCents(invoice.balance) }) : null}>
             <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-invalid={tooMuch || undefined} required /></span>
           </Field>
-          <Field label="Tip" optional>
+          <Field label={t("Tip")} optional>
             <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={tip} onChange={(e) => setTip(e.target.value.replace(/[^0-9.]/g, ""))} /></span>
           </Field>
-          <Field label="Method">
+          <Field label={t("Method")}>
             <Select className="select" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
-              {Object.entries(METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              {Object.entries(METHODS).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
             </Select>
           </Field>
-          <Field label="Received"><input className="input" type="date" value={date} max={todayIn(session.company.timezone)} onChange={(e) => setDate(e.target.value)} required /></Field>
+          <Field label={t("Received")}><input className="input" type="date" value={date} max={todayIn(session.company.timezone)} onChange={(e) => setDate(e.target.value)} required /></Field>
         </div>
-        <Field label="Reference" optional><input className="input" placeholder="Check number" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={200} /></Field>
+        <Field label={t("Reference")} optional><input className="input" placeholder={t("Check number")} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={200} /></Field>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="dollar" loading={save.isPending}>Record {value > 0 ? formatMoneyCents(value) : "payment"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="dollar" loading={save.isPending}>{value > 0 ? t("Record {amount}", { amount: formatMoneyCents(value) }) : t("Record payment")}</Button>
         </div>
       </form>
     </Dialog>
@@ -946,13 +992,14 @@ function RefundDialog({ invoice, payment, left, onClose, onSaved }: { invoice: {
   const [takeOff, setTakeOff] = useState(true);
   const value = Number(amount);
   const tooMuch = value > left + 0.005;
-  const limit = left < payment.amount ? `the ${formatMoneyCents(left)} left to refund on this payment` : `the ${formatMoneyCents(payment.amount)} payment`;
+  const partLeft = left < payment.amount;
+  const leftAmount = formatMoneyCents(partLeft ? left : payment.amount);
   const pastDue = owedAgainNote(invoice, value > 0 ? value : 0, today);
   const save = useMutation({
     meta: { inline: true, success: (result: RefundResult) => refundToasts(result, takeOff).success, tone: "invoice" },
     mutationFn: async () => {
-      if (!(value > 0)) throw new Error("Enter an amount greater than zero.");
-      if (tooMuch) throw new Error(`That's more than ${limit}.`);
+      if (!(value > 0)) throw new Error(t("Enter an amount greater than zero."));
+      if (tooMuch) throw new Error(partLeft ? t("That's more than the {amount} left to refund on this payment.", { amount: leftAmount }) : t("That's more than the {amount} payment.", { amount: leftAmount }));
       return recordRefund({
         companyId: session.company.id,
         invoice,
@@ -972,28 +1019,28 @@ function RefundDialog({ invoice, payment, left, onClose, onSaved }: { invoice: {
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Record a refund" description="Record money you gave back to the client.">
+    <Dialog open onClose={onClose} title={t("Record a refund")} description={t("Record money you gave back to the client.")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <div className="form-grid">
-          <Field label="Amount" requiredMessage="Enter the amount you gave back." error={tooMuch ? `More than ${limit}.` : null}>
+          <Field label={t("Amount")} requiredMessage={t("Enter the amount you gave back.")} error={tooMuch ? (partLeft ? t("More than the {amount} left to refund on this payment.", { amount: leftAmount }) : t("More than the {amount} payment.", { amount: leftAmount })) : null}>
             <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-invalid={tooMuch || undefined} required /></span>
           </Field>
-          <Field label="Refunded on"><input className="input" type="date" value={date} max={todayIn(session.company.timezone)} onChange={(e) => setDate(e.target.value)} required /></Field>
+          <Field label={t("Refunded on")}><input className="input" type="date" value={date} max={todayIn(session.company.timezone)} onChange={(e) => setDate(e.target.value)} required /></Field>
         </div>
-        <Field label="Note" optional><input className="input" placeholder="Check number or reason" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={180} /></Field>
+        <Field label={t("Note")} optional><input className="input" placeholder={t("Check number or reason")} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={180} /></Field>
         <div className="stack-sm">
-          <label className="checkbox"><input type="checkbox" checked={takeOff} onChange={(e) => setTakeOff(e.target.checked)} /> Take it off the invoice too</label>
+          <label className="checkbox"><input type="checkbox" checked={takeOff} onChange={(e) => setTakeOff(e.target.checked)} /> {t("Take it off the invoice too")}</label>
           <span className="muted small">
             {takeOff
-              ? "The invoice stays settled: what you gave back isn't asked for again."
-              : `The balance goes back up by the refund, and the client will be asked for it.${pastDue ? ` ${pastDue}` : ""}`}
+              ? t("The invoice stays settled: what you gave back isn't asked for again.")
+              : [t("The balance goes back up by the refund, and the client will be asked for it."), pastDue].filter(Boolean).join(" ")}
           </span>
         </div>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="undo" loading={save.isPending}>Record {value > 0 ? `${formatMoneyCents(value)} refund` : "refund"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="undo" loading={save.isPending}>{value > 0 ? t("Record {amount} refund", { amount: formatMoneyCents(value) }) : t("Record refund")}</Button>
         </div>
       </form>
     </Dialog>
@@ -1020,8 +1067,8 @@ function StripeRefundDialog({ invoice, payment, left, onClose, onSaved }: { invo
     // "Refund sent to Stripe", unless the note below says it all (stripeRefundToasts).
     meta: { inline: true, success: (result: StripeRefundResult) => stripeRefundToasts(result, writeOff).success, tone: "invoice" },
     mutationFn: async () => {
-      if (!(value > 0)) throw new Error("Enter an amount greater than zero.");
-      if (tooMuch) throw new Error(`That's more than the ${formatMoneyCents(left)} left to refund.`);
+      if (!(value > 0)) throw new Error(t("Enter an amount greater than zero."));
+      if (tooMuch) throw new Error(t("That's more than the {amount} left to refund.", { amount: formatMoneyCents(left) }));
       return api.post<StripeRefundResult>(`/payments/${payment.id}/refund`, { amount: Math.round(value * 100) / 100, write_off: writeOff });
     },
     onSuccess: (result) => {
@@ -1033,20 +1080,20 @@ function StripeRefundDialog({ invoice, payment, left, onClose, onSaved }: { invo
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Refund payment" description={`The money goes back to their ${payment.method === "ach" ? "bank account" : "card"}. Stripe keeps its fee.`}>
+    <Dialog open onClose={onClose} title={t("Refund payment")} description={payment.method === "ach" ? t("The money goes back to their bank account. Stripe keeps its fee.") : t("The money goes back to their card. Stripe keeps its fee.")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="Amount" hint={`Up to ${formatMoneyCents(left)}`} requiredMessage="Enter the amount to refund." error={tooMuch ? `More than the ${formatMoneyCents(left)} left to refund.` : null}>
+        <Field label={t("Amount")} hint={t("Up to {amount}", { amount: formatMoneyCents(left) })} requiredMessage={t("Enter the amount to refund.")} error={tooMuch ? t("More than the {amount} left to refund.", { amount: formatMoneyCents(left) }) : null}>
           <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} aria-invalid={tooMuch || undefined} required /></span>
         </Field>
         <div className="stack-sm">
-          <label className="checkbox"><input type="checkbox" checked={writeOff} onChange={(e) => setWriteOff(e.target.checked)} /> Take it off the invoice too</label>
-          {!writeOff && <span className="muted small">The balance goes back up by the refund, and the client will be asked for it.{pastDue ? ` ${pastDue}` : ""}</span>}
+          <label className="checkbox"><input type="checkbox" checked={writeOff} onChange={(e) => setWriteOff(e.target.checked)} /> {t("Take it off the invoice too")}</label>
+          {!writeOff && <span className="muted small">{[t("The balance goes back up by the refund, and the client will be asked for it."), pastDue].filter(Boolean).join(" ")}</span>}
         </div>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="undo" loading={save.isPending}>{value > 0 ? `Refund ${formatMoneyCents(value)}` : "Refund"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="undo" loading={save.isPending}>{value > 0 ? t("Refund {amount}", { amount: formatMoneyCents(value) }) : t("Refund")}</Button>
         </div>
       </form>
     </Dialog>

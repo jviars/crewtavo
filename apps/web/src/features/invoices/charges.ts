@@ -7,9 +7,18 @@
  */
 import { isBankAccount } from "@crewtavo/core/autopay";
 import { formatMoney, formatMoneyCents } from "@/lib/format";
+import { msg, t } from "@/lib/i18n";
 
 /** A message from Stripe or the database as part of a sentence: without its full stop. */
 const clause = (text: string) => text.trim().replace(/[.\s]+$/, "");
+
+/** What the database says an invoice includes ("Includes visits from before autopay started"), in the app's language; anything else as it came. */
+const INCLUDES: Record<string, string> = {
+  "visits from before autopay started": msg("visits from before autopay started"),
+  "visits autopay didn't queue (finished while it was off, or from a voided invoice)": msg("visits autopay didn't queue (finished while it was off, or from a voided invoice)"),
+  "extra work added to a visit": msg("extra work added to a visit"),
+};
+const includes = (what: string) => (INCLUDES[what] ? t(INCLUDES[what]) : what);
 
 /** Whole dollars when it's a round figure ("$500"), else with cents. */
 export const limitText = (amount: number) => (Number.isInteger(amount) ? formatMoney(amount) : formatMoneyCents(amount));
@@ -21,9 +30,12 @@ export const limitText = (amount: number) => (Number.isInteger(amount) ? formatM
  * reason given.
  */
 export function approvalText(charge: { last_error: string | null }, balance: number, cap: number | null): string {
-  if (charge.last_error) return `${clause(charge.last_error).replace(/^Includes /, "It includes ")}, so it waits for your OK.`;
-  if (cap != null && balance > cap) return `${formatMoneyCents(balance)} is over your ${limitText(cap)} limit, so it waits for your OK.`;
-  return "It waits for your OK before it's charged.";
+  if (charge.last_error) {
+    const why = clause(charge.last_error);
+    return why.startsWith("Includes ") ? t("It includes {what}, so it waits for your OK.", { what: includes(why.slice("Includes ".length)) }) : t("{reason}, so it waits for your OK.", { reason: why });
+  }
+  if (cap != null && balance > cap) return t("{amount} is over your {limit} limit, so it waits for your OK.", { amount: formatMoneyCents(balance), limit: limitText(cap) });
+  return t("It waits for your OK before it's charged.");
 }
 
 /**
@@ -42,12 +54,18 @@ export const noOkForBank = (method: { type: string } | null | undefined, balance
  * sent it first).
  */
 export function bankLimitText(balance: number, limit: number, account: string, clientName: string, send: string | null, error: string | null): string {
-  const why = `${formatMoneyCents(balance)} is over the ${limitText(limit)} limit, and a bank account is never charged more than its limit, so ${account} wasn't charged.`;
-  if (send === "waiting" || send === "sending") return `${why} ${clientName} is being sent this invoice to pay themselves.`;
-  if (send === "sent") return `${why} ${clientName} was sent this invoice to pay themselves.`;
-  if (send === "failed") return `${why} It couldn't be sent to them${error ? ` (${clause(error)})` : ""}, so it's yours to send.`;
-  if (send === "held") return `${why} Look it over before you send it to them to pay${error ? `: ${clause(error).replace(/^Includes /, "it includes ")}` : ""}.`;
-  return `${why} It's theirs to pay themselves.`;
+  const why = t("{amount} is over the {limit} limit, and a bank account is never charged more than its limit, so {account} wasn't charged.", { amount: formatMoneyCents(balance), limit: limitText(limit), account });
+  if (send === "waiting" || send === "sending") return t("{why} {client} is being sent this invoice to pay themselves.", { why, client: clientName });
+  if (send === "sent") return t("{why} {client} was sent this invoice to pay themselves.", { why, client: clientName });
+  if (send === "failed") return error ? t("{why} It couldn't be sent to them ({error}), so it's yours to send.", { why, error: clause(error) }) : t("{why} It couldn't be sent to them, so it's yours to send.", { why });
+  if (send === "held") {
+    if (!error) return t("{why} Look it over before you send it to them to pay.", { why });
+    const reason = clause(error);
+    return reason.startsWith("Includes ")
+      ? t("{why} Look it over before you send it to them to pay: it includes {what}.", { why, what: includes(reason.slice("Includes ".length)) })
+      : t("{why} Look it over before you send it to them to pay: {reason}.", { why, reason });
+  }
+  return t("{why} It's theirs to pay themselves.", { why });
 }
 
 /** What the server did with each invoice (public.request_manual_charges). */
@@ -77,37 +95,37 @@ export interface ChargeableInvoice {
 export const CHARGE_CHUNK = 50;
 
 const OUTCOMES: Record<string, string> = {
-  queued: "Charging",
-  no_card: "No card on file",
-  not_owed: "Nothing owed",
-  in_progress: "Already on its way",
-  bank_limit: "Over the limit for their bank account. Send it to them to pay",
-  changed: "The amount changed. Check it and try again",
-  not_sent: "Not sent. Try again.",
-  autopay_off: "Charging saved cards is off in Settings → Payments",
-  too_small: "Too small for Stripe",
-  not_found: "Invoice not found",
+  queued: msg("Charging"),
+  no_card: msg("No card on file"),
+  not_owed: msg("Nothing owed"),
+  in_progress: msg("Already on its way"),
+  bank_limit: msg("Over the limit for their bank account. Send it to them to pay"),
+  changed: msg("The amount changed. Check it and try again"),
+  not_sent: msg("Not sent. Try again."),
+  autopay_off: msg("Charging saved cards is off in Settings → Payments"),
+  too_small: msg("Too small for Stripe"),
+  not_found: msg("Invoice not found"),
 };
 
 /**
  * What happened to one invoice, in plain words: the server's reason when it gives one (it knows
  * whether it's the Settings switch or the Stripe key, or a paused card), else the outcome's own.
  */
-export const chargeOutcomeText = (r: Pick<ChargeResult, "outcome" | "reason">) => r.reason ?? OUTCOMES[r.outcome] ?? "Not charged";
+export const chargeOutcomeText = (r: Pick<ChargeResult, "outcome" | "reason">) => r.reason ?? (OUTCOMES[r.outcome] ? t(OUTCOMES[r.outcome]!) : t("Not charged"));
 
 const LIVE: Record<string, string> = {
-  charging: "Charging now",
-  waiting_on_client: "Waiting on the client",
-  retrying: "Autopay will try it again",
-  needs_approval: "Waiting for your OK",
-  bank_clearing: "Bank payment on its way",
+  charging: msg("Charging now"),
+  waiting_on_client: msg("Waiting on the client"),
+  retrying: msg("Autopay will try it again"),
+  needs_approval: msg("Waiting for your OK"),
+  bank_clearing: msg("Bank payment on its way"),
 };
 
 /** Whether a listed invoice has a charge under way already, so it can't be picked. */
 export const chargeBusy = (r: ChargeableInvoice) => r.in_progress || r.live_status != null;
 
 /** What the charge under way is doing, in plain words: the server's when it gives them, else its status's own. */
-export const chargeLiveText = (r: ChargeableInvoice) => r.live_detail ?? LIVE[r.live_status ?? ""] ?? "Already on its way";
+export const chargeLiveText = (r: ChargeableInvoice) => r.live_detail ?? (LIVE[r.live_status ?? ""] ? t(LIVE[r.live_status ?? ""]!) : t("Already on its way"));
 
 /**
  * Sends the picked invoices CHARGE_CHUNK at a time, each with the balance the office saw, and says
@@ -137,7 +155,8 @@ export function chargeSummary(results: Array<Pick<ChargeResult, "outcome">>) {
   const queued = results.filter((r) => r.outcome === "queued").length;
   const onWay = results.filter((r) => r.outcome === "in_progress").length;
   const not = results.length - queued - onWay;
-  return [`${queued} charging`, onWay && `${onWay} already on ${onWay === 1 ? "its" : "their"} way`, not && `${not} not charged`].filter(Boolean).join(". ") + ". Each invoice shows when it's paid.";
+  const parts = [t("{count} charging", { count: queued }), onWay && t.plural(onWay, { one: "{count} already on its way", other: "{count} already on their way" }), not && t("{count} not charged", { count: not })].filter(Boolean);
+  return t("{parts}. Each invoice shows when it's paid.", { parts: parts.join(". ") });
 }
 
 /** What the picked invoices add up to, in cents so a long list doesn't drift. */

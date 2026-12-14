@@ -315,9 +315,9 @@ export function BeforeApp() {
 /**
  * Whether a screen is in Spanish for someone using it: their day and visits, chat, reading guides,
  * the schedule, the jobs list and a job's page, timesheets, their own profile, Inventory's part and
- * truck screens, a sub's paperwork link, and the office's Home, requests, clients, messages and
- * sales board. Everything else (the rest of the office's screens, and the ones for editing guides
- * and setting up chat) is still in English.
+ * truck screens, a sub's paperwork link, and the office's Home, requests, clients, messages, sales
+ * board, quotes, invoices and payouts. Everything else (the rest of the office's screens, and the
+ * ones for editing guides and setting up chat) is still in English.
  */
 export function onSpanishScreen(pathname: string, search = ""): boolean {
   // Sign-in, setting up a business and the setup steps: the screens before the app, in the language picked at sign-in.
@@ -330,6 +330,8 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   if (first === "messages") return true;
   // The office's front screens: Home ("/"), requests, clients (and a client's page) and the sales board.
   if (first === "" || first === "requests" || first === "clients" || first === "pipeline") return true;
+  // The office's quotes and invoices, and the payouts page (it lives with the invoices).
+  if (first === "quotes" || first === "invoices" || first === "payouts") return true;
   // The iPad site visit is the homeowner's screen: it wears their language (useVisitLocale).
   if (first === "roofing" && (third === "visit" || third === "sign" || third === "signed")) return true;
   if (first === "inventory") return second === undefined || (second === "locations" && third !== undefined);

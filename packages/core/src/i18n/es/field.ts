@@ -673,7 +673,6 @@ export default {
   "Email isn't turned on yet. Use “Copy link” and send it yourself.": "El correo todavía no está activado. Usa “Copiar enlace” y envíalo tú.",
   "Texting isn't turned on yet. Use “Copy link” and send it yourself.": "Los mensajes todavía no están activados. Usa “Copiar enlace” y envíalo tú.",
   "Send to": "Enviar a",
-  " · Contact": " · Contacto",
   "{reason}, so they can't be texted": "{reason}, así que no se le pueden enviar mensajes",
   "Contacts aren't ticked to start with. Tick anyone this should go to.": "Los contactos no vienen marcados. Marca a quien se le deba enviar.",
   "Another address": "Otra dirección",

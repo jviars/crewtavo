@@ -132,17 +132,17 @@ describe("what the office is told before a paid invoice is owed again", () => {
     const page = readFileSync(new URL("../src/features/invoices/InvoicePage.tsx", import.meta.url), "utf8");
     expect(page).toContain("description: owedAgainNote(inv, Number(payment.amount), today) ?? undefined,");
     // Both dialogs: the manual one, and the refund through Stripe.
-    expect(page.match(/The balance goes back up by the refund, and the client will be asked for it\.\$?\{pastDue \? ` \$\{pastDue\}` : ""\}/g)).toHaveLength(2);
+    expect(page.match(/t\("The balance goes back up by the refund, and the client will be asked for it\."\), pastDue\]\.filter\(Boolean\)\.join\(" "\)/g)).toHaveLength(2);
     // The manual dialog starts ticked, as the Stripe one does, and goes through recordRefund.
     expect(page).toContain("const [takeOff, setTakeOff] = useState(true);");
     expect(page).toContain("return recordRefund({");
     // And the page says so while the notice waits, with the late fee's day counted from when it was owed again.
-    expect(page).toContain(`{inv.past_due_notice_pending ? " It was paid and is owed again, so the client isn't reminded today." : ""}`);
+    expect(page).toContain("{inv.past_due_notice_pending ? ` ${t(\"It was paid and is owed again, so the client isn't reminded today.\")}` : \"\"}");
     expect(page).toContain("const feeDay = lateFeeOn(inv, lateFee, session.company.timezone);");
   });
 
   it("reads a balance written off by a refund as money given back, not a debt given up on", () => {
     const page = readFileSync(new URL("../src/features/invoices/InvoicePage.tsx", import.meta.url), "utf8");
-    expect(page).toContain("? `Refunded and taken off${inv.written_off_at ? ` on ${formatDate(inv.written_off_at)}` : \"\"}: the ${formatMoneyCents(balance)} given back isn't counted as owed.`");
+    expect(page).toContain("t(\"Refunded and taken off on {date}: the {amount} given back isn't counted as owed.\"");
   });
 });

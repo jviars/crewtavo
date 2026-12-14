@@ -187,7 +187,7 @@ export function SendDialog({
                   <span style={{ minWidth: 0 }}>
                     {p.name}
                     <span className="muted small" style={{ display: "block", overflowWrap: "anywhere" }}>
-                      {p.to}{p.contact_id ? t(" · Contact") : ""}{p.blocked ? ` · ${t("{reason}, so they can't be texted", { reason: translateError(getLocale(), p.blocked) })}` : ""}
+                      {[p.to, p.contact_id ? t("Contact", { context: "recipient" }) : "", p.blocked ? t("{reason}, so they can't be texted", { reason: translateError(getLocale(), p.blocked) }) : ""].filter(Boolean).join(" · ")}
                     </span>
                   </span>
                 </label>

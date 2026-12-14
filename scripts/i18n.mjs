@@ -53,7 +53,7 @@ export const COVERED = [
   // What the field app opens: receipts, materials, equipment hours, truck stock (My truck's dialogs, and Inventory's own
   // screens, which "See every truck" and a scanned shelf label open; its order screens are the office's), plans, paperwork,
   // sending an invoice.
-  ...["plans/FieldPlans.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "subs/paperwork.ts", "public/PaperworkPage.tsx", "quotes/SendDialog.tsx"].map((f) => `apps/web/src/features/${f}`),
+  ...["plans/FieldPlans.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "subs/paperwork.ts", "public/PaperworkPage.tsx"].map((f) => `apps/web/src/features/${f}`),
   ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "publicApi.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts"].map((f) => `apps/web/src/lib/${f}`),
   // The iPad roofing visit: pricing with the homeowner, signing together, and the signed copy; rows.ts is the words
   // the visit and the office estimate share, so all of it is covered with them.
@@ -67,7 +67,10 @@ export const COVERED = [
   // The pages a link opens with no account: referral, unsubscribe, report stop, a shared guide, a showcase, the license page.
   ...["LicensePage.tsx", "ReferralPage.tsx", "ReportStopPage.tsx", "SharedGuidePage.tsx", "ShowcasePage.tsx", "UnsubscribePage.tsx"].map((f) => `apps/web/src/features/public/${f}`),
   // Shared files the visit renders: the options bar and its records, the estimate list, the notes and what changed.
-  ...["quotes/QuoteOptions.tsx", "quotes/options.ts", "roofing/estimate/EstimateList.tsx", "roofing/estimate/NotesThread.tsx", "roofing/estimate/ChangeList.tsx", "roofing/estimate/data.ts", "roofing/PackageCards.tsx"].map((f) => `apps/web/src/features/${f}`),
+  ...["roofing/estimate/EstimateList.tsx", "roofing/estimate/NotesThread.tsx", "roofing/estimate/ChangeList.tsx", "roofing/estimate/data.ts", "roofing/PackageCards.tsx"].map((f) => `apps/web/src/features/${f}`),
+  // The office's quotes and invoices (sending a quote, its options bar and records are also what the iPad visit renders).
+  "apps/web/src/features/quotes",
+  "apps/web/src/features/invoices",
 ];
 
 /** Where t()/msg()/<T> text is read from. */

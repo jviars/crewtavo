@@ -4,6 +4,7 @@
  * the dialog so it can be tested without it.
  */
 import { MAX_RECIPIENTS, uniqueAddresses, type SendChoice } from "@crewtavo/core/recipients";
+import { t } from "@/lib/i18n";
 
 export type SendChannel = "email" | "sms";
 
@@ -22,7 +23,7 @@ export interface SendChoices {
  */
 export function ownChoices(client: { email: string | null; phone: string | null; textsOffSince?: string | null }): SendChoices {
   const own = (to: string | null, blocked = false): SendChoice[] =>
-    to?.trim() ? [{ to: to.trim(), name: "The client", contact_id: null, ticked: !blocked, ...(blocked ? { blocked: "Texts off" } : {}) }] : [];
+    to?.trim() ? [{ to: to.trim(), name: t("The client"), contact_id: null, ticked: !blocked, ...(blocked ? { blocked: t("Texts off") } : {}) }] : [];
   return { email: own(client.email), sms: own(client.phone, Boolean(client.textsOffSince)), contacts_on: false, max: MAX_RECIPIENTS };
 }
 
@@ -41,10 +42,10 @@ const isPhone = (value: string) => value.replace(/\D/g, "").length >= 7;
 
 /** Why the list can't be sent to as it is, in words for under the field; null when it can. */
 export function sendListProblem(channel: SendChannel, list: readonly string[], max = MAX_RECIPIENTS): string | null {
-  if (!list.length) return channel === "email" ? "Pick who to email, or add an address." : "Pick who to text, or add a number.";
-  if (list.length > max) return `Send it to ${max} people at most.`;
+  if (!list.length) return channel === "email" ? t("Pick who to email, or add an address.") : t("Pick who to text, or add a number.");
+  if (list.length > max) return t("Send it to {max} people at most.", { max });
   const wrong = list.find((to) => (channel === "email" ? !isEmail(to) : !isPhone(to)));
-  return wrong ? (channel === "email" ? `${wrong} isn't an email address.` : `${wrong} isn't a phone number.`) : null;
+  return wrong ? (channel === "email" ? t("{value} isn't an email address.", { value: wrong }) : t("{value} isn't a phone number.", { value: wrong })) : null;
 }
 
 /**
@@ -65,5 +66,5 @@ export function sendPayload(input: { channel: SendChannel | "link"; list: readon
 
 /** "ana@example.com", "ana@example.com and bo@example.com", "ana@example.com, bo@example.com and cy@example.com". */
 export function listWords(list: readonly string[]): string {
-  return list.length <= 1 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+  return list.length <= 1 ? (list[0] ?? "") : t("{list} and {last}", { list: list.slice(0, -1).join(", "), last: list[list.length - 1] });
 }

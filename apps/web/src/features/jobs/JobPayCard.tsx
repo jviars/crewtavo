@@ -338,7 +338,7 @@ function AddPayDialog({ job, visits, pays, payees, areas, elsewhere, onClose, on
           <div className="callout callout-info">
             <Icon name="info" size={16} />
             <div className="grow">{t("They already have pay on this job ({status}, {amount}).", { status: payStatusWord(existing.status), amount: formatMoneyCents(existing.total) })}</div>
-            <Button size="sm" onClick={() => onOpen(existing.id)}>{t("Open it")}</Button>
+            <Button size="sm" onClick={() => onOpen(existing.id)}>{t("Open it", { context: "pay" })}</Button>
           </div>
         ) : payeeId ? (
           <>
@@ -493,7 +493,7 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
     onSuccess: refresh,
   });
   const removeLine = useMutation({
-    meta: { success: t("Line removed") },
+    meta: { success: t("Line removed", { context: "pay" }) },
     mutationFn: async (id: string) => unwrap(await supabase().from("job_pay_lines").delete().eq("id", id)),
     onSuccess: refresh,
   });
@@ -597,9 +597,9 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
           <p className={styles.hint}>{t("Noted on the offer when it went out: {notes}", { notes: recorded.map((i) => insuranceWarningText(i, "office", companyCountry())).join(" ") })}</p>
         )}
 
-        <div className={styles.group} role="group" aria-label={t("Lines")}>
+        <div className={styles.group} role="group" aria-label={t("Lines", { context: "pay" })}>
           <div className={styles.label}>
-            <span>{t("Lines")}</span>
+            <span>{t("Lines", { context: "pay" })}</span>
             {who === "team" && editable && pay.user_id && <button type="button" className="link-btn" onClick={() => setDialog("rates")}>{t("Their rates")}</button>}
           </div>
           <div className={styles.lines}>

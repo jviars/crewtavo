@@ -3,6 +3,7 @@
  * Remove late fee on an invoice that has one, the "No late fee on this invoice" tick on one that
  * hasn't had one, and what it says once a fee was taken off. The database decides the same.
  */
+import { t } from "@/lib/i18n";
 
 interface FeeInvoice {
   kind: string;
@@ -37,6 +38,6 @@ export function lateFeeControls(invoice: FeeInvoice, { feesOn, fromStripe }: { f
   return {
     remove: hasFee && !locked,
     tick: !locked && couldGetOne && (feesOn || off),
-    note: removed ? "Late fee removed. No late fee goes on this invoice again." : null,
+    note: removed ? t("Late fee removed. No late fee goes on this invoice again.") : null,
   };
 }
