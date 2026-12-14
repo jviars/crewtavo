@@ -69,6 +69,8 @@ import { useStacked } from "./useStacked";
 import { ReviewCompare } from "./ReviewCompare";
 import { useSettingsSaver } from "./useSettingsSaver";
 import { Select } from "@/components/ui/Select";
+import { languageChoice } from "@/lib/i18n";
+import { LanguageTabs, SpanishNote, type MessageLanguage } from "../automations/LanguageTabs";
 
 /** Email, Text, Both: the same order wherever a review ask's channel is picked. */
 const CHANNELS: Array<{ value: AskChannel; label: string }> = [
@@ -360,22 +362,26 @@ function AskAutomatically({ rules, google }: { rules: AskRuleRow[]; google: Goog
 
 function ReviewLink({ google }: { google: GoogleState | undefined }) {
   const session = useSession();
-  const settings = session.company.settings as { review_url?: string; review_message?: string };
+  const settings = session.company.settings as { review_url?: string; review_message?: string; review_message_es?: string };
   const canSave = hasRole(session, "admin");
   const [url, setUrl] = useState(settings.review_url ?? "");
   // Google's own link for the location, when it would change this one: offered, never used without asking.
   const offer = canSave ? google?.review_link.suggested : null;
   const saveLink = useSettingsSaver();
   const [message, setMessage] = useState(settings.review_message ?? DEFAULT_REVIEW_MESSAGE);
+  // The Spanish version of the message, for clients who read Spanish (only while people may choose a language).
+  const [messageEs, setMessageEs] = useState(settings.review_message_es ?? "");
+  const [lang, setLang] = useState<MessageLanguage>("en");
+  const spanish = languageChoice() && lang === "es";
   const [reminder, setReminder] = useState(reviewSettings(session.company.settings).reminderMessage);
   const save = useSettingsSaver();
   const saved = useJustDone(save);
   const validUrl = /^https:\/\/\S+\.\S+/.test(url.trim());
-  const linked = message.includes("{{link}}") && reminder.includes("{{link}}");
+  const linked = message.includes("{{link}}") && reminder.includes("{{link}}") && (!languageChoice() || !messageEs.trim() || messageEs.includes("{{link}}"));
   // The link and how the message reads in the column; the form opens in a dialog.
   const [open, setOpen] = useState(false);
   const saved_ = settings.review_url ?? "";
-  const reset = () => { setUrl(saved_); setMessage(settings.review_message ?? DEFAULT_REVIEW_MESSAGE); setReminder(reviewSettings(session.company.settings).reminderMessage); setOpen(false); };
+  const reset = () => { setUrl(saved_); setMessage(settings.review_message ?? DEFAULT_REVIEW_MESSAGE); setMessageEs(settings.review_message_es ?? ""); setLang("en"); setReminder(reviewSettings(session.company.settings).reminderMessage); setOpen(false); };
   const vars = {
     "client.first_name": "Jordan",
     "client.name": "Jordan Rivera",
@@ -383,7 +389,7 @@ function ReviewLink({ google }: { google: GoogleState | undefined }) {
     "company.phone": session.company.phone ?? "",
     link: url.trim() || "https://g.page/r/…/review",
   };
-  const sample = renderSample(message, vars).trim();
+  const sample = renderSample(spanish ? messageEs : message, vars).trim();
   const savedSample = renderSample(settings.review_message ?? DEFAULT_REVIEW_MESSAGE, { ...vars, link: saved_ || vars.link }).trim();
 
   return (
@@ -421,6 +427,7 @@ function ReviewLink({ google }: { google: GoogleState | undefined }) {
             (current) => ({
               review_url: url.trim(),
               review_message: message.trim(),
+              ...(languageChoice() && { review_message_es: messageEs.trim() }),
               reviews: { ...((current.reviews as Record<string, unknown> | undefined) ?? {}), reminder_message: reminder.trim() },
             }),
             { onSuccess: () => setOpen(false) },
@@ -443,7 +450,9 @@ function ReviewLink({ google }: { google: GoogleState | undefined }) {
         {/* The campaign editor's fields (EmailEditor), so a name or the link goes in with a tap. */}
         <div className={styles.grid2}>
           <div className="stack-sm">
-            <MessageField label="Message" value={message} onChange={setMessage} tokens={REVIEW_TOKENS} maxLength={1000} minHeight={132} disabled={!canSave}
+            <LanguageTabs value={lang} onChange={setLang} />
+            {spanish && <SpanishNote />}
+            <MessageField label="Message" value={spanish ? messageEs : message} onChange={spanish ? setMessageEs : setMessage} tokens={REVIEW_TOKENS} maxLength={1000} minHeight={132} disabled={!canSave}
               hint={<>{`{{link}} is replaced with your review link. Texts end with “${STOP_LINE}” unless yours already says how, like “Reply STOP”.`} {REVIEW_ASK_RULES} <a href={REVIEW_ASK_POLICY_URL} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>Google's policy</a></>} />
           </div>
           <div className="stack-sm">

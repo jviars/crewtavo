@@ -2,6 +2,7 @@ export * from "./address";
 export * from "./assistants";
 export * from "./api";
 export * from "./automations";
+export * from "./automationStarters";
 export * from "./autopay";
 export * from "./backups";
 export * from "./billing";

@@ -3,6 +3,7 @@
  * condition checks. Shared by the rule builder (web) and the engine that runs rules (API).
  */
 
+import { translator, type Locale } from "./i18n";
 import { noDoubleStop } from "./regional";
 
 export type SubjectKind = "client" | "request" | "quote" | "job" | "visit" | "invoice";
@@ -397,10 +398,22 @@ export function describeCondition(condition: Condition, subject: SubjectKind): s
 // Actions
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * A message a rule sends a client in its own words, and the same in Spanish when the business wrote
+ * one (`es`). English stays where it always was, so a rule saved before Spanish is read as it was.
+ */
+export interface SpanishEmail {
+  subject: string;
+  body: string;
+}
+export interface SpanishText {
+  body: string;
+}
+
 export type Action =
   | { type: "notify"; roles?: string[]; user_ids?: string[]; title: string; body?: string }
-  | { type: "send_email"; subject: string; body: string }
-  | { type: "send_sms"; body: string }
+  | { type: "send_email"; subject: string; body: string; es?: SpanishEmail }
+  | { type: "send_sms"; body: string; es?: SpanishText }
   | { type: "add_tag"; tag: string }
   | { type: "remove_tag"; tag: string }
   | { type: "add_note"; body: string }
@@ -447,6 +460,31 @@ export const ROLE_GROUP_LABELS: Record<string, string> = {
 };
 
 // ---------------------------------------------------------------------------------------------
+/** The words of one message in one language: what an email or text action sends a client. */
+export interface MessageWords {
+  subject: string;
+  body: string;
+  /** The language these words are in. */
+  locale: "en" | "es";
+}
+
+/** Whether a message's Spanish is written: an email's needs both its subject and its message. */
+const hasSpanish = (action: Action): boolean =>
+  action.type === "send_email" ? Boolean(action.es?.subject?.trim() && action.es.body?.trim()) : action.type === "send_sms" ? Boolean(action.es?.body?.trim()) : false;
+
+/**
+ * What an email or text action says to someone who reads `locale`: the Spanish version for Spanish
+ * when there is one, English otherwise. A rule with no English of its own (an empty message) says
+ * its Spanish to everyone, so nobody is sent nothing. Old actions have no `es`, and are as they were.
+ */
+export function messageFor(action: Extract<Action, { type: "send_email" | "send_sms" }>, locale: Locale | null | undefined): MessageWords {
+  const english: MessageWords = { subject: action.type === "send_email" ? action.subject : "", body: action.body, locale: "en" };
+  if (!hasSpanish(action)) return english;
+  const spanish: MessageWords = { subject: action.type === "send_email" ? action.es!.subject : "", body: action.es!.body, locale: "es" };
+  if (locale === "es") return { subject: spanish.subject || english.subject, body: spanish.body, locale: "es" };
+  return english.body.trim() ? english : spanish;
+}
+
 // Templates: "Hi {{client.first_name}}" with values from the record
 // ---------------------------------------------------------------------------------------------
 
@@ -475,14 +513,17 @@ export const TEMPLATE_VARIABLES: Array<{ token: string; label: string; subjects:
  * minutes", from when the crew should get there (visits.eta_at). Empty when that isn't known, has
  * passed, or is more than 4 hours off (a phone's place gone wrong), so the sentence reads well either way.
  */
-export function etaWords(etaAt: string | null | undefined, now = Date.now()): string {
+export function etaWords(etaAt: string | null | undefined, now = Date.now(), locale?: Locale | null): string {
   const minutes = etaAt ? (Date.parse(etaAt) - now) / 60_000 : NaN;
   if (!(minutes > 0 && minutes <= 240)) return "";
+  const t = translator(locale);
   const rounded = Math.max(5, Math.round(minutes / 5) * 5);
   const hours = Math.floor(rounded / 60);
   const rest = rounded % 60;
-  const span = hours ? `${hours} hour${hours > 1 ? "s" : ""}${rest ? ` ${rest} minutes` : ""}` : `${rounded} minutes`;
-  return ` and should arrive in about ${span}`;
+  const minutesOf = (n: number) => t.plural(n, { one: "{count} minute", other: "{count} minutes" }, { context: "automation" });
+  const hoursOf = (n: number) => t.plural(n, { one: "{count} hour", other: "{count} hours" }, { context: "automation" });
+  const span = hours ? (rest ? t("{hours} {minutes}", { context: "automation", hours: hoursOf(hours), minutes: minutesOf(rest) }) : hoursOf(hours)) : minutesOf(rounded);
+  return ` ${t("and should arrive in about {span}", { context: "automation", span })}`;
 }
 
 export const variablesFor = (subject: SubjectKind) => TEMPLATE_VARIABLES.filter((v) => v.subjects === "all" || v.subjects.includes(subject));
@@ -522,9 +563,13 @@ export function taskVars(verb: string, vars: TemplateVars): TemplateVars {
 const BUSINESS = /\b(llc|inc|ltd|co|corp|company|hoa|association|assn|builders|construction|contracting|services|group|partners|properties|management|church|school|academy|town|city|county|village|district|of|the|and)\b|&/i;
 
 /** How to greet someone: "Jane Smith" -> "Jane"; businesses ("Town of Rocky Mount") stay whole. */
-export function greetingName(name: string | null | undefined): string {
+export function greetingName(name: string | null | undefined, locale?: Locale | null): string {
   const clean = (name ?? "").trim().replace(/\s+/g, " ");
-  if (!clean) return "there";
+  // "Hi there," when there's no name; in Spanish "Hola estimado cliente,".
+  if (!clean) {
+    const t = translator(locale);
+    return t("there", { context: "greeting" });
+  }
   const words = clean.split(" ");
   return words.length >= 3 || BUSINESS.test(clean) ? clean : words[0];
 }
@@ -582,6 +627,9 @@ export function validateRule(rule: RuleShape): string[] {
     if (a.type === "send_email" && (!a.subject?.trim() || !a.body?.trim())) errors.push(`${n}: the email needs a subject and a message.`);
     if (a.type === "send_sms" && !a.body?.trim()) errors.push(`${n}: the text needs a message.`);
     if (a.type === "send_sms" && a.body.length > 640) errors.push(`${n}: keep texts under 640 characters.`);
+    // The Spanish version, when the business wrote one: held to the same limits, and an email's is whole or not there.
+    if (a.type === "send_email" && a.es && Boolean(a.es.subject?.trim()) !== Boolean(a.es.body?.trim())) errors.push(`${n}: the Spanish email needs a subject and a message, or leave both empty.`);
+    if (a.type === "send_sms" && a.es?.body && a.es.body.length > 640) errors.push(`${n}: keep texts under 640 characters in Spanish too.`);
     if ((a.type === "add_tag" || a.type === "remove_tag") && !a.tag?.trim()) errors.push(`${n}: enter a tag.`);
     if (a.type === "add_note" && !a.body?.trim()) errors.push(`${n}: write the note.`);
     if (a.type === "create_task" && !a.title?.trim()) errors.push(`${n}: name the task.`);

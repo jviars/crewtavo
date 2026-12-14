@@ -20,6 +20,8 @@
  * words already say STOP. An ask that went one way but not the other says so (`warning`), with why.
  */
 import { renderTemplate } from "@crewtavo/core";
+import { reviewMessageFor } from "@crewtavo/core/automationStarters";
+import { languageChoice, translator, type Locale } from "@crewtavo/core/i18n";
 import {
   alreadyReviewed,
   askChannels,
@@ -45,6 +47,7 @@ import {
 import type { Env } from "../env";
 import { companyFooter, firstName } from "../lib/email";
 import { noteFailedWrite } from "../lib/dbWrite";
+import { pageLocale } from "../lib/http";
 import { clientLink, reviewLink } from "../lib/links";
 import { reportError } from "../lib/monitoring";
 import { emailReady, sendSms, smsReady, type SendResult } from "../lib/notify";
@@ -87,6 +90,8 @@ export interface ReviewClient {
   marketing_opt_out?: boolean | null;
   sms_opt_out_at?: string | null;
   reviewed_at?: string | null;
+  /** Their saved language (clients.locale); looked up when it isn't given and people may choose one. */
+  locale?: string | null;
 }
 
 interface ReviewArgs {
@@ -152,8 +157,8 @@ interface Failure {
   /** Twilio said the client's own phone texted STOP: their texts are off now. */
   textsOff?: true;
 }
-const vars = (company: Company, client: ReviewClient, link: string) => ({
-  client: { first_name: firstName(client.display_name), name: client.display_name },
+const vars = (company: Company, client: ReviewClient, link: string, locale?: Locale) => ({
+  client: { first_name: firstName(client.display_name, locale), name: client.display_name },
   company: { name: company.name, phone: company.phone ?? "" },
   link,
 });
@@ -214,6 +219,20 @@ export function askOutcome(sent: SendChannel[], failures: Failure[]): { detail: 
   const failed = failures.find((f) => !sent.includes(f.channel));
   if (!failed) return { detail: went };
   return { detail: `${went}. The ${failed.channel === "sms" ? "text" : "email"} didn't go: ${failed.reason}`, warning: true };
+}
+
+/**
+ * The language an ask is written in: the client's own, else the business's; English while nobody may
+ * choose one (and then nothing is looked up). A client who isn't given with theirs is read.
+ */
+async function askLocale(admin: Db, companyId: string, client: ReviewClient, settings: Record<string, unknown>): Promise<Locale> {
+  if (!languageChoice()) return "en";
+  let theirs = client.locale;
+  if (theirs === undefined) {
+    const { data } = await admin.from("clients").select("locale").eq("company_id", companyId).eq("id", client.id).maybeSingle();
+    theirs = data?.locale ?? null;
+  }
+  return pageLocale(theirs, settings.locale) ?? "en";
 }
 
 export async function sendReviewRequest(env: Env, admin: Db, args: ReviewArgs): Promise<ReviewResult> {
@@ -296,9 +315,12 @@ export async function sendReviewRequest(env: Env, admin: Db, args: ReviewArgs): 
   const link = await askLink(env, admin, args.baseUrl, args.companyId, id);
   if (args.channel === "link") return { sent: false, link, detail: "Link created", id };
 
-  const text = renderTemplate(settings.review_message || DEFAULT_REVIEW_MESSAGE, vars(company, client, link));
+  // In the client's language when the business has the message in it (its own, or ours until it writes one).
+  const locale = await askLocale(admin, args.companyId, client, settings);
+  const t = translator(locale);
+  const text = renderTemplate(reviewMessageFor(settings, locale), vars(company, client, link, locale));
   const outcome = await deliver(env, admin, {
-    companyId: args.companyId, company, client, channels, text, subject: `How did we do? A quick favor from ${company.name}`, record: "Review request",
+    companyId: args.companyId, company, client, channels, text, subject: t("How did we do? A quick favor from {company}", { context: "review", company: company.name }), record: "Review request",
     requestId: id, sentBy: args.createdBy, baseUrl: args.baseUrl,
   });
   if (!outcome.sent.length) {

@@ -2,7 +2,8 @@
  * Automations: rules are edited straight from the browser (row-level security limits that to the
  * office). These routes run the engine, preview a rule against a real record, and retry or cancel runs.
  */
-import { evaluateConditions, OFFICE, renderTemplate, taskVars, triggerAllowed, triggerDef, validateRule, type Action, type Condition, type RuleShape } from "@crewtavo/core";
+import { ADMINS, evaluateConditions, OFFICE, renderTemplate, taskVars, triggerAllowed, triggerDef, validateRule, type Action, type Condition, type RuleShape } from "@crewtavo/core";
+import { languageChoice } from "@crewtavo/core/i18n";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -13,6 +14,7 @@ import { emailReady, smsReady } from "../lib/notify";
 import { adminClient } from "../lib/supabase";
 import { buildContext, keptVars, previewRecipients, processAutomations, withAutopayLink, withEvent } from "../services/automations";
 import { autopayAvailable, autopayInviteText } from "../services/autopay";
+import { addSpanishStarters } from "../services/spanishStarters";
 
 export const automations = new Hono<AppEnv>();
 
@@ -60,7 +62,8 @@ automations.post("/automations/preview", requireUser, requireCompany(OFFICE, "au
     return latest[0]?.id ?? null;
   };
   const admin = adminClient(c.env);
-  const load = async (id: string | null) => (id ? buildContext(c.env, admin, companyId, trigger.subject, id, appUrl(c)) : null);
+  // The office reads the preview in its own English, whatever language the latest client reads.
+  const load = async (id: string | null) => (id ? buildContext(c.env, admin, companyId, trigger.subject, id, appUrl(c), undefined, "en") : null);
   let eventId: number | null = event[0]?.id ?? null;
   let loaded = await load(event[0]?.subject_id ?? null);
   // No event yet, or its record is gone since (a deleted visit's "cancelled"): the latest record, without the event's own words.
@@ -117,6 +120,16 @@ automations.post("/automations/preview", requireUser, requireCompany(OFFICE, "au
     }
   });
   return c.json({ record: { type: ctx.subject, id: ctx.id, label: ctx.label, path: ctx.appPath }, pass: check.pass, failed: check.failed ?? null, previews, warnings: [...new Set(warnings)] });
+});
+
+/**
+ * "Add Spanish versions": the starter rules that still say exactly their English get the Spanish
+ * written for them, and the review message too. Wording the business wrote, or translated, is left
+ * as it is; the answer names the rules that were added to. Not there while language choice is off.
+ */
+automations.post("/automations/spanish-versions", requireUser, requireCompany(ADMINS, "automations"), async (c) => {
+  if (!languageChoice()) throw new HttpError(404, "Not found.");
+  return c.json(await addSpanishStarters(c.var.db, c.var.companyId));
 });
 
 async function ownRun(c: Parameters<typeof appUrl>[0]) {
