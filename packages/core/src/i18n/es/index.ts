@@ -27,6 +27,7 @@ import settings from "./settings";
 import setup from "./setup";
 import team from "./team";
 import visit from "./visit";
+import { ACTIVITY, SEARCH } from "./activity";
 import { ERRORS } from "./errors";
 import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES } from "./notices";
@@ -41,5 +42,5 @@ export function installSpanish() {
   if (installed) return;
   installed = true;
   for (const lines of Object.values(parts)) addCatalog("es", lines);
-  addPatterns("es", { notices: NOTICES, errors: ERRORS, lines: LINES, words: NOTICE_WORDS });
+  addPatterns("es", { notices: NOTICES, errors: ERRORS, lines: LINES, activity: ACTIVITY, search: SEARCH, words: NOTICE_WORDS });
 }

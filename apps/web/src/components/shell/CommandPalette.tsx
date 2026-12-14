@@ -28,6 +28,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { createItems, NAV_GROUPS, navVisible, OTHER_SCREENS, shortcutTarget } from "./nav";
 import { keywordHint, marks } from "./paletteMatch";
 import { english, getLocale, msg, t } from "@/lib/i18n";
+import { translateSearch } from "@crewtavo/core/i18n/patterns";
 
 let opener: (() => void) | null = null;
 export const openPalette = () => opener?.();
@@ -278,14 +279,18 @@ export function CommandPalette() {
     // What the last search found stays up while the next one runs, but not once too little is typed
     // to search at all (back to one letter): those results were for something else.
     const found = searchable ? (results.data ?? []) : [];
-    const records: Item[] = [...new Set(found.map((r) => r.kind))].flatMap((kind) => found.filter((r) => r.kind === kind)).map((r) => ({
-      id: `${r.kind}-${r.id}`,
-      group: KIND_GROUP[r.kind],
-      icon: KIND_ICON[r.kind] ?? "file",
-      title: r.number ? `${r.title} · #${r.number}` : r.title,
-      subtitle: r.subtitle,
-      run: () => go(KIND_PATH[r.kind](r)),
-    }));
+    // The words the database wrote ("Invoice #12", "Draft") in the app's language; a title somebody typed is left as typed.
+    const records: Item[] = [...new Set(found.map((r) => r.kind))].flatMap((kind) => found.filter((r) => r.kind === kind)).map((r) => {
+      const shown = translateSearch(getLocale(), r);
+      return {
+        id: `${r.kind}-${r.id}`,
+        group: KIND_GROUP[r.kind],
+        icon: KIND_ICON[r.kind] ?? "file",
+        title: r.number ? `${shown.title} · #${r.number}` : shown.title,
+        subtitle: shown.subtitle,
+        run: () => go(KIND_PATH[r.kind](r)),
+      };
+    });
     return [...best, ...records, ...local.filter((i) => !best.some((b) => b.id === i.id))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, searchable, results.data, apps.data, session.company.id, session.role, session.permissions, assistant]);

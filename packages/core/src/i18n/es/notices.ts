@@ -9,6 +9,7 @@
  * automation's alert, anything for the office) stays in English.
  */
 import type { NoticeGroup, PatternTable } from "../patterns";
+import { ACTIVITY_WORDS, ASSISTANT_TEAM_BODIES } from "./activity";
 
 /** One change to someone's schedule: a notification's title when it's the only one, and a line of its body. */
 const SCHEDULE_LINES: PatternTable = [
@@ -362,6 +363,144 @@ export const NOTICES: readonly NoticeGroup[] = [
       ["{amount} is over the {amount2} limit for their bank account, so it wasn't taken from it. Look it over before you send it: {wordLook}.", "{amount} pasa del límite de {amount2} de su cuenta bancaria, así que no se cobró de ahí. Revísala antes de enviarla: {wordLook}."],
     ],
   },
+
+  // Chunk 2d: what the database tells the office about clients' memberships, subs, paperwork, profit, snow, applicants, guides and an assistant's changes.
+  // Not here (quotes, invoices, payments and autopay are written by their own functions, and marketing, settings and the server's tasks are other chunks): see docs/spanish-support-work-left.md.
+  // A client's membership: its dates are "December 14" (no year) or "December 14, 2026"
+  {
+    kind: "membership",
+    from: ["private.membership_notify", "public.hub_cancel_membership", "public.membership_upkeep"],
+    titles: [
+      ["{name} won't renew {plan}", "{name} no va a renovar {plan}"],
+      ["{name}'s {plan} renews on {long}", "{name}: la membresía {plan} se renueva el {long}"],
+      ["{name}'s {plan} ends on {long}", "{name}: la membresía {plan} termina el {long}"],
+      ["{name}'s {plan} renewed", "{name}: la membresía {plan} se renovó"],
+      ["{name}'s {plan} ended", "{name}: la membresía {plan} terminó"],
+    ],
+    bodies: [
+      ["Its next term starts then. To stop it, open the client and choose Don't renew.", "Su siguiente periodo empieza entonces. Para detenerla, abre el cliente y elige No renovar."],
+      ["It won't renew. To keep it going, open the client and choose Renew.", "No se va a renovar. Para que siga, abre el cliente y elige Renovar."],
+      ["Invoice #{number} for the new term is ready to send or charge.", "La factura #{number} del periodo nuevo está lista para enviar o cobrar."],
+      ["Its new term runs to {long}.", "Su periodo nuevo va hasta el {long}."],
+      ["Its term ended on {long} and it didn't renew.", "Su periodo terminó el {long} y no se renovó."],
+      ["They cancelled from the Client Hub. It ends on {long}.", "Cancelaron desde el Client Hub. Termina el {long}."],
+    ],
+  },
+
+  // A subcontractor's paperwork, and their answers to offers, told to the office (the sub's own are above)
+  {
+    kind: "subs",
+    from: ["private.sub_document_received", "public.emit_sub_document_alerts", "private.tell_subs_office", "private.sub_offer_told"],
+    titles: [
+      ["{name} sent a W-9", "{name} envió un W-9"],
+      ["{name} sent a license", "{name} envió una licencia"],
+      ["{name} sent a document", "{name} envió un documento"],
+      ["{name} sent their {wordDoc}", "{name} envió su {wordDoc}"],
+      ["{name}'s {wordDoc} has run out", "{name}: su {wordDoc} venció"],
+      ["{name}'s {wordDoc} ends today", "{name}: su {wordDoc} vence hoy"],
+      ["{name}'s {wordDoc} ends tomorrow", "{name}: su {wordDoc} vence mañana"],
+      ["{name}'s {wordDoc} ends in {days} days", "{name}: su {wordDoc} vence en {days} días"],
+      ["{sub} accepted the new price for {job}", "{sub} aceptó el precio nuevo de {job}"],
+      ["{sub} accepted {job}", "{sub} aceptó {job}"],
+      ["{sub} declined the new price for {job}", "{sub} rechazó el precio nuevo de {job}"],
+      ["{sub} declined {job}", "{sub} rechazó {job}"],
+      ["The new price for {job} ran out", "El precio nuevo de {job} venció"],
+      ["{sub} didn't answer in time: {job}", "{sub} no respondió a tiempo: {job}"],
+    ],
+    bodies: [
+      ["Have a look and verify it.", "Échale un vistazo y verifícalo."],
+      ["It ended {date}.", "Venció el {date}."],
+      ["It ended {date}. They've sent a new one. Have a look and verify it.", "Venció el {date}. Ya enviaron uno nuevo. Échale un vistazo y verifícalo."],
+      ["It ended {date}. We're sending them a link to send in a new one.", "Venció el {date}. Les estamos enviando un enlace para que envíen uno nuevo."],
+      ["It ends {date}.", "Vence el {date}."],
+      ["It ends {date}. They've sent a new one. Have a look and verify it.", "Vence el {date}. Ya enviaron uno nuevo. Échale un vistazo y verifícalo."],
+      ["It ends {date}. We're sending them a link to send in a new one.", "Vence el {date}. Les estamos enviando un enlace para que envíen uno nuevo."],
+      ["Now {price}.", "Ahora es {price}."],
+      ["{price}. They're on its visits now.", "{price}. Ya están en sus visitas."],
+      // Their reason, in their own words, then what happens next.
+      ["“{reason}” The price they agreed ({price}) stands.", "“{reason}” Se queda el precio que acordaron ({price})."],
+      ["“{reason}” You can offer it to another sub from the job.", "“{reason}” Puedes ofrecérselo a otro subcontratista desde el trabajo."],
+      ["The price they agreed ({price}) stands.", "Se queda el precio que acordaron ({price})."],
+      ["You can offer it to another sub from the job.", "Puedes ofrecérselo a otro subcontratista desde el trabajo."],
+      ["{sub} didn't answer. The price they agreed ({price}) stands.", "{sub} no respondió. Se queda el precio que acordaron ({price})."],
+      ["The offer ran out. You can offer it again, or to another sub, from the job.", "La oferta venció. Puedes ofrecerla de nuevo, o a otro subcontratista, desde el trabajo."],
+    ],
+  },
+
+  // A machine's paperwork running out (registration, inspection, insurance), told to whoever looks after it
+  {
+    kind: "equipment",
+    from: ["public.emit_equipment_document_alerts"],
+    titles: [
+      ["{machine}'s {wordPaper} ran out", "{machine}: su {wordPaper} venció"],
+      ["{machine}'s {wordPaper} runs out today", "{machine}: su {wordPaper} vence hoy"],
+      ["{machine}'s {wordPaper} runs out tomorrow", "{machine}: su {wordPaper} vence mañana"],
+      ["{machine}'s {wordPaper} runs out in {days} days", "{machine}: su {wordPaper} vence en {days} días"],
+    ],
+    bodies: [
+      ["It was good through {date}.", "Era válido hasta el {date}."],
+      ["It's good through {date}.", "Es válido hasta el {date}."],
+    ],
+  },
+
+  // Jobs below the profit line the owner set (the one-job title is written by packages/core/src/reports.ts profitAlertText)
+  {
+    kind: "job_profit",
+    from: ["public.finish_profit_sweep", "public.record_profit_checks"],
+    titles: [
+      ["1 job is below your {percent}% profit line", "1 trabajo está por debajo de tu línea de ganancia de {percent}%"],
+      ["{count} jobs are below your {percent}% profit line", "{count} trabajos están por debajo de tu línea de ganancia de {percent}%"],
+      ["Job #{number} for {client} is at {margin}% profit, below your {percent}%", "El trabajo #{number} de {client} tiene {margin}% de ganancia, por debajo de tu {percent}%"],
+      ["Job #{number} is at {margin}% profit, below your {percent}%", "El trabajo #{number} tiene {margin}% de ganancia, por debajo de tu {percent}%"],
+      ["A job is below your profit line", "Un trabajo está por debajo de tu línea de ganancia"],
+    ],
+    bodies: [
+      ["They're listed under Below your margin on the Jobs page. From now on you're told as each job goes below.", "Están en Bajo tu margen, en la página de Trabajos. De ahora en adelante te avisamos cuando cada trabajo baje de tu línea."],
+      ["Open the job to see what it cost.", "Abre el trabajo para ver cuánto costó."],
+    ],
+  },
+
+  // A crew member who can't go out for snow, told to the office (My day's question)
+  {
+    kind: "snow",
+    from: ["public.snow_answer"],
+    titles: [["{name} can't go out for snow on {when}", "{name} no puede salir por la nieve el {when}"]],
+    bodies: [["They answered no on My day. Their snow customers are on the Snow page.", "Respondieron que no en Mi día. Sus clientes de nieve están en la página de Nieve."]],
+  },
+
+  // The careers form
+  {
+    kind: "applicant",
+    from: ["public.job_application"],
+    titles: [["New job application", "Nueva solicitud de empleo"]],
+    bodies: [
+      ["{name} applied for {position}", "{name} solicitó el puesto de {position}"],
+      ["{name} applied", "{name} envió una solicitud"],
+    ],
+  },
+
+  // Guides: one to review, and a change someone suggested (the suggestion is theirs, as written)
+  {
+    kind: "guide_review",
+    from: ["public.emit_guide_reviews"],
+    titles: [["Time to review “{title}”", "Toca revisar la guía “{title}”"]],
+    bodies: [["Check it's still right, then choose Mark reviewed.", "Revisa que siga siendo correcta y luego elige Marcar como revisada."]],
+  },
+  {
+    kind: "guide_feedback",
+    from: ["public.guide_feedback"],
+    titles: [["{name} suggested a change to “{title}”", "{name} sugirió un cambio en “{title}”"]],
+    bodies: [],
+    freeBody: true,
+  },
+
+  // What an AI assistant did to the team, told to the owners (its body is the activity feed's line)
+  {
+    kind: "security",
+    from: ["private.assistant_team_notice"],
+    titles: [["An AI assistant changed your team", "Un asistente de IA cambió tu equipo"]],
+    bodies: ASSISTANT_TEAM_BODIES,
+  },
 ];
 
 /** Words the database drops into those sentences (private.sub_document_words, equipment meters). */
@@ -381,6 +520,15 @@ export const NOTICE_WORDS: Record<string, string> = {
   "shop time": "tiempo en el taller",
   "a break": "descanso",
   "other work": "otro trabajo",
+  // A machine's paperwork (private.equipment_document_words); one a person named is left as it was named
+  registration: "registro",
+  "safety inspection": "inspección de seguridad",
+  "emissions inspection": "inspección de emisiones",
+  insurance: "seguro",
+  "DOT inspection": "inspección del DOT",
+  paperwork: "documento",
+  // A role's name in an assistant's change to the team (private.assistant_team_notice)
+  ...ACTIVITY_WORDS,
   // Months: in a database error (create_invoice_for_job) and the invoice reminders
   January: "enero",
   February: "febrero",

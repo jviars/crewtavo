@@ -8,8 +8,10 @@ import { catalogProblems, sqlFunction } from "../../../scripts/i18n.mjs";
 import { addCatalog, english, getLocale, intlLocaleOf, LOCALES, msg, setLanguageChoice, setLocale, t, translator } from "../src/i18n";
 import { installSpanish } from "../src/i18n/es";
 import { ERRORS } from "../src/i18n/es/errors";
+import { ASSISTANT_TEAM_BODIES } from "../src/i18n/es/activity";
 import { NOTICES } from "../src/i18n/es/notices";
 import { compilePattern, spanishDate, translateError, translateNotice } from "../src/i18n/patterns";
+import { profitAlertText } from "../src/reports";
 
 addCatalog("es", {
   "Test: Clock in": "Test: Marcar entrada",
@@ -211,6 +213,21 @@ const ASSEMBLED: Record<string, string[]> = {
   "Due at {reading} {wordMeter}": ["'Due '", "at %s %s"],
   "{client} asked to cancel {title}": ["%s asked to %s %s", "'cancel'"],
   "{client} asked to move {title}": ["%s asked to %s %s", "'move'"],
+  // Chunk 2d: a sub's paperwork told to the office (the kind of paperwork is a word from private.sub_document_words), and a decline's reason in quotes
+  "{name} sent a W-9": ["%s sent %s %s", "'a'"],
+  "{name} sent a license": ["%s sent %s %s", "'a'"],
+  "{name} sent a document": ["%s sent %s %s", "'a'", "'document'"],
+  "{name} sent their {wordDoc}": ["%s sent %s %s", "'their'"],
+  "“{reason}” The price they agreed ({price}) stands.": ["'“' || p.decline_reason || '”'", "The price they agreed (%s) stands."],
+  "“{reason}” You can offer it to another sub from the job.": ["'“' || p.decline_reason || '”'", "You can offer it to another sub from the job."],
+  // What an assistant did to the team, one action (they're joined with ", ")
+  ...Object.fromEntries(ASSISTANT_TEAM_BODIES.map(([english]) => [english, ["%s's AI assistant %s", english.replace("{name}'s AI assistant ", "").replace(/\{\w+\}/g, "%s")]])),
+};
+
+/** Titles the server's code writes, not the database: what the code makes of one, to read against the shape. */
+const WRITTEN_IN_CODE: Record<string, string[]> = {
+  "Job #{number} for {client} is at {margin}% profit, below your {percent}%": [profitAlertText({ number: 12, client: "Ana Ortiz" }, 7.6, 20)],
+  "Job #{number} is at {margin}% profit, below your {percent}%": [profitAlertText({ number: 12, client: null }, -3.2, 12.5)],
 };
 
 /**
@@ -218,6 +235,7 @@ const ASSEMBLED: Record<string, string[]> = {
  * written out, a %s), else every run of its words between captures and punctuation.
  */
 function writtenBy(english: string, sql: string): string[] {
+  if (WRITTEN_IN_CODE[english]) return WRITTEN_IN_CODE[english]!.filter((text) => !compilePattern(english).test(text));
   if (ASSEMBLED[english]) return ASSEMBLED[english]!.filter((part) => !sql.includes(part));
   if (sql.includes(english.replace(/\{\w+\}|\b\d+\b/g, "%s"))) return [];
   return english
@@ -235,6 +253,8 @@ function sample(name: string): string {
   if (/^(when|was)/.test(name)) return name === "was" ? "Wed Oct 14" : "Thu Oct 15, 9:00 AM";
   if (/^(count|number|days|hours)/.test(name)) return "12";
   if (name === "wordDoc") return "liability insurance";
+  if (name === "wordPaper") return "registration";
+  if (name === "long") return "December 14, 2026";
   if (name === "wordMeter") return "miles";
   if (name === "line") return "Smith roof, Tue Nov 3 to Thu Nov 5, 24 squares, $2,040";
   if (name === "title" || name === "job" || name === "file") return "Work on deck: phase 2";
@@ -377,9 +397,14 @@ describe("notifications to the team, in Spanish", () => {
       body: "Vence el 25 de nov de 2026. Envíanos el documento nuevo en Mis documentos.",
     });
     expect(es("subs", "Your license has run out", "It ended Nov 1, 2026. Send us the new one under My paperwork.").title).toBe("Tu licencia venció");
-    // The same kind, written for the office about a sub: not a shape for the crew, so English whole.
-    const office = { kind: "subs", title: "Ace Roofing's liability insurance ends in 12 days", body: "It ends Nov 25, 2026. We're sending them a link to send in a new one." };
-    expect(translateNotice("es", office)).toBe(office);
+    // The same kind, written for the office about a sub (Chunk 2d): its own shape, not the crew's.
+    expect(es("subs", "Ace Roofing's liability insurance ends in 12 days", "It ends Nov 25, 2026. We're sending them a link to send in a new one.")).toEqual({
+      title: "Ace Roofing: su seguro de responsabilidad civil vence en 12 días",
+      body: "Vence el 25 de nov de 2026. Les estamos enviando un enlace para que envíen uno nuevo.",
+    });
+    // Neither one is the other's: the crew's "Your…" isn't read as a sub's name, and a made-up body keeps the whole notice English.
+    const odd = { kind: "subs", title: "Ace Roofing's liability insurance ends in 12 days", body: "It ends Nov 25, 2026. Something else." };
+    expect(translateNotice("es", odd)).toBe(odd);
   });
 
   it("reads a machine coming due, and a client asking to move a visit", () => {
@@ -388,6 +413,58 @@ describe("notifications to the team, in Spanish", () => {
       body: "Toca el 20 de nov o al llegar a 5,000 millas (ahora 4,820)",
     });
     expect(es("client", "Ann Lee asked to move Hedges", "Booked Fri Nov 13, 9:30 AM. Asked for Mon Nov 16.").body).toBe("Programada el vie, 13 de nov, 9:30 a.m. Pidió el lun, 16 de nov.");
+  });
+
+  it("tells the office about a client's membership, a sub's answer, paperwork, profit, snow, applicants and guides, with the dates written out", () => {
+    expect(es("membership", "Ana Ortiz's Gold plan renews on December 14", "Its next term starts then. To stop it, open the client and choose Don't renew.")).toEqual({
+      title: "Ana Ortiz: la membresía Gold plan se renueva el 14 de diciembre",
+      body: "Su siguiente periodo empieza entonces. Para detenerla, abre el cliente y elige No renovar.",
+    });
+    expect(es("membership", "Ana Ortiz won't renew Gold plan", "They cancelled from the Client Hub. It ends on March 1, 2027.")).toEqual({
+      title: "Ana Ortiz no va a renovar Gold plan",
+      body: "Cancelaron desde el Client Hub. Termina el 1 de marzo de 2027.",
+    });
+    expect(es("membership", "Ana Ortiz's Gold plan renewed", "Invoice #12 for the new term is ready to send or charge.").body).toBe("La factura #12 del periodo nuevo está lista para enviar o cobrar.");
+    expect(es("subs", "Bo Lee sent their liability insurance", "Have a look and verify it.")).toEqual({ title: "Bo Lee envió su seguro de responsabilidad civil", body: "Échale un vistazo y verifícalo." });
+    expect(es("subs", "Bo Lee sent a license").title).toBe("Bo Lee envió una licencia");
+    expect(es("subs", "Bo Lee declined Smith roof", "“Too far” You can offer it to another sub from the job.")).toEqual({
+      title: "Bo Lee rechazó Smith roof",
+      body: "“Too far” Puedes ofrecérselo a otro subcontratista desde el trabajo.",
+    });
+    expect(es("equipment", "Truck 2's registration runs out in 12 days", "It's good through Dec 20, 2026.")).toEqual({
+      title: "Truck 2: su registro vence en 12 días",
+      body: "Es válido hasta el 20 de dic de 2026.",
+    });
+    expect(es("equipment", "Truck 2's Hauling permit ran out", "It was good through Nov 1, 2026.").title).toBe("Truck 2: su Hauling permit venció");
+    expect(es("job_profit", "Job #12 for Ana Ortiz is at 8% profit, below your 20%", "Open the job to see what it cost.")).toEqual({
+      title: "El trabajo #12 de Ana Ortiz tiene 8% de ganancia, por debajo de tu 20%",
+      body: "Abre el trabajo para ver cuánto costó.",
+    });
+    expect(es("job_profit", "3 jobs are below your 20% profit line").title).toBe("3 trabajos están por debajo de tu línea de ganancia de 20%");
+    expect(es("snow", "Bo Lee can't go out for snow on Thu, Oct 15", "They answered no on My day. Their snow customers are on the Snow page.")).toEqual({
+      title: "Bo Lee no puede salir por la nieve el jue, 15 de oct",
+      body: "Respondieron que no en Mi día. Sus clientes de nieve están en la página de Nieve.",
+    });
+    expect(es("applicant", "New job application", "Bo Lee applied for Crew member")).toEqual({ title: "Nueva solicitud de empleo", body: "Bo Lee solicitó el puesto de Crew member" });
+    expect(es("guide_review", "Time to review “Mowing safety”", "Check it's still right, then choose Mark reviewed.").title).toBe("Toca revisar la guía “Mowing safety”");
+    // Their suggestion is theirs.
+    expect(es("guide_feedback", "Bo Lee suggested a change to “Mowing safety”", "Add: Check the gas before mowing")).toEqual({ title: "Bo Lee sugirió un cambio en “Mowing safety”", body: "Add: Check the gas before mowing" });
+    expect(es("security", "An AI assistant changed your team", "Dana Ruiz's AI assistant added Bo Lee as Crew lead")).toEqual({
+      title: "Un asistente de IA cambió tu equipo",
+      body: "El asistente de IA de Dana Ruiz agregó a Bo Lee como Jefe de cuadrilla",
+    });
+    // Several changes at once: the whole notice stays English.
+    const many = { kind: "security", title: "An AI assistant changed your team", body: "Dana Ruiz's AI assistant added Bo Lee as Crew lead, changed Bo Lee's pay rate" };
+    expect(translateNotice("es", many)).toBe(many);
+  });
+
+  it("writes the dates in errors the database spells out in Spanish", () => {
+    expect(translateError("es", "This trip was paid back with Oct 15 to Oct 28. Take back that paid mark first to change it.")).toBe(
+      "Este viaje se reembolsó con el pago del 15 de oct al 28 de oct. Primero hay que quitar esa marca de pagado para cambiarlo.",
+    );
+    expect(translateError("es", "Payment 2 is due on Oct 15, 2026, which has already passed. Give it a new date.")).toBe("El pago 2 vence el 15 de oct de 2026, una fecha que ya pasó. Ponle una fecha nueva.");
+    expect(translateError("es", "Payment 3 needs its date.")).toBe("Al pago 3 le falta su fecha.");
+    expect(translateError("es", "This job already has its December 2026 invoice (#12)")).toBe("Este trabajo ya tiene su factura de diciembre de 2026 (#12)");
   });
 
   it("reads the errors a crew member can meet", () => {
