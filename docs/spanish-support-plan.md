@@ -80,7 +80,7 @@ the shape tables do it for now). Everything below is still the plan for those.
 
 The first part is built and kept behind `languageChoice()`: the translation layer, the Spanish
 catalog and its checks, the crew's screens, and the staff notifications and errors a crew can meet.
-The package-by-package state is in [Spanish: the work left](spanish-support-work-left.md#where-things-stand):
+The state, part by part:
 
 | Part | State | English left (strings outside `t()`) |
 | --- | --- | --- |

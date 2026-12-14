@@ -98,9 +98,10 @@ checkouts use, and don't take another checkout's ports.
   a line the database writes on a client's document (`es/lines.ts`) has its Spanish written with it:
   usted toward clients, tú toward the team, the words in `es/GLOSSARY.md`. A new screen goes into
   `COVERED` and `onSpanishScreen()` (`src/lib/i18n.tsx`) when it's made; an existing area goes in
-  when its chunk of `docs/spanish-support-work-left.md` lands. English stays exactly as it was:
-  translating never changes the English, and an English test expectation is never edited to make
-  Spanish fit. See `docs/spanish-support-work-left.md` for the rules and the work left.
+  when its Spanish is done. English stays exactly as it was: translating never changes the English,
+  and an English test expectation is never edited to make Spanish fit. Spanish stays hidden:
+  `languageChoice()` in `packages/core/src/i18n` stays off, and turning it on is the owner's
+  decision.
 - **Use the kit** in `src/components/ui` and the colour and spacing tokens (`var(--…)`) rather than new
   one-off buttons, dialogs or colours.
 - **Company settings** are saved with the `merge_company_settings` database function, never by

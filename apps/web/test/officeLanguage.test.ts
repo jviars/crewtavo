@@ -1,8 +1,8 @@
 /**
- * The office's side of a client's language (package 2 of docs/spanish-support-work-left.md): the
- * client form's Preferred language field, the business's own Language in Settings → Company, and
- * the client import's Language / Idioma column. All three stay hidden or unfollowed while nobody
- * may choose a language (languageChoice off), and saving then can't erase a language already saved.
+ * The office's side of a client's language: the client form's Preferred language field, the
+ * business's own Language in Settings → Company, and the client import's Language / Idioma column.
+ * All three stay hidden or unfollowed while nobody may choose a language (languageChoice off), and
+ * saving then can't erase a language already saved.
  */
 import { setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
 import { installSpanish } from "@crewtavo/core/i18n/es";

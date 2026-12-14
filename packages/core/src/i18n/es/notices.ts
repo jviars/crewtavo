@@ -365,7 +365,7 @@ export const NOTICES: readonly NoticeGroup[] = [
   },
 
   // Chunk 2d: what the database tells the office about clients' memberships, subs, paperwork, profit, snow, applicants, guides and an assistant's changes.
-  // Not here (quotes, invoices, payments and autopay are written by their own functions, and marketing, settings and the server's tasks are other chunks): see docs/spanish-support-work-left.md.
+  // Not here (quotes, invoices, payments and autopay are written by their own functions, and marketing, settings and the server's tasks are other chunks).
   // A client's membership: its dates are "December 14" (no year) or "December 14, 2026"
   {
     kind: "membership",
