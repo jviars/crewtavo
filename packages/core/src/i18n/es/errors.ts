@@ -68,7 +68,7 @@ export const ERRORS: PatternTable = [
   ["The end reading has to be more than the start.", "La lectura al llegar tiene que ser mayor que la de salida."],
   ["That's {distance} between the readings. Check the start and end.", "Hay {distance} entre las lecturas. Revisa la de salida y la de llegada."],
   ["Trips are for people on the team. Subs are paid by the job.", "Los viajes son para la gente del equipo. A los subcontratistas se les paga por trabajo."],
-  ["This trip was paid back with {from} to {to}. Take back that paid mark first to change it.", "Este viaje se reembolsó con el pago del {from} al {to}. Primero hay que quitar esa marca de pagado para cambiarlo."],
+  ["This trip was paid back with {date} to {date2}. Take back that paid mark first to change it.", "Este viaje se reembolsó con el pago del {date} al {date2}. Primero hay que quitar esa marca de pagado para cambiarlo."],
 
   // Adding work on a visit (public.add_field_line)
   ["Enter how many.", "Escribe cuántos."],
@@ -799,4 +799,8 @@ export const ERRORS: PatternTable = [
   ["The test email wasn't sent.", "No se envió el correo de prueba."],
   ["Add an address to send the test to.", "Agrega una dirección a la que enviar la prueba."],
   ["Choose 1 to 14 days.", "Elige de 1 a 14 días."],
+
+  // Chunk 2d: a quote's payment schedule with a date that's missing or already past (private.schedule_date_problem), the date as the database writes it
+  ["Payment {number} needs its date.", "Al pago {number} le falta su fecha."],
+  ["Payment {number} is due on {date}, which has already passed. Give it a new date.", "El pago {number} vence el {date}, una fecha que ya pasó. Ponle una fecha nueva."],
 ];

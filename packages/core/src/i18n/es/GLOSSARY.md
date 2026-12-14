@@ -286,3 +286,25 @@ client's documents "n.º 12".
 | Referral credit | Crédito por referidos | As in `hub.ts` |
 | Progress / Retainage (invoice kinds) | Avance / Retención | Deposit is Anticipo |
 | Select all {things} on this page | Seleccionar todo en esta página ({things}) | Gender-free, since the noun may be cotizaciones or clientes |
+
+## Chunk 2d: what the database writes about the office's records
+
+The activity feed and the office's notifications report in the third person, or with tú where they
+speak to the reader. Names, titles and amounts the business typed come through exactly as typed.
+
+| English | Spanish | Note |
+|---|---|---|
+| Membership (a client's plan) | Membresía | "La membresía Gold plan se renueva el 14 de diciembre"; the plan's own name is the business's |
+| Renews / ends on (a date) | Se renueva el / termina el | Dates from the database: "14 de diciembre de 2026", or "15 de oct" where it writes a short one |
+| Written off (an invoice) | Dada de baja como incobrable | "Factura #12 de Ana dada de baja como incobrable" |
+| Past due ({amount} owing) | Vencida (saldo pendiente: {amount}) | |
+| Said yes to a price range | Aceptó de {low} a {high} | A quote's range the client agreed to on the Hub |
+| AI assistant (someone's) | Asistente de IA | "El asistente de IA de Dana agregó a Bo como Jefe de cuadrilla"; roles as the team page names them |
+| 3rd visit (a repeating job) | Visita 3.ª | The ordinal is feminine, as "visita" is |
+| Applied (a job applicant) | Envió una solicitud / solicitó el puesto de | "Nueva solicitud de empleo" |
+| Time to review (a guide) | Toca revisar la guía | |
+| "Its/their paperwork" ran out | Su {documento} venció | "Truck 2: su registro vence en 12 días"; "su" so no article has to agree |
+| Draft (a guide in search) | Borrador | |
+| On / Off (an automation in search) | Activada / Apagada | Automations are feminine |
+| Company files (a file in search) | Archivos de la empresa | |
+

@@ -17,9 +17,12 @@
  *   count…, number…, days…,    digits (a count, a job's number)
  *   hours…
  *   word…                      a word from the table's own word list (a document's name, "hours"),
- *                              translated
+ *                              translated (no comma in it)
+ *   solo…                      left as it is, with no comma in it: the end of a sentence that more can follow
+ *                              (an assistant's several changes: "removed Bo Lee, changed Ana's pay rate")
  *   line…                      an offer's line ("Smith roof, Tue Nov 3 to Thu Nov 5, 24 squares,
  *                              $2,040"): its dates, squares and days in Spanish, the rest as it is
+ *   ordinal…                   an English ordinal ("3rd", "11th") as a feminine Spanish one ("3.ª"), for "visit"
  *   month…                     a month and year written out ("December 2026"), in Spanish
  *   long…                      a date with its month written out ("December 14, 2026", or "December 14"), in Spanish
  *   anything else              left as it is (a visit's title, a person's name, an amount)
@@ -64,7 +67,39 @@ interface CompiledGroup {
   freeBody: boolean;
 }
 
-const tables: Partial<Record<Locale, { notices: CompiledGroup[]; errors: Compiled[]; lines: Compiled[]; words: Record<string, string> }>> = {};
+/**
+ * What a line of the activity feed says, by the verb the database wrote it under ("invoice.paid"):
+ * the shapes of the summaries those verbs have. `from` names the database functions that write
+ * them (the test reads their newest text, as it does for notifications).
+ */
+export interface ActivityGroup {
+  verbs: readonly string[];
+  from: readonly string[];
+  shapes: PatternTable;
+}
+
+/**
+ * What search results say where the database writes the words ("Invoice #12" for an invoice with no
+ * title, "Quote #4 · Ana Ortiz" under a file, "Draft" under a guide), by the kind of result.
+ * `pieces` says which parts of a subtitle ("a · b · c") may be one of the shapes: the first, the last, or only the whole.
+ */
+export interface SearchGroup {
+  kind: string;
+  from: readonly string[];
+  titles?: PatternTable;
+  subtitles?: PatternTable;
+  pieces?: "first" | "last" | "whole";
+}
+
+interface CompiledSearch {
+  titles: Compiled[];
+  subtitles: Compiled[];
+  pieces: "first" | "last" | "whole";
+}
+
+const tables: Partial<
+  Record<Locale, { notices: CompiledGroup[]; errors: Compiled[]; lines: Compiled[]; activity: Map<string, Compiled[]>; search: Map<string, CompiledSearch>; words: Record<string, string> }>
+> = {};
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -85,6 +120,9 @@ function captureSource(name: string): string {
   if (/^(when|was|date|time)/.test(name)) return A_DATE;
   if (/^month/.test(name)) return `${A_LONG_MONTH} \\d{4}`;
   if (/^long/.test(name)) return `${A_LONG_MONTH} \\d{1,2}(?:, \\d{4})?`;
+  if (/^ordinal/.test(name)) return "\\d+(?:st|nd|rd|th)";
+  // A word from a list, or the last words of a sentence that others may follow after a comma: one value, without one.
+  if (/^(word|solo)/.test(name)) return "[^,]+?";
   if (/^(count|number|days|hours)/.test(name)) return "\\d[\\d,.]*";
   return ".+?";
 }
@@ -103,9 +141,21 @@ export function compilePattern(english: string): RegExp {
 const compile = (table: PatternTable): Compiled[] => table.map(([english, translation]) => ({ re: compilePattern(english), translation }));
 
 /** Adds a language's tables: the API at start-up, the web app with its catalog. */
-export function addPatterns(locale: Locale, patterns: { notices?: readonly NoticeGroup[]; errors?: PatternTable; lines?: PatternTable; words?: Record<string, string> }) {
-  const now = tables[locale] ?? { notices: [], errors: [], lines: [], words: {} };
+export function addPatterns(
+  locale: Locale,
+  patterns: { notices?: readonly NoticeGroup[]; errors?: PatternTable; lines?: PatternTable; activity?: readonly ActivityGroup[]; search?: readonly SearchGroup[]; words?: Record<string, string> },
+) {
+  const now = tables[locale] ?? { notices: [], errors: [], lines: [], activity: new Map(), search: new Map(), words: {} };
+  const activity = new Map(now.activity);
+  for (const group of patterns.activity ?? []) for (const verb of group.verbs) activity.set(verb, [...(activity.get(verb) ?? []), ...compile(group.shapes)]);
+  const search = new Map(now.search);
+  for (const group of patterns.search ?? []) {
+    const had = search.get(group.kind);
+    search.set(group.kind, { titles: [...(had?.titles ?? []), ...compile(group.titles ?? [])], subtitles: [...(had?.subtitles ?? []), ...compile(group.subtitles ?? [])], pieces: group.pieces ?? had?.pieces ?? "whole" });
+  }
   tables[locale] = {
+    activity,
+    search,
     notices: [...now.notices, ...(patterns.notices ?? []).map((g) => ({ kind: g.kind, titles: compile(g.titles), bodies: compile(g.bodies), freeBody: g.freeBody === true }))],
     errors: [...now.errors, ...compile(patterns.errors ?? [])],
     lines: [...now.lines, ...compile(patterns.lines ?? [])],
@@ -194,6 +244,7 @@ function fillCaptures(translation: string, groups: Record<string, string>, local
     if (/^word/.test(name)) return words[value] ?? value;
     if (/^line/.test(name)) return locale === "es" ? spanishLine(value) : value;
     if (/^(month|long)/.test(name)) return (locale === "es" && spanishLongDate(value)) || value;
+    if (/^ordinal/.test(name)) return locale === "es" ? `${parseInt(value, 10)}.ª` : value;
     return value;
   });
 }
@@ -220,6 +271,37 @@ export function translateNotice<N extends { kind?: string | null; title: string;
     return { ...notice, title, body: lines.join("\n") };
   }
   return notice;
+}
+
+/**
+ * A line of the activity feed ("Invoice #12 paid by Ana Ortiz ($300.00)") in a person's language, read
+ * by its verb; as the database wrote it when no shape of that verb fits, or in English.
+ */
+export function activityText(locale: Locale | string | null | undefined, row: { verb: string; summary: string }): string {
+  if (locale !== "es" || !tables.es || !row.summary) return row.summary;
+  return apply("es", row.summary, tables.es.activity.get(row.verb) ?? []) ?? row.summary;
+}
+
+/**
+ * A search result (global_search) with the words the database wrote in English put into Spanish: its
+ * title (an invoice without one is "Invoice #12") and the parts of its subtitle ("Quote #4", "Draft").
+ * Whatever somebody typed (a client's name, a job's title) matches no shape and stays as it is.
+ */
+export function translateSearch<R extends { kind: string; title: string; subtitle?: string | null }>(locale: Locale | string | null | undefined, row: R): R {
+  const group = locale === "es" ? tables.es?.search.get(row.kind) : undefined;
+  if (!group) return row;
+  const title = apply("es", row.title, group.titles) ?? row.title;
+  let subtitle = row.subtitle;
+  if (subtitle) {
+    if (group.pieces === "whole") subtitle = apply("es", subtitle, group.subtitles) ?? subtitle;
+    else {
+      const pieces = subtitle.split(" · ");
+      const at = group.pieces === "first" ? 0 : pieces.length - 1;
+      pieces[at] = apply("es", pieces[at]!, group.subtitles) ?? pieces[at]!;
+      subtitle = pieces.join(" · ");
+    }
+  }
+  return title === row.title && subtitle === row.subtitle ? row : { ...row, title, subtitle };
 }
 
 /**
