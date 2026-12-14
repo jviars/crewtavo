@@ -8,28 +8,29 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { loadConfig, type AppConfig } from "@/lib/api";
+import { msg, t } from "@/lib/i18n";
 
 export type SetupStep = "owner" | "keys" | "name" | "trade" | "terms" | "railway" | "address";
 
 export const SETUP_STEPS: Record<SetupStep, { title: string; text: string }> = {
-  owner: { title: "Your owner account", text: "You can do everything, and invite others." },
-  keys: { title: "Save a spare key", text: "Gets you back in if you forget your password." },
-  name: { title: "Name your business", text: "It goes on your quotes, invoices and client page." },
-  trade: { title: "Pick your trade", text: "Services, checklists and forms to start from." },
-  terms: { title: "Agree to the terms", text: "The short version, the full terms a click away." },
-  railway: { title: "Connect Railway", text: "So Crewtavo shows what it costs and warns you in time." },
-  address: { title: "Your web address", text: "If you'd like one now. It can wait." },
+  owner: { title: msg("Your owner account"), text: msg("You can do everything, and invite others.") },
+  keys: { title: msg("Save a spare key"), text: msg("Gets you back in if you forget your password.") },
+  name: { title: msg("Name your business"), text: msg("It goes on your quotes, invoices and client page.") },
+  trade: { title: msg("Pick your trade"), text: msg("Services, checklists and forms to start from.") },
+  terms: { title: msg("Agree to the terms"), text: msg("The short version, the full terms a click away.") },
+  railway: { title: msg("Connect Railway"), text: msg("So Crewtavo shows what it costs and warns you in time.") },
+  address: { title: msg("Your web address"), text: msg("If you'd like one now. It can wait.") },
 };
 
 /** The steps in the groups the bars are drawn in, each with what it's for on the owner's first screen. */
 export const SETUP_GROUPS: { label: string; steps: SetupStep[]; text: string }[] = [
-  { label: "You", steps: ["owner", "keys"], text: "Your account, then a spare key in case you ever forget your password." },
-  { label: "Your business", steps: ["name", "trade", "terms"], text: "Its name, your trade and the terms. Crewtavo fills in services, prices and forms to start from." },
-  { label: "Your server", steps: ["railway", "address"], text: "Connect Railway so Crewtavo can warn you before it stops. Your own web address can wait." },
+  { label: msg("You"), steps: ["owner", "keys"], text: msg("Your account, then a spare key in case you ever forget your password.") },
+  { label: msg("Your business"), steps: ["name", "trade", "terms"], text: msg("Its name, your trade and the terms. Crewtavo fills in services, prices and forms to start from.") },
+  { label: msg("Your server"), steps: ["railway", "address"], text: msg("Connect Railway so Crewtavo can warn you before it stops. Your own web address can wait.") },
 ];
 
 /** "Your server" when Railway was connected while Crewtavo deployed: there's only the address left. */
-const SERVER_CONNECTED = "Railway is already connected, so Crewtavo can warn you before it stops. Pick your web address and save your link.";
+const SERVER_CONNECTED = msg("Railway is already connected, so Crewtavo can warn you before it stops. Pick your web address and save your link.");
 
 /** This setup's groups with the steps it has; a group none of whose steps are here is left out. */
 export function setupGroups(steps: SetupStep[]) {
@@ -71,7 +72,7 @@ export interface SetupStatus {
 
 export async function loadSetup(): Promise<SetupStatus> {
   const res = await fetch("/api/setup", { headers: { Accept: "application/json" } });
-  if (!res.ok) throw new Error("setup");
+  if (!res.ok) throw new Error(t("setup"));
   return (await res.json()) as SetupStatus;
 }
 

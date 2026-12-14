@@ -7,6 +7,7 @@
  * Each is recorded in the company's activity.
  */
 import { ADMINS, canMakeResetLink, isRole } from "@crewtavo/core";
+import { isLocale, languageChoice, translator } from "@crewtavo/core/i18n";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv, Env } from "../env";
@@ -63,15 +64,17 @@ recovery.post("/team/:userId/password-link", requireUser, requireCompany(ADMINS,
   if (adminAccount) await confirmAdminGrant(c, await passwordIn(c));
 
   const [target, requester, company] = await Promise.all([
-    admin.from("profiles").select("email, full_name").eq("user_id", targetId).maybeSingle(),
+    admin.from("profiles").select((languageChoice() ? "email, full_name, locale" : "email, full_name") as "email, full_name, locale").eq("user_id", targetId).maybeSingle(),
     admin.from("profiles").select("full_name").eq("user_id", userId).maybeSingle(),
     admin.from("companies").select("name, email").eq("id", companyId).maybeSingle(),
   ]);
   const email = target.data?.email;
   if (!email) throw new HttpError(400, "This person has no email address on their account.");
   const targetName = target.data?.full_name || email;
-  const requesterName = requester.data?.full_name || "An admin";
-  const companyName = company.data?.name ?? "your company";
+  // The email is in the language of the person it's for (their profile's), while anyone may choose one.
+  const t = translator(languageChoice() && isLocale(target.data?.locale) ? target.data.locale : "en");
+  const requesterName = requester.data?.full_name || t("An admin");
+  const companyName = company.data?.name ?? t("your company");
 
   const link = await resetLink(c.env, appUrl(c), email, targetId);
 
@@ -87,9 +90,9 @@ recovery.post("/team/:userId/password-link", requireUser, requireCompany(ADMINS,
   }));
 
   if (await emailReady(c.env, companyId)) {
-    const text = `${requesterName} made a link for you to choose a new password for ${companyName} on Crewtavo. It works once:\n\n${link}\n\nIf you didn't ask for this, tell ${requesterName} or the owner.`;
+    const text = `${t("{requester} made a link for you to choose a new password for {company} on Crewtavo. It works once:", { requester: requesterName, company: companyName })}\n\n${link}\n\n${t("If you didn't ask for this, tell {requester} or the owner.", { requester: requesterName })}`;
     // An admin's link goes through the company's mailbox only when an owner connected it (lib/notify.ts).
-    const sent = await sendEmail(c.env, { to: email, subject: `Choose a new password for ${companyName}`, ...renderEmail({ companyName, text }), replyTo: company.data?.email ?? undefined, fromName: companyName }, companyId, { adminAccount });
+    const sent = await sendEmail(c.env, { to: email, subject: t("Choose a new password for {company}", { company: companyName }), ...renderEmail({ companyName, text, locale: t.locale }), replyTo: company.data?.email ?? undefined, fromName: companyName }, companyId, { adminAccount });
     if (sent.sent) return c.json({ emailed: true, link: null });
   }
   // No email: the admin hands it over in person or by text.

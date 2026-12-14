@@ -17,7 +17,7 @@ import { api, ApiError, companyFeatures, loadConfig, setActiveCompany, supabase,
 import { deferred, loadable } from "./deferred";
 import { readEmailLink, readHashSignIn, redeemEmailLink, type Redeemed, type SwitchQuestion } from "./emailLink";
 import { setCountry, setCurrency } from "./format";
-import { followProfile, forgetLanguageAtSignOut } from "./i18n";
+import { BeforeApp, followProfile, forgetLanguageAtSignOut } from "./i18n";
 import { forgetOfflineCache, keepQueuedFieldActions, keepsDayOffline, pendingFieldActions, signOutWarning, startOfflineCache } from "./offline";
 import { photosNotSent } from "./offlinePhotos";
 import { setRecentsPerson } from "./recent";
@@ -139,7 +139,7 @@ const OnboardingPage = deferred(onboarding, "OnboardingPage");
 const TermsPage = deferred(terms, "TermsPage");
 const RailwaySetupPage = deferred(railway, "RailwaySetupPage");
 
-const Before = ({ children }: { children: ReactNode }) => <Suspense fallback={<ShellSkeleton />}>{children}</Suspense>;
+const Before = ({ children }: { children: ReactNode }) => <Suspense fallback={<ShellSkeleton />}><BeforeApp />{children}</Suspense>;
 
 /**
  * Someone with no sign-in kept here, or arriving with one in a link, is about to see the sign-in

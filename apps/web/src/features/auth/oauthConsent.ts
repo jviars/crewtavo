@@ -7,6 +7,7 @@
  * will send the person's access to once they press Allow (the redirect address the app registered),
  * so the screen shows that address's host, and says when it isn't one Claude or ChatGPT use.
  */
+import { msg, t } from "@/lib/i18n";
 
 /**
  * The hosts Claude's and ChatGPT's own connectors receive a sign-in at, over https, from their
@@ -44,34 +45,34 @@ export function consentDestination(redirectUri: string | null | undefined): Cons
   }
   const web = url?.protocol === "https:" || url?.protocol === "http:";
   const owner = url?.protocol === "https:" && !url.port && Object.hasOwn(KNOWN_ASSISTANT_HOSTS, url.hostname) ? KNOWN_ASSISTANT_HOSTS[url.hostname]! : null;
-  if (url && owner) return { host: url.hostname, kind: "known", owner, note: `${owner}'s own address.` };
+  if (url && owner) return { host: url.hostname, kind: "known", owner, note: t("{owner}'s own address.", { owner }) };
   if (url && web && LOCAL_HOSTS.includes(url.hostname)) {
     return {
       host: url.host,
       kind: "local",
       owner: null,
-      note: "That's an app on this computer, not Claude's or ChatGPT's own site. Allow it only if you started this from that app just now.",
+      note: t("That's an app on this computer, not Claude's or ChatGPT's own site. Allow it only if you started this from that app just now."),
     };
   }
   // An app's own kind of link (cursor://…) has no host worth the name: show where it starts.
-  const host = url ? (web ? url.host : `${url.protocol}//${url.host || url.pathname.replace(/^\/+/, "").split("/")[0]}`) : (redirectUri ?? "").trim().slice(0, 80) || "an address we couldn't read";
+  const host = url ? (web ? url.host : `${url.protocol}//${url.host || url.pathname.replace(/^\/+/, "").split("/")[0]}`) : (redirectUri ?? "").trim().slice(0, 80) || t("an address we couldn't read");
   return {
     host,
     kind: "other",
     owner: null,
-    note: `This isn't Claude's or ChatGPT's own address, whatever the app calls itself. Allow it only if you started this yourself and know who runs ${host}.`,
+    note: t("This isn't Claude's or ChatGPT's own address, whatever the app calls itself. Allow it only if you started this yourself and know who runs {host}.", { host }),
   };
 }
 
 /** What the app will be able to read once allowed: all of it, said plainly. */
 export const CAN_READ =
-  "Everything you can see in Crewtavo. Depending on your role, that includes clients and their addresses, gate and alarm codes, quotes, invoices and payments, the schedule and pay.";
+  msg("Everything you can see in Crewtavo. Depending on your role, that includes clients and their addresses, gate and alarm codes, quotes, invoices and payments, the schedule and pay.");
 
 /** And what it can't do yet. */
-export const CANT_CHANGE = "It can't change anything until you allow it, in Crewtavo under Settings → AI assistants.";
+export const CANT_CHANGE = msg("It can't change anything until you allow it, in Crewtavo under Settings → AI assistants.");
 
 /**
  * What it can change, for an app this person connected before and gave more than reading (the
  * sign-in server asks again when an app wants more than it was approved for): it keeps that.
  */
-export const keepsAccess = (access: string) => `It keeps what you gave it before (${access}). Change that in Crewtavo, under Settings → AI assistants.`;
+export const keepsAccess = (access: string) => t("It keeps what you gave it before ({access}). Change that in Crewtavo, under Settings → AI assistants.", { access });

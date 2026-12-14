@@ -23,11 +23,12 @@ import print from "./print";
 import publicPages from "./publicPages";
 import recurrence from "./recurrence";
 import server from "./server";
+import setup from "./setup";
 import team from "./team";
 import visit from "./visit";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { automations, beta, booking, clientErrors, common, documents, field, hub, inbox, messages, office, print, publicPages, recurrence, server, team, visit };
+export const parts = { automations, beta, booking, clientErrors, common, documents, field, hub, inbox, messages, office, print, publicPages, recurrence, server, setup, team, visit };
 
 let installed = false;
 

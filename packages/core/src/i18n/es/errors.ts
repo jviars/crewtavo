@@ -524,4 +524,20 @@ export const ERRORS: PatternTable = [
   ["Couldn't change your password. Try again in a moment.", "No se pudo cambiar tu contraseña. Intenta de nuevo en un momento."],
   ["Too many photo changes. Wait a while and try again.", "Demasiados cambios de foto. Espera un rato e intenta de nuevo."],
   ["You don't have access to this company.", "No tienes acceso a esta empresa."],
+
+  // Chunk 3a: setup, sign-in (routes/setup.ts, routes/recovery.ts, routes/account.ts)
+  ["Crewtavo is still starting. Try again in a moment.", "Crewtavo todavía está arrancando. Intenta de nuevo en un momento."],
+  ["This Crewtavo is already set up. Sign in instead.", "Este Crewtavo ya está configurado. Inicia sesión."],
+  ["Someone else just set up this Crewtavo. Sign in instead.", "Alguien más acaba de configurar este Crewtavo. Inicia sesión."],
+  ["Couldn't create the account. Check the email address and try again.", "No se pudo crear la cuenta. Revisa el correo e intenta de nuevo."],
+  ["Too many tries. Wait an hour and try again.", "Demasiados intentos. Espera una hora e intenta de nuevo."],
+  ["That didn't work. Check the email and the spare key. Each key works once, and only while email isn't set up for your company; if it is, use Forgot password instead.", "No funcionó. Revisa el correo y la llave de repuesto. Cada llave sirve una sola vez, y solo mientras el correo no esté configurado en tu empresa; si lo está, usa la opción «¿Olvidaste tu contraseña?»."],
+  ["Spare keys are for the owner. Anyone else can ask the owner or an admin for a reset link.", "Las llaves de repuesto son para el dueño. Los demás pueden pedirle un enlace para restablecer la contraseña al dueño o a un administrador."],
+  ["Couldn't make the link. Try again in a moment.", "No se pudo crear el enlace. Intenta de nuevo en un momento."],
+  ["This sign-in is for your work with another business. To run your own business on Crewtavo, use a different email address.", "Este inicio de sesión es para tu trabajo con otro negocio. Para manejar tu propio negocio en Crewtavo, usa otro correo."],
+  ["This Crewtavo already has a business. Ask its owner to invite you.", "Este Crewtavo ya tiene un negocio. Pídele al dueño que te invite."],
+  ["Unknown trade preset.", "Oficio desconocido."],
+  ["Unknown time zone. Pick one from the list, like America/New_York.", "Zona horaria desconocida. Elige una de la lista, como America/New_York."],
+  ["Agree to the Crewtavo Terms to continue.", "Acepta los Términos de Crewtavo para continuar."],
+  ["The Crewtavo Terms changed since this page opened. Reload the page, read them and agree again.", "Los Términos de Crewtavo cambiaron desde que se abrió esta página. Vuelve a cargar la página, léelos y acéptalos de nuevo."],
 ];

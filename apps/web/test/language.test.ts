@@ -13,7 +13,7 @@ import { getToasts } from "../src/lib/toast";
 
 const {
   askedHere, canReloadInto, clientLocale, deviceLocale, followProfile, forgetLanguageAtSignOut, inEnglish, intlLocale, languageAtSignIn, loadSpanish, noteAsked, onSpanishScreen, openingLocale,
-  pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, showScreenLang, spanishDidntLoad, startLocale, switchLocale, tellIfSpanishDidntLoad,
+  pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, setBeforeTheApp, showScreenLang, spanishDidntLoad, startLocale, switchLocale, tellIfSpanishDidntLoad,
 } = await import("../src/lib/i18n");
 const { formatDay } = await import("../src/lib/format");
 const { api } = await import("../src/lib/api");
@@ -440,7 +440,7 @@ describe("a client page's language", () => {
 
 describe("dates and times", () => {
   it("are Spanish on the screens that are in Spanish, and English on the office's, for someone using Spanish", () => {
-    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1"]) {
+    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/oauth/consent"]) {
       expect(screenIntlLocale("es", path), path).toBe("es-US");
       expect(screenIntlLocale("en", path), path).toBe("en-US");
     }
@@ -452,6 +452,23 @@ describe("dates and times", () => {
     expect(onSpanishScreen("/settings", "?tab=profile")).toBe(true);
     expect(onSpanishScreen("/settings", "")).toBe(true);
     expect(onSpanishScreen("/settings", "?tab=company")).toBe(false);
+  });
+
+  it("are Spanish on the screens before the app (setup, onboarding), which have no route of their own, only while one shows", () => {
+    // Without BeforeApp the office's Home path is English; with it, the setup screen on it is Spanish.
+    expect(screenIntlLocale("es", "/")).toBe("en-US");
+    setBeforeTheApp(true);
+    try {
+      expect(screenIntlLocale("es", "/")).toBe("es-US");
+      expect(screenLang("es", "/", "", true)).toBe("es");
+      expect(screenLang("en", "/")).toBe("en");
+      expect(screenIntlLocale("en", "/")).toBe("en-US");
+    } finally {
+      setBeforeTheApp(false);
+    }
+    expect(screenIntlLocale("es", "/")).toBe("en-US");
+    // session.tsx puts it under every screen it shows before the app.
+    expect(readFileSync(new URL("../src/lib/session.tsx", import.meta.url), "utf8")).toContain("<Suspense fallback={<ShellSkeleton />}><BeforeApp />{children}</Suspense>");
   });
 
   it("follow the screen as it's drawn", () => {

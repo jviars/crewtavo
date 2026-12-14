@@ -1,7 +1,8 @@
 /** Public config, the signed-in user, onboarding (company + trade preset), the license and team invites. */
 import { ADMINS, adminLevel, currencyOffered, emailKey, getPreset, isPlaceholderEmail, isSubLogin, isTimeZoneName, memberPermissions, OFFICE, PERMISSIONS, presetCustomFields, presetServiceKey, presetSummaries, presetWeatherRules, ROLE_LABELS, seesPayRates, ROLES, settingsFor, signInPhone, STAFF, subSettings, TERMS_VERSION, WITH_SUBS, type Permission, type Role, type TradePreset } from "@crewtavo/core";
 import { countryCode, countryFor } from "@crewtavo/core/countries";
-import { languageChoice, LOCALES } from "@crewtavo/core/i18n";
+import { isLocale, languageChoice, LOCALES, translator } from "@crewtavo/core/i18n";
+import { spanishPreset, spanishText } from "@crewtavo/core/presetsEs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv, Env } from "../env";
@@ -84,7 +85,8 @@ account.get("/config", async (c) =>
 
 account.get("/health", (c) => c.json({ ok: true }));
 
-account.get("/presets", (c) => c.json(presetSummaries()));
+// The trades to pick from, in the language of the request (English until people may choose one).
+account.get("/presets", (c) => c.json(c.var.locale === "es" ? presetSummaries().map((p) => ({ id: p.id, name: spanishText(p.name, p.id), description: spanishText(p.description, p.id) })) : presetSummaries()));
 
 /**
  * The signed-in person and their companies. A sub's company is company_basics() (the companies row
@@ -331,7 +333,9 @@ account.post("/companies", requireUser, async (c) => {
     const set = await db.from("companies").update({ ...(currency !== "USD" && { currency }), ...(country !== "US" && { country }) }).eq("id", companyId as string);
     if (set.error) console.error("Couldn't set the currency and country", set.error.message);
   }
-  await applyPreset(db, adminClient(c.env), companyId as string, preset);
+  // A business whose language is Spanish starts with its services, checklists and forms in Spanish
+  // (only while people may choose a language); each service keeps the key its English name gives it.
+  await applyPreset(db, adminClient(c.env), companyId as string, languageChoice() && body.locale === "es" ? spanishPreset(preset) : preset);
   // Where texting is connected (a business this new has no Twilio account of its own yet, so the
   // server's), the starters that tell clients about their visits text as well as email, and the
   // on-my-way text starts on. If this fails they're as every company's start, and can be changed
@@ -906,10 +910,14 @@ async function emailSignInLink(env: Env, home: string, email: string, kind: "rec
     return;
   }
   const link = await emailAuthLink(env, data.properties.hashed_token, kind);
+  // In the person's own language (their profile's), while anyone may choose one. Supabase's own
+  // mailer, which sends when nothing here can, writes its own English.
+  const theirs = languageChoice() ? (await admin.from("profiles").select("locale").eq("user_id", userId).maybeSingle()).data?.locale : null;
+  const t = translator(languageChoice() && isLocale(theirs) ? theirs : "en");
   const text = kind === "recovery"
-    ? `Someone asked to reset the password for your ${sender.name} account on Crewtavo. Choose a new password here:\n\n${link}\n\nIf that wasn't you, ignore this email. Your password stays the same.`
-    : `Here's your link to sign in to ${sender.name} on Crewtavo. It works once and expires soon:\n\n${link}\n\nIf you didn't ask for it, ignore this email.`;
-  const message = { to: email, subject: kind === "recovery" ? `Reset your ${sender.name} password` : `Your ${sender.name} sign-in link`, ...renderEmail({ companyName: sender.name, text }), replyTo: sender.email ?? undefined, fromName: sender.name };
+    ? `${t("Someone asked to reset the password for your {company} account on Crewtavo. Choose a new password here:", { company: sender.name })}\n\n${link}\n\n${t("If that wasn't you, ignore this email. Your password stays the same.")}`
+    : `${t("Here's your link to sign in to {company} on Crewtavo. It works once and expires soon:", { company: sender.name })}\n\n${link}\n\n${t("If you didn't ask for it, ignore this email.")}`;
+  const message = { to: email, subject: kind === "recovery" ? t("Reset your {company} password", { company: sender.name }) : t("Your {company} sign-in link", { company: sender.name }), ...renderEmail({ companyName: sender.name, text, locale: t.locale }), replyTo: sender.email ?? undefined, fromName: sender.name };
   let result = await sendEmail(env, message, sender.id, { adminAccount });
   // The company mailbox didn't take it: the install's own email still can (Supabase's mailer can't
   // now, see above).

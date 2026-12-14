@@ -16,12 +16,13 @@ import o from "./Onboard.module.css";
 import { QuoteWindow, usePresetDetails } from "./QuotePreview";
 import { SetupFrame, SetupTitle } from "./SetupFrame";
 import type { SetupStep } from "./SetupProgress";
+import { msg, t } from "@/lib/i18n";
 
 /** The top of Home's checklist (features/home/SetupCard.tsx), with the same times. */
 const FIRST: { icon: IconName; title: string; text: string; minutes: number }[] = [
-  { icon: "tag", title: "Set your prices", text: "So quotes and invoices fill themselves in.", minutes: 5 },
-  { icon: "card", title: "Take payments online", text: "Clients pay by card or bank from the link you send.", minutes: 3 },
-  { icon: "users", title: "Invite your team", text: "The office and your crews, each seeing what their role allows.", minutes: 3 },
+  { icon: "tag", title: msg("Set your prices"), text: msg("So quotes and invoices fill themselves in."), minutes: 5 },
+  { icon: "card", title: msg("Take payments online"), text: msg("Clients pay by card or bank from the link you send."), minutes: 3 },
+  { icon: "users", title: msg("Invite your team"), text: msg("The office and your crews, each seeing what their role allows."), minutes: 3 },
 ];
 
 export function SetupDone({ at, business, owner, currency, presetId, tradeName, companyId, busy, error, onHome, onSignOut }: {
@@ -51,7 +52,7 @@ export function SetupDone({ at, business, owner, currency, presetId, tradeName, 
     meta: { inline: true },
     mutationFn: async (file: File) => {
       const png = await logoPicture(file);
-      if (!png) throw new Error("Crewtavo can't open that picture. Try a PNG, JPEG or SVG.");
+      if (!png) throw new Error(t("Crewtavo can't open that picture. Try a PNG, JPEG or SVG."));
       await api.put("/company/logo", { logo: await base64Of(png) }, companyId ? { companyId } : undefined);
       return URL.createObjectURL(png);
     },
@@ -64,34 +65,34 @@ export function SetupDone({ at, business, owner, currency, presetId, tradeName, 
       finished
       step="done"
       onSignOut={onSignOut}
-      live=" · a quote, as your clients see it"
+      live={t("a quote, as your clients see it")}
       stage={
         <div className={o.stack}>
-          <span className={o.ready}><Icon name="check" size={13} />{business} is ready</span>
+          <span className={o.ready}><Icon name="check" size={13} />{t("{business} is ready", { business })}</span>
           <QuoteWindow business={business} owner={owner} currency={currency} preset={preset} tradeName={tradeName ?? undefined} logo={logo} />
         </div>
       }
-      caption="Your first quote can go out as soon as your prices are in."
+      caption={t("Your first quote can go out as soon as your prices are in.")}
     >
       <span className={o.doneMark} aria-hidden="true"><Icon name="check" size={22} bold /></span>
-      <SetupTitle>{business} is ready</SetupTitle>
-      <p className={o.lead}>Three things to do first. They're on Home, each with a button, whenever you're ready.</p>
+      <SetupTitle>{t("{business} is ready", { business })}</SetupTitle>
+      <p className={o.lead}>{t("Three things to do first. They're on Home, each with a button, whenever you're ready.")}</p>
       <ol className={o.firsts}>
         {FIRST.map((f, i) => (
           <li key={f.title} style={{ ["--d" as string]: `${0.15 + i * 0.1}s` }}>
             <span className={o.getIc}><Icon name={f.icon} size={16} /></span>
-            <span><b>{f.title}</b><small>{f.text}</small></span>
-            <span className={o.t}><Icon name="clock" size={12} />{f.minutes} min</span>
+            <span><b>{t(f.title)}</b><small>{t(f.text)}</small></span>
+            <span className={o.t}><Icon name="clock" size={12} />{t("{n} min", { n: f.minutes })}</span>
           </li>
         ))}
       </ol>
       <div className={o.logoRow}>
-        {logo ? <img src={logo} alt="Your logo" /> : <span className={o.fileIc} aria-hidden="true"><Icon name="image" size={20} /></span>}
+        {logo ? <img src={logo} alt={t("Your logo")} /> : <span className={o.fileIc} aria-hidden="true"><Icon name="image" size={20} /></span>}
         <div>
-          <b>{logo ? "Logo added" : "Add your logo"}</b>
-          <small>{logo ? "It's on your quotes, invoices and client page." : "Optional. It goes on your quotes, invoices and client page."}</small>
+          <b>{logo ? t("Logo added") : t("Add your logo")}</b>
+          <small>{logo ? t("It's on your quotes, invoices and client page.") : t("Optional. It goes on your quotes, invoices and client page.")}</small>
         </div>
-        <Button size="sm" loading={upload.isPending} onClick={() => input.current?.click()}>{logo ? "Change" : "Choose a picture"}</Button>
+        <Button size="sm" loading={upload.isPending} onClick={() => input.current?.click()}>{logo ? t("Change") : t("Choose a picture")}</Button>
         <input
           ref={input}
           type="file"
@@ -106,7 +107,7 @@ export function SetupDone({ at, business, owner, currency, presetId, tradeName, 
       </div>
       <div style={{ marginTop: 12 }}><FormError error={upload.error ?? error} /></div>
       <div className={o.acts}>
-        <Button variant="primary" loading={busy} onClick={onHome}>Open Home<Icon name="arrowRight" size={18} /></Button>
+        <Button variant="primary" loading={busy} onClick={onHome}>{t("Open Home")}<Icon name="arrowRight" size={18} /></Button>
       </div>
     </SetupFrame>
   );

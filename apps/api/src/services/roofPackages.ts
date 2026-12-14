@@ -13,7 +13,7 @@
  *   priced at today's materials, and every material checked with ABC from the Catalog (renamed,
  *   no longer carried), with the price list's costs following (recostServices).
  */
-import { FormulaError, getPreset, isRoofDrawing, presetServiceKey, ROOFING_VARIABLE_NAMES, type Section } from "@crewtavo/core";
+import { FormulaError, isRoofDrawing, presetServiceKey, ROOFING_VARIABLE_NAMES, type Section } from "@crewtavo/core";
 import { followPrice, inRangeMode, isSiteAdjustment, optionsRange, priceRange, rangeSettings, type RangeSettings, siteAdjustmentLines, sitePriceAdjustment, siteSubtotal, SITE_ADJUSTMENT_NAME, snapshotLines } from "@crewtavo/core/estimates";
 import { keptPrice, materialsPerUnit, serviceUnitCost, unpricedLinks, type MaterialLink } from "@crewtavo/core/materials";
 import { countsOn, optionBaseTotal, toCents } from "@crewtavo/core/money";
@@ -27,7 +27,7 @@ import { asJson, dbError, HttpError, must } from "../lib/http";
 import { keptSettings } from "../lib/keptSettings";
 import { adminClient, type Db } from "../lib/supabase";
 import { formulaValue, MEASUREMENT_VALUE_FIELDS, measurementVariables, type MeasurementValues, type MeasurementVariables } from "./measurements";
-import { addMissingCustomFields, addMissingServices } from "./presetServices";
+import { addMissingCustomFields, addMissingServices, starterPreset } from "./presetServices";
 import { deliver, rangeMessage, saveAfterSend, type SalesScope, type SendBody } from "./sales";
 import { settingsAs } from "../lib/companySettings";
 
@@ -59,7 +59,7 @@ export async function setupRoofing(db: Db, companyId: string): Promise<{ service
   const existing = must(await db.from("roof_packages").select("id").eq("company_id", companyId).limit(1));
   if (existing.length) return { services_added: servicesAdded, fields_added: fieldsAdded, packages_created: 0 };
 
-  const trade = getPreset("roofing_exteriors");
+  const trade = await starterPreset(db, companyId, "roofing_exteriors");
   const preset = trade.packages ?? [];
   if (!preset.length) return { services_added: servicesAdded, fields_added: fieldsAdded, packages_created: 0 };
   const services = must(await db.from("services").select("id, name, preset_key, active, sort").eq("company_id", companyId).order("sort"));
