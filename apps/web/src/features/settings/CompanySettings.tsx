@@ -22,6 +22,7 @@ import { Section } from "@/components/ui/Section";
 import { SectionSkeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
+import { languageChoice, LOCALE_NAMES } from "@/lib/i18n";
 import { clockText, CURRENCIES, timeZoneChoices } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { formatPhoneTyping } from "@/lib/validate";
@@ -75,7 +76,7 @@ export function CompanySettings() {
       name: d.name, phone: d.phone ?? "", email: d.email ?? "", website: d.website ?? "", trade: d.trade_preset,
       privacy_url: typeof s.privacy_url === "string" ? s.privacy_url : "",
       line1: a.line1 ?? "", city: a.city ?? "", region: a.region ?? "", postal_code: a.postal_code ?? "",
-      timezone: d.timezone, currency: d.currency, country: businessCountry(d), payment_terms_days: String(s.payment_terms_days ?? 30), default_tax_rate: String(taxPercent(s.default_tax_rate ?? 0)),
+      timezone: d.timezone, currency: d.currency, country: businessCountry(d), locale: s.locale === "es" ? "es" : "en", payment_terms_days: String(s.payment_terms_days ?? 30), default_tax_rate: String(taxPercent(s.default_tax_rate ?? 0)),
       tax_name: typeof s.tax_name === "string" ? s.tax_name : "", tax_number: typeof s.tax_number === "string" ? s.tax_number : "",
       quote_valid_days: String(s.quote_valid_days ?? 30), hours_start: s.working_hours?.start ?? "07:00", hours_end: s.working_hours?.end ?? "18:00",
       workdays: workdays(s).join(","),
@@ -143,6 +144,9 @@ export function CompanySettings() {
       // Only the settings on this screen, merged into the ones saved when it saves (merge_company_settings),
       // so a change made since it opened (a weather rule, an app turned on) isn't undone.
       const settings = {
+        // The language the clients' side starts in, when a client hasn't their own (clients.locale).
+        // Left out while nobody may choose one, so saving other settings then can't undo it.
+        ...(languageChoice() && { locale: v.locale === "es" ? "es" : "en" }),
         payment_terms_days: Math.max(0, Math.round(Number(v.payment_terms_days) || 0)),
         default_tax_rate: tax,
         // What quotes and invoices call the tax (empty: the country's name for it, core taxName) and the business's number for it.
@@ -268,6 +272,13 @@ export function CompanySettings() {
               {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
             </Select>
           </Field>
+          {languageChoice() && (
+            <Field label="Language" hint="The language your booking form, Client Hub, documents and emails start in. A client can have their own, on their page.">
+              <Select className="select" value={f.locale} onChange={set("locale")}>
+                {(["en", "es"] as const).map((l) => <option key={l} value={l} lang={l}>{LOCALE_NAMES[l]}</option>)}
+              </Select>
+            </Field>
+          )}
           <Field label={<>{taxBoxLabel(f)}<span className="sr-only"> (%)</span></>}>
             <Suffix unit="%"><DecimalInput className="input" inputMode="decimal" value={f.default_tax_rate} onChange={(e) => setF({ ...f, default_tax_rate: e.target.value.replace(/[^0-9.]/g, "") })} /></Suffix>
           </Field>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseCsv } from "../src/lib/csv";
 import { customColumns, guessMapping, toClients } from "../src/features/clients/importClients";
+import { clientLocale } from "@crewtavo/core/clientImport";
 
 const read = (csv: string) => {
   const rows = parseCsv(csv);
@@ -101,4 +102,29 @@ describe("client import", () => {
     const clients = read(["Name,Email,Phone,Address,City,State,Zip", "Priya Shah,PRIYA@EXAMPLE.COM,540-555-0163,9 Hillcrest Ct,Roanoke,VA,24018"].join("\n"));
     expect(clients[0]).toMatchObject({ display_name: "Priya Shah", email: "priya@example.com", properties: [{ line1: "9 Hillcrest Ct", region: "VA", postal_code: "24018" }] });
   });
+
+  it("reads a Language or Idioma column into the client's own language, in either language's words", () => {
+    expect(clientLocale("Spanish")).toBe("es");
+    expect(clientLocale("español")).toBe("es");
+    expect(clientLocale("ES")).toBe("es");
+    expect(clientLocale("English")).toBe("en");
+    expect(clientLocale("inglés")).toBe("en");
+    // Blank or unknown: they follow the business's.
+    expect(clientLocale("")).toBeNull();
+    expect(clientLocale("fr")).toBeNull();
+
+    const rows = parseCsv(["Client Name,Language", "Ana Ruiz,Spanish", "Boone Carey,English", "Cecil Ortiz,"].join("\n"));
+    const mapping = guessMapping(rows[0]!);
+    expect(mapping.locale).toBe(1);
+    const clients = toClients(rows.slice(1), mapping);
+    expect(clients.map((c) => c.locale)).toEqual(["es", "en", null]);
+  });
+
+  it("reads the same column headed in Spanish", () => {
+    const rows = parseCsv(["Client Name,Idioma", "Ana Ruiz,español"].join("\n"));
+    const mapping = guessMapping(rows[0]!);
+    expect(mapping.locale).toBe(1);
+    expect(toClients(rows.slice(1), mapping)[0]!.locale).toBe("es");
+  });
 });
+

@@ -69,6 +69,9 @@ Read the line in its screen before writing it: the same English can need differe
 | Review (a customer's) | Reseña | |
 | Referral | Referido | |
 | Unsubscribe | Cancelar la suscripción | |
+| Report (a Metrics report) | Informe | |
+| Showcase | Muestra de trabajos | Photos of the business's work sent out as proof |
+| Spam | Correo no deseado | "Spam" alone for the folder, if ever needed |
 | Deposit | Anticipo | |
 | Balance due | Saldo pendiente | |
 | Change order | Orden de cambio | |

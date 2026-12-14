@@ -12,7 +12,7 @@
  *                        (supabase/migrations/20261031000100_referral_credits.sql).
  */
 import { triggerDef, type Action, type Condition } from "./automations";
-import { msg, t as currentText } from "./i18n";
+import { msg, t as currentText, type Translate } from "./i18n";
 import { toUnits, type Amount } from "./money";
 import { REVIEW_STOP_NOTE } from "./reviews";
 import { addDays, localDate, localTime, zonedTimeToUtc } from "./time";
@@ -872,9 +872,12 @@ export function referrerLine(reward: ReferralReward, currency = "USD"): string {
  * "that might materially affect the weight or credibility of the endorsement", and that the
  * audience wouldn't expect, "must be disclosed clearly and conspicuously". "" when no credit is set.
  */
-export function referrerDisclosure(referrer: string, company: string, reward: ReferralReward): string {
+const REFERRER_DISCLOSURE = msg("{referrer} gets a credit from {company} if you become a client.");
+const REFERRER_DISCLOSURE_UNNAMED = msg("The person who sent you this gets a credit from {company} if you become a client.");
+export function referrerDisclosure(referrer: string, company: string, reward: ReferralReward, tr: Translate = currentText): string {
   if (reward.value <= 0) return "";
-  return `${referrer.trim() || "The person who sent you this"} gets a credit from ${company} if you become a client.`;
+  const name = referrer.trim();
+  return name ? tr(REFERRER_DISCLOSURE, { referrer: name, company }) : tr(REFERRER_DISCLOSURE_UNNAMED, { company });
 }
 
 /**

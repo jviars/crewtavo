@@ -15,6 +15,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { parseCsv } from "@/lib/csv";
 import { errorMessage } from "@/lib/errors";
+import { languageChoice } from "@/lib/i18n";
 import { companyCountry } from "@/lib/format";
 import { can, hasRole, useSession } from "@/lib/session";
 import { cancelTask, taskFraction, useTasks } from "@/lib/tasks";
@@ -58,7 +59,9 @@ export function ImportClientsDialog({ onClose }: { onClose: () => void }) {
     if (parsed.length < 2) return setParseError("That file has no rows to import. The first row should be column names.");
     setFileName(file.name);
     setRows(parsed);
-    setMapping(guessMapping(parsed[0]!));
+    const guessed = guessMapping(parsed[0]!);
+    if (!languageChoice()) delete guessed.locale;
+    setMapping(guessed);
   };
   /** The file couldn't be read (moved, say, or a cloud file not on this computer): said where its other problems are. */
   const couldntRead = (error: unknown) => setParseError(errorMessage(error));
@@ -93,7 +96,9 @@ export function ImportClientsDialog({ onClose }: { onClose: () => void }) {
   });
   const progress = run.isPending ? Math.round((task ? (taskFraction(task) ?? 0) : 0) * 100) : 0;
 
-  const shown = showAll ? TARGETS : TARGETS.filter((t) => mapping[t.key] !== undefined || ["display_name", "status", "email", "phone", "line1"].includes(t.key));
+  // A client's language is only read while anyone may choose one; before that the import is exactly as it was.
+  const targets = languageChoice() ? TARGETS : TARGETS.filter((t) => t.key !== "locale");
+  const shown = showAll ? targets : targets.filter((t) => mapping[t.key] !== undefined || ["display_name", "status", "email", "phone", "line1"].includes(t.key));
 
   return (
     <Dialog open onClose={onClose} title="Import clients and properties" size="lg">

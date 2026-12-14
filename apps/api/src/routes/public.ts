@@ -19,7 +19,7 @@ import { quotePromoRule } from "@crewtavo/core/promos";
 import { isReportRoof, roofReportOf } from "@crewtavo/core/roofing";
 import { brandColor } from "@crewtavo/core/social";
 import { BOOK_ONLINE_MAX } from "@crewtavo/core/bookOnline";
-import { isLocale, languageChoice, LOCALES, type Locale } from "@crewtavo/core/i18n";
+import { languageChoice, LOCALES, translator, type Locale } from "@crewtavo/core/i18n";
 import { changeableOnline, openSlots, SLOT_DAYS, SLOT_LEAD_DAYS, slotStep, workdays, type OpenSlot } from "@crewtavo/core/slots";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
 import { visitPeople } from "@crewtavo/core/visitPeople";
@@ -84,7 +84,7 @@ import { smsReady } from "../lib/notify";
 import { noteTextConsent } from "../services/textsOff";
 import { fromBase64Url, signToken, verifyToken } from "../lib/crypto";
 import { noteFailedWrite } from "../lib/dbWrite";
-import { appUrl, asJson, dbError, HttpError, isoDate, must, param, readJson, uuid } from "../lib/http";
+import { appUrl, asJson, dbError, HttpError, isoDate, must, pageLocale, param, readJson, savedLocale, uuid } from "../lib/http";
 import { allow } from "../lib/limit";
 import { LINK_PAUSED, linkCanSend } from "../lib/linkBudget";
 import { uploadLinks, uploadsLeftToday } from "../lib/publicUploads";
@@ -255,11 +255,6 @@ async function verifyTurnstile(c: Parameters<typeof appUrl>[0], token: string | 
 // are sent: its quotes and invoices print them (core taxName).
 const BRANDING =
   "name, phone, email, website, timezone, currency, country, address, trade_preset, settings->branding, settings->hub_tips, settings->roofing_app, settings->paving_app, settings->autopay, settings->privacy_url, settings->tax_name, settings->tax_number, settings->locale";
-
-/** A language saved on a client or a business, or null for none. */
-const savedLocale = (value: unknown): Locale | null => (isLocale(value) ? value : null);
-/** A client page's language: the client's own first, then the business's. Null while nobody may choose. */
-const pageLocale = (client: unknown, business: unknown): Locale | null => (languageChoice() ? savedLocale(client) ?? savedLocale(business) ?? "en" : null);
 
 /** The company as its clients see it, with where its logo loads from (null without one). */
 const withLogo = <T extends { branding?: unknown }>(companyId: string, company: T) => ({ ...company, logo: logoImage("", companyId, { branding: company.branding })?.src ?? null });
@@ -2368,9 +2363,14 @@ async function reportStop(c: Parameters<typeof appUrl>[0]) {
 
 publicRoutes.get("/public/report-stop/:token", async (c) => {
   const { t, admin, company, report } = await reportStop(c);
-  const stopped = await admin.from("saved_report_optouts").select("user_id").eq("report_id", report.id).eq("user_id", t.u).maybeSingle();
+  const [stopped, profile] = await Promise.all([
+    admin.from("saved_report_optouts").select("user_id").eq("report_id", report.id).eq("user_id", t.u).maybeSingle(),
+    // These go to a team member, not a client: the page takes their own language, then the business's.
+    admin.from("profiles").select("locale").eq("user_id", t.u).maybeSingle(),
+  ]);
   if (stopped.error) throw dbError(stopped.error);
-  return c.json({ company: company.name, logo: logoImage("", t.c, company.settings)?.src ?? null, color: brandColor(company.settings), report: report.name, stopped: Boolean(stopped.data) });
+  const locale = pageLocale(profile.data?.locale, (company.settings as Record<string, unknown> | null)?.locale);
+  return c.json({ ...(locale ? { locale } : {}), company: company.name, logo: logoImage("", t.c, company.settings)?.src ?? null, color: brandColor(company.settings), report: report.name, stopped: Boolean(stopped.data) });
 });
 
 publicRoutes.post("/public/report-stop/:token", async (c) => {
@@ -2521,13 +2521,14 @@ publicRoutes.get("/public/refer/:token", async (c) => {
   if (!company.data || !client.data) throw new HttpError(404, "This referral link isn't valid anymore.");
   const referrals = referralSettings(company.data.settings as Record<string, unknown> | null);
   const locale = pageLocale(client.data.locale, (company.data.settings as Record<string, unknown> | null)?.locale);
+  const tr = translator(locale);
   return c.json({
     ...(locale ? { locale } : {}),
     company: { name: company.data.name, phone: company.data.phone, website: company.data.website, country: company.data.country, logo: logoImage("", l.c, company.data.settings)?.src ?? null, color: brandColor(company.data.settings), texts: await smsReady(c.env, l.c), privacy_url: privacyUrl(company.data.settings as Record<string, unknown> | null) },
     referrer: firstName(client.data.display_name),
     offer: referrals.offer,
     // That the person recommending gets a credit, for the friend to know (core referrerDisclosure). Null when none is set.
-    disclosure: referrerDisclosure(firstName(client.data.display_name), company.data.name, referrals.reward) || null,
+    disclosure: referrerDisclosure(firstName(client.data.display_name), company.data.name, referrals.reward, tr) || null,
   });
 });
 
