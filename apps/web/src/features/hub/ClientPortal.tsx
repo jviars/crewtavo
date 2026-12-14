@@ -6,6 +6,7 @@
  */
 import type { ClientChecklist } from "@crewtavo/core/forms";
 import type { Locale } from "@crewtavo/core/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { slotLabel, slotTime, type OpenSlot } from "@crewtavo/core/slots";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
@@ -318,7 +319,7 @@ function Home({ token, data, go, onMessage, onChange, hubFetch, onChanged }: { t
         {owed.map((i) => (
           <article key={i.id} className="hub-card hub-todo">
             <span className="hub-kick">{i.status === "overdue" && <span className="hub-tag" data-tone="danger">{t("Overdue", { context: "invoice" })}</span>}{invoiceCardKickText({ number: i.number, status: i.status, dueOn: i.due_on ? formatDate(i.due_on) : null })}</span>
-            <strong className="hub-todo-title">{i.subject ?? t("Balance due")}</strong>
+            <strong className="hub-todo-title">{translateLine(t.locale, i.subject) ?? t("Balance due")}</strong>
             <span className="hub-todo-amount">{formatMoneyCents(i.balance_due)}</span>
             {needsNewCard(i) && <span className="hub-sub">{t("We couldn't charge your card for this one.")}</span>}
             {yoursToPayNote(i.yours_to_pay, i.balance_due) && <span className="hub-sub">{yoursToPayNote(i.yours_to_pay, i.balance_due)}</span>}
