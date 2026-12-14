@@ -19,14 +19,14 @@ export const USAGE_REPORTS_DOCS = "https://crewtavo.com/docs/hosting/usage-repor
 export const USAGE_NOTICE_DAYS = 7;
 
 /**
- * Crewtavo's own error tracker (Sentry): where a released server sends its errors, and the web app's,
+ * Crewtavo's own error tracker (a GlitchTip at errors.crewtavo.com): where a released server sends its errors, and the web app's,
  * under the same consent as the usage report (errorReportsOn), unless the server sends them to its
  * own (CREWTAVO_SENTRY_DSN). Each event is scrubbed (privacy.ts scrubEvent) and has the server's web
  * address taken out (anonymizeEvent). A DSN only lets errors be sent, and is meant to be public.
  */
 export const ERROR_REPORTS = {
-  server: "https://bd1da99e2e9fe16661ef1603e5374bda@o4512578559934464.ingest.us.sentry.io/4512578567733248",
-  web: "https://eb7bb76ec236e76d323e703fb9d27b39@o4512578559934464.ingest.us.sentry.io/4512578567864320",
+  server: "https://0812f9f8fd8548738075219898f2e8cf@errors.crewtavo.com/1",
+  web: "https://46da36d8ba5f42968683a4141fe60485@errors.crewtavo.com/3",
 } as const;
 
 export type TeamBand = "1" | "2-5" | "6-15" | "16-50" | "51+";
