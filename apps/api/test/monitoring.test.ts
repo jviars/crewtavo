@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
 import { ERROR_REPORTS } from "@crewtavo/core/usageReport";
-import { reportError, sentryOptions, setOwnersAllowErrorReports } from "../src/lib/monitoring";
+import { dbError } from "../src/lib/http";
+import { databaseUnreachable, reportError, resetOutageReports, sentryOptions, setOwnersAllowErrorReports } from "../src/lib/monitoring";
 import { logUnhandledRejection, startMonitoring } from "../src/lib/monitoring-node";
 
 const env = { SUPABASE_URL: "https://example.supabase.co", ENCRYPTION_KEY: "x" } as Env;
@@ -105,6 +106,83 @@ describe("error reports to Crewtavo's own tracker", () => {
       expect(sent.exception!.values![0]!.value).toBe("fetch failed: https://crewtavo.server/api/hub/[token] for [email]");
       expect(sent.extra).toEqual({ route: "/api/quotes/:id/send", method: "POST" });
       expect(JSON.stringify(sent)).not.toMatch(/joesplumbing|joes-plumbing|dana@/);
+    } finally {
+      setOwnersAllowErrorReports(null);
+    }
+  });
+});
+
+describe("the database out of reach", () => {
+  // As one server reported 90 seconds of it: by code, or only in the words a caller kept.
+  const outage = [
+    new Error("Database error PGRST003: Timed out acquiring connection from connection pool."),
+    new Error("Timed out acquiring connection from connection pool."),
+    new Error("claim_autopay_charges failed: Timed out acquiring connection from connection pool."),
+    new Error("Couldn't tell whether any company has a mailbox: Timed out acquiring connection from connection pool."),
+  ];
+
+  it("is told from a fault in what was asked", () => {
+    for (const error of outage) expect(databaseUnreachable(error)).toBe(true);
+    expect(databaseUnreachable({ code: "PGRST000", message: "Could not connect with the database due to an incorrect db-uri or due to the PostgreSQL service not running." })).toBe(true);
+    expect(databaseUnreachable({ code: "PGRST002", message: "Could not connect with the database when building the Schema Cache" })).toBe(true);
+    for (const other of [{ code: "23505", message: "duplicate key" }, { code: "PGRST116", message: "0 rows" }, new Error("fetch failed"), null, undefined, 3]) {
+      expect(databaseUnreachable(other)).toBe(false);
+    }
+  });
+
+  it("answers a page with a 503 to try again in a moment, not a 500", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const answer = dbError({ code: "PGRST003", message: "Timed out acquiring connection from connection pool." });
+    expect(answer.status).toBe(503);
+    expect(answer.message).toBe("Something went wrong on our end. Try again in a moment.");
+    expect(dbError({ code: "XX000", message: "internal" }).status).toBe(500);
+  });
+
+  it("is one issue, reported once in ten minutes with how many were held back", async () => {
+    const events: Event[] = [];
+    const options = sentryOptions({ CREWTAVO_SENTRY_DSN: "https://public@errors.example.com/1", CREWTAVO_SENTRY_ENVIRONMENT: "test" })!;
+    Sentry.init({
+      ...options,
+      defaultIntegrations: false,
+      transport: () => ({
+        send: async (envelope: Envelope) => {
+          for (const [header, item] of envelope[1]) if (header.type === "event") events.push(item as Event);
+          return {};
+        },
+        flush: async () => true,
+      }),
+    });
+    resetOutageReports();
+    try {
+      const start = Date.parse("2026-12-14T07:35:10Z");
+      outage.forEach((error, i) => reportError(error, { task: `task${i}` }, start + i * 10_000));
+      // Something else going wrong meanwhile still goes, as itself.
+      reportError(new Error("Couldn't list the openings"), undefined, start + 50_000);
+      await Sentry.flush(1000);
+      expect(events.map((e) => e.exception?.values?.[0]?.value)).toEqual([outage[0]!.message, "Couldn't list the openings"]);
+      expect(events[0]!.fingerprint).toEqual(["database-unreachable"]);
+      expect(events[0]!.extra).toEqual({ task: "task0" });
+      expect(events[1]!.fingerprint).toBeUndefined();
+
+      // Still out of reach ten minutes on: one more, saying how many weren't sent.
+      reportError(outage[2], { task: "autopay" }, start + 10 * 60_000);
+      await Sentry.flush(1000);
+      expect(events).toHaveLength(3);
+      expect(events[2]!.fingerprint).toEqual(["database-unreachable"]);
+      expect(events[2]!.extra).toEqual({ task: "autopay", reports_held_back: 3 });
+    } finally {
+      resetOutageReports();
+      await Sentry.close();
+    }
+  });
+
+  it("is grouped the same in what goes to Crewtavo's own tracker", () => {
+    const { beforeSend } = sentryOptions({ ...env, CREWTAVO_VERSION: "0.5.80" } as Env)! as { beforeSend: (event: Event) => Event | null };
+    try {
+      setOwnersAllowErrorReports(true);
+      const sent = beforeSend({ exception: { values: [{ type: "Error", value: "claim_autopay_sends failed: Timed out acquiring connection from connection pool." }] } })!;
+      expect(sent.fingerprint).toEqual(["database-unreachable"]);
+      expect(beforeSend({ exception: { values: [{ type: "Error", value: "Couldn't list the openings" }] } })!.fingerprint).toBeUndefined();
     } finally {
       setOwnersAllowErrorReports(null);
     }

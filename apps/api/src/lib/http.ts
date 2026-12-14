@@ -7,7 +7,7 @@ import { msg, translator, type Translate } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { z } from "zod";
 import type { AppEnv, Env } from "../env";
-import { reportError } from "./monitoring";
+import { databaseUnreachable, reportError } from "./monitoring";
 
 /** Throw this from handlers; the error handler turns it into { error } JSON. */
 export class HttpError extends HTTPException {
@@ -27,6 +27,13 @@ export function dbError(error: PostgrestError | { message: string; code?: string
   if (code === "22023") return new HttpError(400, error.message);
   if (code === "23514") return new HttpError(400, msg("One of the values isn't allowed. Check the form and try again."));
   if (code === "22P02") return new HttpError(400, msg("Something you entered doesn't look right. Check the form and try again."));
+  // The database out of reach, or every connection to it busy: a wait, not a fault in what was asked.
+  // A 503, which the web app retries a queued field action through; reported as one outage (reportError).
+  if (databaseUnreachable(error)) {
+    console.error("Database unreachable", error);
+    reportError(new Error(`Database unreachable${code ? ` ${code}` : ""}: ${error.message}`));
+    return new HttpError(503, msg("Something went wrong on our end. Try again in a moment."));
+  }
   console.error("Database error", error);
   reportError(new Error(`Database error${code ? ` ${code}` : ""}: ${error.message}`));
   return new HttpError(500, msg("Something went wrong. Try again."));
