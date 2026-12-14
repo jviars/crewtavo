@@ -13,6 +13,7 @@ import { canShareType, CLIENT_OPT_OUT } from "@crewtavo/core/social";
 import { onlineManager, useMutation } from "@tanstack/react-query";
 import { featureOn } from "@/components/shell/nav";
 import { Icon } from "@/components/ui/Icon";
+import { msg } from "@/lib/i18n";
 import { FIELD_SCOPE } from "@/lib/offline";
 import { isSub, useSession, type Session } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -32,7 +33,7 @@ export function shareToggleState(session: Pick<Session, "role"> & { company: { s
 }
 
 /** The words for a photo that can't be OK to share. */
-export const SHARE_NOTES = { unsupported: "Can't be posted: JPEG or PNG only", opted_out: CLIENT_OPT_OUT } as const;
+export const SHARE_NOTES = { unsupported: msg("Can't be posted: JPEG or PNG only"), opted_out: CLIENT_OPT_OUT } as const;
 
 /**
  * The button itself. `onShown` puts the change on the screen at once (and back if it's refused);

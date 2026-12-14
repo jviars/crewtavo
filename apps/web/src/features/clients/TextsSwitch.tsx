@@ -98,7 +98,7 @@ export function TextsSwitch({ clientId, contactId, name, phone, stop, since, lab
           </p>
           <Field label={t("How did they ask?")}>
             <Select className="input" value={how} onChange={(e) => setHow(e.target.value as StopHow)}>
-              {STOP_HOWS.map((value) => <option key={value} value={value}>{STOP_HOW_LABELS[value]}</option>)}
+              {STOP_HOWS.map((value) => <option key={value} value={value}>{t(STOP_HOW_LABELS[value])}</option>)}
             </Select>
           </Field>
           <Field label={t("Note")} optional>

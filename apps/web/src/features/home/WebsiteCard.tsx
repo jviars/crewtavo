@@ -14,7 +14,7 @@ import { shortDate } from "../finance/range";
 import { periodTotals, useWebStats } from "../marketing/website";
 import { ChangeLine } from "./ChangeLine";
 import styles from "./Home.module.css";
-import { t } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 
 const WHOLE = (n: number) => formatNumber(n);
 
@@ -35,7 +35,7 @@ export function WebsiteSection() {
     <Section title={t("Website visitors")} count={t("This week")} action={<Link to="/marketing?tab=website">{t("Marketing")}</Link>}>
       <div className={styles.panel}>
         <div className={styles.figure}><AnimatedNumber value={now.visitors} className={styles.big} /></div>
-        <ChangeLine now={now.visitors} before={before.visitors} compared="the 7 days before" same={t("Same as last week")} vs={t("last week")} />
+        <ChangeLine now={now.visitors} before={before.visitors} compared={msg("the 7 days before")} same={t("Same as last week")} vs={t("last week")} />
         {anyone && (
           <div className={styles.spark}>
             <LazySparkline

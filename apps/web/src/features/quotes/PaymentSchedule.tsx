@@ -10,7 +10,7 @@
  * (20261113001640_schedule_dates.sql). A copy or a quote from a template has its days to set again,
  * and a day already gone has to be changed before the quote is sent: both are flagged here.
  */
-import { DEPOSIT_LAW_NOTE, SCHEDULE_AFTER_MAX, SCHEDULE_DUE, scheduleAmounts, scheduleDateProblem, scheduleProblem, scheduleRows, type ScheduleDue, type ScheduleRow } from "@crewtavo/core/money";
+import { DEPOSIT_LAW_NOTE, SCHEDULE_AFTER_MAX, SCHEDULE_DUE, scheduleAmounts, scheduleDateProblem, scheduleDueText, scheduleProblem, scheduleRows, type ScheduleDue, type ScheduleRow } from "@crewtavo/core/money";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -29,22 +29,8 @@ import { msg, t } from "@/lib/i18n";
 /** A payment's day as the database words the same problem (private.schedule_date_problem, 'Mon FMDD, YYYY'), the business's country's way. */
 const scheduleDay = (iso: string) => writtenDate(iso, "Mon FMDD, YYYY" /* i18n-ignore: a date pattern, not words */, companyCountry());
 
-/** When one payment is due, in words: core scheduleDueText's English, each sentence whole so Spanish can agree. */
-const dueText = (row: Pick<ScheduleRow, "due" | "on" | "after">) => {
-  switch (row.due) {
-    case "approval":
-      return t("When the quote is approved");
-    case "date":
-      if (row.on) return t("On {date}", { date: formatDate(row.on) });
-      return row.after != null ? t.plural(Number(row.after), { one: "{count} day after the quote is approved", other: "{count} days after the quote is approved" }) : t("On a date");
-    case "work_starts":
-      return t("When the work starts");
-    case "work_done":
-      return t("When the work is done");
-    default:
-      return t("When it's invoiced");
-  }
-};
+/** When one payment is due, in words, in the reader's language. */
+const dueText = (row: Pick<ScheduleRow, "due" | "on" | "after">) => scheduleDueText(row, (iso) => formatDate(iso), t);
 
 /** When a payment is due as the editor asks it: a schedule's five, with "on a date" asked two ways. */
 export type DraftDue = ScheduleDue | "after";
@@ -131,7 +117,7 @@ export function PaymentScheduleCard({ quote, editable, onSaved }: { quote: Sched
   if (draft) {
     const rows = draft.map(fromDraft);
     const sums = scheduleAmounts(rows, quote.total);
-    const problem = scheduleProblem(rows, quote.total, moneyCurrency()) ?? scheduleDateProblem(rows, today, scheduleDay);
+    const problem = scheduleProblem(rows, quote.total, moneyCurrency(), t) ?? scheduleDateProblem(rows, today, scheduleDay, t);
     const set = (i: number, change: Partial<DraftRow>) => setDraft(draft.map((d, n) => (n === i ? { ...d, ...change } : d)));
     return (
       <Section title={t("Payment schedule")} className={styles.schedule}>
@@ -191,7 +177,7 @@ export function PaymentScheduleCard({ quote, editable, onSaved }: { quote: Sched
   }
 
   // A day to set again (a copy's, a template's) or one that has gone by: said here, before Send says it.
-  const dateProblem = shown.signed ? null : scheduleDateProblem(shown.rows, today, scheduleDay);
+  const dateProblem = shown.signed ? null : scheduleDateProblem(shown.rows, today, scheduleDay, t);
   return (
     <Section
       title={t("Payment schedule")}

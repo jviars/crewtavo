@@ -18,6 +18,7 @@ import { useSession } from "@/lib/session";
 import { readingOn } from "../jobs/receiptReading";
 import p from "./Prefs.module.css";
 import { Suffix, SwitchRow } from "./SettingsKit";
+import { t } from "@/lib/i18n";
 
 export function JobCostSettings({ settings }: { settings: Record<string, unknown> }) {
   const session = useSession();
@@ -30,7 +31,7 @@ export function JobCostSettings({ settings }: { settings: Record<string, unknown
     meta: { inline: true },
     mutationFn: async () => {
       const value = on ? Number(percent) : null;
-      if (value !== null && !(Number.isInteger(value) && value >= 1 && value <= 99)) throw new Error("Enter a whole percent from 1 to 99.");
+      if (value !== null && !(Number.isInteger(value) && value >= 1 && value <= 99)) throw new Error(t("Enter a whole percent from 1 to 99."));
       unwrap(await supabase().rpc("merge_company_settings", { p_company: company.id, p_settings: { profit_alert_percent: value } as never }));
     },
     onSuccess: () => {
@@ -55,22 +56,22 @@ export function JobCostSettings({ settings }: { settings: Record<string, unknown
   return (
     <>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Section level={3} title="Job costing">
+        <Section level={3} title={t("Job costing")}>
           <div className="set-rows">
             <SwitchRow
-              label="Tell me when a job's profit falls below a margin"
+              label={t("Tell me when a job's profit falls below a margin")}
               hint={
                 <>
-                  Checked every hour, for one-off jobs with a price and some time, pay, expenses or materials on them, over the whole job, as job costing counts it. Repeating jobs aren&apos;t checked, since their price is for a visit or a month.
-                  The people who see job costs get one notification as a job goes below, and another only if it comes back up and falls again.
-                  After you change the margin, the jobs already below it are listed under Below your margin on the Jobs page instead of one notification each.
+                  {t("Checked every hour, for one-off jobs with a price and some time, pay, expenses or materials on them, over the whole job, as job costing counts it. Repeating jobs aren't checked, since their price is for a visit or a month.")}{" "}
+                  {t("The people who see job costs get one notification as a job goes below, and another only if it comes back up and falls again.")}{" "}
+                  {t("After you change the margin, the jobs already below it are listed under Below your margin on the Jobs page instead of one notification each.")}
                 </>
               }
               checked={on}
               onChange={setOn}
             >
               {on && (
-                <Field label={<>Margin<span className="sr-only"> (%)</span></>} hint="A whole percent. Job costing on the job's page shows a warning while it's below." className="set-narrow">
+                <Field label={<>{t("Margin")}<span className="sr-only"> (%)</span></>} hint={t("A whole percent. Job costing on the job's page shows a warning while it's below.")} className="set-narrow">
                   <Suffix unit="%"><input className="input" inputMode="numeric" value={percent} onChange={(e) => setPercent(e.target.value.replace(/[^0-9]/g, "").slice(0, 2))} required /></Suffix>
                 </Field>
               )}
@@ -78,21 +79,21 @@ export function JobCostSettings({ settings }: { settings: Record<string, unknown
           </div>
           <FormError error={save.error} />
           <div className={p.groupSave}>
-            <Button type="submit" size="sm" loading={save.isPending} done={done} disabled={!changed}>Save</Button>
-            {changed && !save.isPending && <span className="set-save-note">Not saved yet</span>}
+            <Button type="submit" size="sm" loading={save.isPending} done={done} disabled={!changed}>{t("Save")}</Button>
+            {changed && !save.isPending && <span className="set-save-note">{t("Not saved yet")}</span>}
             <FormChecks />
           </div>
         </Section>
       </form>
-      <Section level={3} title="Receipts">
+      <Section level={3} title={t("Receipts")}>
         <div className="set-rows">
           <SwitchRow
-            label="Read receipts and supplier invoices with AI"
+            label={t("Read receipts and supplier invoices with AI")}
             hint={
               <>
-                A photo or PDF added to an expense, by the office or the crew, fills in the vendor, date, total, tax and category, and a supplier invoice&apos;s lines, for whoever adds it to check before saving.
-                The office can also drop several at once on a job&apos;s Expenses or on Finance → Profit. Each read uses your Claude or OpenAI key from the Apps page, which is checked before this turns on (or the ChatGPT plan of whoever adds the receipt, if they connected one).
-                Off, or when a file can&apos;t be read, expenses are filled in by hand.
+                {t("A photo or PDF added to an expense, by the office or the crew, fills in the vendor, date, total, tax and category, and a supplier invoice's lines, for whoever adds it to check before saving.")}{" "}
+                {t("The office can also drop several at once on a job's Expenses or on Finance → Profit. Each read uses your Claude or OpenAI key from the Apps page, which is checked before this turns on (or the ChatGPT plan of whoever adds the receipt, if they connected one).")}{" "}
+                {t("Off, or when a file can't be read, expenses are filled in by hand.")}
               </>
             }
             checked={reading.isPending ? Boolean(reading.variables) : reads}

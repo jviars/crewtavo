@@ -4,7 +4,9 @@
  * Client Hub as a client picks options, use these so the number they see is the number stored.
  * Amounts are whole cents in BigInt, rounded the way numeric round() does: half away from zero.
  */
-import { msg } from "./i18n";
+import { msg, translator, type Translate } from "./i18n";
+
+const EN = translator("en");
 
 export type Amount = number | string | null | undefined;
 
@@ -156,6 +158,17 @@ const settingText = (settings: unknown, key: string, max: number) => {
 /** The tax's name on the business's quotes and invoices: its own (settings.tax_name), else its country's (countryTaxName). */
 export const taxName = (settings: unknown, country: string | null | undefined): string => settingText(settings, "tax_name", TAX_NAME_MAX) ?? countryTaxName(country);
 
+/**
+ * The same for a screen in someone's language: a name the business typed stays as typed, and
+ * Crewtavo's own generic "Tax" is said in theirs ("VAT" and "GST/HST" are names, and stay).
+ */
+export const taxNameShown = (settings: unknown, country: string | null | undefined, t: Translate = EN): string => {
+  const own = settingText(settings, "tax_name", TAX_NAME_MAX);
+  if (own) return own;
+  const name = countryTaxName(country);
+  return name === "Tax" ? t("Tax") : name;
+};
+
 /** The business's registration number for its tax (settings.tax_number), as a VAT invoice must show it; null without one. */
 export const taxNumber = (settings: unknown): string | null => settingText(settings, "tax_number", TAX_NUMBER_MAX);
 
@@ -175,19 +188,19 @@ export function taxLineLabel(name: string, rate: Amount): string {
   return percent > 0 ? `${name} (${percent}%)` : name;
 }
 
-const TIERS = ["Good", "Better", "Best"];
+const TIERS = [msg("Good", "tier"), msg("Better", "tier"), msg("Best", "tier")];
 
 /**
  * "Good", "Better" and "Best" for the optional lines of each option group (lines that share one are
  * a single choice: the client picks one of them), cheapest first, when a group has two or three.
  */
-export function optionLabels(lines: ReadonlyArray<{ id?: string; optional?: boolean; option_group?: string | null; quantity: Amount; unit_price: Amount }>): Map<string, string> {
+export function optionLabels(lines: ReadonlyArray<{ id?: string; optional?: boolean; option_group?: string | null; quantity: Amount; unit_price: Amount }>, t: Translate = EN): Map<string, string> {
   const labels = new Map<string, string>();
   const groups = new Map<string, Array<(typeof lines)[number]>>();
   for (const l of lines) if (l.id && l.optional && l.option_group) groups.set(l.option_group, [...(groups.get(l.option_group) ?? []), l]);
   for (const group of groups.values()) {
     if (group.length < 2 || group.length > 3) continue;
-    [...group].sort((a, b) => lineTotal(a.quantity, a.unit_price) - lineTotal(b.quantity, b.unit_price)).forEach((l, i) => labels.set(l.id!, TIERS[i]));
+    [...group].sort((a, b) => lineTotal(a.quantity, a.unit_price) - lineTotal(b.quantity, b.unit_price)).forEach((l, i) => labels.set(l.id!, t(TIERS[i]!)));
   }
   return labels;
 }
@@ -379,7 +392,7 @@ export function optionTierLabels(options: ReadonlyArray<{ id: string; tier?: str
     const own = o.tier?.trim();
     if (own) labels.set(o.id, own);
   }
-  if (!labels.size && options.length >= 2 && options.length <= 3) optionTierOrder(options).forEach((id, rank) => labels.set(id, TIERS[rank]));
+  if (!labels.size && options.length >= 2 && options.length <= 3) optionTierOrder(options).forEach((id, rank) => labels.set(id, EN(TIERS[rank]!)));
   return labels;
 }
 
@@ -390,13 +403,13 @@ export function optionTierLabels(options: ReadonlyArray<{ id: string; tier?: str
  * invoices and Stripe charges handle it (apps/api/src/services/stripe.ts cents).
  */
 export const CURRENCIES = [
-  { code: "USD", name: "US dollar" },
-  { code: "CAD", name: "Canadian dollar" },
-  { code: "AUD", name: "Australian dollar" },
-  { code: "NZD", name: "New Zealand dollar" },
-  { code: "GBP", name: "British pound" },
-  { code: "EUR", name: "Euro" },
-  { code: "ZAR", name: "South African rand" },
+  { code: "USD", name: msg("US dollar") },
+  { code: "CAD", name: msg("Canadian dollar") },
+  { code: "AUD", name: msg("Australian dollar") },
+  { code: "NZD", name: msg("New Zealand dollar") },
+  { code: "GBP", name: msg("British pound") },
+  { code: "EUR", name: msg("Euro") },
+  { code: "ZAR", name: msg("South African rand") },
 ];
 
 /** Whether a currency code is one a business can pick, in either case: "cad" is, "JPY" isn't. */
@@ -522,27 +535,27 @@ export const DEPOSIT_LAW_NOTE = msg(
  * What's wrong with a schedule, in the editor's words (the database refuses to save it with the
  * same ones), or null. `total` is the quote's total, which the payments have to come to.
  */
-export function scheduleProblem(rows: readonly ScheduleRow[], total: Amount, currency = "USD"): string | null {
+export function scheduleProblem(rows: readonly ScheduleRow[], total: Amount, currency = "USD", t: Translate = EN): string | null {
   if (!rows.length) return null;
   const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(n);
-  if (rows.length > SCHEDULE_MAX) return `A payment schedule has ${SCHEDULE_MAX} payments at most.`;
+  if (rows.length > SCHEDULE_MAX) return t("A payment schedule has {max} payments at most.", { max: SCHEDULE_MAX });
   for (const [i, row] of rows.entries()) {
-    const which = `Payment ${i + 1}`;
-    if (!SCHEDULE_DUE.includes(row.due)) return `${which} needs to say when it's due.`;
+    const number = i + 1;
+    if (!SCHEDULE_DUE.includes(row.due)) return t("Payment {number} needs to say when it's due.", { number });
     if (row.due === "date" && row.after != null) {
-      if (!(Number.isInteger(Number(row.after)) && Number(row.after) >= 1 && Number(row.after) <= SCHEDULE_AFTER_MAX)) return `${which} needs a number of days, 1 to ${SCHEDULE_AFTER_MAX}.`;
-    } else if (row.due === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(row.on ?? "")) return `${which} needs its date.`;
-    if (row.kind === "rest" && i !== rows.length - 1) return "Only the last payment can be the rest.";
-    if (row.kind === "percent" && !(Number(row.value) > 0 && Number(row.value) <= 100)) return `${which} needs a percent above 0, up to 100.`;
-    if (row.kind === "amount" && !(Number(row.value) > 0 && Number(row.value) <= 100_000_000)) return `${which} needs an amount.`;
-    if (row.kind !== "percent" && row.kind !== "amount" && row.kind !== "rest") return `${which} needs an amount.`;
+      if (!(Number.isInteger(Number(row.after)) && Number(row.after) >= 1 && Number(row.after) <= SCHEDULE_AFTER_MAX)) return t("Payment {number} needs a number of days, 1 to {max}.", { number, max: SCHEDULE_AFTER_MAX });
+    } else if (row.due === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(row.on ?? "")) return t("Payment {number} needs its date.", { number });
+    if (row.kind === "rest" && i !== rows.length - 1) return t("Only the last payment can be the rest.");
+    if (row.kind === "percent" && !(Number(row.value) > 0 && Number(row.value) <= 100)) return t("Payment {number} needs a percent above 0, up to 100.", { number });
+    if (row.kind === "amount" && !(Number(row.value) > 0 && Number(row.value) <= 100_000_000)) return t("Payment {number} needs an amount.", { number });
+    if (row.kind !== "percent" && row.kind !== "amount" && row.kind !== "rest") return t("Payment {number} needs an amount.", { number });
   }
-  if (rows.filter((r) => r.due === "approval").length > 1) return "Only one payment can be due when the quote is approved.";
-  if (rows.filter((r) => r.due === "work_done").length > 1) return "Only one payment can be due when the work is done.";
+  if (rows.filter((r) => r.due === "approval").length > 1) return t("Only one payment can be due when the quote is approved.");
+  if (rows.filter((r) => r.due === "work_done").length > 1) return t("Only one payment can be due when the work is done.");
   const sums = scheduleAmounts(rows, total);
   if (sums.fits) return null;
-  if (rows.at(-1)?.kind === "rest") return "The payments before the last come to the whole total, so nothing is left for the rest.";
-  return sums.left > 0 ? `The payments come to ${money(sums.left)} less than the total.` : `The payments come to ${money(-sums.left)} more than the total.`;
+  if (rows.at(-1)?.kind === "rest") return t("The payments before the last come to the whole total, so nothing is left for the rest.");
+  return sums.left > 0 ? t("The payments come to {amount} less than the total.", { amount: money(sums.left) }) : t("The payments come to {amount} more than the total.", { amount: money(-sums.left) });
 }
 
 /**
@@ -551,34 +564,34 @@ export function scheduleProblem(rows: readonly ScheduleRow[], total: Amount, cur
  * is). The database refuses to mark the quote sent with the same words
  * (private.schedule_date_problem); `day` writes the date as "Mar 1, 2026".
  */
-export function scheduleDateProblem(rows: readonly ScheduleRow[], today: string, day: (iso: string) => string): string | null {
+export function scheduleDateProblem(rows: readonly ScheduleRow[], today: string, day: (iso: string) => string, t: Translate = EN): string | null {
   for (const [i, row] of rows.entries()) {
     if (row.due !== "date" || row.after != null) continue;
-    if (!row.on) return `Payment ${i + 1} needs its date.`;
-    if (row.on < today) return `Payment ${i + 1} is due on ${day(row.on)}, which has already passed. Give it a new date.`;
+    if (!row.on) return t("Payment {number} needs its date.", { number: i + 1 });
+    if (row.on < today) return t("Payment {number} is due on {date}, which has already passed. Give it a new date.", { number: i + 1, date: day(row.on) });
   }
   return null;
 }
 
 /** "Payment 2 of 3", as a schedule's payment is named on the job, its invoice and the office's notice. */
-export const schedulePaymentName = (position: number, count: number) => `Payment ${position} of ${count}`;
+export const schedulePaymentName = (position: number, count: number, t: Translate = EN) => t("Payment {position} of {count}", { position, count });
 
 /**
  * When a payment is due, in words: "When the quote is approved", "On Mar 3, 2027" (`day` writes the
  * date), "30 days after the quote is approved" until approving gives that one its day.
  */
-export function scheduleDueText(row: Pick<ScheduleRow, "due" | "on" | "after">, day: (iso: string) => string): string {
+export function scheduleDueText(row: Pick<ScheduleRow, "due" | "on" | "after">, day: (iso: string) => string, t: Translate = EN): string {
   switch (row.due) {
     case "approval":
-      return "When the quote is approved";
+      return t("When the quote is approved");
     case "date":
-      if (row.on) return `On ${day(row.on)}`;
-      return row.after != null ? `${row.after} ${Number(row.after) === 1 ? "day" : "days"} after the quote is approved` : "On a date";
+      if (row.on) return t("On {date}", { date: day(row.on) });
+      return row.after != null ? t.plural(Number(row.after), { one: "{count} day after the quote is approved", other: "{count} days after the quote is approved" }) : t("On a date");
     case "work_starts":
-      return "When the work starts";
+      return t("When the work starts");
     case "work_done":
-      return "When the work is done";
+      return t("When the work is done");
     default:
-      return "When it's invoiced";
+      return t("When it's invoiced");
   }
 }

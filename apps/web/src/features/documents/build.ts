@@ -427,7 +427,7 @@ function spokenLines(lines: DocumentLine[], t: Translate): DocumentLine[] {
 }
 
 /** An option as it's named to the customer: "Better · Designer shingle", or just its name without a tier. */
-export const choiceLabel = (choice: { name: string; tier?: string | null }) => `${choice.tier?.trim() ? `${choice.tier.trim()} · ` : ""}${choice.name.trim()}`;
+export const choiceLabel = (choice: { name: string; tier?: string | null }, t: Translate = EN) => `${choice.tier?.trim() ? `${documentTierWord(choice.tier.trim(), t)} · ` : ""}${choice.name.trim()}`;
 
 /** "Your choice: Better · Designer shingle", in the strip of a copy being signed or signed, in the document's language. */
 export const choiceFact = (choice: { name: string; tier?: string | null }, t: Translate = EN) =>

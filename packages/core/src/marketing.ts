@@ -680,15 +680,17 @@ export type TextConsentSource = "booking_form" | "referral_form" | "website_form
  * Where a client's number came from, for the office: "Given on your booking form". `on` is the day,
  * already written out. Null source: a number from before this was kept.
  */
-export function textConsentLine(source: string | null | undefined, on: string | null, contact = false): string {
-  const when = on ? `, ${on}` : "";
+export function textConsentLine(source: string | null | undefined, on: string | null, contact = false, t: Translate = currentText): string {
+  const date = on ?? "";
   switch (source) {
-    case "booking_form": return `They gave this number on your booking form${when}, agreeing to texts.`;
-    case "referral_form": return `They gave this number on a referral page${when}, agreeing to texts.`;
-    case "website_form": return `They gave this number on your website's form${when}.`;
-    case "hub": return `They gave this number in their Client Hub${when}.`;
-    case "office": return contact ? `Ticked for texts by the office${when}.` : `Number entered by the office${when}. Text them only if they agreed to it.`;
-    default: return contact ? "Ticked for texts before Crewtavo kept who agreed." : "No record of where this number came from. Text them only if they agreed to it.";
+    case "booking_form": return on ? t("They gave this number on your booking form, {date}, agreeing to texts.", { date }) : t("They gave this number on your booking form, agreeing to texts.");
+    case "referral_form": return on ? t("They gave this number on a referral page, {date}, agreeing to texts.", { date }) : t("They gave this number on a referral page, agreeing to texts.");
+    case "website_form": return on ? t("They gave this number on your website's form, {date}.", { date }) : t("They gave this number on your website's form.");
+    case "hub": return on ? t("They gave this number in their Client Hub, {date}.", { date }) : t("They gave this number in their Client Hub.");
+    case "office":
+      if (contact) return on ? t("Ticked for texts by the office, {date}.", { date }) : t("Ticked for texts by the office.");
+      return on ? t("Number entered by the office, {date}. Text them only if they agreed to it.", { date }) : t("Number entered by the office. Text them only if they agreed to it.");
+    default: return contact ? t("Ticked for texts before Crewtavo kept who agreed.") : t("No record of where this number came from. Text them only if they agreed to it.");
   }
 }
 
@@ -717,7 +719,7 @@ export const REVIEW_ASK_POLICY_URL = "https://support.google.com/contributionpol
 /** How someone asked the office to stop their texts (sms_stops.how). */
 export const STOP_HOWS = ["phone", "email", "in_person", "text", "other"] as const;
 export type StopHow = (typeof STOP_HOWS)[number];
-export const STOP_HOW_LABELS: Record<StopHow, string> = { phone: "By phone", email: "By email", in_person: "In person", text: "In a text", other: "Another way" };
+export const STOP_HOW_LABELS: Record<StopHow, string> = { phone: msg("By phone"), email: msg("By email"), in_person: msg("In person"), text: msg("In a text"), other: msg("Another way") };
 
 /**
  * A stop Twilio has too: the person texted the keyword, or Twilio refused a text because they had
@@ -738,14 +740,19 @@ export interface TextStop {
  * Why texts to a number are off, for the line under the office's switch. `stop` is null when only
  * the client is marked (their number changed since, or a merge brought it).
  */
-export function textsOffWhy(stop: TextStop | null): string {
-  if (!stop) return "Turned off for this client.";
+export function textsOffWhy(stop: TextStop | null, t: Translate = currentText): string {
+  if (!stop) return t("Turned off for this client.");
   if (stop.source === "office") {
-    const how = stop.how && stop.how !== "other" ? ` ${STOP_HOW_LABELS[stop.how as StopHow]?.toLowerCase() ?? ""}`.trimEnd() : "";
-    return `Turned off by ${stop.set_by_name?.trim() || "the office"}: they asked${how}.${stop.note?.trim() ? ` ${stop.note.trim()}` : ""}`;
+    const name = stop.set_by_name?.trim() || t("the office");
+    const how = stop.how === "phone" ? t("Turned off by {name}: they asked by phone.", { name })
+      : stop.how === "email" ? t("Turned off by {name}: they asked by email.", { name })
+      : stop.how === "in_person" ? t("Turned off by {name}: they asked in person.", { name })
+      : stop.how === "text" ? t("Turned off by {name}: they asked in a text.", { name })
+      : t("Turned off by {name}: they asked.", { name });
+    return `${how}${stop.note?.trim() ? ` ${stop.note.trim()}` : ""}`;
   }
-  if (stop.source === "phrase") return `They texted “${(stop.note ?? "").trim().slice(0, 160)}”.`;
-  return "They texted STOP. Your texting service won't deliver texts to this number until they text START, so it can't be turned back on here.";
+  if (stop.source === "phrase") return t("They texted “{text}”.", { text: (stop.note ?? "").trim().slice(0, 160) });
+  return t("They texted STOP. Your texting service won't deliver texts to this number until they text START, so it can't be turned back on here.");
 }
 
 /** As long as a text can be, tidied, and still be read as only asking for texts to stop. */

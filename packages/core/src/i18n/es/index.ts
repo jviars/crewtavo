@@ -25,6 +25,7 @@ import sales from "./sales";
 import server from "./server";
 import settings from "./settings";
 import setup from "./setup";
+import shared from "./shared";
 import team from "./team";
 import visit from "./visit";
 import { ACTIVITY, SEARCH } from "./activity";
@@ -33,7 +34,7 @@ import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { automations, beta, booking, clientErrors, clients, common, documents, field, hub, inbox, jobs, messages, office, print, publicPages, recurrence, sales, server, settings, setup, team, visit };
+export const parts = { automations, beta, booking, clientErrors, clients, common, documents, field, hub, inbox, jobs, messages, office, print, publicPages, recurrence, sales, server, settings, setup, shared, team, visit };
 
 let installed = false;
 

@@ -367,7 +367,7 @@ export function ClientPage() {
           )}
         </Fact>
         <Fact label={t("Written off")}>{writtenOff > 0 && <span className="tabular">{formatMoney(writtenOff)}</span>}</Fact>
-        <Fact label={t("Lead source")}>{c.lead_source}</Fact>
+        <Fact label={t("Lead source")}>{c.lead_source === "Website form" ? t("Website form") : c.lead_source}</Fact>
         <CustomFieldFacts fields={clientFields} values={c.custom_fields} />
         <Fact label={t("Referred by")}>{referrer && <Link to={`/clients/${referrer.id}`}>{referrer.display_name}</Link>}</Fact>
         <Fact label={t("Referral credit")}>

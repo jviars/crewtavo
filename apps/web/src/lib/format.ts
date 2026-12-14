@@ -135,6 +135,21 @@ const ALL_ZONES = (() => {
 /** Time zones to pick from: the business's own first, then the US ones, then every other. */
 export const timeZoneChoices = (current?: string | null) => [...new Set([current, ...US_ZONES, ...ALL_ZONES])].filter((z): z is string => Boolean(z));
 
+/**
+ * A time zone as the choice lists write it: "America/New York"; in Spanish with its own name after it,
+ * "America/New York (hora oriental)".
+ */
+export function timeZoneLabel(zone: string, language: string = "en"): string {
+  const id = zone.replace(/_/g, " ");
+  if (language !== "es") return id;
+  try {
+    const name = new Intl.DateTimeFormat("es-US", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value;
+    return name && !name.startsWith("GMT") ? `${id} (${name})` : id;
+  } catch {
+    return id;
+  }
+}
+
 /** Today's date (YYYY-MM-DD) in a time zone. */
 export const todayIn = (timeZone: string) => new Date().toLocaleDateString("en-CA", { timeZone });
 

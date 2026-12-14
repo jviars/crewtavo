@@ -20,6 +20,12 @@ const ASSEMBLED: Record<string, string[]> = {
   "{title} ({month})": ["' (' || to_char(v_month, 'FMMonth YYYY') || ')'"],
   "The invoice was due {long}": ["'The invoice was due '", "'FMMonth FMDD, YYYY'"],
   "Membership, {number} months": ["format('Membership, %s months'"],
+  "Invoice #{number} · {reason}": ["'Invoice #'", "' · '"],
+  "{title} · Nobody has it yet": ["'Nobody has it yet'", "' · '"],
+  "{client} said yes to the range · {person}": ["' said yes to the range'", "' · '"],
+  "{client} · exact price out {days} days · {person}": ["'exact price out '", "' days'", "' · '"],
+  "{client} · exact price out {days} days": ["'exact price out '", "' days'", "' · '"],
+  "exact price out {days} days": ["'exact price out '", "' days'"],
 };
 
 /** What isn't in a function's text: the parts above, else each run of words between {captures}. */
@@ -37,6 +43,7 @@ function sample(name: string): string {
   if (name === "month") return "December 2026";
   if (name === "long") return "December 14, 2026";
   if (name === "number") return "12";
+  if (name === "days") return "3";
   if (name === "pct") return "40.0";
   if (name === "amount") return "$12,400.00";
   if (name === "code") return "SPRING25";

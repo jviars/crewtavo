@@ -12,7 +12,7 @@
  * fill the business's custom fields whose names they have (customColumns).
  */
 import { checkCustomValue, fieldForHeader, mergeCustomValues, type CustomFieldDef, type CustomValue } from "./customFields";
-import { isLocale, type Locale } from "./i18n";
+import { isLocale, msg, type Locale } from "./i18n";
 
 export const CLIENT_STATUSES = ["lead", "active", "archived"] as const;
 export type ClientStatus = (typeof CLIENT_STATUSES)[number];
@@ -40,28 +40,28 @@ export function clientLocale(value: string | null | undefined): Locale | null {
 }
 
 export const IMPORT_TARGETS = [
-  { key: "display_name", label: "Name", match: /^(name|display ?name|full ?name|client|client ?name|customer|customer ?name|contact ?name)$/i, es: /^(nombre completo|nombre y apellidos?|nombre del cliente|cliente|nombre del contacto|contacto)$/ },
-  { key: "first_name", label: "First name", match: /^(client )?first ?name$/i, es: /^primer nombre$/ },
-  { key: "last_name", label: "Last name", match: /^(client )?(last ?name|surname)$/i, es: /^(apellidos?|apellido del cliente)$/ },
-  { key: "company_name", label: "Company", match: /^(company|company ?name|business|business ?name|organization)$/i, es: /^(empresa|nombre de la empresa|compania|negocio|nombre del negocio|razon social)$/ },
-  { key: "client_ref", label: "Client ID (from your old system)", match: /^(j-?id|client ?(j-?)?id|customer ?id|client ?number|account ?(id|number))$/i, es: /^(id de cliente|id del cliente|codigo de cliente|numero de cliente|numero de cuenta)$/ },
-  { key: "status", label: "Status", match: /^(client |customer |account )?(status|active)$/i, es: /^(estatus|(estatus|estado) del cliente|estado de la cuenta|activo)$/ },
-  { key: "email", label: "Email", match: /e-?mails?( ?address(es)?)?$/i, es: /^(correo|correo electronico|direccion de correo( electronico)?|e-?mail)( principal)?$/ },
-  { key: "phone", label: "Phone", match: /^(main |mobile |cell |primary )?(phone|mobile|cell)( ?#?s?| ?numbers?)?$/i, es: /^(telefono|tel|celular|movil|telefono (celular|movil|principal)|numero de (telefono|celular))$/ },
-  { key: "label", label: "Property name", match: /^(service |job )?property( ?name| ?label)?$/i, es: /^(propiedad|nombre de la propiedad)$/ },
-  { key: "line1", label: "Street address", match: /^(service |property |job ?site )?(street( ?1| ?address)?|address( ?1| ?line ?1)?)$/i, es: /^(direccion( 1| linea 1)?|calle( 1)?|domicilio|direccion (de la propiedad|de servicio))$/ },
-  { key: "line2", label: "Address line 2", match: /^(service |property )?(street ?2|address ?(line ?)?2|unit|apt|suite)$/i, es: /^(direccion 2|calle 2|linea 2 de la direccion|apto|apartamento|unidad|suite)$/ },
-  { key: "city", label: "City", match: /^(service |property )?(city|town)$/i, es: /^(ciudad|municipio)$/ },
-  { key: "region", label: "State", match: /^(service |property )?(state|province|region)$/i, es: /^(estado|provincia|region)$/ },
-  { key: "postal_code", label: "ZIP", match: /^(service |property )?(zip( ?code)?|postal( ?code)?|postcode)$/i, es: /^(codigo postal|cp|c\.p\.|zip)$/ },
-  { key: "billing_line1", label: "Billing street", match: /^billing ?(street( ?1)?|address( ?1)?)$/i, es: /^(direccion de facturacion|calle de facturacion)$/ },
-  { key: "billing_city", label: "Billing city", match: /^billing ?city$/i, es: /^ciudad de facturacion$/ },
-  { key: "billing_region", label: "Billing state", match: /^billing ?(state|province)$/i, es: /^(estado|provincia) de facturacion$/ },
-  { key: "billing_postal_code", label: "Billing ZIP", match: /^billing ?(zip( ?code)?|postal( ?code)?)$/i, es: /^codigo postal de facturacion$/ },
-  { key: "tags", label: "Tags", match: /^tags?$/i, es: /^etiquetas?$/ },
-  { key: "locale", label: "Language", match: /^(preferred ?)?(language|idioma|lengua)$/i, es: /^(idioma|lengua) (preferido|del cliente)$/ },
-  { key: "lead_source", label: "Lead source", match: /^(lead ?)?source|referred by$/i, es: /^(fuente|origen|fuente del cliente|como nos conocio|referido por)$/ },
-  { key: "notes", label: "Notes", match: /^(client )?notes?$/i, es: /^(notas?|notas del cliente|comentarios|observaciones)$/ },
+  { key: "display_name", label: msg("Name"), match: /^(name|display ?name|full ?name|client|client ?name|customer|customer ?name|contact ?name)$/i, es: /^(nombre completo|nombre y apellidos?|nombre del cliente|cliente|nombre del contacto|contacto)$/ },
+  { key: "first_name", label: msg("First name"), match: /^(client )?first ?name$/i, es: /^primer nombre$/ },
+  { key: "last_name", label: msg("Last name"), match: /^(client )?(last ?name|surname)$/i, es: /^(apellidos?|apellido del cliente)$/ },
+  { key: "company_name", label: msg("Company"), match: /^(company|company ?name|business|business ?name|organization)$/i, es: /^(empresa|nombre de la empresa|compania|negocio|nombre del negocio|razon social)$/ },
+  { key: "client_ref", label: msg("Client ID (from your old system)"), match: /^(j-?id|client ?(j-?)?id|customer ?id|client ?number|account ?(id|number))$/i, es: /^(id de cliente|id del cliente|codigo de cliente|numero de cliente|numero de cuenta)$/ },
+  { key: "status", label: msg("Status"), match: /^(client |customer |account )?(status|active)$/i, es: /^(estatus|(estatus|estado) del cliente|estado de la cuenta|activo)$/ },
+  { key: "email", label: msg("Email"), match: /e-?mails?( ?address(es)?)?$/i, es: /^(correo|correo electronico|direccion de correo( electronico)?|e-?mail)( principal)?$/ },
+  { key: "phone", label: msg("Phone"), match: /^(main |mobile |cell |primary )?(phone|mobile|cell)( ?#?s?| ?numbers?)?$/i, es: /^(telefono|tel|celular|movil|telefono (celular|movil|principal)|numero de (telefono|celular))$/ },
+  { key: "label", label: msg("Property name"), match: /^(service |job )?property( ?name| ?label)?$/i, es: /^(propiedad|nombre de la propiedad)$/ },
+  { key: "line1", label: msg("Street address"), match: /^(service |property |job ?site )?(street( ?1| ?address)?|address( ?1| ?line ?1)?)$/i, es: /^(direccion( 1| linea 1)?|calle( 1)?|domicilio|direccion (de la propiedad|de servicio))$/ },
+  { key: "line2", label: msg("Address line 2"), match: /^(service |property )?(street ?2|address ?(line ?)?2|unit|apt|suite)$/i, es: /^(direccion 2|calle 2|linea 2 de la direccion|apto|apartamento|unidad|suite)$/ },
+  { key: "city", label: msg("City"), match: /^(service |property )?(city|town)$/i, es: /^(ciudad|municipio)$/ },
+  { key: "region", label: msg("State"), match: /^(service |property )?(state|province|region)$/i, es: /^(estado|provincia|region)$/ },
+  { key: "postal_code", label: msg("ZIP"), match: /^(service |property )?(zip( ?code)?|postal( ?code)?|postcode)$/i, es: /^(codigo postal|cp|c\.p\.|zip)$/ },
+  { key: "billing_line1", label: msg("Billing street"), match: /^billing ?(street( ?1)?|address( ?1)?)$/i, es: /^(direccion de facturacion|calle de facturacion)$/ },
+  { key: "billing_city", label: msg("Billing city"), match: /^billing ?city$/i, es: /^ciudad de facturacion$/ },
+  { key: "billing_region", label: msg("Billing state"), match: /^billing ?(state|province)$/i, es: /^(estado|provincia) de facturacion$/ },
+  { key: "billing_postal_code", label: msg("Billing ZIP"), match: /^billing ?(zip( ?code)?|postal( ?code)?)$/i, es: /^codigo postal de facturacion$/ },
+  { key: "tags", label: msg("Tags"), match: /^tags?$/i, es: /^etiquetas?$/ },
+  { key: "locale", label: msg("Language"), match: /^(preferred ?)?(language|idioma|lengua)$/i, es: /^(idioma|lengua) (preferido|del cliente)$/ },
+  { key: "lead_source", label: msg("Lead source"), match: /^(lead ?)?source|referred by$/i, es: /^(fuente|origen|fuente del cliente|como nos conocio|referido por)$/ },
+  { key: "notes", label: msg("Notes"), match: /^(client )?notes?$/i, es: /^(notas?|notas del cliente|comentarios|observaciones)$/ },
 ] as const;
 export type ImportTargetKey = (typeof IMPORT_TARGETS)[number]["key"];
 export type ImportMapping = Partial<Record<ImportTargetKey, number>>;

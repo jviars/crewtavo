@@ -70,7 +70,7 @@ export function ClientNotificationSettings() {
     <SwitchRow
       key={r.key}
       label={<>{t(r.label)} <span className="set-tag">{on(r) ? channelsOf(r.rule ?? r.n!.recipe) : t("Off")}</span></>}
-      hint={<>{describeRuleSentence(r.rule ?? r.n!.recipe)}{r.n?.note && <span className="set-row-more">{noteText(r.n)}</span>}</>}
+      hint={<>{describeRuleSentence(r.rule ?? r.n!.recipe, t)}{r.n?.note && <span className="set-row-more">{noteText(r.n)}</span>}</>}
       checked={on(r)}
       disabled={toggle.isPending}
       onChange={(enabled) => toggle.mutate({ row: r, enabled })}

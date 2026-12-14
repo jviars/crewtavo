@@ -10,7 +10,7 @@ import { toUnits } from "@crewtavo/core/money";
 import { paperworkRequirements } from "@crewtavo/core/subs";
 import type { Tone } from "@/components/ui/StatusPill";
 import { addDaysIso, companyCountry, dateIn, dateLocale, formatDate, formatMoneyCents, moneyCurrency } from "@/lib/format";
-import { msg } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 import type { PaperworkRow } from "./paperwork";
 
 // ---------------------------------------------------------------------------------------------
@@ -103,7 +103,7 @@ export const PAY_TONES: Record<string, Tone> = {
   cancelled: "muted",
 };
 export const payTone = (status: string): Tone => PAY_TONES[status] ?? "muted";
-export const payStatusLabel = jobPayStatusLabel;
+export const payStatusLabel = (status: string) => jobPayStatusLabel(status, t);
 
 export type PayAction = "accept" | "done" | "paid" | "unpaid" | "cancel" | "delete";
 
@@ -188,27 +188,29 @@ export function payStatusLine(p: PayState, timeZone: string, finishedOn?: string
   const team = payeeOf(p) === "team";
   switch (p.status) {
     case "draft":
-      return team ? "Not agreed yet." : "Not agreed yet. They don't see it until it is.";
+      return team ? t("Not agreed yet.") : t("Not agreed yet. They don't see it until it is.");
     case "offered":
-      return "Waiting for their answer.";
+      return t("Waiting for their answer.");
     case "accepted":
-      return "Agreed. It's marked done by itself once the visits it covers are complete.";
+      return t("Agreed. It's marked done by itself once the visits it covers are complete.");
     case "done":
       if (team && finishedOn && p.earned_on && finishedOn < p.earned_on) {
-        return `Work finished ${formatDate(finishedOn)}. They'd been paid for that pay period already, so it counts from ${formatDate(p.earned_on)}, with their next one under Timesheets → Pay.`;
+        return t("Work finished {finished}. They'd been paid for that pay period already, so it counts from {earned}, with their next one under Timesheets → Pay.", { finished: formatDate(finishedOn), earned: formatDate(p.earned_on) });
       }
       return team
-        ? `Work done ${formatDate(p.earned_on)}. It's paid with their pay period, under Timesheets → Pay.`
-        : `Work done ${formatDate(p.earned_on)}. Owed.`;
+        ? t("Work done {date}. It's paid with their pay period, under Timesheets → Pay.", { date: formatDate(p.earned_on) })
+        : t("Work done {date}. Owed.", { date: formatDate(p.earned_on) });
     case "paid": {
-      const how = [jobPayMethodLabel(p.method), p.reference].filter(Boolean).join(" · ");
+      const how = [jobPayMethodLabel(p.method, t), p.reference].filter(Boolean).join(" · ");
       const when = p.paid_at ? formatDate(dateIn(p.paid_at, timeZone)) : "";
-      return `Paid ${formatMoneyCents(Number(p.paid_amount ?? 0))} on ${when}${how ? ` (${how})` : ""}${team ? ", with their pay period" : ""}.`;
+      const amount = formatMoneyCents(Number(p.paid_amount ?? 0));
+      if (how) return team ? t("Paid {amount} on {date} ({how}), with their pay period.", { amount, date: when, how }) : t("Paid {amount} on {date} ({how}).", { amount, date: when, how });
+      return team ? t("Paid {amount} on {date}, with their pay period.", { amount, date: when }) : t("Paid {amount} on {date}.", { amount, date: when });
     }
     case "cancelled":
-      return "Cancelled.";
+      return t("Cancelled.", { context: "pay status" });
     default:
-      return `${jobPayStatusLabel(p.status)}.`;
+      return t("{status}.", { status: jobPayStatusLabel(p.status, t) });
   }
 }
 

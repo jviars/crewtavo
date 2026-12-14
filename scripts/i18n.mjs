@@ -48,7 +48,9 @@ export const COVERED = [
   ...["TimesheetsPage.tsx", "TimeHistory.tsx", "timeChanges.ts", "clockPlace.ts", "weekData.ts", "WeekGrid.tsx", "weekHours.ts", "Mileage.tsx", "mileageWeek.ts", "TripDialog.tsx", "mileageData.ts"].map((f) => `apps/web/src/features/timesheets/${f}`),
   // The settings a one-person business opens (company, payments, price list, document style, contract terms, schedule,
   // client notifications, email, calendars), with their frame. The rest of Settings is the office's, for later.
-  ...["CompanySettings.tsx", "CompanyLogo.tsx", "OwnLetterhead.tsx", "TemplateSettings.tsx", "ContractSettings.tsx", "SignatureCard.tsx", "PriceList.tsx", "ImportPriceList.tsx", "QuoteSettings.tsx", "NextNumberSettings.tsx", "nextNumbers.ts", "EmailSettings.tsx", "ConnectEmailHint.tsx", "PaymentSettings.tsx", "StripeCards.tsx", "ClientNotificationSettings.tsx", "clientNotifications.ts", "VisitNotices.tsx", "ScheduleSettings.tsx", "CalendarSettings.tsx", "SettingsPage.tsx", "SettingsKit.tsx", "sections.ts"].map((f) => `apps/web/src/features/settings/${f}`),
+  ...["CompanySettings.tsx", "CompanyLogo.tsx", "OwnLetterhead.tsx", "TemplateSettings.tsx", "ContractSettings.tsx", "SignatureCard.tsx", "PriceList.tsx", "ImportPriceList.tsx", "QuoteSettings.tsx", "NextNumberSettings.tsx", "nextNumbers.ts", "EmailSettings.tsx", "ConnectEmailHint.tsx", "PaymentSettings.tsx", "StripeCards.tsx", "ClientNotificationSettings.tsx", "clientNotifications.ts", "JobCostSettings.tsx", "VisitNotices.tsx", "ScheduleSettings.tsx", "CalendarSettings.tsx", "SettingsPage.tsx", "SettingsKit.tsx", "sections.ts"].map((f) => `apps/web/src/features/settings/${f}`),
+  // The Plans and files, Drawings and Photos cards on a client, request, quote, job and invoice page.
+  ...["plans/PlansCard.tsx", "plans/planUploads.ts", "measure/drawings.tsx", "files/PhotosCard.tsx"].map((f) => `apps/web/src/features/${f}`),
   // The field app.
   "apps/web/src/features/field",
   // The office's Messages screen: conversations, the thread, unknown numbers.

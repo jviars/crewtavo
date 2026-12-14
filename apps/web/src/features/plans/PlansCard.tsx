@@ -32,6 +32,7 @@ import { canMap, fileSize, isImage, isPdf, PLAN_FIELDS, planEntries, planMeta, u
 import { addPlanFiles, usePlanUploads, type PlanTarget } from "./planUploads";
 import styles from "./plans.module.css";
 import { useTooLarge } from "./UploadLimit";
+import { t } from "@/lib/i18n";
 
 export type PlansScope =
   | { kind: "request"; id: string; propertyId: string | null }
@@ -123,12 +124,12 @@ export function PlansCard({ scope }: { scope: PlansScope }) {
         added: (added, lastId) => {
           if (!mounted.current) return;
           if (replaces) {
-            toast.success(`New version of ${replaces.title} added`, {
-              description: "It's the current one now. The crew only sees this version.",
-              action: lastId ? { label: "Add a label", onClick: () => openEditor(lastId) } : undefined,
+            toast.success(t("New version of {title} added", { title: replaces.title }), {
+              description: t("It's the current one now. The crew only sees this version."),
+              action: lastId ? { label: t("Add a label"), onClick: () => openEditor(lastId) } : undefined,
             });
-          } else if (pasted) toast.success(added === 1 ? "Added to Plans and files" : `${added} files added to Plans and files`);
-          else toast.success(added === 1 ? "File added" : `${added} files added`);
+          } else if (pasted) toast.success(added === 1 ? t("Added to Plans and files") : t.plural(added, { one: "{count} file added to Plans and files", other: "{count} files added to Plans and files" }));
+          else toast.success(added === 1 ? t("File added") : t.plural(added, { one: "{count} file added", other: "{count} files added" }));
         },
       },
     });
@@ -174,7 +175,7 @@ export function PlansCard({ scope }: { scope: PlansScope }) {
     },
     meta: {
       success: (patch: Partial<Pick<PlanFile, "crew_visible" | "archived">>) =>
-        patch.archived === true ? "Archived. The crew no longer sees it." : patch.archived === false ? "Restored" : patch.crew_visible ? "The crew can see it now" : "Office only now. Crews don't see it.",
+        patch.archived === true ? t("Archived. The crew no longer sees it.") : patch.archived === false ? t("Restored") : patch.crew_visible ? t("The crew can see it now") : t("Office only now. Crews don't see it."),
     },
     onSuccess: refresh,
   });
@@ -186,8 +187,8 @@ export function PlansCard({ scope }: { scope: PlansScope }) {
     },
     onSuccess: (_, { entry, only }) => {
       refresh();
-      if (only === "file") undoToast(`${entry.file.title} moved to the Trash`, "file", entry.file.id, refresh);
-      else undoToast(entry.older.length ? `Version ${entry.version} moved to the Trash` : "That version moved to the Trash", "version", entry.file.id, refresh);
+      if (only === "file") undoToast(t("{title} moved to the Trash", { title: entry.file.title }), "file", entry.file.id, refresh);
+      else undoToast(entry.older.length ? t("Version {number} moved to the Trash", { number: entry.version }) : t("That version moved to the Trash"), "version", entry.file.id, refresh);
     },
   });
   const askTrash = async (entry: PlanEntry, only: "file" | "version") => {
@@ -196,15 +197,15 @@ export function PlansCard({ scope }: { scope: PlansScope }) {
     const ok =
       only === "file"
         ? await confirm({
-            title: `Move ${f.title} to the Trash?`,
-            body: `${known ? `All ${entry.version} versions go with it. ` : ""}It stays in the Trash for ${TRASH_DAYS} days, and you can restore it from there.${f.crew_visible ? " The crew stops seeing it now." : ""}`,
-            confirmLabel: "Move to Trash",
+            title: t("Move {title} to the Trash?", { title: f.title }),
+            body: [known ? t("All {count} versions go with it.", { count: entry.version }) : null, t("It stays in the Trash for {days} days, and you can restore it from there.", { days: TRASH_DAYS }), f.crew_visible ? t("The crew stops seeing it now.") : null].filter(Boolean).join(" "),
+            confirmLabel: t("Move to Trash"),
             danger: true,
           })
         : await confirm({
-            title: known ? `Move version ${entry.version} to the Trash?` : "Move this version to the Trash?",
-            body: `${known ? `Version ${entry.version - 1}` : "The version before it"} becomes the current one again. This one stays in the Trash for ${TRASH_DAYS} days.`,
-            confirmLabel: "Move to Trash",
+            title: known ? t("Move version {number} to the Trash?", { number: entry.version }) : t("Move this version to the Trash?"),
+            body: known ? t("Version {number} becomes the current one again. This one stays in the Trash for {days} days.", { number: entry.version - 1, days: TRASH_DAYS }) : t("The version before it becomes the current one again. This one stays in the Trash for {days} days.", { days: TRASH_DAYS }),
+            confirmLabel: t("Move to Trash"),
             danger: true,
           });
     if (ok) toTrash.mutate({ entry, only });
@@ -229,19 +230,19 @@ export function PlansCard({ scope }: { scope: PlansScope }) {
     const trashesFile = isOffice || (mine && !entry.older.length && !entry.hiddenHistory);
     const trashesVersion = (isOffice || mine) && (entry.older.length > 0 || entry.hiddenHistory);
     const items: MenuEntry[] = [
-      { label: "Open", icon: "eye", kbd: "O", onSelect: () => setViewing({ file: f, canEdit, edit: false }) },
-      { label: "Edit", icon: "pen", kbd: "E", hidden: !canEdit || !editKind(f), onSelect: () => setViewing({ file: f, canEdit, edit: true }) },
-      { label: "Download", icon: "download", kbd: "D", disabled: !save, onSelect: () => save && (window.location.href = save) },
-      { label: "Put on the map", icon: "map", hidden: !canAdd || !canMap(f) || f.archived, onSelect: () => navigate(mapUrl(f)) },
+      { label: t("Open"), icon: "eye", kbd: "O", onSelect: () => setViewing({ file: f, canEdit, edit: false }) },
+      { label: t("Edit"), icon: "pen", kbd: "E", hidden: !canEdit || !editKind(f), onSelect: () => setViewing({ file: f, canEdit, edit: true }) },
+      { label: t("Download"), icon: "download", kbd: "D", disabled: !save, onSelect: () => save && (window.location.href = save) },
+      { label: t("Put on the map"), icon: "map", hidden: !canAdd || !canMap(f) || f.archived, onSelect: () => navigate(mapUrl(f)) },
       { separator: true, hidden: !canAdd },
-      { label: "Upload a new version", icon: "upload", hidden: !canAdd || f.archived, onSelect: () => pick({}, f) },
+      { label: t("Upload a new version"), icon: "upload", hidden: !canAdd || f.archived, onSelect: () => pick({}, f) },
       // "File details", as its dialog says, so it doesn't read as a second Edit; E edits the file itself, as on Drive.
-      { label: "File details", icon: "info", hidden: !canAdd, onSelect: () => setEditing(f) },
-      { label: f.crew_visible ? "Make it office only" : "Show it to the crew", icon: f.crew_visible ? "lock" : "users", hidden: !isOffice, onSelect: () => update.mutate({ id: f.id, patch: { crew_visible: !f.crew_visible } }) },
-      { label: f.archived ? "Restore" : "Archive", icon: f.archived ? "undo" : "archive", hidden: !isOffice, onSelect: () => update.mutate({ id: f.id, patch: { archived: !f.archived } }) },
+      { label: t("File details"), icon: "info", hidden: !canAdd, onSelect: () => setEditing(f) },
+      { label: f.crew_visible ? t("Make it office only") : t("Show it to the crew"), icon: f.crew_visible ? "lock" : "users", hidden: !isOffice, onSelect: () => update.mutate({ id: f.id, patch: { crew_visible: !f.crew_visible } }) },
+      { label: f.archived ? t("Restore") : t("Archive"), icon: f.archived ? "undo" : "archive", hidden: !isOffice, onSelect: () => update.mutate({ id: f.id, patch: { archived: !f.archived } }) },
       { separator: true, hidden: !(trashesFile || trashesVersion) },
-      { label: "Move this version to Trash", icon: "history", danger: true, hidden: !trashesVersion, onSelect: () => void askTrash(entry, "version") },
-      { label: "Move to Trash", icon: "trash", danger: true, hidden: !trashesFile, onSelect: () => void askTrash(entry, "file") },
+      { label: t("Move this version to Trash"), icon: "history", danger: true, hidden: !trashesVersion, onSelect: () => void askTrash(entry, "version") },
+      { label: t("Move to Trash"), icon: "trash", danger: true, hidden: !trashesFile, onSelect: () => void askTrash(entry, "file") },
     ];
     return (
       <PlanRow
@@ -270,21 +271,21 @@ export function PlansCard({ scope }: { scope: PlansScope }) {
           const here = visible.filter((e) => e.file[column] === scope.id);
           const elsewhere = visible.filter((e) => e.file[column] !== scope.id);
           return [
-            { key: "here", label: elsewhere.length ? `On this ${scope.kind}` : null, entries: here, target: defaultTarget() },
-            { key: "property", label: "At this property", entries: elsewhere, target: null },
+            { key: "here", label: elsewhere.length ? (scope.kind === "request" ? t("On this request") : scope.kind === "quote" ? t("On this quote") : scope.kind === "job" ? t("On this job") : t("On this client")) : null, entries: here, target: defaultTarget() },
+            { key: "property", label: t("At this property"), entries: elsewhere, target: null },
           ];
         })();
 
   const emptyText =
     scope.kind === "request"
-      ? "Plans, photos or specs for this request. Files the client sent with a booking form show up here, and go on the quote you make from it."
+      ? t("Plans, photos or specs for this request. Files the client sent with a booking form show up here, and go on the quote you make from it.")
       : scope.kind === "quote"
-      ? "Add the plans that came with this bid: site plans, specs, addenda. They go on the job when the quote does."
+      ? t("Add the plans that came with this bid: site plans, specs, addenda. They go on the job when the quote does.")
       : scope.kind === "job"
-        ? "Add plan sheets, specs or permits. The crew sees them on their visits, and you can put a plan on the map to measure from it."
+        ? t("Add plan sheets, specs or permits. The crew sees them on their visits, and you can put a plan on the map to measure from it.")
         : scope.properties.length
-          ? "Plans and files for this client's properties show up here."
-          : "Add a property first. Plans and files are kept with the property.";
+          ? t("Plans and files for this client's properties show up here.")
+          : t("Add a property first. Plans and files are kept with the property.");
   const addTargets = scope.kind === "client" && scope.properties.length > 1 ? scope.properties : null;
   const single = defaultTarget();
   // A paste on the page adds to where Add files would (not for a client's several properties: which one?).
@@ -293,19 +294,19 @@ export function PlansCard({ scope }: { scope: PlansScope }) {
   const bare = Boolean(files.data) && !visible.length && !sending.length && dropOn !== "card";
 
   const addAction = canAdd && single ? (
-    <button type="button" onClick={() => pick(single)}><Icon name="upload" size={14} />Add files</button>
+    <button type="button" onClick={() => pick(single)}><Icon name="upload" size={14} />{t("Add files")}</button>
   ) : canAdd && addTargets ? (
     <Menu
-      label="Add files for a property"
-      title="Add files"
+      label={t("Add files for a property")}
+      title={t("Add files")}
       triggerClassName="btn btn-sm"
-      trigger={<><Icon name="upload" size={14} />Add files</>}
-      items={[{ heading: "For which property?" }, ...addTargets.map((p) => ({ label: p.label, icon: "pin" as const, onSelect: () => pick({ property_id: p.id }) }))]}
+      trigger={<><Icon name="upload" size={14} />{t("Add files")}</>}
+      items={[{ heading: t("For which property?") }, ...addTargets.map((p) => ({ label: p.label, icon: "pin" as const, onSelect: () => pick({ property_id: p.id }) }))]}
     />
   ) : undefined;
 
   return (
-    <Section title="Plans and files" count={visible.length || undefined} action={addAction} className={styles.section}>
+    <Section title={t("Plans and files")} count={visible.length || undefined} action={addAction} className={styles.section}>
       <div ref={sectionRef} className={styles.zone} data-bare={bare || undefined} data-dropping={dropOn === "card" || undefined} {...dropProps("card", single)}>
         <input
           ref={picker}
@@ -321,7 +322,7 @@ export function PlansCard({ scope }: { scope: PlansScope }) {
           }}
         />
         {files.isPending && <div className="stack-sm" aria-busy="true"><Skeleton width="60%" /><Skeleton width="40%" /></div>}
-        {files.error && <span className="field-error">Couldn't load the files. <button type="button" className="link-btn" onClick={() => files.refetch()}>Try again</button></span>}
+        {files.error && <span className="field-error">{t("Couldn't load the files.")} <button type="button" className="link-btn" onClick={() => files.refetch()}>{t("Try again")}</button></span>}
         {sending.length > 0 && (
           <div className={styles.list}>
             {sending.map((u) => (
@@ -330,8 +331,8 @@ export function PlansCard({ scope }: { scope: PlansScope }) {
                 <div className={styles.uploadBody}>
                   <div className={styles.uploadHead}>
                     <span title={u.name}>{u.name}</span>
-                    <span className="muted small tabular">{u.progress === null ? `Waiting · ${fileSize(u.size)}` : u.progress >= 1 ? "Saving…" : `${Math.round(u.progress * 100)}% of ${fileSize(u.size)}`}</span>
-                    {(u.progress ?? 0) < 1 && <Button size="sm" variant="ghost" icon="x" aria-label={`Stop uploading ${u.name}`} onClick={u.stop} />}
+                    <span className="muted small tabular">{u.progress === null ? t("Waiting · {size}", { size: fileSize(u.size) }) : u.progress >= 1 ? t("Saving…") : t("{percent}% of {size}", { percent: Math.round(u.progress * 100), size: fileSize(u.size) })}</span>
+                    {(u.progress ?? 0) < 1 && <Button size="sm" variant="ghost" icon="x" aria-label={t("Stop uploading {name}", { name: u.name })} onClick={u.stop} />}
                   </div>
                   <div className="progress" aria-hidden="true"><span style={{ width: `${Math.round((u.progress ?? 0) * 100)}%` }} /></div>
                 </div>
@@ -342,7 +343,7 @@ export function PlansCard({ scope }: { scope: PlansScope }) {
         {files.data && !visible.length && !sending.length && (
           <div className={styles.empty}>
             <p>{emptyText}</p>
-            {canAdd && single && <p className={styles.dropHint}>PDFs, pictures or any other file, up to {fileSize(200 * 1024 * 1024)} each. You can also drop them here, or paste a screenshot.</p>}
+            {canAdd && single && <p className={styles.dropHint}>{t("PDFs, pictures or any other file, up to {size} each. You can also drop them here, or paste a screenshot.", { size: fileSize(200 * 1024 * 1024) })}</p>}
           </div>
         )}
         {files.data &&
@@ -356,7 +357,7 @@ export function PlansCard({ scope }: { scope: PlansScope }) {
           )}
         {isOffice && archivedCount > 0 && (
           <button type="button" className={styles.olderToggle} onClick={() => setShowArchived(!showArchived)}>
-            {showArchived ? "Hide archived files" : `Show ${archivedCount} archived ${archivedCount === 1 ? "file" : "files"}`}
+            {showArchived ? t("Hide archived files") : t.plural(archivedCount, { one: "Show {count} archived file", other: "Show {count} archived files" })}
           </button>
         )}
       </div>
@@ -418,25 +419,25 @@ function PlanRow({ entry, save, links, menu, onOpen }: {
         <span className={styles.meta}>{planMeta(entry)}</span>
         {(!f.crew_visible || f.archived) && (
           <div className={styles.chips}>
-            {!f.crew_visible && <span className={styles.flag}><Icon name="lock" size={12} />Office only</span>}
-            {f.archived && <span className={styles.flag}><Icon name="archive" size={12} />Archived</span>}
+            {!f.crew_visible && <span className={styles.flag}><Icon name="lock" size={12} />{t("Office only")}</span>}
+            {f.archived && <span className={styles.flag}><Icon name="archive" size={12} />{t("Archived")}</span>}
           </div>
         )}
         {f.notes && <p className={styles.notes}>{f.notes}</p>}
         {entry.older.length > 0 && (
           <>
             <button type="button" className={styles.olderToggle} aria-expanded={history} onClick={() => setHistory(!history)}>
-              <Icon name={history ? "chevronUp" : "chevronDown"} size={12} /> {entry.older.length} older {entry.older.length === 1 ? "version" : "versions"}
+              <Icon name={history ? "chevronUp" : "chevronDown"} size={12} /> {t.plural(entry.older.length, { one: "{count} older version", other: "{count} older versions" })}
             </button>
             {history && (
               <div className={styles.older}>
                 {entry.older.map((o, i) => (
                   <div key={o.id} className={styles.olderRow}>
                     <span>
-                      Version {entry.version - 1 - i}{o.revision ? ` · ${o.revision}` : ""} · added {formatDate(o.created_at)}{o.superseded_at ? `, replaced ${formatDate(o.superseded_at)}` : ""}
+                      {o.superseded_at ? t("Version {number}{revision} · added {added}, replaced {replaced}", { number: entry.version - 1 - i, revision: o.revision ? ` · ${o.revision}` : "", added: formatDate(o.created_at), replaced: formatDate(o.superseded_at) }) : t("Version {number}{revision} · added {added}", { number: entry.version - 1 - i, revision: o.revision ? ` · ${o.revision}` : "", added: formatDate(o.created_at) })}
                     </span>
-                    <button type="button" className="link-btn" onClick={() => onOpen(o)}>Open</button>
-                    {links?.save[o.path] && <a href={links.save[o.path]}>Download</a>}
+                    <button type="button" className="link-btn" onClick={() => onOpen(o)}>{t("Open")}</button>
+                    {links?.save[o.path] && <a href={links.save[o.path]}>{t("Download")}</a>}
                   </div>
                 ))}
               </div>
@@ -445,8 +446,8 @@ function PlanRow({ entry, save, links, menu, onOpen }: {
         )}
       </div>
       <div className={styles.actions}>
-        {save && <a className="btn btn-sm btn-ghost btn-icon" href={save} aria-label={`Download ${f.title}`} title="Download"><Icon name="download" size={14} /></a>}
-        <Menu triggerClassName="btn btn-sm btn-ghost btn-icon" label={`Actions for ${f.title}`} title={f.title} items={menu} />
+        {save && <a className="btn btn-sm btn-ghost btn-icon" href={save} aria-label={t("Download {title}", { title: f.title })} title={t("Download")}><Icon name="download" size={14} /></a>}
+        <Menu triggerClassName="btn btn-sm btn-ghost btn-icon" label={t("Actions for {title}", { title: f.title })} title={f.title} items={menu} />
       </div>
     </div>
   );
@@ -462,9 +463,9 @@ function PlanDetailsDialog({ file, canChangeCrew, onClose, onSaved }: { file: Pl
   const [notes, setNotes] = useState(file.notes ?? "");
   const [crew, setCrew] = useState(file.crew_visible);
   const save = useMutation({
-    meta: { inline: true, success: "Saved" },
+    meta: { inline: true, success: t("Saved") },
     mutationFn: async () => {
-      if (!title.trim()) throw new Error("Give it a name.");
+      if (!title.trim()) throw new Error(t("Give it a name."));
       unwrap(
         await supabase()
           .from("plan_files")
@@ -480,31 +481,31 @@ function PlanDetailsDialog({ file, canChangeCrew, onClose, onSaved }: { file: Pl
     },
   });
   return (
-    <Dialog open onClose={onClose} title="File details" description={file.file_name} size="sm">
+    <Dialog open onClose={onClose} title={t("File details")} description={file.file_name} size="sm">
       <form
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           save.mutate();
         }}
       >
-        <Field label="Name"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="Site plan" autoFocus /></Field>
-        <Field label="Revision" optional hint="As it's marked on the plans, so everyone knows which set they're looking at.">
-          <input className="input" value={revision} onChange={(e) => setRevision(e.target.value)} maxLength={60} placeholder="Rev B, Addendum 2, Issued for construction" />
+        <Field label={t("Name")}><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder={t("Site plan")} autoFocus /></Field>
+        <Field label={t("Revision")} optional hint={t("As it's marked on the plans, so everyone knows which set they're looking at.")}>
+          <input className="input" value={revision} onChange={(e) => setRevision(e.target.value)} maxLength={60} placeholder={t("Rev B, Addendum 2, Issued for construction")} />
         </Field>
-        <Field label="Notes for the crew" optional>
-          <textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} placeholder="Sheets C-101 and C-501 are the ones for paving. Striping is on C-601." />
+        <Field label={t("Notes for the crew")} optional>
+          <textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} placeholder={t("Sheets C-101 and C-501 are the ones for paving. Striping is on C-601.")} />
         </Field>
         {canChangeCrew && (
           <label className="switch-row" style={{ fontWeight: 400 }}>
             <input type="checkbox" className="switch" checked={crew} onChange={(e) => setCrew(e.target.checked)} />
-            The crew can see it
+            {t("The crew can see it")}
           </label>
         )}
-        {canChangeCrew && !crew && <p className="muted small" style={{ margin: "6px 0 0" }}>Office only: for a bid form with your prices on it, say. Crew leads and crews won't see it.</p>}
+        {canChangeCrew && !crew && <p className="muted small" style={{ margin: "6px 0 0" }}>{t("Office only: for a bid form with your prices on it, say. Crew leads and crews won't see it.")}</p>}
         <FormError error={save.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>

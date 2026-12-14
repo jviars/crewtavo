@@ -18,7 +18,7 @@ type Booked = { booked: true; visit_id: string; emailed: boolean; texted: boolea
 
 /** The time asked for that still waits for an answer, as the office reads it; null when there's none. */
 export function askedFor(request: AskedRequest, timeZone: string): string | null {
-  return request.status === "new" && request.asked_starts_at ? bookingSpan(request.asked_starts_at, request.asked_ends_at ?? null, timeZone, companyCountry()) : null;
+  return request.status === "new" && request.asked_starts_at ? bookingSpan(request.asked_starts_at, request.asked_ends_at ?? null, timeZone, companyCountry(), t) : null;
 }
 
 export function BookAskedTime({ request, size, className, onBooked }: { request: AskedRequest; size?: "sm"; className?: string; onBooked?: () => void }) {

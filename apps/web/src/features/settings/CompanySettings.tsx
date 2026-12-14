@@ -24,7 +24,7 @@ import { ErrorState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
 import { SpanishBetaLine, languageOption } from "@/components/SpanishBeta";
 import { languageChoice, msg, t } from "@/lib/i18n";
-import { clockText, CURRENCIES, timeZoneChoices } from "@/lib/format";
+import { clockText, CURRENCIES, timeZoneChoices, timeZoneLabel } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { formatPhoneTyping } from "@/lib/validate";
 import { CompanyLogo } from "./CompanyLogo";
@@ -63,6 +63,16 @@ const taxNumberText = (name: string) => (taxNumberLabel(name) === "Tax number" ?
 export function CompanySettings() {
   const session = useSession();
   const { company } = session;
+  // The trades' names in Spanish, loaded only for someone using it (the same file the setup preview reads).
+  const [tradeName, setTradeName] = useState<((name: string) => string) | null>(null);
+  useEffect(() => {
+    if (t.locale !== "es") return;
+    let live = true;
+    void import("@crewtavo/core/presetsEs").then((m) => live && setTradeName(() => (name: string) => m.spanishText(name)));
+    return () => {
+      live = false;
+    };
+  }, []);
   const queryClient = useQueryClient();
   const details = useQuery({
     queryKey: ["company", company.id],
@@ -220,7 +230,7 @@ export function CompanySettings() {
           <Field label={t("Business name")}><input className="input" value={f.name} onChange={set("name")} required maxLength={200} /></Field>
           <Field label={t("Trade")} hint={t("Picks your starter prices and terms. Paving and Roofing are apps: turn on either or both in Apps.")}>
             <Select className="select" value={f.trade} onChange={set("trade")}>
-              {Object.values(PRESETS).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {Object.values(PRESETS).map((p) => <option key={p.id} value={p.id}>{tradeName ? tradeName(p.name) : p.name}</option>)}
             </Select>
           </Field>
           <Field label={t("Phone")}><input className="input" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: formatPhoneTyping(e.target.value) })} maxLength={40} /></Field>
@@ -270,18 +280,18 @@ export function CompanySettings() {
         <div className="set-grid">
           <Field label={t("Country")} hint={t("Where you work. It decides how addresses are found on the map, how phone numbers are read, and whether subs are asked for US tax forms (W-9, 1099).")}>
             <Select className="select" value={f.country} onChange={set("country")}>
-              {countryChoices().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+              {countryChoices(t.locale).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
             </Select>
           </Field>
           <Field label={t("Time zone")}>
             <Select className="select" value={f.timezone} onChange={set("timezone")}>
-              {timeZoneChoices(f.timezone).map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
+              {timeZoneChoices(f.timezone).map((z) => <option key={z} value={z}>{timeZoneLabel(z, t.locale)}</option>)}
             </Select>
           </Field>
           <Field label={t("Currency")} hint={t("Changing it doesn't convert amounts already saved.")}>
             <Select className="select" value={f.currency} onChange={set("currency")}>
               {!CURRENCIES.some((c) => c.code === f.currency) && <option value={f.currency}>{f.currency}</option>}
-              {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+              {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {t(c.name)}</option>)}
             </Select>
           </Field>
           {languageChoice() && (

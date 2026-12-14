@@ -233,7 +233,7 @@ function BatchDialog({ jobs, onClose }: { jobs: ReadyJob[]; onClose: () => void 
                 <span className={styles.pickText}>
                   <span className={styles.pickName}>{j.client?.display_name ?? j.title}</span>
                   <span className={styles.pickSub}>
-                    {[t("Job #{number}", { number: j.number }), j.title, j.months ? j.months.map((m) => monthText(m)).join(", ") : j.billing_mode === "per_visit" ? t("completed visits") : "", send && !j.client?.email ? t("no email on file") : ""].filter(Boolean).join(" · ")}
+                    {[t("Job #{number}", { number: j.number }), j.title, j.months ? j.months.map((m) => monthText(m, t)).join(", ") : j.billing_mode === "per_visit" ? t("completed visits") : "", send && !j.client?.email ? t("no email on file") : ""].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 <span className={styles.pickEnd}>{amountOf(j) ? formatMoney(amountOf(j)) : <span className={styles.pickNote}>{t("per visit")}</span>}</span>

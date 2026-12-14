@@ -75,8 +75,8 @@ export function dropPaymentsQuestion(rows: readonly Pick<InstallmentRow, "positi
   if (!unmade.length) return null;
   const made = rows.filter(live);
   const one = unmade.length === 1;
-  const named = unmade.map((row) => `${schedulePaymentName(row.position, row.count)} (${formatMoneyCents(row.amount)})`).join(", ");
-  const kept = made.map((row) => t("{name} (invoice #{number})", { name: schedulePaymentName(row.position, row.count), number: row.invoice!.number })).join(", ");
+  const named = unmade.map((row) => `${schedulePaymentName(row.position, row.count, t)} (${formatMoneyCents(row.amount)})`).join(", ");
+  const kept = made.map((row) => t("{name} (invoice #{number})", { name: schedulePaymentName(row.position, row.count, t), number: row.invoice!.number })).join(", ");
   const why = repeating
     ? one
       ? t("This job has a payment schedule. Invoicing it as repeating work bills the work in full as it goes, so the payment not invoiced yet would be billed twice.")
@@ -127,10 +127,10 @@ export function JobPaymentSchedule({ jobId, finalInvoice }: { jobId: string; fin
           return (
             <RelatedRow
               key={row.id}
-              title={schedulePaymentName(row.position, row.count)}
+              title={schedulePaymentName(row.position, row.count, t)}
               sub={(
                 <>
-                  <span className={styles.subLine}>{scheduleDueText({ due: row.due, on: row.due_on }, (iso) => formatDate(iso))}</span>
+                  <span className={styles.subLine}>{scheduleDueText({ due: row.due, on: row.due_on }, (iso) => formatDate(iso), t)}</span>
                   <MetaLine
                     className={styles.subLine}
                     parts={[

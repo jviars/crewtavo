@@ -9,7 +9,10 @@
  * in step for the SQL that reads it: per_visit is per visit after each visit, and every other
  * recurring choice is fixed_schedule.
  */
+import { intlLocaleOf, translator, type Translate } from "./i18n";
 import { addDays, localDate, localTime } from "./time";
+
+const EN = translator("en");
 
 export type JobPricing = "per_visit" | "fixed";
 export type InvoiceSchedule = "after_visit" | "monthly" | "as_needed";
@@ -83,15 +86,17 @@ export function monthlyPlan(job: JobBilling): boolean {
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
 /** "the last day of the month", "the 15th". */
-export const invoiceDayText = (day: number | null | undefined) => (day ? `the ${ordinal(day)}` : "the last day of the month");
+export const invoiceDayText = (day: number | null | undefined, t: Translate = EN) => (day ? (t.locale === "en" ? `the ${ordinal(day)}` : t("the {day}", { day })) : t("the last day of the month"));
 
 /** "Per visit, after each visit", "Fixed price, monthly on the 15th", "When the job is done". */
-export function billingText(job: JobBilling): string {
+export function billingText(job: JobBilling, t: Translate = EN): string {
   const a = billingAnswers(job);
-  if (!a) return job.billing_mode === "progress" ? "Progress billing" : "When the job is done";
-  const price = a.pricing === "fixed" ? "Fixed price" : "Per visit";
-  const when = a.schedule === "after_visit" ? "after each visit" : a.schedule === "as_needed" ? "as needed" : `monthly on ${invoiceDayText(job.invoice_day)}`;
-  return `${price}, ${when}`;
+  if (!a) return job.billing_mode === "progress" ? t("Progress billing") : t("When the job is done");
+  const fixed = a.pricing === "fixed";
+  if (a.schedule === "after_visit") return fixed ? t("Fixed price, after each visit") : t("Per visit, after each visit");
+  if (a.schedule === "as_needed") return fixed ? t("Fixed price, as needed") : t("Per visit, as needed");
+  const day = invoiceDayText(job.invoice_day, t);
+  return fixed ? t("Fixed price, monthly on {day}", { day }) : t("Per visit, monthly on {day}", { day });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -128,7 +133,7 @@ export function invoiceDue(day: number | null | undefined, now: Date, timeZone: 
 }
 
 /** "November 2026". */
-export const monthText = (month: string) => new Date(`${firstOf(month)}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+export const monthText = (month: string, t: Translate = EN) => new Date(`${firstOf(month)}T12:00:00Z`).toLocaleDateString(intlLocaleOf(t.locale), { month: "long", year: "numeric", timeZone: "UTC" });
 
 export interface BillableVisit {
   kind?: string | null;

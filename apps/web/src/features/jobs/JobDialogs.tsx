@@ -45,6 +45,8 @@ interface Billing {
 }
 const SCHEDULED = (when: Billing["when"]): when is InvoiceSchedule => when === "after_visit" || when === "monthly" || when === "as_needed";
 
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 function billingOf(job: { kind: string; billing_mode: string; pricing?: string | null; invoice_schedule?: string | null; invoice_day?: number | null }): Billing {
   const answers = billingAnswers(job);
   const day = job.invoice_day ? String(job.invoice_day) : "";
@@ -102,7 +104,7 @@ function BillingQuestions({ kind, value, kept, onChange }: { kind: string; value
         <Field label={t("Invoice day")} hint={t("Each month's invoice covers the days since the last one.")}>
           <Select className="select" value={value.day} onChange={(e) => onChange({ ...value, day: e.target.value })}>
             <option value="">{t("The last day of the month")}</option>
-            {Array.from({ length: 28 }, (_, i) => <option key={i + 1} value={String(i + 1)}>{invoiceDayText(i + 1).replace(/^the/, "The")}</option>)}
+            {Array.from({ length: 28 }, (_, i) => <option key={i + 1} value={String(i + 1)}>{capitalized(invoiceDayText(i + 1, t))}</option>)}
           </Select>
         </Field>
       )}

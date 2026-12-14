@@ -735,7 +735,7 @@ export function hubInvoiceContract(view: InvoiceView): QuoteContract | null {
 export function invoiceDocument(view: InvoiceView): DocumentData {
   const tz = view.company.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const invoice = view.invoice.status === "written_off" ? { ...view.invoice, balance_due: 0 } : view.invoice;
-  return buildInvoiceDocument(invoice, { timeZone: tz, locale: t.locale, contract: hubInvoiceContract(view), lateFeeNote: view.late_fee ? lateFeeNotice(view.late_fee, formatMoneyCents) : null });
+  return buildInvoiceDocument(invoice, { timeZone: tz, locale: t.locale, contract: hubInvoiceContract(view), lateFeeNote: view.late_fee ? lateFeeNotice(view.late_fee, formatMoneyCents, t) : null });
 }
 
 // ---------------------------------------------------------------------------------------------

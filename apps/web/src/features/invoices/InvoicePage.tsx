@@ -3,7 +3,7 @@ import { autopayDueText, autopaySettings, methodLabel } from "@crewtavo/core/aut
 import { lateFeeAmount, lateFeeCouldApply, lateFeeNotice, lateFeeOn, lateFeeSettings } from "@crewtavo/core/billing";
 import { shownCustomFields } from "@crewtavo/core/customFields";
 import type { TablesUpdate } from "@crewtavo/core/database";
-import { lineTotal, taxName, taxPercent, taxRateFromPercent } from "@crewtavo/core/money";
+import { lineTotal, taxNameShown, taxPercent, taxRateFromPercent } from "@crewtavo/core/money";
 import { givenBackWords, goneInvoiceWords } from "@crewtavo/core/promos";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
@@ -60,23 +60,9 @@ import styles from "./invoices.module.css";
 import { Select } from "@/components/ui/Select";
 
 const METHODS: Record<string, string> = { check: msg("Check"), cash: msg("Cash"), card: msg("Card"), ach: msg("Bank transfer"), other: msg("Other") };
-/** How soon autopay goes, in words (core's autopayDueText writes it in English): "right away", "tomorrow", "on Dec 5". */
+/** How soon autopay goes, in words, in the reader's language: "right away", "tomorrow", "on Dec 5". */
 function dueWhen(dueAt: string, timeZone: string, country: string | null): string {
-  const when = autopayDueText(dueAt, timeZone, undefined, country);
-  switch (when) {
-    case "right away":
-      return t("right away");
-    case "tonight":
-      return t("tonight");
-    case "tomorrow night":
-      return t("tomorrow night");
-    case "today":
-      return t("today");
-    case "tomorrow":
-      return t("tomorrow");
-    default:
-      return when.startsWith("on ") ? t("on {date}", { date: when.slice(3) }) : when;
-  }
+  return autopayDueText(dueAt, timeZone, undefined, country, t);
 }
 /** A charge still going, or waiting on someone: the database lets an invoice have one at a time. */
 const LIVE_CHARGES = new Set(["waiting", "needs_approval", "charging", "processing", "failed", "needs_client"]);
@@ -90,8 +76,7 @@ function InvoicePageScreen() {
   const { id = "" } = useParams();
   const session = useSession();
   // What the business's documents call the tax ("VAT" in the UK), as they print it.
-  const taxText = taxName(session.company.settings, businessCountry(session.company));
-  const tax = taxText === "Tax" ? t("Tax") : taxText;
+  const tax = taxNameShown(session.company.settings, businessCountry(session.company), t);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<null | "send" | "payment" | "work" | "edit">(null);
@@ -165,7 +150,7 @@ function InvoicePageScreen() {
   const followingPromo = async (change: () => Promise<unknown>) => {
     const before = promoJobId ? await readJobDiscounts(promoJobId) : null;
     await change();
-    return before && promoJobId ? goneInvoiceWords(id, before, await readJobDiscounts(promoJobId)) : null;
+    return before && promoJobId ? goneInvoiceWords(id, before, await readJobDiscounts(promoJobId), t) : null;
   };
   // Status changes, from the header and its menu. Voided, the toast says where a promo discount went.
   const update = useMutation({
@@ -267,7 +252,7 @@ function InvoicePageScreen() {
   const draft = inv.status === "draft";
   const isVoid = inv.status === "void";
   // For the question before voiding or deleting: the promo discount it gives back to the job.
-  const givenBack = async () => (promoJobId ? givenBackWords(inv.id, await readJobDiscounts(promoJobId)) : null);
+  const givenBack = async () => (promoJobId ? givenBackWords(inv.id, await readJobDiscounts(promoJobId), t) : null);
   const writtenOff = inv.status === "written_off";
   const balance = Number(inv.balance_due);
   const paid = Number(inv.amount_paid);
@@ -747,7 +732,7 @@ function InvoicePageScreen() {
           {inv.payments.length === 0 && <EmptyState inline title={t("No payments yet")} />}
         </Section>
         {/* What the client's copy says about a late fee, where one could still go on this invoice. */}
-        <InvoicePaper invoice={inv} lateFeeNote={lateFeeCouldApply(inv, lateFee, fromStripe) ? lateFeeNotice(lateFee, formatMoneyCents) : null} />
+        <InvoicePaper invoice={inv} lateFeeNote={lateFeeCouldApply(inv, lateFee, fromStripe) ? lateFeeNotice(lateFee, formatMoneyCents, t) : null} />
       </DetailColumns>
 
       {bar && (
