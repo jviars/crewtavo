@@ -491,6 +491,9 @@ describe("a document in the client's language", () => {
     expect(html).toContain("Page 1 of 1");
     expect(html).not.toContain("Términos y condiciones");
     expect(html).not.toContain("Preparado para");
+    // The starter terms stay the English ones.
+    expect(html).toContain("Payment: a deposit to get on the schedule");
+    expect(html).not.toContain("Pago: un anticipo");
   });
 
   it("stays in English with no locale of its own, as the office reads it", () => {
@@ -506,6 +509,9 @@ describe("a document in the client's language", () => {
     expect(spanishStarterTerms(DEFAULT_TERMS)).toContain("anticipo para apartar su lugar");
     expect(spanishStarterTerms(TRADE_TERMS.lawn_exterior)).toContain("después de cada visita");
     expect(spanishStarterTerms("Payment plans available.")).toBeNull();
+    // Compared trimmed, as the pages print them; one word changed and it is the business's own.
+    expect(spanishStarterTerms(`\n${DEFAULT_TERMS}  \n`)).toBe(spanishStarterTerms(DEFAULT_TERMS));
+    expect(spanishStarterTerms(DEFAULT_TERMS.replace("deposit", "down payment"))).toBeNull();
   });
 });
 

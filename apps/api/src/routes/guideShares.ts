@@ -37,6 +37,7 @@
  * run up the bill; a new link starts afresh.
  */
 import { msg } from "@crewtavo/core/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { ADMINS } from "@crewtavo/core";
 import { emailKey } from "@crewtavo/core/email";
 import { GUIDE_CODE_MINUTES, GUIDE_CODE_TRIES, GUIDE_KEY_DAYS, GUIDE_SHARE_ACCESS, MAX_SHARE_ADD, MAX_SHARE_PEOPLE, guideCodeEmail, guideInviteEmail, guideShareUrl, pictureName, sharedPictures, type GuideShareAccess } from "@crewtavo/core/guideShares";
@@ -141,10 +142,13 @@ async function sender(c: Ctx) {
   return { company: must(company), by: profile.data?.full_name?.trim() || null };
 }
 
+/** A line that goes back in a response body rather than a thrown error, said in the team's language (tú). */
+const said = (c: Ctx, text: string) => translateError(c.var.locale ?? "en", text);
+
 /** Why nobody is emailed a guide's link right now, or null when they can be. */
 async function cantEmail(c: Ctx, guide: Guide): Promise<string | null> {
-  if (guide.status !== "published") return "It's a draft, so nobody was emailed. Publish it, then email them the link.";
-  if (!(await emailReady(c.env, c.var.companyId))) return "Email isn't set up in Crewtavo, so nobody was emailed. Connect it in Settings, then email them the link.";
+  if (guide.status !== "published") return said(c, "It's a draft, so nobody was emailed. Publish it, then email them the link.");
+  if (!(await emailReady(c.env, c.var.companyId))) return said(c, "Email isn't set up in Crewtavo, so nobody was emailed. Connect it in Settings, then email them the link.");
   return null;
 }
 
@@ -176,12 +180,12 @@ guideShares.post("/guides/:id/share/people", requireUser, sharer, async (c) => {
     const from = await sender(c);
     for (const to of fresh) {
       if (!(await allow(c.env, `guide-invite:company:${companyId}`, INVITES_AN_HOUR, 3600))) {
-        problem = "That's a lot of invitations in an hour, so the rest weren't emailed. Email them the link later.";
+        problem = said(c, "That's a lot of invitations in an hour, so the rest weren't emailed. Email them the link later.");
         break;
       }
       const result = await invite(c, guide, share, to, from.company, from.by);
       if (result.sent) emailed.push(to);
-      else problem ??= result.reason ?? "The email couldn't be sent.";
+      else problem ??= said(c, result.reason ?? "The email couldn't be sent.");
     }
   }
   return c.json({ ...(await shareState(c, guide, share)), added: fresh, emailed, not_emailed: fresh.filter((e) => !emailed.includes(e)), problem: emailed.length === fresh.length ? null : problem });

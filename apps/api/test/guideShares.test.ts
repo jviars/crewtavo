@@ -6,6 +6,7 @@
  * The database's part (who sees and changes shares, what guide_share_view answers) is in
  * supabase/tests/guide_sharing_test.sql; here it answers what each test gives it.
  */
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
@@ -281,6 +282,23 @@ describe("sharing a guide, for the office", () => {
     expect(unset).toMatchObject({ not_emailed: ["sam@example.com"], email_ready: false });
     expect(unset.problem).toContain("Email isn't set up");
     expect(current.emails).toEqual([]);
+  });
+
+  it("says why nobody was emailed in the team's Spanish (tú) once choosing a language is on, and in English while it is off", async () => {
+    const add = () => app.request(`/api/guides/${GUIDE}/share/people`, { method: "POST", headers: { Authorization: "Bearer t", "X-Company-Id": CO, "Content-Type": "application/json", "x-crewtavo-locale": "es" }, body: JSON.stringify({ emails: ["sam@example.com"] }) }, env);
+    fakeDb(world({ guide: { id: GUIDE, title: "Caring for new sod", status: "draft" } }));
+    expect(((await (await add()).json()) as { problem: string }).problem).toContain("It's a draft");
+
+    setLanguageChoice(true);
+    try {
+      fakeDb(world({ guide: { id: GUIDE, title: "Caring for new sod", status: "draft" } }));
+      expect(((await (await add()).json()) as { problem: string }).problem).toBe("Es un borrador, así que no se envió ningún correo. Publícala y luego mándales el enlace.");
+      current.emailReady = false;
+      fakeDb(world());
+      expect(((await (await add()).json()) as { problem: string }).problem).toBe("El correo no está configurado en Crewtavo, así que no se envió ningún correo. Conéctalo en Configuración y luego mándales el enlace.");
+    } finally {
+      setLanguageChoice(false);
+    }
   });
 
   it("says why when the email couldn't be sent, and keeps the person", async () => {

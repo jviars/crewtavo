@@ -5,15 +5,16 @@
  * another so fast taps land in order, on the option being looked at), and the team's notes and
  * photos on the quote.
  */
+import { TRASH_DAYS } from "@crewtavo/core/drive";
 import type { SnapshotLine } from "@crewtavo/core/estimates";
 import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, supabase, unwrap } from "@/lib/api";
 import { signedUrls, storedType, uploadFile } from "@/lib/files";
+import { t } from "@/lib/i18n";
 import { photoPaths, shownPath } from "@/lib/photoMarkup";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { IN_TRASH } from "../../drive/trash";
 import { undoable } from "@/lib/undo";
 import { TAKEOFF_FIELDS, type TakeoffRow } from "../../paving/data";
 import { sortOptions } from "../../quotes/options";
@@ -98,7 +99,7 @@ export function useEstimateQuote(quoteId: string | null | undefined) {
         db.from("measurements").select(TAKEOFF_FIELDS).eq("quote_id", quoteId!).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
       ]);
       const q = unwrap(quote) as unknown as EstimateQuote | null;
-      if (!q) throw new ApiError("That estimate wasn't found. It may have been deleted.", 404, "PGRST116");
+      if (!q) throw new ApiError(t("That estimate wasn't found. It may have been deleted."), 404, "PGRST116");
       const lines = (q.lines ?? []).map(readLine).sort((a, b) => a.sort - b.sort);
       return {
         quote: {
@@ -312,7 +313,7 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
   };
   // Only the line that changed: the others keep quantities set by hand in the office.
   const measure = async (lineId: string) => {
-    if (!measurementId) throw new ApiError("Measure the roof first. This line is worked out from it.", 409);
+    if (!measurementId) throw new ApiError(t("Measure the roof first. This line is worked out from it."), 409);
     const result = await api.post<{ lines: MeasuredLine[] }>(`/quotes/${quoteId}/apply-measurement`, { measurement_id: measurementId, line_ids: [lineId] });
     return result.lines.find((l) => l.id === lineId) ?? null;
   };
@@ -338,7 +339,7 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
         unwrap(await db.from("quote_line_items").update({ formula: e.formula, name: e.name }).eq("id", e.lineId));
         try {
           const measured = await measure(e.lineId);
-          if (!measured || measured.error) throw new ApiError(measured?.error ?? "Couldn't work the tear-off out from the roof. Try again.", 409);
+          if (!measured || measured.error) throw new ApiError(measured?.error ?? t("Couldn't work the tear-off out from the roof. Try again."), 409);
         } catch (error) {
           // Not measured: its name and formula go back too, so it never says two layers and charges one.
           await db.from("quote_line_items").update({ formula: e.was.formula, name: e.was.name }).eq("id", e.lineId);
@@ -434,7 +435,7 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
     const now = lineNow(line.id) ?? line;
     if (!now.formula || isPendingLine(now)) return;
     if (layers < 1) return remove(now);
-    if (!measurementId) return void toast.error("Measure the roof first. The tear-off is worked out from it.");
+    if (!measurementId) return void toast.error(t("Measure the roof first. The tear-off is worked out from it."));
     const n = Math.min(layers, MAX_LAYERS);
     const was = layersOf(now.formula);
     if (n === was) return;
@@ -456,9 +457,9 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
     if (existing && isPendingLine(existing)) return;
     if (existing) {
       if (lineKind(existing) === "count") return setQuantity(existing, round3(Number(existing.quantity) + (quantity && quantity > 0 ? quantity : 1)));
-      return void toast.info(`${service.name} is already on the estimate.`);
+      return void toast.info(t("{name} is already on the estimate.", { name: service.name }));
     }
-    if (service.formula && !measurementId) return void toast.error(`Measure the roof first. ${service.name} is worked out from it.`);
+    if (service.formula && !measurementId) return void toast.error(t("Measure the roof first. {name} is worked out from it.", { name: service.name }));
     if (service.formula && measuring.current.has(service.id)) return;
     const byPrice = service.formula_target === "unit_price";
     const row: NewLine = {
@@ -615,7 +616,7 @@ export function useQuoteNotes(quoteId: string | null | undefined) {
         file_name: f.file_name, caption: f.caption, created_at: f.created_at, author_id: f.created_by,
       }));
       const authors: Record<string, NoteAuthor> = {};
-      for (const p of people) authors[p.user_id] = { user_id: p.user_id, name: p.full_name?.trim() || "Someone on your team", color: p.color ?? null, photo: p.avatar_url ?? null };
+      for (const p of people) authors[p.user_id] = { user_id: p.user_id, name: p.full_name?.trim() || t("Someone on your team"), color: p.color ?? null, photo: p.avatar_url ?? null };
       return { clientId: unwrap(quote)?.client_id ?? null, notes, photos, authors, thread: threadItems(notes, photos) };
     },
   });
@@ -664,7 +665,7 @@ export function useNoteActions(quoteId: string) {
           if (error) throw new Error(error.message);
           saved++;
         } catch (error) {
-          toast.error(`${file.name || "That photo"} didn't upload. ${(error as Error).message}`);
+          toast.error(t("{name} didn't upload. {reason}", { name: file.name || t("That photo"), reason: (error as Error).message }));
         } finally {
           setUploading((n) => Math.max(0, n - 1));
           void refresh();
@@ -672,7 +673,7 @@ export function useNoteActions(quoteId: string) {
       }
       return saved;
     },
-    onSuccess: (saved) => saved && toast.success(saved === 1 ? "Photo added" : `${saved} photos added`),
+    onSuccess: (saved) => saved && toast.success(t.plural(saved, { one: "Photo added", other: "{count} photos added" }, { count: saved })),
   });
   // undoable says when these fail, and puts the note or photo back.
   const removeNote = useMutation({
@@ -685,7 +686,7 @@ export function useNoteActions(quoteId: string) {
     meta: { inline: true },
     mutationFn: async (photo: Pick<QuotePhoto, "id" | "path">) => {
       const gone = unwrap(await supabase().from("attachments").delete().eq("id", photo.id).select("id"));
-      if (!gone.length) throw new Error("You can only remove photos you took. Ask the office to remove this one.");
+      if (!gone.length) throw new Error(t("You can only remove photos you took. Ask the office to remove this one."));
     },
     onSettled: refresh,
   });
@@ -694,7 +695,7 @@ export function useNoteActions(quoteId: string) {
   const change = (fn: (data: QuoteNotes) => QuoteNotes) => queryClient.setQueryData<QuoteNotes>(key, (data) => (data ? fn(data) : data));
   const deleteNote = (note: QuoteNote) =>
     undoable({
-      title: "Note deleted",
+      title: t("Note deleted"),
       tone: "quote",
       hide: () => {
         void queryClient.cancelQueries({ queryKey: key });
@@ -705,8 +706,8 @@ export function useNoteActions(quoteId: string) {
     });
   const deletePhoto = (photo: QuotePhoto) =>
     undoable({
-      title: "Photo removed",
-      description: IN_TRASH,
+      title: t("Photo removed"),
+      description: t("It's in the Trash for {days} days.", { days: TRASH_DAYS }),
       tone: "quote",
       hide: () => {
         void queryClient.cancelQueries({ queryKey: key });

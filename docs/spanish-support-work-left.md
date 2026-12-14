@@ -79,7 +79,7 @@ campaign text.
 | The layer, catalog and checks | Built | none |
 | Crew screens (everything in `COVERED`) | Built. 2,769 Spanish lines, and the report finds 0 English | none |
 | Staff notifications and errors a crew can meet | Built, translated by shape | none |
-| Client pages: Hub, booking form, documents, iPad roof visit, public pages | Not started | about 1,200 |
+| Client pages: Hub, booking form, documents, iPad roof visit, public pages | Built (hidden: Spanish stays off until the owner turns language choice on). Starter terms, package cards and guide-share notes included; a native speaker should read the starter terms first | none |
 | Client emails, texts, PDF and the Hub's API | Not started. Only `services/delivery.ts` uses `translator()` | about 670, plus the words in `pdf/document.typ` |
 | Office screens | Not started | about 17,000 |
 | The rest of the API (errors, office emails) | Not started | about 2,500. Tavo's tool descriptions stay English |
@@ -402,7 +402,7 @@ by a failing coverage test.
 
 - [x] 0. Small fixes and a refresh
 - [x] 1. Groundwork
-- [ ] 2. Clients: pages
+- [x] 2. Clients: pages
 - [ ] 3. Clients: emails, texts, PDFs, payments, database text
 - [ ] 4. Server and database text the office meets
 - [ ] 5.1 Office: the day's office work
