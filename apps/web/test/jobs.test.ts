@@ -34,7 +34,7 @@ describe("a job's repeat", () => {
     setLocale("es");
     try {
       expect(repeatText("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU")).toBe("Cada 2 semanas: martes");
-      expect(scheduleText("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TH", [4, 5, 6])).toBe("Cada semana: lunes y jueves, de abril a junio");
+      expect(scheduleText("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TH", [4, 5, 6])).toBe("Cada semana: lunes y jueves (de abril a junio)");
       expect(repeatText("FREQ=MONTHLY;BYDAY=1MO")).toBe("Cada mes: el primer lunes");
     } finally {
       setLocale("en");

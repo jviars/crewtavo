@@ -37,6 +37,7 @@ import { msg, T, t, useVisitLocale, type Locale } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { useCustomFields } from "../../customFields/CustomFields";
 import { contractTemplate, documentCompany, NO_CONTRACT, quoteDate, quoteDocument, useLetterhead, useMySignature, useQuoteContract, useQuoteTemplate } from "../../documents/data";
+import { documentTierWord } from "../../documents/build";
 import { DocumentSheet } from "../../documents/EstimateDocument";
 import type { TakeoffRow } from "../../paving/data";
 import { optionTabs, viewedOption } from "../../quotes/options";
@@ -186,7 +187,8 @@ function VisitScreen({ quote, takeoff, onStarted, visitLang }: { quote: Estimate
   const tabs = useMemo(() => optionTabs(options, quote.lines, quote), [options, quote]);
   const tab = tabs.find((t) => t.option.id === viewed) ?? null;
   const chosenTab = tabs.find((t) => t.option.id === shown) ?? null;
-  const labelOf = (t: (typeof tabs)[number]) => t.tier ?? t.option.name;
+  // A tier in the page's language ("Mejor"), as the paper and the sign page write it; a named option as typed.
+  const labelOf = (tb: (typeof tabs)[number]) => (tb.tier ? documentTierWord(tb.tier, t) : tb.option.name);
   const packages = useRoofPackages({ enabled: options.length > 0 });
   const viewedPkg = tab?.option.package_id ? (packages.data?.find((p) => p.id === tab.option.package_id) ?? null) : null;
   const view = useMemo<EstimateView | null>(() => (tab ? { optionId: tab.option.id, label: tab.tier ?? tab.option.name, own: packageServices(viewedPkg) } : null), [tab, viewedPkg]);
@@ -676,7 +678,7 @@ function VisitScreen({ quote, takeoff, onStarted, visitLang }: { quote: Estimate
       <div className={styles.visit}>
         <section className={styles.panel} data-open={sheet || undefined} aria-label={t("Change the estimate")}>
           <div className={styles.wideHead}>
-            <Link to={`/roofing/${quote.id}`} className={styles.back} aria-label={t("Back to {title}", { title: quote.title || t("the project") })}>
+            <Link to={`/roofing/${quote.id}`} className={styles.back} aria-label={quote.title ? t("Back to {title}", { title: quote.title }) : t("Back to the project")}>
               <span className={styles.backIcon}><Icon name="chevronLeft" size={20} /></span>
             </Link>
             <span className={styles.wideWho}>

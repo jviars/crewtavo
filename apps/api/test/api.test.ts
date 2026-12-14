@@ -142,7 +142,7 @@ describe("routes", () => {
         body: JSON.stringify({ name: "Ada", email: "nope", address: { line1: "12 Oak St" } }),
       });
       expect(badForm.status).toBe(400);
-      expect(await badForm.json()).toEqual({ error: "Escribe un correo electrónico válido." });
+      expect(await badForm.json()).toEqual({ error: "El correo electrónico no es válido." });
 
       const signedOut = await request("/api/website-forms/enabled", { method: "POST", headers, body: "{}" });
       expect(signedOut.status).toBe(401);
@@ -944,7 +944,7 @@ describe("validation messages", () => {
       const es = translator("es");
       expect(friendlyIssue(z.object({ client_id: z.string() }).safeParse({}).error!.issues[0]!, es)).toBe("Falta el campo “cliente”.");
       expect(friendlyIssue(z.object({ body: z.string().min(1) }).safeParse({ body: "" }).error!.issues[0]!, es)).toBe("Falta el campo “mensaje”.");
-      expect(friendlyIssue(z.object({ email: z.email() }).safeParse({ email: "nope" }).error!.issues[0]!, es)).toBe("Escribe un correo electrónico válido.");
+      expect(friendlyIssue(z.object({ email: z.email() }).safeParse({ email: "nope" }).error!.issues[0]!, es)).toBe("El correo electrónico no es válido.");
       expect(friendlyIssue(z.object({ amount: z.number().min(1) }).safeParse({ amount: 0 }).error!.issues[0]!, es)).toBe("El valor de “monto” es demasiado bajo.");
     } finally {
       setLanguageChoice(false);

@@ -323,16 +323,21 @@ export interface CopyMessage {
   created_at: string;
 }
 
+/** A signed copy's subject, in either language. */
+const SIGNED_COPY = /signed estimate|estimado firmado/i;
+
 /**
  * The signed copies sent since it was signed (messages logged by POST /quotes/:id/sign and
- * send-copy), the newest of each kind, so the signed screen knows after a reload too.
+ * send-copy), the newest of each kind, so the signed screen knows after a reload too. Their
+ * subjects are written in the client's language (apps/api services/signing.ts): "Your signed
+ * estimate from…", "Su estimado firmado de…", "Estimado firmado n.º…".
  */
 export function signedCopies(messages: readonly CopyMessage[], approvedAt: string | null): { email: CopyMessage | null; sms: CopyMessage | null } {
   // A couple of minutes' grace for the clocks of the server and the database.
   const since = approvedAt ? Date.parse(approvedAt) - 120_000 : Number.NEGATIVE_INFINITY;
   const newest = (channel: string) =>
     messages
-      .filter((m) => m.channel === channel && /signed estimate/i.test(m.subject ?? "") && Date.parse(m.created_at) >= since)
+      .filter((m) => m.channel === channel && SIGNED_COPY.test(m.subject ?? "") && Date.parse(m.created_at) >= since)
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
   return { email: newest("email"), sms: newest("sms") };
 }
