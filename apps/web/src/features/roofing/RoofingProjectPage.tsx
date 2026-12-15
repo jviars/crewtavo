@@ -34,10 +34,11 @@ import { Icon } from "@/components/ui/Icon";
 import { BackLink } from "@/components/ui/PageHeader";
 import { DetailSkeleton } from "@/components/ui/Skeleton";
 import { ErrorState, NoAccess } from "@/components/ui/States";
-import { addressLine, formatMoney } from "@/lib/format";
+import { addressLine, formatMoney, formatNumber } from "@/lib/format";
 import { can, hasRole, useSession } from "@/lib/session";
 import { readApproval } from "../documents/data";
 import { usePictures } from "../measure/drawings";
+import { localizedMeasurementTitle } from "../measure/measurementTitle";
 import type { TakeoffRow } from "../paving/data";
 import { invoiceStatus, measureLinkFor, stepsFor, useJobInvoices, useScrollToHash, type FlowInvoice, type FlowTrade } from "../paving/ProjectFlow";
 import { MainSection, NowBand, ProjectSteps, SideBlock, SideClient, SideFacts, SideFiles, SideMoney, SidePicture, StageTrack, toneOf, TradeBody, type ProjectStepRow } from "../paving/TradeParts";
@@ -57,27 +58,29 @@ import { RoofInvoices, RoofSchedule, useScheduleActions } from "./flow/RoofSched
 import { SendEstimateDialog } from "./flow/SendEstimateDialog";
 import { useVisitBooking, VisitStep } from "./flow/VisitStep";
 import { VisitMain } from "./flow/VisitMain";
+import { roofingQuoteTitleText } from "./quoteTitle";
 import flow from "./flow/flow.module.css";
 import styles from "./flow/project.module.css";
+import { msg, T, t } from "@/lib/i18n";
 
 export const ROOFING: FlowTrade<RoofStepId> = {
   id: "roofing",
-  name: "Roofing",
+  name: msg("Roofing"),
   path: "/roofing",
   steps: ROOF_STEPS,
   current: roofStep,
-  notFound: "That roofing project wasn't found. It may have been deleted.",
+  notFound: msg("That roofing project wasn't found. It may have been deleted."),
   takeoff: {
-    empty: "Nothing measured yet",
-    text: "Outline the roof on the aerial (or start from the building's outline), set its pitch, and mark the eaves, rakes, ridges, hips and valleys.",
-    start: "Measure the roof",
-    after: "After the roof is measured",
-    first: "Measure the roof first; the estimate prices from it.",
+    empty: msg("Nothing measured yet"),
+    text: msg("Outline the roof on the aerial (or start from the building's outline), set its pitch, and mark the eaves, rakes, ridges, hips and valleys."),
+    start: msg("Measure the roof"),
+    after: msg("After the roof is measured"),
+    first: msg("Measure the roof first; the estimate prices from it."),
   },
   sheet: {
-    name: "roof report",
-    text: "The roof on the aerial with its edges, scale and measurements, so the client sees exactly what you're pricing.",
-    missing: "Save the roof on the map first to make the report.",
+    name: msg("roof report"),
+    text: msg("The roof on the aerial with its edges, scale and measurements, so the client sees exactly what you're pricing."),
+    missing: msg("Save the roof on the map first to make the report."),
   },
 };
 
@@ -90,8 +93,8 @@ export function RoofingProjectPage() {
   if (!(hasRole(session, "admin", "office", "estimator") && can(session, "sales"))) {
     return (
       <>
-        <BackLink to="/roofing">Roofing</BackLink>
-        <NoAccess title="Roofing" />
+        <BackLink to="/roofing">{t("Roofing")}</BackLink>
+        <NoAccess title={t("Roofing")} />
       </>
     );
   }
@@ -126,7 +129,7 @@ function RoofProject() {
   if (!estimate.data || !project.data) {
     return (
       <>
-        <BackLink to={ROOFING.path}>{ROOFING.name}</BackLink>
+        <BackLink to={ROOFING.path}>{t(ROOFING.name)}</BackLink>
         <ErrorState
           error={estimate.error ?? project.error}
           onRetry={() => {
@@ -268,22 +271,22 @@ function ProjectView({ quote, takeoff, extras, fetching, invoices, refresh }: {
     if (step === "takeoff") {
       actions = (
         <>
-          {reportButton("From a report")}
-          {measureLink && <Link className="btn btn-primary" to={measureLink}><Icon name="area" size={16} />{quote.measure_on_site_at ? "Draw the roof" : "Measure the roof"}</Link>}
+          {reportButton(t("From a report"))}
+          {measureLink && <Link className="btn btn-primary" to={measureLink}><Icon name="area" size={16} />{quote.measure_on_site_at ? t("Draw the roof") : t("Measure the roof")}</Link>}
         </>
       );
     } else if (step === "range" && state === "waiting") {
       actions = (
         <>
           <SaidYesButton quote={quote} disabled={busy} />
-          <Button variant="primary" icon="send" disabled={!priced || busy} onClick={() => send("range")}>{outdated ? "Send the new range" : `Remind ${Who}`}</Button>
+          <Button variant="primary" icon="send" disabled={!priced || busy} onClick={() => send("range")}>{outdated ? t("Send the new range") : t("Remind {who}", { who: Who })}</Button>
         </>
       );
     } else if (step === "range") {
       actions = (
         <>
-          <Button icon="eye" disabled={!priced || preview.isPending} loading={preview.isPending} onClick={() => preview.mutate(blankTab())}>Preview</Button>
-          <Button variant="primary" icon="send" disabled={!priced || busy} onClick={() => send("range")}>Send the range</Button>
+          <Button icon="eye" disabled={!priced || preview.isPending} loading={preview.isPending} onClick={() => preview.mutate(blankTab())}>{t("Preview")}</Button>
+          <Button variant="primary" icon="send" disabled={!priced || busy} onClick={() => send("range")}>{t("Send the range")}</Button>
         </>
       );
     } else if (step === "visit") {
@@ -292,42 +295,42 @@ function ProjectView({ quote, takeoff, extras, fetching, invoices, refresh }: {
         booking.when || started || state === "exact" ? (
           <>
             {booking.when && !started ? (
-              <Button icon="calendar" onClick={booking.open}>Move the visit</Button>
+              <Button icon="calendar" onClick={booking.open}>{t("Move the visit")}</Button>
             ) : (
-              state !== "exact" && <Button icon="send" onClick={() => send("exact")}>Send it to sign online</Button>
+              state !== "exact" && <Button icon="send" onClick={() => send("exact")}>{t("Send it to sign online")}</Button>
             )}
-            <Button variant="primary" icon="tablet" onClick={() => navigate(visitPath)}>{started ? "Open the visit" : booking.when ? "Open the visit" : "Start the site visit"}</Button>
+            <Button variant="primary" icon="tablet" onClick={() => navigate(visitPath)}>{started ? t("Open the visit") : booking.when ? t("Open the visit") : t("Start the site visit")}</Button>
           </>
         ) : (
           <>
-            <Button icon="tablet" onClick={() => navigate(visitPath)}>Start the site visit</Button>
-            <Button variant="primary" icon="calendar" onClick={booking.open}>Book the visit</Button>
+            <Button icon="tablet" onClick={() => navigate(visitPath)}>{t("Start the site visit")}</Button>
+            <Button variant="primary" icon="calendar" onClick={booking.open}>{t("Book the visit")}</Button>
           </>
         );
     } else if (step === "schedule") {
       actions = job ? (
         <>
           {schedule.canDeposit && <Button icon="invoice" loading={schedule.bill.isPending} onClick={() => schedule.bill.mutate()}>{schedule.depositLabel}</Button>}
-          <Link className="btn btn-primary" to={`/jobs/${job.id}`}><Icon name="calendar" size={16} />Schedule the visits</Link>
+          <Link className="btn btn-primary" to={`/jobs/${job.id}`}><Icon name="calendar" size={16} />{t("Schedule the visits")}</Link>
         </>
       ) : (
         <>
           {schedule.canDeposit && <Button icon="invoice" loading={schedule.bill.isPending} disabled={schedule.convert.isPending} onClick={() => schedule.bill.mutate()}>{schedule.depositLabel}</Button>}
-          <Button variant="primary" icon="calendar" loading={schedule.convert.isPending} disabled={schedule.bill.isPending} onClick={() => schedule.convert.mutate()}>Schedule the job</Button>
+          <Button variant="primary" icon="calendar" loading={schedule.convert.isPending} disabled={schedule.bill.isPending} onClick={() => schedule.convert.mutate()}>{t("Schedule the job")}</Button>
         </>
       );
     } else if (step === "invoice" && job) {
       // A draft to send comes first; otherwise the next bill.
       const draft = invoices?.find((i) => i.status === "draft");
-      const create = <Link className={draft ? "btn" : "btn btn-primary"} to={`/jobs/${job.id}?invoice=1`}><Icon name="invoice" size={16} />{invoices?.length ? "Create another invoice" : "Create an invoice"}</Link>;
+      const create = <Link className={draft ? "btn" : "btn btn-primary"} to={`/jobs/${job.id}?invoice=1`}><Icon name="invoice" size={16} />{invoices?.length ? t("Create another invoice") : t("Create an invoice")}</Link>;
       actions = draft ? (
         <>
           {create}
-          <Link className="btn btn-primary" to={`/invoices/${draft.id}`}><Icon name="send" size={16} />Open invoice #{draft.number}</Link>
+          <Link className="btn btn-primary" to={`/invoices/${draft.id}`}><Icon name="send" size={16} />{t("Open invoice #{number}", { number: draft.number })}</Link>
         </>
       ) : create;
     } else if (step === "done" && job) {
-      actions = <Link className="btn" to={`/jobs/${job.id}`}><Icon name="job" size={16} />Open job #{job.number}</Link>;
+      actions = <Link className="btn" to={`/jobs/${job.id}`}><Icon name="job" size={16} />{t("Open job #{number}", { number: job.number })}</Link>;
     }
   }
 
@@ -338,10 +341,10 @@ function ProjectView({ quote, takeoff, extras, fetching, invoices, refresh }: {
       <MeasureOnSiteCard quote={quote} measureLink={measureLink} canSell primary={false} band={current} />
     ) : !takeoff ? (
       <div className={flow.stepBody}>
-        <p className={flow.stepLead}>{ROOFING.takeoff.text}</p>
+        <p className={flow.stepLead}>{t(ROOFING.takeoff.text)}</p>
         <div className={flow.tools}>
-          {!current && measureLink && <Link className="btn" to={measureLink}><Icon name="area" size={16} />{ROOFING.takeoff.start}</Link>}
-          {!current && <RoofReportButton quote={quote} label="Enter measurements from a report" button />}
+          {!current && measureLink && <Link className="btn" to={measureLink}><Icon name="area" size={16} />{t(ROOFING.takeoff.start)}</Link>}
+          {!current && <RoofReportButton quote={quote} label={t("Enter measurements from a report")} button />}
           <CantMeasureButton quote={quote} />
         </div>
       </div>
@@ -349,14 +352,14 @@ function ProjectView({ quote, takeoff, extras, fetching, invoices, refresh }: {
       <RoofCard takeoff={takeoff} picture={picture} />
     );
   const estimateTooSoon = !takeoff && !quote.lines.length;
-  const tooSoonNote = <p className={flow.note}>{quote.options.length ? `Measure the roof first; each of the ${quote.options.length} options is priced from its package once it's measured.` : ROOFING.takeoff.first}</p>;
+  const tooSoonNote = <p className={flow.note}>{quote.options.length ? t("Measure the roof first; each of the {count} options is priced from its package once it's measured.", { count: quote.options.length }) : t(ROOFING.takeoff.first)}</p>;
 
   let main: ReactNode;
   if (state === "closed" && step !== "done") {
     main = <EstimateStep {...estimateProps} />;
   } else if (step === "takeoff") {
     main = (
-      <MainSection title={quote.measure_on_site_at ? "Measure it on site" : "Measure the roof"} sub={quote.measure_on_site_at ? "it can't be measured from the air" : "the estimate prices from its squares, pitch and edges"}>
+      <MainSection title={quote.measure_on_site_at ? t("Measure it on site") : t("Measure the roof")} sub={quote.measure_on_site_at ? t("it can't be measured from the air") : t("the estimate prices from its squares, pitch and edges")}>
         {measureBody(true)}
       </MainSection>
     );
@@ -369,17 +372,17 @@ function ProjectView({ quote, takeoff, extras, fetching, invoices, refresh }: {
   } else {
     // Signed: what was signed (how, the changes on site, the document), then the job and its bills.
     const signedSection = (
-      <MainSection title={`What ${first ?? "the homeowner"} signed`} sub={signedOn ? `signed ${signedOn}` : null}>
+      <MainSection title={t("What {who} signed", { who: first ?? t("the homeowner") })} sub={signedOn ? t("signed {date}", { date: signedOn }) : null}>
         <VisitStep quote={quote} extras={extras} salesperson={salesperson} current={false} canSell onSend={send} />
       </MainSection>
     );
     const jobSection = job && (
-      <MainSection title="The job" sub={toSchedule(job) ? "nothing scheduled yet" : "on the schedule"}>
+      <MainSection title={t("The job")} sub={toSchedule(job) ? t("nothing scheduled yet") : t("on the schedule")}>
         <RoofSchedule quote={quote} extras={extras} invoices={invoices} canSell withActions={false} refresh={refresh} />
       </MainSection>
     );
     const invoiceSection = seesInvoices && job && (
-      <MainSection title="Invoices" sub={invoiceText}>
+      <MainSection title={t("Invoices")} sub={invoiceText}>
         <RoofInvoices invoices={invoices} />
       </MainSection>
     );
@@ -390,33 +393,33 @@ function ProjectView({ quote, takeoff, extras, fetching, invoices, refresh }: {
   const prices = optionPrices(quote);
   const rows: Partial<Record<RoofStepId, ProjectStepRow>> = {
     takeoff: {
-      what: measure ? measuredLine(measure) : quote.measure_on_site_at ? `To be measured on site${rep ? ` by ${rep}` : ""}` : undefined,
+      what: measure ? measuredLine(measure) : quote.measure_on_site_at ? (rep ? t("To be measured on site by {rep}", { rep }) : t("To be measured on site")) : undefined,
       when: takeoff ? day(takeoff.updated_at) : undefined,
-      action: takeoff ? (isReportRoof(takeoff) ? <RoofReportButton quote={quote} takeoff={takeoff} label="Change the numbers" /> : measureLink && <Link to={measureLink}>Open the roof</Link>) : undefined,
+      action: takeoff ? (isReportRoof(takeoff) ? <RoofReportButton quote={quote} takeoff={takeoff} label={t("Change the numbers")} /> : measureLink && <Link to={measureLink}>{t("Open the roof")}</Link>) : undefined,
       body: step !== "takeoff" ? measureBody(false) : undefined,
     },
     estimate: {
       what: estimateLine(prices, quote.options.length, lineCount, Number(quote.subtotal)) ?? undefined,
-      action: step === "range" || step === "estimate" ? <a href="#estimate-lines">Open</a> : undefined,
+      action: step === "range" || step === "estimate" ? <a href="#estimate-lines">{t("Open")}</a> : undefined,
       body: step === "range" || step === "estimate" || (state === "closed" && step !== "done") ? undefined : estimateTooSoon ? tooSoonNote : <EstimateStep {...estimateProps} withNotes={step !== "visit"} />,
     },
     range: {
-      what: reached("range") ? rangeStepStatus(quote, quote.client?.display_name, tz) : `${Who} gets a range${quote.options.length > 1 ? " for each option" : ""} and says yes to a visit`,
+      what: reached("range") ? rangeStepStatus(quote, quote.client?.display_name, tz) : quote.options.length > 1 ? t("{who} gets a range for each option and says yes to a visit", { who: Who }) : t("{who} gets a range and says yes to a visit", { who: Who }),
       when: day(quote.range_accepted_at ?? quote.range_sent_at) ?? undefined,
       body: step !== "range" && reached("range") ? <RangeStep quote={quote} salesperson={salesperson} canSell refresh={refresh} onSend={send} /> : undefined,
     },
     visit: {
-      what: reached("visit") ? visitStepStatus({ ...quote, sent_at: extras.sent_at, approval }, quote.client?.display_name, tz, undefined, booking.when) : "Check the roof and set the exact price, signed on the iPad",
+      what: reached("visit") ? visitStepStatus({ ...quote, sent_at: extras.sent_at, approval }, quote.client?.display_name, tz, undefined, booking.when) : t("Check the roof and set the exact price, signed on the iPad"),
       when: step === "visit" ? undefined : signedOn ?? undefined,
       body: step === "range" && reached("visit") ? <VisitStep quote={quote} extras={extras} salesperson={salesperson} current={false} canSell onSend={send} /> : undefined,
     },
     schedule: {
-      what: job ? `Job #${job.number}${toSchedule(job) ? ", nothing scheduled yet" : ""}` : reached("schedule") ? "Ready to schedule" : "Order the materials and put it on a crew",
-      action: job ? <Link to={`/jobs/${job.id}`}>Open job #{job.number}</Link> : undefined,
+      what: job ? (toSchedule(job) ? t("Job #{number}, nothing scheduled yet", { number: job.number }) : t("Job #{number}", { number: job.number })) : reached("schedule") ? t("Ready to schedule") : t("Order the materials and put it on a crew"),
+      action: job ? <Link to={`/jobs/${job.id}`}>{t("Open job #{number}", { number: job.number })}</Link> : undefined,
       body: undefined,
     },
     invoice: {
-      what: job ? invoiceText : "The deposit when signed, the rest when it's done",
+      what: job ? invoiceText : t("The deposit when signed, the rest when it's done"),
       body: undefined,
     },
   };
@@ -438,71 +441,74 @@ function ProjectView({ quote, takeoff, extras, fetching, invoices, refresh }: {
       {measure && (
         <SideBlock>
           {picture ? (
-            <SidePicture src={picture} alt={`The roof drawn on the aerial photo, ${takeoff!.title}`} ground="roof" tag={`${measure.report ? "Roof report" : "Measured"} · ${day(takeoff!.updated_at)}`} open={measureLink && !measure.report ? { label: "Open the roof", to: measureLink, icon: "map" } : null} />
+            <SidePicture src={picture} alt={t("The roof drawn on the aerial photo, {title}", { title: localizedMeasurementTitle(takeoff!.title) })} ground="roof" tag={measure.report ? t("Roof report · {date}", { date: day(takeoff!.updated_at) }) : t("Measured · {date}", { date: day(takeoff!.updated_at) })} open={measureLink && !measure.report ? { label: t("Open the roof"), to: measureLink, icon: "map" } : null} />
           ) : (
-            <p className={styles.sideNote}>{measure.report ? `From a roof report, ${day(takeoff!.updated_at)}` : "No picture of the roof yet. Save it on the map to make one."}</p>
+            <p className={styles.sideNote}>{measure.report ? t("From a roof report, {date}", { date: day(takeoff!.updated_at) }) : t("No picture of the roof yet. Save it on the map to make one.")}</p>
           )}
           {legend.length > 0 && (
-            <ul className={styles.legend} aria-label="The roof's edges">
+            <ul className={styles.legend} aria-label={t("The roof's edges")}>
               {legend.map((e) => (
-                <li key={e.key}><i style={{ background: e.color }} aria-hidden="true" />{e.label} {e.feet.toLocaleString()} ft</li>
+                <li key={e.key}><i style={{ background: e.color }} aria-hidden="true" />{t("{label} {feet} ft", { label: e.label, feet: formatNumber(e.feet) })}</li>
               ))}
             </ul>
           )}
-          <SideFacts rows={facts} label="The roof as measured" />
+          <SideFacts rows={facts} label={t("The roof as measured")} />
         </SideBlock>
       )}
 
       {atVisit && yesRange ? (
-        <SideBlock title={`${first ? `${first}'s` : "Their"} range`}>
-          <SideMoney amount={formatMoney(yesRange.low)} suffix={`to ${formatMoney(yesRange.high)}`} />
+        <SideBlock title={first ? t("{name}'s range", { name: first }) : t("Their range")}>
+          <SideMoney amount={formatMoney(yesRange.low)} suffix={t("to {amount}", { amount: formatMoney(yesRange.high) })} />
           <SideFacts
             rows={[
-              { label: "Estimate now", value: formatMoney(estimateNow) },
-              figures ? { label: "Cost", value: `${formatMoney(figures.cost)}${figures.costPartial ? "+" : ""}` } : null,
-              figures?.margin != null ? { label: "Keeps", value: `${figures.margin}%` } : null,
-              { label: "Room to the top", value: formatMoney(Math.max(0, yesRange.high - estimateNow)) },
+              { label: t("Estimate now"), value: formatMoney(estimateNow) },
+              figures ? { label: t("Cost"), value: `${formatMoney(figures.cost)}${figures.costPartial ? "+" : ""}` } : null,
+              figures?.margin != null ? { label: t("Keeps"), value: `${figures.margin}%` } : null,
+              { label: t("Room to the top"), value: formatMoney(Math.max(0, yesRange.high - estimateNow)) },
             ]}
           />
         </SideBlock>
       ) : figures ? (
-        <SideBlock title={signed ? "Signed" : `Your numbers${viewedCard && quote.options.length > 1 ? ` for ${viewedCard.tier ?? viewedCard.option.name}` : ""}`} action={<span className={styles.private}><Icon name="lock" size={12} />{first ? `${first} never sees these` : "Only your team"}</span>}>
+        <SideBlock
+          title={signed ? t("Signed") : viewedCard && quote.options.length > 1 ? t("Your numbers for {option}", { option: viewedCard.tier ?? viewedCard.option.name }) : t("Your numbers")}
+          action={<span className={styles.private}><Icon name="lock" size={12} />{first ? t("{name} never sees these", { name: first }) : t("Only your team")}</span>}
+        >
           <SideMoney
             amount={money(signed ? Number(quote.total) : figures.price)}
-            suffix={signed ? (signedOn ? `on ${signedOn}` : undefined) : "before tax"}
-            cost={{ cost: figures.cost, keeps: figures.profit, costText: `${money(figures.cost)}${figures.costPartial ? "+" : ""}`, keepsText: money(figures.profit), pct: figures.margin }}
-            note={figures.costPartial ? "Some lines have no cost in your price list, so the real cost is higher." : figures.pricedAt ? `Materials at your ABC Supply prices, priced ${dayText(figures.pricedAt, tz)}.` : undefined}
+            suffix={signed ? (signedOn ? t("on {date}", { date: signedOn }) : undefined) : t("before tax")}
+            cost={{ cost: figures.cost, keeps: figures.profit, costText: figures.costPartial ? t("{cost}+", { cost: money(figures.cost) }) : money(figures.cost), keepsText: money(figures.profit), pct: figures.margin }}
+            note={figures.costPartial ? t("Some lines have no cost in your price list, so the real cost is higher.") : figures.pricedAt ? t("Materials at your ABC Supply prices, priced {date}.", { date: dayText(figures.pricedAt, tz) }) : undefined}
           />
         </SideBlock>
       ) : null}
 
       {quote.client && (
-        <SideBlock title="Homeowner">
+        <SideBlock title={t("Homeowner")}>
           <SideClient
             name={quote.client.display_name}
             to={`/clients/${quote.client.id}`}
             rows={[
-              quote.property && { label: "Address", value: addressLine(quote.property) },
-              quote.client.phone ? { label: "Phone", value: <a href={`tel:${quote.client.phone}`}>{quote.client.phone}</a> } : null,
-              quote.client.email ? { label: "Email", value: <a href={`mailto:${quote.client.email}`}>{quote.client.email}</a> } : null,
+              quote.property && { label: t("Address"), value: addressLine(quote.property) },
+              quote.client.phone ? { label: t("Phone"), value: <a href={`tel:${quote.client.phone}`}>{quote.client.phone}</a> } : null,
+              quote.client.email ? { label: t("Email"), value: <a href={`mailto:${quote.client.email}`}>{quote.client.email}</a> } : null,
             ]}
           />
         </SideBlock>
       )}
 
       {booking.visit && (booking.when || booking.going) && state !== "signed" && (
-        <SideBlock title="Visit" action={<button type="button" className={flow.linkBtn} onClick={booking.open}>Change</button>}>
-          <SideFacts rows={[{ label: "When", value: booking.when, text: true }, booking.going ? { label: "Who", value: booking.going, text: true } : null]} />
+        <SideBlock title={t("Visit")} action={<button type="button" className={flow.linkBtn} onClick={booking.open}>{t("Change")}</button>}>
+          <SideFacts rows={[{ label: t("When"), value: booking.when, text: true }, booking.going ? { label: t("Who"), value: booking.going, text: true } : null]} />
         </SideBlock>
       )}
 
-      <SideBlock title="Files">
+      <SideBlock title={t("Files")}>
         <SideFiles
           files={[
-            picture ? { icon: "image", name: "Roof picture", end: "PNG", href: picture } : null,
-            priced && { icon: "eye", name: `What ${Who} sees`, end: "Preview", onClick: () => preview.mutate(blankTab()), disabled: preview.isPending },
-            { icon: "quote", name: quote.number ? `Estimate #${quote.number}` : "The estimate", end: "Quote", to: `/quotes/${quote.id}` },
-            photoCount > 0 && { icon: "camera", name: "Photos", end: String(photoCount), onClick: () => scrollToRow("notes") },
+            picture ? { icon: "image", name: t("Roof picture"), end: "PNG", href: picture } : null,
+            priced && { icon: "eye", name: t("What {who} sees", { who: Who }), end: t("Preview"), onClick: () => preview.mutate(blankTab()), disabled: preview.isPending },
+            { icon: "quote", name: quote.number ? t("Estimate #{number}", { number: quote.number }) : t("The estimate"), end: t("Quote"), to: `/quotes/${quote.id}` },
+            photoCount > 0 && { icon: "camera", name: t("Photos"), end: String(photoCount), onClick: () => scrollToRow("notes") },
           ]}
         />
       </SideBlock>
@@ -512,21 +518,21 @@ function ProjectView({ quote, takeoff, extras, fetching, invoices, refresh }: {
   return (
     <>
       <DetailHeader
-        crumb={{ to: ROOFING.path, label: ROOFING.name }}
-        title={quote.title}
+        crumb={{ to: ROOFING.path, label: t(ROOFING.name) }}
+        title={roofingQuoteTitleText(quote.title)}
         meta={[
           quote.client && <Link key="client" className={flow.metaLink} to={`/clients/${quote.client.id}`}>{quote.client.display_name}</Link>,
           quote.property ? addressLine(quote.property) : null,
-          quote.number ? `Estimate #${quote.number}` : null,
+          quote.number ? t("Estimate #{number}", { number: quote.number }) : null,
         ]}
-        actions={<Link className="btn" to={`/quotes/${quote.id}`}><Icon name="quote" size={16} />Open the quote</Link>}
+        actions={<Link className="btn" to={`/quotes/${quote.id}`}><Icon name="quote" size={16} />{t("Open the quote")}</Link>}
         more={[
-          { label: `See what ${Who} sees`, icon: "eye", kbd: "P", disabled: !priced || preview.isPending, onSelect: () => preview.mutate(blankTab()) },
-          { label: takeoff ? "Measure again" : "Measure the roof", icon: "ruler", kbd: "M", hidden: !measureLink || isReportRoof(takeoff), onSelect: () => navigate(measureLink!) },
-          { label: quote.priced_on_site_at ? "Open the site visit" : "Start the site visit", icon: "tablet", kbd: "V", hidden: !reached("visit") || state === "signed" || state === "closed" || !quote.lines.length, onSelect: () => navigate(visitPath) },
+          { label: t("See what {who} sees", { who: Who }), icon: "eye", kbd: "P", disabled: !priced || preview.isPending, onSelect: () => preview.mutate(blankTab()) },
+          { label: takeoff ? t("Measure again") : t("Measure the roof"), icon: "ruler", kbd: "M", hidden: !measureLink || isReportRoof(takeoff), onSelect: () => navigate(measureLink!) },
+          { label: quote.priced_on_site_at ? t("Open the site visit") : t("Start the site visit"), icon: "tablet", kbd: "V", hidden: !reached("visit") || state === "signed" || state === "closed" || !quote.lines.length, onSelect: () => navigate(visitPath) },
           { separator: true },
-          { label: "Open the client", icon: "user", hidden: !quote.client, onSelect: () => navigate(`/clients/${quote.client!.id}`) },
-          { label: job?.number ? `Open job #${job.number}` : "Open the job", icon: "job", hidden: !job, onSelect: () => navigate(`/jobs/${job!.id}`) },
+          { label: t("Open the client"), icon: "user", hidden: !quote.client, onSelect: () => navigate(`/clients/${quote.client!.id}`) },
+          { label: job?.number ? t("Open job #{number}", { number: job.number }) : t("Open the job"), icon: "job", hidden: !job, onSelect: () => navigate(`/jobs/${job!.id}`) },
         ]}
       />
 
@@ -535,9 +541,9 @@ function ProjectView({ quote, takeoff, extras, fetching, invoices, refresh }: {
         <div className={`callout callout-danger ${styles.closed}`} role="status">
           <Icon name="alert" size={16} />
           {signedThenArchived ? (
-            <span className="grow">This estimate was signed, then archived. It stays as it was signed: <Link to={`/quotes/${quote.id}`}>copy it as a new draft from the quote</Link> to pick the work up again.</span>
+            <span className="grow"><T text="This estimate was signed, then archived. It stays as it was signed: <link>copy it as a new draft from the quote</link> to pick the work up again." link={(inner) => <Link to={`/quotes/${quote.id}`}>{inner}</Link>} /></span>
           ) : (
-            <span className="grow">This estimate was marked {quote.status === "lost" ? "lost" : "archived"}. <Link to={`/quotes/${quote.id}`}>Reopen it from the quote</Link> to pick it up again.</span>
+            <span className="grow">{quote.status === "lost" ? <T text="This estimate was marked lost. <link>Reopen it from the quote</link> to pick it up again." link={(inner) => <Link to={`/quotes/${quote.id}`}>{inner}</Link>} /> : <T text="This estimate was marked archived. <link>Reopen it from the quote</link> to pick it up again." link={(inner) => <Link to={`/quotes/${quote.id}`}>{inner}</Link>} />}</span>
           )}
         </div>
       )}

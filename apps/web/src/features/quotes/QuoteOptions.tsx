@@ -26,7 +26,7 @@ import { formatMoneyCents } from "@/lib/format";
 import { T, t } from "@/lib/i18n";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { documentTierWord } from "../documents/build";
+import { canonicalTierWord, documentTierWord } from "../documents/build";
 import { cleanHighlights, isRoofingCompany, MAX_OPTIONS, packagesPath } from "../roofing/data";
 import { HighlightsField, PackagePicker, PackagePicture, TierWords } from "../roofing/PackageCards";
 import { canEditPackages, useRoofPackages } from "../roofing/packages";
@@ -394,12 +394,12 @@ export function AddOptionsDialog({ quote, options, lines, startOver: startingOve
 function EditOptionDialog({ option, onClose, onSaved }: { option: QuoteOptionRow; onClose: () => void; onSaved: () => void }) {
   const tiersId = useId();
   const [name, setName] = useState(option.name);
-  const [tier, setTier] = useState(option.tier ?? "");
+  const [tier, setTier] = useState(option.tier ? documentTierWord(option.tier, t) : "");
   const [highlights, setHighlights] = useState(option.highlights);
   const [warranty, setWarranty] = useState(option.warranty);
   const save = useMutation({
     meta: { inline: true, success: t("Option saved"), tone: "quote" },
-    mutationFn: () => saveOption(option.id, { name: name.trim(), tier: tier.trim() || null, highlights: cleanHighlights(highlights), warranty: warranty.trim() }),
+    mutationFn: () => saveOption(option.id, { name: name.trim(), tier: tier.trim() ? canonicalTierWord(tier, t) : null, highlights: cleanHighlights(highlights), warranty: warranty.trim() }),
     onSuccess: onSaved,
   });
   return (
@@ -415,8 +415,7 @@ function EditOptionDialog({ option, onClose, onSaved }: { option: QuoteOptionRow
             <input className="input" required value={name} maxLength={PACKAGE_LIMITS.name} onChange={(e) => setName(e.target.value.trimStart())} />
           </Field>
           <Field label={t("Tier")} optional className={styles.tierField}>
-            {/* i18n-ignore the tier words as they're saved (TierWords offers the same), which documents put in each client's language */}
-            <input className="input" list={tiersId} value={tier} maxLength={PACKAGE_LIMITS.tier} placeholder="Good, Better…" onChange={(e) => setTier(e.target.value)} />
+            <input className="input" list={tiersId} value={tier} maxLength={PACKAGE_LIMITS.tier} placeholder={t("Good, Better…")} onChange={(e) => setTier(e.target.value)} />
             <TierWords id={tiersId} />
           </Field>
         </div>

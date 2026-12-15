@@ -16,7 +16,7 @@ import { chosenTotals, countsOn, optionBaseTotal, optionTotals, scheduleRows } f
 import { isPackagePicturePath, packagePictureSrc } from "@crewtavo/core/presets";
 import { privacyUrl } from "@crewtavo/core/privacyPolicy";
 import { quotePromoRule } from "@crewtavo/core/promos";
-import { isReportRoof, roofReportOf } from "@crewtavo/core/roofing";
+import { ROOFING_CHIMNEY_PRESET_KEYS, ROOFING_DECKING_PRESET_KEYS, TEAR_OFF_PRESET_KEYS, TEAR_OFF_SECOND_LAYER_PRESET_KEY, isReportRoof, roofReportOf } from "@crewtavo/core/roofing";
 import { brandColor } from "@crewtavo/core/social";
 import { BOOK_ONLINE_MAX } from "@crewtavo/core/bookOnline";
 import { languageChoice, LOCALES, msg, translator, type Locale } from "@crewtavo/core/i18n";
@@ -330,11 +330,26 @@ export function publicApproval(raw: unknown, approvedAt: string | null) {
 }
 
 /** The parts of a quote line the range reads: what's on it, the option it's on, and which line takes off the old roof. */
-interface RangeLine { service_id: string | null; option_id?: string | null; kind?: string | null; name: string; unit: string; unit_price: number; formula: string | null; optional: boolean; selected: boolean }
+interface RangeLine { service_id: string | null; option_id?: string | null; kind?: string | null; preset_key?: string | null; name: string; unit: string; unit_price: number; formula: string | null; optional: boolean; selected: boolean }
 /** A package's quick add, priced from the price list. */
-interface RangeQuickAdd { service_id: string; name: string; unit: string; unit_price: number }
+interface RangeQuickAdd { service_id: string; preset_key?: string | null; name: string; unit: string; unit_price: number }
 
 const TEAR_OFF = /tear|remov|dispos/i;
+// The preset services' keys stay English in a Spanish price list; the name regexes are the fallback for a business's own services.
+const isTearOff = (line: { preset_key?: string | null; name: string }) => (line.preset_key ? TEAR_OFF_PRESET_KEYS.has(line.preset_key) : false) || TEAR_OFF.test(line.name);
+const isDecking = (service: { preset_key?: string | null; name: string }) => (service.preset_key ? ROOFING_DECKING_PRESET_KEYS.has(service.preset_key) : false) || /deck/i.test(service.name);
+const isChimney = (service: { preset_key?: string | null; name: string }) => (service.preset_key ? ROOFING_CHIMNEY_PRESET_KEYS.has(service.preset_key) : false) || /chimney/i.test(service.name);
+const isSecondLayer = (service: { preset_key?: string | null; name: string }) => service.preset_key === TEAR_OFF_SECOND_LAYER_PRESET_KEY || (/layer/i.test(service.name) && isTearOff(service));
+const layerCount = (formula: string | null) => Number(/^\(.*\) \* (\d+)$/.exec(formula ?? "")?.[1] ?? 1);
+
+/** Quote lines with their price-list services' stable preset keys filled in (the key isn't a line column). */
+async function withPresetKeys<T extends { service_id: string | null; preset_key?: string | null }>(admin: ReturnType<typeof adminClient>, companyId: string, lines: readonly T[]): Promise<T[]> {
+  const ids = [...new Set(lines.map((line) => line.service_id).filter((id): id is string => Boolean(id)))];
+  if (!ids.length) return [...lines];
+  const rows = must(await admin.from("services").select("id, preset_key").eq("company_id", companyId).in("id", ids));
+  const keys = new Map(rows.map((row) => [row.id, row.preset_key]));
+  return lines.map((line) => (!line.preset_key && line.service_id && keys.get(line.service_id) ? { ...line, preset_key: keys.get(line.service_id) } : line));
+}
 // "Each" and the like read as a plain price ("$650"); anything else as "$95 a sheet".
 const perUnit = (unit: string) => (/^(ea|each|lump ?sum|job|flat)$/i.test(unit.trim()) ? null : unit.trim() || null);
 
@@ -351,14 +366,15 @@ export function rangeDetails(lines: readonly RangeLine[], quickAdds: readonly Ra
   const onIt = new Set(counted.map((l) => l.service_id).filter(Boolean));
   const offered = quickAdds.filter((q) => !onIt.has(q.service_id) && Number(q.unit_price) > 0);
   const item = (name: string, price: number, unit: string) => ({ name, price: Number(price), per: perUnit(unit) });
-  const decking = offered.filter((q) => /deck/i.test(q.name)).map((q) => item(q.name, q.unit_price, q.unit));
-  const chimney = offered.filter((q) => /chimney/i.test(q.name)).map((q) => item(q.name, q.unit_price, q.unit));
-  const tearOff = counted.find((l) => l.formula && TEAR_OFF.test(l.name) && Number(l.unit_price) > 0);
-  const extraLayer = quickAdds.find((q) => /layer/i.test(q.name) && TEAR_OFF.test(q.name) && Number(q.unit_price) > 0) ?? tearOff;
+  const decking = offered.filter(isDecking).map((q) => item(q.name, q.unit_price, q.unit));
+  const chimney = offered.filter(isChimney).map((q) => item(q.name, q.unit_price, q.unit));
+  const tearOff = counted.find((l) => l.formula && isTearOff(l) && Number(l.unit_price) > 0);
+  const extraLayer = quickAdds.find((q) => isSecondLayer(q) && Number(q.unit_price) > 0) ?? tearOff;
   const layer = tearOff && extraLayer ? [item("Another layer of old shingles", extraLayer.unit_price, extraLayer.unit)] : [];
   return {
     included: [...new Set(counted.map((l) => l.name.trim()).filter(Boolean))],
     maybe: [...decking.slice(0, 1), ...layer, ...decking.slice(1), ...chimney].slice(0, 3),
+    tear_off_layers: tearOff ? layerCount(tearOff.formula) : null,
   };
 }
 
@@ -367,11 +383,11 @@ async function packageQuickAdds(admin: ReturnType<typeof adminClient>, companyId
   const { data: items } = await admin.from("roof_package_items").select("service_id, sort").eq("company_id", companyId).eq("package_id", packageId).eq("kind", "quick").order("sort");
   const ids = (items ?? []).map((i) => i.service_id);
   if (!ids.length) return [];
-  const { data: services } = await admin.from("services").select("id, name, unit, unit_price, active").eq("company_id", companyId).in("id", ids);
+  const { data: services } = await admin.from("services").select("id, name, preset_key, unit, unit_price, active").eq("company_id", companyId).in("id", ids);
   const byId = new Map((services ?? []).filter((s) => s.active !== false).map((s) => [s.id, s]));
   return ids.flatMap((id) => {
     const s = byId.get(id);
-    return s ? [{ service_id: s.id, name: s.name, unit: s.unit, unit_price: Number(s.unit_price) }] : [];
+    return s ? [{ service_id: s.id, preset_key: s.preset_key, name: s.name, unit: s.unit, unit_price: Number(s.unit_price) }] : [];
   });
 }
 
@@ -575,7 +591,7 @@ publicRoutes.get("/hub/:token", async (c) => {
             selected: true,
           }))
         : null;
-      range = { ...between, sent_at: quote.range_sent_at, accepted_at: quote.range_accepted_at, ...rangeDetails(sentLines ?? lines, quickAdds, shown) };
+      range = { ...between, sent_at: quote.range_sent_at, accepted_at: quote.range_accepted_at, ...rangeDetails(await withPresetKeys(admin, l.c, sentLines ?? lines), quickAdds, shown) };
     }
     // Each option's own range. A range that was sent keeps the lines it was sent with, so editing the
     // estimate after doesn't move an option's range away from the range the homeowner got (an option

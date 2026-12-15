@@ -224,6 +224,14 @@ const ASSEMBLED: Record<string, string[]> = {
   ...Object.fromEntries(ASSISTANT_TEAM_BODIES.map(([english]) => [english, ["%s's AI assistant %s", english.replace("{name}'s AI assistant ", "").replace(/\{\w+\}/g, "%s")]])),
 };
 
+// A measure-on-site reason isn't written by the database: quote_handed copies the canonical reason
+// saved on the quote into the notification. Its exact app wording is covered by the roofing tests;
+// here the migration only has to show that the column is copied.
+for (const reason of ["Trees cover the roof", "The aerial is old or blurry", "Too cut up to trace"]) {
+  ASSEMBLED[reason] = ["measure_on_site_reason"];
+  ASSEMBLED[`${reason}. {note}`] = ["measure_on_site_reason"];
+}
+
 /** Titles the server's code writes, not the database: what the code makes of one, to read against the shape. */
 const WRITTEN_IN_CODE: Record<string, string[]> = {
   "Job #{number} for {client} is at {margin}% profit, below your {percent}%": [profitAlertText({ number: 12, client: "Ana Ortiz" }, 7.6, 20)],
@@ -407,6 +415,30 @@ describe("notifications to the team, in Spanish", () => {
     expect(translateNotice("es", odd)).toBe(odd);
   });
 
+  it("reads the roofing starter rule's notice to book the site visit, and leaves a rewritten one alone", () => {
+    expect(es("quote", "Ana Ortiz wants a visit", "They said yes to the price range for “Smith roof”. Book the site visit.")).toEqual({
+      title: "Ana Ortiz quiere una visita",
+      body: "Se aceptó el rango de precios de “Smith roof”. Agenda la visita en sitio.",
+    });
+    const rewritten = { kind: "quote", title: "Ana Ortiz wants a visit", body: "They said yes. Call them today." };
+    expect(translateNotice("es", rewritten)).toBe(rewritten);
+  });
+
+  it("reads a roofing quote handed to a salesperson, with the fixed measure-on-site reason translated and typed words kept", () => {
+    expect(es("quote", "Measure the roof on site: Smith roof", "Dana Whitfield · 12 Oak St, Carmel\nTrees cover the roof. The back half is under the oaks")).toEqual({
+      title: "Mide el techo en sitio: Smith roof",
+      body: "Dana Whitfield · 12 Oak St, Carmel\nLos árboles cubren el techo. The back half is under the oaks",
+    });
+    expect(es("quote", "Measure the roof on site: Smith roof", "Dana Whitfield · 12 Oak St, Carmel\nSolar panels hide the ridge")).toEqual({
+      title: "Mide el techo en sitio: Smith roof",
+      body: "Dana Whitfield · 12 Oak St, Carmel\nSolar panels hide the ridge",
+    });
+    expect(es("quote", "Estimate #12 is yours: Smith roof", "Dana Whitfield · 12 Oak St, Carmel")).toEqual({
+      title: "El estimado #12 es tuyo: Smith roof",
+      body: "Dana Whitfield · 12 Oak St, Carmel",
+    });
+  });
+
   it("reads a machine coming due, and a client asking to move a visit", () => {
     expect(es("equipment", "Oil change is coming due on Truck 2", "Due Nov 20 or at 5,000 miles (now 4,820)")).toEqual({
       title: "Oil change ya casi toca en Truck 2",
@@ -476,6 +508,11 @@ describe("notifications to the team, in Spanish", () => {
     expect(translateError("es", "The lines and tax come to $86.40, not the $90.00 total. Check them.")).toBe("Las líneas y el impuesto suman $86.40, no el total de $90.00. Revísalos.");
     // Sending from the field to someone whose texts are off.
     expect(translateError("es", "Texts off")).toBe("Mensajes de texto desactivados");
+    expect(translateError("es", "Add an email address for Alex Morgan first.")).toBe("Agrega primero un correo para Alex Morgan.");
+    expect(translateError("es", "Add an email address for this client first.")).toBe("Agrega primero un correo para este cliente.");
+    expect(translateError("es", "That email address doesn't look right.")).toBe("Ese correo no parece válido.");
+    expect(translateError("es", "Add a phone number for Alex Morgan first.")).toBe("Agrega primero un número de teléfono para Alex Morgan.");
+    expect(translateError("es", "Couldn't send it just now. Try again in a minute.")).toBe("No se pudo enviar en este momento. Intenta de nuevo en un minuto.");
     expect(translateError("es", "Pat Lee asked not to be texted, so texts to them are off. Send it by email instead.")).toBe("Pat Lee pidió no recibir mensajes de texto, así que están desactivados. Envíalo por correo.");
     expect(translateError("es", "540-555-0133 asked not to be texted, so Crewtavo can't text it.")).toBe("540-555-0133 pidió no recibir mensajes de texto, así que Crewtavo no puede enviarle.");
   });
@@ -488,6 +525,29 @@ describe("notifications to the team, in Spanish", () => {
     expect(translateError("es", "The pitch for Porch should look like 7/12.")).toBe("La inclinación de Porch debe escribirse como 7/12.");
     expect(translateError("es", "Google has no roof data for this location. Measure the pitch on site.")).toBe("Google no tiene datos del techo de este lugar. Mide la inclinación en el sitio.");
     expect(translateError("es", "Roof insights isn't turned on yet. Ask whoever set up Crewtavo to add it.")).toBe("Esa función todavía no está activada. Pídele a quien configuró Crewtavo que la active.");
+  });
+
+  it("reads the roofing office's package, formula and ABC Supply errors", () => {
+    expect(translateError("es", "This estimate was already signed, so it can't change.")).toBe("Este estimado ya se firmó, así que no se puede cambiar.");
+    expect(translateError("es", "Measure the roof first.")).toBe("Mide el techo primero.");
+    expect(translateError("es", "The Architectural shingle formula can't be worked out for this roof: \"eave_ft\" has no value yet.")).toBe('No se puede calcular la fórmula de Architectural shingle para este techo: "eave_ft" no tiene valor todavía.');
+    expect(translateError("es", "The roof hasn't been measured yet")).toBe("El techo aún no se ha medido");
+    expect(translateError("es", "None on this roof")).toBe("Nada en este techo");
+    expect(translateError("es", "They already said yes to this range. Book the visit, or send the exact price.")).toBe("Ya dijeron que sí a este rango. Agenda la visita o envía el precio exacto.");
+    expect(translateError("es", "Ana already said yes to this range. Book the visit, or send the exact price.")).toBe("Ana ya dijo que sí a este rango. Agenda la visita o envía el precio exacto.");
+    expect(translateError("es", "Enter the roof's size in squares or square feet.")).toBe("Escribe el tamaño del techo en cuadrados o pies cuadrados.");
+    expect(translateError("es", "Enter the predominant pitch, like 6/12. A flat roof is 0/12.")).toBe("Escribe la inclinación predominante, como 6/12. Un techo plano es 0/12.");
+    expect(translateError("es", "That pitch doesn't read. Write it like 6/12.")).toBe("Esa inclinación no se lee. Escríbela como 6/12.");
+    expect(translateError("es", "Hips are a length in feet, or 0.")).toBe("Las limatesas son una longitud en pies, o 0.");
+    expect(translateError("es", "Waste is 0 to 100%.")).toBe("El desperdicio es de 0 a 100%.");
+  });
+
+  it("reads ABC Supply's price notes and fixed answers, and leaves its own words as they came", () => {
+    expect(translateError("es", "ABC Supply doesn't carry this any more. Replace it in Roofing → Catalog.")).toBe("ABC Supply ya no lo tiene. Reemplázalo en Techos → Catálogo.");
+    expect(translateError("es", "ABC Supply doesn't sell this by the BD any more. Replace it in Roofing → Catalog.")).toBe("ABC Supply ya no lo vende por BD. Reemplázalo en Techos → Catálogo.");
+    expect(translateError("es", "The branch hasn't priced this yet. Call the branch for a price.")).toBe("La sucursal aún no le ha puesto precio. Llama a la sucursal para pedirlo.");
+    expect(translateError("es", "ABC Supply didn't share what you usually buy. ABC Supply is busy right now. Try again in a minute.")).toBe("ABC Supply no compartió lo que sueles comprar. ABC Supply está ocupado ahora mismo. Inténtalo en un minuto.");
+    expect(translateError("es", "ABC Supply couldn't use that: branch closed.")).toBe("ABC Supply no pudo usar eso: branch closed.");
   });
 
   it("reads the errors a client can meet in the Hub and on a booking form, with usted", () => {

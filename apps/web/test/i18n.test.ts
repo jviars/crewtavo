@@ -103,10 +103,10 @@ describe("the check for English typed outside t()", () => {
         const typing = names.length === 1 ? \`\${names[0]} is typing…\` : "Several people are typing…";
         const note = \`\${when} at \${clock}\`;
         const label = () => "Nobody assigned";
-        return <Cards empty={<NewGuideButton label="Write a guide" />} placeholder={placeholder} />;
+        return <Cards empty={<NewGuideButton label="Write a guide" />} placeholder={placeholder} lede={<span>Nested attribute copy</span>} />;
       }
     `);
-    for (const text of ["`Message ${channel.name}`", "`Message #${channel.name}`", "Not scheduled yet", " · Anytime", "Moved to unscheduled", "no crew", "Team member", "Pinned to the top of the knowledge base", "Unpinned", "`${names[0]} is typing…`", "Several people are typing…", "`${when} at ${clock}`", "Nobody assigned", "Write a guide"]) {
+    for (const text of ["`Message ${channel.name}`", "`Message #${channel.name}`", "Not scheduled yet", " · Anytime", "Moved to unscheduled", "no crew", "Team member", "Pinned to the top of the knowledge base", "Unpinned", "`${names[0]} is typing…`", "Several people are typing…", "`${when} at ${clock}`", "Nobody assigned", "Write a guide", "Nested attribute copy"]) {
       expect(leaks, text).toContain(text);
     }
   });

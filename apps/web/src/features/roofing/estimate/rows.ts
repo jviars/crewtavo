@@ -7,8 +7,9 @@
  * for the option being looked at (core money.ts countsOn and optionTotals).
  */
 import { isSiteAdjustment, marginPct, type LineChange, type SnapshotLine } from "@crewtavo/core/estimates";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { countsOn, lineTotal, optionTotals, quoteTotals, toCents, type Amount, type TotalsPromo } from "@crewtavo/core/money";
-import { STEEP_RISE } from "@crewtavo/core/roofing";
+import { STEEP_RISE, TEAR_OFF_SECOND_LAYER_PRESET_KEY } from "@crewtavo/core/roofing";
 import { dateLocale, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
 import { msg, t } from "@/lib/i18n";
 import { formulaValue } from "../../paving/data";
@@ -100,13 +101,13 @@ export function countLabel(quantity: number, name: string, unit: string): string
   return MEASURE.test(unitKey(unit)) ? quantityText(quantity, unit) : countText(quantity);
 }
 
-/** A measured amount: "24.2 squares", "210 ft", "1,250 sq ft". In Spanish: "24,2 cuadrados"; the abbreviations read the same everywhere. */
+/** A measured amount: "24.2 squares", "210 ft", "1,250 sq ft". In Spanish the app's own units read "cuadrados", "pies" and "pies²"; a unit the business typed stays as typed. */
 export function quantityText(quantity: number, unit: string): string {
   const u = unitKey(unit);
   if (/^(sq|squares?)$/.test(u)) return t.plural(quantity, { one: "{n} square", other: "{n} squares" }, { n: formatNumber(quantity, 1) });
-  if (/^(ft|lf|lin ft|linear ft|foot|feet)$/.test(u)) return `${formatNumber(quantity, quantity < 10 && !Number.isInteger(quantity) ? 1 : 0)} ft`;
-  // i18n-ignore "sq ft" is an abbreviation US trade Spanish reads as is
-  if (/^(sq ?ft|sf|sqft|square f(oo|ee)t)$/.test(u)) return `${formatNumber(quantity)} sq ft`;
+  if (/^(ft|lf|lin ft|linear ft|foot|feet)$/.test(u)) return t("{amount} ft", { amount: formatNumber(quantity, quantity < 10 && !Number.isInteger(quantity) ? 1 : 0) });
+  // Compact in English ("1,250 sq ft"); Spanish uses the glossary's pies².
+  if (/^(sq ?ft|sf|sqft|square f(oo|ee)t)$/.test(u)) return t("{amount} sq ft", { amount: formatNumber(quantity) });
   if (MEASURE.test(u)) return `${countText(quantity)} ${u}`;
   return countLabel(quantity, "", unit);
 }
@@ -160,7 +161,8 @@ export const MAX_LAYERS = 3;
  * business prices lower than the first tear-off. Where its package offers one, another layer is
  * that item, so it costs the same from the quick add, from + on the tear-off, and on the homeowner's page.
  */
-export const isExtraLayerService = (s: { name: string; formula: string | null }) => /layer/i.test(s.name) && roofServiceKind(s.formula, s.name) === "tearoff";
+export const isExtraLayerService = (s: { name: string; formula: string | null; preset_key?: string | null }) =>
+  s.preset_key === TEAR_OFF_SECOND_LAYER_PRESET_KEY || (/layer/i.test(s.name) && roofServiceKind(s.formula, s.name, s.preset_key) === "tearoff");
 
 /**
  * - roof: the roof itself, by the square. It stays (change the package to change it).
@@ -171,13 +173,25 @@ export const isExtraLayerService = (s: { name: string; formula: string | null })
  */
 export type RowKind = "roof" | "layers" | "measured" | "count" | "adjustment";
 
-type KindLine = Pick<EstimateLine, "name" | "service_id" | "formula"> & { kind?: EstimateLine["kind"] };
+type KindLine = Pick<EstimateLine, "name" | "service_id" | "formula"> & { kind?: EstimateLine["kind"]; preset_key?: EstimateLine["preset_key"] };
 
 export function lineKind(line: KindLine): RowKind {
   if (isSiteAdjustment(line)) return "adjustment";
   if (!line.formula) return "count";
-  const kind = roofServiceKind(baseFormula(line.formula), baseName(line.name));
+  const kind = roofServiceKind(baseFormula(line.formula), baseName(line.name), line.preset_key);
   return kind === "roof" ? "roof" : kind === "tearoff" ? "layers" : "measured";
+}
+
+/**
+ * Lines with their services' stable preset keys filled in. The key isn't a quote-line column: it
+ * belongs to the price-list service, and stays the same when that service is renamed or translated.
+ */
+export function withPresetKeys<T extends { service_id: string | null; preset_key?: string | null }>(lines: readonly T[], services: ReadonlyArray<{ id: string; preset_key?: string | null }>): Array<T & { preset_key?: string | null }> {
+  const keys = new Map(services.flatMap((s) => (s.preset_key ? [[s.id, s.preset_key] as const] : [])));
+  return lines.map((line) => {
+    if (line.preset_key || !line.service_id || !keys.has(line.service_id)) return line;
+    return { ...line, preset_key: keys.get(line.service_id) };
+  });
 }
 
 /** A line shown while it's still being saved (put back, or just added): its buttons wait for it. */
@@ -258,7 +272,8 @@ type DetailLine = KindLine & Pick<EstimateLine, "quantity" | "unit" | "unit_pric
 export function lineDetail(line: DetailLine, wastePct?: number | null): string {
   const kind = lineKind(line);
   const quantity = Number(line.quantity);
-  const description = line.description?.trim() || null;
+  const trimmed = line.description?.trim();
+  const description = trimmed ? translateLine(t.locale, trimmed) : null;
   if (kind === "adjustment") return description ?? t("Set on site");
   const per = unitPricePhrase(Number(line.unit_price), line.unit);
   if (kind === "count") return [description, per].filter(Boolean).join(" · ");
@@ -278,6 +293,8 @@ export function lineDetail(line: DetailLine, wastePct?: number | null): string {
 
 /** A line taken off on this screen, kept to show crossed out with Put back (and its place). */
 export interface RemovedLine extends SnapshotLine {
+  /** Its service's stable preset key when the estimate knows it (not necessarily saved in the range snapshot). */
+  preset_key?: string | null;
   sort: number | null;
   description?: string | null;
 }
@@ -331,14 +348,17 @@ export const counts = (l: Pick<EstimateLine, "option_id" | "optional" | "selecte
 
 function labels(kind: RowKind, name: string, unit: string, quantity: number, formula: string | null, shared: boolean): { lessLabel: string; moreLabel: string } {
   const off = (what: string) => (shared ? t("Take {what} off every option", { what }) : t("Take {what} off", { what }));
+  // The amount's word is read from the canonical English name (Spanish isn't pluralized here); the
+  // name in the label itself is the display one, with only the app's own generated wording translated.
+  const shown = translateLine(t.locale, name);
   if (kind === "layers") return { lessLabel: layersOf(formula) > 1 ? t("One fewer layer") : off(baseName(name)), moreLabel: t("One more layer") };
   if (kind === "count") {
     const noun = countNoun(name, unit)?.[0];
-    const fewer = noun ? t("One fewer {what}", { what: noun }) : t("One fewer of {name}", { name });
-    const more = noun ? t("One more {what}", { what: noun }) : t("One more of {name}", { name });
-    return { lessLabel: quantity <= 1 ? off(name) : fewer, moreLabel: more };
+    const fewer = noun ? t("One fewer {what}", { what: noun }) : t("One fewer of {name}", { name: shown });
+    const more = noun ? t("One more {what}", { what: noun }) : t("One more of {name}", { name: shown });
+    return { lessLabel: quantity <= 1 ? off(shown) : fewer, moreLabel: more };
   }
-  return { lessLabel: off(name), moreLabel: "" };
+  return { lessLabel: off(shown), moreLabel: "" };
 }
 
 /** The estimate's rows: the roof's (from the measurements) and everything else, in order. */
@@ -358,6 +378,7 @@ export function estimateRows(lines: readonly EstimateLine[], options: RowOptions
     const kind = lineKind(line);
     const quantity = Number(line.quantity);
     const shared = optionId !== null && line.option_id == null;
+    const name = translateLine(t.locale, line.name);
     return {
       at: line.sort,
       order,
@@ -366,7 +387,7 @@ export function estimateRows(lines: readonly EstimateLine[], options: RowOptions
         kind,
         line,
         removed: null,
-        name: line.name,
+        name,
         detail: lineDetail(line, options.wastePct),
         quantity: kind === "count" ? countLabel(quantity, line.name, line.unit) : kind === "layers" ? t.plural(layersOf(line.formula), { one: "{n} layer", other: "{n} layers" }, { n: layersOf(line.formula) }) : null,
         amount: lineTotal(line.quantity, line.unit_price),
@@ -403,6 +424,7 @@ export function estimateRows(lines: readonly EstimateLine[], options: RowOptions
       }
     }
     const kind = lineKind(r);
+    const name = translateLine(t.locale, r.name);
     placed.push({
       at,
       order: extra++,
@@ -411,7 +433,7 @@ export function estimateRows(lines: readonly EstimateLine[], options: RowOptions
         kind: kind === "roof" ? "measured" : kind,
         line: null,
         removed: r,
-        name: r.name,
+        name,
         detail: lineDetail(r, options.wastePct),
         quantity: null,
         amount: r.total ?? lineTotal(r.quantity, r.unit_price),
@@ -441,6 +463,7 @@ export function removedLine(line: EstimateLine): RemovedLine {
     id: line.id,
     option_id: line.option_id,
     service_id: line.service_id,
+    preset_key: line.preset_key,
     name: line.name,
     quantity: Number(line.quantity),
     unit: line.unit,
@@ -521,9 +544,10 @@ export function searchServices<S extends Pick<EstimateService, "name" | "categor
 
 /** "Chimney flashing, 1 chimney", "Rotten decking, 6 sheets", or the name for a measured line or one taken off. */
 export function changeLabel(change: Pick<LineChange, "kind" | "name" | "unit" | "to">): string {
-  if (change.kind === "removed" || change.to === null) return change.name;
+  const name = translateLine(t.locale, change.name);
+  if (change.kind === "removed" || change.to === null) return name;
   const u = unitKey(change.unit);
-  return !MEASURE.test(u) ? `${change.name}, ${countLabel(change.to, change.name, change.unit)}` : change.name;
+  return !MEASURE.test(u) ? `${name}, ${countLabel(change.to, change.name, change.unit)}` : name;
 }
 
 /** What the changes add up to, to the cent. */
@@ -766,12 +790,11 @@ export function lineSource(line: KindLine, own: ReadonlySet<string>): LineSource
   if (kind === "adjustment") return "site";
   if (kind === "roof" || kind === "layers") return "roof";
   if (kind === "measured") {
-    const key = baseFormula(line.formula!).replace(/\s+/g, "");
+    const key = baseFormula(line.formula!).replace(/\s+/g, "").split("+").sort().join("+");
     if (key === "steep_squares") return "steep";
-    const what = measuredWhat(line.formula) ?? "";
-    if (/^(ridge|hips|ridges and hips)$/.test(what)) return "ridge";
-    if (what === "valleys") return "valleys";
-    if (/eaves|rakes/.test(what)) return "edges";
+    if (key === "ridge_ft" || key === "hip_ft" || key === "hip_ft+ridge_ft") return "ridge";
+    if (key === "valley_ft") return "valleys";
+    if (key === "eave_ft+rake_ft" || key === "eave_ft+valley_ft" || key === "eave_ft" || key === "rake_ft") return "edges";
     return "roof";
   }
   return line.service_id && own.has(line.service_id) ? "package" : "added";
@@ -780,12 +803,13 @@ export function lineSource(line: KindLine, own: ReadonlySet<string>): LineSource
 /** A short amount for the table's Amount column: "29.6 sq", "219 ft", "3 ea". */
 export function amountText(quantity: number, unit: string): string {
   const u = unitKey(unit);
-  // i18n-ignore "sq" is an abbreviation US trade Spanish reads as is
-  if (/^(sq|squares?)$/.test(u)) return `${formatNumber(quantity, 1)} sq`;
-  if (/^(ft|lf|lin ft|linear ft|foot|feet)$/.test(u)) return `${formatNumber(quantity, quantity < 10 && !Number.isInteger(quantity) ? 1 : 0)} ft`;
-  // i18n-ignore "sq ft" is an abbreviation US trade Spanish reads as is
-  if (/^(sq ?ft|sf|sqft|square f(oo|ee)t)$/.test(u)) return `${formatNumber(quantity)} sq ft`;
-  return `${countText(quantity)} ${u || "ea"}`;
+  // Compact in English ("29.6 sq", "219 ft"); Spanish uses the glossary's words.
+  if (/^(sq|squares?)$/.test(u)) return t("{amount} sq", { amount: formatNumber(quantity, 1) });
+  if (/^(ft|lf|lin ft|linear ft|foot|feet)$/.test(u)) return t("{amount} ft", { amount: formatNumber(quantity, quantity < 10 && !Number.isInteger(quantity) ? 1 : 0) });
+  if (/^(sq ?ft|sf|sqft|square f(oo|ee)t)$/.test(u)) return t("{amount} sq ft", { amount: formatNumber(quantity) });
+  if (!u || u === "ea") return t.plural(quantity, { one: "{count} ea", other: "{count} ea" }, { count: countText(quantity) });
+  if (u === "each") return t.plural(quantity, { one: "{count} each", other: "{count} each" }, { count: countText(quantity) });
+  return `${countText(quantity)} ${u}`;
 }
 
 /**

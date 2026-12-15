@@ -3,8 +3,11 @@
  * where prices come from, the catalog's items, and the materials in a price list's services.
  * Roofing → Catalog (features/roofing/catalog) browses the catalog by these.
  */
+import { translateError } from "@crewtavo/core/i18n/patterns";
+import { supplierUnitWords } from "@crewtavo/core/materials";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { api, supabase, unwrap } from "@/lib/api";
+import { getLocale, msg, t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 export interface Supplier {
@@ -142,6 +145,12 @@ export function useSupplier() {
   });
 }
 
+/**
+ * What the supplier or Crewtavo wrote about a price, in the reader's language. ABC can write a
+ * line of its own here too; one with no row in the error table stays exactly as it came.
+ */
+export const materialNoteText = (note: string | null | undefined) => (note ? translateError(getLocale(), note) : null);
+
 /** The materials in these services, in order. */
 export function useServiceMaterials(serviceIds: string[]) {
   const { company } = useSession();
@@ -154,11 +163,23 @@ export function useServiceMaterials(serviceIds: string[]) {
 }
 
 /** ABC's unit codes in words, for answers that give only the code (what an account usually buys). */
-const UOM_WORDS: Record<string, string> = { BD: "Bundle", RL: "Roll", PC: "Piece", EA: "Each", BX: "Box", SQ: "Square", LF: "Linear foot", FT: "Foot", TB: "Tube", CT: "Carton", CS: "Case", PA: "Pail", PL: "Pail", GL: "Gallon", SH: "Sheet", PR: "Pair" };
-export const uomWord = (code: string) => UOM_WORDS[code.trim().toUpperCase()] ?? code;
+const UOM_WORDS: Record<string, string> = { BD: msg("Bundle"), RL: msg("Roll"), PC: msg("Piece"), EA: msg("Each", "unit"), BX: msg("Box", "unit"), SQ: msg("Square"), LF: msg("Linear foot"), FT: msg("Foot"), TB: msg("Tube"), CT: msg("Carton"), CS: msg("Case"), PA: msg("Pail"), PL: msg("Pail"), GL: msg("Gallon"), SH: msg("Sheet"), PR: msg("Pair") };
+export const uomWord = (code: string) => { const word = UOM_WORDS[code.trim().toUpperCase()]; return word ? t(word) : code; };
 
-/** A unit's name in the singular, lower case: "bundle". */
-export const uomName = (m: { uom: string; uom_name?: string | null }) => (m.uom_name ?? m.uom).toLowerCase();
+/** A canonical supplier unit as a label: as ABC wrote it in English, translated in Spanish. */
+export const supplierUnitLabel = (name: string) => supplierUnitWords(name, 1, t) ?? name;
+
+/** A unit's name in the singular, lower case: "bundle" / "bulto". */
+export const supplierUnitName = (name: string) => supplierUnitLabel(name).toLowerCase();
+
+/**
+ * A supplier unit for this many, lower case. English keeps the app's plain trailing-s plural;
+ * Spanish pluralizes only the canonical supplier vocabulary and leaves anything else as written.
+ */
+export const supplierUnitAmount = (name: string, count: number) => supplierUnitWords(name, count, t) ?? (count === 1 || t.locale !== "en" ? supplierUnitName(name) : `${supplierUnitName(name)}s`);
+
+/** A stored material unit's name in the singular, lower case. */
+export const uomName = (m: { uom: string; uom_name?: string | null }) => supplierUnitName(m.uom_name ?? m.uom);
 
 /**
  * What to search the supplier's catalog for first, from a service's name: the kind of material it
@@ -207,18 +228,18 @@ export interface CatalogCategory {
 }
 
 export const CATALOG_CATEGORIES: CatalogCategory[] = [
-  { key: "shingles", name: "Shingles", search: "shingles", icon: "roofing" },
-  { key: "ridge", name: "Hip & ridge", search: "ridge cap", icon: "line" },
-  { key: "starter", name: "Starter strip", search: "starter", icon: "line" },
-  { key: "underlayment", name: "Underlayment", search: "underlayment", icon: "layers" },
-  { key: "ice", name: "Ice & water", search: "ice water", icon: "cloud" },
-  { key: "drip", name: "Drip edge", search: "drip edge", icon: "ruler" },
-  { key: "valley", name: "Valley & flashing", search: "flashing", icon: "area" },
-  { key: "vents", name: "Vents", search: "vent", icon: "cloud" },
-  { key: "boots", name: "Pipe boots", search: "pipe boot", icon: "pin" },
-  { key: "nails", name: "Nails & fasteners", search: "nails", icon: "bolt" },
-  { key: "sealant", name: "Sealants", search: "sealant", icon: "pen" },
-  { key: "metal", name: "Metal roofing", search: "standing seam", icon: "package" },
+  { key: "shingles", name: msg("Shingles"), search: "shingles", icon: "roofing" },
+  { key: "ridge", name: msg("Hip & ridge"), search: "ridge cap", icon: "line" },
+  { key: "starter", name: msg("Starter strip"), search: "starter", icon: "line" },
+  { key: "underlayment", name: msg("Underlayment"), search: "underlayment", icon: "layers" },
+  { key: "ice", name: msg("Ice & water"), search: "ice water", icon: "cloud" },
+  { key: "drip", name: msg("Drip edge"), search: "drip edge", icon: "ruler" },
+  { key: "valley", name: msg("Valley & flashing"), search: "flashing", icon: "area" },
+  { key: "vents", name: msg("Vents"), search: "vent", icon: "cloud" },
+  { key: "boots", name: msg("Pipe boots"), search: "pipe boot", icon: "pin" },
+  { key: "nails", name: msg("Nails & fasteners"), search: "nails", icon: "bolt" },
+  { key: "sealant", name: msg("Sealants"), search: "sealant", icon: "pen" },
+  { key: "metal", name: msg("Metal roofing"), search: "standing seam", icon: "package" },
 ];
 
 /** The same supplier item, sold by the same unit. */

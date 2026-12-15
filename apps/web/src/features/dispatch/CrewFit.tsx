@@ -2,15 +2,17 @@
  * Under a visit's crew (VisitDialog): what doesn't fit (outside the crew's zones, a skill nobody on it
  * has, a full day), and the crews that do fit, to pick with a click. Worked out here from the business's
  * zones, skills and capacity (core dispatch.ts) and the day's schedule; nothing is blocked. Shows only
- * once the business has zones, skills or a crew's capacity set. Office screen: English, as
- * VisitDialog is.
+ * once the business has zones, skills or a crew's capacity set. Shown where a job is being scheduled.
  */
+import { orList } from "@crewtavo/core/andList";
 import { crewFit, rankCrews, visitHours, type CrewFit } from "@crewtavo/core/dispatch";
 import { useQuery } from "@tanstack/react-query";
 import { Icon } from "@/components/ui/Icon";
 import { api, supabase, unwrap } from "@/lib/api";
+import { formatNumber } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
-import { useDispatchSetup, useJobNeeds, usePlace, skillNames } from "./dispatchData";
+import { useDispatchSetup, useJobNeeds, usePlace } from "./dispatchData";
 import styles from "./dispatch.module.css";
 
 /** A visit on the day's schedule, as /schedule gives it. */
@@ -23,16 +25,21 @@ interface DayRow {
   job?: { visit_duration_min?: number | null } | null;
 }
 
-const hoursText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} ${n === 1 ? "hour" : "hours"}`;
-const listNames = (names: string[]) => (names.length <= 2 ? names.join(" or ") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`);
+const hourAmount = (n: number) => (t.locale === "en" ? `${Number.isInteger(n) ? n : n.toFixed(1)}` : formatNumber(n, Number.isInteger(n) ? 0 : 1));
+const hoursText = (n: number) => t.plural(n, { one: "{count} hour", other: "{count} hours" }, { count: hourAmount(n) });
+const visitsText = (n: number) => t.plural(n, { one: "{count} visit", other: "{count} visits" }, { count: n });
+const listNames = (names: string[]) => orList(names, t);
 
 /** Why a crew doesn't fit, a line each. */
 export function fitProblems(fit: CrewFit, crewName: string, skillText: (ids: string[]) => string): string[] {
   const out: string[] = [];
-  if (fit.in_zone === false) out.push(`Outside ${crewName}'s ${fit.zones.length === 1 ? "zone" : "zones"} (${listNames(fit.zones)}).`);
-  if (fit.missing.length) out.push(`Nobody on it has ${skillText(fit.missing)}.`);
-  if (fit.over_hours) out.push(`Over ${crewName}'s day: ${hoursText(fit.hours)} of ${fit.capacity_hours}.`);
-  else if (fit.over_visits) out.push(`Over ${crewName}'s day: ${fit.visits} visits of ${fit.capacity_visits}.`);
+  if (fit.in_zone === false) {
+    const names = listNames(fit.zones);
+    out.push(fit.zones.length === 1 ? t("Outside {crew}'s zone ({names}).", { crew: crewName, names }) : t("Outside {crew}'s zones ({names}).", { crew: crewName, names }));
+  }
+  if (fit.missing.length) out.push(t("Nobody on it has {skills}.", { skills: skillText(fit.missing) }));
+  if (fit.over_hours) out.push(t("Over {crew}'s day: {used} of {capacity}.", { crew: crewName, used: hoursText(fit.hours), capacity: hourAmount(fit.capacity_hours ?? 0) }));
+  else if (fit.over_visits) out.push(t("Over {crew}'s day: {visits} of {capacity}.", { crew: crewName, visits: visitsText(fit.visits), capacity: fit.capacity_visits }));
   return out;
 }
 
@@ -91,8 +98,8 @@ export function CrewFitNote({ visitId, jobId, propertyId, date, crewId, people, 
       day: others.filter((v) => v.crew_id === id).map((v) => ({ id: v.id, hours: visitHours(v) })),
       hours,
     });
-  const nameOf = (id: string) => crews.find((c) => c.id === id)?.name ?? "This crew";
-  const skillText = (ids: string[]) => skillNames(ids, s.skills).replace(/, ([^,]*)$/, " or $1");
+  const nameOf = (id: string) => crews.find((c) => c.id === id)?.name ?? t("This crew");
+  const skillText = (ids: string[]) => orList(ids.map((id) => s.skills.find((skill) => skill.id === id)?.name).filter((name): name is string => Boolean(name)), t);
   const current = crewId ? fitFor(crewId, people) : null;
   // Another crew would bring its own people, so its fit is by the crew's skills and its members'.
   const othersFit = rankCrews(
@@ -111,15 +118,15 @@ export function CrewFitNote({ visitId, jobId, propertyId, date, crewId, people, 
       )}
       {canPick && (fits.length > 0 ? (
         <div className={styles.suggest}>
-          <span>{current ? "Fits better:" : "Fits:"}</span>
+          <span>{current ? t("Fits better:") : t("Fits:")}</span>
           {fits.map((f) => (
             <button key={f.crew_id} type="button" className="tab" onClick={() => onPick(f.crew_id)}>
               {nameOf(f.crew_id)}
-              {f.capacity_hours != null && <span className={styles.suggestLoad}>{hoursText(Math.max(0, f.capacity_hours - f.hours))} left</span>}
+              {f.capacity_hours != null && <span className={styles.suggestLoad}>{t("{hours} left", { hours: hoursText(Math.max(0, f.capacity_hours - f.hours)) })}</span>}
             </button>
           ))}
         </div>
-      ) : problems.length > 0 && <span className="muted small">No other crew fits all of it.</span>)}
+      ) : problems.length > 0 && <span className="muted small">{t("No other crew fits all of it.")}</span>)}
     </div>
   );
 }

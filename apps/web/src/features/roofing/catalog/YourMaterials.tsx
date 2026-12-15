@@ -23,13 +23,14 @@ import { useListAnimation } from "@/lib/motion";
 import { useSession } from "@/lib/session";
 import { startTask } from "@/lib/tasks";
 import { AbcPicture } from "../../materials/AbcPicture";
-import { searchFor, uomName, type CatalogItem, type ServiceMaterial } from "../../materials/data";
+import { materialNoteText, searchFor, supplierUnitLabel, supplierUnitName, uomName, type CatalogItem, type ServiceMaterial } from "../../materials/data";
 import { HowMany } from "../../materials/MaterialPicker";
 import { MaterialSearch } from "../../materials/MaterialSearch";
 import { packagesKey, type PriceListService, type RoofPackage } from "../packages";
 import styles from "./catalog.module.css";
 import { listed, usesOf } from "./uses";
 import { Select } from "@/components/ui/Select";
+import { t } from "@/lib/i18n";
 
 /** The newest of the price list's links to one item: its last price and what ABC said. */
 const newest = (links: readonly ServiceMaterial[]) => [...links].sort((a, b) => (b.priced_at ?? "").localeCompare(a.priced_at ?? ""))[0]!;
@@ -66,10 +67,10 @@ export function YourMaterials({ materials, services, packages, canEdit, onOpen }
   const check = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
-      const task = startTask({ label: "Checking your materials with ABC" });
+      const task = startTask({ label: t("Checking your materials with ABC") });
       try {
         const r = await api.post<{ priced_at: string | null; services: number; flagged: number }>("/materials/check");
-        task.done(r.flagged ? `${r.flagged} ${r.flagged === 1 ? "needs" : "need"} a look` : "Everything is still carried and priced");
+        task.done(r.flagged ? t.plural(r.flagged, { one: "{count} needs a look", other: "{count} need a look" }, { count: r.flagged }) : t("Everything is still carried and priced"));
         return r;
       } catch (error) {
         task.fail(errorMessage(error));
@@ -82,24 +83,32 @@ export function YourMaterials({ materials, services, packages, canEdit, onOpen }
 
   return (
     <Section
-      title="Your materials"
+      title={t("Your materials")}
       count={groups.length || undefined}
-      action={canEdit && groups.length > 0 ? <Button icon="refresh" loading={check.isPending} slowHint={false} onClick={() => check.mutate()}>Check with ABC</Button> : undefined}
+      action={canEdit && groups.length > 0 ? <Button icon="refresh" loading={check.isPending} slowHint={false} onClick={() => check.mutate()}>{t("Check with ABC")}</Button> : undefined}
     >
-      <p className={styles.lede}>Every ABC item in your price list, the services it's in, and its last price{checkedAt ? `, from ${timeAgo(checkedAt)}` : ""}.</p>
+      <p className={styles.lede}>{checkedAt ? t("Every ABC item in your price list, the services it's in, and its last price, from {when}.", { when: timeAgo(checkedAt) }) : t("Every ABC item in your price list, the services it's in, and its last price.")}</p>
       <div className={styles.stack}>
         {needLook > 0 && (
           <div className="callout callout-warning" role="status">
             <Icon name="alert" size={16} />
             <div className="grow">
-              <strong>{needLook} {needLook === 1 ? "needs" : "need"} a look.</strong> Your branch couldn't price {needLook === 1 ? "it" : "them"} last time, or ABC doesn't carry {needLook === 1 ? "it" : "them"} any more.
-              Each keeps its last price, so nothing gets cheaper by itself. {canEdit ? "Replace one and every service it's in changes with it." : ""}
+              {needLook === 1 ? (
+                <>
+                  <strong>{t("1 needs a look.")}</strong> {t("Your branch couldn't price it last time, or ABC doesn't carry it any more.")}
+                </>
+              ) : (
+                <>
+                  <strong>{t("{count} need a look.", { count: needLook })}</strong> {t("Your branch couldn't price them last time, or ABC doesn't carry them any more.")}
+                </>
+              )}{" "}
+              {t("Each keeps its last price, so nothing gets cheaper by itself.")} {canEdit ? t("Replace one and every service it's in changes with it.") : ""}
             </div>
           </div>
         )}
 
         {materials.isPending ? (
-          <Loading label="Loading your materials">
+          <Loading label={t("Loading your materials")}>
             {Array.from({ length: 4 }, (_, i) => (
               <div key={i} className={styles.skRow}>
                 <Skeleton width={40} height={40} radius={8} />
@@ -110,11 +119,11 @@ export function YourMaterials({ materials, services, packages, canEdit, onOpen }
         ) : materials.error ? (
           <ErrorState error={materials.error} onRetry={() => materials.refetch()} />
         ) : !groups.length ? (
-          <EmptyState icon="package" title="No ABC materials in your price list yet">
-            Open any item in the catalog and add it to a service, or pick materials on a roof estimate's Materials card. They show here, so you can keep them current.
+          <EmptyState icon="package" title={t("No ABC materials in your price list yet")}>
+            {t("Open any item in the catalog and add it to a service, or pick materials on a roof estimate's Materials card. They show here, so you can keep them current.")}
           </EmptyState>
         ) : (
-          <ul ref={rowsRef} className={styles.rows} aria-label="Your materials">
+          <ul ref={rowsRef} className={styles.rows} aria-label={t("Your materials")}>
             {groups.map((links) => {
               const last = newest(links);
               const note = links.find((l) => l.price_note)?.price_note ?? null;
@@ -124,26 +133,26 @@ export function YourMaterials({ materials, services, packages, canEdit, onOpen }
                   <AbcPicture item={{ name: last.name }} className={styles.rowPicture} />
                   <span className={styles.rowName}>
                     <button type="button" className={styles.rowOpen} onClick={() => onOpen(last.item_number, { item_number: last.item_number, name: last.name })}>{last.name}</button>
-                    <span className={styles.rowMeta}>{last.item_number}{last.length_ft ? ` · ${formatNumber(Number(last.length_ft), 2)} ft` : ""} · by the {uomName(last)}</span>
+                    <span className={styles.rowMeta}>{last.length_ft ? t("{number} · {length} ft · by the {unit}", { number: last.item_number, length: formatNumber(Number(last.length_ft), 2), unit: uomName(last) }) : t("{number} · by the {unit}", { number: last.item_number, unit: uomName(last) })}</span>
                   </span>
                   <span className={styles.rowUses}>
                     {usesOf(links, services, packages).map((u) => (
                       <span key={u.link.id}>
-                        <strong>{u.service?.name ?? "A service"}</strong> · {u.amount}{u.packages.length ? ` · ${listed(u.packages)}` : ""}
+                        <strong>{u.service?.name ?? t("A service")}</strong> · {u.amount}{u.packages.length ? ` · ${listed(u.packages)}` : ""}
                       </span>
                     ))}
                   </span>
                   <span className={styles.rowPrice}>
-                    {price !== null ? <strong>{formatMoneyCents(price)}</strong> : <span>No price</span>}
+                    {price !== null ? <strong>{formatMoneyCents(price)}</strong> : <span>{t("No price")}</span>}
                     <span>/ {uomName(last)}{last.priced_at ? <span className={styles.rowAge}>{timeAgo(last.priced_at)}</span> : null}</span>
                   </span>
                   <span className={styles.rowActions}>
-                    {canEdit && <Button size="sm" variant="ghost" icon="refresh" onClick={() => setReplacing(links)}>Replace</Button>}
+                    {canEdit && <Button size="sm" variant="ghost" icon="refresh" onClick={() => setReplacing(links)}>{t("Replace")}</Button>}
                   </span>
                   {note && (
                     <span className={styles.flag}>
                       <Icon name="alert" size={14} />
-                      <span>{note.replace(/ ?Replace it in Roofing → Catalog\.?/, "")}{price !== null ? " Until then, it counts at its last price." : ""}</span>
+                      <span>{materialNoteText(note.replace(/ ?Replace it in Roofing → Catalog\.?/, ""))}{price !== null ? t(" Until then, it counts at its last price.") : ""}</span>
                     </span>
                   )}
                 </li>
@@ -167,8 +176,8 @@ function ReplaceDialog({ links, services, onClose, onDone }: { links: ServiceMat
       open
       onClose={onClose}
       size="lg"
-      title={`Replace ${first.name}`}
-      description={item ? "Check how many of the new one go into each service, then replace it." : `Pick what to use instead. It changes in ${links.length === 1 ? "the service" : `all ${links.length} services`} it's in.`}
+      title={t("Replace {name}", { name: first.name })}
+      description={item ? t("Check how many of the new one go into each service, then replace it.") : links.length === 1 ? t("Pick what to use instead. It changes in the service it's in.") : t("Pick what to use instead. It changes in all {count} services it's in.", { count: links.length })}
     >
       {item ? (
         <ReplaceForm links={links} services={services} item={item} onBack={() => setItem(null)} onDone={onDone} />
@@ -207,7 +216,7 @@ function ReplaceForm({ links, services, item, onBack, onDone }: { links: Service
   const chosenLength = item.dimensional ? (length ?? detail.data?.length_ft ?? null) : null;
   const price = item.dimensional || uom !== item.uom ? (detail.data?.unit_price ?? null) : item.unit_price;
   const replace = useMutation({
-    meta: { inline: true, success: `${first.name} replaced with ${item.name}` },
+    meta: { inline: true, success: t("{old} replaced with {replacement}", { old: first.name, replacement: item.name }) },
     mutationFn: () => api.post("/materials/replace", { item_number: item.item_number, uom, length_ft: chosenLength, links: links.map((l) => ({ id: l.id, per_unit: amounts[l.id] })) }),
     onSuccess: onDone,
   });
@@ -219,25 +228,25 @@ function ReplaceForm({ links, services, item, onBack, onDone }: { links: Service
   return (
     <form onSubmit={submit}>
       <div className={styles.replacing}>
-        <span>Instead of {first.name} ({first.item_number})</span>
+        <span>{t("Instead of {name} ({number})", { name: first.name, number: first.item_number })}</span>
         <span>
           <strong>{item.name}</strong>
-          <span className="muted small" style={{ display: "block" }}>{[item.item_number, item.color, price !== null ? `${formatMoneyCents(price)} / ${unit.name.toLowerCase()}` : (detail.isPending && detail.fetchStatus !== "idle" ? "Getting the price…" : item.note)].filter(Boolean).join(" · ")}</span>
+          <span className="muted small" style={{ display: "block" }}>{[item.item_number, item.color, price !== null ? t("{price} / {unit}", { price: formatMoneyCents(price), unit: supplierUnitName(unit.name) }) : (detail.isPending && detail.fetchStatus !== "idle" ? t("Getting the price…") : materialNoteText(item.note))].filter(Boolean).join(" · ")}</span>
         </span>
       </div>
       <div className={styles.replaceFields}>
         {units.length > 1 && (
-          <Field label="Priced by the">
+          <Field label={t("Priced by the")}>
             <Select className="select" value={uom} onChange={(e) => { setUom(e.target.value); setAmounts(Object.fromEntries(links.map((l) => [l.id, amountFor(l, e.target.value)]))); }}>
-              {units.map((u) => <option key={u.code} value={u.code}>{u.name}{u.role === "stocking" ? " (how it's ordered)" : ""}</option>)}
+              {units.map((u) => <option key={u.code} value={u.code}>{u.role === "stocking" ? t("{unit} (how it's ordered)", { unit: supplierUnitLabel(u.name) }) : supplierUnitLabel(u.name)}</option>)}
             </Select>
           </Field>
         )}
         {item.dimensional && (
-          <Field label="Length">
+          <Field label={t("Length")}>
             <Select className="select" required value={chosenLength ?? ""} onChange={(e) => setLength(Number(e.target.value) || null)} disabled={!lengths.length}>
-              {!lengths.length && <option value="">{detail.isPending ? "Loading lengths…" : "No lengths listed"}</option>}
-              {lengths.map((l) => <option key={l} value={l}>{formatNumber(l, 2)} ft</option>)}
+              {!lengths.length && <option value="">{detail.isPending ? t("Loading lengths…") : t("No lengths listed")}</option>}
+              {lengths.map((l) => <option key={l} value={l}>{t("{amount} ft", { amount: formatNumber(l, 2) })}</option>)}
             </Select>
           </Field>
         )}
@@ -247,7 +256,7 @@ function ReplaceForm({ links, services, item, onBack, onDone }: { links: Service
           const service = serviceOf(link);
           return (
             <div key={link.id}>
-              <strong>{service?.name ?? "A service"}</strong>
+              <strong>{service?.name ?? t("A service")}</strong>
               <HowMany key={`${link.id}:${uom}`} perUnit={amounts[link.id] ?? 0} onChange={(v) => setAmounts((a) => ({ ...a, [link.id]: v }))} uom={unit} serviceUnit={service?.unit ?? "unit"} />
             </div>
           );
@@ -256,9 +265,9 @@ function ReplaceForm({ links, services, item, onBack, onDone }: { links: Service
       <FormError error={replace.error} />
       <div className="form-actions">
         <FormChecks />
-        <Button onClick={onBack}>Back</Button>
+        <Button onClick={onBack}>{t("Back")}</Button>
         <Button type="submit" variant="primary" icon="refresh" loading={replace.isPending}>
-          Replace in {links.length === 1 ? (serviceOf(first)?.name ?? "its service") : `${links.length} services`}
+          {links.length === 1 ? t("Replace in {service}", { service: serviceOf(first)?.name ?? t("its service") }) : t("Replace in {count} services", { count: links.length })}
         </Button>
       </div>
     </form>

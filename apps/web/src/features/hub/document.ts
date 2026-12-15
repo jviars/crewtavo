@@ -15,9 +15,7 @@ import { businessCountry } from "@crewtavo/core/countries";
 import { documentColor, paperSize, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import type { ClientChecklist } from "@crewtavo/core/forms";
 import { normalizePitch, pitchFactor } from "@crewtavo/core/geo";
-import { LAWN_ITEMS } from "@crewtavo/core/lawn";
 import { chosenTotals, lineTotal, optionLabels, taxName, taxNumber, toCents, type Amount, type ScheduleRow } from "@crewtavo/core/money";
-import { PAVING_ITEMS } from "@crewtavo/core/paving";
 import { dateIn, dateLocale, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
 import { linkToken } from "@/lib/linkToken";
 import {
@@ -40,9 +38,9 @@ import {
   type QuoteContract,
 } from "../documents/build";
 import type { DocumentCompany, DocumentData } from "../documents/types";
-import { generatedBuildingName, localizedBuildingName } from "../measure/buildingNames";
+import { localizedMeasuredLabel } from "../measure/generatedLabels";
 import { localizedMeasurementTitle } from "../measure/measurementTitle";
-import { english, languageChoice, msg, t } from "@/lib/i18n";
+import { languageChoice, msg, t } from "@/lib/i18n";
 
 /** A Client Hub link's token as the server made it (lib/linkToken.ts). */
 export const hubToken = linkToken;
@@ -164,6 +162,8 @@ export interface HubRange {
   accepted_at: string | null;
   included: string[];
   maybe: Array<{ name: string; price: number; per: string | null }>;
+  /** How many layers of old roof the server found structurally; older servers leave it out. */
+  tear_off_layers?: number | null;
 }
 /**
  * One of the options a quote offers, as the homeowner sees its card: a copy of the package it came
@@ -948,27 +948,6 @@ export function clientNotIncludedText(leftOut: unknown, shownOptionId: string | 
   return notIncludedLine(leftOut, shownOptionId, onIt, t);
 }
 
-const MEASURED_ITEM_WORDS: Record<string, string> = Object.fromEntries([...PAVING_ITEMS, ...LAWN_ITEMS].map((item) => [english(item.name), item.name]));
-
-const MEASURED_WORDS: Record<string, string> = {
-  ...MEASURED_ITEM_WORDS,
-  Cutout: msg("Cutout"),
-  Area: msg("Area", "measure"),
-  Line: msg("Line", "measure"),
-  Length: msg("Length", "measure"),
-  Count: msg("Count", "measure"),
-  Eave: msg("Eave", "measure"),
-  Rake: msg("Rake", "measure"),
-  Ridge: msg("Ridge", "measure"),
-  Hip: msg("Hip", "measure"),
-  Valley: msg("Valley", "measure"),
-};
-
-const MEASURED_LABEL = new RegExp(`^(${Object.keys(MEASURED_WORDS)
-  .sort((a, b) => b.length - a.length)
-  .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-  .join("|")}) (\\d+)$`);
-
 /** A measurement's own title ("Measurement") in the client's language; one somebody named stays as typed. */
 export function clientMeasuredTitle(title: string): string {
   return localizedMeasurementTitle(title);
@@ -976,11 +955,7 @@ export function clientMeasuredTitle(title: string): string {
 
 /** A measurement's made-up label ("Eave 1") in the client's language; one somebody renamed stays as typed. */
 export function clientMeasuredLabel(label: string): string {
-  if (label === "Roof area") return t("Roof area");
-  const building = generatedBuildingName(label);
-  if (building) return localizedBuildingName(building);
-  const made = MEASURED_LABEL.exec(label);
-  return made ? `${t(MEASURED_WORDS[made[1]!] ?? made[1]!)} ${made[2]}` : label;
+  return localizedMeasuredLabel(label);
 }
 
 const HUB_ELEVATION_CREDIT = msg("Elevation courtesy of the U.S. Geological Survey (3D Elevation Program)");
@@ -1184,11 +1159,11 @@ export function tearOffLayers(included: readonly string[]): number | null {
 }
 
 /** The facts beside the roof's picture: its size in squares, its area, its pitch and the layers coming off. */
-export function roofTiles(roof: MeasuredRoof, included: readonly string[] = []): Array<{ label: string; value: string }> {
+export function roofTiles(roof: MeasuredRoof, included: readonly string[] = [], knownLayers?: number | null): Array<{ label: string; value: string }> {
   // Small roofs keep a decimal; an aerial measurement isn't closer than 10 sq ft on a whole house.
   const squares = roof.squares < 10 ? formatNumber(roof.squares, 1) : formatNumber(Math.round(roof.squares));
   const area = roof.areaSqft >= 1000 ? Math.round(roof.areaSqft / 10) * 10 : Math.round(roof.areaSqft);
-  const layers = tearOffLayers(included);
+  const layers = knownLayers ?? tearOffLayers(included);
   return [
     { label: t("Roof size"), value: t.plural(roof.squares, { one: "{count} square", other: "{count} squares" }, { count: squares }) },
     { label: t("Roof area"), value: t("{count} sq ft", { count: formatNumber(area) }) },

@@ -23,15 +23,16 @@ import { HomeownerPaper, type OptionCard } from "./EstimateParts";
 import { capital, dayText, hasRange, homeownerName, isPriced, rangeNow, rangeOutdated, rangeState, rangeWordsFor } from "./model";
 import { SaidYesButton, SalespersonSelect, type SendChannel, type SendMode } from "./RangeCard";
 import styles from "./project.module.css";
+import { t } from "@/lib/i18n";
 
 /** How the range goes out, in the words beside it: to their email and phone, or how to get it to them. */
 export function sentBy(client: { email: string | null; phone: string | null } | null): { title: string; text: string } {
   const email = client?.email?.trim() || null;
   const phone = client?.phone?.trim() || null;
-  if (email && phone) return { title: "Sent by email and text", text: `to ${email} and ${phone}` };
-  if (email) return { title: "Sent by email", text: `to ${email}` };
-  if (phone) return { title: "Sent by text", text: `to ${phone}` };
-  return { title: "No email or phone yet", text: "add one to the client, or copy the link and send it yourself" };
+  if (email && phone) return { title: t("Sent by email and text"), text: t("to {email} and {phone}", { email, phone }) };
+  if (email) return { title: t("Sent by email"), text: t("to {email}", { email }) };
+  if (phone) return { title: t("Sent by text"), text: t("to {phone}", { phone }) };
+  return { title: t("No email or phone yet"), text: t("add one to the client, or copy the link and send it yourself") };
 }
 
 export function RangeSection({ quote, cards, salesperson, canSell, busy, refresh, onSend }: {
@@ -62,20 +63,20 @@ export function RangeSection({ quote, cards, salesperson, canSell, busy, refresh
   const copyLink = useMutation({
     mutationFn: () => api.post<{ link: string }>(`/roofing/${quote.id}/send-range`, { channel: "link", keep_range: true }),
     onSuccess: (r) => {
-      void copyText(r.link, `Link copied. Paste it into a message to ${who}.`);
+      void copyText(r.link, t("Link copied. Paste it into a message to {who}.", { who }));
       refresh();
     },
   });
-  const settingsWords = `Range settings: ${settings.pct}% on top, to the nearest ${formatMoney(settings.round)}`;
+  const settingsWords = t("Range settings: {pct}% on top, to the nearest {round}", { pct: settings.pct, round: formatMoney(settings.round) });
 
   return (
     <MainSection
       id="range-section"
-      title={`What ${first ?? "the homeowner"} ${state === "waiting" ? "sees" : "will see"}`}
+      title={state === "waiting" ? t("What {who} sees", { who: first ?? t("the homeowner") }) : t("What {who} will see", { who: first ?? t("the homeowner") })}
       action={<Link to="/roofing/packages">{settingsWords}</Link>}
     >
       {!priced ? (
-        <p className={styles.quiet}>Put the roof on the estimate to see its range.</p>
+        <p className={styles.quiet}>{t("Put the roof on the estimate to see its range.")}</p>
       ) : (
         <div className={styles.seeGrid}>
           <HomeownerPaper quote={quote} range={shown} cards={cards} first={first} />
@@ -83,26 +84,26 @@ export function RangeSection({ quote, cards, salesperson, canSell, busy, refresh
             <dl className={styles.facts}>
               {state === "waiting" && sentRange ? (
                 <>
-                  <dt>{quote.range_sent_at ? `Sent ${dayText(quote.range_sent_at, tz)}` : "Sent"}</dt>
-                  <dd>{rangeWordsFor(sentRange, quote)}; waiting for {Who}'s answer</dd>
+                  <dt>{quote.range_sent_at ? t("Sent {date}", { date: dayText(quote.range_sent_at, tz) }) : t("Sent")}</dt>
+                  <dd>{t("{range}; waiting for {who}'s answer", { range: rangeWordsFor(sentRange, quote), who: Who })}</dd>
                 </>
               ) : (
                 <>
-                  <dt>No exact price yet</dt>
-                  <dd>the low end is the estimate rounded down; the top leaves {settings.pct}% for what the roof shows up close</dd>
+                  <dt>{t("No exact price yet")}</dt>
+                  <dd>{t("the low end is the estimate rounded down; the top leaves {pct}% for what the roof shows up close", { pct: settings.pct })}</dd>
                 </>
               )}
               <dt>{how.title}</dt>
               <dd>{how.text}</dd>
-              <dt>When {Who} says yes</dt>
-              <dd>the project moves to Wants a visit, and you book {rep ? `${rep}'s visit` : "the visit"} on the schedule</dd>
+              <dt>{t("When {who} says yes", { who: Who })}</dt>
+              <dd>{rep ? t("the project moves to Wants a visit, and you book {rep}'s visit on the schedule", { rep }) : t("the project moves to Wants a visit, and you book the visit on the schedule")}</dd>
             </dl>
             {outdated && (
               <div className="callout callout-warning" role="note">
                 <Icon name="alert" size={16} />
                 <div className="grow">
-                  <div>The estimate changed since it went out.</div>
-                  Send it again and {who} sees {rangeWordsFor(now, quote)}.
+                  <div>{t("The estimate changed since it went out.")}</div>
+                  {t("Send it again and {who} sees {range}.", { who, range: rangeWordsFor(now, quote) })}
                 </div>
               </div>
             )}
@@ -111,19 +112,19 @@ export function RangeSection({ quote, cards, salesperson, canSell, busy, refresh
               <div className={styles.seeLinks}>
                 {state === "waiting" && (
                   <>
-                    <Button size="sm" icon="send" disabled={busy} onClick={() => onSend("range")}>{outdated ? "Send the new range" : "Send it again"}</Button>
+                    <Button size="sm" icon="send" disabled={busy} onClick={() => onSend("range")}>{outdated ? t("Send the new range") : t("Send it again")}</Button>
                     {/* A new link would carry the new range: that goes through the dialog, where it's shown. */}
-                    <Button size="sm" icon="copy" loading={copyLink.isPending} onClick={() => (outdated ? onSend("range", "link") : copyLink.mutate())}>Copy link</Button>
+                    <Button size="sm" icon="copy" loading={copyLink.isPending} onClick={() => (outdated ? onSend("range", "link") : copyLink.mutate())}>{t("Copy link")}</Button>
                   </>
                 )}
                 <SaidYesButton quote={quote} disabled={busy} quiet />
                 <button type="button" className={styles.linkBtn} disabled={!priced || busy} onClick={() => onSend("exact")}>
                   <Icon name="arrowRight" size={14} />
-                  Send the exact price instead
+                  {t("Send the exact price instead")}
                 </button>
               </div>
             )}
-            {busy && <p className={styles.quiet}>Saving your changes first…</p>}
+            {busy && <p className={styles.quiet}>{t("Saving your changes first…")}</p>}
           </div>
         </div>
       )}

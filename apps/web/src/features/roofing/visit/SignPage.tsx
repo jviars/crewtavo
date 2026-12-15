@@ -49,6 +49,7 @@ import type { DocumentSection } from "../../documents/types";
 import type { TakeoffRow } from "../../paving/data";
 import { useEstimateQuote } from "../estimate/data";
 import { firstName } from "../estimate/rows";
+import { roofingQuoteTitleText } from "../quoteTitle";
 import { isEditableQuote, type EstimateQuote } from "../estimate/types";
 import {
   checkSigningAgain,
@@ -307,7 +308,7 @@ function SignScreen({ quote, takeoff, visitLang }: { quote: EstimateQuote; takeo
       subtitle={t("Hand the iPad to {name}", { name: first || t("the homeowner") })}
       back={{ to: visitPath(quote.id, "visit"), label: t("Back to the price") }}
       me={false}
-      pageTitle={`${t("Sign together")} · ${quote.title}`}
+      pageTitle={`${t("Sign together")} · ${roofingQuoteTitleText(quote.title)}`}
       brand={documentColor(template, session.company.settings)}
       step={2}
       language={visitLang}

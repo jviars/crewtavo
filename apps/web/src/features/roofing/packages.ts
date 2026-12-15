@@ -8,14 +8,17 @@
  * (apps/api/src/routes/packages.ts and roofing.ts), and putting one or more on an estimate goes
  * through its options (quotes/options.ts, POST /quotes/:id/options).
  */
+import { andList } from "@crewtavo/core/andList";
 import { followPrice, packageFigures } from "@crewtavo/core/estimates";
 import { materialsPerUnit, unpricedLinks, type MaterialLink } from "@crewtavo/core/materials";
-import { getPreset, presetCustomFields } from "@crewtavo/core/presets";
+import { getPreset, presetCustomFields, type TradePreset } from "@crewtavo/core/presets";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { api, supabase, unwrap } from "@/lib/api";
 import { base64Of } from "@/lib/files";
 import { can, hasRole, useSession, type Session } from "@/lib/session";
 import type { PackageStyle } from "./data";
+import { languageChoice, t } from "@/lib/i18n";
 
 export interface RoofPackageItem {
   id: string;
@@ -153,9 +156,32 @@ export interface SetupResult {
  * The roofing preset's custom fields (insurance claim details on quotes and jobs) a business doesn't
  * have yet, by label, each once. `have`: its fields' record and key, archived ones too.
  */
-export function missingRoofingFields(have: ReadonlyArray<{ record_type: string; key: string }>): string[] {
+export function missingRoofingFields(have: ReadonlyArray<{ record_type: string; key: string }>, preset: TradePreset = getPreset("roofing_exteriors")): string[] {
   const taken = new Set(have.map((f) => `${f.record_type}:${f.key}`));
-  return [...new Set(presetCustomFields(getPreset("roofing_exteriors")).filter((f) => !taken.has(`${f.record_type}:${f.key}`)).map((f) => f.label))];
+  return [...new Set(presetCustomFields(preset).filter((f) => !taken.has(`${f.record_type}:${f.key}`)).map((f) => f.label))];
+}
+
+/**
+ * The preset the setup button will add from, in the business's own language (companies.settings.locale):
+ * a Spanish business's standard services and insurance fields are created in Spanish (the API's
+ * starterPreset), so the setup callout names those rows, not English ones it will never add. The
+ * Spanish preset is loaded only for a Spanish business, as setup's preview does.
+ */
+export function useStarterPreset(presetId: string): TradePreset | null {
+  const { company } = useSession();
+  const spanish = languageChoice() && company.settings?.locale === "es";
+  const [loaded, setLoaded] = useState<{ id: string; preset: TradePreset } | null>(null);
+  useEffect(() => {
+    if (!spanish) return;
+    let live = true;
+    void import("@crewtavo/core/presetsEs").then((m) => {
+      if (live) setLoaded({ id: presetId, preset: m.spanishPreset(getPreset(presetId)) });
+    });
+    return () => {
+      live = false;
+    };
+  }, [presetId, spanish]);
+  return spanish ? (loaded?.id === presetId ? loaded.preset : null) : getPreset(presetId);
 }
 
 /** The standard roofing services and packages, for a business that doesn't have them yet. */
@@ -168,13 +194,16 @@ export const setUpRoofing = () => api.post<SetupResult>("/roofing/setup");
  */
 export function setupMessage(r: SetupResult): string {
   const parts = [
-    r.packages_created ? `${r.packages_created} ${r.packages_created === 1 ? "package" : "packages"}` : null,
-    r.services_added.length ? `${r.services_added.length} ${r.services_added.length === 1 ? "service" : "services"}` : null,
-    r.fields_added?.length ? `${r.fields_added.length} insurance claim ${r.fields_added.length === 1 ? "field" : "fields"} for quotes and jobs` : null,
-  ].filter(Boolean);
-  if (!parts.length) return "You already have them";
-  const added = `Added ${parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(" and ")}`;
-  return r.packages_created ? `${added}. ${r.packages_created === 1 ? "Its warranty is" : "Their warranties are"} example wording, so have your attorney review ${r.packages_created === 1 ? "it" : "them"}.` : added;
+    r.packages_created ? t.plural(r.packages_created, { one: "{count} package", other: "{count} packages" }, { count: r.packages_created }) : null,
+    r.services_added.length ? t.plural(r.services_added.length, { one: "{count} service", other: "{count} services" }, { count: r.services_added.length }) : null,
+    r.fields_added?.length ? t.plural(r.fields_added.length, { one: "{count} insurance claim field for quotes and jobs", other: "{count} insurance claim fields for quotes and jobs" }, { count: r.fields_added.length }) : null,
+  ].filter((part): part is string => Boolean(part));
+  if (!parts.length) return t("You already have them");
+  const added = t("Added {parts}", { parts: andList(parts, t) });
+  if (!r.packages_created) return added;
+  return r.packages_created === 1
+    ? t("{added}. Its warranty is example wording, so have your attorney review it.", { added })
+    : t("{added}. Their warranties are example wording, so have your attorney review them.", { added });
 }
 
 export interface PackagePictureResult {

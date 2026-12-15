@@ -554,6 +554,7 @@ export default {
   "5 minutes, like Google Calendar's app": "5 minutos, como la app de Google Calendar",
   "15 minutes": "15 minutos",
   "Driving speed has to be between 5 and 80 mph.": "La velocidad al manejar tiene que estar entre 5 y 80 mph.",
+  "(mph)": "(mph)",
   "Unloading time has to be between 0 and 120 minutes.": "El tiempo de descarga tiene que estar entre 0 y 120 minutos.",
   "Time steps": "Intervalos de tiempo",
   "Dragging a visit on the schedule snaps to this. You can always type any time, like 9:03, and any length.": "Al arrastrar una visita en la agenda, se ajusta a este intervalo. Siempre puedes escribir cualquier hora, como 9:03, y cualquier duración.",

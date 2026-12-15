@@ -16,6 +16,7 @@ import { t } from "@/lib/i18n";
 import { useListAnimation } from "@/lib/motion";
 import { hasRole, useSession } from "@/lib/session";
 import { useNoteActions, useQuoteNotes, type NoteAuthor, type QuotePhoto } from "./data";
+import { generatedRoofingNoteText } from "../flow/leftOut";
 import { whenText } from "./rows";
 import styles from "./estimate.module.css";
 
@@ -147,7 +148,7 @@ export function NotesThread({ quoteId, composer, title = t("Notes"), hint = t("O
                       </button>
                     )}
                   </span>
-                  {item.note && <p className={styles.itemText}>{item.note.body}</p>}
+                  {item.note && <p className={styles.itemText}>{generatedRoofingNoteText(item.note.body)}</p>}
                   {item.photos.length > 0 && (
                     <span className={styles.photos}>
                       {item.photos.map((p, i) => (

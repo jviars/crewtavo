@@ -15,16 +15,17 @@ import { api } from "@/lib/api";
 import { formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { AbcPicture } from "./AbcPicture";
-import { searchFor, type CatalogItem, type CatalogUom } from "./data";
+import { materialNoteText, searchFor, supplierUnitAmount, supplierUnitLabel, supplierUnitName, type CatalogItem, type CatalogUom } from "./data";
 import { MaterialSearch } from "./MaterialSearch";
 import { Select } from "@/components/ui/Select";
+import { t } from "@/lib/i18n";
 
 export interface PickerService { id: string; name: string; unit: string }
 
 export function MaterialPicker({ service, lineQuantity, onClose, onAdded }: { service: PickerService; lineQuantity: number | null; onClose: () => void; onAdded: () => void }) {
   const [item, setItem] = useState<CatalogItem | null>(null);
   return (
-    <Dialog open onClose={onClose} size="lg" title={`Materials for ${service.name}`} description={item ? "Check how many it takes, then add it." : "Pick what goes into it from ABC Supply's catalog, at your prices at your branch."}>
+    <Dialog open onClose={onClose} size="lg" title={t("Materials for {name}", { name: service.name })} description={item ? t("Check how many it takes, then add it.") : t("Pick what goes into it from ABC Supply's catalog, at your prices at your branch.")}>
       {item ? (
         <AddMaterial service={service} item={item} lineQuantity={lineQuantity} onBack={() => setItem(null)} onAdded={() => { onAdded(); onClose(); }} />
       ) : (
@@ -55,7 +56,7 @@ export function AddMaterial({ service, item, lineQuantity, onBack, onAdded }: { 
   const note = item.dimensional || uom !== item.uom ? detail.data?.note : item.note;
 
   const add = useMutation({
-    meta: { inline: true, success: `${item.name} added to ${service.name}` },
+    meta: { inline: true, success: t("{name} added to {service}", { name: item.name, service: service.name }) },
     mutationFn: () => api.post(`/services/${service.id}/materials`, { item_number: item.item_number, uom, per_unit: perUnit, length_ft: chosenLength }),
     onSuccess: onAdded,
   });
@@ -70,22 +71,22 @@ export function AddMaterial({ service, item, lineQuantity, onBack, onAdded }: { 
         <AbcPicture item={item} />
         <span className="grow">
           <strong>{item.name}</strong>
-          <span className="muted">{[item.item_number, item.color, price !== null ? `${formatMoneyCents(price)} / ${unit.name.toLowerCase()}` : (note ?? (detail.isPending ? "Getting the price…" : null))].filter(Boolean).join(" · ")}</span>
+          <span className="muted">{[item.item_number, item.color, price !== null ? t("{price} / {unit}", { price: formatMoneyCents(price), unit: supplierUnitName(unit.name) }) : (materialNoteText(note) ?? (detail.isPending ? t("Getting the price…") : null))].filter(Boolean).join(" · ")}</span>
         </span>
       </div>
       <div className="row wrap" style={{ gap: 12, alignItems: "flex-end" }}>
         {units.length > 1 && (
-          <Field label="Priced by the">
+          <Field label={t("Priced by the")}>
             <Select className="select" value={uom} onChange={(e) => { setUom(e.target.value); setPerUnit(suggestPerUnit(`${item.name} ${item.family ?? ""}`, e.target.value, service.unit).per_unit); }}>
-              {units.map((u) => <option key={u.code} value={u.code}>{u.name}{u.role === "stocking" ? " (how it's ordered)" : ""}</option>)}
+              {units.map((u) => <option key={u.code} value={u.code}>{u.role === "stocking" ? t("{unit} (how it's ordered)", { unit: supplierUnitLabel(u.name) }) : supplierUnitLabel(u.name)}</option>)}
             </Select>
           </Field>
         )}
         {item.dimensional && (
-          <Field label="Length">
+          <Field label={t("Length")}>
             <Select className="select" required value={chosenLength ?? ""} onChange={(e) => setLength(Number(e.target.value) || null)} disabled={!lengths.length}>
-              {!lengths.length && <option value="">{detail.isPending ? "Loading lengths…" : "No lengths listed"}</option>}
-              {lengths.map((l) => <option key={l} value={l}>{formatNumber(l, 2)} ft</option>)}
+              {!lengths.length && <option value="">{detail.isPending ? t("Loading lengths…") : t("No lengths listed")}</option>}
+              {lengths.map((l) => <option key={l} value={l}>{t("{amount} ft", { amount: formatNumber(l, 2) })}</option>)}
             </Select>
           </Field>
         )}
@@ -95,17 +96,17 @@ export function AddMaterial({ service, item, lineQuantity, onBack, onAdded }: { 
         <div className="callout" role="status">
           <Icon name="calculator" size={16} />
           <span className="grow">
-            <span style={{ fontWeight: 400 }}>For this estimate: <strong>{formatNumber(order)} {unit.name.toLowerCase()}{order === 1 ? "" : "s"}</strong>
+            <span style={{ fontWeight: 400 }}>{t("For this estimate:")} <strong>{`${formatNumber(order)} ${supplierUnitAmount(unit.name, order)}`}</strong>
             {price !== null ? <> × {formatMoneyCents(price)} = <strong className="tabular">{formatMoney(lineTotal(order, price))}</strong></> : null}</span>
-            <span className="muted small" style={{ display: "block" }}>{formatNumber(lineQuantity!, 1)} {service.unit} × {describePerUnit(perUnit, unit.name, service.unit)}, rounded up to whole ones.</span>
+            <span className="muted small" style={{ display: "block" }}>{t("{quantity} {unit} × {perUnit}, rounded up to whole ones.", { quantity: formatNumber(lineQuantity!, 1), unit: service.unit, perUnit: describePerUnit(perUnit, unit.name, service.unit, t) })}</span>
           </span>
         </div>
       )}
       <FormError error={add.error} />
       <div className="form-actions">
         <FormChecks />
-        <Button onClick={onBack}>Back</Button>
-        <Button type="submit" variant="primary" icon="plus" loading={add.isPending}>Add to {service.name}</Button>
+        <Button onClick={onBack}>{t("Back")}</Button>
+        <Button type="submit" variant="primary" icon="plus" loading={add.isPending}>{t("Add to {service}", { service: service.name })}</Button>
       </div>
     </form>
   );
@@ -121,7 +122,8 @@ const ABOVE_ZERO = String.raw`0*[1-9]\d*(\.\d*)?|0*\.\d*[1-9]\d*`;
 export function HowMany({ perUnit, onChange, uom, serviceUnit }: { perUnit: number; onChange: (perUnit: number) => void; uom: CatalogUom | { code: string; name: string }; serviceUnit: string }) {
   const [covers, setCovers] = useState(perUnit > 0 && perUnit < 1);
   const [draft, setDraft] = useState(() => String(round(covers ? 1 / perUnit : perUnit)));
-  const name = uom.name.toLowerCase();
+  const name = supplierUnitName(uom.name);
+  const names = supplierUnitAmount(uom.name, 2);
   const set = (text: string, coverMode = covers) => {
     setDraft(text);
     const n = Number(text);
@@ -133,22 +135,22 @@ export function HowMany({ perUnit, onChange, uom, serviceUnit }: { perUnit: numb
     if (n > 0) set(String(round(1 / n)), next);
   };
   return (
-    <Field className="material-howmany" label="How many?" requiredMessage="Type how many." hint={perUnit > 0 ? `Kept as ${describePerUnit(perUnit, uom.name, serviceUnit)}.` : "Type how many."}>
+    <Field className="material-howmany" label={t("How many?")} requiredMessage={t("Type how many.")} hint={perUnit > 0 ? t("Kept as {perUnit}.", { perUnit: describePerUnit(perUnit, uom.name, serviceUnit, t) }) : t("Type how many.")}>
       <div className="row wrap" style={{ gap: 8 }}>
-        <div className="segmented" role="group" aria-label="How to say it">
-          <button type="button" aria-pressed={!covers} onClick={() => switchMode(false)}>Per {serviceUnit}</button>
-          <button type="button" aria-pressed={covers} onClick={() => switchMode(true)}>One covers</button>
+        <div className="segmented" role="group" aria-label={t("How to say it")}>
+          <button type="button" aria-pressed={!covers} onClick={() => switchMode(false)}>{t("Per {unit}", { unit: serviceUnit })}</button>
+          <button type="button" aria-pressed={covers} onClick={() => switchMode(true)}>{t("One covers")}</button>
         </div>
         {covers ? (
           <span className="row" style={{ gap: 8 }}>
-            One {name} covers
-            <input className="input" style={{ width: 90 }} inputMode="decimal" required pattern={ABOVE_ZERO} title="Enter a number above 0." value={draft} onChange={(e) => set(e.target.value.replace(/[^0-9.]/g, ""))} aria-label={`How many ${serviceUnit} one ${name} covers`} />
+            {t("One {name} covers", { name })}
+            <input className="input" style={{ width: 90 }} inputMode="decimal" required pattern={ABOVE_ZERO} title={t("Enter a number above 0.")} value={draft} onChange={(e) => set(e.target.value.replace(/[^0-9.]/g, ""))} aria-label={t("How many {unit} one {name} covers", { unit: serviceUnit, name })} />
             {serviceUnit}
           </span>
         ) : (
           <span className="row" style={{ gap: 8 }}>
-            <input className="input" style={{ width: 90 }} inputMode="decimal" required pattern={ABOVE_ZERO} title="Enter a number above 0." value={draft} onChange={(e) => set(e.target.value.replace(/[^0-9.]/g, ""))} aria-label={`How many ${name}s per ${serviceUnit}`} />
-            {name}s per {serviceUnit}
+            <input className="input" style={{ width: 90 }} inputMode="decimal" required pattern={ABOVE_ZERO} title={t("Enter a number above 0.")} value={draft} onChange={(e) => set(e.target.value.replace(/[^0-9.]/g, ""))} aria-label={t("How many {name}s per {unit}", { name: t.locale === "en" ? name : names, unit: serviceUnit })} />
+            {t("{name}s per {unit}", { name: t.locale === "en" ? name : names, unit: serviceUnit })}
           </span>
         )}
       </div>

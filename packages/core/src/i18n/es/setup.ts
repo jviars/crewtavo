@@ -101,7 +101,7 @@ export default {
   "Tear-off and disposal": "Retiro del techo viejo y desecho",
   "One layer": "Una capa",
   "Drip edge": "Borde de goteo",
-  "Eaves and rakes": "Aleros y remates de frontón",
+  "Eaves and rakes": "Aleros y remates",
   "Ridge cap": "Tapa de cumbrera",
   "Ridges and hips": "Cumbreras y limatesas",
   "Valley flashing": "Tapajuntas de limahoya",

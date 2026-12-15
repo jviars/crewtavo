@@ -45,9 +45,9 @@ import {
 } from "./rows";
 import type { EstimateQuote, EstimateService, QuickAddService } from "./types";
 import styles from "./table.module.css";
-import { t } from "@/lib/i18n";
+import { msg, T, t } from "@/lib/i18n";
 
-const TAGS: Record<RowTag, string> = { added: "Added", changed: "Changed", removed: "Taken off" };
+const TAGS: Record<RowTag, string> = { added: msg("Added", "estimate line"), changed: msg("Changed", "estimate line"), removed: msg("Taken off", "estimate line") };
 const SOURCE_ICONS: Record<LineSource, IconName> = { roof: "roofing", steep: "pitch", edges: "ruler", ridge: "ruler", valleys: "ruler", package: "package", added: "plus", site: "tablet" };
 const NO_SERVICES: ReadonlySet<string> = new Set();
 
@@ -68,9 +68,11 @@ export function EstimateTable({ quote, changes, editable, editor, takeoff, view,
   const canEdit = editable && Boolean(editor);
   const optionId = view?.optionId ?? null;
   const rowsRef = useListAnimation<HTMLTableSectionElement>();
+  const language = t.locale;
   const { roof, other } = useMemo(
-    () =>
-      estimateRows(quote.lines, {
+    () => {
+      void language;
+      return estimateRows(quote.lines, {
         changes,
         rangeLines: quote.range_lines,
         added: editor?.added,
@@ -78,30 +80,31 @@ export function EstimateTable({ quote, changes, editable, editor, takeoff, view,
         removed: editor?.removed,
         wastePct: takeoff ? Number(takeoff.waste_pct) : null,
         optionId,
-      }),
-    [quote.lines, quote.range_lines, changes, editor?.added, editor?.changed, editor?.removed, takeoff, optionId],
+      });
+    },
+    [quote.lines, quote.range_lines, changes, editor?.added, editor?.changed, editor?.removed, takeoff, optionId, language],
   );
   const rows = [...roof, ...other];
   const total = rows.reduce((sum, r) => (r.tag === "removed" ? sum : sum + toCents(r.amount)), 0) / 100;
   const wastePct = takeoff ? Number(takeoff.waste_pct) : null;
 
-  if (!rows.length) return <EmptyState inline title="Nothing on the estimate yet">{canEdit ? "Add something from the quick adds or your price list below." : null}</EmptyState>;
+  if (!rows.length) return <EmptyState inline title={t("Nothing on the estimate yet")}>{canEdit ? t("Add something from the quick adds or your price list below.") : null}</EmptyState>;
   return (
     <div className={styles.wrap}>
       {canEdit && (
         <span className={styles.saving} role="status" aria-live="polite">
-          {editor?.busy && <><Spinner size={12} /> Saving…</>}
+          {editor?.busy && <><Spinner size={12} /> {t("Saving…")}</>}
         </span>
       )}
       <table className={styles.table}>
         <thead>
           <tr>
-            <th scope="col">Line</th>
-            <th scope="col">Comes from</th>
-            <th scope="col" className={styles.num}>Amount</th>
-            <th scope="col" className={styles.num}>Price</th>
-            <th scope="col" className={styles.num}>Total</th>
-            <th scope="col"><span className="sr-only">Take off</span></th>
+            <th scope="col">{t("Line")}</th>
+            <th scope="col">{t("Comes from")}</th>
+            <th scope="col" className={styles.num}>{t("Amount")}</th>
+            <th scope="col" className={styles.num}>{t("Price")}</th>
+            <th scope="col" className={styles.num}>{t("Total")}</th>
+            <th scope="col"><span className="sr-only">{t("Take off")}</span></th>
           </tr>
         </thead>
         <tbody ref={rowsRef}>
@@ -109,7 +112,7 @@ export function EstimateTable({ quote, changes, editable, editor, takeoff, view,
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row" colSpan={4}>{view ? `${view.label}, before tax` : "Estimate, before tax"}</th>
+            <th scope="row" colSpan={4}>{view ? t("{label}, before tax", { label: view.label }) : t("Estimate, before tax")}</th>
             <td className={styles.num}><AnimatedNumber value={total} format={MONEY_CENTS} /></td>
             <td />
           </tr>
@@ -132,7 +135,7 @@ function Row({ row, editor, own, wastePct }: { row: EstimateRow; editor?: Estima
       <td className={styles.line}>
         <span className={styles.name}>
           {row.name}
-          {row.tag && <span className={styles.tag} data-tag={row.tag}>{TAGS[row.tag]}</span>}
+          {row.tag && <span className={styles.tag} data-tag={row.tag}>{t(TAGS[row.tag])}</span>}
         </span>
         {detail && <span className={styles.detail}>{detail}</span>}
       </td>
@@ -161,9 +164,9 @@ function Row({ row, editor, own, wastePct }: { row: EstimateRow; editor?: Estima
       <td className={`${styles.num} ${styles.total}`}>{removed ? formatMoneyCents(row.amount) : <AnimatedNumber value={row.amount} format={MONEY_CENTS} />}</td>
       <td className={styles.x}>
         {editor && removed && row.removed ? (
-          <button type="button" className={styles.putBack} aria-label={`Put ${row.name} back`} onClick={() => editor.putBack(row.removed!)}>Put back</button>
+          <button type="button" className={styles.putBack} aria-label={t("Put {name} back", { name: row.name })} onClick={() => editor.putBack(row.removed!)}>{t("Put back")}</button>
         ) : editor && line && row.less && row.kind !== "roof" ? (
-          <button type="button" className={styles.xBtn} aria-label={row.kind === "measured" ? row.lessLabel : `Take ${row.name} off${row.shared ? " every option" : ""}`} disabled={saving} onClick={() => editor.remove(line)}>
+          <button type="button" className={styles.xBtn} aria-label={row.kind === "measured" ? row.lessLabel : row.shared ? t("Take {what} off every option", { what: row.name }) : t("Take {what} off", { what: row.name })} disabled={saving} onClick={() => editor.remove(line)}>
             <Icon name="x" size={14} />
           </button>
         ) : null}
@@ -198,14 +201,14 @@ export function QuickAdds({ quote, editor, quickAdds, services, takeoff, view }:
 
   return (
     <div className={styles.adds}>
-      {view && chips.length > 0 && <p className={styles.hint}>They go on every option, unless they're part of {view.label}'s package.</p>}
+      {view && chips.length > 0 && <p className={styles.hint}>{t("They go on every option, unless they're part of {label}'s package.", { label: view.label })}</p>}
       <div className={styles.chips}>
         {chips.map((s) => {
           const adding = editor.adding.includes(s.id);
           const price = quickAddPrice(s, vars);
           const only = onlyHere(s, "quick");
           return (
-            <button key={s.id} type="button" className={styles.chip} disabled={adding} aria-busy={adding || undefined} aria-label={`Add ${s.name}, ${price}${only ? `, ${only.toLowerCase()}` : ""}`} onClick={() => editor.addService(s, s.quantity, whereTo(s, "quick"))}>
+            <button key={s.id} type="button" className={styles.chip} disabled={adding} aria-busy={adding || undefined} aria-label={only && view ? t("Add {name}, {price}, only on {option}", { name: s.name, price, option: t.locale === "en" ? view.label.toLowerCase() : view.label }) : t("Add {name}, {price}", { name: s.name, price })} onClick={() => editor.addService(s, s.quantity, whereTo(s, "quick"))}>
               {adding ? <Spinner size={14} /> : <Icon name="plus" size={14} bold />}
               <b>{s.name}</b>
               <small>{only ? `${price} · ${only}` : price}</small>
@@ -213,19 +216,19 @@ export function QuickAdds({ quote, editor, quickAdds, services, takeoff, view }:
           );
         })}
         {services?.length === 0 ? (
-          <span className={styles.hint}>Your price list is empty. Add services in <Link to="/settings?tab=prices">Settings → Price list</Link>.</span>
+          <span className={styles.hint}><T text="Your price list is empty. Add services in <link>Settings → Price list</link>." link={(inner) => <Link to="/settings?tab=prices">{inner}</Link>} /></span>
         ) : services ? (
           <div className={styles.find}>
-            <ServiceSearch services={services} onEstimate={onEstimate} onlyHere={(s) => (picks === "every" ? onlyHere(s, "search") : null)} onPick={(s) => editor.addService(s, undefined, whereTo(s, "search"))} placeholder="Anything from your price list" />
+            <ServiceSearch services={services} onEstimate={onEstimate} onlyHere={(s) => (picks === "every" ? onlyHere(s, "search") : null)} onPick={(s) => editor.addService(s, undefined, whereTo(s, "search"))} placeholder={t("Anything from your price list")} />
           </div>
         ) : (
-          <span className={styles.hint}><Spinner size={12} /> Loading your price list…</span>
+          <span className={styles.hint}><Spinner size={12} /> {t("Loading your price list…")}</span>
         )}
       </div>
       {view && services && services.length > 0 && (
-        <div className={`segmented ${styles.place}`} role="group" aria-label="What you pick from your price list goes">
-          <button type="button" aria-pressed={picks === "only"} onClick={() => setPlace("only")}><span>Only on {view.label}</span></button>
-          <button type="button" aria-pressed={picks === "every"} onClick={() => setPlace("every")}><span>On every option</span></button>
+        <div className={`segmented ${styles.place}`} role="group" aria-label={t("What you pick from your price list goes")}>
+          <button type="button" aria-pressed={picks === "only"} onClick={() => setPlace("only")}><span>{t("Only on {option}", { option: view.label })}</span></button>
+          <button type="button" aria-pressed={picks === "every"} onClick={() => setPlace("every")}><span>{t("On every option")}</span></button>
         </div>
       )}
     </div>

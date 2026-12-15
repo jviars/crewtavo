@@ -232,13 +232,38 @@ export const NOTICES: readonly NoticeGroup[] = [
   // A quote sent, approved or sent back for changes, over the amount the business asked to hear about
   {
     kind: "quote",
-    from: ["private.quote_alert"],
+    from: ["private.quote_alert", "private.install_default_automations"],
     titles: [
       ["Quote #{number} for {amount} was sent to {client}", "La cotización #{number} por {amount} se envió a {client}"],
       ["{client} approved quote #{number} for {amount}", "{client} aprobó la cotización #{number} por {amount}"],
       ["{client} asked for changes to quote #{number} for {amount}", "{client} pidió cambios en la cotización #{number} por {amount}"],
+      // Roofing's starter rule when a range is accepted (private.install_default_automations). A rule the office rewrote keeps its own words.
+      ["{client} wants a visit", "{client} quiere una visita"],
     ],
-    bodies: [["{title}. It's at or above the {amount} you asked to hear about.", "{title}. Llega a {amount} o más, el monto desde el cual pediste que te avisemos."]],
+    bodies: [
+      ["{title}. It's at or above the {amount} you asked to hear about.", "{title}. Llega a {amount} o más, el monto desde el cual pediste que te avisemos."],
+      ["They said yes to the price range for “{title}”. Book the site visit.", "Se aceptó el rango de precios de “{title}”. Agenda la visita en sitio."],
+    ],
+  },
+  // A quote handed to a salesperson, and roofing's measure-on-site flag. Its first body line is the
+  // client and address as the database copies them; a wholly typed "something else" reason is the
+  // office's own words. Those data lines pass through, while the fixed reason's app wording translates.
+  {
+    kind: "quote",
+    from: ["private.quote_handed"],
+    titles: [
+      ["Estimate #{number} is yours: {title}", "El estimado #{number} es tuyo: {title}"],
+      ["Measure the roof on site: {title}", "Mide el techo en sitio: {title}"],
+    ],
+    bodies: [
+      ["Trees cover the roof. {note}", "Los árboles cubren el techo. {note}"],
+      ["Trees cover the roof", "Los árboles cubren el techo"],
+      ["The aerial is old or blurry. {note}", "La imagen aérea es vieja o está borrosa. {note}"],
+      ["The aerial is old or blurry", "La imagen aérea es vieja o está borrosa"],
+      ["Too cut up to trace. {note}", "Demasiado irregular para trazarlo. {note}"],
+      ["Too cut up to trace", "Demasiado irregular para trazarlo"],
+      ["{data}", "{data}"],
+    ],
   },
   // A client approved a quote online and the deposit isn't paid
   {

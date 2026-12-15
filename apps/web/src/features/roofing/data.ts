@@ -9,23 +9,23 @@
 import { STARTER_NOTE } from "@crewtavo/core/contracts";
 import { formulaVariables } from "@crewtavo/core/formulas";
 import { isExampleWarranty, PACKAGE_LIMITS } from "@crewtavo/core/presets";
-import { intlLocaleOf } from "@crewtavo/core/i18n";
-import { ROOFING_VARIABLE_NAMES, isRoofDrawing, savedRoofingQuantities } from "@crewtavo/core/roofing";
+import { andList } from "@crewtavo/core/andList";
+import { ROOFING_VARIABLE_NAMES, TEAR_OFF_PRESET_KEYS, isRoofDrawing, savedRoofingQuantities } from "@crewtavo/core/roofing";
 import { featureOn } from "@/components/shell/nav";
 import { statusText } from "@/components/ui/StatusPill";
-import { t } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 import { invoicesSettled, jobClosed, owed, sectionsOf, type FlowStep, type TakeoffRow } from "../paving/data";
 
 /** A roofing project's steps: measure, price, send the range, check and sign on site, then the job. */
 export type RoofStepId = "takeoff" | "estimate" | "range" | "visit" | "schedule" | "invoice";
 
 export const ROOF_STEPS: Array<FlowStep<RoofStepId>> = [
-  { id: "takeoff", label: "Measure", icon: "area", text: "Outline the roof and set its pitch" },
-  { id: "estimate", label: "Estimate", icon: "dollar", text: "Price it from a roof package" },
-  { id: "range", label: "Range", icon: "send", text: "Send the homeowner a price range" },
-  { id: "visit", label: "Site visit", icon: "tablet", text: "Check the roof and sign on the iPad" },
-  { id: "schedule", label: "Schedule", icon: "calendar", text: "Turn it into a job for a crew" },
-  { id: "invoice", label: "Invoice", icon: "invoice", text: "Bill the deposit and the rest" },
+  { id: "takeoff", label: msg("Measure"), icon: "area", text: msg("Outline the roof and set its pitch") },
+  { id: "estimate", label: msg("Estimate"), icon: "dollar", text: msg("Price it from a roof package") },
+  { id: "range", label: msg("Range"), icon: "send", text: msg("Send the homeowner a price range") },
+  { id: "visit", label: msg("Site visit"), icon: "tablet", text: msg("Check the roof and sign on the iPad") },
+  { id: "schedule", label: msg("Schedule"), icon: "calendar", text: msg("Turn it into a job for a crew") },
+  { id: "invoice", label: msg("Invoice"), icon: "invoice", text: msg("Bill the deposit and the rest") },
 ];
 
 /** The parts of a roof estimate its step reads. */
@@ -66,17 +66,17 @@ export function roofStep(q: RoofStepQuote | null, takeoff: unknown, invoices: Re
 export const isRoof = (m: Pick<TakeoffRow, "sections" | "roof_pitch" | "roofing_squares">) => m.roofing_squares != null || isRoofDrawing(sectionsOf(m), m.roof_pitch);
 
 /** The option group the roof's choices share on the quote: the client picks one of them. */
-export const ROOF_CHOICE = "Roof";
+export const ROOF_CHOICE = msg("Roof");
 
 const ROOF_VALUES = new Set<string>(["pitch_factor", ...ROOFING_VARIABLE_NAMES, "eave_ft", "rake_ft", "ridge_ft", "hip_ft", "valley_ft"]);
 const TEAR_OFF = /tear|remov|dispos/i;
-
 /**
- * What a service prices on a roof, by the values its formula reads (and, for tear-off, its name):
- * the roof itself (shingles or metal by the square, with waste), tearing off the old roof, the rest
- * of the roof (edges, flashing, a steep charge), or something that doesn't price from a roof.
+ * What a service prices on a roof, by the values its formula reads (and, for tear-off, its preset
+ * key or its name): the roof itself (shingles or metal by the square, with waste), tearing off the
+ * old roof, the rest of the roof (edges, flashing, a steep charge), or something that doesn't price
+ * from a roof. The name is the fallback for a service whose key isn't one of the preset's tear-offs.
  */
-export function roofServiceKind(formula: string | null, name = ""): "roof" | "tearoff" | "extra" | "other" {
+export function roofServiceKind(formula: string | null, name = "", presetKey?: string | null): "roof" | "tearoff" | "extra" | "other" {
   if (!formula) return "other";
   let names: Set<string>;
   try {
@@ -85,7 +85,7 @@ export function roofServiceKind(formula: string | null, name = ""): "roof" | "te
     return "other";
   }
   if (![...names].some((n) => ROOF_VALUES.has(n))) return "other";
-  if (TEAR_OFF.test(name)) return "tearoff";
+  if ((presetKey ? TEAR_OFF_PRESET_KEYS.has(presetKey) : false) || TEAR_OFF.test(name)) return "tearoff";
   const surface = names.has("squares") || names.has("roof_squares") || names.has("roof_sqft") || names.has("pitch_factor");
   const withWaste = names.has("squares") || names.has("waste") || names.has("waste_pct");
   return surface && withWaste && !names.has("steep_squares") ? "roof" : "extra";
@@ -116,9 +116,10 @@ export function firstChoice<T extends { price: number }>(choices: T[]): T | unde
  * (roofing_squares) has the waste in it, which is what to order, not how big the roof is.
  */
 export function roofSummary(m: Pick<TakeoffRow, "roofing_squares" | "roof_pitch" | "total_area_sqft" | "sections">, format: (n: number, digits?: number) => string): string {
-  if (m.roofing_squares == null) return `${format(Number(m.total_area_sqft))} sq ft from above`;
+  if (m.roofing_squares == null) return t("{area} sq ft from above", { area: format(Number(m.total_area_sqft)) });
   const squares = savedRoofingQuantities(sectionsOf(m), m.roof_pitch, 0).roof_squares ?? Number(m.roofing_squares);
-  return [`${format(squares, 1)} squares`, m.roof_pitch ? (m.roof_pitch === "0/12" ? "flat" : m.roof_pitch) : "mixed pitches"].join(" · ");
+  const pitch = m.roof_pitch ? (m.roof_pitch === "0/12" ? t("flat", { context: "roof-in-sentence" }) : m.roof_pitch) : t("mixed pitches", { context: "roof-in-sentence" });
+  return t("{squares} · {pitch}", { squares: t("{amount} squares", { amount: format(squares, 1) }), pitch });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -154,27 +155,27 @@ export function roofStage(q: RoofStageQuote, hasTakeoff: boolean): { label: stri
     const job = q.jobs?.[0];
     // Finished isn't done while there's an invoice to make, to send or to be paid.
     const due = owed(job);
-    if (due === "invoice") return { label: "To invoice", tone: "info" };
-    if (due === "unsent") return { label: "Invoice not sent", tone: "info" };
-    if (due === "unpaid") return { label: "Awaiting payment", tone: "info" };
-    if (jobClosed(job)) return { label: "Done", tone: "good" };
-    if (toSchedule(job)) return { label: "To schedule", tone: "warning" };
-    return { label: "Scheduled", tone: "good" };
+    if (due === "invoice") return { label: t("To invoice"), tone: "info" };
+    if (due === "unsent") return { label: t("Invoice not sent"), tone: "info" };
+    if (due === "unpaid") return { label: t("Awaiting payment"), tone: "info" };
+    if (jobClosed(job)) return { label: t("Done"), tone: "good" };
+    if (toSchedule(job)) return { label: t("To schedule"), tone: "warning" };
+    return { label: t("Scheduled"), tone: "good" };
   }
-  if (q.status === "approved") return { label: "Signed", tone: "good" };
-  if (!hasTakeoff) return q.measure_on_site_at ? { label: "Measure on site", tone: "warning" } : { label: "Measuring", tone: "muted" };
-  if (!q.lines?.length) return { label: "Pricing", tone: "muted" };
+  if (q.status === "approved") return { label: t("Signed"), tone: "good" };
+  if (!hasTakeoff) return q.measure_on_site_at ? { label: t("Measure on site"), tone: "warning" } : { label: t("Measuring"), tone: "muted" };
+  if (!q.lines?.length) return { label: t("Pricing"), tone: "muted" };
   if (q.status === "changes_requested") return { label: statusText("quote", q.status), tone: "warning" };
   const ranged = q.range_low !== null && q.range_low !== undefined;
-  if (ranged && q.status !== "draft" && !q.priced_on_site_at && !q.exact_sent_at && q.range_accepted_at) return { label: "Wants a visit", tone: "warning" };
-  if (q.priced_on_site_at) return { label: "Priced on site", tone: "info" };
-  if (q.exact_sent_at) return { label: "Exact price sent", tone: "info" };
-  if (q.status === "sent") return { label: ranged ? "Range sent" : "Proposal sent", tone: "info" };
-  return { label: "Pricing", tone: "muted" };
+  if (ranged && q.status !== "draft" && !q.priced_on_site_at && !q.exact_sent_at && q.range_accepted_at) return { label: t("Wants a visit"), tone: "warning" };
+  if (q.priced_on_site_at) return { label: t("Priced on site"), tone: "info" };
+  if (q.exact_sent_at) return { label: t("Exact price sent"), tone: "info" };
+  if (q.status === "sent") return { label: ranged ? t("Range sent") : t("Proposal sent"), tone: "info" };
+  return { label: t("Pricing"), tone: "muted" };
 }
 
 /** "$18,300 – $21,050" */
-export const rangeText = (low: number, high: number, format: (n: number) => string) => `${format(low)} – ${format(high)}`;
+export const rangeText = (low: number, high: number, format: (n: number) => string) => t("{low} – {high}", { low: format(low), high: format(high) });
 
 // ---------------------------------------------------------------------------------------------
 // Packages (roof_packages): what goes on each kind of roof, or any trade's services sold together
@@ -182,10 +183,10 @@ export const rangeText = (low: number, high: number, format: (n: number) => stri
 
 export type PackageStyle = "shingle" | "designer" | "metal" | "other";
 export const PACKAGE_STYLES: Array<{ id: PackageStyle; label: string }> = [
-  { id: "shingle", label: "Shingle" },
-  { id: "designer", label: "Designer" },
-  { id: "metal", label: "Metal" },
-  { id: "other", label: "Other" },
+  { id: "shingle", label: msg("Shingle") },
+  { id: "designer", label: msg("Designer") },
+  { id: "metal", label: msg("Metal") },
+  { id: "other", label: msg("Other") },
 ];
 
 /** Package names are 1 to 80 characters (roof_packages.name). */
@@ -276,29 +277,30 @@ export function toggleSection(library: ReadonlyArray<{ id: string }>, sectionIds
   return library.filter((s) => chosen.has(s.id)).map((s) => s.id).slice(0, PACKAGE_LIMITS.sections);
 }
 
-/** A copy's name: "Architectural shingle (copy)", cut to fit. */
+/** A copy's name: "Architectural shingle (copy)", cut to fit. The name is the business's own once it's saved, so the suffix stays canonical English whatever language the office screen is in. */
 export function copyName(name: string): string {
+  // i18n-ignore: canonical saved English, not screen wording
   const suffix = " (copy)";
   return `${name.trim().slice(0, PACKAGE_NAME_MAX - suffix.length)}${suffix}`;
 }
 
 const FORMULA_WORDS: Record<string, string> = {
-  squares: "Roof area plus waste",
-  roof_squares: "Roof area",
-  "eave_ft+rake_ft": "Eaves and rakes",
-  "rake_ft+eave_ft": "Eaves and rakes",
-  "ridge_ft+hip_ft": "Ridges and hips",
-  "hip_ft+ridge_ft": "Ridges and hips",
-  valley_ft: "Valleys",
-  steep_squares: "Steep parts (8/12 and up)",
-  ridge_ft: "Ridge",
-  "eave_ft+valley_ft": "Eaves and valleys",
-  "valley_ft+eave_ft": "Eaves and valleys",
-  eave_ft: "Eaves",
-  rake_ft: "Rakes",
-  hip_ft: "Hips",
-  length_ft: "Measured length",
-  area_sqft: "Measured area",
+  squares: msg("Roof area plus waste"),
+  roof_squares: msg("Roof area"),
+  "eave_ft+rake_ft": msg("Eaves and rakes"),
+  "rake_ft+eave_ft": msg("Eaves and rakes"),
+  "ridge_ft+hip_ft": msg("Ridges and hips"),
+  "hip_ft+ridge_ft": msg("Ridges and hips"),
+  valley_ft: msg("Valleys"),
+  steep_squares: msg("Steep parts (8/12 and up)"),
+  ridge_ft: msg("Ridge"),
+  "eave_ft+valley_ft": msg("Eaves and valleys"),
+  "valley_ft+eave_ft": msg("Eaves and valleys"),
+  eave_ft: msg("Eaves"),
+  rake_ft: msg("Rakes"),
+  hip_ft: msg("Hips"),
+  length_ft: msg("Measured length"),
+  area_sqft: msg("Measured area"),
 };
 
 /**
@@ -308,7 +310,7 @@ const FORMULA_WORDS: Record<string, string> = {
 export function formulaWords(formula: string | null | undefined): string | null {
   if (!formula?.trim()) return null;
   const compact = formula.replace(/\s+/g, "");
-  return FORMULA_WORDS[compact] ?? "From the measurements";
+  return FORMULA_WORDS[compact] ? t(FORMULA_WORDS[compact]) : t("From the measurements");
 }
 
 /** Whether a price list unit is the roofing square (100 sq ft of roof). */
@@ -325,6 +327,25 @@ export function unitShort(unit: string): string {
   return u.toLowerCase();
 }
 
+/** The units setup uses, as the price's language writes them; one the business typed otherwise stays as typed. */
+const PRICE_UNITS: Record<string, string> = {
+  sq: msg("sq", "price unit"),
+  ft: msg("ft", "price unit"),
+  "sq ft": msg("sq ft", "price unit"),
+  "sq yd": msg("sq yd", "price unit"),
+  sheet: msg("sheet", "price unit"),
+  sheets: msg("sheets", "price unit"),
+  panel: msg("panel", "price unit"),
+  panels: msg("panels", "price unit"),
+  hr: msg("hr", "price unit"),
+  hour: msg("hour", "price unit"),
+  hours: msg("hours", "price unit"),
+};
+const priceUnit = (unit: string) => {
+  const short = unitShort(unit);
+  return PRICE_UNITS[short] ? t(PRICE_UNITS[short]) : short;
+};
+
 /** Dollars, with cents only when there are some: "$560", "$3.50". */
 export function moneyText(amount: number, format: { whole: (n: number) => string; cents: (n: number) => string }): string {
   return Math.round(amount * 100) % 100 === 0 ? format.whole(amount) : format.cents(amount);
@@ -338,7 +359,7 @@ export function unitPrice(amount: number, unit: string, format: { whole: (n: num
   const price = moneyText(amount, format);
   if (WHOLE.test(unit.trim())) return price;
   if (EACH.test(unit.trim())) return short ? price : t("{price} each", { price });
-  return `${price} / ${unitShort(unit)}`;
+  return t("{price} / {unit}", { price, unit: priceUnit(unit) });
 }
 
 /** "$560 a square" for a roof priced by the square (else its price and unit), or null without one. */
@@ -356,7 +377,7 @@ export function packagePriceLine(
   roofing: boolean,
   format: { whole: (n: number) => string; cents: (n: number) => string },
 ): string {
-  if (p.roof) return roofing ? squarePrice(p.roof, format)! : `${p.roof.name}, ${unitPrice(p.roof.unit_price, p.roof.unit, format)}`;
+  if (p.roof) return roofing ? squarePrice(p.roof, format)! : t("{name}, {price}", { name: p.roof.name, price: unitPrice(p.roof.unit_price, p.roof.unit, format) });
   if (roofing) return t("No roof picked yet");
   const included = p.items.filter((i) => i.kind === "included").length;
   return included ? t.plural(included, { one: "{count} service", other: "{count} services" }, { count: included }) : t("Nothing in it yet");
@@ -379,10 +400,7 @@ export function packageExtras(p: { highlights: readonly string[]; items: Readonl
 }
 
 /** Names in a list: "A, B and C", "A, B y C" in Spanish. */
-const listOf = (names: string[]) =>
-  t.locale === "en"
-    ? names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` // i18n-ignore English only: other languages use Intl.ListFormat
-    : new Intl.ListFormat(intlLocaleOf(t.locale), { type: "conjunction" }).format(names);
+const listOf = (names: string[]) => andList(names, t);
 
 /**
  * What the packages page says while packages still have the example warranty setup gave them (core

@@ -13,6 +13,7 @@ import { Icon } from "@/components/ui/Icon";
 import { formatMoney, formatMoneyCents } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
+import { documentTierWord } from "../documents/build";
 import { highlightRoom, isRoofingCompany, MAX_OPTIONS, moneyText, moveItem, packageExtras, packagePriceLine, pickPackage, sameList, TIER_WORDS, type PackageStyle } from "./data";
 import styles from "./PackageCards.module.css";
 import { canEditPackages, typicalFigures, usePriceList, type RoofPackage } from "./packages";
@@ -126,7 +127,7 @@ export function PackagePicker(props: PackagePickerProps) {
               <button type="button" className={styles.pickMain} aria-pressed={on} aria-disabled={fixed || undefined} onClick={() => pick(p.id)}>
                 <PackagePicture path={p.picture} style={p.style} className={styles.pickPicture} />
                 <span className={styles.pickText}>
-                  {p.tier && (props.highlights ? <span className={styles.pickTier}>{p.tier}</span> : <span className="chip">{p.tier}</span>)}
+                  {p.tier && (props.highlights ? <span className={styles.pickTier}>{documentTierWord(p.tier, t)}</span> : <span className="chip">{documentTierWord(p.tier, t)}</span>)}
                   <strong>{p.name}</strong>
                   <span className={styles.pickPrice}>{perSquare ? t("{price} a square", { price: moneyText(perSquare, FORMAT) }) : packagePriceLine(p, roofing, FORMAT)}</span>
                   {props.highlights && p.highlights.length > 0 ? (
@@ -178,7 +179,7 @@ export function PackagePicker(props: PackagePickerProps) {
 export function TierWords({ id }: { id: string }) {
   return (
     <datalist id={id}>
-      {TIER_WORDS.map((t) => <option key={t} value={t} />)}
+      {TIER_WORDS.map((word) => <option key={word} value={documentTierWord(word, t)} />)}
     </datalist>
   );
 }

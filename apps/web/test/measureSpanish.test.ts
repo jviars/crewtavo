@@ -11,11 +11,13 @@ import { companyStorageFull, personStorageFull } from "@crewtavo/core/storage";
 import { afterEach, describe, expect, it } from "vitest";
 import { generatedBuildingName, labelForSave, localizedBuildingName } from "../src/features/measure/buildingNames";
 import { imageryCredit } from "../src/features/measure/imagery";
+import { localizedMeasuredLabel } from "../src/features/measure/generatedLabels";
 import { localizedMeasurementTitle, measurementTitleForSave } from "../src/features/measure/measurementTitle";
 import { defaultNames, englishDefaultNames, formatShapeValue } from "../src/features/measure/MeasureMap";
 import { scaleLabel } from "../src/features/measure/planAlign";
 import { groupRows } from "../src/features/measure/TakeoffList";
 import { uploadPlanFile } from "../src/features/plans/plans";
+import { pitchIsFlat, pitchWords } from "../src/features/roofing/flow/page";
 import { notAdded, reportStorageFull } from "../src/features/settings/storage";
 import { ApiError } from "../src/lib/errors";
 import { getToasts } from "../src/lib/toast";
@@ -47,6 +49,25 @@ describe("Measure in Spanish", () => {
     expect(localizedMeasurementTitle("Measurement", translator("es"))).toBe("Medición");
     expect(localizedMeasurementTitle("Front roof", translator("es"))).toBe("Front roof");
     expect(localizedMeasurementTitle("Measurement", translator("en"))).toBe("Measurement");
+    expect(localizedMeasurementTitle("Roof measurements from a report", translator("es"))).toBe("Medidas del techo de un reporte");
+    expect(localizedMeasurementTitle("Roof measurements from a report", translator("en"))).toBe("Roof measurements from a report");
+    setLocale("es");
+    expect(localizedMeasuredLabel("Roof (from a report)")).toBe("Techo (de un reporte)");
+    setLocale("en");
+    expect(localizedMeasuredLabel("Roof (from a report)")).toBe("Roof (from a report)");
+  });
+
+  it("knows a flat roof from its saved pitch, not from the word it is shown in", () => {
+    setLanguageChoice(true);
+    const roof = { roof_pitch: "0/12", sections: [] };
+    expect(pitchWords(roof)).toBe("flat");
+    expect(pitchIsFlat(roof)).toBe(true);
+    setLocale("es");
+    expect(pitchWords(roof)).toBe("plano");
+    expect(pitchIsFlat(roof)).toBe(true);
+    const mixed = { roof_pitch: null, sections: [{ kind: "Area", pitch: "0/12" }, { kind: "Area", pitch: "6/12" }] };
+    expect(pitchWords(mixed)).toBe("plano y 6/12");
+    expect(pitchIsFlat(mixed)).toBe(false);
   });
 
   it("writes imagery credits in the language asked for, so saved credits can stay English", () => {

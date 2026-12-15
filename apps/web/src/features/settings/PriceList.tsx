@@ -64,7 +64,7 @@ export function PriceList() {
   const key = ["services", session.company.id, "all"];
   const services = useQuery({
     queryKey: key,
-    queryFn: async () => unwrap(await supabase().from("services").select("id, name, category, description, unit, unit_price, unit_cost, taxable, formula, formula_target, default_depth_in, active, add_to_every_job, book_online, book_every_weeks, sort, picture").eq("company_id", session.company.id).order("sort").order("name")),
+    queryFn: async () => unwrap(await supabase().from("services").select("id, name, preset_key, category, description, unit, unit_price, unit_cost, taxable, formula, formula_target, default_depth_in, active, add_to_every_job, book_online, book_every_weeks, sort, picture").eq("company_id", session.company.id).order("sort").order("name")),
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["services", session.company.id] });
   // The skills each service needs, for the schedule's warnings (Settings → Zones and skills).
@@ -222,6 +222,7 @@ export function PriceList() {
 type ServiceRowData = {
   id: string;
   name: string;
+  preset_key?: string | null;
   category: string | null;
   unit: string;
   unit_price: number | string;
@@ -320,7 +321,7 @@ function ServiceRow({ service: s, canEdit, needs, onChange, onFormula, onNeeds, 
           title={canEdit ? (s.picture ? t("Change the picture") : t("Add a picture")) : undefined}
           onClick={picture.open}
         >
-          <ServicePicture name={s.name} picture={s.picture} />
+          <ServicePicture name={s.name} picture={s.picture} presetKey={s.preset_key} />
           {picture.adding ? (
             <span className={styles.thumbBusy}><Spinner size={16} /></span>
           ) : (

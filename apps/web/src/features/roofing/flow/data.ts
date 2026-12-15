@@ -12,6 +12,8 @@ import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
 import { estimateKey, notesKey, refreshEstimateAfterEdits, type EstimateData } from "../estimate";
 import { isSignedCopy, siteVisitWhen, type SiteVisit, type TeamMember } from "./model";
+import { getLocale, t } from "@/lib/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 
 export interface RoofProjectExtras {
   id: string;
@@ -40,7 +42,7 @@ export function useRoofProject(quoteId: string) {
     enabled: Boolean(quoteId),
     refetchOnMount: "always",
     queryFn: async () => {
-      const row = unwrapOne(await supabase().from("quotes").select(EXTRA_FIELDS).eq("id", quoteId).maybeSingle(), "That roofing project") as unknown as RoofProjectExtras;
+      const row = unwrapOne(await supabase().from("quotes").select(EXTRA_FIELDS).eq("id", quoteId).maybeSingle(), t("That roofing project")) as unknown as RoofProjectExtras;
       return { ...row, deposit_amount: Number(row.deposit_amount ?? 0), jobs: row.jobs ?? [] };
     },
   });
@@ -147,7 +149,7 @@ export function useMarkRangeAgreed(quoteId: string, clientFirstName: string) {
   const queryClient = useQueryClient();
   const refresh = useRefreshProject(quoteId);
   return useMutation({
-    meta: { inline: true, success: `${clientFirstName} said yes to the range` },
+    meta: { inline: true, success: t("{name} said yes to the range", { name: clientFirstName }) },
     mutationFn: ({ note, optionId }: { note: string; optionId: string | null }) =>
       api.post<{ accepted_at: string; range: { low: number; high: number }; option_id: string | null }>(`/roofing/${quoteId}/range-accepted`, {
         ...(note.trim() ? { note: note.trim() } : {}),
@@ -207,8 +209,8 @@ export function useSendSignedCopy(quoteId: string) {
   return useMutation({
     mutationFn: (channel: "email" | "sms") => api.post<{ sent: boolean; reason?: string; link: string }>(`/quotes/${quoteId}/send-copy`, { channel }),
     onSuccess: (r, channel) => {
-      if (r.sent) toast.success(channel === "email" ? "Copy emailed" : "Link texted", { tone: "quote" });
-      else toast.error(r.reason ?? "It didn't send. Try again in a minute.");
+      if (r.sent) toast.success(channel === "email" ? t("Copy emailed") : t("Link texted"), { tone: "quote" });
+      else toast.error(r.reason ? translateError(getLocale(), r.reason) : t("It didn't send. Try again in a minute."));
       void queryClient.invalidateQueries({ queryKey: [...projectKey(quoteId), "copies"] });
     },
   });

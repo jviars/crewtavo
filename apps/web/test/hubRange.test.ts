@@ -98,6 +98,8 @@ describe("the roof on the range page", () => {
     const roof = measuredRoof([drawing()])!;
     expect(roofTiles(roof, ["Tear-off and disposal"]).at(-1)).toEqual({ label: "Tear-off", value: "1 layer" });
     expect(roofTiles(roof, ["Tear-off and disposal (3 layers)"]).at(-1)).toEqual({ label: "Tear-off", value: "3 layers" });
+    // A current server says how many structurally, so a Spanish service name doesn't have to be read as English.
+    expect(roofTiles(roof, ["Retiro y desecho del techo anterior"], 2).at(-1)).toEqual({ label: "Tear-off", value: "2 layers" });
   });
 
   it("says when it was measured, where the business is, when the server sends the date", () => {

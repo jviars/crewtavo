@@ -54,6 +54,7 @@ import { formatMoney } from "@/lib/format";
 import { useMaterialReprice } from "../estimate/useMaterialReprice";
 import { rangeState } from "../flow/model";
 import { useRoofPackages } from "../packages";
+import { roofingQuoteTitleText } from "../quoteTitle";
 import { isSignedQuote, signContractInput, useCanSell, useSetSitePrice, useVisitDetails, visitPath } from "./data";
 import { LineEditor } from "./LineEditor";
 import {
@@ -191,7 +192,11 @@ function VisitScreen({ quote, takeoff, onStarted, visitLang }: { quote: Estimate
   const labelOf = (tb: (typeof tabs)[number]) => (tb.tier ? documentTierWord(tb.tier, t) : tb.option.name);
   const packages = useRoofPackages({ enabled: options.length > 0 });
   const viewedPkg = tab?.option.package_id ? (packages.data?.find((p) => p.id === tab.option.package_id) ?? null) : null;
-  const view = useMemo<EstimateView | null>(() => (tab ? { optionId: tab.option.id, label: tab.tier ?? tab.option.name, own: packageServices(viewedPkg) } : null), [tab, viewedPkg]);
+  const language = t.locale;
+  const view = useMemo<EstimateView | null>(() => {
+    void language;
+    return tab ? { optionId: tab.option.id, label: tab.tier ? documentTierWord(tab.tier, t) : tab.option.name, own: packageServices(viewedPkg) } : null;
+  }, [tab, viewedPkg, language]);
   // Looking at an option they didn't choose: its price shows, but it isn't the one set or signed.
   const looking = options.length > 0 && viewed !== shown;
   // quotes.option_id is the one the office showed first until the homeowner says which they want:
@@ -666,10 +671,10 @@ function VisitScreen({ quote, takeoff, onStarted, visitLang }: { quote: Estimate
 
   return (
     <VisitFrame
-      title={quote.title}
+      title={roofingQuoteTitleText(quote.title)}
       subtitle={whoAndWhere(quote)}
-      back={{ to: `/roofing/${quote.id}`, label: quote.title || t("the project") }}
-      pageTitle={`${t("Site visit")} · ${quote.title}`}
+      back={{ to: `/roofing/${quote.id}`, label: quote.title ? roofingQuoteTitleText(quote.title) : t("the project") }}
+      pageTitle={`${t("Site visit")} · ${roofingQuoteTitleText(quote.title)}`}
       brand={documentColor(template, session.company.settings)}
       step={1}
       language={visitLang}
@@ -678,11 +683,11 @@ function VisitScreen({ quote, takeoff, onStarted, visitLang }: { quote: Estimate
       <div className={styles.visit}>
         <section className={styles.panel} data-open={sheet || undefined} aria-label={t("Change the estimate")}>
           <div className={styles.wideHead}>
-            <Link to={`/roofing/${quote.id}`} className={styles.back} aria-label={quote.title ? t("Back to {title}", { title: quote.title }) : t("Back to the project")}>
+            <Link to={`/roofing/${quote.id}`} className={styles.back} aria-label={quote.title ? t("Back to {title}", { title: roofingQuoteTitleText(quote.title) }) : t("Back to the project")}>
               <span className={styles.backIcon}><Icon name="chevronLeft" size={20} /></span>
             </Link>
             <span className={styles.wideWho}>
-              <strong>{quote.client?.display_name || quote.title}</strong>
+              <strong>{quote.client?.display_name || roofingQuoteTitleText(quote.title)}</strong>
               <span>{[quote.property?.line1, t("site visit", { context: "subtitle" })].filter(Boolean).join(" · ")}</span>
             </span>
           </div>

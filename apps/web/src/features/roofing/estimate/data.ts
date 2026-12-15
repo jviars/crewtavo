@@ -6,12 +6,13 @@
  * photos on the quote.
  */
 import { TRASH_DAYS } from "@crewtavo/core/drive";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import type { SnapshotLine } from "@crewtavo/core/estimates";
 import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, supabase, unwrap } from "@/lib/api";
 import { signedUrls, storedType, uploadFile } from "@/lib/files";
-import { t } from "@/lib/i18n";
+import { getLocale, t } from "@/lib/i18n";
 import { photoPaths, shownPath } from "@/lib/photoMarkup";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -36,6 +37,7 @@ import {
   removedLine,
   threadItems,
   withLines,
+  withPresetKeys,
   withSavedLine,
   type RemovedLine,
   type Step,
@@ -89,18 +91,21 @@ function readLine(l: EstimateLine): EstimateLine {
 
 /** The quote with its lines in order, and the roof's newest measurement. */
 export function useEstimateQuote(quoteId: string | null | undefined) {
+  const { company } = useSession();
   return useQuery({
     queryKey: ["estimate", quoteId],
     enabled: Boolean(quoteId),
     queryFn: async (): Promise<EstimateData> => {
       const db = supabase();
-      const [quote, takeoff] = await Promise.all([
+      const [quote, takeoff, services] = await Promise.all([
         db.from("quotes").select(ESTIMATE_QUOTE_FIELDS).eq("id", quoteId!).maybeSingle(),
         db.from("measurements").select(TAKEOFF_FIELDS).eq("quote_id", quoteId!).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+        db.from("services").select("id, preset_key").eq("company_id", company.id),
       ]);
       const q = unwrap(quote) as unknown as EstimateQuote | null;
       if (!q) throw new ApiError(t("That estimate wasn't found. It may have been deleted."), 404, "PGRST116");
-      const lines = (q.lines ?? []).map(readLine).sort((a, b) => a.sort - b.sort);
+      const keyRows = unwrap(services) as Array<{ id: string; preset_key: string | null }>;
+      const lines = withPresetKeys((q.lines ?? []).map(readLine), keyRows).sort((a, b) => a.sort - b.sort);
       return {
         quote: {
           ...q,
@@ -114,7 +119,7 @@ export function useEstimateQuote(quoteId: string | null | undefined) {
           total: Number(q.total),
           range_low: amount(q.range_low),
           range_high: amount(q.range_high),
-          range_lines: Array.isArray(q.range_lines) ? q.range_lines : null,
+          range_lines: Array.isArray(q.range_lines) ? withPresetKeys(q.range_lines, keyRows) : null,
           lines,
         },
         takeoff: (unwrap(takeoff) ?? null) as TakeoffRow | null,
@@ -193,7 +198,7 @@ type Edit =
   | { op: "line"; lineId: string; patch: LinePatch; was: EstimateLine }
   | { op: "delete"; lineId: string; was: EstimateLine }
   | { op: "layers"; lineId: string; formula: string; name: string; was: EstimateLine }
-  | { op: "insert"; row: NewLine; serviceId: string | null; putBack?: RemovedLine; pendingId: string | null; followMarkup?: number };
+  | { op: "insert"; row: NewLine; serviceId: string | null; putBack?: RemovedLine; pendingId: string | null; followMarkup?: number; presetKey?: string | null };
 
 /** What apply-measurement says about a line it measured. */
 interface MeasuredLine {
@@ -238,8 +243,9 @@ const NO_SERVICES: ReadonlySet<string> = new Set();
  * A line to show while it's being saved. On an option that isn't the one shown it's unselected, as
  * the database keeps it, so the quote's total doesn't count it.
  */
-const pendingLine = (id: string, row: NewLine, shownOptionId: string | null): EstimateLine => ({
+const pendingLine = (id: string, row: NewLine, shownOptionId: string | null, presetKey?: string | null): EstimateLine => ({
   id,
+  ...(presetKey ? { preset_key: presetKey } : {}),
   option_id: row.option_id,
   kind: null,
   service_id: row.service_id,
@@ -372,7 +378,7 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
       if (e.op === "insert" && saved) {
         // On screen as saved, with its amount from the roof, before its button turns back on: the
         // estimate may not load again until later edits have saved.
-        show((lines) => withSavedLine(lines, measuredInto(pendingLine(saved.id, { ...e.row, unit_price: saved.unit_price }, quote.option_id), saved.measured), e.pendingId));
+        show((lines) => withSavedLine(lines, measuredInto(pendingLine(saved.id, { ...e.row, unit_price: saved.unit_price }, quote.option_id, e.presetKey), saved.measured), e.pendingId));
         if (!e.putBack || added.includes(e.putBack.id)) setAdded((a) => [...a, saved.id]);
       } else if (e.op === "quantity" || e.op === "layers" || e.op === "line") {
         setChanged((c) => (c.includes(e.lineId) ? c : [...c, e.lineId]));
@@ -484,15 +490,15 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
     // A count shows at once; a measured line once the roof has measured it.
     const pendingId = service.formula ? null : `pending:${service.id}`;
     if (pendingId) {
-      show((lines) => [...lines, pendingLine(pendingId, row, quote.option_id)]);
+      show((lines) => [...lines, pendingLine(pendingId, row, quote.option_id, service.preset_key)]);
       setAdded((a) => [...a, pendingId]);
     } else {
       measuring.current.add(service.id);
     }
-    run({ op: "insert", row, serviceId: service.id, pendingId, followMarkup: followMarkup !== null && !byPrice ? followMarkup : undefined });
+    run({ op: "insert", row, serviceId: service.id, pendingId, followMarkup: followMarkup !== null && !byPrice ? followMarkup : undefined, presetKey: service.preset_key });
   };
 
-  const putBack = (snapshot: SnapshotLine) => {
+  const putBack = (snapshot: SnapshotLine & { preset_key?: string | null }) => {
     const id = `pending:${snapshot.id}`;
     if (linesNow().some((l) => l.id === id)) return;
     const taken = removed.find((r) => r.id === snapshot.id);
@@ -517,8 +523,8 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
     };
     // It's back on screen at once, as it was.
     setRemoved((r) => r.filter((x) => x.id !== snapshot.id));
-    show((lines) => [...lines, pendingLine(id, row, quote.option_id)].sort((a, b) => a.sort - b.sort));
-    run({ op: "insert", serviceId: null, putBack: back, row, pendingId: id });
+    show((lines) => [...lines, pendingLine(id, row, quote.option_id, snapshot.preset_key)].sort((a, b) => a.sort - b.sort));
+    run({ op: "insert", serviceId: null, putBack: back, row, pendingId: id, presetKey: snapshot.preset_key });
   };
 
   return {
@@ -546,6 +552,8 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
 // ---------------------------------------------------------------------------------------------
 // Notes and photos
 // ---------------------------------------------------------------------------------------------
+
+export const uploadReasonText = (error: Error) => translateError(getLocale(), error.message);
 
 export interface NoteAuthor {
   user_id: string;
@@ -665,7 +673,7 @@ export function useNoteActions(quoteId: string) {
           if (error) throw new Error(error.message);
           saved++;
         } catch (error) {
-          toast.error(t("{name} didn't upload. {reason}", { name: file.name || t("That photo"), reason: (error as Error).message }));
+          toast.error(t("{name} didn't upload. {reason}", { name: file.name || t("That photo"), reason: uploadReasonText(error as Error) }));
         } finally {
           setUploading((n) => Math.max(0, n - 1));
           void refresh();

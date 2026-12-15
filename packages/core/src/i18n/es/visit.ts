@@ -9,6 +9,8 @@ export default {
   // A roofing estimate's lines (features/roofing/estimate/rows.ts)
   "{n} squares": { one: "{n} cuadrado", other: "{n} cuadrados" },
   "{price} each": "{price} cada uno",
+  "{count} ea": { one: "{count} unidad", other: "{count} unidades" },
+  "{count} each": { one: "{count} unidad", other: "{count} unidades" },
   "{price} a foot": "{price} por pie",
   "{price} a sq ft": "{price} por pie cuadrado",
   "{price} a square": "{price} por cuadrado",
@@ -69,10 +71,6 @@ export default {
   "Here's your signed estimate from {company}. You can view, print or save it any time:": "Aquí está su estimado firmado de {company}. Puede verlo, imprimirlo o guardarlo en cualquier momento:",
   "{company}: Here's your signed estimate. You can view, print or save it any time: {link}": "{company}: Aquí está su estimado firmado. Puede verlo, imprimirlo o guardarlo en cualquier momento: {link}",
   "Your signed estimate from {company}": "Su estimado firmado de {company}",
-  "Add an email address for {who} first.": "Agrega primero un correo para {who}.",
-  "That email address doesn't look right.": "Ese correo no parece válido.",
-  "Add a phone number for {who} first.": "Agrega primero un número de teléfono para {who}.",
-  "Couldn't send it just now. Try again in a minute.": "No se pudo enviar en este momento. Intenta de nuevo en un minuto.",
 
   // Changing one line on the visit (features/roofing/visit/LineEditor.tsx)
   "The line": "La línea",
@@ -366,7 +364,7 @@ export default {
   "One line: what it covers, and for how long.": "Una línea: qué cubre y por cuánto tiempo.",
 
   // An estimate's options, in plain functions (features/quotes/options.ts)
-  "The deposit is now {amount}, so it's no more than the cheapest option.": "El anticipo ahora es de {amount}, para que no pase del precio de la opción más barata.",
+  "The deposit is now {amount}, so it's no more than the cheapest option.": "El anticipo ahora es de {amount}, para que no pase del precio de la opción más económica.",
   "Left off, with nothing to measure on this job: {names}.": "Fuera del estimado, sin nada que medir en este trabajo: {names}.",
   "The packages of {names} were deleted, so add their lines by hand.": { one: "El paquete de {names} se eliminó, así que agrega sus partidas a mano.", other: "Los paquetes de {names} se eliminaron, así que agrega sus partidas a mano." },
   "Couldn't work out {names} from the measurements. Add them by hand.": { one: "No se pudo calcular {names} con las medidas. Agrega esa partida a mano.", other: "No se pudieron calcular {names} con las medidas. Agrega esas partidas a mano." },

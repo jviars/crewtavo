@@ -325,10 +325,10 @@ function FirstVisit({ setup }: { setup: Extract<Setup, { state: "ready" }> }) {
       side={
         <Section title={t("Bring your work over")}>
           <RelatedList>
-            <RelatedRow to="/clients" title={t("Import clients")} sub="From a spreadsheet, or add them one at a time" />
-            {session.role === "owner" && <RelatedRow to="/settings?tab=data" title={t("Bring your open work from Jobber")} sub="Clients, quotes, jobs and invoices" />}
-            {install === "prompt" && <RelatedRow onClick={() => void installApp().catch(() => undefined)} title={t("Get the app")} sub="Crewtavo on this device, opened like any other app" />}
-            <RelatedRow onClick={openHelp} title={t("Ask about Crewtavo")} sub="Claude or ChatGPT, from Help" />
+            <RelatedRow to="/clients" title={t("Import clients")} sub={t("From a spreadsheet, or add them one at a time")} />
+            {session.role === "owner" && <RelatedRow to="/settings?tab=data" title={t("Bring your open work from Jobber")} sub={t("Clients, quotes, jobs and invoices")} />}
+            {install === "prompt" && <RelatedRow onClick={() => void installApp().catch(() => undefined)} title={t("Get the app")} sub={t("Crewtavo on this device, opened like any other app")} />}
+            <RelatedRow onClick={openHelp} title={t("Ask about Crewtavo")} sub={t("Claude or ChatGPT, from Help")} />
           </RelatedList>
         </Section>
       }

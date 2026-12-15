@@ -51,7 +51,9 @@ export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, 
 
   // How many a quick add starts at (6 sheets of decking), by service.
   const starts = useMemo(() => new Map(quickAdds.map((s) => [s.id, s.quantity])), [quickAdds]);
+  const language = t.locale;
   const groups = useMemo(() => {
+    void language;
     const out: Array<{ key: string; label: string; items: EstimateService[] }> = [];
     if (quickAdds.length) out.push({ key: QUICK, label: t("For this roof"), items: [...quickAdds] });
     const byCategory = new Map<string, EstimateService[]>();
@@ -61,18 +63,19 @@ export function VisitPicks({ quote, editor, quickAdds, services, takeoff, view, 
     }
     for (const [category, items] of byCategory) out.push({ key: `category:${category}`, label: category, items });
     return out;
-  }, [quickAdds, services]);
+  }, [quickAdds, services, language]);
   const group = groups.find((g) => g.key === picked) ?? groups[0] ?? null;
   const searching = term.trim() !== "";
   const shown = searching ? searchServices(services ?? [], term).slice(0, 60) : (group?.items ?? []);
 
   // What's on the estimate now, by service: its row, with what − and + do.
   const rows = useMemo(() => {
+    void language;
     const { roof, other } = estimateRows(quote.lines, { optionId, changes, added: editor.added, changed: editor.changed, removed: editor.removed });
     const byService = new Map<string, EstimateRow>();
     for (const row of [...roof, ...other]) if (row.line?.service_id && !byService.has(row.line.service_id)) byService.set(row.line.service_id, row);
     return byService;
-  }, [quote.lines, optionId, changes, editor.added, editor.changed, editor.removed]);
+  }, [quote.lines, optionId, changes, editor.added, editor.changed, editor.removed, language]);
   const own = useMemo(() => (view ? ownServices(view.own, view.optionId, [...(quote.range_lines ?? []), ...editor.removed]) : NO_SERVICES), [view, quote.range_lines, editor.removed]);
   const add = (s: EstimateService) => editor.addService(s, starts.get(s.id) ?? undefined, lineDestination(s, optionId, { own, lines: quote.lines, place: "every" }));
 
@@ -227,7 +230,7 @@ function Tile({ service, row, price, editor, hintId, onAdd, onShow }: { service:
       }}
     >
       <span className={styles.pic}>
-        <ServicePicture name={service.name} picture={service.picture} />
+        <ServicePicture name={service.name} picture={service.picture} presetKey={service.preset_key} />
         {adding ? (
           <span className={styles.badge} data-state="new"><Spinner size={14} /></span>
         ) : state === "new" ? (

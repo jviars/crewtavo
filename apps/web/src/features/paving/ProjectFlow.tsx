@@ -58,6 +58,7 @@ import { CrewPicker, dayWords, depositOf, historyWords, JobLines, ProposalPrevie
 import { MainSection, NowBand, ProjectSteps, SideBlock, SideClient, SideFacts, SideFiles, SideMoney, SidePicture, StageTrack, toneOf, TradeBody, type ProjectStepRow, type StageTone } from "./TradeParts";
 import { shortDate, siteFacts, takeoffWords } from "./words";
 import styles from "./paving.module.css";
+import { t } from "@/lib/i18n";
 import look from "./project.module.css";
 
 export interface Line { id: string; option_id: string | null; kind: string | null; name: string; quantity: number; unit: string; unit_price: number; unit_cost: number | null; taxable: boolean; formula: string | null; service_id: string | null; optional: boolean; selected: boolean; option_group: string | null; sort: number; materials: LineMaterials | null; material_cost: number | null; parts?: unknown }
@@ -757,7 +758,7 @@ export function TakeoffEmpty({ trade, measureLink, primary }: { trade: Pick<Flow
 
 /** "2 invoices", "Not billed yet", "After the job". */
 export const invoiceStatus = (job: unknown, invoices: readonly unknown[] | undefined) =>
-  invoices?.length ? `${invoices.length} ${invoices.length === 1 ? "invoice" : "invoices"}` : job ? "Not billed yet" : "After the job";
+  invoices?.length ? t.plural(invoices.length, { one: "{count} invoice", other: "{count} invoices" }, { count: invoices.length }) : job ? t("Not billed yet") : t("After the job");
 
 /** The invoice step: the job's invoices, then one way to make the next. `primary`: the step the project is at, so it's the green button. Shown to those who see invoices. */
 export function InvoiceStepBody({ job, invoices, primary }: { job: { id: string } | null; invoices: FlowInvoice[] | undefined; primary?: boolean }) {
@@ -834,7 +835,7 @@ export function EstimateLines({ quote, optionId = null, optionLabel = null, onRe
   // Materials priced at the supplier (Roofing → Materials), for the lines that count.
   const { price, total, materials, materialsPartial } = estimateSums(quote, optionId);
   // With options, the tiers are the options' own: a group of lines is just one to pick.
-  const groups = optionLabels(lines);
+  const groups = optionLabels(lines, t);
   const choices = quote.options.length ? new Map([...groups.keys()].map((id) => [id, "Pick one"])) : groups;
   const signed = quote.status === "approved" || quote.status === "converted";
   const choiceNote = (selected: boolean) => (signed ? (selected ? "the client's pick" : "not picked") : selected ? "shown first" : "the client can pick it");

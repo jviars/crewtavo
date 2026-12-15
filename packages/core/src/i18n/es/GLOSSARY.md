@@ -101,7 +101,7 @@ Read the line in its screen before writing it: the same English can need differe
 | Pitch (a roof's) | Inclinación | |
 | Tear-off | Retiro del techo viejo | |
 | Shingles | Tejas | Asphalt shingles in client-facing roof text |
-| Eave / rake / ridge / hip / valley | Alero / remate de frontón / cumbrera / limatesa / limahoya | Roof edges; regional words differ, so keep these consistent |
+| Eave / rake / ridge / hip / valley | Alero / remate de frontón / cumbrera / limatesa / limahoya | Roof edges; regional words differ, so keep these consistent. In compact roof-edge labels, “rakes” may shorten to “remates” when the full term is too long |
 | Booking (a client's) | Reserva | The act; the visit itself is "cita" or "visita" |
 | Payment schedule | Calendario de pagos | |
 | Good / Better / Best (service tiers) | Bueno / Mejor / El mejor | |
@@ -320,7 +320,7 @@ Sentences the everyday screens get from shared helpers (`es/shared.ts`). Whole s
 | Version {n} | Versión {n} | "{n} versiones anteriores" for older ones |
 | Office only (a file) | Solo oficina | The crew can't see it |
 | Drawing (a map measurement) | Dibujo | "Dibujos" card on a quote or invoice; "El cliente lo ve" for the Client sees it switch |
-| sq ft / ft / squares | pies² / pies / cuadros | A roofing square is a "cuadro" |
+| sq ft / ft / squares | pies² / pies / cuadrados | A roofing square is a "cuadrado" |
 | OK to share (a photo) | Lista para compartir | Feminine, as "foto" is |
 | Job costing margin alert | Avísame cuando la ganancia de un trabajo baje de un margen | Settings → Job costing |
 | Receipts read with AI | Leer recibos y facturas de proveedores con IA | |
@@ -389,3 +389,21 @@ Measure is office and estimator work, so **tú**. The drawing and takeoff sheet 
 | Drip edge / ridge cap | Borde de goteo / tapa de cumbrera | Roof accessories; the measured edges keep the row above (alero, remate de frontón…) |
 | Roof section / roof plane | Sección del techo / plano del techo | A plane is what lidar finds |
 | From above (plan-view area) | Desde arriba | "1,000 pies² desde arriba" |
+
+## Chunk 4b: the roofing office
+
+Office copy uses **tú**; the homeowner's range, documents, emails and texts keep the client-facing **usted** already used in `hub.ts` and `documents.ts`. Package, service, material, brand and color names are business data and stay as typed; standard package names such as Architectural shingle are product names, not interface copy. A custom unit someone types stays as typed, while the app's standard roofing measurement units (square, foot, sheet and the like) read in Spanish.
+
+| English | Spanish | Note |
+|---|---|---|
+| Package | Paquete | A set of services sold together |
+| Quick add | Agregado rápido | One-tap extra on an estimate |
+| Range / price range | Rango / rango de precios | "{low} a {high}" |
+| Branch (a supplier branch) | Sucursal | ABC Supply |
+| Catalog | Catálogo | Roofing → Catalog; supplier item data stays as ABC writes it |
+| Homeowner | Cliente | Office copy uses the plain customer word, as `visit.ts` does |
+| Markup | Sobre costo | The compact button; "{pct}% sobre costo". Distinct from Margin = Margen |
+| Follows ABC | Sigue a ABC | A price that moves with ABC materials |
+| Tear-off | Retiro del techo viejo | As above |
+| Not included | No incluye | The homeowner document wording; a line's standalone label stays "No incluida" |
+| Roofing square | Cuadrado | In running text and quantities: "24 cuadrados", "por cuadrado"; the concept is "cuadrado de techo" |

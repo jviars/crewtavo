@@ -660,10 +660,11 @@ describe("the signed copy", () => {
       expect(sendSms.mock.calls[0]![1].body).toMatch(/^Ridgeline Roofing: Aquí está su estimado firmado\. Puede verlo, imprimirlo o guardarlo en cualquier momento: /);
       expect(state.tables.messages!.find((m) => m.channel === "sms")!.subject).toBe("Estimado firmado n.º 1042");
 
-      // What the salesperson reads on the signed screen is in the visit's language too.
+      // The answer to the salesperson stays in canonical English; the signed screen translates it
+      // into the visit's language at its display boundary.
       state.tables.quotes = state.tables.quotes!.map((q) => ({ ...q, client: { ...(q.client as Row), email: null } }));
       const noEmail = await call(`/quotes/${QUOTE}/send-copy`, { channel: "email" });
-      expect(await noEmail.json()).toMatchObject({ sent: false, reason: "Agrega primero un correo para Alex Morgan." });
+      expect(await noEmail.json()).toMatchObject({ sent: false, reason: "Add an email address for Alex Morgan first." });
     } finally {
       setLanguageChoice(false);
     }

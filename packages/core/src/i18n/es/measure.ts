@@ -564,7 +564,7 @@ export default {
   "Start from the building's outline, then drag its corners out to the eaves. Draw porches or dormers at another pitch as their own areas.": "Empieza desde el contorno del edificio y luego arrastra sus esquinas hacia afuera hasta los aleros. Dibuja porches o buhardillas con otra inclinación como sus propias áreas.",
   "Draw it": "Dibujarlo",
   "Set the pitch": "Elegir inclinación",
-  "{amount} sq": "{amount} cuadros",
+  "{amount} sq": "{amount} cuadrados",
   "{pitch}. A porch or dormer at another pitch can have its own: pick it on the map.": "{pitch}. Un porche o una buhardilla con otra inclinación puede tener la suya: elígelo en el mapa.",
   "Pick it, read it free from lidar where the US has flown it, or measure it with a phone.": "Elígela, léela gratis con lidar donde EE. UU. lo ha volado, o mídela con un teléfono.",
   "Mark the edges": "Marcar los bordes",

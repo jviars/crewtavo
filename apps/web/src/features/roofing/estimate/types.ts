@@ -17,6 +17,8 @@ export interface EstimateLine {
   /** System lines only (site_adjustment); null for ordinary lines. */
   kind: string | null;
   service_id: string | null;
+  /** Its price-list service's stable preset key, looked up when the estimate loads (not a column on the line). */
+  preset_key?: string | null;
   name: string;
   description: string | null;
   quantity: number;
@@ -105,6 +107,8 @@ export interface EstimateQuote {
 export interface EstimateService {
   id: string;
   name: string;
+  /** The preset it came from, stable when the service is renamed or translated. */
+  preset_key?: string | null;
   unit: string;
   unit_price: number;
   unit_cost: number | null;
@@ -128,7 +132,7 @@ export const ESTIMATE_LINE_FIELDS = "id, option_id, kind, service_id, name, desc
 
 export const ESTIMATE_QUOTE_FIELDS = `id, number, title, status, subtotal, discount_amount, tax_rate, tax_amount, total, promo_code_id, promo:promo_codes(code, kind, value), roof_package_id, option_id, section_ids, template_id, salesperson_id, measure_on_site_at, measure_on_site_reason, left_out, range_low, range_high, range_sent_at, range_accepted_at, range_lines, priced_on_site_at, exact_sent_at, approved_at, approval, client:clients(id, display_name, email, phone, locale), property:properties(id, line1, city, region, postal_code), lines:quote_line_items(${ESTIMATE_LINE_FIELDS}), ${QUOTE_OPTIONS_EMBED}`;
 
-export const ESTIMATE_SERVICE_FIELDS = "id, name, unit, unit_price, unit_cost, labor_cost, taxable, formula, formula_target, category, picture";
+export const ESTIMATE_SERVICE_FIELDS = "id, name, preset_key, unit, unit_price, unit_cost, labor_cost, taxable, formula, formula_target, category, picture";
 
 /** Quotes whose lines can still change: once signed, the lines are locked (quote_lines_guard). */
 export const EDITABLE_STATUSES = ["draft", "sent", "changes_requested"];

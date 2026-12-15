@@ -14,7 +14,10 @@
  * it's shown to the homeowner as "Not included" (saved with PUT /roofing/:id/left-out as it's sent),
  * and the roof's sections too low for a shingle package.
  */
+import { andList } from "@crewtavo/core/andList";
 import { inRangeMode, quoteIntroText, rangeSettings } from "@crewtavo/core/estimates";
+import { translator } from "@crewtavo/core/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { phoneExample } from "@crewtavo/core/phone";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
@@ -32,8 +35,11 @@ import { useSession } from "@/lib/session";
 import { formatPhoneTyping } from "@/lib/validate";
 import { useQuoteOptions } from "../../quotes/options";
 import type { EstimateQuote } from "../estimate";
+import { localizedMeasuredLabel } from "../../measure/generatedLabels";
 import { capital, estimateSubject, homeownerName, OPEN, rangeWords, sendWords, type RangeEstimate } from "./model";
+import { leftOutReasonText } from "./leftOut";
 import styles from "./flow.module.css";
+import { clientLocale, getLocale, t } from "@/lib/i18n";
 
 type Channel = "email" | "sms" | "link";
 
@@ -64,7 +70,7 @@ interface SendProps {
   onSent: () => void;
 }
 
-const titleFor = (mode: SendProps["mode"], who: string) => (mode === "range" ? `Send the range to ${who}` : `Send ${who} the exact price`);
+const titleFor = (mode: SendProps["mode"], who: string) => (mode === "range" ? t("Send the range to {who}", { who }) : t("Send {who} the exact price", { who }));
 
 export function SendEstimateDialog(props: SendProps) {
   const { quote, mode, onClose } = props;
@@ -73,14 +79,15 @@ export function SendEstimateDialog(props: SendProps) {
   // that offers options never goes out worded (and ranged) as one.
   const loaded = useQuoteOptions(quote.id, { enabled: !quote.options });
   const known = quote.options ? quote : loaded.data ? { ...quote, options: loaded.data } : null;
-  const words = known ? sendWords(known, mode, rangeSettings(company.settings), company.currency) : null;
+  const clientT = translator(clientLocale(quote.client?.locale, company.settings?.locale));
+  const words = known ? sendWords(known, mode, rangeSettings(company.settings), company.currency, clientT) : null;
   if (!known || !words) {
     return (
       <Dialog open onClose={onClose} title={titleFor(mode, homeownerName(quote.client?.display_name))}>
         {loaded.error ? (
           <ErrorState compact error={loaded.error} onRetry={() => void loaded.refetch()} />
         ) : (
-          <Loading label="Loading the estimate">
+          <Loading label={t("Loading the estimate")}>
             <div className="stack-sm">
               <Skeleton height={38} radius={8} />
               <Skeleton height={40} radius={8} />
@@ -101,7 +108,8 @@ function SendForm({ quote, mode, startWith, onClose, onSent, words }: SendProps 
   const who = homeownerName(quote.client?.display_name);
   // The options with a price: the server's words count the same ones.
   const { range, prices, message: defaultMessage } = words;
-  const defaultSubject = estimateSubject(company.name);
+  const clientT = translator(clientLocale(quote.client?.locale, company.settings?.locale));
+  const defaultSubject = estimateSubject(company.name, clientT);
   const [channel, setChannel] = useState<Channel>(startWith ?? (email ? "email" : phone ? "sms" : "link"));
   const [to, setTo] = useState("");
   const [subject, setSubject] = useState(defaultSubject);
@@ -130,7 +138,7 @@ function SendForm({ quote, mode, startWith, onClose, onSent, words }: SendProps 
       // new, so the form stays up to try again or to take the link from "Copy link" (which does both).
       const post = async (path: string) => {
         const result = await api.post<Sent>(path, body);
-        if (!result.sent && channel !== "link") throw new ApiError(`${result.reason?.trim() || "It didn't go out."} Nothing was sent. Try again, or use “Copy link” to send it yourself.`, 409);
+        if (!result.sent && channel !== "link") throw new ApiError(t("{reason} Nothing was sent. Try again, or use “Copy link” to send it yourself.", { reason: result.reason?.trim() ? translateError(getLocale(), result.reason.trim()) : t("It didn't go out.") }), 409);
         return result;
       };
       if (mode === "range") return post(`/roofing/${quote.id}/send-range`);
@@ -147,24 +155,24 @@ function SendForm({ quote, mode, startWith, onClose, onSent, words }: SendProps 
     },
     onSuccess: (r) => {
       onSent();
-      if (channel === "link") void copyText(r.link, `Link copied. Paste it into a message to ${who}.`);
+      if (channel === "link") void copyText(r.link, t("Link copied. Paste it into a message to {who}.", { who }));
     },
   });
 
   const unavailable = (channel === "email" && !config.features.email) || (channel === "sms" && !config.features.sms);
   const done = send.data;
-  const title = done ? (done.sent ? "Sent" : "Link ready") : titleFor(mode, who);
+  const title = done ? (done.sent ? t("Sent") : t("Link ready")) : titleFor(mode, who);
   const many = prices.length >= 2;
   const lowest = many ? Math.min(...prices.map((p) => p.total)) : 0;
   const description = done
     ? undefined
     : mode === "range"
       ? many
-        ? `${capital(who)} sees ${rangeWords(range)} across the ${prices.length} options, each with its own range, and a button to ask for a visit.`
-        : `${capital(who)} sees ${rangeWords(range)}, what's included, and a button to ask for a visit.`
+        ? t("{who} sees {range} across the {count} options, each with its own range, and a button to ask for a visit.", { who: capital(who), range: rangeWords(range), count: prices.length })
+        : t("{who} sees {range}, what's included, and a button to ask for a visit.", { who: capital(who), range: rangeWords(range) })
       : many
-        ? `The link shows the ${prices.length} options, from ${formatMoneyCents(lowest)}, for ${who} to choose one and sign online.`
-        : `The link shows the estimate at its exact price, ${formatMoneyCents(quote.total)}, ready to sign online.`;
+        ? t("The link shows the {count} options, from {lowest}, for {who} to choose one and sign online.", { count: prices.length, lowest: formatMoneyCents(lowest), who })
+        : t("The link shows the estimate at its exact price, {total}, ready to sign online.", { total: formatMoneyCents(quote.total) });
 
   return (
     <Dialog open onClose={onClose} title={title} description={description}>
@@ -173,72 +181,72 @@ function SendForm({ quote, mode, startWith, onClose, onSent, words }: SendProps 
           {done.sent ? (
             <div className="stack-sm" style={{ justifyItems: "center", textAlign: "center", padding: "8px 0" }}>
               <span className="success-mark"><Icon name="check" size={30} bold /></span>
-              <strong style={{ fontSize: 16 }}>{channel === "email" ? `Emailed to ${to}` : `Texted to ${to}`}</strong>
-              {config.features.devMail && <span className="muted small">Development mode: it's in the local Mailpit inbox.</span>}
+              <strong style={{ fontSize: 16 }}>{channel === "email" ? t("Emailed to {to}", { to }) : t("Texted to {to}", { to })}</strong>
+              {config.features.devMail && <span className="muted small">{t("Development mode: it's in the local Mailpit inbox.")}</span>}
             </div>
           ) : null}
           <div className="field">
-            <span>{capital(who)}'s link</span>
+            <span>{t("{who}'s link", { who: capital(who) })}</span>
             <div className="row">
-              <input className="input" readOnly value={done.link} aria-label="The link" onFocus={(e) => e.target.select()} />
-              <Button icon="copy" onClick={() => copyText(done.link, "Link copied")}>Copy</Button>
+              <input className="input" readOnly value={done.link} aria-label={t("The link")} onFocus={(e) => e.target.select()} />
+              <Button icon="copy" onClick={() => copyText(done.link, t("Link copied"))}>{t("Copy")}</Button>
             </div>
           </div>
           <div className="form-actions">
-            <a className="btn" href={done.link} target="_blank" rel="noreferrer"><Icon name="external" size={16} />Open it</a>
-            <Button variant="primary" onClick={onClose}>Done</Button>
+            <a className="btn" href={done.link} target="_blank" rel="noreferrer"><Icon name="external" size={16} />{t("Open it")}</a>
+            <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
           </div>
         </div>
       ) : (
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); send.mutate(); }}>
-          <div className="segmented" role="group" aria-label="How to send it">
-            <button type="button" aria-pressed={channel === "email"} onClick={() => setChannel("email")}>Email</button>
-            <button type="button" aria-pressed={channel === "sms"} onClick={() => setChannel("sms")}>Text</button>
-            <button type="button" aria-pressed={channel === "link"} onClick={() => setChannel("link")}>Copy link</button>
+          <div className="segmented" role="group" aria-label={t("How to send it")}>
+            <button type="button" aria-pressed={channel === "email"} onClick={() => setChannel("email")}>{t("Email")}</button>
+            <button type="button" aria-pressed={channel === "sms"} onClick={() => setChannel("sms")}>{t("Text")}</button>
+            <button type="button" aria-pressed={channel === "link"} onClick={() => setChannel("link")}>{t("Copy link")}</button>
           </div>
           {check.data && <LeftOffList check={check.data} showing={showing} onChange={(key, on) => setShown(new Set([...showing].filter((k) => k !== key).concat(on ? [key] : [])))} />}
-          {check.error && <p className="muted small" style={{ margin: 0 }}>Couldn't check what the packages left off. It can still go out.</p>}
+          {check.error && <p className="muted small" style={{ margin: 0 }}>{t("Couldn't check what the packages left off. It can still go out.")}</p>}
           {leavesRange && (
             <div className="callout callout-info">
               <Icon name="info" size={16} />
-              <div className="grow">From now on, {who}'s link shows this exact price instead of the range.</div>
+              <div className="grow">{t("From now on, {who}'s link shows this exact price instead of the range.", { who })}</div>
             </div>
           )}
           {unavailable && (
             <div className="callout callout-info">
               <Icon name="info" size={16} />
-              <div className="grow">{channel === "email" ? "Email" : "Texting"} isn't turned on yet. Use “Copy link” and send it yourself.</div>
+              <div className="grow">{channel === "email" ? t("Email isn't turned on yet. Use “Copy link” and send it yourself.") : t("Texting isn't turned on yet. Use “Copy link” and send it yourself.")}</div>
             </div>
           )}
           {channel !== "link" && (
-            <Field label={channel === "email" ? "To" : "Mobile number"}>
+            <Field label={channel === "email" ? t("To") : t("Mobile number")}>
               <input className="input" type={channel === "email" ? "email" : "tel"} value={to} onChange={(e) => setTo(channel === "sms" ? formatPhoneTyping(e.target.value) : e.target.value)} required placeholder={channel === "email" ? "client@example.com" : (phoneExample(companyCountry()) ?? "(555) 555-0123")} />
             </Field>
           )}
-          {channel === "email" && <Field label="Subject"><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} required /></Field>}
+          {channel === "email" && <Field label={t("Subject")}><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} required /></Field>}
           {channel !== "link" && (
-            <Field label="Message" optional={mode === "exact" && !defaultMessage} hint="The link is added at the end.">
+            <Field label={t("Message")} optional={mode === "exact" && !defaultMessage} hint={t("The link is added at the end.")}>
               <textarea
                 className={`textarea ${styles.message}`}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 maxLength={channel === "sms" ? 400 : 4000}
                 // Left empty, the exact price goes out with the server's own words: these.
-                placeholder={mode === "exact" ? quoteIntroText(formatMoneyCents(quote.total)) : undefined}
+                placeholder={mode === "exact" ? quoteIntroText(formatMoneyCents(quote.total), clientT) : undefined}
               />
             </Field>
           )}
           {channel === "link" && (
             <p className="muted" style={{ margin: 0 }}>
-              Copies a link to paste into any message{mode === "range" ? `. ${capital(who)} sees the range on it` : ""}, and marks the estimate as sent.
+              {mode === "range" ? t("Copies a link to paste into any message. {who} sees the range on it, and marks the estimate as sent.", { who: capital(who) }) : t("Copies a link to paste into any message, and marks the estimate as sent.")}
             </p>
           )}
           <FormError error={send.error} />
           <div className="form-actions">
             <FormChecks />
-            <Button onClick={onClose}>Cancel</Button>
+            <Button onClick={onClose}>{t("Cancel")}</Button>
             <Button type="submit" variant="primary" icon={channel === "link" ? "copy" : "send"} loading={send.isPending} disabled={unavailable || check.isPending}>
-              {channel === "link" ? "Copy link" : channel === "email" ? "Send email" : "Send text"}
+              {channel === "link" ? t("Copy link") : channel === "email" ? t("Send email") : t("Send text")}
             </Button>
           </div>
         </form>
@@ -254,14 +262,17 @@ function SendForm({ quote, mode, startWith, onClose, onSent, words }: SendProps 
 function LeftOffList({ check, showing, onChange }: { check: SendCheck; showing: ReadonlySet<string>; onChange: (key: string, shown: boolean) => void }) {
   const low = check.low_slope.filter((s) => !s.tooLow);
   const tooLow = check.low_slope.filter((s) => s.tooLow);
-  const named = (list: typeof check.low_slope) => list.map((s) => `${s.label} (${s.pitch})`).join(", ");
+  const named = (list: typeof check.low_slope) => {
+    const names = list.map((s) => `${localizedMeasuredLabel(s.label)} (${s.pitch === "flat" ? t("flat", { context: "roof-in-sentence" }) : s.pitch})`);
+    return t.locale === "en" ? names.join(", ") : andList(names, t);
+  };
   return (
     <>
       {check.items.length > 0 && (
         <section className={styles.leftOff} aria-labelledby="left-off-title">
           <div className={styles.leftOffHead}>
-            <h3 id="left-off-title" className={styles.subhead}>Left off this estimate</h3>
-            <p className={styles.note}>Office only unless you show it. To price one instead, mark the roof's edges on the map.</p>
+            <h3 id="left-off-title" className={styles.subhead}>{t("Left off this estimate")}</h3>
+            <p className={styles.note}>{t("Office only unless you show it. To price one instead, mark the roof's edges on the map.")}</p>
           </div>
           {check.items.map((item) => {
             const key = itemKey(item);
@@ -269,12 +280,12 @@ function LeftOffList({ check, showing, onChange }: { check: SendCheck; showing: 
               <div key={key} className={styles.leftOffRow}>
                 <span>
                   <strong>{item.name}</strong>{item.option ? <span className="muted"> · {item.option}</span> : null}
-                  <span className={styles.note} style={{ display: "block" }}>{item.reason}</span>
-                  {item.promised && <span className={styles.note} style={{ display: "block" }}>{item.option ? `The ${item.option} card` : "The card"} says “{item.promised}”, so the homeowner should see it isn't included.</span>}
+                  <span className={styles.note} style={{ display: "block" }}>{leftOutReasonText(item.reason)}</span>
+                  {item.promised && <span className={styles.note} style={{ display: "block" }}>{item.option ? t("The {option} card says “{promised}”, so the homeowner should see it isn't included.", { option: item.option, promised: item.promised }) : t("The card says “{promised}”, so the homeowner should see it isn't included.", { promised: item.promised })}</span>}
                 </span>
-                <Select className="select input-sm" style={{ flex: "0 1 auto", width: "auto" }} aria-label={`Who sees that ${item.name} is left off`} value={showing.has(key) ? "shown" : "office"} onChange={(e) => onChange(key, e.target.value === "shown")}>
-                  <option value="office">Office only</option>
-                  <option value="shown">Show as “Not included”</option>
+                <Select className="select input-sm" style={{ flex: "0 1 auto", width: "auto" }} aria-label={t("Who sees that {name} is left off", { name: item.name })} value={showing.has(key) ? "shown" : "office"} onChange={(e) => onChange(key, e.target.value === "shown")}>
+                  <option value="office">{t("Office only")}</option>
+                  <option value="shown">{t("Show as “Not included”")}</option>
                 </Select>
               </div>
             );
@@ -285,8 +296,8 @@ function LeftOffList({ check, showing, onChange }: { check: SendCheck; showing: 
         <div className="callout callout-warning" role="note">
           <Icon name="alert" size={16} />
           <div className="grow">
-            {tooLow.length > 0 && <>Too low for shingles: {named(tooLow)}. Price {tooLow.length === 1 ? "it" : "them"} as another system, like modified bitumen or TPO. </>}
-            {low.length > 0 && <>Low slope: {named(low)}. Shingles there need low-slope underlayment.</>}
+            {tooLow.length > 0 && <>{tooLow.length === 1 ? t("Too low for shingles: {names}. Price it as another system, like modified bitumen or TPO. ", { names: named(tooLow) }) : t("Too low for shingles: {names}. Price them as another system, like modified bitumen or TPO. ", { names: named(tooLow) })}</>}
+            {low.length > 0 && <>{t("Low slope: {names}. Shingles there need low-slope underlayment.", { names: named(low) })}</>}
           </div>
         </div>
       )}

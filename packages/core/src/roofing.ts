@@ -10,6 +10,12 @@ import { edgeLengths, pitchFactor, pitchSlope, roofAreaSqft, ROOF_EDGES, SQFT_PE
 /** Rise per 12: from here up, most crews need roof jacks and charge a steep fee. */
 export const STEEP_RISE = 8;
 
+/** The roofing preset's stable service keys that code recognizes. They stay English when the service's name is Spanish or renamed. */
+export const TEAR_OFF_SECOND_LAYER_PRESET_KEY = "tear-off-second-layer";
+export const TEAR_OFF_PRESET_KEYS = new Set(["tear-off-and-disposal", TEAR_OFF_SECOND_LAYER_PRESET_KEY]);
+export const ROOFING_DECKING_PRESET_KEYS = new Set(["rotten-decking"]);
+export const ROOFING_CHIMNEY_PRESET_KEYS = new Set(["chimney-flashing", "chimney-cricket"]);
+
 /** Roof edges on the map, in the legend and on the roof report. Bright enough to read on shingles. */
 export const ROOF_EDGE_COLORS: Record<RoofEdge, string> = {
   eave: "#38bdf8",
@@ -108,7 +114,7 @@ const REPORT_EDGES: Record<RoofEdge, { field: keyof RoofReport; label: string }>
   hip: { field: "hip_ft", label: "Hips" },
   valley: { field: "valley_ft", label: "Valleys" },
 };
-const REPORT_ROOF = "Roof (from a report)";
+export const REPORT_ROOF = "Roof (from a report)";
 
 /** A pitch as typed on a report: "6" is 6/12. Blank stays blank. */
 export const reportPitch = (pitch: string) => (/^\s*\d+(\.\d+)?\s*$/.test(pitch) ? `${pitch.trim()}/12` : pitch.trim());

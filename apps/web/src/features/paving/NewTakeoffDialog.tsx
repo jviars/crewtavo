@@ -33,17 +33,18 @@ import { offerLine, type MeasureWay } from "../roofing/flow/page";
 import own from "../roofing/newEstimate.module.css";
 import styles from "./paving.module.css";
 import { canEditPackages, canSetUpRoofing, packagesKey, setUpRoofing, setupMessage, useRoofPackages } from "../roofing/packages";
+import { english, msg, T, t } from "@/lib/i18n";
 
 const WORDS = {
-  paving: { title: "New takeoff", description: "Who it's for and where. The map opens next, at the property.", name: "Lot sealcoat and restripe", at: "Paving at", untitled: "Paving takeoff", start: "Start the takeoff" },
-  roofing: { title: "New roof estimate", description: "", name: "Full roof replacement", at: "Roof at", untitled: "Roof estimate", start: "Start the estimate" },
+  paving: { title: msg("New takeoff"), description: msg("Who it's for and where. The map opens next, at the property."), name: msg("Lot sealcoat and restripe"), at: msg("Paving at"), untitled: msg("Paving takeoff"), start: msg("Start the takeoff") },
+  roofing: { title: msg("New roof estimate"), description: "", name: msg("Full roof replacement"), at: msg("Roof at"), untitled: msg("Roof estimate"), start: msg("Start the estimate") },
 } as const;
 
 /** How a new roof gets measured: from a report's numbers, drawn on the aerial, or by someone on site. */
 const WAYS: ReadonlyArray<{ id: MeasureWay; icon: "clipboard" | "map" | "ruler"; title: string; text: string }> = [
-  { id: "report", icon: "clipboard", title: "From a roof report", text: "Type in the lengths and pitch from an EagleView or Hover report" },
-  { id: "aerial", icon: "map", title: "On the aerial", text: "Draw the roof over the photo and set each pitch" },
-  { id: "onsite", icon: "ruler", title: "On site", text: "Trees or a tight lot? Someone measures it there" },
+  { id: "report", icon: "clipboard", title: msg("From a roof report"), text: msg("Type in the lengths and pitch from an EagleView or Hover report") },
+  { id: "aerial", icon: "map", title: msg("On the aerial"), text: msg("Draw the roof over the photo and set each pitch") },
+  { id: "onsite", icon: "ruler", title: msg("On site"), text: msg("Trees or a tight lot? Someone measures it there") },
 ];
 
 export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: boolean; onClose: () => void; trade?: keyof typeof WORDS }) {
@@ -98,7 +99,7 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
       const db = supabase();
       const street = propertyId ? unwrap(await db.from("properties").select("line1").eq("id", propertyId).maybeSingle())?.line1 : null;
       // The section it's made in says whether it's roof or paving work (quotes.work_kind), for a business with both apps.
-      const about = { client_id: client!.id, property_id: propertyId, title: title.trim() || (street ? `${words.at} ${street}` : words.untitled), work_kind: trade };
+      const about = { client_id: client!.id, property_id: propertyId, title: title.trim() || (street ? `${english(words.at)} ${street}` : english(words.untitled)), work_kind: trade };
       // One package is remembered on the quote; two or three become its options next.
       const one = picked.length === 1 ? { roof_package_id: picked[0] } : {};
       let id = made.current;
@@ -149,7 +150,7 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
         .eq("id", draft)
         .eq("status", "draft")
         .then(({ error }) => {
-          if (error) toast.info("The draft made for this estimate was kept. Delete it from Quotes if you don't need it.");
+          if (error) toast.info(t("The draft made for this estimate was kept. Delete it from Quotes if you don't need it."));
           queryClient.invalidateQueries({ queryKey: ["quotes", company.id] });
         });
     }
@@ -159,41 +160,41 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
   return (
     <>
       {/* Adding an address opens over this one: closing a native dialog would close the takeoff too. */}
-      <Dialog open={open} onClose={close} title={words.title} description={words.description || undefined} size={roofing ? "lg" : "md"}>
+      <Dialog open={open} onClose={close} title={t(words.title)} description={words.description ? t(words.description) : undefined} size={roofing ? "lg" : "md"}>
         <form
           onSubmit={(e: FormEvent<HTMLFormElement>) => {
             e.preventDefault();
             if (client) return create.mutate();
             setNoClient(true);
-            e.currentTarget.querySelector<HTMLInputElement>('[aria-label="Search clients"]')?.focus();
+            e.currentTarget.querySelector<HTMLInputElement>(".menu-search-input")?.focus();
           }}
         >
           {roofing ? (
             <div className={own.pair}>
-              <Field label="Homeowner" error={noClient && !client ? "Pick who it's for, or type a name to add them." : null}>
+              <Field label={t("Homeowner")} error={noClient && !client ? t("Pick who it's for, or type a name to add them.") : null}>
                 <ClientPicker value={client} onChange={setClient} />
               </Field>
-              <Field label="Roof at">
+              <Field label={t("Roof at")}>
                 {client ? (
                   <div className={styles.property}>
                     <PropertySelect clientId={client.id} value={propertyId} onChange={setPropertyId} />
-                    <button type="button" className={styles.addLink} onClick={() => setAddingAddress(true)}><Icon name="plus" size={14} />Add an address</button>
+                    <button type="button" className={styles.addLink} onClick={() => setAddingAddress(true)}><Icon name="plus" size={14} />{t("Add an address")}</button>
                   </div>
                 ) : (
-                  <span className={own.waiting}><Icon name="pin" size={16} />Pick the homeowner first</span>
+                  <span className={own.waiting}><Icon name="pin" size={16} />{t("Pick the homeowner first")}</span>
                 )}
               </Field>
             </div>
           ) : (
             <>
-              <Field label="Client" error={noClient && !client ? "Pick who it's for, or type a name to add them." : null}>
+              <Field label={t("Client")} error={noClient && !client ? t("Pick who it's for, or type a name to add them.") : null}>
                 <ClientPicker value={client} onChange={setClient} />
               </Field>
               {client && (
-                <Field label="Property">
+                <Field label={t("Property")}>
                   <div className={styles.property}>
                     <PropertySelect clientId={client.id} value={propertyId} onChange={setPropertyId} />
-                    <button type="button" className={styles.addLink} onClick={() => setAddingAddress(true)}><Icon name="plus" size={14} />Add an address</button>
+                    <button type="button" className={styles.addLink} onClick={() => setAddingAddress(true)}><Icon name="plus" size={14} />{t("Add an address")}</button>
                   </div>
                 </Field>
               )}
@@ -201,13 +202,13 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
           )}
           {roofing && (
             <fieldset className={own.ways}>
-              <legend className="field-label">Measure it</legend>
+              <legend className="field-label">{t("Measure it", { context: "roof" })}</legend>
               <div className={own.wayRow}>
                 {WAYS.map((w) => (
                   <label key={w.id} className={own.way}>
                     <input type="radio" className="sr-only" name={`${kindId}-way`} value={w.id} checked={way === w.id} onChange={() => setWay(w.id)} />
-                    <span className={own.wayTitle}><Icon name={w.icon} size={16} />{w.title}</span>
-                    <span className={own.wayText}>{w.text}</span>
+                    <span className={own.wayTitle}><Icon name={w.icon} size={16} />{t(w.title)}</span>
+                    <span className={own.wayText}>{t(w.text)}</span>
                   </label>
                 ))}
               </div>
@@ -215,7 +216,7 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
           )}
           {roofing && (
             <div className="field" role="group" aria-labelledby={kindId} style={{ minWidth: 0 }}>
-              <span id={kindId} className="field-label">Packages to offer <span className={own.labelSub}>· one, or two or three as options</span></span>
+              <span id={kindId} className="field-label">{t("Packages to offer")} <span className={own.labelSub}>· {t("one, or two or three as options")}</span></span>
               {packages.isPending ? (
                 <div className="row" style={{ gap: 12 }} aria-hidden="true">
                   <Skeleton height={150} radius={12} style={{ flex: 1 }} />
@@ -227,30 +228,30 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
               ) : list.length ? (
                 <div className="stack-sm">
                   <PackagePicker packages={list} value={chosen.map((p) => p.id)} onChange={setPackageIds} flagExamples highlights />
-                  {canEditPackages(session) && <span className="hint">You can change them later. <Link to="/roofing/packages">Edit packages</Link></span>}
+                  {canEditPackages(session) && <span className="hint"><T text="You can change them later. <link>Edit packages</link>" link={(inner) => <Link to="/roofing/packages">{inner}</Link>} /></span>}
                 </div>
               ) : canSetUpRoofing(session) ? (
                 <div className="callout callout-info" style={{ fontWeight: 400 }}>
                   <Icon name="package" size={20} />
                   <span className="grow stack-sm" style={{ gap: 8 }}>
-                    <span>Packages price a roof in one tap: Architectural shingle, Designer shingle and Standing-seam metal, from your price list.</span>
-                    <Button size="sm" icon="package" style={{ justifySelf: "start" }} loading={setup.isPending} onClick={() => setup.mutate()}>Set up the standard packages</Button>
+                    <span>{t("Packages price a roof in one tap: Architectural shingle, Designer shingle and Standing-seam metal, from your price list.")}</span>
+                    <Button size="sm" icon="package" style={{ justifySelf: "start" }} loading={setup.isPending} onClick={() => setup.mutate()}>{t("Set up the standard packages")}</Button>
                   </span>
                 </div>
               ) : (
-                <span className="hint">No roof packages yet, so you'll price this roof by hand. The office can set them up in Roofing → Packages.</span>
+                <span className="hint">{t("No roof packages yet, so you'll price this roof by hand. The office can set them up in Roofing → Packages.")}</span>
               )}
             </div>
           )}
-          <Field label="Project name" optional hint={`For example: ${words.name}.`}>
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder={words.name} />
+          <Field label={t("Project name")} optional hint={t("For example: {name}.", { name: t(words.name) })}>
+            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder={t(words.name)} />
           </Field>
           <FormError error={create.error} />
           <div className="form-actions">
             <FormChecks />
             {roofing && <span className={`muted small hide-mobile ${own.footLine}`}>{offerLine(chosen, client?.display_name ?? null, way)}</span>}
-            <Button onClick={close}>Cancel</Button>
-            <Button type="submit" variant="primary" icon={roofing ? undefined : "area"} loading={create.isPending} disabled={roofing && setup.isPending}>{words.start}</Button>
+            <Button onClick={close}>{t("Cancel")}</Button>
+            <Button type="submit" variant="primary" icon={roofing ? undefined : "area"} loading={create.isPending} disabled={roofing && setup.isPending}>{t(words.start)}</Button>
           </div>
         </form>
       </Dialog>

@@ -41,6 +41,7 @@ import {
   unitPricePhrase,
   whenText,
   withLines,
+  withPresetKeys,
   withSavedLine,
 } from "../src/features/roofing/estimate/rows";
 import type { EstimateLine, EstimateService } from "../src/features/roofing/estimate/types";
@@ -105,9 +106,30 @@ describe("what kind of line it is", () => {
 
   it("knows a business's own item for a layer past the first", () => {
     expect(isExtraLayerService({ name: "Tear-off, second layer", formula: "roof_squares" })).toBe(true);
+    expect(isExtraLayerService({ name: "Retiro de segunda capa", formula: "roof_squares", preset_key: "tear-off-second-layer" })).toBe(true);
     // The first tear-off isn't one, and neither is something that isn't priced from the roof.
-    expect(isExtraLayerService({ name: "Tear-off and disposal", formula: "roof_squares" })).toBe(false);
+    expect(isExtraLayerService({ name: "Tear-off and disposal", formula: "roof_squares", preset_key: "tear-off-and-disposal" })).toBe(false);
+    expect(isExtraLayerService({ name: "Retiro y desecho del techo anterior", formula: "roof_squares", preset_key: "tear-off-and-disposal" })).toBe(false);
     expect(isExtraLayerService({ name: "Second layer of felt", formula: null })).toBe(false);
+  });
+
+  it("classifies a Spanish preset tear-off by its service's stable key", () => {
+    const spanish = line({ name: "Retiro y desecho del techo anterior", formula: "roof_squares", preset_key: "tear-off-and-disposal" });
+    expect(lineKind(spanish)).toBe("layers");
+    expect(moreOf(spanish)).toEqual({ op: "layers", layers: 2 });
+    expect(lessOf(spanish)).toEqual({ op: "delete" });
+    expect(lineKind({ ...spanish, preset_key: undefined })).toBe("measured");
+  });
+
+  it("fills lines and range snapshots in with their services' preset keys", () => {
+    const [current, plain] = withPresetKeys(
+      [line({ id: "current", service_id: "tear", name: "Retiro y desecho del techo anterior" }), line({ id: "plain", service_id: null })],
+      [{ id: "tear", preset_key: "tear-off-and-disposal" }, { id: "other", preset_key: null }],
+    );
+    expect(current).toMatchObject({ id: "current", preset_key: "tear-off-and-disposal" });
+    expect(plain).not.toHaveProperty("preset_key");
+    const kept = withPresetKeys([{ service_id: "gone", preset_key: "tear-off-and-disposal" }], []);
+    expect(kept[0]).toMatchObject({ preset_key: "tear-off-and-disposal" });
   });
 
   it("decides what − and + do", () => {
@@ -593,9 +615,19 @@ describe("a roof estimate's words in Spanish", () => {
       expect(measuredWhat("ridge_ft")).toBe("cumbrera");
 
       expect(lineDetail(shingles, 10)).toBe("24.2 cuadrados con 10% de desperdicio · $560 por cuadrado");
-      expect(lineDetail(drip)).toBe("210 ft de aleros y remates de frontón · $3.50 por pie");
+      expect(lineDetail(drip)).toBe("210 pies de aleros y remates de frontón · $3.50 por pie");
       expect(lineDetail({ ...tearoff, formula: "(roof_squares) * 2", quantity: 44 })).toBe("22.0 cuadrados · $85 por cuadrado por cada capa");
       expect(lineDetail(line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null }))).toBe("Fijado en la visita");
+
+      const layered = { ...tearoff, name: "Tear-off and disposal (2 layers)", formula: "(roof_squares) * 2", quantity: 44 };
+      const rows = estimateRows([layered]);
+      expect(rows.roof[0]!.name).toBe("Tear-off and disposal (2 capas)");
+      expect(rows.roof[0]!.quantity).toBe("2 capas");
+      expect(rows.roof[0]!.lessLabel).toBe("Una capa menos");
+      expect(changeLabel({ kind: "changed", name: "Tear-off and disposal (2 layers)", unit: "square", to: 44 })).toBe("Tear-off and disposal (2 capas)");
+      expect(changeLabel({ kind: "removed", name: "Valley flashing", unit: "ft", to: null })).toBe("Valley flashing");
+      const adjustment = estimateRows([line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null })]);
+      expect(adjustment.other[0]!.name).toBe("Ajuste de precio");
 
       expect(nothingToMeasure("Ridge vent", "ridge_ft")).toBe("Este techo no tiene nada de donde medir Ridge vent. Marca cumbrera en el mapa primero y luego agrégalo.");
       expect(countLabel(2, "Low-slope section", "square")).toBe("2 cuadrados");

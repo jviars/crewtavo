@@ -11,17 +11,18 @@ import { useSession } from "@/lib/session";
 import { useSupplier, type Supplier } from "../../materials/data";
 import { estimateFigures, firstName, LOW_MARGIN, whenText, type FiguresQuote } from "./rows";
 import styles from "./estimate.module.css";
+import { t } from "@/lib/i18n";
 
 /** The branch, as ABC names it ("ABC Supply - Lexington, KY"), with a note for sandbox test prices. */
 export function branchLabel(supplier: Supplier | null | undefined): string | null {
   if (!supplier) return null;
-  const branch = /abc/i.test(supplier.branch_name) ? supplier.branch_name : `ABC Supply, ${supplier.branch_name}`;
-  return supplier.environment === "sandbox" ? `${branch} (ABC's sandbox test prices)` : branch;
+  const branch = /abc/i.test(supplier.branch_name) ? supplier.branch_name : t("ABC Supply, {branch}", { branch: supplier.branch_name });
+  return supplier.environment === "sandbox" ? t("{branch} (ABC's sandbox test prices)", { branch }) : branch;
 }
 
 /** The little "ABC" mark beside prices that came from ABC Supply. */
 export function AbcBadge() {
-  return <span className={styles.abcBadge} aria-hidden="true">ABC</span>;
+  return <span className={styles.abcBadge} aria-hidden="true">{t("ABC")}</span>;
 }
 
 export function EstimateNumbers({ quote, clientName, optionId, optionLabel }: {
@@ -43,31 +44,31 @@ export function EstimateNumbers({ quote, clientName, optionId, optionLabel }: {
   return (
     <section className={styles.numbers} aria-labelledby={id}>
       <div className={styles.numbersTitle}>
-        <h3 id={id} className={styles.numbersHeading}>Your numbers{optionLabel ? ` for ${optionLabel}` : ""}</h3>
-        <span className={styles.private}><Icon name="lock" size={12} />{first ? `${first} never sees these` : "Only your team sees these"}</span>
+        <h3 id={id} className={styles.numbersHeading}>{optionLabel ? t("Your numbers for {option}", { option: optionLabel }) : t("Your numbers")}</h3>
+        <span className={styles.private}><Icon name="lock" size={12} />{first ? t("{name} never sees these", { name: first }) : t("Only your team sees these")}</span>
       </div>
       <dl className={styles.figures}>
         {figures.materials !== null && (
           <>
-            <dt>ABC materials</dt>
+            <dt>{t("ABC materials")}</dt>
             <dd><AnimatedNumber value={figures.materials} format={MONEY} />{figures.materialsPartial ? "+" : ""}</dd>
           </>
         )}
-        <dt>Materials and labor</dt>
+        <dt>{t("Materials and labor")}</dt>
         <dd><AnimatedNumber value={figures.cost} format={MONEY} />{figures.costPartial ? "+" : ""}</dd>
-        <dt>Profit</dt>
+        <dt>{t("Profit")}</dt>
         <dd><AnimatedNumber value={figures.profit} format={MONEY} /></dd>
-        <dt className={styles.strong}>Margin</dt>
+        <dt className={styles.strong}>{t("Margin")}</dt>
         <dd className={styles.strong} data-low={low || undefined}>{figures.margin === null ? "" : <><AnimatedNumber value={figures.margin} />%</>}</dd>
       </dl>
       {figures.pricedAt && (
         <p className={styles.abc}>
           <AbcBadge />
-          <span>Materials at your ABC Supply prices{branch ? `, ${branch}` : ""}, priced {whenText(figures.pricedAt, company.timezone)}.</span>
+          <span>{branch ? t("Materials at your ABC Supply prices, {branch}, priced {when}.", { branch, when: whenText(figures.pricedAt, company.timezone) }) : t("Materials at your ABC Supply prices, priced {when}.", { when: whenText(figures.pricedAt, company.timezone) })}</span>
         </p>
       )}
-      {figures.costPartial && <p className={styles.note}>Some lines have no cost in your price list, so the real cost is higher and the margin lower.</p>}
-      {figures.materialsPartial && <p className={styles.note}>The branch hasn't priced every material yet, so materials cost at least this.</p>}
+      {figures.costPartial && <p className={styles.note}>{t("Some lines have no cost in your price list, so the real cost is higher and the margin lower.")}</p>}
+      {figures.materialsPartial && <p className={styles.note}>{t("The branch hasn't priced every material yet, so materials cost at least this.")}</p>}
     </section>
   );
 }

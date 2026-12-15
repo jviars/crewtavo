@@ -235,7 +235,7 @@ export default {
   "Measured from aerial imagery. Sizes on site may differ slightly.": "Medido con imágenes aéreas. Las medidas en el lugar pueden variar un poco.",
   "This estimate isn't open anymore": "Este estimado ya no está vigente",
   "Still thinking about it? Send {company} a message with the button at the top, and they'll get back to you.": "¿Todavía lo está pensando? Envíe un mensaje a {company} con el botón de arriba y le responderán.",
-  "From the lowest option to the highest": "De la opción más baja a la más alta",
+  "From the lowest option to the highest": "De la opción más económica a la más cara",
   "or save as PDF": "o guardar como PDF",
   "{kind} · No. {number}": "{kind} · N.º {number}",
   "Prepared for": "Preparado para",

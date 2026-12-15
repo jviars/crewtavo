@@ -5,17 +5,18 @@
 import { formatMoney } from "@/lib/format";
 import { rangePosition } from "./rows";
 import styles from "./estimate.module.css";
+import { t } from "@/lib/i18n";
 
 export function RangeBar({ low, high, value }: { low: number; high: number; value: number | null }) {
   const position = value === null ? null : rangePosition(low, high, value);
-  const range = `${formatMoney(low)} to ${formatMoney(high)}`;
+  const range = t("{low} to {high}", { low: formatMoney(low), high: formatMoney(high) });
   const label = !position
-    ? `The range: ${range}`
+    ? t("The range: {range}", { range })
     : position.where === "above"
-      ? `${formatMoney(value)}, ${formatMoney(position.over)} above the range of ${range}`
+      ? t("{price}, {over} above the range of {range}", { price: formatMoney(value), over: formatMoney(position.over), range })
       : position.where === "below"
-        ? `${formatMoney(value)}, below the range of ${range}`
-        : `${formatMoney(value)}, inside the range of ${range}`;
+        ? t("{price}, below the range of {range}", { price: formatMoney(value), range })
+        : t("{price}, inside the range of {range}", { price: formatMoney(value), range });
   return (
     <div className={styles.rangeBar} role="img" aria-label={label}>
       <div className={styles.track}>

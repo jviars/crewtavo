@@ -98,7 +98,7 @@ export function ScheduleSettings() {
           <SwitchRow label={t("End the day back at the shop")} checked={f.returnToShop} onChange={(on) => set("returnToShop", on)} />
         </div>
         <div className="set-grid">
-          <Field label={<>{t("Average driving speed")}<span className="sr-only"> (mph)</span></>} hint={t("For drive times. Around 25–35 in town.")}>
+          <Field label={<>{t("Average driving speed")}<span className="sr-only"> {t("(mph)")}</span></>} hint={t("For drive times. Around 25–35 in town.")}>
             <Suffix unit="mph"><NumberInput className="input" inputMode="numeric" min={5} max={80} value={f.speedMph} onChange={(e) => set("speedMph", Number(e.target.value))} /></Suffix>
           </Field>
           <Field label={<>{t("Unload and load at each stop")}<span className="sr-only"> {t("(minutes)")}</span></>} hint={t("Added between stops, on top of each visit's length.")}>

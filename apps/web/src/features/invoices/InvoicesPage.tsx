@@ -25,8 +25,9 @@ import { everyRow, firstRows } from "@/lib/paging";
 import { can, hasRole, useSession } from "@/lib/session";
 import { ClientPicker, type PickedClient } from "../clients/ClientForm";
 import { ChargeCardsDialog, InvoiceNudges, InvoiceSummary, RemindAllButton } from "./InvoiceTools";
+import { invoiceKindText } from "./kind";
 import styles from "./invoices.module.css";
-import { msg, t, T } from "@/lib/i18n";
+import { t, T } from "@/lib/i18n";
 
 // Each filter is named for its status ("open" is everything still owed, under the sent status's name).
 const FILTERS = [
@@ -156,7 +157,6 @@ const shortDate = (iso: string, today: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString(dateLocale(), iso.slice(0, 4) === today.slice(0, 4) ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
 
 /** The words a kind other than a plain invoice gets beside its number. */
-const KIND_TAGS: Record<string, string> = { deposit: msg("Deposit"), progress: msg("Progress"), retainage: msg("Retainage"), visits: msg("Visits") };
 
 type Group<T> = { key: string; label: string; tone?: GroupTone; icon?: IconName; rows: T[] };
 
@@ -440,7 +440,7 @@ function InvoicesPageScreen() {
                       to={`/invoices/${i.id}`}
                       title={i.client?.display_name ?? t("Invoice #{number}", { number: i.number })}
                       number={i.number}
-                      badge={KIND_TAGS[i.kind] ? <span className={`tag ${styles.kind}`}>{t(KIND_TAGS[i.kind]!)}</span> : undefined}
+                      badge={invoiceKindText(i.kind) ? <span className={`tag ${styles.kind}`}>{invoiceKindText(i.kind)}</span> : undefined}
                       subject={i.subject}
                       meta={
                         owed

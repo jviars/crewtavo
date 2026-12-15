@@ -32,6 +32,35 @@ export type PictureKey =
   | "valley"
   | "house";
 
+/** The preset items' drawings by their stable keys, which stay English when their names are Spanish or renamed. */
+const PRESET_PICTURES: Record<string, PictureKey> = {
+  "pipe-boot": "pipeBoot",
+  "ridge-vent": "ridgeVent",
+  "power-vent": "powerVent",
+  "box-vent": "boxVent",
+  "ridge-cap": "ridgeCap",
+  "ice-and-water-shield": "iceWater",
+  "chimney-cricket": "cricket",
+  "chimney-flashing": "chimneyFlash",
+  "rotten-decking": "decking",
+  "reflash-a-skylight": "reflash",
+  "new-skylight": "skylight",
+  "gutters-off-and-back-on": "gutterOffOn",
+  "gutter-guards": "guards",
+  "seamless-gutters": "gutters",
+  "satellite-dish-off-and-back": "satellite",
+  "solar-panels-off-and-back": "solar",
+  "two-stories-or-higher": "twoStory",
+  "low-slope-section": "lowSlope",
+  "steep-roof-charge": "steep",
+  "building-permit": "permit",
+  "tear-off-and-disposal": "tearOff",
+  "tear-off-second-layer": "tearOff",
+  dumpster: "dumpster",
+  "drip-edge": "dripEdge",
+  "valley-flashing": "valley",
+};
+
 /** Words in an item's name and the drawing they mean, the first that matches winning. */
 const MATCHES: ReadonlyArray<[RegExp, PictureKey]> = [
   [/pipe\s*(boot|jack|collar|flash)|plumbing\s*vent|\bboots?\b/, "pipeBoot"],
@@ -60,8 +89,9 @@ const MATCHES: ReadonlyArray<[RegExp, PictureKey]> = [
   [/valley/, "valley"],
 ];
 
-/** The drawing for an item, by its name: a house for anything not drawn. */
-export function pictureFor(name: string): PictureKey {
+/** The drawing for an item, by its preset key when it has one, else its name: a house for anything not drawn. */
+export function pictureFor(name: string, presetKey?: string | null): PictureKey {
+  if (presetKey && PRESET_PICTURES[presetKey]) return PRESET_PICTURES[presetKey];
   const text = name.toLowerCase();
   return MATCHES.find(([words]) => words.test(text))?.[1] ?? "house";
 }
@@ -245,4 +275,4 @@ const DRAWINGS: Record<PictureKey, string> = {
 };
 
 /** The drawing's markup for an item, by its name (static, from this file). */
-export const drawingFor = (name: string) => DRAWINGS[pictureFor(name)];
+export const drawingFor = (name: string, presetKey?: string | null) => DRAWINGS[pictureFor(name, presetKey)];

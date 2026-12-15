@@ -21,7 +21,9 @@
  *
  * The option looked at is the page's (`viewing`), so the side column's numbers follow it.
  */
+import { andList } from "@crewtavo/core/andList";
 import { lineChanges, rangeSettings } from "@crewtavo/core/estimates";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { isReportRoof } from "@crewtavo/core/roofing";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -66,6 +68,7 @@ import type { SendChannel, SendMode } from "./RangeCard";
 import { RangeSection } from "./RangeSection";
 import styles from "./flow.module.css";
 import own from "./project.module.css";
+import { getLocale, T, t } from "@/lib/i18n";
 
 interface AddVars {
   /** One package, or two or three to offer as options. */
@@ -147,7 +150,7 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
       setSkipped(result.skipped);
       // A cheaper option, now priced, can lower the deposit: say so.
       const deposit = depositNote(result);
-      if (deposit) toast.success("Deposit lowered", { description: deposit });
+      if (deposit) toast.success(t("Deposit lowered"), { description: deposit });
       changed();
     },
   });
@@ -160,7 +163,7 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
     },
     onSuccess: ({ result, lines }, { ids, startOver }) => {
       setSkipped(result.skipped);
-      const name = packages.data?.find((p) => p.id === ids[0])?.name ?? "The package";
+      const name = packages.data?.find((p) => p.id === ids[0])?.name ?? t("The package");
       const message = addedMessage(result, { name, startOver, lines, roofing: true });
       // What was left off stays in a note on the estimate; the toast only says when the lines wait for the roof.
       toast.success(message.title, { description: lines === 0 ? (message.description ?? undefined) : undefined });
@@ -203,12 +206,23 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
       const failed = result.lines.filter((l) => l.error);
       if (failed.length) {
         refresh();
-        throw new ApiError(`${failed.map((l) => `${l.name}: ${l.error}`).join(". ")}. The other lines are up to date.`, 409);
+        const problems = failed.map((l) => t("{name}: {problem}", { name: l.name, problem: translateError(getLocale(), l.error ?? "") })).join(". ");
+        throw new ApiError(t("{problems}. The other lines are up to date.", { problems }), 409);
       }
       return result;
     },
     onSuccess: (result) => {
-      if (result.added.length) toast.success(result.added.length === 1 ? `${result.added[0]} added` : `${result.added.length} lines added`, { description: `${result.added.join(", ")}: on the estimate now that the roof has ${result.added.length === 1 ? "it" : "them"} marked.` });
+      if (result.added.length) {
+        const names = t.locale === "en" ? result.added.join(", ") : andList(result.added, t);
+        toast.success(
+          result.added.length === 1 ? t("{name} added", { name: result.added[0] }) : t("{count} lines added", { count: result.added.length }),
+          {
+            description: result.added.length === 1
+              ? t("{names}: on the estimate now that the roof has it marked.", { names })
+              : t("{names}: on the estimate now that the roof has them marked.", { names }),
+          },
+        );
+      }
       refresh();
     },
   });
@@ -219,9 +233,9 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
     if (startOver) {
       const one = ids.length === 1 ? packages.data?.find((p) => p.id === ids[0]) : null;
       const ok = await confirm({
-        title: one ? `Replace the lines on this estimate with the ${one.name} package?` : `Start this estimate over with ${ids.length} options?`,
-        body: "Anything added or changed on this estimate goes. Notes and photos stay.",
-        confirmLabel: one ? "Replace the lines" : "Start over",
+        title: one ? t("Replace the lines on this estimate with the {name} package?", { name: one.name }) : t("Start this estimate over with {count} options?", { count: ids.length }),
+        body: t("Anything added or changed on this estimate goes. Notes and photos stay."),
+        confirmLabel: one ? t("Replace the lines") : t("Start over"),
       });
       if (!ok) return;
     }
@@ -232,14 +246,14 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
   // About to fill it in (waiting for the estimate to load, or edits to save), filling it in, or
   // loading the lines it put on: show that, not the picker.
   const pricing = (due !== null && !filling && !fillOutcome.done && !fillError && tried.current !== due) || filling || (fillOutcome.done && !quote.lines.length && fetching);
-  const pricingText = options.length ? "Pricing each option from its package…" : `Pricing the roof${pkgName ? ` from the ${pkgName} package` : ""}…`;
+  const pricingText = options.length ? t("Pricing each option from its package…") : pkgName ? t("Pricing the roof from the {name} package…", { name: pkgName }) : t("Pricing the roof…");
   const notes = withNotes && !signed && (
     <div id="notes" className={own.notesWrap}>
       <NotesThread
         quoteId={quote.id}
         composer="office"
         title={notesTitle(salesperson)}
-        placeholder={`Anything ${rep ?? "they"} should know: the gate code, the dog, what ${homeownerName(quote.client?.display_name)} mentioned…`}
+        placeholder={rep ? t("Anything {rep} should know: the gate code, the dog, what {who} mentioned…", { rep, who: homeownerName(quote.client?.display_name) }) : t("Anything they should know: the gate code, the dog, what {who} mentioned…", { who: homeownerName(quote.client?.display_name) })}
         bare
       />
     </div>
@@ -248,7 +262,7 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
   if (!quote.lines.length && pricing) {
     return (
       <>
-        <MainSection title={pkgName ?? "The estimate"} sub="every amount comes from the roof as measured">
+        <MainSection title={pkgName ?? t("The estimate")} sub={t("every amount comes from the roof as measured")}>
           <div className={styles.pricing} role="status" aria-live="polite">
             <p className={styles.pricingStatus}><Spinner size={16} /> {pricingText}</p>
             <EstimateListSkeleton rows={6} />
@@ -261,7 +275,7 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
   if (!quote.lines.length && editable && !options.length) {
     return (
       <>
-        <MainSection title="What kind of roof?" sub="one package, or two or three side by side as options">
+        <MainSection title={t("What kind of roof?")} sub={t("one package, or two or three side by side as options")}>
           <PickPackage
             quote={quote}
             packages={packages}
@@ -287,17 +301,28 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
     { measured: Boolean(takeoff), fromPackages: empty.some((o) => o.package_id !== null) },
   );
   const lead = signed
-    ? `Signed${quote.approved_at ? ` ${dayText(quote.approved_at, company.timezone)}` : ""}, so the lines are locked. Anything more goes on a change order.`
+    ? quote.approved_at
+      ? t("Signed {date}, so the lines are locked. Anything more goes on a change order.", { date: dayText(quote.approved_at, company.timezone) })
+      : t("Signed, so the lines are locked. Anything more goes on a change order.")
     : state === "closed"
-      ? `This estimate was marked ${quote.status === "lost" ? "lost" : "archived"}. Pick it up again from the quote to change it.`
+      ? quote.status === "lost"
+        ? t("This estimate was marked lost. Pick it up again from the quote to change it.")
+        : t("This estimate was marked archived. Pick it up again from the quote to change it.")
       : null;
   // What sets this option apart from the others: the lines that are its own.
   const ownNames = card ? [...new Set(quote.lines.filter((l) => l.option_id === card.option.id).map((l) => l.name.replace(/ \(\d+ layers\)$/, "")))] : [];
   const others = options.length - 1;
-  const tableSub = [
-    `every amount comes from the roof as ${isReportRoof(takeoff) ? "the report measured it" : "measured"}`,
-    card && others > 0 && ownNames.length ? `the other ${others === 1 ? "option shares" : `${others} share`} all but ${ownNames.length > 2 ? `its ${ownNames.length} own lines` : ownNames.join(" and ").toLowerCase()}` : null,
-  ].filter(Boolean).join("; ");
+  const measuredWords = isReportRoof(takeoff) ? t("every amount comes from the roof as the report measured it") : t("every amount comes from the roof as measured");
+  // English keeps the old lowercase sentence fragment; Spanish leaves the service names as typed.
+  const ownList = t.locale === "en" ? ownNames.join(" and ").toLowerCase() : andList(ownNames, t);
+  const ownWords = ownNames.length > 2 ? t("its {count} own lines", { count: ownNames.length }) : ownList;
+  const sharedWords =
+    card && others > 0 && ownNames.length
+      ? others === 1
+        ? t("the other option shares all but {own}", { own: ownWords })
+        : t("the other {count} share all but {own}", { count: others, own: ownWords })
+      : null;
+  const tableSub = [measuredWords, sharedWords].filter(Boolean).join("; ");
   const now = rangeNow(quote, settings);
   const marks = cards.flatMap((c) => (c.total !== null ? [{ id: c.option.id, label: c.tier ?? c.option.name, value: c.total }] : []));
   const lineCount = quote.lines.filter((l) => counts(l, viewed)).length;
@@ -305,7 +330,7 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
   return (
     <>
       {options.length > 0 && (
-        <MainSection title="Options" sub="one package or up to three; each has its own range" action={<Link to="/roofing/packages">Packages</Link>}>
+        <MainSection title={t("Options")} sub={t("one package or up to three; each has its own range")} action={<Link to="/roofing/packages">{t("Packages")}</Link>}>
           <OptionCards quote={quote} cards={cards} viewed={viewed} onView={onView} canSell={canSell} onChanged={changed} panelId={panelId} />
           {marks.length > 0 && now.high > now.low && <RangeLine low={now.low} high={now.high} marks={marks} />}
         </MainSection>
@@ -313,18 +338,18 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
 
       <MainSection
         id="estimate-lines"
-        title={card ? card.option.name : (pkgName ?? "The estimate")}
+        title={card ? card.option.name : (pkgName ?? t("The estimate"))}
         sub={tableSub}
         action={
           editable && (
             <span className={own.headActs}>
               {!options.length && (
                 <button type="button" className={styles.linkBtn} disabled={editor.busy || add.isPending} onClick={() => setChanging(true)}>
-                  {pkgName ? "Change the package" : "Pick a package"}
+                  {pkgName ? t("Change the package") : t("Pick a package")}
                 </button>
               )}
               {!options.length && optionsOpen(quote.status) && lineCount > 0 && (
-                <button type="button" className={styles.linkBtn} onClick={() => setOffering(true)}>Offer options</button>
+                <button type="button" className={styles.linkBtn} onClick={() => setOffering(true)}>{t("Offer options")}</button>
               )}
             </span>
           )
@@ -346,26 +371,26 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
           <div className="stack-sm">
             <FormError error={add.error ?? fillError} />
             {fillError && takeoff && (
-              <Button size="sm" icon="refresh" style={{ justifySelf: "start" }} loading={filling} onClick={() => fill.mutate()}>Try again</Button>
+              <Button size="sm" icon="refresh" style={{ justifySelf: "start" }} loading={filling} onClick={() => fill.mutate()}>{t("Try again")}</Button>
             )}
           </div>
         )}
-        <div id={panelId} role={view ? "tabpanel" : undefined} aria-label={view ? `${view.label}'s lines and the ones on every option` : undefined}>
+        <div id={panelId} role={view ? "tabpanel" : undefined} aria-label={view ? t("{label}'s lines and the ones on every option", { label: view.label }) : undefined}>
           <EstimateTable quote={quote} changes={changes} editable={editable} editor={editable ? editor : null} takeoff={takeoff} view={view} own={ownServices} />
         </div>
         {editable && measured && takeoff && (
           <div className={styles.tools}>
-            <Button size="sm" variant="ghost" icon="refresh" loading={remeasure.isPending} done={remeasured} doneLabel="Updated" disabled={editor.busy} onClick={() => remeasure.mutate()}>
-              Update from the roof
+            <Button size="sm" variant="ghost" icon="refresh" loading={remeasure.isPending} done={remeasured} doneLabel={t("Updated")} disabled={editor.busy} onClick={() => remeasure.mutate()}>
+              {t("Update from the roof")}
             </Button>
-            <span className={styles.note}>Measured the roof again? This works the measured lines out from it{options.length ? ", on every option" : ""}.</span>
+            <span className={styles.note}>{options.length ? t("Measured the roof again? This works the measured lines out from it, on every option.") : t("Measured the roof again? This works the measured lines out from it.")}</span>
           </div>
         )}
         {remeasure.error && <FormError error={remeasure.error} />}
       </MainSection>
 
       {editable && (
-        <MainSection title={view || pkgName ? "Quick adds for this package" : "Add to the estimate"} sub="the same tiles the iPad shows on the visit">
+        <MainSection title={view || pkgName ? t("Quick adds for this package") : t("Add to the estimate")} sub={t("the same tiles the iPad shows on the visit")}>
           <QuickAdds quote={quote} editor={editor} quickAdds={quickAdds.data ?? []} services={services.data} takeoff={takeoff} view={view} />
         </MainSection>
       )}
@@ -373,13 +398,13 @@ export function EstimateStep({ quote, takeoff, packageName, salesperson, canSell
       {withRange && <RangeSection quote={quote} cards={cards} salesperson={salesperson} canSell={canSell} busy={busy} refresh={refresh} onSend={onSend} />}
 
       {quote.lines.length > 0 && (
-        <MainSection title="Materials and contract" sub="what ABC Supply sends, and the terms it prints with">
+        <MainSection title={t("Materials and contract")} sub={t("what ABC Supply sends, and the terms it prints with")}>
           {/* Folded away until it's wanted; it still prices the materials again as the lines change. */}
           <details className={styles.materials}>
             <summary>
               <Icon name="truck" size={16} />
-              Materials for this roof{view ? `, ${view.label}` : ""}
-              <small>ABC Supply</small>
+              {view ? t("Materials for this roof, {label}", { label: view.label }) : t("Materials for this roof")}
+              <small>{t("ABC Supply")}</small>
               <Icon name="chevronDown" size={16} />
             </summary>
             <div className={styles.materialsBody}>
@@ -448,7 +473,7 @@ function firstPick(list: readonly RoofPackage[], current: string | null): string
 }
 
 /** The button that prices it: from one package, or with two or three as options. */
-const priceLabel = (picked: readonly RoofPackage[], one: (name: string) => string) => (picked.length > 1 ? `Offer ${picked.length} options` : picked[0] ? one(picked[0].name) : "Pick a package");
+const priceLabel = (picked: readonly RoofPackage[], one: (name: string) => string) => (picked.length > 1 ? t.plural(picked.length, { one: "Offer {count} option", other: "Offer {count} options" }, { count: picked.length }) : picked[0] ? one(picked[0].name) : t("Pick a package"));
 
 /** A new estimate with no package: pick the kind of roof (or two or three to offer) and price it, or add lines by hand. */
 function PickPackage({ quote, packages, error, pending, onPrice, byHand }: {
@@ -486,15 +511,15 @@ function PickPackage({ quote, packages, error, pending, onPrice, byHand }: {
           <div className="callout callout-info">
             <Icon name="package" size={16} />
             <div className="grow">
-              <div>No roof packages yet</div>
-              Packages price a roof in one tap: Architectural shingle, Designer shingle and Standing-seam metal, from your price list.
+              <div>{t("No roof packages yet")}</div>
+              {t("Packages price a roof in one tap: Architectural shingle, Designer shingle and Standing-seam metal, from your price list.")}
             </div>
             <Button size="sm" variant="primary" icon="package" loading={setup.isPending} onClick={() => setup.mutate()}>
-              Set up the standard packages
+              {t("Set up the standard packages")}
             </Button>
           </div>
         ) : (
-          <p className={styles.note}>No roof packages yet, so add this roof's lines from your price list. The office can set packages up in Roofing → Packages.</p>
+          <p className={styles.note}>{t("No roof packages yet, so add this roof's lines from your price list. The office can set packages up in Roofing → Packages.")}</p>
         )}
         {byHand}
       </div>
@@ -503,19 +528,19 @@ function PickPackage({ quote, packages, error, pending, onPrice, byHand }: {
   return (
     <div className={styles.pick}>
       <div>
-        <h3 className={styles.subhead}>What kind of roof?</h3>
-        <p className={styles.lead}>Pick one, or offer two or three side by side. Their lines go on from the measurements, and you can change any of them after.</p>
+        <h3 className={styles.subhead}>{t("What kind of roof?")}</h3>
+        <p className={styles.lead}>{t("Pick one, or offer two or three side by side. Their lines go on from the measurements, and you can change any of them after.")}</p>
       </div>
       <PackagePicker packages={list} value={chosen.map((p) => p.id)} onChange={setPicked} flagExamples />
       <FormError error={error} />
       <div className={styles.pickActions}>
         <Button variant="primary" icon="dollar" loading={pending} disabled={!chosen.length} onClick={() => onPrice(chosen.map((p) => p.id))}>
-          {priceLabel(chosen, (name) => `Price it as ${name}`)}
+          {priceLabel(chosen, (name) => t("Price it as {name}", { name }))}
         </Button>
-        <Link to="/roofing/packages" className={styles.linkBtn}>Edit packages</Link>
+        <Link to="/roofing/packages" className={styles.linkBtn}>{t("Edit packages")}</Link>
         {!manual && (
           <button type="button" className={styles.linkBtn} onClick={() => setManual(true)}>
-            Add lines by hand
+            {t("Add lines by hand")}
           </button>
         )}
       </div>
@@ -538,7 +563,7 @@ function ChangePackage({ packages, current, hasLines, pending, error, onClose, o
   const [picked, setPicked] = useState<string[] | null>(null);
   const chosen = (picked ?? firstPick(list, current)).flatMap((id) => list.filter((p) => p.id === id));
   return (
-    <Dialog open onClose={onClose} title="Change the package" description="Pick the kind of roof, or two or three to offer as options. The estimate starts over from them, measured from this roof." size="lg">
+    <Dialog open onClose={onClose} title={t("Change the package")} description={t("Pick the kind of roof, or two or three to offer as options. The estimate starts over from them, measured from this roof.")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (chosen.length) onChoose(chosen.map((p) => p.id)); }}>
         {packages.isPending ? (
           <Skeleton height={150} radius={12} />
@@ -547,15 +572,15 @@ function ChangePackage({ packages, current, hasLines, pending, error, onClose, o
         ) : list.length ? (
           <PackagePicker packages={list} value={chosen.map((p) => p.id)} onChange={setPicked} flagExamples />
         ) : (
-          <EmptyState inline title="No roof packages yet">Set them up in <Link to="/roofing/packages">Roofing → Packages</Link>.</EmptyState>
+          <EmptyState inline title={t("No roof packages yet")}><T text="Set them up in <link>Roofing → Packages</link>." link={(inner) => <Link to="/roofing/packages">{inner}</Link>} /></EmptyState>
         )}
-        {hasLines && <p className={styles.note}>The lines on the estimate now are replaced. Notes and photos stay.</p>}
+        {hasLines && <p className={styles.note}>{t("The lines on the estimate now are replaced. Notes and photos stay.")}</p>}
         <FormError error={error} />
         <div className="form-actions">
-          <Link to="/roofing/packages" className={styles.linkBtn} style={{ marginRight: "auto" }}>Edit packages</Link>
-          <Button onClick={onClose}>Cancel</Button>
+          <Link to="/roofing/packages" className={styles.linkBtn} style={{ marginRight: "auto" }}>{t("Edit packages")}</Link>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" icon="package" loading={pending} disabled={!chosen.length}>
-            {priceLabel(chosen, () => "Use this package")}
+            {priceLabel(chosen, () => t("Use this package"))}
           </Button>
         </div>
       </form>

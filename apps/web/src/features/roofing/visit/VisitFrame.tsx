@@ -24,6 +24,7 @@ import { EstimateListSkeleton } from "../estimate/EstimateList";
 import { firstName } from "../estimate/rows";
 import type { EstimateQuote } from "../estimate/types";
 import styles from "./visit.module.css";
+import { roofingQuoteTitleText } from "../quoteTitle";
 import { languageChoice, LOCALE_NAMES, msg, t, type Locale } from "@/lib/i18n";
 
 export interface BackLinkProps {
@@ -218,7 +219,7 @@ export function VisitError({ error, onRetry }: { error: unknown; onRetry: () => 
 export function VisitClosed({ quote }: { quote: Pick<EstimateQuote, "id" | "title" | "status" | "client" | "property"> }) {
   const word = quote.status === "lost" ? t("marked lost") : quote.status === "archived" ? t("archived", { context: "estimate" }) : t("closed", { context: "estimate" });
   return (
-    <VisitFrame title={quote.title} subtitle={whoAndWhere(quote)} back={{ to: `/roofing/${quote.id}`, label: quote.title }} pageTitle={`${t("Site visit")} · ${quote.title}`}>
+    <VisitFrame title={roofingQuoteTitleText(quote.title)} subtitle={whoAndWhere(quote)} back={{ to: `/roofing/${quote.id}`, label: roofingQuoteTitleText(quote.title) }} pageTitle={`${t("Site visit")} · ${roofingQuoteTitleText(quote.title)}`}>
       <Centered>
         <EmptyState icon="lock" title={t("This estimate was {word}", { word })} action={<Link className={`btn btn-primary ${styles.touch}`} to={`/roofing/${quote.id}`}>{t("Open the project")}</Link>}>
           {t("Open it again from the project first, then check it and sign here.")}
@@ -231,7 +232,7 @@ export function VisitClosed({ quote }: { quote: Pick<EstimateQuote, "id" | "titl
 /** Nothing on the estimate yet: it gets priced in the office first. */
 export function VisitEmpty({ quote }: { quote: Pick<EstimateQuote, "id" | "title" | "client" | "property"> }) {
   return (
-    <VisitFrame title={quote.title} subtitle={whoAndWhere(quote)} back={{ to: `/roofing/${quote.id}`, label: quote.title }} pageTitle={`${t("Site visit")} · ${quote.title}`}>
+    <VisitFrame title={roofingQuoteTitleText(quote.title)} subtitle={whoAndWhere(quote)} back={{ to: `/roofing/${quote.id}`, label: roofingQuoteTitleText(quote.title) }} pageTitle={`${t("Site visit")} · ${roofingQuoteTitleText(quote.title)}`}>
       <Centered>
         <EmptyState icon="roofing" title={t("Nothing on this estimate yet")} action={<Link className={`btn btn-primary ${styles.touch}`} to={`/roofing/${quote.id}`}>{t("Open the project")}</Link>}>
           {t("Measure the roof and price it on the project first. Then check it here with the homeowner.")}

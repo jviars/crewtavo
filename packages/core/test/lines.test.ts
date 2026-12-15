@@ -89,6 +89,7 @@ describe("lines the database writes on a client's quote or invoice", () => {
     expect(translateLine("es", "Less deposit (invoice #12)")).toBe("Menos el anticipo (factura n.º 12)");
     expect(translateLine("es", "Less On approval (invoice #14)")).toBe("Menos On approval (factura n.º 14)");
     expect(translateLine("es", "Extra work, visit on Dec 14, 2026\nTwo beds: by the porch")).toBe("Trabajo adicional, visita del 14 dic 2026\nTwo beds: by the porch");
+    expect(translateLine("es", "Tear-off and disposal (2 layers)")).toBe("Tear-off and disposal (2 capas)");
   });
 
   it("leaves what the business typed, and anything near a shape but not one, exactly as it is", () => {
@@ -100,6 +101,7 @@ describe("lines the database writes on a client's quote or invoice", () => {
 
   it("changes nothing in English, or while nobody may choose a language", () => {
     const line = "Deposit for Work on deck: phase 2";
+    expect(translateLine("en", "Tear-off and disposal (2 layers)")).toBe("Tear-off and disposal (2 layers)");
     setLanguageChoice(true);
     expect(translateLine("en", line)).toBe(line);
     expect(translateLine(translator("en").locale, line)).toBe(line);

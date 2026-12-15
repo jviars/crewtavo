@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { describeRuleSentence } from "../src/automations";
 import { autopayNote, priceIsFor } from "../src/priceChange";
 import { lateFeeNotice } from "../src/billing";
-import { andList } from "../src/andList";
+import { andList, orList } from "../src/andList";
 import { setLanguageChoice, translator } from "../src/i18n";
 import { installSpanish } from "../src/i18n/es";
 import { bookingSpan } from "../src/slots";
@@ -62,6 +62,8 @@ describe("English stays as it was", () => {
     expect(recipientNames([{ to: "a", name: "Ana" }, { to: "b", name: "Bo" }, { to: "c", name: "Cy" }, { to: "d", name: "Di" }])).toBe("Ana, Bo and 2 others");
     expect(andList(["a", "b", "c"], en)).toBe("a, b and c");
     expect(andList(["a", "b"], en)).toBe("a and b");
+    expect(orList(["a", "b", "c"], en)).toBe("a, b or c");
+    expect(orList(["a", "b"], en)).toBe("a or b");
   });
 
   it("text consent lines", () => {
@@ -153,6 +155,7 @@ describe("Spanish, whole sentences", () => {
     expect(recipientNames(four.slice(0, 3), t)).toBe("Ana, Bo y Cy");
     expect(recipientNames(four, t)).toBe("Ana, Bo y 2 más");
     expect(andList(["a", "b", "c"], t)).toBe("a, b y c");
+    expect(orList(["a", "b", "c"], t)).toBe("a, b o c");
     expect(extraStateText("invoiced", 12, t)).toBe("En la factura #12");
     expect(extraStateText("ready", null, t)).toBe("Listo para facturar");
   });

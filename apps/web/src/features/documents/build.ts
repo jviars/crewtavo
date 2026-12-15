@@ -80,6 +80,13 @@ export function notIncludedLine(leftOut: unknown, shownOptionId: string | null, 
 /** The tier word on an option's card as the document reads it: the standard words translate; one the business typed stays as typed. */
 export const documentTierWord = (word: string, t: Translate) => (word === "Good" ? t("Good", { context: "tier" }) : word === "Better" ? t("Better", { context: "tier" }) : word === "Best" ? t("Best", { context: "tier" }) : word);
 
+/** What a typed tier means for saving: the standard words stay canonical, however the editor's language shows them; anything else is its own text. */
+export const canonicalTierWord = (word: string, t: Translate): string => {
+  const clean = word.trim();
+  for (const standard of ["Good", "Better", "Best"]) if (clean === standard || clean === t(standard, { context: "tier" })) return standard;
+  return clean;
+};
+
 // ---------------------------------------------------------------------------------------------
 // A quote as a document
 // ---------------------------------------------------------------------------------------------

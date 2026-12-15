@@ -29,6 +29,7 @@ import { usePictures } from "../measure/drawings";
 import { NewTakeoffDialog } from "../paving/NewTakeoffDialog";
 import { isRoofingCompany, roofSummary, toSchedule } from "./data";
 import { lowestOption, SIGNED } from "./flow/model";
+import { localizedOnSiteReasonFragment } from "./flow/onSiteReason";
 import {
   GROUP_TONE,
   groupRoofProjects,
@@ -47,6 +48,8 @@ import {
 } from "./flow/projects";
 import styles from "./flow/projects.module.css";
 import { canSetUpRoofing, packagesKey, setUpRoofing, setupMessage, useRoofPackages } from "./packages";
+import { roofingQuoteTitleText } from "./quoteTitle";
+import { T, t } from "@/lib/i18n";
 
 type Which = "open" | "done" | "lost" | "all";
 
@@ -64,9 +67,9 @@ export function RoofingNotInstalled() {
   const canInstall = hasRole(session, "admin") && can(session, "apps");
   return (
     <>
-      <PageHeader title="Roofing" />
-      <EmptyState icon="roofing" title="Roofing isn't installed" action={canInstall && <Link className="btn btn-primary" to="/apps/roofing">Install Roofing</Link>}>
-        {canInstall ? "Measure a roof, price it from a package and send the homeowner a range. Install it to bring back any roof estimates you had." : "Ask an owner or admin to install Roofing from Apps."}
+      <PageHeader title={t("Roofing")} />
+      <EmptyState icon="roofing" title={t("Roofing isn't installed")} action={canInstall && <Link className="btn btn-primary" to="/apps/roofing">{t("Install Roofing")}</Link>}>
+        {canInstall ? t("Measure a roof, price it from a package and send the homeowner a range. Install it to bring back any roof estimates you had.") : t("Ask an owner or admin to install Roofing from Apps.")}
       </EmptyState>
     </>
   );
@@ -104,12 +107,12 @@ function RoofingList() {
   const header = (
     <>
       <PageHeader
-        title="Roofing"
+        title={t("Roofing")}
         actions={
           <>
-            {supplier.data && <Link className="btn" to={CATALOG}><Icon name="truck" size={16} />Catalog</Link>}
-            <Link className="btn" to="/roofing/packages"><Icon name="package" size={16} />Packages{packages.data?.length ? <span className="badge">{packages.data.length}</span> : null}</Link>
-            {canSell && <Button variant="primary" icon="plus" onClick={start}>New estimate</Button>}
+            {supplier.data && <Link className="btn" to={CATALOG}><Icon name="truck" size={16} />{t("Catalog")}</Link>}
+            <Link className="btn" to="/roofing/packages"><Icon name="package" size={16} />{t("Packages")}{packages.data?.length ? <span className="badge">{packages.data.length}</span> : null}</Link>
+            {canSell && <Button variant="primary" icon="plus" onClick={start}>{t("New estimate")}</Button>}
           </>
         }
       />
@@ -121,7 +124,7 @@ function RoofingList() {
     return (
       <>
         {header}
-        <Loading label="Loading roofing projects">
+        <Loading label={t("Loading roofing projects")}>
           <div className="stack-lg">
             <Skeleton height={8} radius={4} />
             <div className={styles.pipe}>{[0, 1, 2, 3].map((i) => <div key={i} className={styles.pipeCell}><Skeleton width={110} height={12} /><Skeleton width={140} height={26} /><Skeleton width={160} height={12} /></div>)}</div>
@@ -140,8 +143,8 @@ function RoofingList() {
       {projects.error ? (
         <ErrorState error={projects.error} onRetry={() => projects.refetch()} />
       ) : !all.length ? (
-        <EmptyState icon="roofing" title="No roof estimates yet" action={canSell && <Button icon="plus" onClick={start}>Start a roof estimate</Button>}>
-          Pick a client, an address and a roof package, then outline the roof on the aerial. The squares, edges and tear-off price themselves from the package.
+        <EmptyState icon="roofing" title={t("No roof estimates yet")} action={canSell && <Button icon="plus" onClick={start}>{t("Start a roof estimate")}</Button>}>
+          {t("Pick a client, an address and a roof package, then outline the roof on the aerial. The squares, edges and tear-off price themselves from the package.")}
         </EmptyState>
       ) : (
         <>
@@ -149,41 +152,41 @@ function RoofingList() {
           <Toolbar
             filters={
               <FilterTabs<Which>
-                label="Which projects"
+                label={t("Which projects")}
                 value={which}
                 onChange={setWhich}
                 options={[
-                  { value: "open", label: "Open", count: open.length },
-                  { value: "done", label: "Done", count: done.length },
-                  { value: "lost", label: "Lost", count: lost.length },
-                  { value: "all", label: "All", count: all.length },
+                  { value: "open", label: t("Open", { context: "roofing status" }), count: open.length },
+                  { value: "done", label: t("Done", { context: "roofing status" }), count: done.length },
+                  { value: "lost", label: t("Lost", { context: "roofing status" }), count: lost.length },
+                  { value: "all", label: t("All", { context: "roofing status" }), count: all.length },
                 ]}
               />
             }
-            search={<SearchField value={search} onChange={setSearch} placeholder="Find a project or street" label="Find a roofing project" />}
+            search={<SearchField value={search} onChange={setSearch} placeholder={t("Find a project or street")} label={t("Find a roofing project")} />}
           />
           {!rows.length ? (
             search.trim() ? (
-              <EmptyState icon="search" title="No projects match" action={<Button onClick={() => setSearch("")}>Clear search</Button>} />
+              <EmptyState icon="search" title={t("No projects match")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>} />
             ) : which === "open" ? (
-              <EmptyState icon="roofing" title="No open projects" action={<Button onClick={() => setWhich("all")}>Show all {all.length}</Button>}>
-                Every roof estimate here is signed and done, lost or archived.
+              <EmptyState icon="roofing" title={t("No open projects")} action={<Button onClick={() => setWhich("all")}>{t("Show all {count}", { count: all.length })}</Button>}>
+                {t("Every roof estimate here is signed and done, lost or archived.")}
               </EmptyState>
             ) : (
-              <EmptyState icon="roofing" title={which === "done" ? "Nothing done yet" : "Nothing lost"}>
-                {which === "done" ? "A project lands here once its roof is on and it's paid." : "Estimates marked lost or archived land here."}
+              <EmptyState icon="roofing" title={which === "done" ? t("Nothing done yet") : t("Nothing lost")}>
+                {which === "done" ? t("A project lands here once its roof is on and it's paid.") : t("Estimates marked lost or archived land here.")}
               </EmptyState>
             )
           ) : (
-            <div className={styles.groups} aria-label="Roofing projects">
+            <div className={styles.groups} aria-label={t("Roofing projects")}>
               {groups.map((g) => {
                 const sum = g.rows.reduce((total, r) => total + rowAmount(priceOf(r)), 0);
                 const ranged = g.rows.some((r) => priceOf(r)?.kind === "range");
                 return (
                   <section key={g.key} className={styles.group} aria-labelledby={`group-${g.key}`}>
                     <header className={styles.groupHead} style={tone(GROUP_TONE[g.key])}>
-                      <h2 id={`group-${g.key}`}><i aria-hidden="true" />{g.label}<span className={styles.groupCount}>{g.rows.length}</span></h2>
-                      {sum > 0 && <span className={styles.groupSum}>{ranged ? "from " : ""}{formatMoney(sum)}</span>}
+                      <h2 id={`group-${g.key}`}><i aria-hidden="true" />{t(g.label)}<span className={styles.groupCount}>{g.rows.length}</span></h2>
+                      {sum > 0 && <span className={styles.groupSum}>{ranged ? t("from {amount}", { amount: formatMoney(sum) }) : formatMoney(sum)}</span>}
                     </header>
                     <ul className={styles.rows}>
                       {g.rows.map((r) => (
@@ -201,7 +204,7 @@ function RoofingList() {
                   </section>
                 );
               })}
-              <p className={styles.foot}>{rows.length === 1 ? "1 project" : `${rows.length} projects`}{which === "open" ? " open" : ""}</p>
+              <p className={styles.foot}>{which === "open" ? t.plural(rows.length, { one: "{count} project open", other: "{count} projects open" }, { count: rows.length }) : t.plural(rows.length, { one: "{count} project", other: "{count} projects" }, { count: rows.length })}</p>
             </div>
           )}
         </>
@@ -222,9 +225,15 @@ function priceOf(r: ProjectRow) {
 function Pipeline({ parts }: { parts: PipePart[] }) {
   const money = parts.filter((p) => p.amount);
   const total = money.reduce((sum, p) => sum + (p.amount ?? 0), 0);
-  const words = parts.map((p) => `${p.label}: ${p.amount === null ? `${p.count} ${p.count === 1 ? "project" : "projects"}` : `${p.from ? "from " : ""}${formatMoney(p.amount ?? 0)}`}`).join("; ");
+  const figure = (p: PipePart) =>
+    p.amount === null
+      ? t.plural(p.count, { one: "{count} project", other: "{count} projects" }, { count: p.count })
+      : p.from
+        ? t("from {amount}", { amount: formatMoney(p.amount) })
+        : formatMoney(p.amount);
+  const words = parts.map((p) => `${p.label}: ${figure(p)}`).join("; ");
   return (
-    <section className={styles.pipeWrap} aria-label="Where the roofs stand">
+    <section className={styles.pipeWrap} aria-label={t("Where the roofs stand")}>
       {total > 0 && (
         <div className={styles.bar} role="img" aria-label={words}>
           {money.map((p) => <span key={p.key} style={{ flexGrow: p.amount ?? 0, ...tone(p.tone) }} />)}
@@ -235,9 +244,9 @@ function Pipeline({ parts }: { parts: PipePart[] }) {
           <div key={p.key} className={styles.pipeCell} style={tone(p.tone)}>
             <dt><i aria-hidden="true" />{p.label}</dt>
             <dd className={styles.pipeFig} data-none={p.count === 0 || undefined}>
-              {p.count === 0 ? "None" : p.amount === null ? `${p.count} ${p.count === 1 ? "project" : "projects"}` : `${p.from ? "from " : ""}${formatMoney(p.amount)}`}
+              {p.count === 0 ? t("None") : figure(p)}
             </dd>
-            <dd className={styles.pipeSub}>{p.count === 0 ? "nothing here now" : p.sub}</dd>
+            <dd className={styles.pipeSub}>{p.count === 0 ? t("nothing here now") : p.sub}</dd>
           </div>
         ))}
       </dl>
@@ -250,17 +259,17 @@ function rowAction(row: ProjectRow, group: ProjectGroupKey): { label: string; to
   const id = row.quote.id;
   const job = row.quote.jobs[0];
   switch (group) {
-    case "visit": return { label: "Open the visit", to: `/roofing/${id}/visit` };
+    case "visit": return { label: t("Open the visit"), to: `/roofing/${id}/visit` };
     case "onsite":
-    case "measure": return { label: "Measure", to: `/roofing/${id}` };
-    case "changes": return { label: "Revise", to: `/roofing/${id}` };
-    case "signed": return { label: "Schedule", to: job ? `/jobs/${job.id}` : `/roofing/${id}` };
-    case "invoice": return { label: "Invoice", to: job ? `/jobs/${job.id}?invoice=1` : `/roofing/${id}` };
-    case "price": return { label: "Price it", to: `/roofing/${id}` };
-    case "send": return { label: "Send", to: `/roofing/${id}` };
+    case "measure": return { label: t("Measure"), to: `/roofing/${id}` };
+    case "changes": return { label: t("Revise"), to: `/roofing/${id}` };
+    case "signed": return { label: t("Schedule"), to: job ? `/jobs/${job.id}` : `/roofing/${id}` };
+    case "invoice": return { label: t("Invoice"), to: job ? `/jobs/${job.id}?invoice=1` : `/roofing/${id}` };
+    case "price": return { label: t("Price it"), to: `/roofing/${id}` };
+    case "send": return { label: t("Send"), to: `/roofing/${id}` };
     case "range":
-    case "sign": return { label: "Remind", to: `/roofing/${id}` };
-    default: return { label: "Open", to: `/roofing/${id}` };
+    case "sign": return { label: t("Remind"), to: `/roofing/${id}` };
+    default: return { label: t("Open"), to: `/roofing/${id}` };
   }
 }
 
@@ -271,19 +280,19 @@ function ProjectRowView({ row, group, visit, picture, tz, canSell }: { row: Proj
   const price = priceOf(row);
   const state = rowState(row, group, visit, tz);
   const action = rowAction(row, group);
-  const reason = q.measure_on_site_reason?.trim().replace(/[.!?]+$/, "");
+  const reason = q.measure_on_site_reason?.trim() ? localizedOnSiteReasonFragment(q.measure_on_site_reason) : null;
   return (
     <li className={styles.row}>
       <span className={styles.thumb} aria-hidden="true">
         {picture ? <img src={picture} alt="" loading="lazy" /> : <Icon name={row.takeoff ? "clipboard" : "ruler"} size={18} />}
       </span>
       <span className={styles.who}>
-        <Link className={styles.title} to={`/roofing/${q.id}`}>{q.title}</Link>
-        <span className={styles.subline}>{[q.client?.display_name, street].filter(Boolean).join(" · ") || (q.number ? `Estimate #${q.number}` : "")}</span>
+        <Link className={styles.title} to={`/roofing/${q.id}`}>{roofingQuoteTitleText(q.title)}</Link>
+        <span className={styles.subline}>{[q.client?.display_name, street].filter(Boolean).join(" · ") || (q.number ? t("Estimate #{number}", { number: q.number }) : "")}</span>
       </span>
       <span className={styles.cell}>
-        <span>{row.takeoff ? roofSummary(row.takeoff, formatNumber) : "Not measured"}</span>
-        <small>{row.takeoff ? (q.options?.length ? `${q.options.length} options` : (q.package?.name ?? null)) : q.measure_on_site_at ? (reason ? reason.charAt(0).toLowerCase() + reason.slice(1) : "to measure on site") : "nothing drawn yet"}</small>
+        <span>{row.takeoff ? roofSummary(row.takeoff, formatNumber) : t("Not measured")}</span>
+        <small>{row.takeoff ? (q.options?.length ? t.plural(q.options.length, { one: "{count} option", other: "{count} options" }, { count: q.options.length }) : (q.package?.name ?? null)) : q.measure_on_site_at ? (reason ?? t("to measure on site")) : t("nothing drawn yet")}</small>
       </span>
       <span className={styles.cell}>
         <span className={styles.state}>{state.what}</span>
@@ -291,16 +300,16 @@ function ProjectRowView({ row, group, visit, picture, tz, canSell }: { row: Proj
       </span>
       <span className={styles.price}>
         {price?.kind === "range" ? (
-          <><b>{formatMoney(price.low)}</b><small>to {formatMoney(price.high)}</small></>
+          <T text="<b>{low}</b><small>to {high}</small>" low={formatMoney(price.low)} high={formatMoney(price.high)} b={(inner) => <b>{inner}</b>} small={(inner) => <small>{inner}</small>} />
         ) : price?.kind === "from" ? (
-          <><b>from {formatMoney(price.amount)}</b><small>cheapest option</small></>
+          <T text="<b>from {amount}</b><small>cheapest option</small>" amount={formatMoney(price.amount)} b={(inner) => <b>{inner}</b>} small={(inner) => <small>{inner}</small>} />
         ) : price ? (
-          <><b>{formatMoney(price.amount)}</b><small>estimate</small></>
+          <><b>{formatMoney(price.amount)}</b><small>{t("estimate")}</small></>
         ) : (
-          <small>Not priced</small>
+          <small>{t("Not priced")}</small>
         )}
       </span>
-      <span className={styles.act}>{canSell && <Link className="btn btn-sm" to={action.to}>{action.label}<span className="sr-only">: {q.title}</span></Link>}</span>
+      <span className={styles.act}>{canSell && <Link className="btn btn-sm" to={action.to}>{action.label}<span className="sr-only">: {roofingQuoteTitleText(q.title)}</span></Link>}</span>
     </li>
   );
 }
@@ -327,13 +336,12 @@ function SetupPackages() {
     <section className="callout callout-info" aria-labelledby="roofing-setup">
       <Icon name="package" size={16} />
       <div className="grow">
-        <h2 id="roofing-setup" className={styles.calloutTitle}>Set up your roof packages</h2>
-        A package prices a whole roof in one tap: the shingles or metal by the square, the tear-off, edges and pipe boots, and quick adds for the extras.
-        Start with Architectural shingle, Designer shingle and Standing-seam metal, made from your price list. You can change them any time.
+        <h2 id="roofing-setup" className={styles.calloutTitle}>{t("Set up your roof packages")}</h2>
+        {t("A package prices a whole roof in one tap: the shingles or metal by the square, the tear-off, edges and pipe boots, and quick adds for the extras. Start with Architectural shingle, Designer shingle and Standing-seam metal, made from your price list. You can change them any time.")}
       </div>
       <span className="row" style={{ gap: 12, flex: "none" }}>
-        <Link to="/roofing/packages" className="link-btn small">See packages</Link>
-        <Button size="sm" icon="package" loading={setup.isPending} onClick={() => setup.mutate()}>Set up the standard packages</Button>
+        <Link to="/roofing/packages" className="link-btn small">{t("See packages")}</Link>
+        <Button size="sm" icon="package" loading={setup.isPending} onClick={() => setup.mutate()}>{t("Set up the standard packages")}</Button>
       </span>
     </section>
   );

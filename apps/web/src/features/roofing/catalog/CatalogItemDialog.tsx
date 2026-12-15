@@ -12,16 +12,18 @@ import { Field, FormChecks } from "@/components/ui/Field";
 import { Fact, Facts, RelatedList, RelatedRow, Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { api } from "@/lib/api";
 import { formatMoneyCents, formatNumber } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { AbcPicture } from "../../materials/AbcPicture";
-import { searchFor, type CatalogDetail, type CatalogItem, type ServiceMaterial, type Supplier } from "../../materials/data";
+import { materialNoteText, searchFor, supplierUnitName, type CatalogDetail, type CatalogItem, type ServiceMaterial, type Supplier } from "../../materials/data";
 import { AddMaterial } from "../../materials/MaterialPicker";
 import { packagesKey, type PriceListService, type RoofPackage } from "../packages";
 import styles from "./catalog.module.css";
 import { listed, usesOf } from "./uses";
 import { Select } from "@/components/ui/Select";
+import { getLocale, t } from "@/lib/i18n";
 
 interface ItemAnswer { item: CatalogDetail; uom: string; length_ft: number | null; unit_price: number | null; note: string | null }
 
@@ -56,12 +58,12 @@ export function CatalogItemDialog({ itemNumber, seed, supplier, uses, services, 
     retry: false,
   });
   const priced: CatalogItem | null = item && detail.data ? { ...item, uom: detail.data.uom, unit_price: detail.data.unit_price, note: detail.data.note } : null;
-  const unit = (code: string) => (item?.uoms.find((u) => u.code === code)?.name ?? code).toLowerCase();
+  const unit = (code: string) => supplierUnitName(item?.uoms.find((u) => u.code === code)?.name ?? code);
   const name = shown?.name ?? itemNumber;
 
   if (adding && priced) {
     return (
-      <Dialog open onClose={onClose} size="lg" title={`Add ${priced.name}`} description="Pick the service it goes into, then say how many go into each of its units.">
+      <Dialog open onClose={onClose} size="lg" title={t("Add {name}", { name: priced.name })} description={t("Pick the service it goes into, then say how many go into each of its units.")}>
         <AddToService
           item={priced}
           services={services}
@@ -98,21 +100,21 @@ export function CatalogItemDialog({ itemNumber, seed, supplier, uses, services, 
                   {detail.isPending ? (
                     <Skeleton width={140} height={24} />
                   ) : detail.error ? (
-                    <strong className={styles.priceNote}>{(detail.error as Error).message}</strong>
+                    <strong className={styles.priceNote}>{translateError(getLocale(), (detail.error as Error).message)}</strong>
                   ) : detail.data!.unit_price !== null ? (
                     <strong>{formatMoneyCents(detail.data!.unit_price)} <small>/ {unit(detail.data!.uom)}</small></strong>
                   ) : (
-                    <strong className={styles.priceNote}>{detail.data!.note ?? "No price from the branch"}</strong>
+                    <strong className={styles.priceNote}>{materialNoteText(detail.data!.note) ?? t("No price from the branch")}</strong>
                   )}
-                  <span>Your price for one{detail.data?.length_ft ? `, ${formatNumber(detail.data.length_ft, 2)} ft long` : ""}, at {supplier.branch_name}</span>
+                  <span>{detail.data?.length_ft ? t("Your price for one, {length} ft long, at {branch}", { length: formatNumber(detail.data.length_ft, 2), branch: supplier.branch_name }) : t("Your price for one, at {branch}", { branch: supplier.branch_name })}</span>
                 </div>
-                <Facts label="About this item">
-                  <Fact label="Item number">{itemNumber}</Fact>
-                  <Fact label="Made by">{shown?.brand}</Fact>
-                  <Fact label="Color">{shown?.color}</Fact>
-                  <Fact label="Sold by the">{item?.uoms.length ? item.uoms.map((u) => u.name.toLowerCase()).join(", ") : null}</Fact>
-                  <Fact label="Lengths">{item?.lengths.length ? item.lengths.map((l) => `${formatNumber(l, 2)} ft`).join(", ") : null}</Fact>
-                  <Fact label="Category">{item?.path.length ? item.path.join(" › ") : null}</Fact>
+                <Facts label={t("About this item")}>
+                  <Fact label={t("Item number")}>{itemNumber}</Fact>
+                  <Fact label={t("Made by")}>{shown?.brand}</Fact>
+                  <Fact label={t("Color")}>{shown?.color}</Fact>
+                  <Fact label={t("Sold by the")}>{item?.uoms.length ? item.uoms.map((u) => supplierUnitName(u.name)).join(", ") : null}</Fact>
+                  <Fact label={t("Lengths")}>{item?.lengths.length ? item.lengths.map((l) => t("{amount} ft", { amount: formatNumber(l, 2) })).join(", ") : null}</Fact>
+                  <Fact label={t("Category")}>{item?.path.length ? item.path.join(" › ") : null}</Fact>
                 </Facts>
               </div>
             </div>
@@ -121,7 +123,7 @@ export function CatalogItemDialog({ itemNumber, seed, supplier, uses, services, 
           {item?.about && <p className={styles.about}>{item.about}</p>}
 
           {colors.length > 1 && (
-            <Section title={family.data && family.data.items.length > 1 ? "Colors and sizes at your branch" : "Other colors and sizes"} count={colors.length} level={3}>
+            <Section title={family.data && family.data.items.length > 1 ? t("Colors and sizes at your branch") : t("Other colors and sizes")} count={colors.length} level={3}>
               <div className={styles.colors}>
                 {colors.map((c) => (
                   <button key={c.item_number} type="button" className={styles.color} aria-current={c.item_number === itemNumber ? "true" : undefined} onClick={() => c.item_number !== itemNumber && onOpen(c.item_number, c.from)}>
@@ -135,7 +137,7 @@ export function CatalogItemDialog({ itemNumber, seed, supplier, uses, services, 
           )}
 
           {item?.specs.length ? (
-            <Section title="Specs" level={3}>
+            <Section title={t("Specs")} level={3}>
               <dl className={styles.specs} style={{ marginTop: -12 }}>
                 {item.specs.map((spec) => <div key={spec.name}><dt>{spec.name}</dt><dd>{spec.value}</dd></div>)}
               </dl>
@@ -143,10 +145,10 @@ export function CatalogItemDialog({ itemNumber, seed, supplier, uses, services, 
           ) : null}
 
           {used.length > 0 && (
-            <Section title="In your price list" count={used.length} level={3}>
+            <Section title={t("In your price list")} count={used.length} level={3}>
               <RelatedList>
                 {used.map((u) => (
-                  <RelatedRow key={u.link.id} title={u.service?.name ?? "A service"} sub={[u.amount, u.packages.length ? `In the ${listed(u.packages)} ${u.packages.length === 1 ? "package" : "packages"}` : null]} />
+                  <RelatedRow key={u.link.id} title={u.service?.name ?? t("A service")} sub={[u.amount, u.packages.length ? (u.packages.length === 1 ? t("In the {names} package", { names: listed(u.packages) }) : t("In the {names} packages", { names: listed(u.packages) })) : null]} />
                 ))}
               </RelatedList>
             </Section>
@@ -154,11 +156,11 @@ export function CatalogItemDialog({ itemNumber, seed, supplier, uses, services, 
         </div>
 
         <div className="form-actions">
-          {!canEdit && <span className={`spacer ${styles.dialogNote}`}>Someone who can change the price list can add it to a service.</span>}
-          <Button onClick={onClose}>Close</Button>
+          {!canEdit && <span className={`spacer ${styles.dialogNote}`}>{t("Someone who can change the price list can add it to a service.")}</span>}
+          <Button onClick={onClose}>{t("Close")}</Button>
           {canEdit && (
             <Button variant="primary" icon="plus" disabled={!priced} onClick={() => setAdding(true)}>
-              {used.length ? "Add to another service" : "Add to a service"}
+              {used.length ? t("Add to another service") : t("Add to a service")}
             </Button>
           )}
         </div>
@@ -180,7 +182,7 @@ function AddToService({ item, services, has, onBack, onAdded }: { item: CatalogI
   const [serviceId, setServiceId] = useState(() => choices.find((s) => !has.has(s.id) && fits(item, s))?.id ?? "");
   const [service, setService] = useState<PriceListService | null>(null);
   if (service) return <AddMaterial service={{ id: service.id, name: service.name, unit: service.unit }} item={item} lineQuantity={null} onBack={() => setService(null)} onAdded={onAdded} />;
-  const categories = [...new Set(choices.map((s) => s.category?.trim() || "Other"))];
+  const categories = [...new Set(choices.map((s) => s.category?.trim() || t("Other")))];
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setService(choices.find((s) => s.id === serviceId) ?? null);
@@ -192,23 +194,23 @@ function AddToService({ item, services, has, onBack, onAdded }: { item: CatalogI
         <AbcPicture item={item} />
         <span className="grow">
           <strong>{item.name}</strong>
-          <span className="muted">{[item.item_number, item.color, item.unit_price !== null ? `${formatMoneyCents(item.unit_price)} / ${(item.uoms.find((u) => u.code === item.uom)?.name ?? item.uom).toLowerCase()}` : item.note].filter(Boolean).join(" · ")}</span>
+          <span className="muted">{[item.item_number, item.color, item.unit_price !== null ? t("{price} / {unit}", { price: formatMoneyCents(item.unit_price), unit: supplierUnitName(item.uoms.find((u) => u.code === item.uom)?.name ?? item.uom) }) : materialNoteText(item.note)].filter(Boolean).join(" · ")}</span>
         </span>
       </div>
-      <Field label="Which service is it in?" requiredMessage="Pick the service it goes into." hint="Every estimate with that service is then priced with it, so you only pick it once.">
+      <Field label={t("Which service is it in?")} requiredMessage={t("Pick the service it goes into.")} hint={t("Every estimate with that service is then priced with it, so you only pick it once.")}>
         <Select className="select" required value={serviceId} onChange={(e) => setServiceId(e.target.value)} autoFocus>
-          <option value="">Pick a service</option>
+          <option value="">{t("Pick a service")}</option>
           {categories.map((c) => (
             <optgroup key={c} label={c}>
-              {choices.filter((s) => (s.category?.trim() || "Other") === c).map((s) => <option key={s.id} value={s.id}>{s.name} (by the {s.unit}){has.has(s.id) ? ", has it already" : ""}</option>)}
+              {choices.filter((s) => (s.category?.trim() || t("Other")) === c).map((s) => <option key={s.id} value={s.id}>{has.has(s.id) ? t("{name} (by the {unit}), has it already", { name: s.name, unit: s.unit }) : t("{name} (by the {unit})", { name: s.name, unit: s.unit })}</option>)}
             </optgroup>
           ))}
         </Select>
       </Field>
       <div className="form-actions">
         <FormChecks />
-        <Button onClick={onBack}>Back</Button>
-        <Button type="submit" variant="primary">Next</Button>
+        <Button onClick={onBack}>{t("Back")}</Button>
+        <Button type="submit" variant="primary">{t("Next")}</Button>
       </div>
     </form>
   );

@@ -61,10 +61,12 @@ export const COVERED = [
   // sending an invoice.
   ...["plans/FieldPlans.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "subs/paperwork.ts", "public/PaperworkPage.tsx"].map((f) => `apps/web/src/features/${f}`),
   ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "publicApi.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts"].map((f) => `apps/web/src/lib/${f}`),
-  // The iPad roofing visit: pricing with the homeowner, signing together, and the signed copy; rows.ts is the words
-  // the visit and the office estimate share, so all of it is covered with them.
-  "apps/web/src/features/roofing/visit",
-  "apps/web/src/features/roofing/estimate/rows.ts",
+  // Roofing: the office's projects, packages, catalog and materials, and the iPad visit (pricing with the homeowner,
+  // signing together, and the signed copy), with the shared estimate pieces under the same folder.
+  "apps/web/src/features/roofing",
+  "apps/web/src/features/materials",
+  // The shared trade pieces roofing builds its project pages from; the rest of paving is its own milestone.
+  ...["paving/NewTakeoffDialog.tsx", "paving/TradeParts.tsx", "dispatch/CrewFit.tsx"].map((f) => `apps/web/src/features/${f}`),
   // The office's front screens: Home, requests, clients (with a client's page, the import and duplicates) and the sales board.
   "apps/web/src/features/home",
   "apps/web/src/features/requests",
@@ -72,8 +74,6 @@ export const COVERED = [
   "apps/web/src/features/pipeline",
   // The pages a link opens with no account: referral, unsubscribe, report stop, a shared guide, a showcase, the license page.
   ...["LicensePage.tsx", "ReferralPage.tsx", "ReportStopPage.tsx", "SharedGuidePage.tsx", "ShowcasePage.tsx", "UnsubscribePage.tsx"].map((f) => `apps/web/src/features/public/${f}`),
-  // Shared files the visit renders: the options bar and its records, the estimate list, the notes and what changed.
-  ...["roofing/estimate/EstimateList.tsx", "roofing/estimate/NotesThread.tsx", "roofing/estimate/ChangeList.tsx", "roofing/estimate/data.ts", "roofing/PackageCards.tsx"].map((f) => `apps/web/src/features/${f}`),
   // The office's quotes and invoices (sending a quote, its options bar and records are also what the iPad visit renders).
   "apps/web/src/features/quotes",
   "apps/web/src/features/invoices",
@@ -86,8 +86,8 @@ const SOURCES = ["apps/web/src", "apps/api/src", "packages/core/src"];
 
 /** Props whose text people read. */
 const TEXT_PROPS = new Set([
-  "label", "title", "placeholder", "aria-label", "alt", "hint", "description", "emptyText", "confirmLabel", "cancelLabel",
-  "subtitle", "caption", "help", "tooltip", "message", "heading", "actionLabel", "empty", "aria-description", "aria-valuetext", "note",
+  "label", "title", "placeholder", "aria-label", "alt", "hint", "description", "emptyText", "confirmLabel", "cancelLabel", "data-label",
+  "subtitle", "sub", "caption", "help", "tooltip", "message", "heading", "actionLabel", "empty", "aria-description", "aria-valuetext", "note",
   "eyebrow", "detail", "summary", "doneLabel", "saveLabel", "submitLabel", "busyLabel", "addLabel", "lede", "body", "slowHint", "requiredMessage",
 ]);
 /** Object keys whose text people read (toasts' meta, confirm()'s question, a menu's items). */
@@ -374,7 +374,6 @@ export function rawStrings(file) {
       const init = node.initializer;
       if (init && ts.isStringLiteral(init) && readable(init.text)) add(init, init.text, `${node.name.getText(sf)}=`, [init.getStart(sf), init.getEnd(), `{t(${JSON.stringify(init.text)})}`]);
       else if (init && ts.isJsxExpression(init)) literalLeaves(init.expression, `${node.name.getText(sf)}=`);
-      return;
     } else if (ts.isJsxExpression(node) && node.parent && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent))) {
       literalLeaves(node.expression, "text");
     } else if (ts.isBindingElement(node) && node.initializer && TEXT_PROPS.has((node.propertyName ?? node.name).getText(sf))) {

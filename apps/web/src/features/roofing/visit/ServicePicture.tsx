@@ -8,7 +8,7 @@ import { useState } from "react";
 import { drawingFor } from "./pictures";
 import styles from "./picks.module.css";
 
-export function ServicePicture({ name, picture, className }: { name: string; picture?: string | null; className?: string }) {
+export function ServicePicture({ name, picture, presetKey, className }: { name: string; picture?: string | null; presetKey?: string | null; className?: string }) {
   // A picture that didn't load (no signal, or removed meanwhile) shows the drawing instead.
   const [failed, setFailed] = useState<string | null>(null);
   if (picture && failed !== picture) {
@@ -21,7 +21,7 @@ export function ServicePicture({ name, picture, className }: { name: string; pic
       preserveAspectRatio="xMidYMid slice"
       aria-hidden="true"
       // Static drawings from pictures.ts, never anything typed in.
-      dangerouslySetInnerHTML={{ __html: drawingFor(name) }}
+      dangerouslySetInnerHTML={{ __html: drawingFor(name, presetKey) }}
     />
   );
 }

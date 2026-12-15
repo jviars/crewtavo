@@ -25,6 +25,7 @@
  *   ordinal…                   an English ordinal ("3rd", "11th") as a feminine Spanish one ("3.ª"), for "visit"
  *   month…                     a month and year written out ("December 2026"), in Spanish
  *   long…                      a date with its month written out ("December 14, 2026", or "December 14"), in Spanish
+ *   nested…                    an error sentence inside this one, translated by the error table too
  *   anything else              left as it is (a visit's title, a person's name, an amount)
  *
  * Notifications are read by their kind (notifications.kind): each kind's writers have their own
@@ -243,6 +244,7 @@ function fillCaptures(translation: string, groups: Record<string, string>, local
     if (/^(when|was|date|time)/.test(name)) return (locale === "es" && spanishDate(value, label)) || value;
     if (/^word/.test(name)) return words[value] ?? value;
     if (/^line/.test(name)) return locale === "es" ? spanishLine(value) : value;
+    if (/^nested/.test(name)) return translateError(locale, value);
     if (/^(month|long)/.test(name)) return (locale === "es" && spanishLongDate(value)) || value;
     if (/^ordinal/.test(name)) return locale === "es" ? `${parseInt(value, 10)}.ª` : value;
     return value;
@@ -328,7 +330,13 @@ export function translateError(locale: Locale | string | null | undefined, messa
  */
 export function translateLine<T extends string | null | undefined>(locale: Locale | string | null | undefined, text: T): T {
   if (locale !== "es" || !languageChoice() || !tables.es || !text) return text;
-  return (apply("es", text, tables.es.lines, true) ?? text) as T;
+  const exact = apply("es", text, tables.es.lines, true);
+  if (exact) return exact as T;
+  const layers = /^(.+) \((\d+) layers\)$/.exec(text);
+  if (!layers) return text;
+  const count = Number(layers[2]);
+  const suffix = translator("es").plural(count, { one: "{count} layer", other: "{count} layers" }, { count });
+  return `${layers[1]} (${suffix})` as T;
 }
 
 /** For tests: whether the errors table has a line for this text. */

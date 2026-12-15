@@ -16,6 +16,7 @@ import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { Spinner } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { errorMessage } from "@/lib/errors";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useCustomFields } from "../../customFields/CustomFields";
@@ -23,6 +24,7 @@ import { documentCompany, quoteDate, quoteDocument, readApproval, useLetterhead,
 import { PrintableDocument, printDocument } from "../../documents/EstimateDocument";
 import { useEstimateQuote } from "../estimate/data";
 import { firstName } from "../estimate/rows";
+import { roofingQuoteTitleText } from "../quoteTitle";
 import { isEditableQuote, type EstimateQuote } from "../estimate/types";
 import { isSignedQuote, linesWithOptions, signingOutcome, useCanSell, useSendCopy, useSignedCopies, useVisitDetails, visitPath } from "./data";
 import { signedSentence } from "./price";
@@ -126,19 +128,20 @@ function SignedScreen({ quote, visitLang }: { quote: EstimateQuote; visitLang: {
     }
   };
 
+  const reasonText = (reason: string) => translateError(t.locale, reason);
   const emailed = Boolean(emailCopy.data?.sent || copies.data?.email || outcome?.emailed);
   const emailProblem = emailCopy.error
     ? errorMessage(emailCopy.error)
     : emailCopy.data && !emailCopy.data.sent
-      ? (emailCopy.data.reason ?? t("It didn't go out. Try again."))
+      ? (emailCopy.data.reason ? reasonText(emailCopy.data.reason) : t("It didn't go out. Try again."))
       : !emailCopy.data && outcome?.email_reason
-        ? t("It didn't go out when you signed. {reason}", { reason: outcome.email_reason })
+        ? t("It didn't go out when you signed. {reason}", { reason: reasonText(outcome.email_reason) })
         : null;
   const texted = Boolean(textCopy.data?.sent || copies.data?.sms);
-  const textProblem = textCopy.error ? errorMessage(textCopy.error) : textCopy.data && !textCopy.data.sent ? (textCopy.data.reason ?? t("It didn't go out. Try again.")) : null;
+  const textProblem = textCopy.error ? errorMessage(textCopy.error) : textCopy.data && !textCopy.data.sent ? (textCopy.data.reason ? reasonText(textCopy.data.reason) : t("It didn't go out. Try again.")) : null;
 
   return (
-    <VisitFrame title={quote.title} subtitle={whoAndWhere(quote)} pageTitle={`${t("Signed", { context: "estimate" })} · ${quote.title}`} brand={documentColor(template, session.company.settings)} step={3} language={visitLang} bare>
+    <VisitFrame title={roofingQuoteTitleText(quote.title)} subtitle={whoAndWhere(quote)} pageTitle={`${t("Signed", { context: "estimate" })} · ${roofingQuoteTitleText(quote.title)}`} brand={documentColor(template, session.company.settings)} step={3} language={visitLang} bare>
       <main className={styles.done}>
         <div className={styles.doneHead}>
           <span className={styles.bigCheck} aria-hidden="true"><Icon name="check" size={30} bold /></span>

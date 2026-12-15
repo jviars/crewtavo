@@ -17,6 +17,7 @@ import { SaveStatus, useSaveStatus } from "@/components/ui/SaveStatus";
 import { Select } from "@/components/ui/Select";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { useSession } from "@/lib/session";
+import { documentTierWord } from "../../documents/build";
 import { firstName, money, type EstimateQuote } from "../estimate";
 import { PackagePicture } from "../PackageCards";
 import { blankTab, useMarkRangeAgreed, useOpenPreview, useSetSalesperson, useSiteVisitWhen, useTeam } from "./data";
@@ -43,6 +44,7 @@ import {
   salesPeople,
 } from "./model";
 import styles from "./flow.module.css";
+import { T, t } from "@/lib/i18n";
 
 export type SendMode = "range" | "exact";
 export type SendChannel = "email" | "sms" | "link";
@@ -58,7 +60,7 @@ export function SaidYesButton({ quote, disabled, quiet }: { quote: EstimateQuote
   const [open, setOpen] = useState(false);
   if (!canMarkAgreed(quote)) return null;
   const unsent = rangeState(quote) === "unsent";
-  const words = `${capital(homeownerName(quote.client?.display_name))} said yes ${unsent ? "on the phone" : "another way"}`;
+  const words = unsent ? t("{who} said yes on the phone", { who: capital(homeownerName(quote.client?.display_name)) }) : t("{who} said yes another way", { who: capital(homeownerName(quote.client?.display_name)) });
   return (
     <>
       {quiet ? (
@@ -92,11 +94,11 @@ function SaidYesDialog({ quote, unsent, onClose }: { quote: EstimateQuote; unsen
       open
       size={choices.length ? "md" : "sm"}
       onClose={onClose}
-      title={`Did ${who} say yes to the range?`}
+      title={t("Did {who} say yes to the range?", { who })}
       description={
         unsent
-          ? "Use this when you told them the range on the phone or in person. Nothing is sent to them: the range is saved on the estimate as you told it, and we'll tell the team to book the visit, the same as if they'd tapped Yes."
-          : "Use this when they told you on the phone, by text or in person. We'll tell the team to book the visit, the same as if they'd tapped Yes."
+          ? t("Use this when you told them the range on the phone or in person. Nothing is sent to them: the range is saved on the estimate as you told it, and we'll tell the team to book the visit, the same as if they'd tapped Yes.")
+          : t("Use this when they told you on the phone, by text or in person. We'll tell the team to book the visit, the same as if they'd tapped Yes.")
       }
     >
       <form
@@ -107,37 +109,45 @@ function SaidYesDialog({ quote, unsent, onClose }: { quote: EstimateQuote; unsen
       >
         {range && (
           <p className={styles.agreedRange}>
-            {!unsent && quote.range_sent_at ? `Sent ${dayText(quote.range_sent_at, company.timezone)}: ` : "The range: "}
-            <strong>{rangeWords(range)}</strong>
-            {rangeAcrossOptions(quote) && `, ${ACROSS_OPTIONS}`}
+            {!unsent && quote.range_sent_at ? (
+              rangeAcrossOptions(quote) ? (
+                <T text="Sent {date}: <strong>{range}</strong>, {across}" date={dayText(quote.range_sent_at, company.timezone)} range={rangeWords(range)} across={t(ACROSS_OPTIONS)} strong={(inner) => <strong>{inner}</strong>} />
+              ) : (
+                <T text="Sent {date}: <strong>{range}</strong>" date={dayText(quote.range_sent_at, company.timezone)} range={rangeWords(range)} strong={(inner) => <strong>{inner}</strong>} />
+              )
+            ) : rangeAcrossOptions(quote) ? (
+              <T text="The range: <strong>{range}</strong>, {across}" range={rangeWords(range)} across={t(ACROSS_OPTIONS)} strong={(inner) => <strong>{inner}</strong>} />
+            ) : (
+              <T text="The range: <strong>{range}</strong>" range={rangeWords(range)} strong={(inner) => <strong>{inner}</strong>} />
+            )}
           </p>
         )}
         {choices.length > 0 && (
           <fieldset className={styles.leaning}>
-            <legend>Which one are they leaning toward? <span className="muted">(optional)</span></legend>
+            <legend>{t("Which one are they leaning toward?")} <span className="muted">{t("(optional)")}</span></legend>
             <label className={styles.lean} data-on={!leaning || undefined}>
               <input type="radio" name={group} value="" checked={!leaning} onChange={() => setLeaning("")} />
-              <span className={styles.leanText}><strong>Not sure yet</strong><span className={styles.leanRange}>They can choose on the visit.</span></span>
+              <span className={styles.leanText}><strong>{t("Not sure yet")}</strong><span className={styles.leanRange}>{t("They can choose on the visit.")}</span></span>
             </label>
             {choices.map(({ option, tier, range: own }) => (
               <label key={option.id} className={styles.lean} data-on={leaning === option.id || undefined}>
                 <input type="radio" name={group} value={option.id} checked={leaning === option.id} onChange={() => setLeaning(option.id)} />
                 <PackagePicture path={option.picture} style={option.style} className={styles.leanPicture} />
                 <span className={styles.leanText}>
-                  <strong>{tier ? `${tier} · ` : ""}{option.name}</strong>
-                  <span className={styles.leanRange}>{own ? rangeWords(own) : "No price yet"}</span>
+                  <strong>{tier ? `${documentTierWord(tier, t)} · ` : ""}{option.name}</strong>
+                  <span className={styles.leanRange}>{own ? rangeWords(own) : t("No price yet")}</span>
                 </span>
               </label>
             ))}
           </fieldset>
         )}
-        <Field label="How they said yes" optional>
-          <textarea className={`textarea ${styles.agreedNote}`} value={note} maxLength={500} placeholder={unsent ? "Like “On the phone with Sarah”" : "Like “Called the office Tuesday”"} onChange={(e) => setNote(e.target.value)} />
+        <Field label={t("How they said yes")} optional>
+          <textarea className={`textarea ${styles.agreedNote}`} value={note} maxLength={500} placeholder={unsent ? t("Like “On the phone with Sarah”") : t("Like “Called the office Tuesday”")} onChange={(e) => setNote(e.target.value)} />
         </Field>
         <FormError error={mark.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="check" loading={mark.isPending}>Mark as agreed</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="check" loading={mark.isPending}>{t("Mark as agreed")}</Button>
         </div>
       </form>
     </Dialog>
@@ -145,7 +155,7 @@ function SaidYesDialog({ quote, unsent, onClose }: { quote: EstimateQuote; unsen
 }
 
 /** Who goes out on the site visit: anyone on the team who prices work. */
-export function SalespersonSelect({ quoteId, value, disabled, label = "Site visit by" }: { quoteId: string; value: string | null; disabled?: boolean; label?: string }) {
+export function SalespersonSelect({ quoteId, value, disabled, label = t("Site visit by") }: { quoteId: string; value: string | null; disabled?: boolean; label?: string }) {
   const { userId } = useSession();
   const id = useId();
   const team = useTeam();
@@ -159,16 +169,14 @@ export function SalespersonSelect({ quoteId, value, disabled, label = "Site visi
         <SaveStatus status={save.status} />
       </span>
       <Select id={id} className={`select ${styles.select}`} value={value ?? ""} disabled={disabled || set.isPending || team.isPending} onChange={(e) => void save.track(set.mutateAsync(e.target.value || null))}>
-        <option value="">{team.isPending ? "Loading your team…" : "Pick who goes out"}</option>
+        <option value="">{team.isPending ? t("Loading your team…") : t("Pick who goes out")}</option>
         {people.map((p) => (
           <option key={p.id} value={p.id}>
-            {p.name}
-            {p.id === userId ? " (you)" : ""}
-            {!p.active ? " (no longer on the team)" : ""}
+            {p.id === userId && !p.active ? t("{name} (you) (no longer on the team)", { name: p.name }) : p.id === userId ? t("{name} (you)", { name: p.name }) : !p.active ? t("{name} (no longer on the team)", { name: p.name }) : p.name}
           </option>
         ))}
       </Select>
-      {team.error && <span className="field-error" role="alert">Couldn't load your team. <button type="button" className="link-btn" onClick={() => team.refetch()}>Try again</button></span>}
+      {team.error && <span className="field-error" role="alert">{t("Couldn't load your team.")} <button type="button" className="link-btn" onClick={() => team.refetch()}>{t("Try again")}</button></span>}
     </div>
   );
 }
@@ -197,22 +205,22 @@ export function RangeCard({ quote, salesperson, canSell, busy, onSend }: {
   const priced = isPriced(quote);
   const now = rangeNow(quote, settings);
   // A range sent across the options says so under it.
-  const across = rangeAcrossOptions(quote) && <p className={styles.when}>{capital(ACROSS_OPTIONS)}.</p>;
+  const across = rangeAcrossOptions(quote) && <p className={styles.when}>{capital(t(ACROSS_OPTIONS))}.</p>;
   const tz = company.timezone;
   if (state === "signed" || state === "closed") return null;
 
   const sees = (
     <button type="button" className={styles.linkBtn} disabled={!priced || preview.isPending} aria-busy={preview.isPending || undefined} onClick={() => preview.mutate(blankTab())}>
       {preview.isPending ? <Spinner size={14} /> : <Icon name="eye" size={14} />}
-      See what {Who} sees
+      {t("See what {who} sees", { who: Who })}
     </button>
   );
-  const sitePrice = <p className={styles.smallPrint}>{rep ? `${rep} sets` : "Whoever goes out sets"} the exact price on site, after checking this list on the roof.</p>;
+  const sitePrice = <p className={styles.smallPrint}>{rep ? t("{rep} sets the exact price on site, after checking this list on the roof.", { rep }) : t("Whoever goes out sets the exact price on site, after checking this list on the roof.")}</p>;
   const assign = <SalespersonSelect quoteId={quote.id} value={quote.salesperson_id} disabled={!canSell} />;
   const exactInstead = canSell && (
     <button type="button" className={styles.linkBtn} disabled={!priced || busy} onClick={() => onSend("exact")}>
       <Icon name="arrowRight" size={14} />
-      Send the exact price instead
+      {t("Send the exact price instead")}
     </button>
   );
 
@@ -220,10 +228,18 @@ export function RangeCard({ quote, salesperson, canSell, busy, onSend }: {
     return (
       <section id="range-card" className={styles.rangeCard} data-state="accepted" aria-labelledby={titleId}>
         <div>
-          <h3 className={styles.subhead} id={titleId}>{Who} said yes</h3>
-          <p className={styles.rangeBig}>{money(quote.range_low)} <span className={styles.rangeTo}>to</span> {money(quote.range_high)}</p>
+          <h3 className={styles.subhead} id={titleId}>{t("{who} said yes", { who: Who })}</h3>
+          <p className={styles.rangeBig}>{money(quote.range_low)} <span className={styles.rangeTo}>{t("to")}</span> {money(quote.range_high)}</p>
           {across}
-          <p className={styles.when}>On {dayText(quote.range_accepted_at!, tz)}. {visitWhen ? `${rep ? `${rep}'s` : "The"} visit is ${visitWhen}.` : `Book ${rep ? `${rep}'s` : "the"} visit.`}</p>
+          <p className={styles.when}>
+            {visitWhen
+              ? rep
+                ? t("On {date}. {rep}'s visit is {when}.", { date: dayText(quote.range_accepted_at!, tz), rep, when: visitWhen })
+                : t("On {date}. The visit is {when}.", { date: dayText(quote.range_accepted_at!, tz), when: visitWhen })
+              : rep
+                ? t("On {date}. Book {rep}'s visit.", { date: dayText(quote.range_accepted_at!, tz), rep })
+                : t("On {date}. Book the visit.", { date: dayText(quote.range_accepted_at!, tz) })}
+          </p>
         </div>
         {sitePrice}
         {assign}
@@ -240,23 +256,23 @@ export function RangeCard({ quote, salesperson, canSell, busy, onSend }: {
     return (
       <section id="range-card" className={styles.rangeCard} data-state="exact" aria-labelledby={titleId}>
         <div>
-          <h3 className={styles.subhead} id={titleId}>{quote.priced_on_site_at ? "Priced on site" : choosing ? `The ${prices.length} options ${who} has` : `The price ${who} has`}</h3>
+          <h3 className={styles.subhead} id={titleId}>{quote.priced_on_site_at ? t("Priced on site") : choosing ? t("The {count} options {who} has", { count: prices.length, who }) : t("The price {who} has", { who })}</h3>
           {choosing ? (
-            <p className={styles.rangeBig}><span className={styles.rangeTo}>from</span> {money(Math.min(...prices.map((p) => p.total)))}</p>
+            <p className={styles.rangeBig}><span className={styles.rangeTo}>{t("from")}</span> {money(Math.min(...prices.map((p) => p.total)))}</p>
           ) : (
             <p className={styles.rangeBig}>{money(quote.total)}</p>
           )}
           <p className={styles.when}>
             {quote.priced_on_site_at
-              ? `Set ${dayText(quote.priced_on_site_at, tz)}, not signed yet.`
+              ? t("Set {date}, not signed yet.", { date: dayText(quote.priced_on_site_at, tz) })
               : quote.exact_sent_at
-                ? `Sent ${dayText(quote.exact_sent_at, tz)} instead of the range, to sign online.`
-                : "Sent to sign online."}
+                ? t("Sent {date} instead of the range, to sign online.", { date: dayText(quote.exact_sent_at, tz) })
+                : t("Sent to sign online.")}
           </p>
         </div>
         {pill && hasRange(quote) && !choosing && (
           <div className="row wrap" style={{ gap: 8 }}>
-            <span className="muted small">The range was {rangeWordsFor({ low: quote.range_low, high: quote.range_high }, quote)}</span>
+            <span className="muted small">{t("The range was {range}", { range: rangeWordsFor({ low: quote.range_low, high: quote.range_high }, quote) })}</span>
             <StatusPill label={pill.label} tone={pill.tone} />
           </div>
         )}
@@ -271,17 +287,17 @@ export function RangeCard({ quote, salesperson, canSell, busy, onSend }: {
     return (
       <section id="range-card" className={styles.rangeCard} data-state="waiting" aria-labelledby={titleId}>
         <div>
-          <h3 className={styles.subhead} id={titleId}>The range {who} was sent</h3>
-          <p className={styles.rangeBig}>{money(quote.range_low)} <span className={styles.rangeTo}>to</span> {money(quote.range_high)}</p>
+          <h3 className={styles.subhead} id={titleId}>{t("The range {who} was sent", { who })}</h3>
+          <p className={styles.rangeBig}>{money(quote.range_low)} <span className={styles.rangeTo}>{t("to")}</span> {money(quote.range_high)}</p>
           {across}
-          <p className={styles.when}>{quote.range_sent_at ? `Sent ${dayText(quote.range_sent_at, tz)}. ` : ""}Waiting for their answer.</p>
+          <p className={styles.when}>{quote.range_sent_at ? t("Sent {date}. Waiting for their answer.", { date: dayText(quote.range_sent_at, tz) }) : t("Waiting for their answer.")}</p>
         </div>
         {outdated && priced && (
           <div className="callout callout-warning" role="note">
             <Icon name="alert" size={16} />
             <div className="grow">
-              <div>The estimate changed since.</div>
-              Send it again and {who} sees {rangeWordsFor(now, quote)}.
+              <div>{t("The estimate changed since.")}</div>
+              {t("Send it again and {who} sees {range}.", { who, range: rangeWordsFor(now, quote) })}
             </div>
           </div>
         )}
@@ -291,7 +307,7 @@ export function RangeCard({ quote, salesperson, canSell, busy, onSend }: {
           <>
             <div className={styles.cardActions}>
               <Button variant={outdated ? "primary" : undefined} icon="send" disabled={!priced || busy} onClick={() => onSend("range")}>
-                {outdated ? "Send the new range" : "Send it again"}
+                {outdated ? t("Send the new range") : t("Send it again")}
               </Button>
             </div>
             <div className={styles.cardLinks}>
@@ -311,12 +327,12 @@ export function RangeCard({ quote, salesperson, canSell, busy, onSend }: {
   return (
     <section id="range-card" className={styles.rangeCard} data-state="unsent" aria-labelledby={titleId}>
       <div>
-        <h3 className={styles.subhead} id={titleId}>The range {who} will see</h3>
+        <h3 className={styles.subhead} id={titleId}>{t("The range {who} will see", { who })}</h3>
         {priced ? (
           // Rolls to the new range as the estimate changes beside it.
-          <p className={styles.rangeBig}><AnimatedNumber value={now.low} format={MONEY} /> <span className={styles.rangeTo}>to</span> <AnimatedNumber value={now.high} format={MONEY} /></p>
+          <p className={styles.rangeBig}><AnimatedNumber value={now.low} format={MONEY} /> <span className={styles.rangeTo}>{t("to")}</span> <AnimatedNumber value={now.high} format={MONEY} /></p>
         ) : (
-          <p className={styles.when}>Put the roof on the estimate to see its range.</p>
+          <p className={styles.when}>{t("Put the roof on the estimate to see its range.")}</p>
         )}
       </div>
       {priced && offered ? (
@@ -328,8 +344,8 @@ export function RangeCard({ quote, salesperson, canSell, busy, onSend }: {
             {share < 1 && <span className={styles.splitRoom} style={{ flex: 1 - share }} />}
           </div>
           <div className={styles.splitLabels}>
-            <span>The estimate{Number(quote.tax_amount) > 0 ? " with tax" : ""}, {money(quote.total)}</span>
-            <span>+{settings.pct}% room</span>
+            <span>{Number(quote.tax_amount) > 0 ? t("The estimate with tax, {total}", { total: money(quote.total) }) : t("The estimate, {total}", { total: money(quote.total) })}</span>
+            <span>{t("+{pct}% room", { pct: settings.pct })}</span>
           </div>
         </div>
       ) : null}
@@ -338,13 +354,19 @@ export function RangeCard({ quote, salesperson, canSell, busy, onSend }: {
       {canSell && (
         <div className={styles.cardActions}>
           <Button variant={priced ? "primary" : undefined} icon="send" disabled={!priced || busy} onClick={() => onSend("range")}>
-            Send the range to {Who}
+            {t("Send the range to {who}", { who: Who })}
           </Button>
         </div>
       )}
       <p className={styles.smallPrint}>
-        {Who} gets a link to see the range and {offered ? "the options" : "what's included"}. When they say yes, you get a note to book {rep || "the visit"}.
-        {busy ? " Saving your changes first…" : ""}
+        {offered
+          ? rep
+            ? t("{who} gets a link to see the range and the options. When they say yes, you get a note to book {rep}.", { who: Who, rep })
+            : t("{who} gets a link to see the range and the options. When they say yes, you get a note to book the visit.", { who: Who })
+          : rep
+            ? t("{who} gets a link to see the range and what's included. When they say yes, you get a note to book {rep}.", { who: Who, rep })
+            : t("{who} gets a link to see the range and what's included. When they say yes, you get a note to book the visit.", { who: Who })}
+        {busy ? ` ${t("Saving your changes first…")}` : ""}
       </p>
       {canSell && (
         <div className={styles.cardLinks}>
@@ -374,10 +396,10 @@ function OptionsBar({ ticks, pct, taxed, unpriced }: { ticks: ReturnType<typeof 
         {ticks.map((t) => <span key={t.id} className={styles.tick} style={{ left: `${t.at * 100}%` }} />)}
       </div>
       <div className={styles.splitLabels}>
-        <span>From the lowest option to the highest{taxed ? ", with tax" : ""}</span>
-        <span>+{pct}% room</span>
+        <span>{taxed ? t("From the lowest option to the highest, with tax") : t("From the lowest option to the highest")}</span>
+        <span>{t("+{pct}% room", { pct })}</span>
       </div>
-      <ul className={styles.tickList} aria-label="The options in the range">
+      <ul className={styles.tickList} aria-label={t("The options in the range")}>
         {ticks.map((t) => (
           <li key={t.id}>
             <span>{t.label}</span>
@@ -385,7 +407,7 @@ function OptionsBar({ ticks, pct, taxed, unpriced }: { ticks: ReturnType<typeof 
           </li>
         ))}
       </ul>
-      {unpriced > 0 && <p className={styles.smallPrint}>{unpriced === 1 ? "One option has" : `${unpriced} options have`} no lines yet, so {unpriced === 1 ? "it isn't" : "they aren't"} in the range.</p>}
+      {unpriced > 0 && <p className={styles.smallPrint}>{unpriced === 1 ? t("One option has no lines yet, so it isn't in the range.") : t("{count} options have no lines yet, so they aren't in the range.", { count: unpriced })}</p>}
     </div>
   );
 }

@@ -3,6 +3,7 @@
  * each go into one unit of a service, what to order for a line (whole bundles and rolls), and what
  * that comes to. The API prices estimates with these and the web app shows them, so both agree.
  */
+import { msg, translator, type Translate } from "./i18n";
 import { lineTotal, toCents, type Amount } from "./money";
 
 /** A material on a service, with the supplier's last price for one of it. */
@@ -82,7 +83,7 @@ export function priceMaterials(lineQuantity: Amount, links: readonly MaterialLin
       quantity,
       unit_price: priced ? price : null,
       total,
-      note: priced ? null : (link.price_note ?? "No price from the branch yet"),
+      note: priced ? null : (link.price_note ?? "No price from the branch yet"), // i18n-ignore: canonical stored English, translated where shown
     };
   });
   return { items, total: cents / 100, unpriced };
@@ -176,16 +177,64 @@ const plural = (word: string, n: number) => {
   return /(s|x|ch|sh)$/i.test(word) ? `${word}es` : `${word}s`;
 };
 
+/**
+ * ABC's fixed units, by their code or English name. Unit names are supplier data, but these are a
+ * small canonical vocabulary rather than free text, so Spanish can use its own words and plurals.
+ * Anything ABC says outside it stays as it came.
+ */
+const SUPPLIER_UNITS: Record<string, { one: string; other: string }> = {
+  bd: { one: msg("Bundle"), other: msg("Bundles", "supplier unit") },
+  bundle: { one: msg("Bundle"), other: msg("Bundles", "supplier unit") },
+  rl: { one: msg("Roll"), other: msg("Rolls", "supplier unit") },
+  roll: { one: msg("Roll"), other: msg("Rolls", "supplier unit") },
+  pc: { one: msg("Piece"), other: msg("Pieces", "supplier unit") },
+  piece: { one: msg("Piece"), other: msg("Pieces", "supplier unit") },
+  ea: { one: msg("Each", "unit"), other: msg("Each", "supplier unit") },
+  each: { one: msg("Each", "unit"), other: msg("Each", "supplier unit") },
+  bx: { one: msg("Box", "unit"), other: msg("Boxes", "supplier unit") },
+  box: { one: msg("Box", "unit"), other: msg("Boxes", "supplier unit") },
+  sq: { one: msg("Square"), other: msg("Squares", "supplier unit") },
+  square: { one: msg("Square"), other: msg("Squares", "supplier unit") },
+  lf: { one: msg("Linear foot"), other: msg("Linear feet", "supplier unit") },
+  "linear foot": { one: msg("Linear foot"), other: msg("Linear feet", "supplier unit") },
+  ft: { one: msg("Foot"), other: msg("Feet", "supplier unit") },
+  foot: { one: msg("Foot"), other: msg("Feet", "supplier unit") },
+  tb: { one: msg("Tube"), other: msg("Tubes", "supplier unit") },
+  tube: { one: msg("Tube"), other: msg("Tubes", "supplier unit") },
+  ct: { one: msg("Carton"), other: msg("Cartons", "supplier unit") },
+  carton: { one: msg("Carton"), other: msg("Cartons", "supplier unit") },
+  cs: { one: msg("Case"), other: msg("Cases", "supplier unit") },
+  case: { one: msg("Case"), other: msg("Cases", "supplier unit") },
+  pa: { one: msg("Pail"), other: msg("Pails", "supplier unit") },
+  pl: { one: msg("Pail"), other: msg("Pails", "supplier unit") },
+  pail: { one: msg("Pail"), other: msg("Pails", "supplier unit") },
+  gl: { one: msg("Gallon"), other: msg("Gallons", "supplier unit") },
+  gallon: { one: msg("Gallon"), other: msg("Gallons", "supplier unit") },
+  sh: { one: msg("Sheet"), other: msg("Sheets", "supplier unit") },
+  sheet: { one: msg("Sheet"), other: msg("Sheets", "supplier unit") },
+  pr: { one: msg("Pair"), other: msg("Pairs", "supplier unit") },
+  pair: { one: msg("Pair"), other: msg("Pairs", "supplier unit") },
+};
+
+/** A canonical supplier unit in the reader's language, lower case for inside a sentence; null in English or for one outside the fixed vocabulary. */
+export function supplierUnitWords(name: string, count: number, t: Translate): string | null {
+  if (t.locale === "en") return null;
+  const words = SUPPLIER_UNITS[name.trim().toLowerCase()];
+  return words ? t(count === 1 ? words.one : words.other).toLowerCase() : null;
+}
+
 /** "3 bundles per square", or "1 roll per 10 squares" when one covers more than a unit. */
-export function describePerUnit(perUnit: Amount, uomName: string, serviceUnit: string): string {
+export function describePerUnit(perUnit: Amount, uomName: string, serviceUnit: string, t: Translate = translator("en")): string {
   const per = num(perUnit) ?? 0;
   const item = uomName.trim().toLowerCase() || "each";
   const unit = serviceUnit.trim() || "unit";
+  // Price-list units are business data in their own words; only English's plural ending is applied
+  // in English. Supplier units translate by exact match (SUPPLIER_UNITS) and can pluralize in Spanish.
   if (per > 0 && per < 1) {
     const covers = Math.round((1 / per) * 100) / 100;
-    return `1 ${item} per ${formatAmount(covers)} ${plural(unit, covers)}`;
+    return t("1 {item} per {covers} {unit}", { item: supplierUnitWords(item, 1, t) ?? item, covers: formatAmount(covers), unit: t.locale === "en" ? plural(unit, covers) : unit });
   }
-  return `${formatAmount(per)} ${plural(item, per)} per ${unit}`;
+  return t("{per} {item} per {unit}", { per: formatAmount(per), item: t.locale === "en" ? plural(item, per) : (supplierUnitWords(item, per, t) ?? item), unit });
 }
 
 const formatAmount = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 1000) / 1000));

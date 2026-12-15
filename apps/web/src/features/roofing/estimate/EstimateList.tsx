@@ -77,9 +77,11 @@ export function EstimateList({ quote, changes, size = "regular", editable, edito
   const [place, setPlace] = useState<LinePlace | null>(null);
   const picks = place ?? view?.picks ?? "every";
   const vars = useMemo(() => (takeoff ? takeoffVariables(takeoff, null) : null), [takeoff]);
+  const language = t.locale;
   const { roof, other } = useMemo(
-    () =>
-      estimateRows(quote.lines, {
+    () => {
+      void language;
+      return estimateRows(quote.lines, {
         changes,
         rangeLines: quote.range_lines,
         added: editor?.added,
@@ -87,8 +89,9 @@ export function EstimateList({ quote, changes, size = "regular", editable, edito
         removed: editor?.removed,
         wastePct: takeoff ? Number(takeoff.waste_pct) : null,
         optionId,
-      }),
-    [quote.lines, quote.range_lines, changes, editor?.added, editor?.changed, editor?.removed, takeoff, optionId],
+      });
+    },
+    [quote.lines, quote.range_lines, changes, editor?.added, editor?.changed, editor?.removed, takeoff, optionId, language],
   );
   const onEstimate = useMemo(() => new Set(quote.lines.filter((l) => counts(l, optionId)).flatMap((l) => (l.service_id ? [l.service_id] : []))), [quote.lines, optionId]);
   const chips = quickAdds.filter((s) => !onEstimate.has(s.id));

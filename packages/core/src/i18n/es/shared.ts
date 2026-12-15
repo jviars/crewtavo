@@ -50,7 +50,7 @@ export default {
   "Turn on \"Client sees it\" to show it there.": "Activa «El cliente lo ve» para mostrarlo ahí.",
   "{amount} sq ft": "{amount} pies²",
   "{amount} ft": "{amount} pies",
-  "{amount} squares": "{amount} cuadros",
+  "{amount} squares": "{amount} cuadrados",
   "No sizes yet": "Aún no hay medidas",
   "Map drawing: {title}": "Dibujo en el mapa: {title}",
   "Couldn't change that": "No se pudo cambiar",

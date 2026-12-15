@@ -16,10 +16,11 @@
  * two or three to offer as options; a package's picture; the highlights input) are PackageCards.tsx,
  * so those screens don't load this page.
  */
+import { andList, orList } from "@crewtavo/core/andList";
 import { STARTER_NOTE } from "@crewtavo/core/contracts";
 import { followPrice, LOW_MARGIN, marginForMarkup, marginPct, markupForMargin, priceRange, RANGE_ROUNDING, rangeSettings, TYPICAL_SQUARES_MAX, typicalRoof, typicalSquares } from "@crewtavo/core/estimates";
 import { materialsPerUnit, unpricedLinks } from "@crewtavo/core/materials";
-import { getPreset, isExampleWarranty, missingPresetServices, PACKAGE_LIMITS } from "@crewtavo/core/presets";
+import { isExampleWarranty, missingPresetServices, PACKAGE_LIMITS } from "@crewtavo/core/presets";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
@@ -40,13 +41,15 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { packagePicture } from "@/lib/files";
 import { formatMoney, formatMoneyCents, timeAgo } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { getLocale, T, t } from "@/lib/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, useSession } from "@/lib/session";
 import { startTask } from "@/lib/tasks";
 import { toast } from "@/lib/toast";
 import { customFieldsKey, customFieldsQuery } from "../customFields/CustomFields";
-import { CATALOG_MATERIALS, useServiceMaterials, useSupplier, type ServiceMaterial } from "../materials/data";
+import { canonicalTierWord, documentTierWord } from "../documents/build";
+import { CATALOG_MATERIALS, materialNoteText, useServiceMaterials, useSupplier, type ServiceMaterial } from "../materials/data";
 import { MaterialPicker } from "../materials/MaterialPicker";
 import { RoofingTabs } from "./RoofingTabs";
 import {
@@ -87,6 +90,7 @@ import {
   useContractLibrary,
   usePriceList,
   useRoofPackages,
+  useStarterPreset,
   type PriceListService,
   type RoofPackage,
   type RoofPackageItem,
@@ -113,7 +117,7 @@ export function RoofPackagesPage() {
   const session = useSession();
   const { search } = useLocation();
   if (!isRoofingCompany(session.company)) return <Navigate to={{ pathname: "/packages", search }} replace />;
-  return canSeePackages(session) ? <PackagesScreen roofing /> : <NoAccess title="Roofing" />;
+  return canSeePackages(session) ? <PackagesScreen roofing /> : <NoAccess title={t("Roofing")} />;
 }
 
 /** Packages (/packages, from Settings) for every other trade. A roofer's are under Roofing, so they go there. */
@@ -121,7 +125,7 @@ export function PackagesPage() {
   const session = useSession();
   const { search } = useLocation();
   if (isRoofingCompany(session.company)) return <Navigate to={{ pathname: "/roofing/packages", search }} replace />;
-  return canSeePackages(session) ? <PackagesScreen roofing={false} /> : <NoAccess title="Packages" />;
+  return canSeePackages(session) ? <PackagesScreen roofing={false} /> : <NoAccess title={t("Packages")} />;
 }
 
 /**
@@ -144,13 +148,13 @@ function PackagesScreen({ roofing }: { roofing: boolean }) {
   const listRef = useListAnimation<HTMLUListElement>();
 
   const create = useMutation({
-    meta: { success: "Package added" },
+    meta: { success: t("Package added") },
     mutationFn: async () => {
       // A roof starts from the first roof in the price list (priced by the square, with waste);
       // anything else starts empty.
       const roof = roofing ? ((services.data ?? []).find((s) => s.active && isSquareUnit(s.unit) && roofServiceKind(s.formula, s.name) === "roof") ?? null) : null;
       const sort = list.reduce((max, p) => Math.max(max, p.sort), -1) + 1;
-      return unwrap(await supabase().from("roof_packages").insert({ company_id: company.id, name: "New package", style: "other", roof_service_id: roof?.id ?? null, is_default: list.length === 0, sort }).select("id").single());
+      return unwrap(await supabase().from("roof_packages").insert({ company_id: company.id, name: "New package", style: "other", roof_service_id: roof?.id ?? null, is_default: list.length === 0, sort }).select("id").single()); // i18n-ignore: canonical saved English, not screen wording
     },
     onSuccess: async (row) => {
       await queryClient.invalidateQueries({ queryKey: packagesKey(company.id) });
@@ -161,23 +165,23 @@ function PackagesScreen({ roofing }: { roofing: boolean }) {
   const newPackage = (
     <>
       <SaveStatus status={save.status} />
-      {editable && list.length > 0 && <Button variant="primary" icon="plus" loading={create.isPending} onClick={() => create.mutate()}>New package</Button>}
+      {editable && list.length > 0 && <Button variant="primary" icon="plus" loading={create.isPending} onClick={() => create.mutate()}>{t("New package")}</Button>}
     </>
   );
   const header = roofing ? (
     <>
       <PageHeader
-        title="Roofing"
+        title={t("Roofing")}
         actions={newPackage}
-        lede={<span className="hide-mobile">What goes on each kind of roof. Pick a package when you start an estimate, and the roof's measurements fill in the amounts.</span>}
+        lede={<span className="hide-mobile">{t("What goes on each kind of roof. Pick a package when you start an estimate, and the roof's measurements fill in the amounts.")}</span>}
       />
       <RoofingTabs />
     </>
   ) : (
     <PageHeader
-      title="Packages"
+      title={t("Packages")}
       actions={newPackage}
-      lede="Services you sell together, each with a picture so it's easy to pick. Put one on an estimate, or offer two or three side by side."
+      lede={t("Services you sell together, each with a picture so it's easy to pick. Put one on an estimate, or offer two or three side by side.")}
     />
   );
   const side = roofing || list.length > 0;
@@ -189,7 +193,7 @@ function PackagesScreen({ roofing }: { roofing: boolean }) {
     return (
       <>
         {header}
-        <Loading className={styles.layout} label="Loading packages">
+        <Loading className={styles.layout} label={t("Loading packages")}>
           <div className={styles.side}>
             <div className={styles.listBlock}>
               {[0, 1, 2].map((i) => (
@@ -237,13 +241,13 @@ function PackagesScreen({ roofing }: { roofing: boolean }) {
                   </div>
                 )}
                 {list.length > 0 && (
-                  <ul ref={listRef} className={styles.list} aria-label="Packages">
+                  <ul ref={listRef} className={styles.list} aria-label={t("Packages")}>
                     {list.map((p) => {
                       const main = services.data.find((s) => s.id === p.roof_service_id);
                       // A roof's are the whole package's on the typical roof (what's always on it too), not just the roof line's.
                       const figures = roofing ? typicalFigures(p, byId, typical) : null;
                       const margin = roofing ? (figures?.margin ?? null) : main ? marginPct(main.unit_price, main.unit_cost) : null;
-                      const price = roofing ? (figures?.perUnit ? `${money(figures.perUnit)} a square` : (squarePrice(main, FORMAT) ?? "Pick the roof")) : main ? unitPrice(main.unit_price, main.unit, FORMAT) : packagePriceLine(p, false, FORMAT);
+                      const price = roofing ? (figures?.perUnit ? t("{price} a square", { price: money(figures.perUnit) }) : (squarePrice(main, FORMAT) ?? t("Pick the roof"))) : main ? unitPrice(main.unit_price, main.unit, FORMAT) : packagePriceLine(p, false, FORMAT);
                       return (
                         <li key={p.id}>
                           <button type="button" className={styles.pkg} aria-current={p.id === selected?.id ? "true" : undefined} onClick={() => select(p.id)}>
@@ -251,13 +255,13 @@ function PackagesScreen({ roofing }: { roofing: boolean }) {
                             <span className={styles.pkgText}>
                               <span className={styles.pkgName}>
                                 <span>{p.name}</span>
-                                {roofing && p.is_default && <span className="tag">Default</span>}
+                                {roofing && p.is_default && <span className="tag">{t("Default")}</span>}
                               </span>
-                              <span className={styles.pkgSub}>{[p.tier, price, margin !== null ? `${margin}% margin` : null].filter(Boolean).join(" · ")}</span>
+                              <span className={styles.pkgSub}>{[p.tier ? documentTierWord(p.tier, t) : null, price, margin !== null ? t("{pct}% margin", { pct: margin }) : null].filter(Boolean).join(" · ")}</span>
                               {isExampleWarranty(p.warranty) && (
                                 <span className={styles.flag}>
                                   <Icon name="alert" size={12} />
-                                  Example warranty
+                                  {t("Example warranty")}
                                 </span>
                               )}
                             </span>
@@ -268,7 +272,7 @@ function PackagesScreen({ roofing }: { roofing: boolean }) {
                     {editable && (
                       <li>
                         <button type="button" className={styles.addPkg} onClick={() => create.mutate()} disabled={create.isPending}>
-                          <Icon name="plus" size={16} />Add a package
+                          <Icon name="plus" size={16} />{t("Add a package")}
                         </button>
                       </li>
                     )}
@@ -316,27 +320,29 @@ function NoPackages({ roofing, onCreate, creating }: { roofing: boolean; onCreat
   const editable = canEditPackages(session);
   if (!roofing) {
     return (
-      <EmptyState icon="package" title="No packages yet" action={editable && <Button variant="primary" icon="plus" loading={creating} onClick={onCreate}>New package</Button>}>
-        A package is a set of services you sell together, with a picture so it's easy to pick.
-        {!editable && " Ask the office to set them up."}
+      <EmptyState icon="package" title={t("No packages yet")} action={editable && <Button variant="primary" icon="plus" loading={creating} onClick={onCreate}>{t("New package")}</Button>}>
+        {editable
+          ? t("A package is a set of services you sell together, with a picture so it's easy to pick.")
+          : t("A package is a set of services you sell together, with a picture so it's easy to pick. Ask the office to set them up.")}
       </EmptyState>
     );
   }
   return (
     <EmptyState
         icon="package"
-        title="No roof packages yet"
+        title={t("No roof packages yet")}
         action={
           (canSetUp || editable) && (
             <>
-              {canSetUp && <Button variant="primary" icon="package" loading={setup.isPending} onClick={() => setup.mutate()}>Set up the standard packages</Button>}
-              {editable && <Button variant="ghost" icon="plus" loading={creating} onClick={onCreate}>Start from scratch</Button>}
+              {canSetUp && <Button variant="primary" icon="package" loading={setup.isPending} onClick={() => setup.mutate()}>{t("Set up the standard packages")}</Button>}
+              {editable && <Button variant="ghost" icon="plus" loading={creating} onClick={onCreate}>{t("Start from scratch")}</Button>}
             </>
           )
         }
       >
-        A package is what goes on a kind of roof: the shingles or metal by the square, what's always on it, and one-tap extras. The standard three are Architectural shingle, Designer shingle and Standing-seam metal.
-        {!canSetUp && !editable && " Ask the office to set them up."}
+        {canSetUp || editable
+          ? t("A package is what goes on a kind of roof: the shingles or metal by the square, what's always on it, and one-tap extras. The standard three are Architectural shingle, Designer shingle and Standing-seam metal.")
+          : t("A package is what goes on a kind of roof: the shingles or metal by the square, what's always on it, and one-tap extras. The standard three are Architectural shingle, Designer shingle and Standing-seam metal. Ask the office to set them up.")}
       </EmptyState>
   );
 }
@@ -376,14 +382,14 @@ function RangeCard({ save }: { save: SaveStatusHandle }) {
   const change = (patch: { range_pct?: number; range_round?: number }) => void save.track(saveRange.mutateAsync(patch));
   const example = priceRange(EXAMPLE_ESTIMATE, shown);
   return (
-    <Section title="Price ranges">
-      <p className={styles.sideText} style={{ marginBottom: 12 }}>For every package. The low end is the estimate; the high end leaves room for what only shows up on site, like rotten decking.</p>
+    <Section title={t("Price ranges")}>
+      <p className={styles.sideText} style={{ marginBottom: 12 }}>{t("For every package. The low end is the estimate; the high end leaves room for what only shows up on site, like rotten decking.")}</p>
       {editable ? (
         <div className={styles.rangeFields}>
-          <Field label="Room on top">
+          <Field label={t("Room on top")}>
             <MoneyInput percent max={100} width={110} value={shown.pct} onSave={(v) => change({ range_pct: v })} />
           </Field>
-          <Field label="Round to">
+          <Field label={t("Round to")}>
             <Select className="select" value={shown.round} onChange={(e) => change({ range_round: Number(e.target.value) })} disabled={saveRange.isPending}>
               {RANGE_ROUNDING.map((r) => <option key={r} value={r}>{formatMoney(r)}</option>)}
             </Select>
@@ -391,11 +397,11 @@ function RangeCard({ save }: { save: SaveStatusHandle }) {
         </div>
       ) : (
         <p className={styles.sideText}>
-          {shown.pct}% on top, rounded to {formatMoney(shown.round)}. <span className="muted">An owner or admin can change this.</span>
+          {t("{pct}% on top, rounded to {round}.", { pct: shown.pct, round: formatMoney(shown.round) })} <span className="muted">{t("An owner or admin can change this.")}</span>
         </p>
       )}
       <p className={styles.example}>
-        An {formatMoney(EXAMPLE_ESTIMATE)} estimate goes out as <strong className={styles.ink}>{formatMoney(example.low)} to {formatMoney(example.high)}</strong>.
+        <T text="An {estimate} estimate goes out as <strong>{low} to {high}</strong>." estimate={formatMoney(EXAMPLE_ESTIMATE)} low={formatMoney(example.low)} high={formatMoney(example.high)} strong={(inner) => <strong className={styles.ink}>{inner}</strong>} />
       </p>
     </Section>
   );
@@ -414,10 +420,10 @@ function SupplierCard({ packages }: { packages: RoofPackage[] }) {
   const update = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
-      const task = startTask({ label: "Updating prices from ABC" });
+      const task = startTask({ label: t("Updating prices from ABC") });
       try {
         const r = await api.post<{ priced_at: string | null; branch_name: string | null; services: number }>("/roofing/prices");
-        task.done(r.priced_at ? `Prices updated from ${r.branch_name}` : "None of your packages' services have ABC materials yet");
+        task.done(r.priced_at ? t("Prices updated from {branch}", { branch: r.branch_name }) : t("None of your packages' services have ABC materials yet"));
         return r;
       } catch (error) {
         task.fail(errorMessage(error));
@@ -433,39 +439,39 @@ function SupplierCard({ packages }: { packages: RoofPackage[] }) {
   const canOpenApps = hasRole(session, "admin") && can(session, "apps");
 
   if (supplier.isPending) return <SectionSkeleton rows={1} />;
-  if (supplier.error) return <Section title="ABC Supply"><ErrorState compact error={supplier.error} onRetry={() => supplier.refetch()} /></Section>;
+  if (supplier.error) return <Section title={t("ABC Supply")}><ErrorState compact error={supplier.error} onRetry={() => supplier.refetch()} /></Section>;
   const s = supplier.data;
   return (
     <Section
-      title="ABC Supply"
-      action={s?.status === "connected" ? <StatusPill label="Connected" tone="good" /> : s?.status === "error" ? <StatusPill label="Needs attention" tone="danger" /> : undefined}
+      title={t("ABC Supply")}
+      action={s?.status === "connected" ? <StatusPill label={t("Connected")} tone="good" /> : s?.status === "error" ? <StatusPill label={t("Needs attention")} tone="danger" /> : undefined}
     >
       {!s ? (
         <>
-          <p className={styles.sideText}>Price your roofs from your own ABC Supply account, at your branch's prices, and let a package follow them.</p>
+          <p className={styles.sideText}>{t("Price your roofs from your own ABC Supply account, at your branch's prices, and let a package follow them.")}</p>
           <div className={styles.sideActions}>
-            {canOpenApps ? <Link className="btn btn-sm" to="/apps/abc_supply">Connect ABC Supply</Link> : <span className="muted small">An owner or admin can connect it in Apps.</span>}
+            {canOpenApps ? <Link className="btn btn-sm" to="/apps/abc_supply">{t("Connect ABC Supply")}</Link> : <span className="muted small">{t("An owner or admin can connect it in Apps.")}</span>}
           </div>
         </>
       ) : s.status === "error" ? (
         <>
-          <p className={styles.sideText}>{s.last_error ?? "ABC Supply stopped answering."} Packages keep the last prices until it's fixed.</p>
-          {canOpenApps && <div className={styles.sideActions}><Link className="link-btn small" to="/apps/abc_supply">Open in Apps</Link></div>}
+          <p className={styles.sideText}>{s.last_error ? translateError(getLocale(), s.last_error) : t("ABC Supply stopped answering.")} {t("Packages keep the last prices until it's fixed.")}</p>
+          {canOpenApps && <div className={styles.sideActions}><Link className="link-btn small" to="/apps/abc_supply">{t("Open in Apps")}</Link></div>}
         </>
       ) : (
         <>
           <div className={styles.line}>
             <span className="grow">
-              Your prices at {s.branch_name}.{" "}
-              {links.isPending && ids.length ? null : pricedAt ? `Priced ${timeAgo(pricedAt)}.` : "None of your packages' services have ABC materials yet."}
+              {t("Your prices at {branch}.", { branch: s.branch_name })}{" "}
+              {links.isPending && ids.length ? null : pricedAt ? t("Priced {when}.", { when: timeAgo(pricedAt) }) : t("None of your packages' services have ABC materials yet.")}
             </span>
             {canEditPackages(session) && pricedAt !== undefined && (
               <Button size="sm" icon="refresh" loading={update.isPending} slowHint={false} onClick={() => update.mutate()}>
-                Update prices
+                {t("Update prices")}
               </Button>
             )}
           </div>
-          {canOpenApps && <div className={styles.sideActions}><Link className="link-btn small" to="/apps/abc_supply">Open in Apps</Link></div>}
+          {canOpenApps && <div className={styles.sideActions}><Link className="link-btn small" to="/apps/abc_supply">{t("Open in Apps")}</Link></div>}
         </>
       )}
     </Section>
@@ -490,25 +496,28 @@ function MissingServices({ services }: { services: PriceListService[] }) {
       queryClient.invalidateQueries({ queryKey: customFieldsKey(session.company.id) });
     },
   });
-  if (!canSetUpRoofing(session)) return null;
-  const missing = missingPresetServices(services, getPreset("roofing_exteriors").services);
+  const standard = useStarterPreset("roofing_exteriors");
+  if (!canSetUpRoofing(session) || !standard) return null;
+  const missing = missingPresetServices(services, standard.services);
   // Not known until the fields have loaded: nothing is said about them before then.
-  const missingFields = fields.data ? missingRoofingFields(fields.data) : [];
+  const missingFields = fields.data ? missingRoofingFields(fields.data, standard) : [];
   if (!missing.length && !missingFields.length) return null;
   return (
-    <Section title="Standard roofing setup">
+    <Section title={t("Standard roofing setup")}>
       {missing.length > 0 && (
         <p className={styles.sideText}>
-          {missing.length} standard roofing {missing.length === 1 ? "service isn't" : "services aren't"} in your price list yet, like {missing.slice(0, 2).map((s) => s.name).join(" and ")}.
+          {missing.length === 1
+            ? t("1 standard roofing service isn't in your price list yet, like {names}.", { names: andList(missing.slice(0, 2).map((s) => s.name), t) })
+            : t("{count} standard roofing services aren't in your price list yet, like {names}.", { count: missing.length, names: andList(missing.slice(0, 2).map((s) => s.name), t) })}
         </p>
       )}
       {missingFields.length > 0 && (
         <p className={styles.sideText} style={missing.length > 0 ? { marginTop: 8 } : undefined}>
-          Your quotes and jobs can keep an insurance claim's details: {missingFields.join(", ").toLowerCase()}. They carry from the quote to its job, and you can change them in Settings → Custom fields.
+          {t("Your quotes and jobs can keep an insurance claim's details: {fields}. They carry from the quote to its job, and you can change them in Settings → Custom fields.", { fields: t.locale === "en" ? missingFields.join(", ").toLowerCase() : andList(missingFields, t) })}
         </p>
       )}
       <div className={styles.sideActions}>
-        <Button size="sm" icon="plus" loading={add.isPending} onClick={() => add.mutate()}>Add {missing.length + missingFields.length === 1 ? "it" : "them"}</Button>
+        <Button size="sm" icon="plus" loading={add.isPending} onClick={() => add.mutate()}>{missing.length + missingFields.length === 1 ? t("Add it") : t("Add them")}</Button>
       </div>
     </Section>
   );
@@ -650,7 +659,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
   });
 
   const copy = useMutation({
-    meta: { success: "Package copied" },
+    meta: { success: t("Package copied") },
     mutationFn: async () => {
       const db = supabase();
       const sort = packages.reduce((max, p) => Math.max(max, p.sort), -1) + 1;
@@ -674,7 +683,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
     },
   });
   const remove = useMutation({
-    meta: { success: `${pkg.name} deleted` },
+    meta: { success: t("{name} deleted", { name: pkg.name }) },
     mutationFn: async () => {
       const db = supabase();
       unwrap(await db.from("roof_packages").delete().eq("id", pkg.id));
@@ -691,7 +700,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
   });
   // Only a roofer's new estimates start from the default package, so only Roofing → Packages sets it.
   const makeDefault = useMutation({
-    meta: { success: `New roof estimates start with ${pkg.name}` },
+    meta: { success: t("New roof estimates start with {name}", { name: pkg.name }) },
     mutationFn: async () => {
       const db = supabase();
       unwrap(await db.from("roof_packages").update({ is_default: false }).eq("company_id", company.id).eq("is_default", true));
@@ -714,11 +723,12 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
     else unchanged();
   };
   const tiersId = useId();
-  const [tier, setTier] = useState(pkg.tier ?? "");
-  useEffect(() => setTier(pkg.tier ?? ""), [pkg.tier]);
+  const [tier, setTier] = useState(pkg.tier ? documentTierWord(pkg.tier, t) : "");
+  useEffect(() => setTier(pkg.tier ? documentTierWord(pkg.tier, t) : ""), [pkg.tier]);
   const saveTier = () => {
-    const clean = tier.trim().slice(0, PACKAGE_LIMITS.tier) || null;
-    setTier(clean ?? "");
+    const typed = tier.trim().slice(0, PACKAGE_LIMITS.tier);
+    const clean = typed ? canonicalTierWord(typed, t) : null;
+    setTier(clean ? documentTierWord(clean, t) : "");
     if (clean !== pkg.tier) run(savePackage, { patch: { tier: clean } });
     else unchanged();
   };
@@ -747,9 +757,15 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
   const roofChoices = services.filter((s) => (s.active && isSquareUnit(s.unit)) || s.id === pkg.roof_service_id);
   const mainChoices = services.filter((s) => s.active || s.id === pkg.roof_service_id);
   const shared = roof ? packages.filter((p) => p.id !== pkg.id && p.roof_service_id === roof.id) : [];
+  const sharedNames = shared.map((p) => p.name);
+  const sharedList = t.locale === "en" ? sharedNames.join(" and ") : andList(sharedNames, t);
+  const namesOr = (links: ReadonlyArray<{ name: string }>) => {
+    const names = links.map((l) => l.name);
+    return t.locale === "en" ? names.join(" or ") : orList(names, t);
+  };
   const onRoof = new Set([pkg.roof_service_id, ...included.map((i) => i.service_id)]);
   const addable = services.filter((s) => s.active && !onRoof.has(s.id));
-  const categories = [...new Set(addable.map((s) => s.category?.trim() || "Other"))];
+  const categories = [...new Set(addable.map((s) => s.category?.trim() || t("Other")))];
   const chips = quickAddChips(services, pkg.items, pkg.roof_service_id);
   const following = roofing && pkg.price_mode === "follow";
   // Everything on it with ABC materials at today's prices and this markup: the roof, what's always on it, its quick adds.
@@ -765,7 +781,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
     setByMargin(on);
     storeByMargin(on);
   };
-  const customer = roofing ? "homeowner" : "customer";
+  const customer = roofing ? t("homeowner") : t("customer");
   const rows: Array<{ service: PriceListService; item: RoofPackageItem | null }> = [
     ...(roof ? [{ service: roof, item: null }] : []),
     ...included.flatMap((item) => {
@@ -778,7 +794,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
   const [addTerm, setAddTerm] = useState("");
   const term = addTerm.trim().toLowerCase();
   const addItems: MenuEntry[] = categories.flatMap((c): MenuEntry[] => {
-    const inCategory = addable.filter((s) => (s.category?.trim() || "Other") === c && (!term || s.name.toLowerCase().includes(term)));
+    const inCategory = addable.filter((s) => (s.category?.trim() || t("Other")) === c && (!term || s.name.toLowerCase().includes(term)));
     if (!inCategory.length) return [];
     return [
       ...(categories.length > 1 ? [{ heading: c }] : []),
@@ -786,15 +802,15 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
     ];
   });
   // The package's own actions past Copy: the default for new roof estimates, then delete.
-  const deletePackage = async () => (await confirm({ title: `Delete the ${pkg.name} package?`, body: "Estimates already made with it keep their lines.", confirmLabel: "Delete", danger: true })) && remove.mutate();
+  const deletePackage = async () => (await confirm({ title: t("Delete the {name} package?", { name: pkg.name }), body: t("Estimates already made with it keep their lines."), confirmLabel: t("Delete"), danger: true })) && remove.mutate();
   const moreItems: MenuEntry[] = [
-    { label: "Make it the default", description: "New roof estimates start with it", icon: "star", hidden: !roofing || pkg.is_default, disabled: makeDefault.isPending, onSelect: () => makeDefault.mutate() },
+    { label: t("Make it the default"), description: t("New roof estimates start with it"), icon: "star", hidden: !roofing || pkg.is_default, disabled: makeDefault.isPending, onSelect: () => makeDefault.mutate() },
     { separator: true },
-    { label: "Delete package", icon: "trash", danger: true, disabled: remove.isPending, onSelect: () => void deletePackage() },
+    { label: t("Delete package"), icon: "trash", danger: true, disabled: remove.isPending, onSelect: () => void deletePackage() },
   ];
 
-  const roofHint = roof ? `Priced by the square from the roof's measurements${roof.formula ? ` (${formulaWords(roof.formula)?.toLowerCase()})` : ""}.` : "Pick the service in your price list that prices this roof by the square.";
-  const mainHint = roof ? `Its price shows on the package's card${roof.formula ? `, measured: ${formulaWords(roof.formula)?.toLowerCase()}` : ""}.` : "What this package is mostly about, if there's one service. Its price shows on the package's card.";
+  const roofHint = roof ? (roof.formula ? t("Priced by the square from the roof's measurements ({how}).", { how: formulaWords(roof.formula)?.toLowerCase() }) : t("Priced by the square from the roof's measurements.")) : t("Pick the service in your price list that prices this roof by the square.");
+  const mainHint = roof ? (roof.formula ? t("Its price shows on the package's card, measured: {how}.", { how: formulaWords(roof.formula)?.toLowerCase() }) : t("Its price shows on the package's card.")) : t("What this package is mostly about, if there's one service. Its price shows on the package's card.");
 
   return (
     <section className={styles.editor} aria-label={pkg.name}>
@@ -802,40 +818,40 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
       <div className={styles.look}>
         {editable ? (
           <div className={styles.head}>
-            <Field label="Package name" className={styles.nameField}>
+            <Field label={t("Package name")} className={styles.nameField}>
               <input className="input" value={name} maxLength={PACKAGE_NAME_MAX} onChange={(e) => {
                   setName(e.target.value);
                   save.edited();
                 }} onBlur={saveName} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
             </Field>
-            <Field label="Tier" optional>
-              <input className="input" list={tiersId} value={tier} maxLength={PACKAGE_LIMITS.tier} placeholder="Good, Better…" onChange={(e) => {
+            <Field label={t("Tier")} optional>
+              <input className="input" list={tiersId} value={tier} maxLength={PACKAGE_LIMITS.tier} placeholder={t("Good, Better…")} onChange={(e) => {
                   setTier(e.target.value);
                   save.edited();
                 }} onBlur={saveTier} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
               <TierWords id={tiersId} />
             </Field>
             <div className={styles.headActions}>
-              <Button variant="ghost" size="sm" icon="copy" loading={copy.isPending} onClick={() => copy.mutate()}>Copy</Button>
-              <Menu items={moreItems} label="More package actions" title={pkg.name} triggerClassName="btn btn-sm btn-ghost btn-icon" />
+              <Button variant="ghost" size="sm" icon="copy" loading={copy.isPending} onClick={() => copy.mutate()}>{t("Copy")}</Button>
+              <Menu items={moreItems} label={t("More package actions")} title={pkg.name} triggerClassName="btn btn-sm btn-ghost btn-icon" />
             </div>
           </div>
         ) : (
           <div className={styles.readHead}>
             <PackagePicture path={pkg.picture} style={pkg.style} className={styles.tile} />
             <h2 className={styles.title}>{pkg.name}</h2>
-            {pkg.tier && <span className="tag">{pkg.tier}</span>}
-            {roofing && pkg.is_default && <span className="tag">Default</span>}
+            {pkg.tier && <span className="tag">{documentTierWord(pkg.tier, t)}</span>}
+            {roofing && pkg.is_default && <span className="tag">{t("Default")}</span>}
           </div>
         )}
         {editable && (
           <PictureControl pkg={pkg} customer={customer}>
             {roofing && (
-              <div className={`segmented ${styles.styleRow}`} role="group" aria-label="Drawing on its card, without a picture">
+              <div className={`segmented ${styles.styleRow}`} role="group" aria-label={t("Drawing on its card, without a picture")}>
                 {PACKAGE_STYLES.map((s) => (
                   <button key={s.id} type="button" aria-pressed={pkg.style === s.id} onClick={() => pkg.style !== s.id && run(savePackage, { patch: { style: s.id } })}>
                     <PackageArt style={s.id} size={14} />
-                    {s.label}
+                    {t(s.label)}
                   </button>
                 ))}
               </div>
@@ -843,19 +859,19 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
           </PictureControl>
         )}
         {editable && roofing ? (
-          <Field label="The roof" hint={roofHint}>
+          <Field label={t("The roof")} hint={roofHint}>
             <Select className="select" value={pkg.roof_service_id ?? ""} onChange={(e) => e.target.value && run(savePackage, { patch: { roof_service_id: e.target.value } })}>
-              {!pkg.roof_service_id && <option value="">Pick the roof…</option>}
-              {(roofChoices.length ? roofChoices : services.filter((s) => s.active)).map((s) => <option key={s.id} value={s.id}>{s.name}{s.active ? "" : " (turned off)"}</option>)}
+              {!pkg.roof_service_id && <option value="">{t("Pick the roof…")}</option>}
+              {(roofChoices.length ? roofChoices : services.filter((s) => s.active)).map((s) => <option key={s.id} value={s.id}>{s.active ? s.name : t("{name} (turned off)", { name: s.name })}</option>)}
             </Select>
           </Field>
         ) : editable ? (
-          <Field label="Main service" optional hint={mainHint}>
+          <Field label={t("Main service")} optional hint={mainHint}>
             <Select className="select" value={pkg.roof_service_id ?? ""} onChange={(e) => run(savePackage, { patch: { roof_service_id: e.target.value || null } })}>
-              <option value="">None</option>
-              {[...new Set(mainChoices.map((s) => s.category?.trim() || "Other"))].map((c) => (
+              <option value="">{t("None")}</option>
+              {[...new Set(mainChoices.map((s) => s.category?.trim() || t("Other")))].map((c) => (
                 <optgroup key={c} label={c}>
-                  {mainChoices.filter((s) => (s.category?.trim() || "Other") === c).map((s) => <option key={s.id} value={s.id}>{s.name}{s.active ? "" : " (turned off)"}</option>)}
+                  {mainChoices.filter((s) => (s.category?.trim() || t("Other")) === c).map((s) => <option key={s.id} value={s.id}>{s.active ? s.name : t("{name} (turned off)", { name: s.name })}</option>)}
                 </optgroup>
               ))}
             </Select>
@@ -867,26 +883,26 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
       {(roofing || roof) && (
         <Section
           className={styles.priceSection}
-          title={roofing ? "Price a square" : "Price"}
+          title={roofing ? t("Price a square") : t("Price")}
           action={
             editable && roof && roofing ? (
-              <div className="segmented" role="group" aria-label="How the price is set">
-                <button type="button" aria-pressed={!following} onClick={() => following && run(savePackage, { patch: { price_mode: "manual" } })}>Set it yourself</button>
+              <div className="segmented" role="group" aria-label={t("How the price is set")}>
+                <button type="button" aria-pressed={!following} onClick={() => following && run(savePackage, { patch: { price_mode: "manual" } })}>{t("Set it yourself")}</button>
                 <button
                   type="button"
                   aria-pressed={following}
                   disabled={!canFollow && !following}
-                  title={canFollow ? undefined : "Pick this roof's materials from ABC Supply first"}
+                  title={canFollow ? undefined : t("Pick this roof's materials from ABC Supply first")}
                   onClick={() => !following && run(savePackage, { patch: { price_mode: "follow" }, prices: followAt(pkg.markup_pct) })}
                 >
-                  Follow ABC prices
+                  {t("Follow ABC prices")}
                 </button>
               </div>
             ) : undefined
           }
         >
           {!roof ? (
-            <p className={styles.note}>{roofing ? "Pick the roof above, and its price a square shows here." : "Pick the main service above, and its price shows here."}</p>
+            <p className={styles.note}>{roofing ? t("Pick the roof above, and its price a square shows here.") : t("Pick the main service above, and its price shows here.")}</p>
           ) : loadingMaterials ? (
             <Skeleton height={84} radius={8} />
           ) : (
@@ -895,58 +911,63 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
                 {following && canFollow ? (
                   <>
                     <div className={styles.lrow}>
-                      <dt><span><span className={styles.abc}>ABC</span>Materials, a square</span></dt>
+                      <dt><span><span className={styles.abc}>{t("ABC")}</span>{t("Materials, a square")}</span></dt>
                       <dd>{formatMoneyCents(perSquare)}</dd>
                     </div>
                     <div className={styles.lrow}>
-                      <dt>Labor and the rest, a square</dt>
-                      <dd>{editable ? <MoneyInput width={110} label="Labor and the rest, a square" value={roof.labor_cost ?? 0} onSave={(v) => run(saveLabor, v)} /> : formatMoneyCents(roof.labor_cost ?? 0)}</dd>
+                      <dt>{t("Labor and the rest, a square")}</dt>
+                      <dd>{editable ? <MoneyInput width={110} label={t("Labor and the rest, a square")} value={roof.labor_cost ?? 0} onSave={(v) => run(saveLabor, v)} /> : formatMoneyCents(roof.labor_cost ?? 0)}</dd>
                     </div>
                     <div className={styles.lrow}>
                       <dt>
                         {editable ? (
-                          <span className={`segmented ${styles.markupSwitch}`} role="group" aria-label="Set the price by">
-                            <button type="button" aria-pressed={!byMargin} onClick={() => chooseMargin(false)}>Markup</button>
-                            <button type="button" aria-pressed={byMargin} onClick={() => chooseMargin(true)}>Margin</button>
+                          <span className={`segmented ${styles.markupSwitch}`} role="group" aria-label={t("Set the price by")}>
+                            <button type="button" aria-pressed={!byMargin} onClick={() => chooseMargin(false)}>{t("Markup")}</button>
+                            <button type="button" aria-pressed={byMargin} onClick={() => chooseMargin(true)}>{t("Margin")}</button>
                           </span>
                         ) : (
-                          "Markup"
+                          t("Markup")
                         )}
                       </dt>
                       <dd>
-                        <span className={styles.conv}>{byMargin && editable ? `${pkg.markup_pct}% markup` : `${Math.round(marginForMarkup(pkg.markup_pct))}% margin`}</span>
+                        <span className={styles.conv}>{byMargin && editable ? t("{pct}% markup", { pct: pkg.markup_pct }) : t("{pct}% margin", { pct: Math.round(marginForMarkup(pkg.markup_pct)) })}</span>
                         {!editable ? (
-                          `${pkg.markup_pct}%`
+                          t("{pct}%", { pct: pkg.markup_pct })
                         ) : byMargin ? (
-                          <MoneyInput key="margin" percent max={90} width={96} label="Margin percent" value={marginForMarkup(pkg.markup_pct)} onSave={(v) => setMarkup(markupForMargin(v))} />
+                          <MoneyInput key="margin" percent max={90} width={96} label={t("Margin percent")} value={marginForMarkup(pkg.markup_pct)} onSave={(v) => setMarkup(markupForMargin(v))} />
                         ) : (
-                          <MoneyInput key="markup" percent max={1000} width={96} label="Markup percent" value={pkg.markup_pct} onSave={setMarkup} />
+                          <MoneyInput key="markup" percent max={1000} width={96} label={t("Markup percent")} value={pkg.markup_pct} onSave={setMarkup} />
                         )}
                       </dd>
                     </div>
                     <div className={styles.lrow} data-total={whole?.perUnit ? undefined : ""}>
-                      <dt>{unpriced.length ? "The roof, a square, held" : "The roof, a square"}</dt>
+                      <dt>{unpriced.length ? t("The roof, a square, held") : t("The roof, a square")}</dt>
                       <dd>{formatMoneyCents(followed(roof.labor_cost, pkg.markup_pct) ?? roof.unit_price)}</dd>
                     </div>
                   </>
                 ) : (
                   <div className={styles.lrow} data-total={whole?.perUnit ? undefined : ""}>
                     <dt>
-                      {roofing ? "The roof, a square" : `${roof.name}`}
+                      {roofing ? t("The roof, a square") : roof.name}
                       <small>
                         {roof.unit_cost !== null ? (
                           <>
-                            Your cost today: {formatMoneyCents(roof.unit_cost)} {isSquareUnit(roof.unit) ? "a square" : `a ${roof.unit}`}
-                            {marginPct(roof.unit_price, roof.unit_cost) !== null && <> · {marginPct(roof.unit_price, roof.unit_cost)}% margin</>}
+                            {marginPct(roof.unit_price, roof.unit_cost) !== null
+                              ? isSquareUnit(roof.unit)
+                                ? t("Your cost today: {cost} a square · {margin}% margin", { cost: formatMoneyCents(roof.unit_cost), margin: marginPct(roof.unit_price, roof.unit_cost) })
+                                : t("Your cost today: {cost} a {unit} · {margin}% margin", { cost: formatMoneyCents(roof.unit_cost), unit: roof.unit, margin: marginPct(roof.unit_price, roof.unit_cost) })
+                              : isSquareUnit(roof.unit)
+                                ? t("Your cost today: {cost} a square", { cost: formatMoneyCents(roof.unit_cost) })
+                                : t("Your cost today: {cost} a {unit}", { cost: formatMoneyCents(roof.unit_cost), unit: roof.unit })}
                           </>
                         ) : (
-                          <>Add your cost in the <Link to="/settings?tab=prices">price list</Link> to see the margin.</>
+                          <T text="Add your cost in the <link>price list</link> to see the margin." link={(inner) => <Link to="/settings?tab=prices">{inner}</Link>} />
                         )}
                       </small>
                     </dt>
                     <dd>
                       {editable ? (
-                        <MoneyInput width={130} label={roofing ? "Price a square" : "Price"} value={roof.unit_price} onSave={(v) => run(saveService, { id: roof.id, patch: { unit_price: v } })} />
+                        <MoneyInput width={130} label={roofing ? t("Price a square") : t("Price")} value={roof.unit_price} onSave={(v) => run(saveService, { id: roof.id, patch: { unit_price: v } })} />
                       ) : (
                         squarePrice(roof, FORMAT)
                       )}
@@ -956,11 +977,11 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
                 {whole?.perUnit ? (
                   <>
                     <div className={styles.lrow}>
-                      <dt>What's always on it, a square</dt>
+                      <dt>{t("What's always on it, a square")}</dt>
                       <dd>{formatMoneyCents(round2(whole.perUnit - roofSquare))}</dd>
                     </div>
                     <div className={styles.lrow} data-total="">
-                      <dt>The package, a square</dt>
+                      <dt>{t("The package, a square")}</dt>
                       <dd>{formatMoneyCents(whole.perUnit)}</dd>
                     </div>
                   </>
@@ -971,40 +992,68 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
                   <div className="callout callout-warning">
                     <Icon name="alert" size={16} />
                     <div className="grow">
-                      ABC has no price for {unpriced.map((l) => l.name).join(" or ")} at your branch, so this roof stays at {formatMoneyCents(roof.unit_price)} a square instead of leaving it out.
-                      Call the branch for a price, or <Link to={CATALOG_MATERIALS}>replace it in the Catalog</Link>.
+                      <T
+                        text="ABC has no price for {names} at your branch, so this roof stays at {price} a square instead of leaving it out. Call the branch for a price, or <link>replace it in the Catalog</link>."
+                        names={namesOr(unpriced)}
+                        price={formatMoneyCents(roof.unit_price)}
+                        link={(inner) => <Link to={CATALOG_MATERIALS}>{inner}</Link>}
+                      />
                     </div>
                   </div>
                 )}
                 {following && !canFollow && (
                   <div className="callout callout-warning">
                     <Icon name="alert" size={16} />
-                    <div className="grow">This roof has no ABC materials any more, so its price stays where it was. Set it yourself, or pick its materials again.</div>
+                    <div className="grow">{t("This roof has no ABC materials any more, so its price stays where it was. Set it yourself, or pick its materials again.")}</div>
                   </div>
                 )}
                 {following && canFollow && !unpriced.length && (
                   <p className={styles.note}>
-                    Moves with ABC's prices, and so does everything on this package with ABC materials (marked Follows ABC below), at this markup. That's also true of one added to an estimate later, in the office or on site. Every new estimate is priced at today's materials; estimates already sent and signed keep their price.
+                    {t("Moves with ABC's prices, and so does everything on this package with ABC materials (marked Follows ABC below), at this markup. That's also true of one added to an estimate later, in the office or on site. Every new estimate is priced at today's materials; estimates already sent and signed keep their price.")}
                   </p>
                 )}
                 {following && canFollow && stale.length > 0 && (
                   <p className={styles.note}>
-                    ABC didn't price {stale.map((l) => l.name).join(" or ")} last time ({stale[0]!.price_note!.replace(/\.$/, "")}), so {stale.length === 1 ? "it keeps its" : "they keep their"} last price. <Link to={CATALOG_MATERIALS}>Check it in the Catalog</Link>.
-                  </p>
-                )}
-                {!following && canFollow && <p className={styles.note}>Stays put when ABC's prices change. The margin moves instead.</p>}
-                {!canFollow && editable && roofing && (
-                  <p className={styles.note}>
-                    To follow ABC prices, pick what goes into a square from ABC Supply's catalog.{" "}
-                    {connected ? (
-                      <button type="button" className="link-btn" onClick={() => setPicking(roof)}>Pick its materials</button>
+                    {stale.length === 1 ? (
+                      <T
+                        text="ABC didn't price {names} last time ({note}), so it keeps its last price. <link>Check it in the Catalog</link>."
+                        names={namesOr(stale)}
+                        note={materialNoteText(stale[0]!.price_note)!.replace(/\.$/, "")}
+                        link={(inner) => <Link to={CATALOG_MATERIALS}>{inner}</Link>}
+                      />
                     ) : (
-                      "Connect ABC Supply first (Apps)."
+                      <T
+                        text="ABC didn't price {names} last time ({note}), so they keep their last price. <link>Check it in the Catalog</link>."
+                        names={namesOr(stale)}
+                        note={materialNoteText(stale[0]!.price_note)!.replace(/\.$/, "")}
+                        link={(inner) => <Link to={CATALOG_MATERIALS}>{inner}</Link>}
+                      />
                     )}
                   </p>
                 )}
-                {whole?.perUnit ? <p className={styles.note}>What's always on this roof, on a typical {squares}-square roof, split across its squares. On an estimate each is still its own line, measured from the roof, and the total comes out the same.</p> : null}
-                {shared.length > 0 && <p className={styles.note}>The {shared.map((p) => p.name).join(" and ")} {shared.length === 1 ? "package uses" : "packages use"} this {roofing ? "roof" : "service"} too, so its price changes there as well.</p>}
+                {!following && canFollow && <p className={styles.note}>{t("Stays put when ABC's prices change. The margin moves instead.")}</p>}
+                {!canFollow && editable && roofing && (
+                  <p className={styles.note}>
+                    {t("To follow ABC prices, pick what goes into a square from ABC Supply's catalog.")}{" "}
+                    {connected ? (
+                      <button type="button" className="link-btn" onClick={() => setPicking(roof)}>{t("Pick its materials")}</button>
+                    ) : (
+                      t("Connect ABC Supply first (Apps).")
+                    )}
+                  </p>
+                )}
+                {whole?.perUnit ? <p className={styles.note}>{t("What's always on this roof, on a typical {squares}-square roof, split across its squares. On an estimate each is still its own line, measured from the roof, and the total comes out the same.", { squares })}</p> : null}
+                {shared.length > 0 && (
+                  <p className={styles.note}>
+                    {shared.length === 1
+                      ? roofing
+                        ? t("The {names} package uses this roof too, so its price changes there as well.", { names: sharedList })
+                        : t("The {names} package uses this service too, so its price changes there as well.", { names: sharedList })
+                      : roofing
+                        ? t("The {names} packages use this roof too, so its price changes there as well.", { names: sharedList })
+                        : t("The {names} packages use this service too, so its price changes there as well.", { names: sharedList })}
+                  </p>
+                )}
               </div>
             </>
           )}
@@ -1013,32 +1062,32 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
 
       {/* Always on this roof (always included) */}
       <Section
-        title={roofing ? "Always on this roof" : "Always included"}
+        title={roofing ? t("Always on this roof") : t("Always included")}
         count={rows.length || undefined}
         action={
           editable && addable.length > 0 ? (
             <Menu
               items={addItems}
-              label="Add from your price list"
-              title="Add from your price list"
+              label={t("Add from your price list")}
+              title={t("Add from your price list")}
               triggerClassName="btn"
-              trigger={<><Icon name="plus" size={14} />Add from your price list</>}
-              search={{ value: addTerm, onChange: setAddTerm, placeholder: "Find a service", label: "Find a service in your price list" }}
+              trigger={<><Icon name="plus" size={14} />{t("Add from your price list")}</>}
+              search={{ value: addTerm, onChange: setAddTerm, placeholder: t("Find a service"), label: t("Find a service in your price list") }}
             />
           ) : undefined
         }
       >
-        <p className={styles.note} style={{ marginBottom: rows.length ? 12 : 0 }}>{roofing ? "Priced from the measurements. Nobody has to type a number." : "On the estimate every time: measured ones fill in from the measurements, the rest start at the count you set."}</p>
+        <p className={styles.note} style={{ marginBottom: rows.length ? 12 : 0 }}>{roofing ? t("Priced from the measurements. Nobody has to type a number.") : t("On the estimate every time: measured ones fill in from the measurements, the rest start at the count you set.")}</p>
         {rows.length === 0 ? (
-          <EmptyState inline title={roofing ? "Nothing on this roof yet" : "Nothing included yet"}>
-            {roofing ? "Pick the roof above, then add what always goes on it." : "Add what always goes in this package from your price list."}
+          <EmptyState inline title={roofing ? t("Nothing on this roof yet") : t("Nothing included yet")}>
+            {roofing ? t("Pick the roof above, then add what always goes on it.") : t("Add what always goes in this package from your price list.")}
           </EmptyState>
         ) : (
           <div className={styles.rows}>
             <div className={`${styles.row} ${styles.rowHead}`} aria-hidden="true">
-              <span>On the estimate</span><span>How much</span><span className={styles.num}>Price</span><span className={styles.num}>Your cost</span><span className={styles.num}>Margin</span><span />
+              <span>{t("On the estimate")}</span><span>{t("How much")}</span><span className={styles.num}>{t("Price")}</span><span className={styles.num}>{t("Your cost")}</span><span className={styles.num}>{t("Margin")}</span><span />
             </div>
-            <ul ref={rowsRef} className={styles.rowList} aria-label={roofing ? "Always on this roof" : "Always included"}>
+            <ul ref={rowsRef} className={styles.rowList} aria-label={roofing ? t("Always on this roof") : t("Always included")}>
               {rows.map(({ service, item }) => (
                 <AlwaysRow
                   key={service.id}
@@ -1046,7 +1095,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
                   item={item}
                   links={linksOf(service.id)}
                   followedPrice={follows?.get(service.id)}
-                  main={roofing ? "The roof" : "Main service"}
+                  main={roofing ? t("The roof") : t("Main service")}
                   editable={editable}
                   canPick={editable && connected}
                   onPick={() => setPicking(service)}
@@ -1058,7 +1107,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
           </div>
         )}
         {roofing && (materials.data ?? []).length > 0 && (
-          <p className={styles.note} style={{ marginTop: 10 }}><span className={styles.abc}>ABC</span> Materials come from what you picked for each service in ABC's catalog. Change them on any roof estimate's Materials card.</p>
+          <p className={styles.note} style={{ marginTop: 10 }}><span className={styles.abc}>{t("ABC")}</span> {t("Materials come from what you picked for each service in ABC's catalog. Change them on any roof estimate's Materials card.")}</p>
         )}
       </Section>
 
@@ -1066,13 +1115,13 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
 
       {/* Quick adds: only a roofer's estimate and iPad visit show them */}
       {roofing && (
-        <Section title="Quick adds" count={chips.filter((c) => c.on).length || undefined}>
-          <p className={styles.note} style={{ marginBottom: 12 }}>One tap to add to an estimate, in the office or on the iPad. Anything else in your price list can still be searched.</p>
+        <Section title={t("Quick adds")} count={chips.filter((c) => c.on).length || undefined}>
+          <p className={styles.note} style={{ marginBottom: 12 }}>{t("One tap to add to an estimate, in the office or on the iPad. Anything else in your price list can still be searched.")}</p>
           {chips.length === 0 ? (
-            <EmptyState inline title="Everything in your price list is already on this roof" />
+            <EmptyState inline title={t("Everything in your price list is already on this roof")} />
           ) : editable ? (
             <>
-              <div className={styles.chips} role="group" aria-label="Quick adds">
+              <div className={styles.chips} role="group" aria-label={t("Quick adds")}>
                 {chips.map(({ service, on }) => (
                   <button
                     key={service.id}
@@ -1091,7 +1140,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
                   </button>
                 ))}
               </div>
-              <p className={styles.note} style={{ marginTop: 10 }}>Checked ones show as buttons on the estimate. Tap one to turn it off or on.</p>
+              <p className={styles.note} style={{ marginTop: 10 }}>{t("Checked ones show as buttons on the estimate. Tap one to turn it off or on.")}</p>
             </>
           ) : chips.some((c) => c.on) ? (
             <div className={styles.chips}>
@@ -1104,14 +1153,14 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
               ))}
             </div>
           ) : (
-            <EmptyState inline title="No quick adds on this package" />
+            <EmptyState inline title={t("No quick adds on this package")} />
           )}
         </Section>
       )}
 
       {/* What the customer reads on its card */}
-      <Section title="On its card">
-        <p className={styles.note} style={{ marginBottom: 12 }}>What the {customer} reads when you offer it as one of two or three options.</p>
+      <Section title={t("On its card")}>
+        <p className={styles.note} style={{ marginBottom: 12 }}>{t("What the {customer} reads when you offer it as one of two or three options.", { customer })}</p>
         {editable ? (
           <div className={styles.cardPart}>
             <HighlightsField
@@ -1122,7 +1171,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
               }}
               onCommit={saveHighlights}
             />
-            <Field label="Warranty" optional hint="One line: what it covers, and for how long.">
+            <Field label={t("Warranty")} optional hint={t("One line: what it covers, and for how long.")}>
               <textarea className="textarea" rows={2} style={{ minHeight: 0 }} value={warranty} maxLength={PACKAGE_LIMITS.warranty} onChange={(e) => {
                 setWarranty(e.target.value);
                 save.edited();
@@ -1142,7 +1191,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
                 {pkg.highlights.map((line, i) => <li key={i}>{line}</li>)}
               </ul>
             )}
-            {pkg.warranty && <p className={styles.sideText}><strong className={styles.ink}>Warranty:</strong> {pkg.warranty}</p>}
+            {pkg.warranty && <p className={styles.sideText}><strong className={styles.ink}>{t("Warranty:")}</strong> {pkg.warranty}</p>}
             {isExampleWarranty(pkg.warranty) && (
               <div className="callout">
                 <Icon name="info" size={16} />
@@ -1151,7 +1200,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
             )}
           </div>
         ) : (
-          <EmptyState inline title="No highlights or warranty yet" />
+          <EmptyState inline title={t("No highlights or warranty yet")} />
         )}
       </Section>
 
@@ -1166,7 +1215,7 @@ function PackageEditor({ pkg, packages, services, editable, roofing, onSelect, s
           onAdded={() => {
             queryClient.invalidateQueries({ queryKey: ["service-materials", company.id] });
             refresh();
-            toast.success(`${picking.name} now has ABC materials`);
+            toast.success(t("{name} now has ABC materials", { name: picking.name }));
           }}
         />
       )}
@@ -1217,34 +1266,38 @@ function TypicalRoofPart({ pkg, byId, prices, save }: { pkg: RoofPackage; byId: 
   return (
     <Section
       className={styles.typicalSection}
-      title={`On a typical ${squares}-square roof`}
+      title={t("On a typical {squares}-square roof", { squares })}
       action={
         editable ? (
           <label className={styles.squares}>
-            Typical roof
+            {t("Typical roof")}
             <NumberInput className="input input-sm" inputMode="numeric" min={1} max={TYPICAL_SQUARES_MAX} step={1} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={saveDraft} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
-            squares
+            {t("squares")}
           </label>
         ) : undefined
       }
     >
       {figures ? (
-        <StatStrip label={`This package on a ${squares}-square roof`} className={styles.strip}>
-          <Stat label="Homeowner pays" value={formatMoney(figures.price)} />
-          <Stat label="Your cost" value={formatMoney(figures.cost)} />
-          <Stat label="Profit" value={formatMoney(figures.profit)} tone={figures.profit < 0 ? "danger" : undefined} />
-          {figures.margin !== null && <Stat label="Margin" value={`${figures.margin}%`} tone={low ? "warning" : undefined} note={low ? `Under ${LOW_MARGIN}%` : undefined} />}
+        <StatStrip label={t("This package on a {squares}-square roof", { squares })} className={styles.strip}>
+          <Stat label={t("Homeowner pays")} value={formatMoney(figures.price)} />
+          <Stat label={t("Your cost")} value={formatMoney(figures.cost)} />
+          <Stat label={t("Profit")} value={formatMoney(figures.profit)} tone={figures.profit < 0 ? "danger" : undefined} />
+          {figures.margin !== null && <Stat label={t("Margin")} value={`${figures.margin}%`} tone={low ? "warning" : undefined} note={low ? t("Under {pct}%", { pct: LOW_MARGIN }) : undefined} />}
         </StatStrip>
       ) : (
-        <p className={styles.note}>Nothing on this package comes to a price on this roof yet.</p>
+        <p className={styles.note}>{t("Nothing on this package comes to a price on this roof yet.")}</p>
       )}
       <div className={styles.notes}>
         <p className={styles.note}>
-          Every line on this package, on a {squares}-square roof with {roof.eave_ft + roof.rake_ft} ft of eaves and rakes and {roof.ridge_ft + roof.hip_ft} ft of ridges and hips.
+          {t("Every line on this package, on a {squares}-square roof with {eaves} ft of eaves and rakes and {ridges} ft of ridges and hips.", { squares, eaves: roof.eave_ft + roof.rake_ft, ridges: roof.ridge_ft + roof.hip_ft })}
         </p>
         {noCost.length > 0 && (
           <p className={styles.note}>
-            {noCost.join(", ")} {noCost.length === 1 ? "has" : "have"} no cost in your <Link to="/settings?tab=prices">price list</Link>, so the real margin is lower.
+            {noCost.length === 1 ? (
+              <T text="{names} has no cost in your <link>price list</link>, so the real margin is lower." names={t.locale === "en" ? noCost.join(", ") : andList(noCost, t)} link={(inner) => <Link to="/settings?tab=prices">{inner}</Link>} />
+            ) : (
+              <T text="{names} have no cost in your <link>price list</link>, so the real margin is lower." names={t.locale === "en" ? noCost.join(", ") : andList(noCost, t)} link={(inner) => <Link to="/settings?tab=prices">{inner}</Link>} />
+            )}
           </p>
         )}
       </div>
@@ -1268,7 +1321,7 @@ function PictureControl({ pkg, customer, children }: { pkg: RoofPackage; custome
     meta: { inline: true },
     mutationFn: async (file: File) => {
       const jpeg = await packagePicture(file);
-      if (!jpeg) throw new Error("Crewtavo can't open that picture here. Try a JPEG or PNG.");
+      if (!jpeg) throw new Error(t("Crewtavo can't open that picture here. Try a JPEG or PNG."));
       return setPackagePicture(pkg.id, jpeg);
     },
     onSuccess: (r) => saved({ picture: r.path, picture_width: r.width, picture_height: r.height }),
@@ -1285,17 +1338,17 @@ function PictureControl({ pkg, customer, children }: { pkg: RoofPackage; custome
       <div className={styles.pictureSide}>
         {children && (
           <>
-            <span className={styles.styleLabel}>{pkg.picture ? "Without a picture, its card shows:" : "Until it has a picture, its card shows:"}</span>
+            <span className={styles.styleLabel}>{pkg.picture ? t("Without a picture, its card shows:") : t("Until it has a picture, its card shows:")}</span>
             {children}
           </>
         )}
         <div className={styles.pictureButtons}>
           <Button size="sm" variant="ghost" icon="image" loading={set.isPending} done={setDone} slowHint={false} disabled={remove.isPending} onClick={() => input.current?.click()}>
-            {pkg.picture ? "Change picture" : "Add a picture"}
+            {pkg.picture ? t("Change picture") : t("Add a picture")}
           </Button>
-          {pkg.picture && <Button size="sm" variant="ghost" icon="x" loading={remove.isPending} disabled={set.isPending} onClick={() => remove.mutate()}>Remove picture</Button>}
+          {pkg.picture && <Button size="sm" variant="ghost" icon="x" loading={remove.isPending} disabled={set.isPending} onClick={() => remove.mutate()}>{t("Remove picture")}</Button>}
         </div>
-        <span className={styles.pictureHint}>A photo of the finished work or what goes in, so it's easy to pick. The {customer} sees it when it's one of the options.</span>
+        <span className={styles.pictureHint}>{t("A photo of the finished work or what goes in, so it's easy to pick. The {customer} sees it when it's one of the options.", { customer })}</span>
         <FormError error={set.error ?? remove.error} />
       </div>
       <input
@@ -1329,18 +1382,18 @@ function ContractPart({ pkg, editable, onChange }: { pkg: RoofPackage; editable:
   const full = pkg.section_ids.length >= PACKAGE_LIMITS.sections;
   const writes = canEditContracts(session);
   return (
-    <Section title="Contract" count={pkg.section_ids.length || undefined} action={writes && sections.length > 0 ? <Link to="/settings?tab=contracts">Contract terms</Link> : undefined}>
-      <p className={styles.note} style={{ marginBottom: sections.length && !library.isPending ? 4 : 0 }}>Sections that print on every estimate this package is on, after the ones every estimate has.</p>
+    <Section title={t("Contract")} count={pkg.section_ids.length || undefined} action={writes && sections.length > 0 ? <Link to="/settings?tab=contracts">{t("Contract terms")}</Link> : undefined}>
+      <p className={styles.note} style={{ marginBottom: sections.length && !library.isPending ? 4 : 0 }}>{t("Sections that print on every estimate this package is on, after the ones every estimate has.")}</p>
       {library.isPending ? (
         <Skeleton height={40} radius={8} style={{ marginTop: 12 }} />
       ) : library.error ? (
         <ErrorState compact error={library.error} onRetry={() => library.refetch()} />
       ) : !sections.length ? (
-        <EmptyState inline title="No contract sections yet">
-          {writes ? <>Write them in <Link to="/settings?tab=contracts">Settings → Contract terms</Link>, then pick the ones for this package here.</> : "The office writes them in Settings → Contract terms."}
+        <EmptyState inline title={t("No contract sections yet")}>
+          {writes ? <T text="Write them in <link>Settings → Contract terms</link>, then pick the ones for this package here." link={(inner) => <Link to="/settings?tab=contracts">{inner}</Link>} /> : t("The office writes them in Settings → Contract terms.")}
         </EmptyState>
       ) : (
-        <ul className={styles.sections} aria-label="Contract sections">
+        <ul className={styles.sections} aria-label={t("Contract sections")}>
           {sections.map((s) => {
             const on = pkg.section_ids.includes(s.id);
             return (
@@ -1349,7 +1402,7 @@ function ContractPart({ pkg, editable, onChange }: { pkg: RoofPackage; editable:
                   <input type="checkbox" checked={on} disabled={!editable || (!on && full)} onChange={(e) => onChange(toggleSection(sections, pkg.section_ids, s.id, e.target.checked))} />
                   <span>
                     {s.title}
-                    <span className={styles.sub}>{s.place === "signatures" ? "Above the signatures" : "On the terms pages"}{s.initials ? " · The customer initials it" : ""}</span>
+                    <span className={styles.sub}>{s.place === "signatures" ? t("Above the signatures") : t("On the terms pages")}{s.initials ? t(" · The customer initials it") : ""}</span>
                   </span>
                 </label>
               </li>
@@ -1406,38 +1459,38 @@ function AlwaysRow({
       <span className={styles.cellName}>
         <strong>{service.name}</strong>
         {!item && <span className={styles.sub}>{main}</span>}
-        {item && !service.active && <span className={styles.sub}>Turned off in your price list, so it's left off</span>}
+        {item && !service.active && <span className={styles.sub}>{t("Turned off in your price list, so it's left off")}</span>}
       </span>
       <span className={styles.cellHow}>
         {how ?? (
           item && editable ? (
             <label className={styles.count}>
-              Count it, starts at
+              {t("Count it, starts at")}
               <NumberInput className="input input-sm" inputMode="decimal" min={1} step={1} value={count} onChange={(e) => setCount(e.target.value)} onBlur={saveCount} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
             </label>
           ) : (
-            `Count it${item?.quantity ? ` (starts at ${item.quantity})` : ""}`
+            item?.quantity ? t("Count it (starts at {count})", { count: item.quantity }) : t("Count it")
           )
         )}
       </span>
-      <span className={`${styles.cellPrice} ${styles.num}`} data-label="Price">
+      <span className={`${styles.cellPrice} ${styles.num}`} data-label={t("Price")}>
         {unitPrice(price, service.unit, FORMAT)}
-        {followedPrice !== undefined && <span className={`${styles.sub} ${styles.follows}`}>Follows ABC</span>}
+        {followedPrice !== undefined && <span className={`${styles.sub} ${styles.follows}`}>{t("Follows ABC")}</span>}
       </span>
-      <span className={styles.cellCost} data-label={service.unit_cost !== null ? "Your cost" : undefined}>
-        {service.unit_cost !== null ? unitPrice(service.unit_cost, service.unit, FORMAT) : <span className="muted">No cost</span>}
+      <span className={styles.cellCost} data-label={service.unit_cost !== null ? t("Your cost") : undefined}>
+        {service.unit_cost !== null ? unitPrice(service.unit_cost, service.unit, FORMAT) : <span className="muted">{t("No cost")}</span>}
         {links.length > 0 ? (
-          <span className={styles.sub}>ABC {money(perUnit)} + labor {money(service.labor_cost ?? 0)}</span>
+          <span className={styles.sub}>{t("ABC {materials} + labor {labor}", { materials: money(perUnit), labor: money(service.labor_cost ?? 0) })}</span>
         ) : canPick && !item ? (
-          <button type="button" className={`link-btn ${styles.sub}`} onClick={onPick}>Pick ABC materials</button>
+          <button type="button" className={`link-btn ${styles.sub}`} onClick={onPick}>{t("Pick ABC materials")}</button>
         ) : null}
       </span>
-      <span className={`${styles.cellMargin} ${styles.num}`} data-label="Margin">
-        {low && <Icon name="alert" size={14} label={`Under ${LOW_MARGIN}%, a low margin`} />}
+      <span className={`${styles.cellMargin} ${styles.num}`} data-label={t("Margin")}>
+        {low && <Icon name="alert" size={14} label={t("Under {pct}%, a low margin", { pct: LOW_MARGIN })} />}
         {margin !== null ? `${margin}%` : null}
       </span>
       <span className={styles.cellRemove}>
-        {item && editable && <Button size="sm" variant="ghost" icon="x" aria-label={`Take ${service.name} off this package`} onClick={onRemove} />}
+        {item && editable && <Button size="sm" variant="ghost" icon="x" aria-label={t("Take {name} off this package", { name: service.name })} onClick={onRemove} />}
       </span>
     </li>
   );

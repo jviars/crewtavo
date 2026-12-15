@@ -13,6 +13,7 @@
  *
  * The management is the options bar's (quotes/QuoteOptions.tsx), laid out as the board's cards.
  */
+import { andList } from "@crewtavo/core/andList";
 import { STARTER_NOTE } from "@crewtavo/core/contracts";
 import { isExampleWarranty, PACKAGE_LIMITS } from "@crewtavo/core/presets";
 import { toCents } from "@crewtavo/core/money";
@@ -26,8 +27,9 @@ import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
 import { initials } from "@/components/ui/Avatar";
 import { formatMoney } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { T, t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
+import { canonicalTierWord, documentTierWord } from "../../documents/build";
 import { rangeWords as hubWords } from "../../hub/document";
 import { optionsOpen, quoteOptionsKey, removeOption, saveOption, showAsk, showOption, shownWords, type QuoteOptionRow } from "../../quotes/options";
 import { AddOptionsDialog } from "../../quotes/QuoteOptions";
@@ -54,7 +56,7 @@ export function optionCards(quote: EstimateQuote, settings: ReturnType<typeof ra
   const prices = optionPrices(quote);
   return leaningChoices(quote, settings).map(({ option, tier, range }) => ({
     option,
-    tier,
+    tier: tier ? documentTierWord(tier, t) : null,
     range,
     total: prices.find((p) => p.id === option.id)?.total ?? null,
     keeps: estimateFigures(quote, option.id)?.margin ?? null,
@@ -67,11 +69,11 @@ function RangePrice({ range, total }: { range: { low: number; high: number } | n
   if (range) {
     return (
       <p className={styles.optPrice}>
-        {formatMoney(range.low)} <small>to {formatMoney(range.high)}</small>
+        <T text="{low} <small>to {high}</small>" low={formatMoney(range.low)} high={formatMoney(range.high)} small={(inner) => <small>{inner}</small>} />
       </p>
     );
   }
-  return <p className={styles.optPrice}><small>{total === null ? "No lines yet" : formatMoney(total)}</small></p>;
+  return <p className={styles.optPrice}><small>{total === null ? t("No lines yet") : formatMoney(total)}</small></p>;
 }
 
 function CardBody({ card, pill }: { card: OptionCard; pill?: ReactNode }) {
@@ -86,8 +88,9 @@ function CardBody({ card, pill }: { card: OptionCard; pill?: ReactNode }) {
       <RangePrice range={card.range} total={card.total} />
       {card.total !== null && (
         <span className={styles.optSm}>
-          Estimate {formatMoney(card.total)}
-          {card.keeps !== null && ` · keeps ${card.keeps}%`}
+          {card.keeps !== null
+            ? t("Estimate {total} · keeps {margin}%", { total: formatMoney(card.total), margin: card.keeps })
+            : t("Estimate {total}", { total: formatMoney(card.total) })}
         </span>
       )}
       {line && <span className={`${styles.optSm} ${styles.optLine}`}>{line}</span>}
@@ -122,12 +125,12 @@ export function OptionCards({ quote, cards, viewed, onView, canSell, onChanged, 
     onChanged();
   };
   const show = useMutation({
-    meta: { success: "Option shown first", tone: "quote" },
+    meta: { success: t("Option shown first"), tone: "quote" },
     mutationFn: (optionId: string) => showOption(quote.id, optionId),
     onSuccess: changed,
   });
   const remove = useMutation({
-    meta: { success: (r: { options: unknown[] }) => (r.options.length ? "Option taken off" : "Back to a single estimate"), tone: "quote" },
+    meta: { success: (r: { options: unknown[] }) => (r.options.length ? t("Option taken off") : t("Back to a single estimate")), tone: "quote" },
     mutationFn: (optionId: string) => removeOption(quote.id, optionId),
     onSuccess: (_, optionId) => {
       if (viewed === optionId) onView(null);
@@ -142,9 +145,9 @@ export function OptionCards({ quote, cards, viewed, onView, canSell, onChanged, 
   const takeOff = async (option: QuoteOptionRow) => {
     const last = cards.length <= 2;
     const ok = await confirm({
-      title: `Take ${option.name} off this estimate?`,
-      body: last ? "Its lines go with it, and the estimate goes back to a single one with the other option's lines." : "Its lines go with it.",
-      confirmLabel: "Take it off",
+      title: t("Take {name} off this estimate?", { name: option.name }),
+      body: last ? t("Its lines go with it, and the estimate goes back to a single one with the other option's lines.") : t("Its lines go with it."),
+      confirmLabel: t("Take it off"),
       danger: true,
     });
     if (ok) remove.mutate(option.id);
@@ -162,7 +165,7 @@ export function OptionCards({ quote, cards, viewed, onView, canSell, onChanged, 
 
   return (
     <div className={styles.opts}>
-      <div className={styles.optRow} role="tablist" aria-label="Options on this estimate" onKeyDown={onKeys}>
+      <div className={styles.optRow} role="tablist" aria-label={t("Options on this estimate")} onKeyDown={onKeys}>
         {cards.map((card) => {
           const on = card.option.id === viewed;
           return (
@@ -179,7 +182,7 @@ export function OptionCards({ quote, cards, viewed, onView, canSell, onChanged, 
             >
               <CardBody card={card} pill={card.shown ? <span className={styles.optShown}>{words.chip}</span> : null} />
               {isExampleWarranty(card.option.warranty) && (
-                <span className={styles.optFlag}><Icon name="alert" size={12} />Example warranty</span>
+                <span className={styles.optFlag}><Icon name="alert" size={12} />{t("Example warranty")}</span>
               )}
             </button>
           );
@@ -187,7 +190,7 @@ export function OptionCards({ quote, cards, viewed, onView, canSell, onChanged, 
         {open && cards.length < MAX_OPTIONS && (
           <button type="button" className={styles.optAdd} onClick={() => setAdding("add")}>
             <Icon name="plus" size={16} />
-            Add an option
+            {t("Add an option")}
           </button>
         )}
       </div>
@@ -196,23 +199,23 @@ export function OptionCards({ quote, cards, viewed, onView, canSell, onChanged, 
           {current.shown ? (
             <span className={styles.quiet}>{words.note}</span>
           ) : (
-            <Button size="sm" variant="ghost" icon="check" loading={show.isPending} onClick={() => void choose(current.option)}>Show {current.option.name} first</Button>
+            <Button size="sm" variant="ghost" icon="check" loading={show.isPending} onClick={() => void choose(current.option)}>{t("Show {name} first", { name: current.option.name })}</Button>
           )}
           <span className="grow" />
           <Menu
-            label={`More for ${current.option.name}`}
+            label={t("More for {name}", { name: current.option.name })}
             title={current.option.name}
             triggerClassName="btn btn-sm btn-ghost btn-icon"
             items={[
-              { label: "Edit this option", icon: "edit", kbd: "E", onSelect: () => setEditing(current.option) },
-              { label: "Start over from packages", icon: "refresh", onSelect: () => setAdding("startOver") },
+              { label: t("Edit this option"), icon: "edit", kbd: "E", onSelect: () => setEditing(current.option) },
+              { label: t("Start over from packages"), icon: "refresh", onSelect: () => setAdding("startOver") },
               { separator: true },
-              { label: "Take this option off", icon: "trash", danger: true, disabled: remove.isPending, onSelect: () => void takeOff(current.option) },
+              { label: t("Take this option off"), icon: "trash", danger: true, disabled: remove.isPending, onSelect: () => void takeOff(current.option) },
             ]}
           />
         </div>
       ) : signed && cards.some((c) => c.shown) ? (
-        <p className={styles.quiet}>They chose {cards.find((c) => c.shown)!.option.name}. {words.note}</p>
+        <p className={styles.quiet}>{t("They chose {name}.", { name: cards.find((c) => c.shown)!.option.name })} {words.note}</p>
       ) : null}
       {adding && (
         <AddOptionsDialog
@@ -246,7 +249,7 @@ export function OptionCards({ quote, cards, viewed, onView, canSell, onChanged, 
 /** The options the homeowner said yes to, read only: the one the visit opens at is marked. */
 export function ChosenCards({ cards, pill }: { cards: OptionCard[]; pill: string }) {
   return (
-    <ul className={styles.optRow} aria-label="The options">
+    <ul className={styles.optRow} aria-label={t("The options")}>
       {cards.map((card) => (
         <li key={card.option.id} className={styles.opt} data-on={card.shown || undefined}>
           <CardBody card={card} pill={card.shown && pill ? <span className={styles.optPick}>{pill}</span> : null} />
@@ -264,7 +267,10 @@ export function RangeLine({ low, high, marks }: { low: number; high: number; mar
   const span = Math.max(toCents(high) - toCents(low), 1);
   const at = (v: number) => Math.min(1, Math.max(0, (toCents(v) - toCents(low)) / span));
   const top = marks.length ? Math.max(...marks.map((m) => at(m.value))) : 1;
-  const label = `The range, ${formatMoney(low)} to ${formatMoney(high)}${marks.length ? `, with ${marks.map((m) => `${m.label} at ${formatMoney(m.value)}`).join(", ")}` : ""}`;
+  const range = t("{low} to {high}", { low: formatMoney(low), high: formatMoney(high) });
+  const names = marks.map((m) => t("{label} at {value}", { label: m.label, value: formatMoney(m.value) }));
+  const marksText = t.locale === "en" ? names.join(", ") : andList(names, t);
+  const label = marks.length ? t("The range, {range}, with {marks}", { range, marks: marksText }) : t("The range, {range}", { range });
   return (
     <div className={styles.rangeLine} role="img" aria-label={label}>
       <div className={styles.rail}>
@@ -276,8 +282,8 @@ export function RangeLine({ low, high, marks }: { low: number; high: number; mar
         ))}
       </div>
       <div className={styles.ends}>
-        <span><b>{formatMoney(low)}</b> low</span>
-        <span>high <b>{formatMoney(high)}</b></span>
+        <span><T text="<b>{low}</b> low" low={formatMoney(low)} b={(inner) => <b>{inner}</b>} /></span>
+        <span><T text="high <b>{high}</b>" high={formatMoney(high)} b={(inner) => <b>{inner}</b>} /></span>
       </div>
     </div>
   );
@@ -295,7 +301,7 @@ export function HomeownerPaper({ quote, range, cards, first }: { quote: Estimate
   const contact = [where, company.phone].filter(Boolean).join(" · ");
   const street = quote.property?.line1;
   return (
-    <figure className={styles.paperGround} aria-label={`What ${first ?? "the homeowner"} will see, in short`}>
+    <figure className={styles.paperGround} aria-label={t("What {who} will see, in short", { who: first ?? t("the homeowner") })}>
       <div className={styles.sheet}>
         <div className={styles.lh}>
           <span className={styles.lhTile} aria-hidden="true">{initials(company.name)}</span>
@@ -303,27 +309,27 @@ export function HomeownerPaper({ quote, range, cards, first }: { quote: Estimate
             <b>{company.name}</b>
             {contact && <small>{contact}</small>}
           </span>
-          <span className={styles.lhNo}>Roof estimate{quote.number ? ` #${quote.number}` : ""}</span>
+          <span className={styles.lhNo}>{quote.number ? t("Roof estimate #{number}", { number: quote.number }) : t("Roof estimate")}</span>
         </div>
-        <h4 className={styles.paperHead}>{words.heading}{street ? `, ${street}` : ""}</h4>
+        <h4 className={styles.paperHead}>{street ? t("{heading}, {street}", { heading: words.heading, street }) : words.heading}</h4>
         {cards.length > 0 ? (
           <ul className={styles.pl}>
             {cards.map((c) => (
               <li key={c.option.id}>
                 <span><b>{c.option.name}</b>{c.option.warranty?.trim() ? ` · ${c.option.warranty.trim()}` : ""}</span>
-                <span>{c.range ? `${formatMoney(c.range.low)} to ${formatMoney(c.range.high)}` : "Ask us about this one"}</span>
+                <span>{c.range ? t("{low} to {high}", { low: formatMoney(c.range.low), high: formatMoney(c.range.high) }) : t("Ask us about this one")}</span>
               </li>
             ))}
           </ul>
         ) : null}
         <p className={styles.paperTot}>
-          <span>{cards.length > 1 ? "From" : "Estimated price"}</span>
-          <span>{formatMoney(range.low)} to {formatMoney(range.high)}</span>
+          <span>{cards.length > 1 ? t("From") : t("Estimated price")}</span>
+          <span>{t("{low} to {high}", { low: formatMoney(range.low), high: formatMoney(range.high) })}</span>
         </p>
         <p className={styles.paperWhy}>{words.why}</p>
         <div className={styles.paperBtns} aria-hidden="true">
-          <span className={styles.paperYes}>Yes, send someone out</span>
-          <span className={styles.paperAsk}>I have a question</span>
+          <span className={styles.paperYes}>{t("Yes, send someone out")}</span>
+          <span className={styles.paperAsk}>{t("I have a question")}</span>
         </div>
       </div>
     </figure>
@@ -334,16 +340,16 @@ export function HomeownerPaper({ quote, range, cards, first }: { quote: Estimate
 function EditOptionDialog({ option, onClose, onSaved }: { option: QuoteOptionRow; onClose: () => void; onSaved: () => void }) {
   const tiersId = useId();
   const [name, setName] = useState(option.name);
-  const [tier, setTier] = useState(option.tier ?? "");
+  const [tier, setTier] = useState(option.tier ? documentTierWord(option.tier, t) : "");
   const [highlights, setHighlights] = useState(option.highlights);
   const [warranty, setWarranty] = useState(option.warranty);
   const save = useMutation({
-    meta: { inline: true, success: "Option saved", tone: "quote" },
-    mutationFn: () => saveOption(option.id, { name: name.trim(), tier: tier.trim() || null, highlights: cleanHighlights(highlights), warranty: warranty.trim() }),
+    meta: { inline: true, success: t("Option saved"), tone: "quote" },
+    mutationFn: () => saveOption(option.id, { name: name.trim(), tier: tier.trim() ? canonicalTierWord(tier, t) : null, highlights: cleanHighlights(highlights), warranty: warranty.trim() }),
     onSuccess: onSaved,
   });
   return (
-    <Dialog open onClose={onClose} title="Edit this option" description="What the customer reads on its card. Its lines are changed on the estimate.">
+    <Dialog open onClose={onClose} title={t("Edit this option")} description={t("What the customer reads on its card. Its lines are changed on the estimate.")}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -351,24 +357,24 @@ function EditOptionDialog({ option, onClose, onSaved }: { option: QuoteOptionRow
         }}
       >
         <div className={styles.nameRow}>
-          <Field label="Name" className={styles.nameField}>
+          <Field label={t("Name")} className={styles.nameField}>
             <input className="input" required value={name} maxLength={PACKAGE_LIMITS.name} onChange={(e) => setName(e.target.value.trimStart())} />
           </Field>
-          <Field label="Tier" optional className={styles.tierField}>
-            <input className="input" list={tiersId} value={tier} maxLength={PACKAGE_LIMITS.tier} placeholder="Good, Better…" onChange={(e) => setTier(e.target.value)} />
+          <Field label={t("Tier")} optional className={styles.tierField}>
+            <input className="input" list={tiersId} value={tier} maxLength={PACKAGE_LIMITS.tier} placeholder={t("Good, Better…")} onChange={(e) => setTier(e.target.value)} />
             <TierWords id={tiersId} />
           </Field>
         </div>
         <HighlightsField value={highlights} onChange={setHighlights} />
-        <Field label="Warranty" optional hint="One line: what it covers, and for how long.">
+        <Field label={t("Warranty")} optional hint={t("One line: what it covers, and for how long.")}>
           <textarea className="textarea" rows={2} style={{ minHeight: 0 }} value={warranty} maxLength={PACKAGE_LIMITS.warranty} onChange={(e) => setWarranty(e.target.value)} />
         </Field>
         {isExampleWarranty(warranty) && <p className="callout callout-info" style={{ margin: 0 }}>{t(STARTER_NOTE)}</p>}
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>

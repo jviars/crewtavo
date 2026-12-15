@@ -274,10 +274,12 @@ export async function sendSignedCopy(s: SigningScope, id: string, body: CopyBody
 async function deliverCopy(s: SigningScope, quote: Quote, company: Company, links: { own: string; office: string; kept: string }, body: CopyBody): Promise<{ sent: boolean; reason?: string }> {
   installSpanish();
   const client = quote.client as { display_name: string; email: string | null; phone: string | null; locale?: string | null } | null;
-  // The client's own language first, then the business's; English while nobody may choose one.
+  // What the client receives is in their own language first, then the business's; English while
+  // nobody may choose one. The reason returned to the office stays in canonical English, as the
+  // estimate send's reasons do, and the screen showing it translates it for whoever is looking.
   const businessLocale = (company.settings as Record<string, unknown> | null)?.locale;
   const t = translator(isLocale(client?.locale) ? client!.locale : isLocale(businessLocale) ? businessLocale : null);
-  const who = client?.display_name || t("this client");
+  const who = client?.display_name || "this client";
   const intro = t("Here's your signed estimate from {company}. You can view, print or save it any time:", { company: company.name });
   const email = (link: string) => `${t("Hi {name},", { name: firstName(client?.display_name) })}\n\n${intro}\n\n${link}\n\n${t("Thanks,")}\n${company.name}`;
   const sms = (link: string) => t("{company}: Here's your signed estimate. You can view, print or save it any time: {link}", { company: company.name, link });
@@ -287,8 +289,8 @@ async function deliverCopy(s: SigningScope, quote: Quote, company: Company, link
   try {
     if (body.channel === "email") {
       const to = body.to || client?.email;
-      if (!to) return { sent: false, reason: t("Add an email address for {who} first.", { who }) };
-      if (!isEmail(to)) return { sent: false, reason: t("That email address doesn't look right.") };
+      if (!to) return { sent: false, reason: `Add an email address for ${who} first.` };
+      if (!isEmail(to)) return { sent: false, reason: "That email address doesn't look right." };
       const footer = [company.name, companyAddress(company.address as Record<string, string>), company.phone].filter(Boolean).join(" · ");
       const text = email(linkFor("email", to));
       result = await sendEmail(
@@ -298,7 +300,7 @@ async function deliverCopy(s: SigningScope, quote: Quote, company: Company, link
       );
     } else {
       const to = body.to || client?.phone;
-      if (!to) return { sent: false, reason: t("Add a phone number for {who} first.", { who }) };
+      if (!to) return { sent: false, reason: `Add a phone number for ${who} first.` };
       // Not to their own phone after they texted STOP; another number is the office's to text.
       // A signed estimate always has its client: a quote template is never signed.
       const { data: texted } = await s.db.from("clients").select("id, phone, sms_opt_out_at").eq("id", quote.client_id!).maybeSingle();
@@ -311,7 +313,7 @@ async function deliverCopy(s: SigningScope, quote: Quote, company: Company, link
   } catch (error) {
     console.error("Couldn't send the signed copy", error);
     reportError(error, { feature: "signed copy" });
-    return { sent: false, reason: t("Couldn't send it just now. Try again in a minute.") };
+    return { sent: false, reason: "Couldn't send it just now. Try again in a minute." };
   }
   if (result.sent) {
     const logged = await s.db.from("messages").insert({

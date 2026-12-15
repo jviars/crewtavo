@@ -360,13 +360,13 @@ describe("a language the device can't keep", () => {
 
 describe("the language the page says it's in (<html lang>)", () => {
   it("is Spanish on the crew's screens for someone using Spanish, and English on the office's, which still are", () => {
-    for (const path of ["/field", "/field/visits/v1", "/chat", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/", "/requests", "/requests/r1", "/clients", "/clients/c1", "/clients/duplicates", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts", "/measure"]) {
+    for (const path of ["/field", "/field/visits/v1", "/chat", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/", "/requests", "/requests/r1", "/clients", "/clients/c1", "/clients/duplicates", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts", "/measure", "/roofing", "/roofing/r1", "/roofing/packages", "/roofing/catalog", "/packages"]) {
       expect(screenLang("es", path), path).toBe("es");
       expect(screenLang("en", path), path).toBe("en");
     }
     // The iPad site visit is the homeowner's screen, so it says their language too.
     for (const path of ["/roofing/r1/visit", "/roofing/r1/sign", "/roofing/r1/signed"]) expect(screenLang("es", path), path).toBe("es");
-    for (const path of ["/finance", "/chat/settings", "/kb/new", "/marketing", "/roofing/r1", "/inventory/orders/o1"]) expect(screenLang("es", path), path).toBe("en");
+    for (const path of ["/finance", "/chat/settings", "/kb/new", "/marketing", "/inventory/orders/o1"]) expect(screenLang("es", path), path).toBe("en");
     expect(screenLang("es", "/settings", "?tab=profile")).toBe("es");
     expect(screenLang("es", "/settings", "?tab=company")).toBe("es");
     expect(screenLang("es", "/settings", "?tab=team")).toBe("en");
@@ -441,7 +441,7 @@ describe("a client page's language", () => {
 
 describe("dates and times", () => {
   it("are Spanish on the screens that are in Spanish, and English on the office's, for someone using Spanish", () => {
-    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/oauth/consent", "/", "/requests/r1", "/clients", "/clients/c1", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts", "/measure"]) {
+    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/oauth/consent", "/", "/requests/r1", "/clients", "/clients/c1", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts", "/measure", "/roofing", "/roofing/r1", "/roofing/packages", "/roofing/catalog", "/packages"]) {
       expect(screenIntlLocale("es", path), path).toBe("es-US");
       expect(screenIntlLocale("en", path), path).toBe("en-US");
     }

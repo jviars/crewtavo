@@ -548,6 +548,15 @@ describe("pictures of the price list", () => {
     expect(drawn.map(([name]) => [name, pictureFor(name)])).toEqual(drawn);
   });
 
+  it("draws a Spanish or renamed preset item by its stable key", () => {
+    expect(pictureFor("Retiro y desecho del techo anterior", "tear-off-and-disposal")).toBe("tearOff");
+    expect(pictureFor("Retiro de segunda capa", "tear-off-second-layer")).toBe("tearOff");
+    expect(pictureFor("Tablero podrido", "rotten-decking")).toBe("decking");
+    expect(pictureFor("Flashing de chimenea", "chimney-flashing")).toBe("chimneyFlash");
+    expect(pictureFor("The customer's words", "rotten-decking")).toBe("decking");
+    expect(pictureFor("Tablero podrido")).toBe("house");
+  });
+
   it("draws a house for anything else, a backyard deck included", () => {
     expect(pictureFor("Architectural shingle roof")).toBe("house");
     expect(pictureFor("Composite deck")).toBe("house");

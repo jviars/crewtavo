@@ -22,6 +22,7 @@ import { capital, dayText, hasRange, homeownerName, notesTitle, rangeState } fro
 import type { SendChannel, SendMode } from "./RangeCard";
 import flow from "./flow.module.css";
 import styles from "./project.module.css";
+import { t } from "@/lib/i18n";
 
 export function VisitMain({ quote, takeoff, packageName, salesperson, canSell, onSend }: {
   quote: EstimateQuote;
@@ -40,18 +41,20 @@ export function VisitMain({ quote, takeoff, packageName, salesperson, canSell, o
   const cards = useMemo(() => optionCards(quote, settings), [quote, settings]);
   // Without options, the estimate is the one card: its package and the range they said yes to.
   const single: OptionCard[] = !cards.length && hasRange(quote)
-    ? [{ option: { id: "estimate", quote_id: quote.id, package_id: quote.roof_package_id, name: packageName ?? "The estimate", tier: null, picture: null, picture_width: null, picture_height: null, style: "other", highlights: [], warranty: "", section_ids: [], sort: 0 }, tier: null, range: { low: quote.range_low, high: quote.range_high }, total: Number(quote.total), keeps: null, shown: true }]
+    ? [{ option: { id: "estimate", quote_id: quote.id, package_id: quote.roof_package_id, name: packageName ?? t("The estimate"), tier: null, picture: null, picture_width: null, picture_height: null, style: "other", highlights: [], warranty: "", section_ids: [], sort: 0 }, tier: null, range: { low: quote.range_low, high: quote.range_high }, total: Number(quote.total), keeps: null, shown: true }]
     : [];
   const shown = cards.length ? cards : single;
   const yesAt = quote.range_accepted_at;
   const exact = state === "exact";
-  const title = exact ? `What ${first ?? "the homeowner"} has` : `What ${first ?? "the homeowner"} said yes to`;
+  const title = exact ? t("What {who} has", { who: first ?? t("the homeowner") }) : t("What {who} said yes to", { who: first ?? t("the homeowner") });
   const sub = exact
     ? quote.priced_on_site_at
-      ? `priced on site ${dayText(quote.priced_on_site_at, tz)}: ${formatMoney(quote.total)}`
-      : `the exact price, sent ${quote.exact_sent_at ? dayText(quote.exact_sent_at, tz) : ""} to sign online`
+      ? t("priced on site {date}: {total}", { date: dayText(quote.priced_on_site_at, tz), total: formatMoney(quote.total) })
+      : quote.exact_sent_at
+        ? t("the exact price, sent {date} to sign online", { date: dayText(quote.exact_sent_at, tz) })
+        : t("the exact price, sent to sign online")
     : yesAt
-      ? `${dayText(yesAt, tz)} at ${formatTime(yesAt, tz)}`
+      ? t("{day} at {time}", { day: dayText(yesAt, tz), time: formatTime(yesAt, tz) })
       : null;
 
   return (
@@ -60,9 +63,9 @@ export function VisitMain({ quote, takeoff, packageName, salesperson, canSell, o
         <MainSection
           title={title}
           sub={sub}
-          action={canSell && !exact && <button type="button" className={flow.linkBtn} onClick={() => onSend("exact")}>Send it to sign online</button>}
+          action={canSell && !exact && <button type="button" className={flow.linkBtn} onClick={() => onSend("exact")}>{t("Send it to sign online")}</button>}
         >
-          <ChosenCards cards={shown} pill={cards.length > 1 ? "The visit opens here" : ""} />
+          <ChosenCards cards={shown} pill={cards.length > 1 ? t("The visit opens here") : ""} />
         </MainSection>
       )}
       <OnTheRoof quote={quote} takeoff={takeoff} />
@@ -71,7 +74,7 @@ export function VisitMain({ quote, takeoff, packageName, salesperson, canSell, o
           quoteId={quote.id}
           composer="office"
           title={notesTitle(salesperson)}
-          placeholder={`Anything ${firstName(salesperson) || "they"} should know: the gate code, the dog, what ${who} mentioned…`}
+          placeholder={firstName(salesperson) ? t("Anything {name} should know: the gate code, the dog, what {who} mentioned…", { name: firstName(salesperson), who }) : t("Anything they should know: the gate code, the dog, what {who} mentioned…", { who })}
           bare
         />
       </div>
@@ -97,13 +100,13 @@ function OnTheRoof({ quote, takeoff }: { quote: EstimateQuote; takeoff: TakeoffR
   // The package's first few, in its own order, then the rest a tap away.
   const shown = all ? list : list.slice(0, FIRST_CHECKS);
   return (
-    <MainSection title="On the roof" sub="what to look at, and what each adds if it's needed; it's the same list on the iPad">
+    <MainSection title={t("On the roof")} sub={t("what to look at, and what each adds if it's needed; it's the same list on the iPad")}>
       <table className={styles.checks}>
         <thead>
           <tr>
-            <th scope="col">Check</th>
-            <th scope="col">If it's needed</th>
-            <th scope="col"><span className="sr-only">On the estimate</span></th>
+            <th scope="col">{t("Check")}</th>
+            <th scope="col">{t("If it's needed")}</th>
+            <th scope="col"><span className="sr-only">{t("On the estimate")}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -111,14 +114,14 @@ function OnTheRoof({ quote, takeoff }: { quote: EstimateQuote; takeoff: TakeoffR
             <tr key={s.id}>
               <th scope="row">{s.name}</th>
               <td>{capital(quickAddPrice(s, vars))}</td>
-              <td className={styles.checkOn}>{onIt.has(s.id) && <span className={styles.inPill}>On the estimate</span>}</td>
+              <td className={styles.checkOn}>{onIt.has(s.id) && <span className={styles.inPill}>{t("On the estimate")}</span>}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {list.length > FIRST_CHECKS && (
         <button type="button" className={flow.linkBtn} aria-expanded={all} onClick={() => setAll((v) => !v)}>
-          {all ? "Show fewer" : `Show the other ${list.length - FIRST_CHECKS}`}
+          {all ? t("Show fewer") : t.plural(list.length - FIRST_CHECKS, { one: "Show the other {count}", other: "Show the other {count}" }, { count: list.length - FIRST_CHECKS })}
         </button>
       )}
     </MainSection>

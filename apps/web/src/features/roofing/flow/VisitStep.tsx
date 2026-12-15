@@ -5,7 +5,9 @@
  * the homeowner got a copy, what changed on site against the range they said yes to, the signed
  * price and its margin, the notes and photos, and the signed document to open or print.
  */
+import { andList } from "@crewtavo/core/andList";
 import { lineChanges, rangeSettings } from "@crewtavo/core/estimates";
+import { translator } from "@crewtavo/core/i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -23,6 +25,7 @@ import { siteVisitsKey } from "./projects";
 import type { SendChannel, SendMode } from "./RangeCard";
 import { SignedEstimate } from "./SignedEstimate";
 import styles from "./flow.module.css";
+import { clientLocale, T, t } from "@/lib/i18n";
 
 /**
  * Booking the site visit, or moving the one booked: the visit (on the schedule like any), when it
@@ -36,11 +39,16 @@ export function useVisitBooking(quote: EstimateQuote) {
   const [booking, setBooking] = useState<VisitInput | null>(null);
   // On the schedule like any visit: whoever goes out sees it on their day, and it opens this estimate.
   const when = visit ? siteVisitWhen(visit, company.timezone, companyCountry()) : null;
-  const going = (visit?.assignees ?? []).map((a) => firstName(personName(team.data, a.user_id))).filter(Boolean).join(" and ");
-  const place = { quote_id: quote.id, property_id: quote.property?.id ?? null, context: { label: `Estimate #${quote.number ?? ""} · ${quote.client?.display_name ?? ""}`, to: `/roofing/${quote.id}` } };
+  const people = (visit?.assignees ?? []).map((a) => firstName(personName(team.data, a.user_id))).filter(Boolean);
+  const going = t.locale === "en" ? people.join(" and ") : andList(people, t);
+  const place = { quote_id: quote.id, property_id: quote.property?.id ?? null, context: { label: t("Estimate #{number} · {client}", { number: quote.number ?? "", client: quote.client?.display_name ?? "" }), to: `/roofing/${quote.id}` } };
   // The homeowner is told like any visit ("Your Roof estimate visit is booked for Wednesday…", the
-  // business's visit_scheduled rule), so the title is one that reads right in that sentence.
-  const book = (): VisitInput => ({ ...place, title: "Roof estimate", kind: "assessment", assignee_ids: quote.salesperson_id ? [quote.salesperson_id] : [] });
+  // business's visit_scheduled rule), whose template inserts the saved title raw. That title is also
+  // editable business data rather than a key with a generated/original pair, so this one is generated
+  // in the homeowner's language and then treated like any other visit name on office screens.
+  const clientT = translator(clientLocale(quote.client?.locale, company.settings?.locale));
+  // i18n-ignore: the visit title is saved in the homeowner's language through clientT, not the office screen's language.
+  const book = (): VisitInput => ({ ...place, title: clientT("Roof estimate"), kind: "assessment", assignee_ids: quote.salesperson_id ? [quote.salesperson_id] : [] });
   const change = (): VisitInput => ({ ...visit!, ...place, assignee_ids: visit!.assignees.map((a) => a.user_id) });
   const closeBooking = () => {
     setBooking(null);
@@ -77,8 +85,8 @@ export function VisitStep({ quote, extras, salesperson, current, canSell, onSend
   const rep = firstName(salesperson);
 
   if (state === "signed") return <SignedView quote={quote} extras={extras} salesperson={salesperson} canSell={canSell} />;
-  if (!quote.lines.length) return <p className={styles.note}>Price the estimate first; the iPad shows the same list.</p>;
-  if (state === "closed") return <p className={styles.note}>This estimate was marked {quote.status === "lost" ? "lost" : "archived"}. Pick it up again from the quote to visit.</p>;
+  if (!quote.lines.length) return <p className={styles.note}>{t("Price the estimate first; the iPad shows the same list.")}</p>;
+  if (state === "closed") return <p className={styles.note}>{quote.status === "lost" ? t("This estimate was marked lost. Pick it up again from the quote to visit.") : t("This estimate was marked archived. Pick it up again from the quote to visit.")}</p>;
 
   // Only a price set on the iPad counts as priced on site; the office sending the exact price
   // instead of the range (exact_sent_at) means nobody has been out yet.
@@ -89,29 +97,33 @@ export function VisitStep({ quote, extras, salesperson, current, canSell, onSend
     <div className={styles.stepBody}>
       <p className={styles.stepLead}>
         {priced
-          ? `${rep || "Your salesperson"} set the price on site ${dayText(priced, company.timezone)}: ${money(quote.total)}. Open the site visit to sign with ${who}.`
+          ? t("{rep} set the price on site {date}: {total}. Open the site visit to sign with {who}.", { rep: rep || t("Your salesperson"), date: dayText(priced, company.timezone), total: money(quote.total), who })
           : emailed
-            ? `You sent ${who} the exact price on ${dayText(emailed, company.timezone)} to sign online. ${rep || "Whoever goes out"} can still check the roof and sign with ${who} on the iPad.`
-            : `${rep || "Whoever goes out"} checks the roof and signs with ${who} on the iPad.`}
+            ? t("You sent {who} the exact price on {date} to sign online. {rep} can still check the roof and sign with {homeowner} on the iPad.", { who, date: dayText(emailed, company.timezone), rep: rep || t("Whoever goes out"), homeowner: who })
+            : t("{rep} checks the roof and signs with {who} on the iPad.", { rep: rep || t("Whoever goes out"), who })}
       </p>
       {when && (
         <p className={styles.booked}>
           <Icon name="calendar" size={14} />
-          <span>On the schedule for <strong>{when}</strong>{going ? ` with ${going}` : ""}.</span>
-          {canSell && <button type="button" className={styles.linkBtn} onClick={booking.open}>Change</button>}
+          <span>
+            {going
+              ? <T text="On the schedule for <strong>{when}</strong> with {going}." when={when} going={going} strong={(inner) => <strong>{inner}</strong>} />
+              : <T text="On the schedule for <strong>{when}</strong>." when={when} strong={(inner) => <strong>{inner}</strong>} />}
+          </span>
+          {canSell && <button type="button" className={styles.linkBtn} onClick={booking.open}>{t("Change")}</button>}
         </p>
       )}
       {canSell && (
         <div className={styles.actions}>
           <Button variant={current ? "primary" : undefined} icon="tablet" onClick={() => navigate(`/roofing/${quote.id}/visit`)}>
-            {priced ? "Open the site visit" : "Start the site visit"}
+            {priced ? t("Open the site visit") : t("Start the site visit")}
           </Button>
           {/* One left unscheduled is given its time, not booked a second time. */}
-          {!when && !priced && <Button icon="calendar" onClick={booking.open}>Book a time</Button>}
-          <Button icon="send" onClick={() => onSend("exact")}>Send it to sign online</Button>
+          {!when && !priced && <Button icon="calendar" onClick={booking.open}>{t("Book a time")}</Button>}
+          <Button icon="send" onClick={() => onSend("exact")}>{t("Send it to sign online")}</Button>
         </div>
       )}
-      <p className={styles.note}>On the iPad: the same list, bigger. Check it on the roof, add what's found, set the exact price, then sign together.</p>
+      <p className={styles.note}>{t("On the iPad: the same list, bigger. Check it on the roof, add what's found, set the exact price, then sign together.")}</p>
       {booking.dialog}
     </div>
   );
@@ -135,7 +147,7 @@ function SignedView({ quote, extras, salesperson, canSell }: { quote: EstimateQu
   // Whoever signed for the business on site, else whoever the visit was booked for.
   const rep = firstName(approval?.company?.name ?? salesperson);
   const onSite = approval?.method === "in_person";
-  const changedTitle = !ranged ? "The signed price" : onSite ? `What ${rep || "they"} changed on site` : "What changed since the range";
+  const changedTitle = !ranged ? t("The signed price") : onSite ? (rep ? t("What {rep} changed on site", { rep }) : t("What they changed on site")) : t("What changed since the range");
   const discount = Number(quote.discount_amount);
   const canCopy = canSell && approval?.method !== "manual" && !copy && copies.isSuccess && Boolean(quote.client?.email);
 
@@ -148,7 +160,7 @@ function SignedView({ quote, extras, salesperson, canSell }: { quote: EstimateQu
           {signedSentence(approval, quote.approved_at, company.name, company.timezone)}
           {copy ? ` ${copy}` : ""}
         </div>
-        {canCopy && <Button size="sm" icon="mail" loading={sendCopy.isPending} onClick={() => sendCopy.mutate("email")}>Email {who} a copy</Button>}
+        {canCopy && <Button size="sm" icon="mail" loading={sendCopy.isPending} onClick={() => sendCopy.mutate("email")}>{t("Email {who} a copy", { who })}</Button>}
       </div>
 
       <div className={styles.signedGrid}>
@@ -159,23 +171,27 @@ function SignedView({ quote, extras, salesperson, canSell }: { quote: EstimateQu
               {ranged && (
                 <>
                   <div className={`${styles.compareRow} ${styles.compareMuted}`}>
-                    <span>The range you sent{quote.range_accepted_at ? `, ${who} said yes ${dayText(quote.range_accepted_at, company.timezone)}` : ""}</span>
+                    <span>
+                      {quote.range_accepted_at
+                        ? t("The range you sent, {who} said yes {date}", { who, date: dayText(quote.range_accepted_at, company.timezone) })
+                        : t("The range you sent")}
+                    </span>
                     <span>{rangeWords({ low: quote.range_low!, high: quote.range_high! })}</span>
                   </div>
                   <div className={styles.changes}>
-                    <ChangeList changes={changes} empty={<p className={styles.note}>Nothing changed. It was signed just as the estimate went out.</p>} />
+                    <ChangeList changes={changes} empty={<p className={styles.note}>{t("Nothing changed. It was signed just as the estimate went out.")}</p>} />
                   </div>
                 </>
               )}
               {discount > 0 && (
                 <div className={styles.compareRow}>
-                  <span>Discount</span>
+                  <span>{t("Discount")}</span>
                   <span>{signedMoney(-discount)}</span>
                 </div>
               )}
               <div className={styles.compareTotal}>
                 <span>
-                  <strong>Signed price</strong>
+                  <strong>{t("Signed price")}</strong>
                   {pill && <StatusPill label={pill.label} tone={pill.tone} />}
                 </span>
                 <strong>{money(quote.total)}</strong>
@@ -184,18 +200,28 @@ function SignedView({ quote, extras, salesperson, canSell }: { quote: EstimateQu
                 <p className={styles.marginLine} data-low={figures.margin < LOW_MARGIN || undefined}>
                   {figures.pricedAt && <AbcBadge />}
                   <span>
-                    <strong>{figures.margin}% margin</strong>
-                    {figures.pricedAt ? " at the ABC Supply prices it was signed with" : " at your price list's costs"}
-                    {figures.costPartial ? ". Some lines have no cost, so it's really lower." : ""}
+                    {figures.costPartial ? (
+                      <T
+                        text={figures.pricedAt ? "<strong>{margin}% margin</strong> at the ABC Supply prices it was signed with. Some lines have no cost, so it's really lower." : "<strong>{margin}% margin</strong> at your price list's costs. Some lines have no cost, so it's really lower."}
+                        margin={figures.margin}
+                        strong={(inner) => <strong>{inner}</strong>}
+                      />
+                    ) : (
+                      <T
+                        text={figures.pricedAt ? "<strong>{margin}% margin</strong> at the ABC Supply prices it was signed with" : "<strong>{margin}% margin</strong> at your price list's costs"}
+                        margin={figures.margin}
+                        strong={(inner) => <strong>{inner}</strong>}
+                      />
+                    )}
                   </span>
                 </p>
               )}
             </div>
           </section>
 
-          <NotesThread quoteId={quote.id} composer="office" title="Notes" placeholder="Add a note for the crew: where the dumpster goes, the gate code…" bare />
+          <NotesThread quoteId={quote.id} composer="office" title={t("Notes")} placeholder={t("Add a note for the crew: where the dumpster goes, the gate code…")} bare />
         </div>
-        <aside className={styles.aside} aria-label="The signed estimate">
+        <aside className={styles.aside} aria-label={t("The signed estimate")}>
           <SignedEstimate quote={quote} extras={extras} />
         </aside>
       </div>

@@ -700,7 +700,7 @@ function RangeHub({ token, data, locale, onLanguage, onChanged, onAsk, onPrint, 
                 </div>
               </section>
             )}
-            {roof && <RoofMeasured token={token} roof={roof} included={range.included} timeZone={tz} today={today} />}
+            {roof && <RoofMeasured token={token} roof={roof} included={range.included} tearOffLayers={range.tear_off_layers} timeZone={tz} today={today} />}
             {(range.included.length > 0 || range.maybe.length > 0) && (
               <div className={styles.lists}>
                 {range.included.length > 0 && (
@@ -824,7 +824,7 @@ function RangeHub({ token, data, locale, onLanguage, onChanged, onAsk, onPrint, 
 }
 
 /** "Your roof, measured": the picture from the drawing, the roof's size, area and pitch as tiles, and when it was measured. */
-function RoofMeasured({ token, roof, included, timeZone, today }: { token: string; roof: MeasuredRoof; included: string[]; timeZone: string; today: string }) {
+function RoofMeasured({ token, roof, included, tearOffLayers, timeZone, today }: { token: string; roof: MeasuredRoof; included: string[]; tearOffLayers?: number | null; timeZone: string; today: string }) {
   const [broken, setBroken] = useState<string[]>([]);
   const pictures = roof.drawings.filter((d) => d.has_picture && !broken.includes(d.id));
   // The imagery's credit, which the photo's provider asks for wherever it's shown.
@@ -841,7 +841,7 @@ function RoofMeasured({ token, roof, included, timeZone, today }: { token: strin
       <div className={styles.roofBody}>
         <h2>{t("Your roof, measured")}</h2>
         <dl className={styles.stats}>
-          {roofTiles(roof, included).map((t) => <div key={t.label} className={styles.stat}><dt>{t.label}</dt><dd>{t.value}</dd></div>)}
+          {roofTiles(roof, included, tearOffLayers).map((t) => <div key={t.label} className={styles.stat}><dt>{t.label}</dt><dd>{t.value}</dd></div>)}
         </dl>
         <p className={styles.roofNote}>{measuredLine(roof, timeZone, today)}</p>
         {credits.length > 0 && <p className={styles.credit}>{credits.join(" · ")}</p>}

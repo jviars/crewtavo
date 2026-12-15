@@ -18,6 +18,8 @@ import { useSession } from "@/lib/session";
 import { jobClosed, owed, TAKEOFF_FIELDS, type TakeoffRow } from "../../paving/data";
 import { isRoof, roofStage, toSchedule, type StageTone } from "../data";
 import { dayText, siteVisitWhen } from "./model";
+import { roofingQuoteTitleText } from "../quoteTitle";
+import { msg, t } from "@/lib/i18n";
 
 export interface ProjectQuote {
   id: string;
@@ -145,21 +147,21 @@ export interface ProjectGroupInfo {
 
 /** The groups, in the order they're shown: what someone must act on first, then the rest of the way along, then what's closed. */
 export const PROJECT_GROUPS: ReadonlyArray<[ProjectGroupKey, ProjectGroupInfo]> = [
-  ["visit", { label: "Wants a visit", tone: "good", icon: "calendar" }],
-  ["onsite", { label: "Measure on site", tone: "warning", icon: "ruler" }],
-  ["changes", { label: "Changes requested", tone: "warning", icon: "alert" }],
-  ["signed", { label: "Signed", tone: "good", icon: "signature" }],
-  ["invoice", { label: "To invoice", tone: "good", icon: "invoice" }],
-  ["measure", { label: "To measure" }],
-  ["price", { label: "To price" }],
-  ["send", { label: "Ready to send" }],
-  ["range", { label: "Range sent" }],
-  ["sign", { label: "Waiting to sign" }],
-  ["scheduled", { label: "Scheduled" }],
-  ["unpaid", { label: "Awaiting payment" }],
-  ["done", { label: "Done" }],
-  ["lost", { label: "Lost" }],
-  ["archived", { label: "Archived" }],
+  ["visit", { label: msg("Wants a visit"), tone: "good", icon: "calendar" }],
+  ["onsite", { label: msg("Measure on site"), tone: "warning", icon: "ruler" }],
+  ["changes", { label: msg("Changes requested"), tone: "warning", icon: "alert" }],
+  ["signed", { label: msg("Signed"), tone: "good", icon: "signature" }],
+  ["invoice", { label: msg("To invoice"), tone: "good", icon: "invoice" }],
+  ["measure", { label: msg("To measure") }],
+  ["price", { label: msg("To price") }],
+  ["send", { label: msg("Ready to send") }],
+  ["range", { label: msg("Range sent") }],
+  ["sign", { label: msg("Waiting to sign") }],
+  ["scheduled", { label: msg("Scheduled") }],
+  ["unpaid", { label: msg("Awaiting payment") }],
+  ["done", { label: msg("Done") }],
+  ["lost", { label: msg("Lost") }],
+  ["archived", { label: msg("Archived") }],
 ];
 
 /** What a project's group is worked out from: the list's quote, or the project page's (with its jobs). */
@@ -233,7 +235,7 @@ export function projectPrice(q: ProjectQuote, lowest: number | null): { kind: "r
 export function matchesProject(q: ProjectQuote, term: string): boolean {
   const t = term.trim().toLowerCase().replace(/^#/, "");
   if (!t) return true;
-  return [q.title, q.client?.display_name, q.property?.line1, q.property?.city, q.package?.name, q.number !== null ? String(q.number) : null].some((v) => v?.toLowerCase().includes(t));
+  return [q.title, roofingQuoteTitleText(q.title), q.client?.display_name, q.property?.line1, q.property?.city, q.package?.name, q.number !== null ? String(q.number) : null].some((v) => v?.toLowerCase().includes(t));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -299,7 +301,7 @@ export interface PipePart {
   tone: "req" | "quote" | "job" | "invoice";
 }
 
-const projectsWord = (n: number) => (n === 1 ? "1 project" : `${n} projects`);
+const projectsWord = (n: number) => t.plural(n, { one: "{count} project", other: "{count} projects" }, { count: n });
 
 /**
  * The four parts of the pipeline, from the open projects: what's being priced (a count), what's out
@@ -318,10 +320,34 @@ export function projectPipeline(rows: ReadonlyArray<{ group: ProjectGroupKey; pr
   const unscheduled = work.filter((r) => r.toSchedule || r.group === "signed").length;
   const unpaid = bill.filter((r) => r.group === "unpaid").length;
   return [
-    { key: "priced", label: "Being priced", count: priced.length, amount: null, from: false, sub: sending ? "to measure, price or send" : "to measure or price", tone: "req" },
-    { key: "out", label: "With homeowners", count: out.length, amount: sum(out), from: ranged, sub: `${projectsWord(out.length)}${ranged ? " · low end of each range" : ""}`, tone: "quote" },
-    { key: "work", label: "Signed and in work", count: work.length, amount: sum(work), from: false, sub: `${projectsWord(work.length)}${unscheduled ? ` · ${unscheduled} to schedule` : ""}`, tone: "job" },
-    { key: "bill", label: "To invoice", count: bill.length, amount: sum(bill), from: false, sub: `${projectsWord(bill.length)}${unpaid ? ` · ${unpaid} waiting on payment` : ""}`, tone: "invoice" },
+    { key: "priced", label: t("Being priced"), count: priced.length, amount: null, from: false, sub: sending ? t("to measure, price or send") : t("to measure or price"), tone: "req" },
+    {
+      key: "out",
+      label: t("With homeowners"),
+      count: out.length,
+      amount: sum(out),
+      from: ranged,
+      sub: ranged ? t("{projects} · low end of each range", { projects: projectsWord(out.length) }) : projectsWord(out.length),
+      tone: "quote",
+    },
+    {
+      key: "work",
+      label: t("Signed and in work"),
+      count: work.length,
+      amount: sum(work),
+      from: false,
+      sub: unscheduled ? t("{projects} · {count} to schedule", { projects: projectsWord(work.length), count: unscheduled }) : projectsWord(work.length),
+      tone: "job",
+    },
+    {
+      key: "bill",
+      label: t("To invoice"),
+      count: bill.length,
+      amount: sum(bill),
+      from: false,
+      sub: unpaid ? t("{projects} · {count} waiting on payment", { projects: projectsWord(bill.length), count: unpaid }) : projectsWord(bill.length),
+      tone: "invoice",
+    },
   ];
 }
 
@@ -335,34 +361,34 @@ export function rowState(row: ProjectRow, group: ProjectGroupKey, visit: string 
   const job = q.jobs[0];
   switch (group) {
     case "visit":
-      return { what: visit ? `Visit ${visit}` : "No visit booked yet", sub: q.range_accepted_at ? `said yes ${day(q.range_accepted_at)}` : null };
+      return { what: visit ? t("Visit {when}", { when: visit }) : t("No visit booked yet"), sub: q.range_accepted_at ? t("said yes {date}", { date: day(q.range_accepted_at) }) : null };
     case "onsite":
-      return { what: visit ? visit : "No visit booked yet", sub: visit ? "measure while there" : null };
+      return { what: visit ? visit : t("No visit booked yet"), sub: visit ? t("measure while there") : null };
     case "changes":
-      return { what: "Wants changes", sub: null };
+      return { what: t("Wants changes"), sub: null };
     case "signed":
-      return { what: q.approved_at ? `Signed ${day(q.approved_at)}` : "Signed", sub: job ? "nothing on the schedule yet" : "the job's not made yet" };
+      return { what: q.approved_at ? t("Signed {date}", { date: day(q.approved_at) }) : t("Signed"), sub: job ? t("nothing on the schedule yet") : t("the job's not made yet") };
     case "invoice":
-      return { what: job?.status === "completed" ? "Job done" : "To invoice", sub: owed(job) === "unsent" ? "an invoice to send" : "nothing billed yet" };
+      return { what: job?.status === "completed" ? t("Job done") : t("To invoice"), sub: owed(job) === "unsent" ? t("an invoice to send") : t("nothing billed yet") };
     case "unpaid":
-      return { what: "Invoice sent", sub: "waiting on payment" };
+      return { what: t("Invoice sent"), sub: t("waiting on payment") };
     case "measure":
-      return { what: "To measure", sub: null };
+      return { what: t("To measure"), sub: null };
     case "price":
-      return { what: "To price", sub: q.package ? null : "no package yet" };
+      return { what: t("To price"), sub: q.package ? null : t("no package yet") };
     case "send":
-      return { what: "Not sent yet", sub: q.options.length ? `${q.options.length} options to send` : null };
+      return { what: t("Not sent yet"), sub: q.options.length ? t.plural(q.options.length, { one: "{count} option to send", other: "{count} options to send" }, { count: q.options.length }) : null };
     case "range":
-      return { what: q.range_sent_at ? `Sent ${day(q.range_sent_at)}` : "Range sent", sub: "waiting on a yes" };
+      return { what: q.range_sent_at ? t("Sent {date}", { date: day(q.range_sent_at) }) : t("Range sent"), sub: t("waiting on a yes") };
     case "sign":
-      return { what: stageNote(row) ?? "Waiting to sign", sub: day(q.priced_on_site_at ?? q.exact_sent_at) };
+      return { what: stageNote(row) ?? t("Waiting to sign"), sub: day(q.priced_on_site_at ?? q.exact_sent_at) };
     case "scheduled":
-      return { what: "On the schedule", sub: null };
+      return { what: t("On the schedule"), sub: null };
     case "done":
-      return { what: "Done", sub: day(q.approved_at) ? `signed ${day(q.approved_at)}` : null };
+      return { what: t("Done"), sub: day(q.approved_at) ? t("signed {date}", { date: day(q.approved_at) }) : null };
     case "lost":
-      return { what: "Lost", sub: null };
+      return { what: t("Lost"), sub: null };
     case "archived":
-      return { what: "Archived", sub: null };
+      return { what: t("Archived"), sub: null };
   }
 }
