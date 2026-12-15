@@ -17,6 +17,7 @@ import { authMessage, PasswordInput } from "@/features/auth/LoginPage";
 import { downloadKeyFile, printKeys, shareKeyFile, sharesFiles } from "@/features/auth/SpareKeys";
 import styles from "@/features/auth/auth.module.css";
 import { api, ApiError, supabase } from "@/lib/api";
+import { ownerSigningIn, startedSetup } from "@/lib/session";
 import { formatDate } from "@/lib/format";
 import { KEY_FILE_NAME } from "@/lib/keyFile";
 import o from "./Onboard.module.css";
@@ -71,6 +72,11 @@ export function FirstRun({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (status.data?.needsOwner) setOwnerSetup(true);
   }, [status.data?.needsOwner]);
+  // The screens after the owner's download meanwhile, so the next step shows as soon as it's due.
+  const platform = status.data?.platform;
+  useEffect(() => {
+    if (ownerSetup) startedSetup(platform);
+  }, [ownerSetup, platform]);
   if (ownerSetup || status.data?.needsOwner) {
     return <OwnerSetupPage platform={status.data?.platform} onTaken={() => { setOwnerSetup(false); void status.refetch(); }} />;
   }
@@ -443,9 +449,12 @@ export function OwnerSetupPage({ platform, onTaken }: { platform?: SetupStatus["
 
   async function signIn() {
     setBusy(true);
+    ownerSigningIn();
     const { error: signInError } = await supabase().auth.signInWithPassword({ email: email.trim(), password });
-    // Signed in: SessionProvider moves on to setting up the business.
+    // Signed in: SessionProvider keeps this screen, busy, until the account is in, then moves on to
+    // setting up the business.
     if (signInError) {
+      ownerSigningIn(false);
       setError(authMessage(signInError));
       setBusy(false);
     }

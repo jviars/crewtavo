@@ -475,7 +475,7 @@ describe("dates and times", () => {
     }
     expect(screenIntlLocale("es", "/finance")).toBe("en-US");
     // session.tsx puts it under every screen it shows before the app.
-    expect(readFileSync(new URL("../src/lib/session.tsx", import.meta.url), "utf8")).toContain("<Suspense fallback={<ShellSkeleton />}><BeforeApp />{children}</Suspense>");
+    expect(readFileSync(new URL("../src/lib/session.tsx", import.meta.url), "utf8")).toContain("<Suspense fallback={fallback}><BeforeApp />{children}</Suspense>");
   });
 
   it("follow the screen as it's drawn", () => {
