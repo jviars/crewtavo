@@ -1,0 +1,17 @@
+/* SetupFrame's frame, empty (Onboard.module.css: .frame, .left, .top, .brand, .stage, and their phone sizes). Keep the two in step. */
+.frame { min-height: 100dvh; display: grid; grid-template-columns: minmax(440px, 600px) minmax(0, 1fr); background: var(--page); }
+.left { min-width: 0; padding: 34px clamp(32px, 4.5vw, 64px) 26px clamp(32px, 5vw, 72px); }
+.brand { display: inline-flex; align-items: center; min-height: 32px; color: var(--brand-ink); }
+.stage {
+  position: sticky; top: 0; height: 100dvh;
+  background-color: var(--fill); background-image: radial-gradient(color-mix(in oklab, var(--ink) 9%, transparent) 1px, transparent 1.2px); background-size: 22px 22px;
+}
+@media (max-width: 1100px) {
+  .frame { grid-template-columns: minmax(400px, 1fr) minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .frame { grid-template-columns: minmax(0, 1fr); }
+  .stage { display: none; }
+  .left { padding: max(10px, env(safe-area-inset-top)) 20px 0; }
+  .brand { min-height: 44px; }
+}
