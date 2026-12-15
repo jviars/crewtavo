@@ -17,6 +17,7 @@ import hub from "./hub";
 import inbox from "./inbox";
 import jobs from "./jobs";
 import messages from "./messages";
+import measure from "./measure";
 import office from "./office";
 import print from "./print";
 import publicPages from "./publicPages";
@@ -34,7 +35,7 @@ import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { automations, beta, booking, clientErrors, clients, common, documents, field, hub, inbox, jobs, messages, office, print, publicPages, recurrence, sales, server, settings, setup, shared, team, visit };
+export const parts = { automations, beta, booking, clientErrors, clients, common, documents, field, hub, inbox, jobs, messages, measure, office, print, publicPages, recurrence, sales, server, settings, setup, shared, team, visit };
 
 let installed = false;
 

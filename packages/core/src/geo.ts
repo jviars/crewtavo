@@ -6,6 +6,7 @@
  * recomputes from the stored GeoJSON; totals sent by the browser are ignored.
  */
 import polygonClipping, { type MultiPolygon as ClipMultiPolygon, type Polygon as ClipPolygon } from "polygon-clipping";
+import { translator, type Translate } from "./i18n";
 import { itemFits } from "./paving";
 
 export const EARTH_RADIUS_M = 6371008.8;
@@ -244,10 +245,10 @@ type Sections = Pick<MeasurementSummary, "sections">;
 const ownPitch = (s: Section) => (typeof s.pitch === "string" && pitchText(s.pitch) !== "" ? s.pitch : null);
 
 /** The first pitch in a drawing that doesn't read, as a message to show, or null when they all do. */
-export function pitchProblem(summary: Sections, pitch?: string | null): string | null {
-  if (!isPitch(pitch)) return "Roof pitch should look like 7/12.";
+export function pitchProblem(summary: Sections, pitch?: string | null, t: Translate = translator("en")): string | null {
+  if (!isPitch(pitch)) return t("Roof pitch should look like 7/12.");
   const bad = summary.sections.find((s) => ownPitch(s) && !isPitch(s.pitch));
-  return bad ? `The pitch for ${bad.label} should look like 7/12.` : null;
+  return bad ? t("The pitch for {label} should look like 7/12.", { label: bad.label }) : null;
 }
 
 /** Roof surface in square feet: each area at its own pitch, else the drawing's. Throws RangeError for a pitch that doesn't read. */

@@ -4,7 +4,9 @@
  * the outlines lose the staircase of the grid (Douglas-Peucker) so each has a handful of corners.
  * Holes big enough to be an island or a building become cutouts; smaller ones (a parked car) don't.
  */
+import { andList } from "@crewtavo/core/andList";
 import { mergePolygons, type Position } from "@crewtavo/core/geo";
+import { t } from "@/lib/i18n";
 
 /** Cells across the grid: about 4 px each on the 1024 px picture, plenty for a parking lot. */
 export const GRID = 256;
@@ -15,7 +17,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("That mask couldn't be read."));
+    img.onerror = () => reject(new Error(t("That mask couldn't be read.")));
     img.src = src;
   });
 }
@@ -26,7 +28,7 @@ export async function maskGrid(src: string, cells = GRID): Promise<Uint8Array> {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = cells;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("This browser can't read pictures.");
+  if (!ctx) throw new Error(t("This browser can't read pictures."));
   ctx.drawImage(img, 0, 0, cells, cells);
   const data = ctx.getImageData(0, 0, cells, cells).data;
   const grid = new Uint8Array(cells * cells);
@@ -197,8 +199,6 @@ export function centers(grids: Uint8Array[], size: number, cells = GRID): Array<
   return out;
 }
 
-const list = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
-
 /**
  * What a Find everything in view run says when it's done. `found` is what went on the map ("1 lawn",
  * "3 trees"); `unread` is what fal.ai didn't answer for, each with the server's reason. One thing
@@ -206,11 +206,11 @@ const list = (words: string[]) => (words.length < 2 ? words.join("") : `${words.
  */
 export function findSummary(found: string[], unread: Array<{ what: string; error: string }>, place: string): { kind: "success" | "info" | "warning"; title: string; description?: string } {
   if (!unread.length) {
-    if (!found.length) return { kind: "info", title: `Nothing found here. Zoom so the ${place} fills the map, or outline it with Find in the dock.` };
-    return { kind: "success", title: `Found ${list(found)}. Check them against the imagery and drag any corners that are off.` };
+    if (!found.length) return { kind: "info", title: t("Nothing found here. Zoom so the {place} fills the map, or outline it with Find in the dock.", { place }) };
+    return { kind: "success", title: t("Found {found}. Check them against the imagery and drag any corners that are off.", { found: andList(found, t) }) };
   }
-  const missing = list(unread.map((u) => u.what));
+  const missing = andList(unread.map((u) => u.what), t);
   const why = unread[0]!.error;
-  if (!found.length) return { kind: "warning", title: `fal.ai didn't answer for ${missing}, and nothing else was found here.`, description: why };
-  return { kind: "warning", title: `Found ${list(found)}. fal.ai didn't answer for ${missing}.`, description: `${why} What was found is on the map, so tick only what's missing to look again.` };
+  if (!found.length) return { kind: "warning", title: t("fal.ai didn't answer for {missing}, and nothing else was found here.", { missing }), description: why };
+  return { kind: "warning", title: t("Found {found}. fal.ai didn't answer for {missing}.", { found: andList(found, t), missing }), description: t("{why} What was found is on the map, so tick only what's missing to look again.", { why }) };
 }

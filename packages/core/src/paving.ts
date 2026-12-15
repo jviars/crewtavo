@@ -26,7 +26,7 @@ export interface PavingItem {
   hint: string;
 }
 
-export const PAVING_GROUPS = ["Pavement", "Sealcoat and repair", "Striping", "Curb and site"] as const;
+export const PAVING_GROUPS = [msg("Pavement"), msg("Sealcoat and repair"), msg("Striping"), msg("Curb and site")] as const;
 export type PavingGroup = (typeof PAVING_GROUPS)[number];
 
 /** Standard stall: 9 ft wide, with an 18 ft line between neighbors. */
@@ -34,29 +34,29 @@ export const STALL_WIDTH_FT = 9;
 export const STALL_LINE_FT = 18;
 
 export const PAVING_ITEMS: readonly PavingItem[] = [
-  { id: "asphalt", name: "Asphalt", group: "Pavement", geometry: "area", color: "#3b82f6", hint: "Outline the asphalt. Cut out islands and buildings." },
-  { id: "concrete", name: "Concrete", group: "Pavement", geometry: "area", color: "#f472b6", hint: "Sidewalks, pads and aprons." },
-  { id: "gravel", name: "Gravel", group: "Pavement", geometry: "area", color: "#d97706", hint: "Gravel or stone surfaces." },
-  { id: "sealcoat", name: "Sealcoat area", group: "Sealcoat and repair", geometry: "area", color: "#8b5cf6", hint: "Only when part of the asphalt gets sealed; otherwise all of it does." },
-  { id: "patch", name: "Patch", group: "Sealcoat and repair", geometry: "area", color: "#f97316", hint: "Potholes and failed spots to cut out and patch." },
-  { id: "overlay", name: "Mill and overlay", group: "Sealcoat and repair", geometry: "area", color: "#14b8a6", hint: "Areas to mill and pave over." },
-  { id: "crack", name: "Crack seal", group: "Sealcoat and repair", geometry: "line", color: "#fb923c", hint: "Trace the cracks to fill." },
-  { id: "stall_row", name: "Stall row", group: "Striping", geometry: "line", color: "#ffffff", hint: `Draw along the front of a row: one stall every ${STALL_WIDTH_FT} ft, with its ${STALL_LINE_FT} ft lines.` },
-  { id: "stall", name: "Stall", group: "Striping", geometry: "count", color: "#e2e8f0", hint: "Tap single stalls that aren't in a row." },
-  { id: "ada_stall", name: "ADA stall", group: "Striping", geometry: "count", color: "#60a5fa", hint: "Tap each accessible stall." },
-  { id: "stripe_white", name: "White line", group: "Striping", geometry: "line", color: "#f8fafc", hint: "Lane lines and other white striping." },
-  { id: "stripe_yellow", name: "Yellow line", group: "Striping", geometry: "line", color: "#facc15", hint: "Yellow striping and curb paint." },
-  { id: "stripe_blue", name: "Blue line", group: "Striping", geometry: "line", color: "#2563eb", hint: "ADA aisle and access striping." },
-  { id: "stripe_red", name: "Red line", group: "Striping", geometry: "line", color: "#dc2626", hint: "Fire lanes." },
-  { id: "crosswalk", name: "Crosswalk", group: "Striping", geometry: "line", color: "#5eead4", hint: "Draw across the crosswalk: its length." },
-  { id: "stop_bar", name: "Stop bar", group: "Striping", geometry: "line", color: "#fca5a5", hint: "Draw along each stop bar." },
-  { id: "arrow", name: "Arrow", group: "Striping", geometry: "count", color: "#fde047", hint: "Tap each arrow." },
-  { id: "symbol", name: "Stencil or symbol", group: "Striping", geometry: "count", color: "#c084fc", hint: "ADA symbols, FIRE LANE, STOP and other stencils." },
-  { id: "curb", name: "Curb", group: "Curb and site", geometry: "line", color: "#a3e635", hint: "Curb and gutter, along its face." },
-  { id: "wheel_stop", name: "Wheel stop", group: "Curb and site", geometry: "count", color: "#f59e0b", hint: "Tap each wheel stop." },
-  { id: "bollard", name: "Bollard", group: "Curb and site", geometry: "count", color: "#eab308", hint: "Tap each bollard." },
-  { id: "speed_bump", name: "Speed bump", group: "Curb and site", geometry: "count", color: "#fb7185", hint: "Tap each speed bump." },
-  { id: "drain", name: "Drain", group: "Curb and site", geometry: "count", color: "#22d3ee", hint: "Catch basins and drains." },
+  { id: "asphalt", name: msg("Asphalt"), group: msg("Pavement"), geometry: "area", color: "#3b82f6", hint: msg("Outline the asphalt. Cut out islands and buildings.") },
+  { id: "concrete", name: msg("Concrete"), group: msg("Pavement"), geometry: "area", color: "#f472b6", hint: msg("Sidewalks, pads and aprons.") },
+  { id: "gravel", name: msg("Gravel"), group: msg("Pavement"), geometry: "area", color: "#d97706", hint: msg("Gravel or stone surfaces.") },
+  { id: "sealcoat", name: msg("Sealcoat area"), group: msg("Sealcoat and repair"), geometry: "area", color: "#8b5cf6", hint: msg("Only when part of the asphalt gets sealed; otherwise all of it does.") },
+  { id: "patch", name: msg("Patch"), group: msg("Sealcoat and repair"), geometry: "area", color: "#f97316", hint: msg("Potholes and failed spots to cut out and patch.") },
+  { id: "overlay", name: msg("Mill and overlay"), group: msg("Sealcoat and repair"), geometry: "area", color: "#14b8a6", hint: msg("Areas to mill and pave over.") },
+  { id: "crack", name: msg("Crack seal"), group: msg("Sealcoat and repair"), geometry: "line", color: "#fb923c", hint: msg("Trace the cracks to fill.") },
+  { id: "stall_row", name: msg("Stall row"), group: msg("Striping"), geometry: "line", color: "#ffffff", hint: msg("Draw along the front of a row: one stall every 9 ft, with its 18 ft lines.") },
+  { id: "stall", name: msg("Stall"), group: msg("Striping"), geometry: "count", color: "#e2e8f0", hint: msg("Tap single stalls that aren't in a row.") },
+  { id: "ada_stall", name: msg("ADA stall"), group: msg("Striping"), geometry: "count", color: "#60a5fa", hint: msg("Tap each accessible stall.") },
+  { id: "stripe_white", name: msg("White line"), group: msg("Striping"), geometry: "line", color: "#f8fafc", hint: msg("Lane lines and other white striping.") },
+  { id: "stripe_yellow", name: msg("Yellow line"), group: msg("Striping"), geometry: "line", color: "#facc15", hint: msg("Yellow striping and curb paint.") },
+  { id: "stripe_blue", name: msg("Blue line"), group: msg("Striping"), geometry: "line", color: "#2563eb", hint: msg("ADA aisle and access striping.") },
+  { id: "stripe_red", name: msg("Red line"), group: msg("Striping"), geometry: "line", color: "#dc2626", hint: msg("Fire lanes.") },
+  { id: "crosswalk", name: msg("Crosswalk"), group: msg("Striping"), geometry: "line", color: "#5eead4", hint: msg("Draw across the crosswalk: its length.") },
+  { id: "stop_bar", name: msg("Stop bar"), group: msg("Striping"), geometry: "line", color: "#fca5a5", hint: msg("Draw along each stop bar.") },
+  { id: "arrow", name: msg("Arrow"), group: msg("Striping"), geometry: "count", color: "#fde047", hint: msg("Tap each arrow.") },
+  { id: "symbol", name: msg("Stencil or symbol"), group: msg("Striping"), geometry: "count", color: "#c084fc", hint: msg("ADA symbols, FIRE LANE, STOP and other stencils.") },
+  { id: "curb", name: msg("Curb"), group: msg("Curb and site"), geometry: "line", color: "#a3e635", hint: msg("Curb and gutter, along its face.") },
+  { id: "wheel_stop", name: msg("Wheel stop"), group: msg("Curb and site"), geometry: "count", color: "#f59e0b", hint: msg("Tap each wheel stop.") },
+  { id: "bollard", name: msg("Bollard"), group: msg("Curb and site"), geometry: "count", color: "#eab308", hint: msg("Tap each bollard.") },
+  { id: "speed_bump", name: msg("Speed bump"), group: msg("Curb and site"), geometry: "count", color: "#fb7185", hint: msg("Tap each speed bump.") },
+  { id: "drain", name: msg("Drain"), group: msg("Curb and site"), geometry: "count", color: "#22d3ee", hint: msg("Catch basins and drains.") },
 ];
 
 const BY_ID = new Map(PAVING_ITEMS.map((item) => [item.id, item]));

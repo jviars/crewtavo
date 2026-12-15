@@ -321,7 +321,7 @@ const ENGLISH_SETTINGS = new Set(["address", "hosting", "storage", "team", "role
  * one-person business opens (company, payments, price list, document style, contract terms,
  * schedule, client notifications, email, calendars), Inventory's part and truck screens, a sub's
  * paperwork link, and the office's Home, requests, clients, messages, sales board, quotes,
- * invoices and payouts. Everything else (the rest of the office's screens, and the ones for
+ * invoices, payouts and Measure. Everything else (the rest of the office's screens, and the ones for
  * editing guides and setting up chat) is still in English.
  */
 export function onSpanishScreen(pathname: string, search = ""): boolean {
@@ -336,7 +336,7 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   // The office's front screens: Home ("/"), requests, clients (and a client's page) and the sales board.
   if (first === "" || first === "requests" || first === "clients" || first === "pipeline") return true;
   // The office's quotes and invoices, and the payouts page (it lives with the invoices).
-  if (first === "quotes" || first === "invoices" || first === "payouts") return true;
+  if (first === "quotes" || first === "invoices" || first === "payouts" || first === "measure") return true;
   // The iPad site visit is the homeowner's screen: it wears their language (useVisitLocale).
   if (first === "roofing" && (third === "visit" || third === "sign" || third === "signed")) return true;
   if (first === "inventory") return second === undefined || (second === "locations" && third !== undefined);

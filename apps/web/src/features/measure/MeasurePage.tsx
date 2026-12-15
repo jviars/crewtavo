@@ -10,7 +10,9 @@
  * it what Measure opens on (an admin can set that for the whole team in Settings > Maps). On a phone
  * or tablet the map can fill the screen (lib/extendMap).
  */
-import { addressLabels } from "@crewtavo/core/countries";
+import { clientAddressLabels } from "@crewtavo/core/countries";
+import { translator } from "@crewtavo/core/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { inBounds, stateImagery, stateImageryAt, type StateImagery } from "@crewtavo/core/imagery";
 import { drawingSquares, edgeLengths, isPitch, isRoofEdge, lineLengthM, mToFt, normalizePitch, pitchFactor, pitchProblem, ROOF_EDGES, summarizeFeatureCollection, type Feature, type GroundSlope, type Position, type RoofEdge } from "@crewtavo/core/geo";
 import { readSlope } from "@crewtavo/core/elevation";
@@ -40,15 +42,17 @@ import { addressLine, companyCountry, formatNumber } from "@/lib/format";
 import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { AddressSearch, type ClientSuggestion, type PlaceSuggestion } from "./AddressSearch";
+import { generatedBuildingName, labelForSave, localizedBuildingName } from "./buildingNames";
 import { boxAround, buildingAt, buildingsIn, BuildingsError, buildingsOn, OSM_BUILDINGS_CREDIT } from "./buildings";
 import { ShareDrawing, type DrawingRow } from "./drawings";
-import { AUTO_NAME, choiceName, ELEVATION_CREDIT, imageryCredit, imageryInfo, imageryUsable, isImageryId, mapKeys, openingImagery, OVERLAYS, probeImagery, resolveAuto, setMyDefault, SLOPE_CLASSES, stateId, type ImageryChoice, type ImageryId, type OverlayId } from "./imagery";
+import { AUTO_NAME, choiceName, ELEVATION_CREDIT, imageryCredit, imageryInfo, imageryUsable, isImageryId, mapKeys, openingImagery, OVERLAYS, probeImagery, resolveAuto, setMyDefault, SLOPE_CLASSES, stateId, stateImageryText, type ImageryChoice, type ImageryId, type OverlayId } from "./imagery";
 import { imageryMenu, ImageryPicker, type ImageryPickerProps } from "./ImageryPicker";
 import { helpSeen, markHelpSeen, MeasureHelp } from "./MeasureHelp";
+import { isGeneratedMeasurementTitle, measurementTitleForSave } from "./measurementTitle";
 import { roofOrLawn } from "./modes";
 import { drawnAs, itemAfterTool } from "./nextShape";
 import { drawable, loadedShapes } from "./reopen";
-import { defaultNames, formatShapeValue, isDefaultName, MeasureMap, type MeasureMapHandle, type Shape, type Tool } from "./MeasureMap";
+import { defaultNames, englishDefaultNames, formatShapeValue, MeasureMap, type MeasureMapHandle, type Shape, type Tool } from "./MeasureMap";
 import { useTooLarge } from "../plans/UploadLimit";
 import { isRoofingCompany } from "../roofing/data";
 import { isSavedPlan, LineUpBanner, PlanCard, usePlanOnMap } from "./PlanOnMap";
@@ -62,18 +66,19 @@ import type { SheetInfo } from "./takeoffSheet";
 import { LAWN_TAP, TAP_ITEMS, TapBanner, useTapOutline, type TapChoice } from "./TapOutline";
 import { TakeoffList } from "./TakeoffList";
 import { loadSettings } from "@/lib/companySettings";
+import { browserOrSpanish, getLocale, msg, t, T } from "@/lib/i18n";
 
 const TOOLS: Array<{ tool: Tool; label: string; icon: IconName; key: string; what: string }> = [
-  { tool: "select", label: "Select", icon: "pointer", key: "V", what: "Pick a shape to name it, change it or drag its corners" },
-  { tool: "polygon", label: "Area", icon: "area", key: "A", what: "Lawns, roofs, lots, driveways" },
-  { tool: "linestring", label: "Line", icon: "line", key: "L", what: "Edges, fences, curbs" },
-  { tool: "point", label: "Count", icon: "pin", key: "C", what: "Trees, drains, posts" },
-  { tool: "cutout", label: "Cut out", icon: "scissors", key: "X", what: "Leave out the house, a pool or a bed" },
+  { tool: "select", label: msg("Select", "measure-tool"), icon: "pointer", key: "V", what: msg("Pick a shape to name it, change it or drag its corners") },
+  { tool: "polygon", label: msg("Area", "measure"), icon: "area", key: "A", what: msg("Lawns, roofs, lots, driveways") },
+  { tool: "linestring", label: msg("Line", "measure"), icon: "line", key: "L", what: msg("Edges, fences, curbs") },
+  { tool: "point", label: msg("Count", "measure"), icon: "pin", key: "C", what: msg("Trees, drains, posts") },
+  { tool: "cutout", label: msg("Cut out", "tool"), icon: "scissors", key: "X", what: msg("Leave out the house, a pool or a bed") },
 ];
 
 type Banner =
   | { kind: "no-aerial" }
-  | { kind: "trouble"; imagery: ImageryId; message: string }
+  | { kind: "trouble"; imagery: ImageryId; problem: "loading" | "setup" | { message: string } }
   | { kind: "empty"; imagery: ImageryId }
   | { kind: "sharper"; state: StateImagery }
   | { kind: "left-state"; state: StateImagery };
@@ -91,11 +96,11 @@ const TENTHS = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
  */
 interface SlopeEntry { key: string; reading?: GroundSlope | null; failed?: boolean; google?: boolean }
 const SAVED = "saved";
-
 /** A pitch the way it's saved ("6/12" for 6-12), or as typed while it doesn't read yet. */
 const tidyPitch = (pitch: string) => (pitch.trim() && isPitch(pitch) ? normalizePitch(pitch) : pitch.trim());
-const EDGE_NAMES: Record<RoofEdge, string> = { eave: "Eave", rake: "Rake", ridge: "Ridge", hip: "Hip", valley: "Valley" };
-const EDGE_PLURALS: Record<RoofEdge, string> = { eave: "Eaves", rake: "Rakes", ridge: "Ridges", hip: "Hips", valley: "Valleys" };
+const EDGE_NAMES: Record<RoofEdge, string> = { eave: msg("Eave", "measure"), rake: msg("Rake", "measure"), ridge: msg("Ridge", "measure"), hip: msg("Hip", "measure"), valley: msg("Valley", "measure") };
+const EDGE_DOCK_NAMES: Record<RoofEdge, string> = { ...EDGE_NAMES, rake: msg("Rake", "roof-edge-dock") };
+const EDGE_PLURALS: Record<RoofEdge, string> = { eave: msg("Eaves", "measure"), rake: msg("Rakes", "measure"), ridge: msg("Ridges", "measure"), hip: msg("Hips", "measure"), valley: msg("Valleys", "measure") };
 /** Edges that run up the roof, so their length depends on the pitch. */
 const slopedEdge = (edge: RoofEdge | undefined) => edge === "rake" || edge === "hip" || edge === "valley";
 const polygonsOf = (shapes: Shape[], kind: Shape["kind"]) =>
@@ -187,6 +192,13 @@ export function MeasurePage() {
   const [drawing, setDrawing] = useState<Shape | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [labels, setLabels] = useState<Record<string, string>>({});
+  // Generated building labels by their English saved form. The input shows them translated, but the
+  // drawing keeps the English; editing one takes it out of here, making it someone's own words.
+  const [generatedBuildings, setGeneratedBuildings] = useState<Record<string, string>>({});
+  const typeLabel = (id: string, value: string) => {
+    setGeneratedBuildings(({ [id]: _, ...rest }) => rest);
+    setLabels((current) => ({ ...current, [id]: value }));
+  };
   // A roof section's own pitch (blank follows the drawing's), roof edges, and outlines from OpenStreetMap.
   const [pitches, setPitches] = useState<Record<string, string>>({});
   const [edges, setEdges] = useState<Record<string, RoofEdge>>({});
@@ -213,7 +225,24 @@ export function MeasurePage() {
   const [depthOpen, setDepthOpen] = useState(false);
   const [pitch, setPitch] = useState("");
   const [waste, setWaste] = useState("10");
-  const [title, setTitle] = useState("Measurement");
+  const [title, setTitle] = useState(() => t("Measurement"));
+  // Whether the name is still the one Measure made (its placeholder, the street, or the picked client),
+  // rather than words someone typed. This is state of its own, never a comparison with the English.
+  const titleEdited = useRef(false);
+  // Whether the title in the box is still Measure's own word, rather than an address or someone's
+  // own words. The drawing saves that one in English, as drawings always have.
+  const titleGenerated = useRef(true);
+  const typeTitle = (next: string) => {
+    titleEdited.current = true;
+    titleGenerated.current = false;
+    setTitle(next);
+  };
+  const autoTitle = (next: string) => {
+    if (!titleEdited.current) {
+      titleGenerated.current = false;
+      setTitle(next);
+    }
+  };
   const [mapState, setMapState] = useState<"loading" | "ready" | "error">("loading");
   const [mapError, setMapError] = useState<string | null>(null);
   // What someone picked (Auto unless they chose a source), and what's on the map now.
@@ -268,7 +297,7 @@ export function MeasurePage() {
       const m = linkIds.measurement
         ? unwrap(await db.from("measurements").select("id, title, geojson, roof_pitch, waste_pct, property_id, request_id, quote_id, invoice_id, show_on_quote, show_on_invoice, snapshot_path, view, provider").eq("id", linkIds.measurement).maybeSingle())
         : null;
-      if (linkIds.measurement && !m) throw new Error("That drawing wasn't found. It may have been deleted.");
+      if (linkIds.measurement && !m) throw new Error(t("That drawing wasn't found. It may have been deleted."));
       const ids = {
         property: linkIds.property ?? m?.property_id ?? null,
         quote: linkIds.quote ?? m?.quote_id ?? null,
@@ -334,9 +363,11 @@ export function MeasurePage() {
   useEffect(() => {
     // A new drawing is named after the property until someone names it (a paving or roofing project's, after the project).
     const street = (params.has("paving") || params.has("roofing")) && ctx?.quote?.title ? ctx.quote.title : ctx?.property?.line1;
-    if (!ctx?.measurement && street) setTitle((t) => (t === "Measurement" ? street : t));
+    if (!ctx?.measurement && street) autoTitle(street);
     if (ctx?.measurement) {
-      setTitle(ctx.measurement.title);
+      const generated = isGeneratedMeasurementTitle(ctx.measurement.title);
+      titleGenerated.current = generated;
+      setTitle(generated ? t("Measurement") : ctx.measurement.title);
       setPitch(ctx.measurement.roof_pitch ?? "");
       setWaste(String(Number(ctx.measurement.waste_pct ?? 10)));
       setSaved({ id: ctx.measurement.id, quote_id: ctx.measurement.quote_id, invoice_id: ctx.measurement.invoice_id, show_on_quote: ctx.measurement.show_on_quote, show_on_invoice: ctx.measurement.show_on_invoice, snapshot_path: ctx.measurement.snapshot_path });
@@ -355,9 +386,20 @@ export function MeasurePage() {
   // ----- What's drawn ---------------------------------------------------------------------------
   // Typed in from a report (roofing/flow/RoofReport.tsx), not drawn here: its shapes only carry the report's numbers.
   const fromReport = isReportRoof(context.data?.measurement);
-  const names = useMemo(() => defaultNames(shapes.map((s) => ({ ...s, edge: edges[s.id], itemName: itemFits(items[s.id], s.kind) ? takeoffItem(items[s.id])?.name : null }))), [shapes, edges, items]);
-  const nameOf = (id: string) => labels[id]?.trim() || names[id] || "this shape";
-  // Unnamed shapes are saved as "Area 1", "Line 1", so the client sees the same names as the map.
+  const generatedFor = useMemo(() => shapes.map((s) => ({ ...s, edge: edges[s.id], itemName: itemFits(items[s.id], s.kind) ? takeoffItem(items[s.id])?.name : null })), [shapes, edges, items]);
+  const names = useMemo(() => defaultNames(generatedFor), [generatedFor]);
+  const englishNames = useMemo(() => englishDefaultNames(generatedFor), [generatedFor]);
+  const nameOf = (id: string) => labels[id]?.trim() || names[id] || t("this shape");
+  // Unnamed shapes are saved with their generated English names ("Area 1", "Line 1"), as they were
+  // before Spanish: a client page can tell them from words someone typed and translate them there.
+  // So is a building's generated name, although the input shows it translated; a typed label is saved as typed.
+  const savedLabels = useMemo(
+    () =>
+      Object.fromEntries(
+        shapes.map((s) => [s.id, labelForSave(labels[s.id], generatedBuildings[s.id], englishNames[s.id])]),
+      ),
+    [shapes, labels, generatedBuildings, englishNames],
+  );
   // Roof sections and the edges that run up the roof carry the pitch they're measured at.
   const features: Feature[] = useMemo(
     () =>
@@ -369,7 +411,7 @@ export function MeasurePage() {
           id: s.id,
           geometry: s.geometry,
           properties: {
-            label: labels[s.id]?.trim() || names[s.id],
+            label: savedLabels[s.id],
             depth_in: Number(depth) || undefined,
             pitch: own || undefined,
             ...(s.kind === "Cutout" ? { cutout: true } : {}),
@@ -381,13 +423,13 @@ export function MeasurePage() {
           },
         };
       }),
-    [shapes, labels, names, depth, pitch, pitches, edges, items, fromOsm, measured, slopes],
+    [shapes, savedLabels, depth, pitch, pitches, edges, items, fromOsm, measured, slopes],
   );
   // Same math the server uses on save (packages/core), so live numbers match stored ones.
   const summary = useMemo(() => summarizeFeatureCollection({ type: "FeatureCollection", features }, { pitch }), [features, pitch]);
   const sections = useMemo(() => new Map(summary.sections.map((s) => [s.feature_id, s])), [summary]);
   const depthIn = Number(depth) || 0;
-  const pitchError = pitchProblem(summary, pitch);
+  const pitchError = pitchProblem(summary, pitch, t);
   const squares = pitchError ? null : drawingSquares(summary, pitch, Number(waste || 0));
   const roofEdges = edgeLengths(summary);
   const cubicYards = depthIn ? (summary.total_area_sqft * (depthIn / 12)) / 27 : 0;
@@ -397,7 +439,6 @@ export function MeasurePage() {
   // also show on a drawing nothing says is a lawn; anyone else gets them by opening Roof pitch and edges on one (roofOrLawn, below).
   const roofer = isRoofingCompany(company);
   const roofSure = params.has("roofing") || Boolean(pitch.trim()) || Object.values(pitches).some(Boolean) || Object.keys(edges).length > 0;
-  const mapNames = useMemo(() => Object.fromEntries(shapes.map((s) => [s.id, labels[s.id]?.trim() || names[s.id]])), [shapes, labels, names]);
   const mapValues = useMemo(() => Object.fromEntries(summary.sections.map((s) => [s.feature_id, s.value])), [summary]);
   // Paving: the items panel shows with Paving installed, for a takeoff opened from Paving, or a drawing with items.
   const pavingTakeoff = params.has("paving") || Object.values(items).some((i) => pavingItem(i));
@@ -466,10 +507,11 @@ export function MeasurePage() {
     [items, edges],
   );
   const mapNotes = useMemo(
-    () => Object.fromEntries(summary.sections.flatMap((s) => (s.item === "stall_row" ? [[s.feature_id, `${stallsAlong(s.value)} stalls`]] : []))),
+    () => Object.fromEntries(summary.sections.flatMap((s) => (s.item === "stall_row" ? [[s.feature_id, t.plural(stallsAlong(s.value), { one: "{count} stalls", other: "{count} stalls" }, { count: stallsAlong(s.value) })]] : []))),
     [summary],
   );
-  const signature = JSON.stringify([shapes.map((s) => [s.kind, s.geometry]), shapes.map((s) => labels[s.id] ?? ""), title, depth, pitch, waste, pitches, edges, items, fromOsm, shapes.map((s) => slopes[s.id]?.reading ?? null)]);
+  const titleForSave = measurementTitleForSave(title, titleGenerated.current);
+  const signature = JSON.stringify([shapes.map((s) => [s.kind, s.geometry]), shapes.map((s) => savedLabels[s.id] ?? ""), titleForSave, depth, pitch, waste, pitches, edges, items, fromOsm, shapes.map((s) => slopes[s.id]?.reading ?? null)]);
   const shapesDirty = shapes.length > 0 && signature !== savedSignature;
   // A reopened drawing starts out saved.
   useEffect(() => {
@@ -488,10 +530,29 @@ export function MeasurePage() {
     const loaded = loadedShapes(saved, mapRef.current?.load(saved) ?? []);
     const ids = loaded.map((l) => l.id);
     const kept = loaded.map((l) => l.feature);
-    setLabels(Object.fromEntries(ids.map((id, i) => {
+    const kindOf = (feature: Feature): Shape["kind"] =>
+      feature.geometry?.type === "Polygon" ? (feature.properties?.cutout ? "Cutout" : "Area") : feature.geometry?.type === "LineString" ? "Length" : "Count"; // i18n-ignore: saved shape kinds are data values, never shown as written.
+    const generatedFor = loaded.map(({ id, feature }) => {
+      const kind = kindOf(feature);
+      const edge = isRoofEdge(feature.properties?.edge) ? feature.properties.edge : null;
+      const item = feature.properties?.item;
+      return { id, kind, edge, itemName: itemFits(item, kind) ? takeoffItem(item)?.name : null };
+    });
+    const generatedEnglish = englishDefaultNames(generatedFor);
+    const reopenedLabels: Record<string, string> = {};
+    const reopenedBuildings: Record<string, string> = {};
+    ids.forEach((id, i) => {
       const label = String(kept[i]?.properties?.label ?? "");
-      return [id, isDefaultName(label) ? "" : label];
-    })));
+      const building = kept[i]?.properties?.source === "openstreetmap" ? generatedBuildingName(label) : null;
+      if (building) {
+        reopenedBuildings[id] = building;
+        reopenedLabels[id] = localizedBuildingName(building);
+      } else {
+        reopenedLabels[id] = label === generatedEnglish[id] ? "" : label;
+      }
+    });
+    setGeneratedBuildings(reopenedBuildings);
+    setLabels(reopenedLabels);
     const savedDepth = kept.find((f) => f.properties?.depth_in)?.properties?.depth_in;
     if (savedDepth) setDepth(String(savedDepth));
     // A section saved at the drawing's own pitch follows it; one at another pitch keeps its own.
@@ -517,7 +578,7 @@ export function MeasurePage() {
     setTool("select");
     mapRef.current?.setTool("select");
     setTimeout(() => mapRef.current?.fitShapes(), 50);
-    if (ids.length < saved.filter(drawable).length) toast.error("Some shapes in this drawing couldn't be shown. Check it before saving again.");
+    if (ids.length < saved.filter(drawable).length) toast.error(t("Some shapes in this drawing couldn't be shown. Check it before saving again."));
   }, [context.data]);
 
   // ----- Imagery: suggestions and problems ----------------------------------------------------
@@ -569,7 +630,7 @@ export function MeasurePage() {
       if (imagery === "naip") {
         const naip = await probe("naip", lng, lat);
         if (stale) return;
-        if (naip !== "ok") return setBanner(naip === "empty" ? { kind: "empty", imagery } : { kind: "trouble", imagery, message: "isn't loading right now" });
+        if (naip !== "ok") return setBanner(naip === "empty" ? { kind: "empty", imagery } : { kind: "trouble", imagery, problem: "loading" as const });
         for (const s of stateImageryAt(lng, lat).filter((s) => !dismissed.includes(s.state))) {
           if ((await probe(stateId(s), lng, lat)) === "ok") return !stale && setBanner({ kind: "sharper", state: s });
           if (stale) return;
@@ -579,7 +640,7 @@ export function MeasurePage() {
         const s = stateImagery(imagery.slice(6))!;
         const here = inBounds(s.bounds, lng, lat) ? await probe(imagery, lng, lat) : "empty";
         if (stale) return;
-        setBanner(here === "ok" ? null : here === "down" ? { kind: "trouble", imagery, message: "isn't loading right now" } : dismissed.includes(`left:${s.state}`) ? null : { kind: "left-state", state: s });
+        setBanner(here === "ok" ? null : here === "down" ? { kind: "trouble", imagery, problem: "loading" as const } : dismissed.includes(`left:${s.state}`) ? null : { kind: "left-state", state: s });
       } else {
         setBanner((b) => (b?.kind === "trouble" && b.imagery === imagery ? b : null));
       }
@@ -603,7 +664,7 @@ export function MeasurePage() {
   const makeDefault = (next: ImageryChoice) => {
     setMyDefault(next);
     setDefaultRevision((n) => n + 1);
-    toast.success(`Measure opens on ${choiceName(next)} from now on`);
+    toast.success(t("Measure opens on {choice} from now on", { choice: choiceName(next) }));
   };
   const toggleOverlay = (id: OverlayId, on: boolean) => {
     const next = on ? [...overlays.filter((o) => o !== id), id] : overlays.filter((o) => o !== id);
@@ -614,12 +675,12 @@ export function MeasurePage() {
       /* remembered for this visit only */
     }
   };
-  const imageryTrouble = (id: ImageryId, message: string) => {
+  const imageryTrouble = (id: ImageryId, problem: "loading" | "setup" | { message: string }) => {
     if (choice === "auto" && id !== "street") {
       // Auto moves on by itself, and tries this one again in ten minutes.
       down.current.set(id, Date.now() + 10 * 60_000);
       setResolveTick((n) => n + 1);
-    } else setBanner({ kind: "trouble", imagery: id, message });
+    } else setBanner({ kind: "trouble", imagery: id, problem });
   };
 
   // ----- Find an address (US or anywhere) ---------------------------------------------------
@@ -628,8 +689,8 @@ export function MeasurePage() {
     mutationFn: async (address: string) => {
       const r = await api.post<Found>("/geocode", { address, world: true });
       if (!r.found) {
-        const words = addressLabels(companyCountry());
-        throw new Error(`Couldn't find "${address}". Try adding the city and ${words.regionOptional ? words.postalCodeInText : words.regionInText}, or the country.`);
+        const words = clientAddressLabels(companyCountry());
+        throw new Error(t("Couldn't find \"{address}\". Try adding the city and {region}, or the country.", { address, region: t(words.regionOptional ? words.postalCodeInText : words.regionInText) }));
       }
       return r;
     },
@@ -637,7 +698,7 @@ export function MeasurePage() {
       setSearchOpen(false);
       // Somewhere else now, so the drawing is no longer for a client picked earlier.
       unpick();
-      goTo({ lat: r.lat!, lng: r.lng!, zoom: 19, country: r.country ?? null, place: r.formatted ?? "This address" });
+      goTo({ lat: r.lat!, lng: r.lng!, zoom: 19, country: r.country ?? null, place: r.formatted ?? t("This address") });
     },
   });
   /**
@@ -653,7 +714,7 @@ export function MeasurePage() {
       if (choice !== "auto" && (imagery === "naip" || imagery === "terrain" || imagery?.startsWith("state:") || imagery?.startsWith("usgs"))) setAbroad({ place: to.place });
     } else if (autoImagery.current && choice !== "auto") {
       chooseImagery("auto");
-      toast.success(`Back on ${AUTO_NAME}`);
+      toast.success(t("Back on {choice}", { choice: t(AUTO_NAME) }));
     }
   };
   // A client's property picked from the suggestions. When Measure wasn't opened for a property,
@@ -669,16 +730,19 @@ export function MeasurePage() {
     }
     if (!ctx?.ids.property && !saved) {
       setPicked(s);
-      setTitle((t) => (t === "Measurement" || t === picked?.label ? s.label : t));
+      autoTitle(s.label);
     }
-    if (!at) return toast.error(`Couldn't find ${s.label} on the map. Check the property's address on ${s.client ?? "the client"}'s page.`);
+    if (!at) return toast.error(t("Couldn't find {label} on the map. Check the property's address on {client}'s page.", { label: s.label, client: s.client ?? t("the client") }));
     // In the property's country: its business's unless it says otherwise.
     goTo({ ...at, zoom: 19, country: s.country ?? companyCountry(), place: s.label });
   };
   /** The drawing is no longer for the client picked earlier (and loses their address as its name). */
   const unpick = () => {
     if (!picked) return;
-    setTitle((t) => (t === picked.label ? "Measurement" : t));
+    if (!titleEdited.current) {
+      titleGenerated.current = true;
+      setTitle(t("Measurement"));
+    }
     setPicked(null);
   };
   const pickPlace = (s: PlaceSuggestion) => {
@@ -692,12 +756,12 @@ export function MeasurePage() {
     goTo({ lat: s.lat, lng: s.lng, zoom: s.kind === "address" ? 19 : s.kind === "street" ? 17 : 15, country: s.country, place }, s.from === "google");
   };
   const locate = () => {
-    if (!window.isSecureContext) return toast.error("Browsers only share your location with HTTPS pages. Open Crewtavo at its https:// address, or search for the address.");
-    if (!navigator.geolocation) return toast.error("This browser can't share its location. Search for the address instead.");
+    if (!window.isSecureContext) return toast.error(t("Browsers only share your location with HTTPS pages. Open Crewtavo at its https:// address, or search for the address."));
+    if (!navigator.geolocation) return toast.error(t("This browser can't share its location. Search for the address instead."));
     navigator.geolocation.getCurrentPosition(
       (p) => mapRef.current?.jumpTo(p.coords.longitude, p.coords.latitude, 19),
       (error) =>
-        toast.error(error.code === error.PERMISSION_DENIED ? "Location is turned off for this site. Allow it in your browser's settings, or search for the address." : "Couldn't tell where you are. Search for the address instead."),
+        toast.error(error.code === error.PERMISSION_DENIED ? t("Location is turned off for this site. Allow it in your browser's settings, or search for the address.") : t("Couldn't tell where you are. Search for the address instead.")),
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
     );
   };
@@ -754,6 +818,7 @@ export function MeasurePage() {
       return { ...rest, [next]: value };
     };
     setLabels(move);
+    setGeneratedBuildings(move);
     setPitches(move);
     // An area made a cutout stops being a paving item; a cutout made an area again starts plain.
     setItems(({ [id]: _, ...rest }) => rest);
@@ -821,14 +886,16 @@ export function MeasurePage() {
     try {
       // The street map's tiles have them already, most places; OpenStreetMap's own server is slower.
       const found = buildingsOn(mapRef.current?.buildings() ?? (await buildingsIn(box)), areas, polygonsOf(shapes, "Cutout"));
-      if (!found.length) return void toast.info("OpenStreetMap has no buildings on these areas. Draw them with Cut out.");
+      if (!found.length) return void toast.info(t("OpenStreetMap has no buildings on these areas. Draw them with Cut out."));
       const ids = mapRef.current?.add(found, "Cutout") ?? [];
-      if (!ids.length) return void toast.error("Those building outlines couldn't be added. Draw them with Cut out.");
+      if (!ids.length) return void toast.error(t("Those building outlines couldn't be added. Draw them with Cut out."));
       setFromOsm((list) => [...list, ...ids]);
-      setLabels((l) => ({ ...l, ...Object.fromEntries(ids.map((id, i) => [id, ids.length === 1 ? "Building" : `Building ${i + 1}`])) }));
-      toast.success(`Cut out ${ids.length === 1 ? "a building" : `${ids.length} buildings`} from OpenStreetMap. Check the outlines against the imagery and drag any corners that are off.`);
+      const generated: Record<string, string> = Object.fromEntries(ids.map((id, i) => [id, ids.length === 1 ? "Building" : `Building ${i + 1}`])); // i18n-ignore: generated labels are saved in English and translated where they're shown.
+      setGeneratedBuildings((current) => ({ ...current, ...generated }));
+      setLabels((current) => ({ ...current, ...Object.fromEntries(ids.map((id) => [id, localizedBuildingName(generated[id]!)])) }));
+      toast.success(t.plural(ids.length, { one: "Cut out a building from OpenStreetMap. Check the outlines against the imagery and drag any corners that are off.", other: "Cut out {count} buildings from OpenStreetMap. Check the outlines against the imagery and drag any corners that are off." }, { count: ids.length }));
     } catch (error) {
-      toast.error(error instanceof BuildingsError ? `${error.message} Or draw the building with Cut out.` : "Couldn't look up buildings. Try again.");
+      toast.error(error instanceof BuildingsError ? t("{error} Or draw the building with Cut out.", { error: error.message }) : t("Couldn't look up buildings. Try again."));
     } finally {
       setFinding(null);
     }
@@ -837,20 +904,20 @@ export function MeasurePage() {
   const outlineBuilding = async (quiet = false) => {
     const view = mapRef.current?.view();
     if (!view) return;
-    if (view.zoom < 16) return void (quiet || toast.info("Zoom in until the building fills most of the map, then try again."));
+    if (view.zoom < 16) return void (quiet || toast.info(t("Zoom in until the building fills most of the map, then try again.")));
     const [lng, lat] = view.center;
     const d = 0.0007;
     setFinding("outline");
     try {
       const loaded = mapRef.current?.buildings();
       const building = (loaded && buildingAt(loaded, [lng, lat])) || buildingAt(await buildingsIn([lng - d, lat - d, lng + d, lat + d]), [lng, lat]);
-      if (!building) return void (quiet || toast.info("OpenStreetMap has no outline for the building in the middle of the map. Draw the roof with Area."));
+      if (!building) return void (quiet || toast.info(t("OpenStreetMap has no outline for the building in the middle of the map. Draw the roof with Area.")));
       const ids = mapRef.current?.add([building], "Area") ?? [];
-      if (!ids.length) return void toast.error("That building's outline couldn't be added. Draw the roof with Area.");
+      if (!ids.length) return void toast.error(t("That building's outline couldn't be added. Draw the roof with Area."));
       setFromOsm((list) => [...list, ...ids]);
-      toast.success("Added the building's outline. It follows the walls, so drag the corners out to the eaves (often 1 to 2 ft).");
+      toast.success(t("Added the building's outline. It follows the walls, so drag the corners out to the eaves (often 1 to 2 ft)."));
     } catch (error) {
-      if (!quiet) toast.error(error instanceof BuildingsError ? `${error.message} Or draw the roof with Area.` : "Couldn't look up the building. Try again.");
+      if (!quiet) toast.error(error instanceof BuildingsError ? t("{error} Or draw the roof with Area.", { error: error.message }) : t("Couldn't look up the building. Try again."));
     } finally {
       setFinding(null);
     }
@@ -858,7 +925,7 @@ export function MeasurePage() {
 
   const clearAll = async () => {
     if (!shapes.length) return;
-    if (!(await confirm({ title: "Clear every shape?", body: "This removes everything you've drawn on the map. Undo can bring it back.", confirmLabel: "Clear", danger: true }))) return;
+    if (!(await confirm({ title: t("Clear every shape?"), body: t("This removes everything you've drawn on the map. Undo can bring it back."), confirmLabel: t("Clear"), danger: true }))) return;
     mapRef.current?.clear();
   };
   useEffect(() => {
@@ -900,18 +967,18 @@ export function MeasurePage() {
 
   // ----- Leaving with unsaved shapes, or unsaved changes to the plan open in the viewer -----------
   // The one check for both: the viewer leaves it to this one (the router heeds only one at a time).
-  const planTitle = plan.shown?.file.title ?? "the plan";
+  const planTitle = plan.shown?.file.title ?? t("the plan");
   const leaveBody = useRef("");
   leaveBody.current =
     dirty && plan.viewerDirty
-      ? `The shapes you drew since the last save, and your changes to ${planTitle}, will be lost.`
+      ? t("The shapes you drew since the last save, and your changes to {plan}, will be lost.", { plan: planTitle })
       : plan.viewerDirty
-        ? `Your changes to ${planTitle} will be lost.`
-        : "The shapes you drew since the last save will be lost.";
+        ? t("Your changes to {plan} will be lost.", { plan: planTitle })
+        : t("The shapes you drew since the last save will be lost.");
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (dirty || plan.viewerDirty) && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (blocker.state !== "blocked") return;
-    void confirm({ title: "Leave without saving?", body: leaveBody.current, confirmLabel: "Leave", danger: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
+    void confirm({ title: t("Leave without saving?"), body: leaveBody.current, confirmLabel: t("Leave"), danger: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
   }, [blocker]);
   useEffect(() => {
     const onUnload = (e: BeforeUnloadEvent) => dirty && e.preventDefault();
@@ -924,13 +991,13 @@ export function MeasurePage() {
   const roofingProject = params.has("roofing") && ctx?.quote ? ctx.quote : null;
   const project = pavingProject ? { ...pavingProject, path: `/paving/${pavingProject.id}` } : roofingProject ? { ...roofingProject, path: `/roofing/${roofingProject.id}` } : null;
   const back = project
-    ? { to: project.path, label: project.title || `Quote #${project.number}` }
+    ? { to: project.path, label: project.title || t("Quote #{number}", { number: project.number }) }
     : ctx?.invoice
-    ? { to: `/invoices/${ctx.invoice.id}`, label: `Invoice #${ctx.invoice.number}` }
+    ? { to: `/invoices/${ctx.invoice.id}`, label: t("Invoice #{number}", { number: ctx.invoice.number }) }
     : ctx?.quote
-      ? { to: `/quotes/${ctx.quote.id}`, label: `Quote #${ctx.quote.number}` }
+      ? { to: `/quotes/${ctx.quote.id}`, label: t("Quote #{number}", { number: ctx.quote.number }) }
       : ctx?.request
-        ? { to: `/requests/${ctx.request.id}`, label: `Request #${ctx.request.number}` }
+        ? { to: `/requests/${ctx.request.id}`, label: t("Request #{number}", { number: ctx.request.number }) }
         : ctx?.property?.client
           ? { to: `/clients/${ctx.property.client.id}`, label: ctx.property.client.display_name }
           : null;
@@ -955,11 +1022,11 @@ export function MeasurePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aligning]);
   /** What Find outlines: a lawn, the paving items that are areas, or both. */
-  const findChoices: TapChoice[] = [...(lawn ? [{ id: LAWN_TAP, name: "Lawn" }] : []), ...(paving ? TAP_ITEMS : [])];
+  const findChoices: TapChoice[] = [...(lawn ? [{ id: LAWN_TAP, name: msg("Lawn", "measure") }] : []), ...(paving ? TAP_ITEMS : [])];
   /** Find: a box round a lot or a yard, then Outline, as the paving item picked (if it's an area), else a lawn for a lawn business or asphalt. */
   const startFind = () => {
     if (!findChoices.length) return;
-    if (imagery === "street" || imagery === "terrain") return void toast.info(`Switch to aerial imagery first: Find needs a photo of the ${paving && !lawn ? "lot" : "yard"}.`);
+    if (imagery === "street" || imagery === "terrain") return void toast.info(t("Switch to aerial imagery first: Find needs a photo of the {place}.", { place: paving && !lawn ? t("lot", { context: "measure-place" }) : t("yard", { context: "measure-place" }) }));
     setSelected(null);
     if (tap.item) return void tap.setMode("box");
     tap.start(activeItem && findChoices.some((i) => i.id === activeItem.id) ? activeItem.id : lawn && (lawnTrade || !paving) ? LAWN_TAP : "asphalt");
@@ -990,10 +1057,10 @@ export function MeasurePage() {
   /** What the takeoff sheet under the saved picture says (takeoffSheet.ts). */
   const sheetInfo = (pictureOn: ImageryId): SheetInfo => {
     const place = ctx?.property ? addressLine(ctx.property) : picked?.label ?? null;
-    const credit = [imageryCredit(pictureOn), overlays.length && pictureOn !== "terrain" ? ELEVATION_CREDIT : null, shapes.some((sh) => fromOsm.includes(sh.id)) ? OSM_BUILDINGS_CREDIT : null].filter(Boolean).join(" · ");
+    const credit = [imageryCredit(pictureOn), overlays.length && pictureOn !== "terrain" ? t(ELEVATION_CREDIT) : null, shapes.some((sh) => fromOsm.includes(sh.id)) ? t(OSM_BUILDINGS_CREDIT) : null].filter(Boolean).join(" · ");
     const cut = summary.sections.reduce((t, s) => (s.kind === "Cutout" ? t + s.value : t), 0);
-    const cutRow = cut > 0 ? [{ color: "#ef4444", label: "Cut out", value: `−${formatNumber(cut)} sq ft`, shape: "area" as const }] : [];
-    const rowsFor = (catalog: readonly PavingItem[]) => catalog.filter((item) => summary.sections.some((s) => s.item === item.id)).map((item) => ({ color: item.color, label: item.name, value: formatItemTotal(summary.sections, item), shape: item.geometry === "cutout" ? ("area" as const) : item.geometry }));
+    const cutRow = cut > 0 ? [{ color: "#ef4444", label: t("Cut out"), value: t("−{amount} sq ft", { amount: formatNumber(cut) }), shape: "area" as const }] : [];
+    const rowsFor = (catalog: readonly PavingItem[]) => catalog.filter((item) => summary.sections.some((s) => s.item === item.id)).map((item) => ({ color: item.color, label: t(item.name), value: formatItemTotal(summary.sections, item), shape: item.geometry === "cutout" ? ("area" as const) : item.geometry }));
     const itemRows = rowsFor(PAVING_ITEMS);
     const lawnRows = rowsFor(LAWN_ITEMS);
     let legend;
@@ -1002,9 +1069,9 @@ export function MeasurePage() {
       // A lawn: its size and slope, its items, and what else was cut out (the house, the drive), not the beds again.
       const other = summary.sections.reduce((t, s) => (s.kind === "Cutout" && !s.item ? t + s.value : t), 0);
       legend = [
-        { color: "#22c55e", label: groundSlope.slope_pct === null ? "Lawn" : `Lawn, ${formatNumber(groundSlope.slope_pct, 0)}% slope`, value: `${formatNumber(summary.total_area_sqft)} sq ft`, shape: "area" as const },
+        { color: "#22c55e", label: groundSlope.slope_pct === null ? t("Lawn") : t("Lawn, {slope}% slope", { slope: formatNumber(groundSlope.slope_pct, 0) }), value: t("{amount} sq ft", { amount: formatNumber(summary.total_area_sqft) }), shape: "area" as const },
         ...lawnRows,
-        ...(other > 0 ? [{ color: "#ef4444", label: "Cut out", value: `−${formatNumber(other)} sq ft`, shape: "area" as const }] : []),
+        ...(other > 0 ? [{ color: "#ef4444", label: t("Cut out"), value: t("−{amount} sq ft", { amount: formatNumber(other) }), shape: "area" as const }] : []),
       ];
     }
     else if (squares !== null) {
@@ -1012,11 +1079,11 @@ export function MeasurePage() {
       const areas = summary.sections.filter((s) => s.kind === "Area");
       const atPitch = (s: (typeof areas)[number]) => s.value * pitchFactor(tidyPitch(s.pitch ?? "") || tidyPitch(pitch));
       legend = [
-        { color: "#111827", label: `Roofing squares, ${waste || 0}% waste`, value: formatNumber(squares, 1), shape: "area" as const },
+        { color: "#111827", label: t("Roofing squares, {waste}% waste", { waste: waste || 0 }), value: formatNumber(squares, 1), shape: "area" as const },
         ...(areas.length <= 6
-          ? areas.map((s) => ({ color: shapes.find((sh) => sh.id === s.feature_id)?.color ?? "#999", label: `${nameOf(s.feature_id)} · ${pitchLabel(tidyPitch(s.pitch ?? "") || tidyPitch(pitch) || "0/12")}`, value: `${formatNumber(atPitch(s))} sq ft`, shape: "area" as const }))
-          : [{ color: "#22c55e", label: "Roof", value: `${formatNumber(areas.reduce((t, s) => t + atPitch(s), 0))} sq ft`, shape: "area" as const }]),
-        ...ROOF_EDGES.filter((e) => roofEdges[e] > 0).map((e) => ({ color: ROOF_EDGE_COLORS[e], label: EDGE_PLURALS[e], value: `${formatNumber(roofEdges[e])} ft`, shape: "line" as const })),
+          ? areas.map((s) => ({ color: shapes.find((sh) => sh.id === s.feature_id)?.color ?? "#999", label: t("{name} · {pitch}", { name: nameOf(s.feature_id), pitch: pitchLabel(tidyPitch(s.pitch ?? "") || tidyPitch(pitch) || "0/12") }), value: t("{amount} sq ft", { amount: formatNumber(atPitch(s)) }), shape: "area" as const }))
+          : [{ color: "#22c55e", label: t("Roof"), value: t("{amount} sq ft", { amount: formatNumber(areas.reduce((t, s) => t + atPitch(s), 0)) }), shape: "area" as const }]),
+        ...ROOF_EDGES.filter((e) => roofEdges[e] > 0).map((e) => ({ color: ROOF_EDGE_COLORS[e], label: t(EDGE_PLURALS[e]), value: t("{amount} ft", { amount: formatNumber(roofEdges[e]) }), shape: "line" as const })),
         ...cutRow,
       ];
     } else {
@@ -1024,18 +1091,18 @@ export function MeasurePage() {
       const counts = summary.sections.filter((s) => s.kind === "Count").length;
       legend = drawn.length <= 10
         ? [
-            ...drawn.map((s) => ({ color: shapes.find((sh) => sh.id === s.feature_id)?.color ?? "#999", label: nameOf(s.feature_id), value: s.kind === "Area" ? `${formatNumber(s.value)} sq ft` : `${formatNumber(s.value, 1)} ft`, shape: s.kind === "Area" ? ("area" as const) : ("line" as const) })),
+            ...drawn.map((s) => ({ color: shapes.find((sh) => sh.id === s.feature_id)?.color ?? "#999", label: nameOf(s.feature_id), value: s.kind === "Area" ? t("{amount} sq ft", { amount: formatNumber(s.value) }) : t("{amount} ft", { amount: formatNumber(s.value, 1) }), shape: s.kind === "Area" ? ("area" as const) : ("line" as const) })),
             ...cutRow,
-            ...(counts ? [{ color: "#f59e0b", label: "Count", value: String(counts), shape: "count" as const }] : []),
+            ...(counts ? [{ color: "#f59e0b", label: t("Count", { context: "measure" }), value: String(counts), shape: "count" as const }] : []),
           ]
         : [
-            { color: "#22c55e", label: "Area", value: `${formatNumber(summary.total_area_sqft)} sq ft`, shape: "area" as const },
-            ...(summary.total_length_ft ? [{ color: "#38bdf8", label: "Length", value: `${formatNumber(summary.total_length_ft)} ft`, shape: "line" as const }] : []),
+            { color: "#22c55e", label: t("Area", { context: "measure" }), value: t("{amount} sq ft", { amount: formatNumber(summary.total_area_sqft) }), shape: "area" as const },
+            ...(summary.total_length_ft ? [{ color: "#38bdf8", label: t("Length"), value: t("{amount} ft", { amount: formatNumber(summary.total_length_ft) }), shape: "line" as const }] : []),
             ...cutRow,
-            ...(counts ? [{ color: "#f59e0b", label: "Count", value: String(counts), shape: "count" as const }] : []),
+            ...(counts ? [{ color: "#f59e0b", label: t("Count", { context: "measure" }), value: String(counts), shape: "count" as const }] : []),
           ];
     }
-    return { business: company.name, title: title.trim() || "Measurement", place, date: new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }), credit, legend };
+    return { business: company.name, title: title.trim() || t("Measurement"), place, date: new Date().toLocaleDateString(browserOrSpanish(), { year: "numeric", month: "long", day: "numeric" }), credit, legend };
   };
 
   // ----- Save -----------------------------------------------------------------------------------
@@ -1048,11 +1115,11 @@ export function MeasurePage() {
   const save = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
-      if (!shapes.length) throw new Error("Draw at least one shape first.");
-      if (drawing) throw new Error("Finish or cancel the shape you're drawing first.");
-      if (aligning) throw new Error("Finish lining up the plan first, or cancel it.");
+      if (!shapes.length) throw new Error(t("Draw at least one shape first."));
+      if (drawing) throw new Error(t("Finish or cancel the shape you're drawing first."));
+      if (aligning) throw new Error(t("Finish lining up the plan first, or cancel it."));
       if (pitchError) throw new Error(pitchError);
-      if (roofingProject && squares === null) throw new Error("Set the roof's pitch first (Flat counts), so the estimate has its squares.");
+      if (roofingProject && squares === null) throw new Error(t("Set the roof's pitch first (Flat counts), so the estimate has its squares."));
       // A picture of the drawing for the quote, invoice and PDF. Saving goes ahead without one.
       let snapshot: string | undefined;
       let pictureProblem = false;
@@ -1075,9 +1142,11 @@ export function MeasurePage() {
         setCapturing(false);
       }
       const view = mapRef.current?.view();
+      const inEnglish = translator("en");
+      const creditForSave = [imageryCredit(pictureOn, inEnglish), overlays.length && pictureOn !== "terrain" ? inEnglish(ELEVATION_CREDIT) : null, shapes.some((sh) => fromOsm.includes(sh.id)) ? inEnglish(OSM_BUILDINGS_CREDIT) : null].filter(Boolean).join(" · ");
       const result = await api.post<SaveResult>("/measurements", {
         id: saved?.id,
-        title: title.trim() || "Measurement",
+        title: titleForSave,
         property_id: ctx?.ids.property ?? picked?.property_id ?? undefined,
         request_id: ctx?.ids.request ?? undefined,
         quote_id: saved ? undefined : ctx?.ids.quote ?? undefined,
@@ -1088,7 +1157,7 @@ export function MeasurePage() {
         waste_pct: Math.min(100, Math.max(0, Number(waste || 0))),
         geojson: { type: "FeatureCollection", features },
         view: view
-          ? { ...view, imagery: shown, mode: choice === "auto" ? "auto" : "manual", overlays, plan: plan.savedPlan ?? undefined, attribution: [imageryCredit(pictureOn), overlays.length && pictureOn !== "terrain" ? ELEVATION_CREDIT : null, shapes.some((sh) => fromOsm.includes(sh.id)) ? OSM_BUILDINGS_CREDIT : null].filter(Boolean).join(" · ") }
+          ? { ...view, imagery: shown, mode: choice === "auto" ? "auto" : "manual", overlays, plan: plan.savedPlan ?? undefined, attribution: creditForSave }
           : undefined,
         snapshot_path: snapshot,
       });
@@ -1110,8 +1179,8 @@ export function MeasurePage() {
       if (ctx?.ids.quote) queryClient.invalidateQueries({ queryKey: ["quote", ctx.ids.quote] });
       if (ctx?.ids.request) queryClient.invalidateQueries({ queryKey: ["request", ctx.ids.request] });
       // The button turns to Saved where it was pressed; a toast only for what didn't go to plan.
-      if (pictureProblem) toast.error("Saved, but the map picture couldn't be kept, so clients would see the sizes only. Save again to retry.");
-      else if (swapped) toast.success(`The saved picture uses ${imageryInfo(swapped).name}, since Google's terms don't allow keeping pictures of its imagery.`);
+      if (pictureProblem) toast.error(t("Saved, but the map picture couldn't be kept, so clients would see the sizes only. Save again to retry."));
+      else if (swapped) toast.success(t("The saved picture uses {imagery}, since Google's terms don't allow keeping pictures of its imagery.", { imagery: imageryInfo(swapped).name }));
     },
   });
 
@@ -1124,8 +1193,8 @@ export function MeasurePage() {
     return (
       <div className="measure-page">
         <div className="measure-head">
-          <DetailHeader title="Measure" />
-          <EmptyState icon="map" title="Couldn't open this drawing" action={<Button onClick={() => context.refetch()}>Try again</Button>}>{(context.error as Error).message}</EmptyState>
+          <DetailHeader title={t("Measure")} />
+          <EmptyState icon="map" title={t("Couldn't open this drawing")} action={<Button onClick={() => context.refetch()}>{t("Try again")}</Button>}>{translateError(getLocale(), (context.error as Error).message)}</EmptyState>
         </div>
       </div>
     );
@@ -1139,11 +1208,13 @@ export function MeasurePage() {
     const entry = slopes[id];
     const slope = sections.get(id)?.slope;
     if (!lawn || !entry) return null;
-    if (entry.failed) return <button type="button" className="link-btn" onClick={() => setSlopes((all) => ({ ...all, [id]: { key: slopeKeys[id] } }))}>Slope didn't load. Try again</button>;
-    if (entry.reading === undefined) return "Reading the slope…";
-    if (entry.reading === null) return always ? "No slope reading here" : "No slope reading here: pick one in its menu";
-    if (slope?.picked) return `${SLOPE_CHOICES[slope.picked].label}, picked by hand`;
-    return (always || lawnAreas.length > 1) && slope ? `${formatNumber(slope.mean_pct, 0)}% slope, ${formatNumber(slope.steep_pct, 0)}% steep${slope.from === "google" ? " (Google)" : ""}` : null;
+    if (entry.failed) return <button type="button" className="link-btn" onClick={() => setSlopes((all) => ({ ...all, [id]: { key: slopeKeys[id] } }))}>{t("Slope didn't load. Try again")}</button>;
+    if (entry.reading === undefined) return t("Reading the slope…");
+    if (entry.reading === null) return always ? t("No slope reading here") : t("No slope reading here: pick one in its menu");
+    if (slope?.picked) return t("{slope}, picked by hand", { slope: t(SLOPE_CHOICES[slope.picked].label) });
+    if (!(always || lawnAreas.length > 1) || !slope) return null;
+    const values = { slope: formatNumber(slope.mean_pct, 0), steep: formatNumber(slope.steep_pct, 0) };
+    return slope.from === "google" ? t("{slope}% slope, {steep}% steep (Google)", { slope: values.slope, steep: values.steep }) : t("{slope}% slope, {steep}% steep", { slope: values.slope, steep: values.steep });
   };
   /** A lawn's slope picked by hand where none could be read, or null to clear it. */
   const pickSlope = (id: string, choice: SlopeChoice | null) =>
@@ -1152,21 +1223,21 @@ export function MeasurePage() {
   const slopeEntries = (id: string): MenuEntry[] => {
     const picked = slopes[id]?.reading?.picked;
     return [
-      ...SLOPE_CHOICE_IDS.map((c): MenuEntry => ({ label: SLOPE_CHOICES[c].label, description: SLOPE_CHOICES[c].hint, checked: picked === c, onSelect: () => pickSlope(id, c) })),
-      ...(picked ? [{ separator: true } as MenuEntry, { label: "Clear it", onSelect: () => pickSlope(id, null) }] : []),
+      ...SLOPE_CHOICE_IDS.map((c): MenuEntry => ({ label: t(SLOPE_CHOICES[c].label), description: t(SLOPE_CHOICES[c].hint), checked: picked === c, onSelect: () => pickSlope(id, c) })),
+      ...(picked ? [{ separator: true } as MenuEntry, { label: t("Clear it"), onSelect: () => pickSlope(id, null) }] : []),
     ];
   };
   // The totals' Slope: the drawing's, or why there's none yet.
   const slopeNote = !lawnAreas.length
-    ? "Draw the lawn"
+    ? t("Draw the lawn")
     : lawnAreas.some((r) => slopes[r.id]?.failed)
-      ? "Didn't load"
+      ? t("Didn't load")
       : lawnAreas.some((r) => slopes[r.id] && slopes[r.id].reading === undefined)
-        ? "Reading…"
+        ? t("Reading…")
         : lawnAreas.some((r) => slopes[r.id]?.reading === null)
-          ? "US only"
+          ? t("US only")
           : groundSlope.steep_pct !== null
-            ? `${formatNumber(groundSlope.steep_pct, 0)}% steep`
+            ? t("{steep}% steep", { steep: formatNumber(groundSlope.steep_pct, 0) })
             : "";
   const cutTotal = summary.sections.reduce((t, s) => (s.kind === "Cutout" ? t + s.value : t), 0);
   // Each roof section at the pitch it's measured at, for the squares line and the breakdown.
@@ -1228,18 +1299,18 @@ export function MeasurePage() {
       }
     },
   };
-  const panelName = roofSteps ? "Roof" : paving ? "Takeoff" : "Measurement";
+  const panelName = roofSteps ? t("Roof") : paving ? t("Takeoff") : t("Measurement");
   const ready = mapState === "ready";
-  const status = save.isPending ? "Saving…" : savedClean ? "Saved" : dirty ? "Unsaved changes" : null;
-  const home = back ?? { to: "/", label: "Home" };
+  const status = save.isPending ? t("Saving…") : savedClean ? t("Saved") : dirty ? t("Unsaved changes") : null;
+  const home = back ?? { to: "/", label: t("Home") };
 
   // The quiet line beside the name: where it is, whose, and what it's for.
   const meta = p
-    ? [addressLine(p), p.client?.display_name, ctx?.quote && `for quote #${ctx.quote.number}`, ctx?.invoice && `for invoice #${ctx.invoice.number}`].filter(Boolean).join(" · ")
+    ? [addressLine(p), p.client?.display_name, ctx?.quote && t("for quote #{number}", { number: ctx.quote.number }), ctx?.invoice && t("for invoice #{number}", { number: ctx.invoice.number })].filter(Boolean).join(" · ")
     : picked
       ? [
-          [`For ${picked.label}`, picked.client].filter(Boolean).join(" · "),
-          !saved && <button key="unpick" type="button" className="link-btn" onClick={unpick}>Not for this client</button>,
+          [t("For {label}", { label: picked.label }), picked.client].filter(Boolean).join(" · "),
+          !saved && <button key="unpick" type="button" className="link-btn" onClick={unpick}>{t("Not for this client")}</button>,
         ]
       : undefined;
   const imageryProps: ImageryPickerProps | null = imagery
@@ -1248,29 +1319,29 @@ export function MeasurePage() {
   // A phone's bar has no room for the Imagery button: its choices are a sub menu of ⋯.
   const phoneImagery = phone && imageryProps ? imageryMenu(imageryProps) : null;
   const more: MenuEntry[] = [
-    ...(phoneImagery ? [{ label: "Imagery", icon: "layers", end: phoneImagery.label, items: phoneImagery.items } satisfies MenuEntry, { separator: true } satisfies MenuEntry] : []),
-    { label: "How to measure", icon: "help", kbd: "?", onSelect: () => setHelp(true) },
-    { label: "Show all shapes", icon: "eye", kbd: "F", onSelect: () => mapRef.current?.fitShapes(), hidden: !shapes.length || !ready },
-    { label: "Go to where I am", icon: "navigation", onSelect: locate, hidden: !ready || phone },
+    ...(phoneImagery ? [{ label: t("Imagery"), icon: "layers", end: phoneImagery.label, items: phoneImagery.items } satisfies MenuEntry, { separator: true } satisfies MenuEntry] : []),
+    { label: t("How to measure"), icon: "help", kbd: "?", onSelect: () => setHelp(true) },
+    { label: t("Show all shapes"), icon: "eye", kbd: "F", onSelect: () => mapRef.current?.fitShapes(), hidden: !shapes.length || !ready },
+    { label: t("Go to where I am"), icon: "navigation", onSelect: locate, hidden: !ready || phone },
     { separator: true },
-    { label: "Clear every shape", icon: "trash", danger: true, onSelect: () => void clearAll(), hidden: !shapes.length },
+    { label: t("Clear every shape"), icon: "trash", danger: true, onSelect: () => void clearAll(), hidden: !shapes.length },
   ];
   // Saved and unchanged: a quiet "Saved" where the button was (a phone's green button comes back with the next change).
   const saveButton = savedClean ? (
-    <span className="save-status measure-saved" data-state="saved" role="status"><Icon name="check" size={13} />Saved</span>
+    <span className="save-status measure-saved" data-state="saved" role="status"><Icon name="check" size={13} />{t("Saved")}</span>
   ) : (
     <Button variant="primary" className={shapes.length ? undefined : "hide-mobile"} loading={save.isPending} disabled={!shapes.length || aligning} onClick={() => save.mutate()}>
-      {saved ? "Save changes" : "Save measurement"}
+      {saved ? t("Save changes") : t("Save measurement")}
     </Button>
   );
   const nameField = (className: string) => (
     <input
       className={className}
-      aria-label="Name"
+      aria-label={t("Name")}
       value={title}
-      onChange={(e) => setTitle(e.target.value)}
+      onChange={(e) => typeTitle(e.target.value)}
       maxLength={200}
-      placeholder="Name this measurement"
+      placeholder={t("Name this measurement")}
       size={Math.min(40, Math.max(8, title.length + 1))}
     />
   );
@@ -1287,35 +1358,35 @@ export function MeasurePage() {
     const at = (pitches[row.id] ?? "") || pitch;
     const item = itemFits(items[row.id], row.kind) ? takeoffItem(items[row.id]) : null;
     const entries: MenuEntry[] = [
-      { label: "Show it on the map", icon: "pointer", onSelect: () => showShape(row.id) },
+      { label: t("Show it on the map"), icon: "pointer", onSelect: () => showShape(row.id) },
     ];
     if (hasItemsFor(row.kind)) {
-      entries.push({ label: paving ? "Takeoff item" : "Lawn item", icon: paving ? "paving" : "mower", end: item?.name ?? "None", items: itemEntries({ current: item?.id ?? null, geometry: itemGeometry(row.kind), groups: itemGroups, none: paving ? "No takeoff item" : "Not a lawn item", onPick: (i) => setItem(row.id, i?.id ?? "") }) });
+      entries.push({ label: paving ? t("Takeoff item") : t("Lawn item"), icon: paving ? "paving" : "mower", end: item ? t(item.name) : t("None", { context: "menu-value" }), items: itemEntries({ current: item?.id ?? null, geometry: itemGeometry(row.kind), groups: itemGroups, none: paving ? t("No takeoff item") : t("Not a lawn item"), onPick: (i) => setItem(row.id, i?.id ?? "") }) });
     }
     if (roofing && row.kind === "Length") {
       entries.push({
-        label: "Roof edge",
+        label: t("Roof edge"),
         icon: "roofing",
-        end: edge ? EDGE_NAMES[edge] : "None",
+        end: edge ? t(EDGE_NAMES[edge]) : t("None", { context: "menu-value" }),
         items: [
-          { label: "Not a roof edge", checked: !edge, onSelect: () => setEdge(row.id, "") },
-          ...ROOF_EDGES.map((e) => ({ label: EDGE_NAMES[e], lead: <span className="paving-swatch" data-geometry="line" style={{ "--swatch": ROOF_EDGE_COLORS[e] } as React.CSSProperties} />, checked: edge === e, onSelect: () => setEdge(row.id, e) })),
+          { label: t("Not a roof edge"), checked: !edge, onSelect: () => setEdge(row.id, "") },
+          ...ROOF_EDGES.map((e) => ({ label: t(EDGE_NAMES[e]), lead: <span className="paving-swatch" data-geometry="line" style={{ "--swatch": ROOF_EDGE_COLORS[e] } as React.CSSProperties} />, checked: edge === e, onSelect: () => setEdge(row.id, e) })),
         ],
       });
     }
-    if (roofing && (row.kind === "Area" || slopedEdge(edge))) entries.push({ label: "Pitch", icon: "pitch", end: at.trim() ? pitchLabel(at) : "Not set", onSelect: () => setPitchFor(row.id) });
+    if (roofing && (row.kind === "Area" || slopedEdge(edge))) entries.push({ label: t("Pitch"), icon: "pitch", end: at.trim() ? pitchLabel(at) : t("Not set"), onSelect: () => setPitchFor(row.id) });
     if (row.kind === "Area" && canPickSlope(row.id)) {
       const picked = slopes[row.id]?.reading?.picked;
-      entries.push({ label: "Slope", icon: "pitch", end: picked ? SLOPE_CHOICES[picked].label : "Not read", items: slopeEntries(row.id) });
+      entries.push({ label: t("Slope"), icon: "pitch", end: picked ? t(SLOPE_CHOICES[picked].label) : t("Not read"), items: slopeEntries(row.id) });
     }
     if (row.kind === "Area" || row.kind === "Cutout") {
       entries.push(
         row.kind === "Cutout"
-          ? { label: "Count it as an area again", icon: "area", onSelect: () => convert(row.id, "Area") }
-          : { label: "Make it a cutout", icon: "scissors", description: "Leave it out of the areas under it", onSelect: () => convert(row.id, "Cutout") },
+          ? { label: t("Count it as an area again"), icon: "area", onSelect: () => convert(row.id, "Area") }
+          : { label: t("Make it a cutout"), icon: "scissors", description: t("Leave it out of the areas under it"), onSelect: () => convert(row.id, "Cutout") },
       );
     }
-    entries.push({ separator: true }, { label: "Delete this shape", icon: "trash", danger: true, onSelect: () => mapRef.current?.remove(row.id) });
+    entries.push({ separator: true }, { label: t("Delete this shape"), icon: "trash", danger: true, onSelect: () => mapRef.current?.remove(row.id) });
     return entries;
   };
 
@@ -1328,21 +1399,27 @@ export function MeasurePage() {
     const showPitch = roofing && (row.kind === "Area" || slopedEdge(edge));
     const item = (paving || lawn) && itemFits(items[row.id], row.kind) ? takeoffItem(items[row.id]) : null;
     return [
-      !nested && item?.name,
+      !nested && item ? t(item.name) : null,
       row.kind === "Area" && shapeSlope(row.id, false),
-      section?.item === "stall_row" && `${stallsAlong(section.value)} stalls`,
-      row.kind === "Area" && section?.uncut_value !== undefined && `${formatNumber(section.uncut_value)} sq ft before cutouts`,
-      row.kind === "Cutout" && (row.value > 0 ? "Left out of the areas under it" : "Not over an area, so nothing comes off"),
+      section?.item === "stall_row" && t.plural(stallsAlong(section.value), { one: "{count} stalls", other: "{count} stalls" }, { count: stallsAlong(section.value) }),
+      row.kind === "Area" && section?.uncut_value !== undefined && t("{amount} sq ft before cutouts", { amount: formatNumber(section.uncut_value) }),
+      row.kind === "Cutout" && (row.value > 0 ? t("Left out of the areas under it") : t("Not over an area, so nothing comes off")),
       showPitch && (
-        <button type="button" className="measure-pitch-chip" data-own={own ? true : undefined} data-steep={(riseOf(at) ?? 0) >= STEEP_FROM || undefined} onClick={() => setPitchFor(row.id)} aria-label={`Pitch for ${nameOf(row.id)}: ${at.trim() ? pitchLabel(at) : "not set"}. Change it`}>
-          <Icon name="pitch" size={12} />{at.trim() ? pitchLabel(at) : "Set pitch"}{!own && at.trim() ? " · roof" : ""}
+        <button type="button" className="measure-pitch-chip" data-own={own ? true : undefined} data-steep={(riseOf(at) ?? 0) >= STEEP_FROM || undefined} onClick={() => setPitchFor(row.id)} aria-label={t("Pitch for {name}: {pitch}. Change it", { name: nameOf(row.id), pitch: at.trim() ? pitchLabel(at) : t("not set") })}>
+          <Icon name="pitch" size={12} />{at.trim() ? (own ? pitchLabel(at) : t("{pitch} · roof", { pitch: pitchLabel(at) })) : t("Set pitch")}
         </button>
       ),
-      section?.plan_value !== undefined && `${formatNumber(section.plan_value, 1)} ft from above`,
+      section?.plan_value !== undefined && t("{amount} ft from above", { amount: formatNumber(section.plan_value, 1) }),
     ];
   };
   const shapeSize = (row: (typeof rows)[number]) =>
-    row.kind === "Count" ? "1" : row.kind === "Cutout" ? `−${formatNumber(row.value)} sq ft` : row.kind === "Area" ? (unit === "sqyd" ? `${formatNumber(row.value / 9, 1)} sq yd` : `${formatNumber(row.value)} sq ft`) : `${formatNumber(row.value, 1)} ft`;
+    row.kind === "Count"
+      ? "1"
+      : row.kind === "Cutout"
+        ? t("−{amount} sq ft", { amount: formatNumber(row.value) })
+        : row.kind === "Area"
+          ? unit === "sqyd" ? t("{amount} sq yd", { amount: formatNumber(row.value / 9, 1) }) : t("{amount} sq ft", { amount: formatNumber(row.value) })
+          : t("{amount} ft", { amount: formatNumber(row.value, 1) });
 
   /** A shape's row in the list: its swatch (shows it on the map), its name to type over, what it is, its size and its menu. */
   const shapeRow = (listRow: { id: string }, nested: boolean) => {
@@ -1351,20 +1428,20 @@ export function MeasurePage() {
     const item = itemFits(items[row.id], row.kind) ? items[row.id] : "";
     return (
       <div key={row.id} className="measure-shape" data-selected={selected === row.id || undefined} data-kind={row.kind} data-nested={nested || undefined}>
-        <button type="button" className="measure-swatch" style={{ "--swatch": row.color } as React.CSSProperties} onClick={() => showShape(row.id)} aria-label={`Show ${name} on the map`} />
+        <button type="button" className="measure-swatch" style={{ "--swatch": row.color } as React.CSSProperties} onClick={() => showShape(row.id)} aria-label={t("Show {name} on the map", { name })} />
         <div className="measure-shape-body">
           <input
             className="measure-shape-name"
-            aria-label={`Name for ${name}`}
-            placeholder={`${names[row.id] ?? ""}${item ? "" : row.kind === "Area" ? " (e.g. Front lawn)" : row.kind === "Cutout" ? " (e.g. House)" : row.kind === "Length" && !roofing ? " (e.g. Fence)" : ""}`}
+            aria-label={t("Name for {name}", { name })}
+            placeholder={item ? names[row.id] ?? "" : row.kind === "Area" ? t("{name} (e.g. Front lawn)", { name: names[row.id] ?? "" }) : row.kind === "Cutout" ? t("{name} (e.g. House)", { name: names[row.id] ?? "" }) : row.kind === "Length" && !roofing ? t("{name} (e.g. Fence)", { name: names[row.id] ?? "" }) : names[row.id] ?? ""}
             value={labels[row.id] ?? ""}
-            onChange={(e) => setLabels({ ...labels, [row.id]: e.target.value })}
+            onChange={(e) => typeLabel(row.id, e.target.value)}
             maxLength={80}
           />
           <MetaLine className="measure-shape-meta" parts={shapeMeta(row, nested)} />
         </div>
         <span className="measure-shape-value num" data-cut={row.kind === "Cutout" || undefined}>{shapeSize(row)}</span>
-        <Menu items={shapeMenu(row)} label={`Actions for ${name}`} title={name} triggerClassName="btn btn-sm btn-ghost btn-icon measure-shape-menu" />
+        <Menu items={shapeMenu(row)} label={t("Actions for {name}", { name })} title={name} triggerClassName="btn btn-sm btn-ghost btn-icon measure-shape-menu" />
       </div>
     );
   };
@@ -1381,99 +1458,99 @@ export function MeasurePage() {
     const at = (pitches[row.id] ?? "") || pitch;
     const note =
       row.kind === "Area"
-        ? [`${formatNumber(row.value / 9, 1)} sq yd`, ring && `${formatNumber(mToFt(lineLengthM(ring)))} ft around`, section?.uncut_value !== undefined && `${formatNumber(section.uncut_value)} before cutouts`, shapeSlope(row.id, true)]
+        ? [t("{amount} sq yd", { amount: formatNumber(row.value / 9, 1) }), ring && t("{amount} ft around", { amount: formatNumber(mToFt(lineLengthM(ring))) }), section?.uncut_value !== undefined && t("{amount} before cutouts", { amount: formatNumber(section.uncut_value) }), shapeSlope(row.id, true)]
         : row.kind === "Cutout"
-          ? [row.value > 0 ? "Left out of the areas under it" : "Not over an area, so nothing comes off"]
+          ? [row.value > 0 ? t("Left out of the areas under it") : t("Not over an area, so nothing comes off")]
           : row.kind === "Length"
-            ? [section?.item === "stall_row" && `${stallsAlong(section.value)} stalls`, section?.plan_value !== undefined && `${formatNumber(section.plan_value, 1)} ft from above`]
-            : ["Counted once"];
+            ? [section?.item === "stall_row" && t.plural(stallsAlong(section.value), { one: "{count} stalls", other: "{count} stalls" }, { count: stallsAlong(section.value) }), section?.plan_value !== undefined && t("{amount} ft from above", { amount: formatNumber(section.plan_value, 1) })]
+            : [t("Counted once")];
     return (
       <section className="measure-card" aria-label={name}>
         <div className="measure-card-head">
           <span className="measure-swatch measure-card-swatch" data-kind={row.kind} style={{ "--swatch": row.color } as React.CSSProperties} aria-hidden="true" />
-          <input className="measure-card-name" aria-label="Shape name" placeholder={names[row.id]} value={labels[row.id] ?? ""} onChange={(e) => setLabels({ ...labels, [row.id]: e.target.value })} maxLength={80} />
-          <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label="Done with this shape" title="Done with this shape" onClick={() => mapRef.current?.deselect()}><Icon name="x" size={15} /></button>
+          <input className="measure-card-name" aria-label={t("Shape name")} placeholder={names[row.id]} value={labels[row.id] ?? ""} onChange={(e) => typeLabel(row.id, e.target.value)} maxLength={80} />
+          <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label={t("Done with this shape")} title={t("Done with this shape")} onClick={() => mapRef.current?.deselect()}><Icon name="x" size={15} /></button>
         </div>
         <div className="measure-card-size num">{shapeSize(row)}</div>
         <MetaLine className="measure-card-note" parts={note} />
         {hasItemsFor(row.kind) && (
           <div className="measure-card-row">
-            <span>Item</span>
+            <span>{paving ? t("Item", { context: "measure-takeoff" }) : t("Item", { context: "measure-lawn" })}</span>
             <Menu
-              items={itemEntries({ current: item?.id ?? null, geometry: itemGeometry(row.kind), groups: itemGroups, none: paving ? "No takeoff item" : "Not a lawn item", onPick: (i) => setItem(row.id, i?.id ?? "") })}
-              label={`${paving ? "Takeoff" : "Lawn"} item for ${name}: ${item?.name ?? "none"}. Change it`}
+              items={itemEntries({ current: item?.id ?? null, geometry: itemGeometry(row.kind), groups: itemGroups, none: paving ? t("No takeoff item") : t("Not a lawn item"), onPick: (i) => setItem(row.id, i?.id ?? "") })}
+              label={paving ? t("Takeoff item for {name}: {item}. Change it", { name, item: item ? t(item.name) : t("none", { context: "menu-value" }) }) : t("Lawn item for {name}: {item}. Change it", { name, item: item ? t(item.name) : t("none", { context: "menu-value" }) })}
               title={name}
               triggerClassName="measure-card-pick"
-              trigger={<>{item && <ItemSwatch item={item} />}<span>{item?.name ?? "None"}</span><Icon name="chevronDown" size={14} /></>}
+              trigger={<>{item && <ItemSwatch item={item} />}<span>{item ? t(item.name) : t("None", { context: "menu-value" })}</span><Icon name="chevronDown" size={14} /></>}
             />
           </div>
         )}
         {roofing && row.kind === "Length" && (
           <div className="measure-card-row">
-            <span>Roof edge</span>
+            <span>{t("Roof edge")}</span>
             <Menu
-              items={[{ label: "Not a roof edge", checked: !edge, onSelect: () => setEdge(row.id, "") }, ...ROOF_EDGES.map((e) => ({ label: EDGE_NAMES[e], lead: <span className="paving-swatch" data-geometry="line" style={{ "--swatch": ROOF_EDGE_COLORS[e] } as React.CSSProperties} />, checked: edge === e, onSelect: () => setEdge(row.id, e) }))]}
-              label={`Roof edge for ${name}: ${edge ? EDGE_NAMES[edge] : "none"}. Change it`}
+              items={[{ label: t("Not a roof edge"), checked: !edge, onSelect: () => setEdge(row.id, "") }, ...ROOF_EDGES.map((e) => ({ label: t(EDGE_NAMES[e]), lead: <span className="paving-swatch" data-geometry="line" style={{ "--swatch": ROOF_EDGE_COLORS[e] } as React.CSSProperties} />, checked: edge === e, onSelect: () => setEdge(row.id, e) }))]}
+              label={t("Roof edge for {name}: {edge}. Change it", { name, edge: edge ? t(EDGE_NAMES[edge]) : t("none", { context: "menu-value" }) })}
               title={name}
               triggerClassName="measure-card-pick"
-              trigger={<>{edge && <span className="paving-swatch" data-geometry="line" style={{ "--swatch": ROOF_EDGE_COLORS[edge] } as React.CSSProperties} />}<span>{edge ? EDGE_NAMES[edge] : "None"}</span><Icon name="chevronDown" size={14} /></>}
+              trigger={<>{edge && <span className="paving-swatch" data-geometry="line" style={{ "--swatch": ROOF_EDGE_COLORS[edge] } as React.CSSProperties} />}<span>{edge ? t(EDGE_NAMES[edge]) : t("None", { context: "menu-value" })}</span><Icon name="chevronDown" size={14} /></>}
             />
           </div>
         )}
         {row.kind === "Area" && canPickSlope(row.id) && (
           <div className="measure-card-row">
-            <span>Slope</span>
+            <span>{t("Slope")}</span>
             <Menu
               items={slopeEntries(row.id)}
-              label={`Slope for ${name}: ${slopes[row.id]?.reading?.picked ? SLOPE_CHOICES[slopes[row.id].reading!.picked!].label : "not read"}. Pick it`}
+              label={t("Slope for {name}: {slope}. Pick it", { name, slope: slopes[row.id]?.reading?.picked ? t(SLOPE_CHOICES[slopes[row.id].reading!.picked!].label) : t("not read") })}
               title={name}
               triggerClassName="measure-card-pick"
-              trigger={<><span>{slopes[row.id]?.reading?.picked ? SLOPE_CHOICES[slopes[row.id].reading!.picked!].label : "Pick it"}</span><Icon name="chevronDown" size={14} /></>}
+              trigger={<><span>{slopes[row.id]?.reading?.picked ? t(SLOPE_CHOICES[slopes[row.id].reading!.picked!].label) : t("Pick it")}</span><Icon name="chevronDown" size={14} /></>}
             />
           </div>
         )}
         {roofing && (row.kind === "Area" || slopedEdge(edge)) && (
           <div className="measure-card-row">
-            <span>Pitch</span>
-            <button type="button" className="measure-card-pick" onClick={() => setPitchFor(row.id)}><Icon name="pitch" size={14} /><span>{at.trim() ? pitchLabel(at) : "Set it"}</span></button>
+            <span>{t("Pitch")}</span>
+            <button type="button" className="measure-card-pick" onClick={() => setPitchFor(row.id)}><Icon name="pitch" size={14} /><span>{at.trim() ? pitchLabel(at) : t("Set it")}</span></button>
           </div>
         )}
         <div className="measure-card-actions">
           {(row.kind === "Area" || row.kind === "Cutout") && (
-            <Button size="sm" icon={row.kind === "Cutout" ? "area" : "scissors"} onClick={() => convert(row.id, row.kind === "Cutout" ? "Area" : "Cutout")}>{row.kind === "Cutout" ? "Count it as an area" : "Make it a cutout"}</Button>
+            <Button size="sm" icon={row.kind === "Cutout" ? "area" : "scissors"} onClick={() => convert(row.id, row.kind === "Cutout" ? "Area" : "Cutout")}>{row.kind === "Cutout" ? t("Count it as an area") : t("Make it a cutout")}</Button>
           )}
-          <Button size="sm" variant="ghost" icon="trash" className="measure-card-delete" onClick={removeSelected}>Delete</Button>
+          <Button size="sm" variant="ghost" icon="trash" className="measure-card-delete" onClick={removeSelected}>{t("Delete")}</Button>
         </div>
-        {row.kind !== "Count" && <p className="measure-card-tip">Drag a corner to move it. Drag a small dot between corners to add one.</p>}
+        {row.kind !== "Count" && <p className="measure-card-tip">{t("Drag a corner to move it. Drag a small dot between corners to add one.")}</p>}
       </section>
     );
   };
 
   // What's being drawn, for the bar over the dock (and the phone's buttons).
   const drawItem = activeItem ?? null;
-  const drawWhat = drawItem?.name ?? (activeEdge ? EDGE_NAMES[activeEdge] : tool === "cutout" ? "Cut out" : tool === "linestring" ? "Line" : tool === "point" ? "Count" : "Area");
+  const drawWhat = drawItem ? t(drawItem.name) : activeEdge ? t(EDGE_NAMES[activeEdge]) : tool === "cutout" ? t("Cut out") : tool === "linestring" ? t("Line", { context: "measure" }) : tool === "point" ? t("Count", { context: "measure" }) : t("Area", { context: "measure" });
   const drawColor = drawItem?.color ?? (activeEdge ? ROOF_EDGE_COLORS[activeEdge] : tool === "cutout" ? "#ef4444" : null);
   const drawSwatch = drawColor && <span className="paving-swatch" data-geometry={tool === "linestring" ? "line" : tool === "point" ? "count" : "area"} style={{ "--swatch": drawColor } as React.CSSProperties} aria-hidden="true" />;
-  const drawSoFar = drawing ? `${formatShapeValue(drawing.kind, drawing.value) || (drawing.kind === "Length" ? "0 ft" : "0 sq ft")} so far` : "";
+  const drawSoFar = drawing ? t("{amount} so far", { amount: formatShapeValue(drawing.kind, drawing.value) || (drawing.kind === "Length" ? t("0 ft") : t("0 sq ft")) }) : "";
   const drawBar = drawing && tool !== "point" && (
     <div className="measure-drawbar" role="status" aria-live="polite">
       <div className="measure-drawbar-text">
         <span className="measure-drawbar-what">{drawSwatch}<strong>{drawWhat}</strong><span className="num">{drawSoFar}</span></span>
-        <span className="measure-drawbar-how">{tool === "linestring" ? `Double-${touch ? "tap" : "click"}, or press Finish, to end it.` : touch ? "Tap the first corner, or press Finish, to close it." : "Click the first corner, or press Enter, to finish. Esc drops it."}</span>
+        <span className="measure-drawbar-how">{tool === "linestring" ? (touch ? t("Double-tap, or press Finish, to end it.") : t("Double-click, or press Finish, to end it.")) : touch ? t("Tap the first corner, or press Finish, to close it.") : t("Click the first corner, or press Enter, to finish. Esc drops it.")}</span>
       </div>
-      <button type="button" className="measure-drawbar-btn" onClick={() => mapRef.current?.undo()} aria-label="Undo corner" title="Undo corner">{phone ? <Icon name="undo" size={16} /> : "Undo corner"}</button>
-      <button type="button" className="measure-drawbar-btn" data-solid onClick={() => mapRef.current?.finish()}>Finish{!touch && <kbd>Enter</kbd>}</button>
-      <button type="button" className="measure-drawbar-x" onClick={() => mapRef.current?.cancel()} aria-label="Stop drawing this shape" title={touch ? "Stop drawing this shape" : "Stop drawing this shape (Esc)"}><Icon name="x" size={16} /></button>
+      <button type="button" className="measure-drawbar-btn" onClick={() => mapRef.current?.undo()} aria-label={t("Undo corner")} title={t("Undo corner")}>{phone ? <Icon name="undo" size={16} /> : t("Undo corner")}</button>
+      <button type="button" className="measure-drawbar-btn" data-solid onClick={() => mapRef.current?.finish()}>{t("Finish")}{!touch && <kbd>{t("Enter")}</kbd>}</button>
+      <button type="button" className="measure-drawbar-x" onClick={() => mapRef.current?.cancel()} aria-label={t("Stop drawing this shape")} title={touch ? t("Stop drawing this shape") : t("Stop drawing this shape (Esc)")}><Icon name="x" size={16} /></button>
     </div>
   );
 
   /** What the next shape is (a takeoff or lawn item, or plain), as a menu on whatever `trigger` is. */
   const itemMenu = (triggerClassName: string, trigger: React.ReactNode) => (
     <Menu
-      items={itemEntries({ current: activeItem?.id ?? null, search: itemSearch, groups: itemGroups, none: paving ? "Plain shapes, no takeoff item" : "Plain shapes, no lawn item", onPick: pickItem })}
-      search={{ value: itemSearch, onChange: setItemSearch, placeholder: "Find an item", label: "Find an item" }}
-      label={`Next shape: ${activeItem?.name ?? "a plain shape"}. Change the takeoff item`}
-      title="Next shape"
+      items={itemEntries({ current: activeItem?.id ?? null, search: itemSearch, groups: itemGroups, none: paving ? t("Plain shapes, no takeoff item") : t("Plain shapes, no lawn item"), onPick: pickItem })}
+      search={{ value: itemSearch, onChange: setItemSearch, placeholder: t("Find an item"), label: t("Find an item") }}
+      label={t("Next shape: {item}. Change the takeoff item", { item: activeItem ? t(activeItem.name) : t("a plain shape") })}
+      title={t("Next shape")}
       align="start"
       triggerClassName={triggerClassName}
       trigger={trigger}
@@ -1481,7 +1558,7 @@ export function MeasurePage() {
   );
   // Every drawing tool, in one dock at the foot of the map. On a phone the next shape's item is a round button at its left end, just the item's swatch.
   const dock = (
-    <div className="measure-dock" role="toolbar" aria-label="Drawing tools">
+    <div className="measure-dock" role="toolbar" aria-label={t("Drawing tools")}>
       {itemGroups.length > 0 && (
         <>
           {phone
@@ -1490,26 +1567,26 @@ export function MeasurePage() {
                 "measure-dock-item",
                 <>
                   {activeItem ? <ItemSwatch item={activeItem} /> : <Icon name={paving ? "paving" : "mower"} size={16} />}
-                  <span className="measure-dock-item-text"><span>Next shape</span><strong>{activeItem?.name ?? "Plain"}</strong></span>
+                  <span className="measure-dock-item-text"><span>{t("Next shape")}</span><strong>{activeItem ? t(activeItem.name) : t("Plain")}</strong></span>
                   <Icon name="chevronDown" size={14} />
                 </>,
               )}
           <span className="measure-dock-sep measure-dock-item-sep" aria-hidden="true" />
         </>
       )}
-      {TOOLS.map((t) => (
-        <button key={t.tool} type="button" className="measure-tool" aria-pressed={tool === t.tool && !tap.item && !(t.tool === "linestring" && activeEdge)} onClick={() => pickTool(t.tool)} title={touch ? t.what : `${t.label} (${t.key}): ${t.what}`}>
-          <Icon name={t.icon} size={18} />
-          <span>{t.label}</span>
+      {TOOLS.map((option) => (
+        <button key={option.tool} type="button" className="measure-tool" aria-pressed={tool === option.tool && !tap.item && !(option.tool === "linestring" && activeEdge)} onClick={() => pickTool(option.tool)} title={touch ? t(option.what) : t("{label} ({key}): {what}", { label: t(option.label), key: option.key, what: t(option.what) })}>
+          <Icon name={option.icon} size={18} />
+          <span>{t(option.label)}</span>
         </button>
       ))}
       {roofSteps && (
-        <div className="measure-dock-edges" role="group" aria-label="Roof edges">
+        <div className="measure-dock-edges" role="group" aria-label={t("Roof edges")}>
           <span className="measure-dock-sep" aria-hidden="true" />
           {ROOF_EDGES.map((e) => (
-            <button key={e} type="button" className="measure-tool" aria-pressed={activeEdge === e} onClick={() => pickEdge(activeEdge === e ? null : e)} title={`${EDGE_NAMES[e]}: draw along ${EDGE_HINTS[e]}`}>
+            <button key={e} type="button" className="measure-tool" aria-pressed={activeEdge === e} onClick={() => pickEdge(activeEdge === e ? null : e)} title={t("{edge}: draw along {hint}", { edge: t(EDGE_NAMES[e]), hint: t(EDGE_HINTS[e]) })}>
               <span className="measure-tool-edge" style={{ "--swatch": ROOF_EDGE_COLORS[e] } as React.CSSProperties} aria-hidden="true" />
-              <span>{EDGE_NAMES[e]}</span>
+              <span>{t(EDGE_DOCK_NAMES[e])}</span>
             </button>
           ))}
         </div>
@@ -1517,18 +1594,22 @@ export function MeasurePage() {
       {(paving || lawn) && (
         <>
           <span className="measure-dock-sep" aria-hidden="true" />
-          <button type="button" className="measure-tool measure-tool-find" aria-pressed={Boolean(tap.item)} onClick={startFind} title={`${!lawn ? "Find paving" : !paving ? "Find lawn" : "Find"}${touch ? "" : " (B)"}: put a box round ${!lawn ? "a lot" : !paving ? "the yard" : "a lot or yard"}, then press Outline`}>
+          <button type="button" className="measure-tool measure-tool-find" aria-pressed={Boolean(tap.item)} onClick={startFind} title={!lawn
+              ? touch ? t("Find paving: put a box round a lot, then press Outline") : t("Find paving (B): put a box round a lot, then press Outline")
+              : !paving
+                ? touch ? t("Find lawn: put a box round the yard, then press Outline") : t("Find lawn (B): put a box round the yard, then press Outline")
+                : touch ? t("Find: put a box round a lot or yard, then press Outline") : t("Find (B): put a box round a lot or yard, then press Outline")}>
             <Icon name="sparkle" size={18} />
-            <span>Find</span>
+            <span>{t("Find")}</span>
           </button>
         </>
       )}
       <span className="measure-dock-sep" aria-hidden="true" />
-      <button type="button" className="measure-tool" onClick={() => mapRef.current?.undo()} disabled={!history.undo && !drawing} title={touch ? "Undo" : "Undo (Ctrl+Z)"}>
-        <Icon name="undo" size={18} /><span>Undo</span>
+      <button type="button" className="measure-tool" onClick={() => mapRef.current?.undo()} disabled={!history.undo && !drawing} title={touch ? t("Undo") : t("Undo (Ctrl+Z)")}>
+        <Icon name="undo" size={18} /><span>{t("Undo")}</span>
       </button>
-      <button type="button" className="measure-tool measure-tool-redo" onClick={() => mapRef.current?.redo()} disabled={!history.redo} title={touch ? "Redo" : "Redo (Ctrl+Shift+Z)"}>
-        <Icon name="redo" size={18} /><span>Redo</span>
+      <button type="button" className="measure-tool measure-tool-redo" onClick={() => mapRef.current?.redo()} disabled={!history.redo} title={touch ? t("Redo") : t("Redo (Ctrl+Shift+Z)")}>
+        <Icon name="redo" size={18} /><span>{t("Redo")}</span>
       </button>
     </div>
   );
@@ -1537,31 +1618,31 @@ export function MeasurePage() {
     <details key="roof" className="measure-extra" open={roofing || roofOpen} onToggle={(e) => setRoofOpen(e.currentTarget.open)}>
       <summary>
         <Icon name="pitch" size={17} />
-        <span className="measure-extra-text"><strong>Roof pitch and edges</strong><span>{squares !== null ? `${formatNumber(squares, 1)} squares` : "Roofing squares, drip edge, ridge cap"}</span></span>
+        <span className="measure-extra-text"><strong>{t("Roof pitch and edges")}</strong><span>{squares !== null ? t("{amount} squares", { amount: formatNumber(squares, 1) }) : t("Roofing squares, drip edge, ridge cap")}</span></span>
         <Icon name="chevronDown" size={16} />
       </summary>
       <div className="measure-extra-body">
         <PitchPicker value={pitch} onChange={setPitch} />
         <MeasurePitch near={near} onPick={setPitch} roofs={roofOutlines} onPickSection={setShapePitch} />
-        <Field label="Waste %" hint="About 10% for a plain gable roof, 15% or more with hips and valleys.">
+        <Field label={t("Waste %")} hint={t("About 10% for a plain gable roof, 15% or more with hips and valleys.")}>
           <DecimalInput className="input" inputMode="decimal" value={waste} onChange={(e) => setWaste(e.target.value.replace(/[^0-9.]/g, ""))} style={{ maxWidth: 120 }} />
         </Field>
         {hasEdges ? (
-          <Facts label="Roof edges">
-            {ROOF_EDGES.filter((e) => roofEdges[e] > 0).map((e) => <Fact key={e} label={EDGE_PLURALS[e]}>{formatNumber(roofEdges[e])} ft</Fact>)}
-            <Fact label="Drip edge (eaves and rakes)">{formatNumber(roofEdges.eave + roofEdges.rake)} ft</Fact>
-            {roofEdges.ridge + roofEdges.hip > 0 && <Fact label="Ridge cap (ridges and hips)">{formatNumber(roofEdges.ridge + roofEdges.hip)} ft</Fact>}
+          <Facts label={t("Roof edges")}>
+            {ROOF_EDGES.filter((e) => roofEdges[e] > 0).map((e) => <Fact key={e} label={t(EDGE_PLURALS[e])}>{t("{amount} ft", { amount: formatNumber(roofEdges[e]) })}</Fact>)}
+            <Fact label={t("Drip edge (eaves and rakes)")}>{t("{amount} ft", { amount: formatNumber(roofEdges.eave + roofEdges.rake) })}</Fact>
+            {roofEdges.ridge + roofEdges.hip > 0 && <Fact label={t("Ridge cap (ridges and hips)")}>{t("{amount} ft", { amount: formatNumber(roofEdges.ridge + roofEdges.hip) })}</Fact>}
           </Facts>
         ) : (
           <p className="measure-quiet">
             {rows.some((r) => r.kind === "Length")
-              ? "Mark your lines as eaves, rakes, ridges, hips or valleys from each one's menu to get drip edge and ridge cap lengths."
-              : "Draw the roof's edges with Line, then mark each as an eave, rake, ridge, hip or valley for drip edge and ridge cap lengths. Rakes, hips and valleys are stretched by the pitch."}
+              ? t("Mark your lines as eaves, rakes, ridges, hips or valleys from each one's menu to get drip edge and ridge cap lengths.")
+              : t("Draw the roof's edges with Line, then mark each as an eave, rake, ridge, hip or valley for drip edge and ridge cap lengths. Rakes, hips and valleys are stretched by the pitch.")}
           </p>
         )}
         <div className="measure-inline-action">
-          <Button size="sm" icon="home" loading={finding === "outline"} disabled={Boolean(finding) || !ready} onClick={() => outlineBuilding()}>Outline the building in the middle</Button>
-          <span className="measure-quiet">Starts the roof from OpenStreetMap's outline of the building in the middle of the map, where it has one.</span>
+          <Button size="sm" icon="home" loading={finding === "outline"} disabled={Boolean(finding) || !ready} onClick={() => outlineBuilding()}>{t("Outline the building in the middle")}</Button>
+          <span className="measure-quiet">{t("Starts the roof from OpenStreetMap's outline of the building in the middle of the map, where it has one.")}</span>
         </div>
       </div>
     </details>
@@ -1570,18 +1651,26 @@ export function MeasurePage() {
     <details key="depth" className="measure-extra" open={depthOpen} onToggle={(e) => setDepthOpen(e.currentTarget.open)}>
       <summary>
         <Icon name="ruler" size={17} />
-        <span className="measure-extra-text"><strong>Depth</strong><span>{depthIn > 0 ? `${depthIn} in · ${bedSqft > 0 ? `${formatNumber(bedYards, 1)} cu yd of mulch in beds` : `${formatNumber(cubicYards, 1)} cu yd`}${paving ? ` · ${formatNumber(asphaltTons, 1)} tons of asphalt` : ""}` : "For mulch, gravel and asphalt"}</span></span>
+        <span className="measure-extra-text"><strong>{t("Depth")}</strong><span>{depthIn > 0
+            ? bedSqft > 0
+              ? paving
+                ? t("{depth} in · {mulch} cu yd of mulch in beds · {asphalt} tons of asphalt", { depth: depthIn, mulch: formatNumber(bedYards, 1), asphalt: formatNumber(asphaltTons, 1) })
+                : t("{depth} in · {mulch} cu yd of mulch in beds", { depth: depthIn, mulch: formatNumber(bedYards, 1) })
+              : paving
+                ? t("{depth} in · {volume} cu yd · {asphalt} tons of asphalt", { depth: depthIn, volume: formatNumber(cubicYards, 1), asphalt: formatNumber(asphaltTons, 1) })
+                : t("{depth} in · {volume} cu yd", { depth: depthIn, volume: formatNumber(cubicYards, 1) })
+            : t("For mulch, gravel and asphalt")}</span></span>
         <Icon name="chevronDown" size={16} />
       </summary>
       <div className="measure-extra-body">
-        <Field label="Depth (in)"><DecimalInput className="input" inputMode="decimal" value={depth} onChange={(e) => setDepth(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="2" style={{ maxWidth: 120 }} /></Field>
+        <Field label={t("Depth (in)")}><DecimalInput className="input" inputMode="decimal" value={depth} onChange={(e) => setDepth(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="2" style={{ maxWidth: 120 }} /></Field>
         {depthIn > 0 && summary.total_area_sqft > 0 && (
           <p className="measure-quiet">
             {bedSqft > 0
-              ? `${formatNumber(bedYards, 1)} cu yd of mulch for ${formatNumber(bedSqft)} sq ft of beds at ${depthIn}".`
+              ? t("{volume} cu yd of mulch for {area} sq ft of beds at {depth}\".", { volume: formatNumber(bedYards, 1), area: formatNumber(bedSqft), depth: depthIn })
               : lawn
-                ? `${formatNumber(cubicYards, 1)} cu yd at ${depthIn}".`
-                : `${formatNumber(cubicYards, 1)} cu yd at ${depthIn}". Asphalt, about ${formatNumber(asphaltTons, 1)} tons at 110 lb per sq yd per inch.`}
+                ? t("{volume} cu yd at {depth}\".", { volume: formatNumber(cubicYards, 1), depth: depthIn })
+                : t("{volume} cu yd at {depth}\". Asphalt, about {tons} tons at 110 lb per sq yd per inch.", { volume: formatNumber(cubicYards, 1), depth: depthIn, tons: formatNumber(asphaltTons, 1) })}
           </p>
         )}
       </div>
@@ -1591,11 +1680,17 @@ export function MeasurePage() {
     <details key="lawn" className="measure-extra" open={lawn} onToggle={(e) => { if (!lawnTrade && !lawnDrawing) showLawn(e.currentTarget.open); }}>
       <summary>
         <Icon name="mower" size={17} />
-        <span className="measure-extra-text"><strong>Lawn</strong><span>{lawn && groundSlope.slope_pct !== null ? `${formatNumber(groundSlope.slope_pct, 0)}% slope · ${formatNumber(groundSlope.steep_pct ?? 0, 0)}% steep` : "Beds, edging, trees and the ground's slope"}</span></span>
+        <span className="measure-extra-text"><strong>{t("Lawn")}</strong><span>{lawn && groundSlope.slope_pct !== null ? t("{slope}% slope · {steep}% steep", { slope: formatNumber(groundSlope.slope_pct, 0), steep: formatNumber(groundSlope.steep_pct ?? 0, 0) }) : t("Beds, edging, trees and the ground's slope")}</span></span>
         <Icon name="chevronDown" size={16} />
       </summary>
       <div className="measure-extra-body">
-        <p className="measure-quiet"><strong>Find</strong> outlines the lawn: put a box round the yard. Mark beds, edging, trees and obstacles with {phone ? "the round button at the left of the tools" : "Next shape under the map"}. Each prices on its own, and so does the slope: read from USGS (US) or Google (if it's on in Settings), or picked on the lawn's card.</p>
+        <p className="measure-quiet">
+          {phone ? (
+            <T text="<strong>{find}</strong> outlines the lawn: put a box round the yard. Mark beds, edging, trees and obstacles with the round button at the left of the tools. Each prices on its own, and so does the slope: read from USGS (US) or Google (if it's on in Settings), or picked on the lawn's card." strong={(inner) => <strong>{inner}</strong>} find={t("Find")} />
+          ) : (
+            <T text="<strong>{find}</strong> outlines the lawn: put a box round the yard. Mark beds, edging, trees and obstacles with Next shape under the map. Each prices on its own, and so does the slope: read from USGS (US) or Google (if it's on in Settings), or picked on the lawn's card." strong={(inner) => <strong>{inner}</strong>} find={t("Find")} />
+          )}
+        </p>
         <LawnAddOns />
       </div>
     </details>
@@ -1608,23 +1703,23 @@ export function MeasurePage() {
         <DetailHeader
           crumb={back ? { to: back.to, label: back.label } : undefined}
           title={nameField("page-title measure-title")}
-          documentTitle={title.trim() || "Measure"}
+          documentTitle={title.trim() || t("Measure")}
           meta={meta}
           actions={
             savedClean && project ? (
               <>
                 {saveButton}
-                <Link to={`${project.path}#estimate`} className="btn btn-primary">Open the estimate <Icon name="arrowRight" size={16} /></Link>
+                <Link to={`${project.path}#estimate`} className="btn btn-primary">{t("Open the estimate")} <Icon name="arrowRight" size={16} /></Link>
               </>
             ) : (
               <>
-                {savedClean && back && <Link to={back.to} className="btn hide-mobile"><Icon name="arrowLeft" size={16} />Back to {back.label}</Link>}
+                {savedClean && back && <Link to={back.to} className="btn hide-mobile"><Icon name="arrowLeft" size={16} />{t("Back to {label}", { label: back.label })}</Link>}
                 {saveButton}
               </>
             )
           }
           more={more}
-          moreTitle={title || "Measure"}
+          moreTitle={title || t("Measure")}
         />
       </div>
       <div
@@ -1636,14 +1731,14 @@ export function MeasurePage() {
       >
         {phone && (
           <div className="measure-topbar">
-            <Link className="measure-round" to={home.to} aria-label={`Back to ${home.label}`}><Icon name="chevronLeft" size={20} /></Link>
+            <Link className="measure-round" to={home.to} aria-label={t("Back to {label}", { label: home.label })}><Icon name="chevronLeft" size={20} /></Link>
             <div className="measure-topbar-title">
               {nameField("measure-topbar-name")}
-              <span className="measure-topbar-status" data-state={savedClean ? "saved" : dirty ? "dirty" : undefined}>{status ?? (p ? addressLine(p) : "Not saved yet")}</span>
+              <span className="measure-topbar-status" data-state={savedClean ? "saved" : dirty ? "dirty" : undefined}>{status ?? (p ? addressLine(p) : t("Not saved yet"))}</span>
             </div>
-            <button type="button" className="measure-round" aria-label="Search an address or client" aria-pressed={searchOpen} onClick={() => setSearchOpen(!searchOpen)}><Icon name="search" size={19} /></button>
-            <button type="button" className="measure-round" aria-label="Go to where I am" disabled={!ready} onClick={locate}><Icon name="navigation" size={19} /></button>
-            <Menu items={more} title={title || "Measure"} triggerClassName="measure-round" />
+            <button type="button" className="measure-round" aria-label={t("Search an address or client")} aria-pressed={searchOpen} onClick={() => setSearchOpen(!searchOpen)}><Icon name="search" size={19} /></button>
+            <button type="button" className="measure-round" aria-label={t("Go to where I am")} disabled={!ready} onClick={locate}><Icon name="navigation" size={19} /></button>
+            <Menu items={more} title={title || t("Measure")} triggerClassName="measure-round" />
           </div>
         )}
         {mapState !== "error" && (!phone || searchOpen) && (
@@ -1661,16 +1756,16 @@ export function MeasurePage() {
             />
           </div>
         )}
-        {find.error && <div className="field-error measure-find-error" role="alert">{(find.error as Error).message}</div>}
+        {find.error && <div className="field-error measure-find-error" role="alert">{translateError(getLocale(), (find.error as Error).message)}</div>}
         {mapState === "error" ? (
           <div className="measure-map-error">
-            <EmptyState icon="map" title="The map isn't available" action={<div className="row" style={{ gap: 8 }}><Button onClick={() => window.location.reload()}>Reload</Button>{back && <Link className="btn" to={back.to}>Back to {back.label}</Link>}</div>}>{mapError}</EmptyState>
+            <EmptyState icon="map" title={t("The map isn't available")} action={<div className="row" style={{ gap: 8 }}><Button onClick={() => window.location.reload()}>{t("Reload")}</Button>{back && <Link className="btn" to={back.to}>{t("Back to {label}", { label: back.label })}</Link>}</div>}>{mapError}</EmptyState>
           </div>
         ) : (
           <div className="measure-map-wrap">
             {imageryProps && !phone && <div className="measure-imagery"><ImageryPicker {...imageryProps} /></div>}
             {mapState === "loading" && (
-              <div className="measure-map-skeleton" aria-label="Loading map"><Skeleton height="100%" radius={0} /><span className="measure-map-loading"><span className="spinner" style={{ width: 14, height: 14 }} />Loading imagery…</span></div>
+              <div className="measure-map-skeleton" aria-label={t("Loading map")}><Skeleton height="100%" radius={0} /><span className="measure-map-loading"><span className="spinner" style={{ width: 14, height: 14 }} />{t("Loading imagery…")}</span></div>
             )}
             {start && imagery && (
               <MeasureMap
@@ -1679,7 +1774,8 @@ export function MeasurePage() {
                 imagery={imagery}
                 imageryRevision={imageryRevision}
                 keys={keys}
-                labels={mapNames}
+                labels={labels}
+                generatedNames={names}
                 values={mapValues}
                 notes={mapNotes}
                 colors={mapColors}
@@ -1703,14 +1799,14 @@ export function MeasurePage() {
                 {!aligning && dock}
                 {!phone && <div className="measure-mapstack">
                   <div className="measure-mapgroup measure-zoom">
-                    <button type="button" className="measure-round-btn" onClick={() => mapRef.current?.zoomIn()} aria-label="Zoom in" title="Zoom in"><Icon name="plus" size={17} /></button>
-                    <button type="button" className="measure-round-btn" onClick={() => mapRef.current?.zoomOut()} aria-label="Zoom out" title="Zoom out"><Icon name="minus" size={17} /></button>
+                    <button type="button" className="measure-round-btn" onClick={() => mapRef.current?.zoomIn()} aria-label={t("Zoom in")} title={t("Zoom in")}><Icon name="plus" size={17} /></button>
+                    <button type="button" className="measure-round-btn" onClick={() => mapRef.current?.zoomOut()} aria-label={t("Zoom out")} title={t("Zoom out")}><Icon name="minus" size={17} /></button>
                   </div>
                   <div className="measure-mapgroup">
-                    {shapes.length > 0 && <button type="button" className="measure-round-btn" onClick={() => mapRef.current?.fitShapes()} aria-label="Show all shapes" title={touch ? "Show all shapes" : "Show all shapes (F)"}><Icon name="eye" size={17} /></button>}
-                    <button type="button" className="measure-round-btn" onClick={locate} aria-label="Go to where I am" title="Go to where I am"><Icon name="navigation" size={17} /></button>
+                    {shapes.length > 0 && <button type="button" className="measure-round-btn" onClick={() => mapRef.current?.fitShapes()} aria-label={t("Show all shapes")} title={touch ? t("Show all shapes") : t("Show all shapes (F)")}><Icon name="eye" size={17} /></button>}
+                    <button type="button" className="measure-round-btn" onClick={locate} aria-label={t("Go to where I am")} title={t("Go to where I am")}><Icon name="navigation" size={17} /></button>
                     {extend.available && wide && (
-                      <button type="button" className="measure-round-btn" onClick={() => extend.setExtended(!extend.extended)} title={extend.extended ? "Back to the page" : "Fill the screen with the map"} aria-label="Full-screen map" aria-pressed={extend.extended}>
+                      <button type="button" className="measure-round-btn" onClick={() => extend.setExtended(!extend.extended)} title={extend.extended ? t("Back to the page") : t("Fill the screen with the map")} aria-label={t("Full-screen map")} aria-pressed={extend.extended}>
                         <Icon name={extend.extended ? "minimize" : "maximize"} size={17} />
                       </button>
                     )}
@@ -1718,17 +1814,17 @@ export function MeasurePage() {
                 </div>}
                 {bannerOnMap && mapBanner}
                 {overlays.includes("slope") && (
-                  <div className="measure-legend" aria-label="Slope colors">
-                    <strong>Slope</strong>
-                    {SLOPE_CLASSES.map((c) => <span key={c.label}><i style={{ background: c.color }} />{c.label}<span className="measure-legend-note"> · {c.note}</span></span>)}
+                  <div className="measure-legend" aria-label={t("Slope colors")}>
+                    <strong>{t("Slope")}</strong>
+                    {SLOPE_CLASSES.map((c) => <span key={c.label}><i style={{ background: c.color }} />{t(c.label)}<span className="measure-legend-note"> · {t(c.note)}</span></span>)}
                   </div>
                 )}
                 {pickedRow
                   ? shapeCard(pickedRow)
                   : !aligning && !tap.item && drawBar}
-                {capturing && <div className="measure-capturing" role="status"><span className="spinner" style={{ width: 16, height: 16 }} /> Saving a picture of the drawing…</div>}
+                {capturing && <div className="measure-capturing" role="status"><span className="spinner" style={{ width: 16, height: 16 }} /> {" "}{t("Saving a picture of the drawing…")}</div>}
                 {center && center.zoom < 12 && !shapes.length && !banner && !aligning && (
-                  <div className="measure-zoom-note">Search an address or zoom in to the property to start measuring.</div>
+                  <div className="measure-zoom-note">{t("Search an address or zoom in to the property to start measuring.")}</div>
                 )}
               </>
             )}
@@ -1738,24 +1834,24 @@ export function MeasurePage() {
         <aside className="measure-panel" aria-label={panelName}>
           <div className="measure-panel-scroll">
             <div className="measure-panel-head" {...(phone ? sheetPull : {})}>
-              {phone && <button type="button" className="measure-sheet-grab" aria-label={sheetOpen ? "Show less of the panel" : "Show the whole panel"} aria-expanded={sheetOpen} onClick={() => (pulled.current ? (pulled.current = false) : setSheetOpen(!sheetOpen))} />}
+              {phone && <button type="button" className="measure-sheet-grab" aria-label={sheetOpen ? t("Show less of the panel") : t("Show the whole panel")} aria-expanded={sheetOpen} onClick={() => (pulled.current ? (pulled.current = false) : setSheetOpen(!sheetOpen))} />}
               <h2>{panelName}</h2>
               {(paving || rows.some((r) => r.kind === "Area")) && !roofSteps && (
-                <div className="segmented measure-unit" role="group" aria-label="Show areas in">
-                  <button type="button" aria-pressed={unit === "sqft"} onClick={() => setUnit("sqft")}>SF</button>
-                  <button type="button" aria-pressed={unit === "sqyd"} onClick={() => setUnit("sqyd")}>SY</button>
+                <div className="segmented measure-unit" role="group" aria-label={t("Show areas in")}>
+                  <button type="button" aria-pressed={unit === "sqft"} onClick={() => setUnit("sqft")}>{t("SF")}</button>
+                  <button type="button" aria-pressed={unit === "sqyd"} onClick={() => setUnit("sqyd")}>{t("SY")}</button>
                 </div>
               )}
-              {wide && <button type="button" className="btn btn-icon btn-sm btn-ghost" onClick={() => showPanel(false)} aria-label="Hide this panel" title="Hide this panel, for more map"><Icon name="chevronRight" size={16} /></button>}
+              {wide && <button type="button" className="btn btn-icon btn-sm btn-ghost" onClick={() => showPanel(false)} aria-label={t("Hide this panel")} title={t("Hide this panel, for more map")}><Icon name="chevronRight" size={16} /></button>}
               {phone && saveButton}
             </div>
             <FormError error={save.error} />
             {otherTools && (
               <div className="callout" role="note">
                 <Icon name={otherTools === "roof" ? "mower" : "roofing"} size={16} />
-                <span className="grow">{otherTools === "roof" ? "Lawn tools are showing. Measuring a roof instead?" : "Roof tools are showing. Measuring a lawn instead?"}</span>
+                <span className="grow">{otherTools === "roof" ? t("Lawn tools are showing. Measuring a roof instead?") : t("Roof tools are showing. Measuring a lawn instead?")}</span>
                 {/* What was picked to draw next belongs to the tools being left. */}
-                <button type="button" className="link-btn" onClick={() => { pickEdge(null); setRoofPicked(otherTools === "roof"); }}>{otherTools === "roof" ? "Use roof tools" : "Use lawn tools"}</button>
+                <button type="button" className="link-btn" onClick={() => { pickEdge(null); setRoofPicked(otherTools === "roof"); }}>{otherTools === "roof" ? t("Use roof tools") : t("Use lawn tools")}</button>
               </div>
             )}
             {roofSteps ? (
@@ -1763,7 +1859,8 @@ export function MeasurePage() {
                 sections={roofSections.map((r) => ({ id: r.id, label: r.label, pitch: r.pitch ? pitchLabel(r.pitch) : "", squares: pitchError ? null : sectionSquares(r.sqft, r.pitch) }))}
                 planArea={summary.total_area_sqft}
                 roofArea={squares !== null ? roofSections.reduce((t, r) => t + r.sqft * pitchFactor(r.pitch), 0) : null}
-                pitch={roofPitches.length > 1 ? "Mixed pitches" : roofPitches[0] ? pitchLabel(roofPitches[0]) : ""}
+                pitch={roofPitches.length > 1 ? t("Mixed pitches") : roofPitches[0] ? pitchLabel(roofPitches[0]) : ""}
+                pitchInSentence={roofPitches.length > 1 ? t("mixed pitches", { context: "roof-in-sentence" }) : roofPitches[0] ? (riseOf(roofPitches[0]) === 0 ? t("flat", { context: "roof-in-sentence" }) : pitchLabel(roofPitches[0])) : ""}
                 squares={squares}
                 waste={waste}
                 edges={roofEdges}
@@ -1778,44 +1875,52 @@ export function MeasurePage() {
                 onWaste={setWaste}
                 finish={
                   savedClean && project ? (
-                    <Link to={`${project.path}#estimate`} className="btn btn-sm">Open the estimate <Icon name="arrowRight" size={14} /></Link>
+                    <Link to={`${project.path}#estimate`} className="btn btn-sm">{t("Open the estimate")} <Icon name="arrowRight" size={14} /></Link>
                   ) : savedClean ? (
-                    <span className="save-status" data-state="saved"><Icon name="check" size={13} />Saved</span>
+                    <span className="save-status" data-state="saved"><Icon name="check" size={13} />{t("Saved")}</span>
                   ) : (
                     <Button size="sm" loading={save.isPending} disabled={!shapes.length || aligning} onClick={() => save.mutate()}>
-                      {project ? "Save the roof" : saved ? "Save changes" : "Save measurement"}
+                      {project ? t("Save the roof") : saved ? t("Save changes") : t("Save measurement")}
                     </Button>
                   )
                 }
               />
             ) : (
-              <div className="measure-sum" role="group" aria-label="Totals">
+              <div className="measure-sum" role="group" aria-label={t("Totals")}>
                 <div className="measure-fig">
-                  <span className="measure-fig-label">Area</span>
-                  <span className="measure-fig-value">{unit === "sqyd" ? <AnimatedNumber value={summary.total_area_sqyd} format={TENTHS} /> : <AnimatedNumber value={summary.total_area_sqft} format={WHOLE} />}<small>{unit === "sqyd" ? "sq yd" : "sq ft"}</small></span>
+                  <span className="measure-fig-label">{t("Area", { context: "measure" })}</span>
+                  <span className="measure-fig-value">{unit === "sqyd" ? <AnimatedNumber value={summary.total_area_sqyd} format={TENTHS} /> : <AnimatedNumber value={summary.total_area_sqft} format={WHOLE} />}<small>{unit === "sqyd" ? t("sq yd") : t("sq ft")}</small></span>
                   {/* Each amount keeps its unit on its line ("0.61 ac", not "0.61" then "ac"); the line breaks at the dot between them. */}
-                  <span className="measure-fig-note">{unit === "sqyd" ? `${formatNumber(summary.total_area_sqft)}\u00a0sq\u00a0ft` : `${formatNumber(summary.total_area_sqyd, 1)}\u00a0sq\u00a0yd`}{summary.total_area_sqft >= 4356 ? ` · ${formatNumber(summary.total_area_sqft / 43_560, 2)}\u00a0ac` : ""}</span>
+                  <span className="measure-fig-note">
+                    {unit === "sqyd"
+                      ? summary.total_area_sqft >= 4356
+                        ? t("{amount}\u00a0sq\u00a0ft · {acres}\u00a0ac", { amount: formatNumber(summary.total_area_sqft), acres: formatNumber(summary.total_area_sqft / 43_560, 2) })
+                        : t("{amount}\u00a0sq\u00a0ft", { amount: formatNumber(summary.total_area_sqft) })
+                      : summary.total_area_sqft >= 4356
+                        ? t("{amount}\u00a0sq\u00a0yd · {acres}\u00a0ac", { amount: formatNumber(summary.total_area_sqyd, 1), acres: formatNumber(summary.total_area_sqft / 43_560, 2) })
+                        : t("{amount}\u00a0sq\u00a0yd", { amount: formatNumber(summary.total_area_sqyd, 1) })}
+                  </span>
                 </div>
                 <div className="measure-fig">
-                  <span className="measure-fig-label">Length</span>
-                  <span className="measure-fig-value"><AnimatedNumber value={summary.total_length_ft} format={WHOLE} /><small>ft</small></span>
-                  {cutTotal > 0 && <span className="measure-fig-note">{formatNumber(cutTotal)} sq ft cut out</span>}
+                  <span className="measure-fig-label">{t("Length")}</span>
+                  <span className="measure-fig-value"><AnimatedNumber value={summary.total_length_ft} format={WHOLE} /><small>{t("ft")}</small></span>
+                  {cutTotal > 0 && <span className="measure-fig-note">{t("{amount} sq ft cut out", { amount: formatNumber(cutTotal) })}</span>}
                 </div>
                 {squares !== null ? (
                   <div className="measure-fig">
-                    <span className="measure-fig-label">Squares</span>
+                    <span className="measure-fig-label">{t("Squares")}</span>
                     <span className="measure-fig-value"><AnimatedNumber value={squares} format={TENTHS} /></span>
-                    <span className="measure-fig-note">{roofPitches.length > 1 ? "mixed" : roofPitches[0] ? pitchLabel(roofPitches[0]) : "flat"}, {waste || 0}% waste</span>
+                    <span className="measure-fig-note">{t("{pitch}, {waste}% waste", { pitch: roofPitches.length > 1 ? t("mixed", { context: "roof-in-sentence" }) : roofPitches[0] ? pitchLabel(roofPitches[0]) : t("flat", { context: "roof-in-sentence" }), waste: waste || 0 })}</span>
                   </div>
                 ) : lawn ? (
                   <div className="measure-fig">
-                    <span className="measure-fig-label">Slope</span>
+                    <span className="measure-fig-label">{t("Slope")}</span>
                     <span className="measure-fig-value">{groundSlope.slope_pct === null ? "–" : <><AnimatedNumber value={groundSlope.slope_pct} format={WHOLE} /><small>%</small></>}</span>
                     {slopeNote && <span className="measure-fig-note">{slopeNote}</span>}
                   </div>
                 ) : (
                   <div className="measure-fig">
-                    <span className="measure-fig-label">Count</span>
+                    <span className="measure-fig-label">{t("Count", { context: "measure" })}</span>
                     <span className="measure-fig-value">{counts}</span>
                   </div>
                 )}
@@ -1825,7 +1930,17 @@ export function MeasurePage() {
             <div className="measure-shapes">
               {rows.length === 0 ? (
                 <p className="measure-empty">
-                  Nothing drawn yet. Pick <strong>Area</strong>, <strong>Line</strong> or <strong>Count</strong> {phone ? "above" : "under the map"}, then {touch ? "tap" : "click"} each corner. <strong>Cut out</strong> leaves {params.has("paving") ? "an island or a building" : "the house or a bed"} out of an area.
+                  <T
+                    text="Nothing drawn yet. Pick <strong>{area}</strong>, <strong>{line}</strong> or <strong>{count}</strong> {where}, then {verb} each corner. <strong>{cutout}</strong> leaves {what} out of an area."
+                    strong={(inner) => <strong>{inner}</strong>}
+                    area={t("Area", { context: "measure" })}
+                    line={t("Line", { context: "measure" })}
+                    count={t("Count", { context: "measure" })}
+                    cutout={t("Cut out", { context: "tool" })}
+                    where={phone ? t("above") : t("under the map")}
+                    verb={touch ? t("tap", { context: "measure-action" }) : t("click", { context: "measure-action" })}
+                    what={params.has("paving") ? t("an island or a building") : t("the house or a bed")}
+                  />
                 </p>
               ) : (
                 <TakeoffList rows={rows} sections={summary.sections} items={items} edges={edges} roofing={roofing} lawn={lawn} unit={unit} selected={selected} row={shapeRow} />
@@ -1834,7 +1949,7 @@ export function MeasurePage() {
 
             {pitchError && shapes.length > 0 && <div className="field-error" role="alert">{pitchError}</div>}
             {fromReport && shapes.some((s) => measured[s.id] != null) && (
-              <div className="callout callout-info" role="note"><Icon name="info" size={16} /><span className="grow">These measurements were typed in from a report. The small shapes on the map only carry its numbers: change them from the roofing project's first step, or draw the roof here as a new measurement.</span></div>
+              <div className="callout callout-info" role="note"><Icon name="info" size={16} /><span className="grow">{t("These measurements were typed in from a report. The small shapes on the map only carry its numbers: change them from the roofing project's first step, or draw the roof here as a new measurement.")}</span></div>
             )}
 
             <div className="measure-extras">
@@ -1848,7 +1963,7 @@ export function MeasurePage() {
                 <details className="measure-extra" open={Boolean(plan.shown || plan.sending)}>
                   <summary>
                     <Icon name="map" size={17} />
-                    <span className="measure-extra-text"><strong>Site plan on the map</strong><span>{plan.shown ? plan.shown.file.title : "Draw over a plan where the aerial is old"}</span></span>
+                    <span className="measure-extra-text"><strong>{t("Site plan on the map")}</strong><span>{plan.shown ? plan.shown.file.title : t("Draw over a plan where the aerial is old")}</span></span>
                     <Icon name="chevronDown" size={16} />
                   </summary>
                   <div className="measure-extra-body">
@@ -1859,8 +1974,8 @@ export function MeasurePage() {
               {rows.some((r) => r.kind === "Area") && (
                 <div className="measure-row">
                   <Icon name="home" size={17} />
-                  <span className="grow">Cut out buildings <span className="measure-row-meta">· OpenStreetMap</span></span>
-                  <button type="button" className="link-btn" disabled={Boolean(finding)} onClick={cutBuildings}>{finding === "cut" ? "Finding…" : "Run"}</button>
+                  <span className="grow">{t("Cut out buildings")} <span className="measure-row-meta">· OpenStreetMap</span>{/* i18n-ignore: OpenStreetMap is a proper name. */}</span>
+                  <button type="button" className="link-btn" disabled={Boolean(finding)} onClick={cutBuildings}>{finding === "cut" ? t("Finding…") : t("Run")}</button>
                 </div>
               )}
               {(paving || lawn) && (
@@ -1891,36 +2006,36 @@ export function MeasurePage() {
               />
             ) : (
               <p className="drawing-note">
-                {ctx?.quote ? `Goes on quote #${ctx.quote.number} when you save it.` : ctx?.invoice ? `Goes on invoice #${ctx.invoice.number} when you save it.` : "Save it to put it on a quote or invoice."}
+                {ctx?.quote ? t("Goes on quote #{number} when you save it.", { number: ctx.quote.number }) : ctx?.invoice ? t("Goes on invoice #{number} when you save it.", { number: ctx.invoice.number }) : t("Save it to put it on a quote or invoice.")}
               </p>
             )}
           </footer>
         </aside>
         {!panelShown && (
-          <button type="button" className="measure-panel-show" onClick={() => showPanel(true)} title="Show the panel: totals, what you drew, and where it's used">
+          <button type="button" className="measure-panel-show" onClick={() => showPanel(true)} title={t("Show the panel: totals, what you drew, and where it's used")}>
             <Icon name="chevronLeft" size={16} />
             <strong>{panelName}</strong>
-            <span className="measure-quiet num">{formatNumber(summary.total_area_sqft)} sq ft</span>
+            <span className="measure-quiet num">{t("{amount} sq ft", { amount: formatNumber(summary.total_area_sqft) })}</span>
           </button>
         )}
       </div>
 
       <MeasureHelp open={help} touch={touch} onClose={() => { markHelpSeen(); setHelp(false); }} />
       {roofPitchOpen && (
-        <Dialog open onClose={() => setRoofPitchOpen(false)} title="Roof pitch" description="The main roof's pitch. A porch or dormer at another pitch can have its own: pick it on the map, or tap its row under Set the pitch." size="md">
+        <Dialog open onClose={() => setRoofPitchOpen(false)} title={t("Roof pitch")} description={t("The main roof's pitch. A porch or dormer at another pitch can have its own: pick it on the map, or tap its row under Set the pitch.")} size="md">
           <div className="dialog-body stack">
             <PitchPicker value={pitch} onChange={setPitch} />
             <MeasurePitch near={near} onPick={setPitch} roofs={roofOutlines} onPickSection={setShapePitch} />
-            <div className="form-actions"><Button variant="primary" onClick={() => setRoofPitchOpen(false)}>Done</Button></div>
+            <div className="form-actions"><Button variant="primary" onClick={() => setRoofPitchOpen(false)}>{t("Done")}</Button></div>
           </div>
         </Dialog>
       )}
       {pitchFor && shapes.some((s) => s.id === pitchFor) && (
-        <Dialog open onClose={() => setPitchFor(null)} title={`Pitch for ${nameOf(pitchFor)}`} description="For a porch, dormer or addition that isn't at the main roof's pitch." size="md">
+        <Dialog open onClose={() => setPitchFor(null)} title={t("Pitch for {name}", { name: nameOf(pitchFor) })} description={t("For a porch, dormer or addition that isn't at the main roof's pitch.")} size="md">
           <div className="dialog-body stack">
-            <PitchPicker value={pitches[pitchFor] ?? ""} inherit={pitch} label={`Pitch for ${nameOf(pitchFor)}`} onChange={(value) => setShapePitch(pitchFor, value)} />
+            <PitchPicker value={pitches[pitchFor] ?? ""} inherit={pitch} label={t("Pitch for {name}", { name: nameOf(pitchFor) })} onChange={(value) => setShapePitch(pitchFor, value)} />
             <MeasurePitch near={near} onPick={(value) => setShapePitch(pitchFor, value)} roofs={roofOutlines.filter((r) => r.id === pitchFor)} />
-            <div className="form-actions"><Button variant="primary" onClick={() => setPitchFor(null)}>Done</Button></div>
+            <div className="form-actions"><Button variant="primary" onClick={() => setPitchFor(null)}>{t("Done")}</Button></div>
           </div>
         </Dialog>
       )}
@@ -1950,17 +2065,17 @@ function ImageryBanner({
   onDismiss: (key: string) => void;
   onRetry: () => void;
 }) {
-  const settingsLink = isAdmin && <Link className="btn btn-sm" to="/settings?tab=maps" target="_blank" rel="noreferrer">Add an Esri key</Link>;
+  const settingsLink = isAdmin && <Link className="btn btn-sm" to="/settings?tab=maps" target="_blank" rel="noreferrer">{t("Add an Esri key")}</Link>;
   if (banner.kind === "no-aerial") {
     return (
       <div className="measure-banner" role="status">
         <Icon name="info" size={16} />
         <span className="grow">
-          <strong>No free aerial imagery here.</strong> It covers the US, so {AUTO_NAME} is showing the street map.{" "}
-          {isAdmin ? "For aerial imagery anywhere, add a free Esri key." : "An admin can add a free Esri key in Settings for aerial imagery anywhere."}
+          <T text="<strong>No free aerial imagery here.</strong> It covers the US, so {auto} is showing the street map." strong={(inner) => <strong>{inner}</strong>} auto={t(AUTO_NAME)} />{" "}
+          {isAdmin ? t("For aerial imagery anywhere, add a free Esri key.") : t("An admin can add a free Esri key in Settings for aerial imagery anywhere.")}
         </span>
         {settingsLink}
-        <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => onDismiss("no-aerial")} aria-label="Dismiss"><Icon name="x" size={14} /></button>
+        <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => onDismiss("no-aerial")} aria-label={t("Dismiss")}><Icon name="x" size={14} /></button>
       </div>
     );
   }
@@ -1969,9 +2084,9 @@ function ImageryBanner({
     return (
       <div className="measure-banner measure-banner-good" role="status">
         <Icon name="image" size={16} />
-        <span className="grow"><strong>Sharper imagery here.</strong> {s.name}'s free state imagery: {s.detail} · {s.flown}.</span>
-        <Button size="sm" onClick={() => onUse(stateId(s))}>Use it</Button>
-        <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => onDismiss(s.state)} aria-label="Not now"><Icon name="x" size={14} /></button>
+        <span className="grow"><T text="<strong>Sharper imagery here.</strong> {state}'s free state imagery: {detail} · {flown}." strong={(inner) => <strong>{inner}</strong>} state={stateImageryText(s).name} detail={stateImageryText(s).detail} flown={stateImageryText(s).flown} /></span>
+        <Button size="sm" onClick={() => onUse(stateId(s))}>{t("Use it", { context: "imagery-choice" })}</Button>
+        <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => onDismiss(s.state)} aria-label={t("Not now")}><Icon name="x" size={14} /></button>
       </div>
     );
   }
@@ -1979,9 +2094,9 @@ function ImageryBanner({
     return (
       <div className="measure-banner" role="status">
         <Icon name="info" size={16} />
-        <span className="grow">{banner.state.name}'s imagery doesn't reach this spot.</span>
-        <Button size="sm" onClick={() => onUse("auto")}>Use {AUTO_NAME}</Button>
-        <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => onDismiss(`left:${banner.state.state}`)} aria-label="Dismiss"><Icon name="x" size={14} /></button>
+        <span className="grow">{t("{state}'s imagery doesn't reach this spot.", { state: stateImageryText(banner.state).name })}</span>
+        <Button size="sm" onClick={() => onUse("auto")}>{t("Use {choice}", { choice: t(AUTO_NAME) })}</Button>
+        <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => onDismiss(`left:${banner.state.state}`)} aria-label={t("Dismiss")}><Icon name="x" size={14} /></button>
       </div>
     );
   }
@@ -1989,22 +2104,27 @@ function ImageryBanner({
     return (
       <div className="measure-banner measure-banner-warn" role="alert">
         <Icon name="alert" size={16} />
-        <span className="grow"><strong>No free US imagery here.</strong> It covers the lower 48 states. {keys.esri_key ? "Esri covers the rest of the world." : isAdmin ? "For aerial imagery anywhere, add a free Esri key." : "An admin can add a free Esri key in Settings for imagery anywhere."}</span>
-        {keys.esri_key ? <Button size="sm" onClick={() => onUse("esri", true)}>Use Esri</Button> : settingsLink}
-        <Button size="sm" onClick={() => onUse("auto")}>Use {AUTO_NAME}</Button>
+        <span className="grow"><T text="<strong>No free US imagery here.</strong> It covers the lower 48 states." strong={(inner) => <strong>{inner}</strong>} />{" "}{keys.esri_key ? t("Esri covers the rest of the world.") : isAdmin ? t("For aerial imagery anywhere, add a free Esri key.") : t("An admin can add a free Esri key in Settings for imagery anywhere.")}</span>
+        {keys.esri_key ? <Button size="sm" onClick={() => onUse("esri", true)}>{t("Use Esri")}</Button> : settingsLink}
+        <Button size="sm" onClick={() => onUse("auto")}>{t("Use {choice}", { choice: t(AUTO_NAME) })}</Button>
       </div>
     );
   }
   const name = imageryInfo(banner.imagery).name;
-  const sentence = /[.!?]$/.test(banner.message);
   return (
     <div className="measure-banner measure-banner-warn" role="alert">
       <Icon name="alert" size={16} />
-      <span className="grow">{sentence ? banner.message : <><strong>{name}</strong> {banner.message}. Their server may be busy; you can switch for now.</>}</span>
-      <Button size="sm" onClick={onRetry}>Try again</Button>
-      <Button size="sm" onClick={() => onUse("auto")}>Use {AUTO_NAME}</Button>
-      {banner.imagery === "naip" && keys.esri_key && <Button size="sm" onClick={() => onUse("esri", true)}>Use Esri</Button>}
-      {streetMap && banner.imagery !== "street" && <Button size="sm" onClick={() => onUse("street", true)}>Street map</Button>}
+      <span className="grow">
+        {typeof banner.problem === "object"
+          ? banner.problem.message
+          : banner.problem === "setup"
+            ? <T text="<strong>{name}</strong> couldn't be set up. Their server may be busy; you can switch for now." strong={(inner) => <strong>{inner}</strong>} name={name} />
+            : <T text="<strong>{name}</strong> isn't loading right now. Their server may be busy; you can switch for now." strong={(inner) => <strong>{inner}</strong>} name={name} />}
+      </span>
+      <Button size="sm" onClick={onRetry}>{t("Try again")}</Button>
+      <Button size="sm" onClick={() => onUse("auto")}>{t("Use {choice}", { choice: t(AUTO_NAME) })}</Button>
+      {banner.imagery === "naip" && keys.esri_key && <Button size="sm" onClick={() => onUse("esri", true)}>{t("Use Esri")}</Button>}
+      {streetMap && banner.imagery !== "street" && <Button size="sm" onClick={() => onUse("street", true)}>{t("Street map")}</Button>}
     </div>
   );
 }
@@ -2020,27 +2140,26 @@ function OutsideUs({
   onClose: () => void;
 }) {
   return (
-    <Dialog open onClose={onClose} title="This address is outside the US" description={place} size="sm">
+    <Dialog open onClose={onClose} title={t("This address is outside the US")} description={place} size="sm">
       <div className="dialog-body stack">
-        <p style={{ margin: 0 }}>The free US imagery only covers the lower 48 states, so the map would be blank there.</p>
+        <p style={{ margin: 0 }}>{t("The free US imagery only covers the lower 48 states, so the map would be blank there.")}</p>
         {hasEsri ? (
-          <p className="muted" style={{ margin: 0 }}>Esri World Imagery covers it, and your company has Esri set up.</p>
+          <p className="muted" style={{ margin: 0 }}>{t("Esri World Imagery covers it, and your company has Esri set up.")}</p>
         ) : isAdmin ? (
           <p className="muted" style={{ margin: 0 }}>
-            For aerial imagery here, add a free Esri key in Settings › Maps. It takes about five minutes and opens in a new tab, so nothing here is lost. Until then you
-            can draw on the street map.
+            {t("For aerial imagery here, add a free Esri key in Settings › Maps. It takes about five minutes and opens in a new tab, so nothing here is lost. Until then you can draw on the street map.")}
           </p>
         ) : (
-          <p className="muted" style={{ margin: 0 }}>Ask an admin to add a free Esri key in Settings › Maps for aerial imagery here. Until then you can draw on the street map.</p>
+          <p className="muted" style={{ margin: 0 }}>{t("Ask an admin to add a free Esri key in Settings › Maps for aerial imagery here. Until then you can draw on the street map.")}</p>
         )}
         <div className="form-actions">
           {hasEsri ? (
-            <Button variant="primary" onClick={() => onUse("esri")}>Use Esri World Imagery</Button>
+            <Button variant="primary" onClick={() => onUse("esri")}>{t("Use Esri World Imagery")}</Button>
           ) : (
-            isAdmin && <Link className="btn btn-primary" to="/settings?tab=maps" target="_blank" rel="noreferrer">Set up Esri</Link>
+            isAdmin && <Link className="btn btn-primary" to="/settings?tab=maps" target="_blank" rel="noreferrer">{t("Set up Esri")}</Link>
           )}
-          {streetMap && <Button onClick={() => onUse("street")}>Use the street map</Button>}
-          <Button variant="ghost" onClick={onClose}>Keep this imagery</Button>
+          {streetMap && <Button onClick={() => onUse("street")}>{t("Use the street map")}</Button>}
+          <Button variant="ghost" onClick={onClose}>{t("Keep this imagery")}</Button>
         </div>
       </div>
     </Dialog>

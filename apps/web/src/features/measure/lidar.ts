@@ -7,8 +7,9 @@
  */
 import { boxesMeet, readRoof, surveysAt, surveyUrl, tileBox, toMercator, type LidarSurvey, type PointCloud, type RoofOutline, type RoofReading } from "@crewtavo/core/roofPlanes";
 import surveysFile from "./lidarSurveys.json?url";
+import { msg, t } from "@/lib/i18n";
 
-export const LIDAR_CREDIT = "Lidar courtesy of the U.S. Geological Survey (3D Elevation Program)";
+export const LIDAR_CREDIT = msg("Lidar courtesy of the U.S. Geological Survey (3D Elevation Program)");
 
 export interface LidarResult {
   survey: { name: string; year: number | null };
@@ -37,7 +38,7 @@ const loadSurveys = () =>
 
 /** The roof's pitch from the newest survey that has points over it. */
 export async function roofFromLidar(outlines: RoofOutline[], onStep: (step: LidarStep, detail?: string) => void = () => {}, signal?: AbortSignal): Promise<LidarResult> {
-  if (!outlines.length) throw new LidarError("Draw the roof with Area first, then try again.");
+  if (!outlines.length) throw new LidarError(t("Draw the roof with Area first, then try again."));
   onStep("survey");
   const ring = outlines.flatMap((o) => o.ring);
   const lng = ring.reduce((s, p) => s + Number(p[0]), 0) / ring.length;
@@ -46,16 +47,16 @@ export async function roofFromLidar(outlines: RoofOutline[], onStep: (step: Lida
   try {
     candidates = surveysAt(await loadSurveys(), lng, lat).slice(0, 4);
   } catch {
-    throw new LidarError("Couldn't load the list of lidar surveys. Check your connection and try again.");
+    throw new LidarError(t("Couldn't load the list of lidar surveys. Check your connection and try again."));
   }
-  if (!candidates.length) throw new LidarError("USGS doesn't have lidar for this spot. Measure the pitch with your phone or from a photo instead.");
+  if (!candidates.length) throw new LidarError(t("USGS doesn't have lidar for this spot. Measure the pitch with your phone or from a photo instead."));
 
   // The box to bring in, in the surveys' web-mercator meters.
   const k = Math.cos((lat * Math.PI) / 180);
   const merc = ring.map((p) => toMercator(Number(p[0]), Number(p[1])));
   const pad = AROUND / k;
   const box = [Math.min(...merc.map((p) => p[0])) - pad, Math.min(...merc.map((p) => p[1])) - pad, Math.max(...merc.map((p) => p[0])) + pad, Math.max(...merc.map((p) => p[1])) + pad];
-  if ((box[2] - box[0]) * k > 400 || (box[3] - box[1]) * k > 400) throw new LidarError("That's bigger than a roof. Lidar pitch works one building at a time.");
+  if ((box[2] - box[0]) * k > 400 || (box[3] - box[1]) * k > 400) throw new LidarError(t("That's bigger than a roof. Lidar pitch works one building at a time."));
 
   let bytes = 0;
   const get = async (url: string) => {
@@ -80,26 +81,26 @@ export async function roofFromLidar(outlines: RoofOutline[], onStep: (step: Lida
       if (signal?.aborted) throw error;
       continue; // this survey isn't answering; try an older one
     }
-    onStep("download", `${survey.y ?? "undated"}`);
+    onStep("download", survey.y == null ? undefined : String(survey.y));
     let files: Uint8Array[];
     try {
       files = [];
       for (let i = 0; i < tiles.length; i += PARALLEL) files.push(...(await Promise.all(tiles.slice(i, i + PARALLEL).map((key) => get(`${base}/ept-data/${key}.laz`)))));
     } catch (error) {
       if (signal?.aborted) throw error;
-      throw new LidarError("USGS's lidar server stopped answering partway. Try again in a minute.");
+      throw new LidarError(t("USGS's lidar server stopped answering partway. Try again in a minute."));
     }
     onStep("read");
     const cloud = await decode(files, box);
     const reading = readRoof(cloud, outlines);
     if (!reading.sections.some((s) => s.pitch)) {
       throw new LidarError(
-        `The lidar here (flown ${survey.y ?? "some years ago"}) doesn't show a roof inside your outline. The building may be newer than the survey, or trees may cover it. Measure the pitch with your phone or from a photo instead.`,
+        t("The lidar here (flown {year}) doesn't show a roof inside your outline. The building may be newer than the survey, or trees may cover it. Measure the pitch with your phone or from a photo instead.", { year: survey.y ?? t("some years ago") }),
       );
     }
     return { survey: { name: survey.n, year: survey.y }, reading, downloaded: bytes / 1_048_576 };
   }
-  throw new LidarError("USGS doesn't have lidar for this spot. Measure the pitch with your phone or from a photo instead.");
+  throw new LidarError(t("USGS doesn't have lidar for this spot. Measure the pitch with your phone or from a photo instead."));
 }
 
 /** Every tile with points that reaches the box: the hierarchy says how many points each tile has, and -1 means its children are listed in a file of their own. */
@@ -133,7 +134,7 @@ const loadLazPerf = () =>
 /** What the reader needs from a LAS file's header (LAS 1.2 to 1.4). */
 export function lasHeader(file: Uint8Array) {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
-  if (String.fromCharCode(...file.subarray(0, 4)) !== "LASF") throw new Error("Not a LAS file");
+  if (String.fromCharCode(...file.subarray(0, 4)) !== "LASF") throw new Error(t("Not a LAS file"));
   const minor = file[25];
   const format = view.getUint8(104) & 0x3f; // the top bits only say it's compressed
   let count = view.getUint32(107, true);

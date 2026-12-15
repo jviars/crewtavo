@@ -480,6 +480,16 @@ describe("notifications to the team, in Spanish", () => {
     expect(translateError("es", "540-555-0133 asked not to be texted, so Crewtavo can't text it.")).toBe("540-555-0133 pidió no recibir mensajes de texto, así que Crewtavo no puede enviarle.");
   });
 
+  it("reads the errors saving a measurement can meet", () => {
+    expect(translateError("es", "Shape 2 needs its points as [longitude, latitude] numbers")).toBe("La figura 2 necesita que sus puntos sean números [longitud, latitud]");
+    expect(translateError("es", "Shape 2 needs a measured value of zero or more")).toBe("La figura 2 necesita un valor medido de cero o más");
+    expect(translateError("es", "Invalid roof pitch \"steep\"")).toBe("La inclinación del techo \"steep\" no es válida");
+    expect(translateError("es", "Roof pitch should look like 7/12.")).toBe("La inclinación del techo debe escribirse como 7/12.");
+    expect(translateError("es", "The pitch for Porch should look like 7/12.")).toBe("La inclinación de Porch debe escribirse como 7/12.");
+    expect(translateError("es", "Google has no roof data for this location. Measure the pitch on site.")).toBe("Google no tiene datos del techo de este lugar. Mide la inclinación en el sitio.");
+    expect(translateError("es", "Roof insights isn't turned on yet. Ask whoever set up Crewtavo to add it.")).toBe("Esa función todavía no está activada. Pídele a quien configuró Crewtavo que la active.");
+  });
+
   it("reads the errors a client can meet in the Hub and on a booking form, with usted", () => {
     expect(translateError("es", "This link has expired or isn't valid. Ask for a new one.")).toBe("Este enlace venció o no es válido. Pida uno nuevo.");
     expect(translateError("es", "Sorry, Green Lawn doesn't serve that area yet.")).toBe("Lo sentimos, Green Lawn todavía no atiende esa zona.");

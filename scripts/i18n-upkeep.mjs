@@ -209,7 +209,7 @@ const GLOSSARY_POSITIVE = [
   { row: "Signature", match: /\bsignatures?\b/iu, expect: /\bfirmas?\b/iu, unless: [] },
   { row: "Guide", match: /\bguides?\b/iu, expect: /\bgu(?:i|í)as?\b/iu, unless: [] },
   { row: "Autopay", match: /\bautopay\b/iu, expect: /\b(?:pagos?|cobros?) autom(?:a|á)ticos?\b/iu, unless: [] },
-  { row: "Tip", match: /\btips?\b/iu, expect: /\bpropinas?\b/iu, unless: [/^Tip$/, /\btips? (?:and|for|from|to)\b/iu] },
+  { row: "Tip", match: /\btips?\b/iu, expect: /\bpropinas?\b/iu, unless: [/^Tip$/, /\btips? (?:and|for|from|to|that|it)\b/iu] },
   { row: "Review (a customer's)", match: /(?:\ba|\bthe|\byour|\btheir|\bquick)\s+review\b|\breviews\b|\breview (?:requests?|asks?)\b/iu, expect: /\brese(?:n|ñ)as?\b/iu, unless: [] },
   { row: "Referral", match: /\breferrals?\b/iu, expect: /\breferidos?\b/iu, unless: [] },
   { row: "Unsubscribe", match: /\bunsubscrib(?:e|ed|es)\b/iu, expect: /cancel(?:ar|ada|o|ó).*suscripci(?:o|ó)n|cancela la suscripci(?:o|ó)n/iu, unless: [/\bunsubscribed\b/iu] },
@@ -238,6 +238,8 @@ const GLOSSARY_FORBIDDEN = [
 const GLOSSARY_ALLOW = new Set([
   // "Quote" in the rich-text editor is a quotation block, not a price quote.
   "text::Quote",
+  // Measure's generic "property" is the physical parcel, and the masculine "terreno" lets its fixed sentences agree.
+  "measure-place::property",
 ]);
 
 const analysisEnglish = (key) => visibleText(key.includes("::") ? key.slice(key.indexOf("::") + 2) : key);

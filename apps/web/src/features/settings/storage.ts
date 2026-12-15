@@ -10,6 +10,7 @@
  * plan files (companies.settings.files: fileSettings in packages/core/src/storage.ts) are saved here
  * too, and the server holds uploads to them.
  */
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { fileSettings, formatBytes, GB, isVideoRefusal, MOST_DOLLARS, STORAGE_WARN_AT, storageMonthlyCost, type FileSettings, type StorageLimitMode } from "@crewtavo/core/storage";
 import type { RailwayPlan, StorageBackend } from "@crewtavo/core/hosting";
 import type { Role } from "@crewtavo/core/roles";
@@ -18,6 +19,7 @@ import { useNavigate } from "react-router-dom";
 import { api, supabase, unwrap } from "@/lib/api";
 import { isStorageFull, type ApiError } from "@/lib/errors";
 import { isAbort } from "@/lib/resumable";
+import { getLocale, t } from "@/lib/i18n";
 import { can, hasRole, isSub, useSession, type Session } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { loadSettings, mergeSettings } from "@/lib/companySettings";
@@ -303,10 +305,10 @@ export const limitable = (p: Pick<StoragePerson, "user_id" | "role">) => Boolean
  */
 export function reportStorageFull(error: unknown, options: { title?: string; manages: boolean; open: () => void }): boolean {
   if (!isStorageFull(error)) return false;
-  const reason = error.message;
+  const reason = translateError(getLocale(), error.message);
   toast.error(options.title ?? reason, {
     description: options.title ? reason : undefined,
-    action: options.manages ? { label: "Open storage settings", onClick: options.open } : undefined,
+    action: options.manages ? { label: t("Open storage settings"), onClick: options.open } : undefined,
     duration: 12_000,
   });
   return true;
@@ -317,11 +319,15 @@ export function reportStorageFull(error: unknown, options: { title?: string; man
  * weren't added", "Site plan.pdf, Bid.docx and 2 more files weren't copied".
  */
 export function notAdded(names: string[], done: "added" | "copied" = "added"): string {
-  const [first = "A file", second, third] = names;
-  if (names.length <= 1) return `${first} wasn't ${done}`;
-  if (names.length === 2) return `${first} and ${second} weren't ${done}`;
-  if (names.length === 3) return `${first}, ${second} and ${third} weren't ${done}`;
-  return `${first}, ${second} and ${names.length - 2} more files weren't ${done}`;
+  const [first = t("A file"), second, third] = names;
+  const copied = done === "copied";
+  if (names.length <= 1) return copied ? t("{file} wasn't copied", { file: first }) : t("{file} wasn't added", { file: first });
+  if (names.length === 2) return copied ? t("{first} and {second} weren't copied", { first, second }) : t("{first} and {second} weren't added", { first, second });
+  if (names.length === 3) return copied ? t("{first}, {second} and {third} weren't copied", { first, second, third }) : t("{first}, {second} and {third} weren't added", { first, second, third });
+  const count = names.length - 2;
+  return copied
+    ? t("{first}, {second} and {count} more files weren't copied", { first, second, count })
+    : t("{first}, {second} and {count} more files weren't added", { first, second, count });
 }
 
 /**

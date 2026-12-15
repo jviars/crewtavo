@@ -8,6 +8,7 @@
  */
 import type { MapSettings } from "@crewtavo/core/imagery";
 import type { AddressParts } from "./AddressSearch";
+import { t } from "@/lib/i18n";
 
 const PLACES = "https://places.googleapis.com/v1";
 
@@ -41,7 +42,7 @@ type GoogleError = { error?: { message?: string; status?: string; details?: Arra
 
 async function ask<T>(url: string, init: RequestInit): Promise<T> {
   const res = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(8000) }).catch(() => null);
-  if (!res) throw new PlacesError("Couldn't reach Google. Check your internet connection.");
+  if (!res) throw new PlacesError(t("Couldn't reach Google. Check your internet connection."));
   const body = (await res.json().catch(() => ({}))) as T & GoogleError;
   if (!res.ok || body.error) throw new PlacesError(placesProblem(res.status, body.error));
   return body;
@@ -49,14 +50,14 @@ async function ask<T>(url: string, init: RequestInit): Promise<T> {
 
 export function placesProblem(status: number, error?: GoogleError["error"]): string {
   const text = `${error?.status ?? ""} ${error?.message ?? ""} ${(error?.details ?? []).map((d) => d.reason ?? "").join(" ")}`;
-  if (/API_KEY_INVALID|not valid/i.test(text)) return "Google didn't accept this key. Check that you copied all of it.";
-  if (/referer|referrer/i.test(text)) return `This key is limited to other websites. In Google Cloud, add ${location.origin} to the key's website restrictions.`;
-  if (/SERVICE_DISABLED|has not been used|is disabled/i.test(text)) return "This key's project doesn't have Places API (New) turned on. In Google Cloud, enable Places API (New) for the project this key belongs to.";
-  if (/API_KEY_SERVICE_BLOCKED|are blocked/i.test(text)) return "This key isn't allowed to use Places API (New). In Google Cloud, edit the key and add Places API (New) to its API restrictions.";
-  if (/billing/i.test(text)) return "Google needs a billing account on this key's project before it suggests places.";
-  if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(text)) return "This key has used up its Places quota for now.";
-  if (status === 403) return "Google refused this key for place suggestions. Check that Places API (New) is allowed for it.";
-  return "Google's place suggestions aren't working with this key right now.";
+  if (/API_KEY_INVALID|not valid/i.test(text)) return t("Google didn't accept this key. Check that you copied all of it.");
+  if (/referer|referrer/i.test(text)) return t("This key is limited to other websites. In Google Cloud, add {origin} to the key's website restrictions.", { origin: location.origin });
+  if (/SERVICE_DISABLED|has not been used|is disabled/i.test(text)) return t("This key's project doesn't have Places API (New) turned on. In Google Cloud, enable Places API (New) for the project this key belongs to.");
+  if (/API_KEY_SERVICE_BLOCKED|are blocked/i.test(text)) return t("This key isn't allowed to use Places API (New). In Google Cloud, edit the key and add Places API (New) to its API restrictions.");
+  if (/billing/i.test(text)) return t("Google needs a billing account on this key's project before it suggests places.");
+  if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(text)) return t("This key has used up its Places quota for now.");
+  if (status === 403) return t("Google refused this key for place suggestions. Check that Places API (New) is allowed for it.");
+  return t("Google's place suggestions aren't working with this key right now.");
 }
 
 const kindOf = (types: string[] = []): GooglePrediction["kind"] =>
@@ -92,7 +93,7 @@ export async function googlePlace(key: string, placeId: string, session: string)
     { headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "location,addressComponents" } },
   );
   const { latitude: lat, longitude: lng } = body.location ?? {};
-  if (typeof lat !== "number" || typeof lng !== "number") throw new PlacesError("Google didn't say where that place is.");
+  if (typeof lat !== "number" || typeof lng !== "number") throw new PlacesError(t("Google didn't say where that place is."));
   const part = (type: string) => body.addressComponents?.find((c) => c.types?.includes(type));
   const country = part("country")?.shortText?.toUpperCase() ?? null;
   const street = [part("street_number")?.longText, part("route")?.shortText].filter(Boolean).join(" ");
@@ -105,9 +106,9 @@ export async function googlePlace(key: string, placeId: string, session: string)
 /** Settings > Maps: whether this key can suggest places. A sentence to show, or null when it works. */
 export async function checkGooglePlaces(key: string): Promise<string | null> {
   try {
-    await googleSuggest(key, "1600 Pennsylvania Ave", null, crypto.randomUUID());
+    await googleSuggest(key, "1600 Pennsylvania Ave", null, crypto.randomUUID()); // i18n-ignore: an example address sent to Google, never shown.
     return null;
   } catch (error) {
-    return error instanceof PlacesError ? error.message : "Couldn't check the key with Google. Try again.";
+    return error instanceof PlacesError ? error.message : t("Couldn't check the key with Google. Try again.");
   }
 }

@@ -26,9 +26,9 @@ export const LAWN_OFFER_TRADES: ReadonlySet<string> = new Set(["general", "lands
  * not answering), and the values it prices as. Steep is much of the lawn steeper than 3:1.
  */
 export const SLOPE_CHOICES = {
-  flat: { label: "Flat", hint: "Under 5%, easy to mow", mean_pct: 2, steep_pct: 0 },
-  hilly: { label: "Hilly", hint: "Slopes to mow across", mean_pct: 15, steep_pct: 10 },
-  steep: { label: "Steep", hint: "Much of it steeper than 3:1", mean_pct: 35, steep_pct: 60 },
+  flat: { label: msg("Flat"), hint: msg("Under 5%, easy to mow"), mean_pct: 2, steep_pct: 0 },
+  hilly: { label: msg("Hilly"), hint: msg("Slopes to mow across"), mean_pct: 15, steep_pct: 10 },
+  steep: { label: msg("Steep"), hint: msg("Much of it steeper than 3:1"), mean_pct: 35, steep_pct: 60 },
 } as const;
 export type SlopeChoice = keyof typeof SLOPE_CHOICES;
 export const SLOPE_CHOICE_IDS = Object.keys(SLOPE_CHOICES) as SlopeChoice[];
@@ -40,10 +40,10 @@ export const LAWN_ADD_ON_KEYS = ["steep-slope-mowing", "trim-around-trees", "tri
 
 /** A bed is a cutout, and the map draws every cutout red (MeasureMap's CUT_COLOR), so it's red here too. */
 export const LAWN_ITEMS: readonly PavingItem[] = [
-  { id: "bed", name: "Bed", group: "Lawn items", geometry: "cutout", color: "#ef4444", hint: "Outline mulch and planting beds. Where they're over the lawn, they come out of the mowed area." },
-  { id: "edging", name: "Edging", group: "Lawn items", geometry: "line", color: "#facc15", hint: "Draw along the walks, drives and beds you edge." },
-  { id: "tree", name: "Tree", group: "Lawn items", geometry: "count", color: "#2dd4bf", hint: "Tap each tree to mow and trim around." },
-  { id: "obstacle", name: "Obstacle", group: "Lawn items", geometry: "count", color: "#f472b6", hint: "Tap each playset, trampoline, rock or anything else to trim around." },
+  { id: "bed", name: msg("Bed"), group: msg("Lawn items"), geometry: "cutout", color: "#ef4444", hint: msg("Outline mulch and planting beds. Where they're over the lawn, they come out of the mowed area.") },
+  { id: "edging", name: msg("Edging"), group: msg("Lawn items"), geometry: "line", color: "#facc15", hint: msg("Draw along the walks, drives and beds you edge.") },
+  { id: "tree", name: msg("Tree"), group: msg("Lawn items"), geometry: "count", color: "#2dd4bf", hint: msg("Tap each tree to mow and trim around.") },
+  { id: "obstacle", name: msg("Obstacle"), group: msg("Lawn items"), geometry: "count", color: "#f472b6", hint: msg("Tap each playset, trampoline, rock or anything else to trim around.") },
 ];
 
 const BY_ID = new Map(LAWN_ITEMS.map((item) => [item.id, item]));

@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, supabase, unwrap } from "@/lib/api";
 import { can, hasRole, useSession } from "@/lib/session";
+import { t } from "@/lib/i18n";
 
 export function LawnAddOns() {
   const session = useSession();
@@ -24,7 +25,7 @@ export function LawnAddOns() {
     meta: {
       success: (r: { added: string[]; filled: string[] }) => {
         const names = [...r.added, ...r.filled];
-        return names.length ? `${names.join(", ")} now ${names.length === 1 ? "prices" : "price"} from the drawing` : "Your price list already has them";
+        return names.length ? t.plural(names.length, { one: "{names} now prices from the drawing", other: "{names} now price from the drawing" }, { names: names.join(", ") }) : t("Your price list already has them");
       },
     },
     mutationFn: () => api.post<{ added: string[]; filled: string[] }>("/lawn/services"),
@@ -36,10 +37,10 @@ export function LawnAddOns() {
   if (!canAdd || !missing.length) return null;
   return (
     <p className="measure-quiet">
-      Your price list doesn't price these from the drawing yet: {missing.map((s) => s.name).join(", ")}.{" "}
-      <button type="button" className="link-btn" disabled={add.isPending} onClick={() => add.mutate()}>{add.isPending ? "Adding…" : `Add ${missing.length === 1 ? "it" : "them"}`}</button>
+      {t("Your price list doesn't price these from the drawing yet: {names}.", { names: missing.map((s) => s.name).join(", ") })}{" "}
+      <button type="button" className="link-btn" disabled={add.isPending} onClick={() => add.mutate()}>{add.isPending ? t("Adding…") : missing.length === 1 ? t("Add it") : t("Add them")}</button>
       {" · "}
-      <Link className="link-btn" to="/settings?tab=prices">Price list</Link>
+      <Link className="link-btn" to="/settings?tab=prices">{t("Price list")}</Link>
     </p>
   );
 }

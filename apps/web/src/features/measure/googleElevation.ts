@@ -9,6 +9,7 @@
 import { slopeFromGrid, slopeGrid } from "@crewtavo/core/elevation";
 import { cutOut, type Geometry, type GroundSlope } from "@crewtavo/core/geo";
 import type { MapSettings } from "@crewtavo/core/imagery";
+import { msg, t } from "@/lib/i18n";
 
 interface LatLng { lat: number; lng: number }
 interface ElevationService { getElevationForLocations(request: { locations: LatLng[] }): Promise<{ results: Array<{ elevation: number }> }> }
@@ -30,7 +31,7 @@ export function googleElevationKey(settings: Record<string, unknown> | null | un
 /** A sentence to show when Google refuses, saying what to fix. */
 export class ElevationError extends Error {}
 
-const REFUSED = "Google refused this key for elevation. In Google Cloud, enable the Maps JavaScript API and the Elevation API for its project, and allow both on the key.";
+const REFUSED = msg("Google refused this key for elevation. In Google Cloud, enable the Maps JavaScript API and the Elevation API for its project, and allow both on the key.");
 
 // Google turns a key down after its library has loaded (gm_authFailure), and then leaves requests
 // unanswered: each waits for that or 15 seconds, whichever comes first.
@@ -38,15 +39,15 @@ let refused = false;
 const waiting = new Set<(error: Error) => void>();
 function refuse() {
   refused = true;
-  for (const stop of waiting) stop(new ElevationError(REFUSED));
+  for (const stop of waiting) stop(new ElevationError(t(REFUSED)));
   waiting.clear();
 }
 function guarded<T>(request: Promise<T>): Promise<T> {
-  if (refused) return Promise.reject(new ElevationError(REFUSED));
+  if (refused) return Promise.reject(new ElevationError(t(REFUSED)));
   return new Promise<T>((resolve, reject) => {
     const stop = (error: Error) => reject(error);
     waiting.add(stop);
-    const timer = setTimeout(() => stop(new ElevationError("Google didn't answer. Check that the key allows the Maps JavaScript API and the Elevation API, then try again.")), 15_000);
+    const timer = setTimeout(() => stop(new ElevationError(t("Google didn't answer. Check that the key allows the Maps JavaScript API and the Elevation API, then try again."))), 15_000);
     request.then(resolve, reject).finally(() => {
       clearTimeout(timer);
       waiting.delete(stop);
@@ -59,19 +60,19 @@ let loading: Promise<MapsLibrary> | null = null;
 let loadedKey: string | null = null;
 /** Google's Maps JavaScript API, loaded once for this page with the company's key. */
 function mapsLibrary(key: string): Promise<MapsLibrary> {
-  if (loadedKey && loadedKey !== key) return Promise.reject(new ElevationError("Google's library here still has the old key. Reload the page, then try again."));
+  if (loadedKey && loadedKey !== key) return Promise.reject(new ElevationError(t("Google's library here still has the old key. Reload the page, then try again.")));
   if (window.google?.maps?.importLibrary) return Promise.resolve(window.google.maps);
   loadedKey = key;
   loading ??= new Promise<MapsLibrary>((resolve, reject) => {
-    window.crewtavoMapsReady = () => (window.google?.maps ? resolve(window.google.maps) : reject(new ElevationError(REFUSED)));
+    window.crewtavoMapsReady = () => (window.google?.maps ? resolve(window.google.maps) : reject(new ElevationError(t(REFUSED))));
     window.gm_authFailure = () => {
       refuse();
-      reject(new ElevationError(REFUSED));
+      reject(new ElevationError(t(REFUSED)));
     };
     const script = document.createElement("script");
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async&callback=crewtavoMapsReady`;
     script.async = true;
-    script.onerror = () => reject(new ElevationError("Couldn't reach Google. Check your internet connection."));
+    script.onerror = () => reject(new ElevationError(t("Couldn't reach Google. Check your internet connection.")));
     document.head.append(script);
   }).catch((error) => {
     loading = null;
@@ -89,7 +90,7 @@ async function heights(key: string, points: LatLng[]): Promise<number[]> {
   for (let at = 0; at < points.length; at += 500) {
     const answer = await guarded(service.getElevationForLocations({ locations: points.slice(at, at + 500) })).catch((error: { code?: string }) => {
       if (error instanceof ElevationError) throw error;
-      throw new ElevationError(error?.code === "OVER_QUERY_LIMIT" ? "This key has used up its elevation quota for now." : REFUSED);
+      throw new ElevationError(error?.code === "OVER_QUERY_LIMIT" ? t("This key has used up its elevation quota for now.") : t(REFUSED));
     });
     out.push(...answer.results.map((r) => r.elevation));
   }
@@ -109,6 +110,6 @@ export async function checkGoogleElevation(key: string): Promise<string | null> 
     await heights(key, [{ lat: 51.5, lng: -0.13 }]);
     return null;
   } catch (error) {
-    return error instanceof ElevationError ? error.message : "Couldn't check the key with Google. Try again.";
+    return error instanceof ElevationError ? error.message : t("Couldn't check the key with Google. Try again.");
   }
 }

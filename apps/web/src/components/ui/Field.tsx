@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { ApiError } from "@/lib/errors";
 import { englishDateLocale } from "@/lib/format";
 import { northAmericanPhones, phoneDigits } from "@/lib/validate";
 import { Icon } from "./Icon";
-import { msg, t } from "@/lib/i18n";
+import { getLocale, msg, t } from "@/lib/i18n";
 
 const CONTROL = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select, textarea, [contenteditable="true"], [role="textbox"]';
 
@@ -320,5 +321,5 @@ export function FormError({ error, fields }: { error: unknown; fields?: string[]
   if (!error) return null;
   if (fields && error instanceof ApiError && error.field && fields.includes(error.field)) return null;
   const message = error instanceof Error ? error.message : String(error);
-  return <div className="form-error" role="alert">{message}</div>;
+  return <div className="form-error" role="alert">{translateError(getLocale(), message)}</div>;
 }

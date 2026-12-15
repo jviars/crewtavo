@@ -12,8 +12,8 @@ import type { IControl } from "maplibre-gl";
 import logoUrl from "@/assets/maps/google-maps-logo.svg";
 import { googleViewportCredit, imageryCredit } from "./imagery";
 
-/** Shown until Google says what to show for what's on screen, and when it can't be asked. */
-export const GOOGLE_CREDIT_FALLBACK = imageryCredit("google");
+/** The credit until Google says what to show for what's on screen, and when it can't be asked. */
+const fallbackCredit = () => imageryCredit("google");
 /** How long the map rests before Google is asked about the new view. */
 const SETTLE_MS = 400;
 
@@ -59,12 +59,12 @@ export function watchCredit(options: {
     const mine = ++turn;
     void ask(key, view).then(
       (text) => {
-        if (on && mine === turn) options.set(text ?? GOOGLE_CREDIT_FALLBACK);
+        if (on && mine === turn) options.set(text ?? fallbackCredit());
         // Not answered: the same view is worth asking about again.
         if (text === null && mine === turn) asked = "";
       },
       () => {
-        if (on && mine === turn) options.set(GOOGLE_CREDIT_FALLBACK);
+        if (on && mine === turn) options.set(fallbackCredit());
         if (mine === turn) asked = "";
       },
     );
@@ -81,7 +81,7 @@ export function watchCredit(options: {
       turn++;
       asked = "";
       if (on) {
-        options.set(GOOGLE_CREDIT_FALLBACK);
+        options.set(fallbackCredit());
         later(0);
       }
     },
@@ -118,7 +118,7 @@ export function googleAttribution(options: { key: () => string | null | undefine
   const image = document.createElement("img");
   image.src = logoUrl;
   // Google asks for this label, and for the logo at its own size and shape.
-  image.alt = "Google Maps";
+  image.alt = "Google Maps"; // i18n-ignore: Google asks for its own product name here.
   image.width = 105;
   image.height = 22;
   image.draggable = false;

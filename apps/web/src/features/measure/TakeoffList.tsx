@@ -10,15 +10,17 @@ import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { formatNumber } from "@/lib/format";
 import { formatItemTotal, ItemSwatch, LAWN_MENU, PAVING_MENU, type AreaUnit } from "./PavingItems";
+import { msg, t } from "@/lib/i18n";
 
 export interface ListRow { id: string; kind: Section["kind"]; value: number }
 
-const EDGE_PLURALS: Record<RoofEdge, string> = { eave: "Eaves", rake: "Rakes", ridge: "Ridges", hip: "Hips", valley: "Valleys" };
+const EDGE_PLURALS: Record<RoofEdge, string> = { eave: msg("Eaves", "measure"), rake: msg("Rakes", "measure"), ridge: msg("Ridges", "measure"), hip: msg("Hips", "measure"), valley: msg("Valleys", "measure") };
+const GROUP_WORDS = { lawn: msg("Lawn", "measure"), areas: msg("Areas", "measure"), lines: msg("Lines", "measure"), counts: msg("Counts", "measure") };
 
 type Entry = { item: PavingItem; rows: ListRow[] } | { row: ListRow };
 interface Group { title: string; total?: string; entries: Entry[] }
 
-const area = (sqft: number, unit: AreaUnit) => (unit === "sqyd" ? `${formatNumber(sqft / 9, 1)} sq yd` : `${formatNumber(sqft)} sq ft`);
+const area = (sqft: number, unit: AreaUnit) => (unit === "sqyd" ? t("{amount} sq yd", { amount: formatNumber(sqft / 9, 1) }) : t("{amount} sq ft", { amount: formatNumber(sqft) }));
 
 /**
  * The groups, in the list's order: the items' groups first, then whatever isn't an item, by kind. On a
@@ -32,21 +34,31 @@ export function groupRows(rows: ListRow[], items: Record<string, string>, edges:
       const mine = rows.filter((r) => asItem(r) === item.id);
       return mine.length ? [{ item, rows: mine }] : [];
     });
-    if (entries.length) groups.push({ title: name, entries });
+    if (entries.length) groups.push({ title: t(name), entries });
   }
   const rest = rows.filter((r) => !asItem(r));
   const sum = (list: ListRow[]) => list.reduce((t, r) => t + r.value, 0);
   const byKind = (title: string, list: ListRow[], total: (list: ListRow[]) => string) => {
     if (list.length) groups.push({ title, total: total(list), entries: list.map((row) => ({ row })) });
   };
-  byKind(roofing ? "Roof sections" : lawn ? "Lawn" : "Areas", rest.filter((r) => r.kind === "Area"), (l) => area(sum(l), unit));
-  byKind("Cut out", rest.filter((r) => r.kind === "Cutout"), (l) => `−${formatNumber(sum(l))} sq ft`);
+  byKind(roofing ? t("Roof sections") : lawn ? t(GROUP_WORDS.lawn) : t(GROUP_WORDS.areas), rest.filter((r) => r.kind === "Area"), (l) => area(sum(l), unit));
+  byKind(t("Cut out"), rest.filter((r) => r.kind === "Cutout"), (l) => t("−{amount} sq ft", { amount: formatNumber(sum(l)) }));
   const lines = rest.filter((r) => r.kind === "Length");
-  for (const edge of ROOF_EDGES) byKind(EDGE_PLURALS[edge], lines.filter((r) => edges[r.id] === edge), (l) => `${formatNumber(sum(l))} ft`);
-  byKind("Lines", lines.filter((r) => !edges[r.id]), (l) => `${formatNumber(sum(l))} ft`);
-  byKind("Counts", rest.filter((r) => r.kind === "Count"), (l) => formatNumber(l.length));
+  for (const edge of ROOF_EDGES) byKind(t(EDGE_PLURALS[edge]), lines.filter((r) => edges[r.id] === edge), (l) => t("{amount} ft", { amount: formatNumber(sum(l)) }));
+  byKind(t(GROUP_WORDS.lines), lines.filter((r) => !edges[r.id]), (l) => t("{amount} ft", { amount: formatNumber(sum(l)) }));
+  byKind(t(GROUP_WORDS.counts), rest.filter((r) => r.kind === "Count"), (l) => formatNumber(l.length));
   return groups;
 }
+
+/** Several shapes under one item, in words (each plural written out for the catalog). */
+const shapeCount = (count: number, item: PavingItem) =>
+  item.geometry === "area" || item.geometry === "cutout"
+    ? t.plural(count, { one: "{count} area", other: "{count} areas" }, { count })
+    : item.id === "stall_row"
+      ? t.plural(count, { one: "{count} row", other: "{count} rows" }, { count })
+      : item.geometry === "line"
+        ? t.plural(count, { one: "{count} line", other: "{count} lines" }, { count })
+        : t.plural(count, { one: "{count} spot", other: "{count} spots" }, { count });
 
 export function TakeoffList({
   rows, sections, items, edges, roofing, lawn = false, unit, selected, row,
@@ -78,15 +90,14 @@ export function TakeoffList({
             // One shape: its own row says what it is.
             if (mine.length === 1) return row(mine[0], false);
             const open = toggled[item.id] ?? (item.geometry === "area" || item.geometry === "cutout" || mine.some((r) => r.id === selected));
-            const noun = item.geometry === "area" || item.geometry === "cutout" ? "areas" : item.id === "stall_row" ? "rows" : item.geometry === "line" ? "lines" : "spots";
             return (
               <div key={item.id} className="measure-item-group">
                 <div className="measure-item">
                   <button type="button" className="measure-item-btn" aria-expanded={open} onClick={() => setToggled((t) => ({ ...t, [item.id]: !open }))}>
                     <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
                     <ItemSwatch item={item} />
-                    <span className="measure-item-name">{item.name}</span>
-                    <span className="measure-item-meta">{mine.length} {noun}</span>
+                    <span className="measure-item-name">{t(item.name)}</span>
+                    <span className="measure-item-meta">{shapeCount(mine.length, item)}</span>
                   </button>
                   <span className="measure-item-total num">{formatItemTotal(sections, item, unit)}</span>
                 </div>

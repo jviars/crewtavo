@@ -156,6 +156,44 @@ export default {
   "{name} added": "Se agregó {name}",
   "Couldn't add it.": "No se pudo agregar.",
 
+  // apps/web/src/features/plans/plans.ts and planImage.ts
+  "updated {date}": "actualizado el {date}",
+  "Couldn't open that file.": "No se pudo abrir ese archivo.",
+  "{name} is larger than {size}.": "{name} pesa más de {size}.",
+  "{name} is empty.": "{name} está vacío.",
+  "Couldn't make a picture of the plan.": "No se pudo crear una imagen del plano.",
+  "Couldn't load the plan.": "No se pudo cargar el plano.",
+
+  // apps/web/src/features/plans/UploadLimit.tsx
+  "Split it into smaller PDFs (most PDF readers can save a range of pages as their own file).": "Divídelo en PDF más pequeños (la mayoría de los lectores de PDF pueden guardar un rango de páginas como su propio archivo).",
+  "You can raise the limit to 200 MB from here, or split the plan set into smaller PDFs.": "Puedes subir el límite a 200 MB desde aquí, o dividir el juego de planos en PDF más pequeños.",
+  "Split the plan set into smaller PDFs, or ask whoever runs Crewtavo to raise the upload limit.": "Divide el juego de planos en PDF más pequeños, o pídele a quien se encarga de Crewtavo que suba el límite de subida.",
+  "Raise the limit": "Subir el límite",
+  "upload-limit::How": "Cómo",
+  "Upload limit raised to 200 MB": "El límite de subida quedó en 200 MB",
+  "File storage is restarting. Try the file again in a minute or two.": "El almacenamiento de archivos se está reiniciando. Prueba el archivo otra vez en un minuto o dos.",
+  "Take bigger files": "Aceptar archivos más grandes",
+  "Crewtavo can raise its upload limit to {size} for you once it's connected to your Railway project.": "Crewtavo puede subir su límite de subida a {size} por ti una vez que esté conectado a tu proyecto de Railway.",
+  "Connect it under Settings → Web address (one press of Allow on Railway), then come back to the file. Or change it by hand on Railway.": "Conéctalo en Configuración → Dirección web (un solo clic en Allow en Railway), luego vuelve al archivo. O cámbialo a mano en Railway.",
+  "Do it by hand": "Hacerlo a mano",
+  "Done. This Crewtavo now takes files up to {size}.": "Listo. Este Crewtavo ahora acepta archivos de hasta {size}.",
+  "File storage is restarting with the new limit, which takes about a minute. Then add the file again.": "El almacenamiento de archivos se está reiniciando con el límite nuevo, lo que tarda como un minuto. Luego agrega el archivo otra vez.",
+  "This Crewtavo already takes files up to {size}. That file is bigger, so split it into smaller PDFs (most PDF readers can save a range of pages as their own file).": "Este Crewtavo ya acepta archivos de hasta {size}. Ese archivo es más grande, así que divídelo en PDF más pequeños (la mayoría de los lectores de PDF pueden guardar un rango de páginas como su propio archivo).",
+  "This Crewtavo takes files up to {size}. Raise it to {target}, enough for most plan sets?": "Este Crewtavo acepta archivos de hasta {size}. ¿Subirlo a {target}, suficiente para la mayoría de los juegos de planos?",
+  "This Crewtavo takes files up to a smaller size. Raise it to {target}, enough for most plan sets?": "Este Crewtavo acepta archivos de hasta un tamaño menor. ¿Subirlo a {target}, suficiente para la mayoría de los juegos de planos?",
+  "Crewtavo changes the setting on Railway and restarts file storage. That takes about a minute, and uploads wait until it's back. Files you already have aren't touched.": "Crewtavo cambia la configuración en Railway y reinicia el almacenamiento de archivos. Eso tarda como un minuto, y las subidas esperan hasta que vuelva. Los archivos que ya tienes no se tocan.",
+  "Raise to {size}": "Subir a {size}",
+
+  // apps/web/src/features/settings/storage.ts: uploads refused for space
+  "Open storage settings": "Abrir Almacenamiento",
+  "{file} wasn't copied": "No se copió {file}.",
+  "{first} and {second} weren't copied": "No se copiaron {first} ni {second}.",
+  "{first} and {second} weren't added": "No se agregaron {first} ni {second}.",
+  "{first}, {second} and {third} weren't copied": "No se copiaron {first}, {second} ni {third}.",
+  "{first}, {second} and {third} weren't added": "No se agregaron {first}, {second} ni {third}.",
+  "{first}, {second} and {count} more files weren't copied": "No se copiaron {first}, {second} ni {count} archivos más.",
+  "{first}, {second} and {count} more files weren't added": "No se agregaron {first}, {second} ni {count} archivos más.",
+
   // apps/web/src/features/settings/JobCostSettings.tsx
   "Enter a whole percent from 1 to 99.": "Escribe un porcentaje entero del 1 al 99.",
   "Tell me when a job's profit falls below a margin": "Avísame cuando la ganancia de un trabajo baje de un margen",

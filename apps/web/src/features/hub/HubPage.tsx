@@ -54,8 +54,10 @@ import {
   choiceTotalText,
   clientChoiceLabel,
   clientCreditLabel,
+  clientImageryCredit,
   clientLicenseLine,
   clientMeasuredLabel,
+  clientMeasuredTitle,
   clientMethodText,
   clientNotIncludedText,
   clientTaxLine,
@@ -391,10 +393,10 @@ function HubDrawings({ token, drawings }: { token: string; drawings?: HubDrawing
         return (
           <section key={d.id} className="hub-card hub-drawing">
             {d.has_picture && !broken.includes(d.id) && (
-              <img src={`/api/hub/${token}/drawings/${d.id}.jpg`} alt={t("Map of the measured areas: {title}", { title: d.title })} onError={() => setBroken((b) => [...b, d.id])} />
+              <img src={`/api/hub/${token}/drawings/${d.id}.jpg`} alt={t("Map of the measured areas: {title}", { title: clientMeasuredTitle(d.title) })} onError={() => setBroken((b) => [...b, d.id])} />
             )}
             <div className="hub-drawing-body">
-              <h2 className="hub-card-title">{d.title}</h2>
+              <h2 className="hub-card-title">{clientMeasuredTitle(d.title)}</h2>
               <div className="hub-totals">
                 {measured.map((s, i) => <div key={i} className="line"><span>{clientMeasuredLabel(s.label)}{mixed && s.kind === "Area" && s.pitch ? ` ${t("({pitch} pitch)", { pitch: s.pitch })}` : ""}</span><span className="tabular">{sizeText(s.value, s.unit)}</span></div>)}
                 {[...counts].map(([label, n]) => <div key={label} className="line"><span>{label}</span><span className="tabular">{formatNumber(n)}</span></div>)}
@@ -402,7 +404,7 @@ function HubDrawings({ token, drawings }: { token: string; drawings?: HubDrawing
                 {measured.filter((s) => s.kind === "Area").length > 1 && <div className="line grand"><span>{t("Total area")}</span><span className="tabular">{sizeText(d.total_area_sqft, "sq ft")}</span></div>}
                 {d.roofing_squares && <div className="line"><span>{t("Roofing squares")}{squaresNote(mixed ? null : d.roof_pitch, d.waste_pct)}</span><span className="tabular">{formatNumber(Number(d.roofing_squares), 2, 0)}</span></div>}
               </div>
-              <p className="hub-fine">{d.from_report ? t("From a roof measurement report. Sizes on site may differ slightly.") : d.imagery ? t("Measured from aerial imagery ({imagery}). Sizes on site may differ slightly.", { imagery: d.imagery }) : t("Measured from aerial imagery. Sizes on site may differ slightly.")}</p>
+              <p className="hub-fine">{d.from_report ? t("From a roof measurement report. Sizes on site may differ slightly.") : d.imagery ? t("Measured from aerial imagery ({imagery}). Sizes on site may differ slightly.", { imagery: clientImageryCredit(d.imagery) }) : t("Measured from aerial imagery. Sizes on site may differ slightly.")}</p>
             </div>
           </section>
         );
@@ -826,7 +828,7 @@ function RoofMeasured({ token, roof, included, timeZone, today }: { token: strin
   const [broken, setBroken] = useState<string[]>([]);
   const pictures = roof.drawings.filter((d) => d.has_picture && !broken.includes(d.id));
   // The imagery's credit, which the photo's provider asks for wherever it's shown.
-  const credits = [...new Set(roof.drawings.map((d) => d.imagery).filter((c): c is string => Boolean(c)))];
+  const credits = [...new Set(roof.drawings.map((d) => (d.imagery ? clientImageryCredit(d.imagery) : null)).filter((c): c is string => Boolean(c)))];
   return (
     <section className={cx(styles.card, styles.roof)}>
       {pictures.length > 0 && (

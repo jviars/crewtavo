@@ -7,6 +7,7 @@
  * screen in the viewer too, to read it; the office can mark it up there (a new version, which then
  * goes on the map in its place).
  */
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +27,7 @@ import type { MeasureMapHandle } from "./MeasureMap";
 import {
   cornersOf, feetPerInch, fitToView, isCorners, lineUp, LineUpError, moveTo, pixelAt, placementFromCorners, pointAt, scaleLabel, type Corners, type LngLat, type Placement,
 } from "./planAlign";
+import { getLocale, msg, t, T } from "@/lib/i18n";
 
 /** What's saved with a drawing (measurements.view.plan) so it reopens with the plan where it was. */
 export interface SavedPlan {
@@ -57,10 +59,10 @@ interface Step {
 }
 
 const STEPS: Record<Stage, { n: number; text: string }> = {
-  plan1: { n: 1, text: "Tap a spot on the plan you can also find on the aerial: a building corner, a curb corner, the end of a drive." },
-  map1: { n: 2, text: "Now tap that same spot on the aerial." },
-  plan2: { n: 3, text: "Tap a second spot on the plan, far from the first (the opposite corner of the lot is best)." },
-  map2: { n: 4, text: "And tap that second spot on the aerial." },
+  plan1: { n: 1, text: msg("Tap a spot on the plan you can also find on the aerial: a building corner, a curb corner, the end of a drive.") },
+  map1: { n: 2, text: msg("Now tap that same spot on the aerial.") },
+  plan2: { n: 3, text: msg("Tap a second spot on the plan, far from the first (the opposite corner of the lot is best).") },
+  map2: { n: 4, text: msg("And tap that second spot on the aerial.") },
 };
 
 export const isSavedPlan = (value: unknown): value is SavedPlan => {
@@ -136,7 +138,7 @@ export function usePlanOnMap({
           linedUp = before.linedUp;
         } else {
           const box = map.current?.viewBox();
-          if (!box) throw new Error("The map isn't ready yet.");
+          if (!box) throw new Error(t("The map isn't ready yet."));
           placement = fitToView(box.center, box.west, box.east, image.width, image.height);
         }
         if (before && before.image !== image) releasePlanImage(before.image);
@@ -148,7 +150,7 @@ export function usePlanOnMap({
         });
         return !linedUp;
       } catch (error) {
-        toast.error(`Couldn't put ${file.title} on the map.`, { description: error instanceof Error ? error.message : undefined });
+        toast.error(t("Couldn't put {title} on the map.", { title: file.title }), { description: error instanceof Error ? translateError(getLocale(), error.message) : undefined });
         return false;
       } finally {
         setLoading(null);
@@ -165,7 +167,7 @@ export function usePlanOnMap({
     void (async () => {
       const id = saved?.id ?? open!;
       const file = unwrap(await supabase().from("plan_files").select(PLAN_FIELDS).eq("id", id).maybeSingle()) as PlanFile | null;
-      if (!file) return toast.error(saved ? "The plan saved with this drawing was deleted or moved to the Trash, so it's not on the map." : "That plan wasn't found. It may have been moved to the Trash.");
+      if (!file) return toast.error(saved ? t("The plan saved with this drawing was deleted or moved to the Trash, so it's not on the map.") : t("That plan wasn't found. It may have been moved to the Trash."));
       if (saved) await load(file, saved.page, { corners: saved.corners, size: saved.size, opacity: saved.opacity, paper: saved.paper, hidden: saved.hidden });
       else if (await load(file, 1)) setStep({ stage: "plan1", pixels: [], spots: [] });
     })();
@@ -205,8 +207,8 @@ export function usePlanOnMap({
       const { width, height } = s.image;
       if (step.stage === "plan1" || step.stage === "plan2") {
         const px = pixelAt(s.placement, at);
-        if (px[0] < 0 || px[1] < 0 || px[0] > width || px[1] > height) return toast.info("Tap on the plan sheet itself.");
-        if (step.stage === "plan2" && Math.hypot(px[0] - step.pixels[0][0], px[1] - step.pixels[0][1]) < 60) return toast.info("Pick a spot farther from the first one.");
+        if (px[0] < 0 || px[1] < 0 || px[0] > width || px[1] > height) return toast.info(t("Tap on the plan sheet itself."));
+        if (step.stage === "plan2" && Math.hypot(px[0] - step.pixels[0][0], px[1] - step.pixels[0][1]) < 60) return toast.info(t("Pick a spot farther from the first one."));
         setStep({ ...step, stage: step.stage === "plan1" ? "map1" : "map2", pixels: [...step.pixels, px] });
         return;
       }
@@ -220,9 +222,9 @@ export function usePlanOnMap({
         const placement = lineUp([step.pixels[0], step.pixels[1]], [step.spots[0], at]);
         setShown({ ...s, placement, linedUp: true, hidden: false });
         setStep(null);
-        toast.success("Lined up", { description: s.image.pxPerInch ? `The plan works out to ${scaleLabel(feetPerInch(placement, at[1], s.image.pxPerInch))}. Check that against the scale printed on it.` : "Draw a line along something you know the size of to check it." });
+        toast.success(t("Lined up"), { description: s.image.pxPerInch ? t("The plan works out to {scale}. Check that against the scale printed on it.", { scale: scaleLabel(feetPerInch(placement, at[1], s.image.pxPerInch)) }) : t("Draw a line along something you know the size of to check it.") });
       } catch (error) {
-        toast.error(error instanceof LineUpError ? error.message : "Couldn't line it up. Try again.");
+        toast.error(error instanceof LineUpError ? error.message : t("Couldn't line it up. Try again."));
         setStep({ stage: "plan1", pixels: [], spots: [] });
       }
     },
@@ -256,7 +258,7 @@ export function usePlanOnMap({
       if (await load(row.data as PlanFile, 1)) setStep({ stage: "plan1", pixels: [], spots: [] });
     } catch (error) {
       if (error instanceof TooLargeError) onTooLarge(error);
-      else if (!isAbort(error) && !storageFull(error, `${file.name} wasn't added`)) toast.error(`${file.name}: ${error instanceof Error ? error.message : "Couldn't add it."}`);
+      else if (!isAbort(error) && !storageFull(error, t("{file} wasn't added", { file: file.name }))) toast.error(t("{file}: {message}", { file: file.name, message: error instanceof Error ? translateError(getLocale(), error.message) : t("Couldn't add it.") }));
     } finally {
       setSending(null);
     }
@@ -300,9 +302,9 @@ export function LineUpBanner({ plan }: { plan: PlanOnMap }) {
   const s = STEPS[plan.step.stage];
   return (
     <div className="measure-banner measure-banner-good" role="status" aria-live="polite">
-      <span className="measure-banner-step tabular">Step {s.n} of 4</span>
-      <span className="grow"><strong>{plan.step.stage.startsWith("plan") ? "On the plan: " : "On the aerial: "}</strong>{s.text}</span>
-      <Button size="sm" onClick={plan.cancelLineUp}>Cancel</Button>
+      <span className="measure-banner-step tabular">{t("Step {step} of 4", { step: s.n })}</span>
+      <span className="grow"><strong>{plan.step.stage.startsWith("plan") ? t("On the plan:") : t("On the aerial:")}</strong>{" "}{t(s.text)}</span>
+      <Button size="sm" onClick={plan.cancelLineUp}>{t("Cancel")}</Button>
     </div>
   );
 }
@@ -321,26 +323,26 @@ export function PlanCard({ plan, canAdd, hasPlace }: { plan: PlanOnMap; canAdd: 
   // Nothing to offer and nowhere to keep a new plan: say how to get one.
   if (!shown && !list.length && !hasPlace) {
     return (
-      <Section title="Plan on the map" className="plan-card">
-        <p className="plan-note">To measure from a site plan, open Measure from the client's property, quote or job, or pick the client's property in the search above.</p>
+      <Section title={t("Plan on the map")} className="plan-card">
+        <p className="plan-note">{t("To measure from a site plan, open Measure from the client's property, quote or job, or pick the client's property in the search above.")}</p>
       </Section>
     );
   }
   return (
-    <Section title="Plan on the map" className="plan-card" action={shown ? <button type="button" onClick={plan.remove}><Icon name="x" size={14} />Take it off</button> : undefined}>
+    <Section title={t("Plan on the map")} className="plan-card" action={shown ? <button type="button" onClick={plan.remove}><Icon name="x" size={14} />{t("Take it off")}</button> : undefined}>
       {!shown && (
         <>
-          <p className="plan-note">For new paving, where the aerial still shows dirt or the old site: put the site plan on the map, line it up, and draw over it.</p>
+          <p className="plan-note">{t("For new paving, where the aerial still shows dirt or the old site: put the site plan on the map, line it up, and draw over it.")}</p>
           {list.length > 0 && (
             <label className="field">
-              <span>Plan</span>
+              <span>{t("Plan")}</span>
               <Select className="select" value="" disabled={Boolean(plan.loading)} onChange={(e) => { const f = list.find((p) => p.id === e.target.value); if (f) void plan.choose(f); }}>
-                <option value="">{plan.loading ? "Opening the plan…" : "Choose a plan…"}</option>
+                <option value="">{plan.loading ? t("Opening the plan…") : t("Choose a plan…")}</option>
                 {list.map((p) => <option key={p.id} value={p.id}>{p.title}{p.revision ? ` · ${p.revision}` : ""}</option>)}
               </Select>
             </label>
           )}
-          {plans.data && !list.length && hasPlace && <EmptyState inline title="No plans for this property or quote yet" />}
+          {plans.data && !list.length && hasPlace && <EmptyState inline title={t("No plans for this property or quote yet")} />}
         </>
       )}
       {sending && (
@@ -350,48 +352,48 @@ export function PlanCard({ plan, canAdd, hasPlace }: { plan: PlanOnMap; canAdd: 
         </div>
       )}
       {!shown && canAdd && hasPlace && !sending && (
-        <Button size="sm" icon="upload" disabled={Boolean(plan.loading)} title="A PDF or a picture of the plan" onClick={() => input.current?.click()}>Add a plan</Button>
+        <Button size="sm" icon="upload" disabled={Boolean(plan.loading)} title={t("A PDF or a picture of the plan")} onClick={() => input.current?.click()}>{t("Add a plan")}</Button>
       )}
-      {plan.loading && shown && <span className="plan-note plan-loading"><span className="spinner" style={{ width: 12, height: 12 }} /> Opening the page…</span>}
+      {plan.loading && shown && <span className="plan-note plan-loading"><span className="spinner" style={{ width: 12, height: 12 }} /> {" "}{t("Opening the page…")}</span>}
       {shown && (
         <>
           <div className="plan-file">
             <span className="plan-file-name">{shown.file.title}{shown.file.revision ? ` · ${shown.file.revision}` : ""}</span>
             <span className="plan-note">
-              {fileSize(shown.file.size_bytes)}{shown.image.pages > 1 ? ` · ${shown.image.pages} pages` : ""} ·{" "}
-              <button type="button" className="link-btn" onClick={() => setViewing(true)}>Open it</button>
+              {fileSize(shown.file.size_bytes)}{shown.image.pages > 1 ? ` · ${t.plural(shown.image.pages, { one: "{count} page", other: "{count} pages" }, { count: shown.image.pages })}` : ""} ·{" "}
+              <button type="button" className="link-btn" onClick={() => setViewing(true)}>{t("Open it")}</button>
             </span>
           </div>
           {shown.image.pages > 1 && (
             <label className="field">
-              <span>Page</span>
+              <span>{t("Page")}</span>
               <Select className="select" value={shown.page} disabled={Boolean(plan.loading) || Boolean(plan.step)} onChange={(e) => void plan.page(Number(e.target.value))}>
-                {Array.from({ length: shown.image.pages }, (_, i) => <option key={i} value={i + 1}>Page {i + 1}</option>)}
+                {Array.from({ length: shown.image.pages }, (_, i) => <option key={i} value={i + 1}>{t("Page {page}", { page: i + 1 })}</option>)}
               </Select>
             </label>
           )}
           {!plan.step && (
             <Button size="sm" icon="pin" onClick={plan.startLineUp}>
-              {shown.linedUp ? "Line it up again" : "Line it up with the aerial"}
+              {shown.linedUp ? t("Line it up again") : t("Line it up with the aerial")}
             </Button>
           )}
-          {!shown.linedUp && !plan.step && <p className="plan-note" data-tone="warning">Not lined up yet, so sizes drawn on it won't be right.</p>}
-          {scale && <p className="plan-note plan-scale"><Icon name="check" size={14} /><span>Lined up at <strong>{scale}</strong>. The scale printed on the plan should say the same; if it's off, line it up again with spots farther apart.</span></p>}
+          {!shown.linedUp && !plan.step && <p className="plan-note" data-tone="warning">{t("Not lined up yet, so sizes drawn on it won't be right.")}</p>}
+          {scale && <p className="plan-note plan-scale"><Icon name="check" size={14} /><span><T text="Lined up at <strong>{scale}</strong>. The scale printed on the plan should say the same; if it's off, line it up again with spots farther apart." strong={(inner) => <strong>{inner}</strong>} scale={scale} /></span></p>}
           <label className="field">
-            <span>See-through</span>
-            <input type="range" min={10} max={100} step={5} value={Math.round(shown.opacity * 100)} disabled={shown.hidden} onChange={(e) => plan.patch({ opacity: Number(e.target.value) / 100 })} aria-label="How solid the plan is" />
+            <span>{t("See-through")}</span>
+            <input type="range" min={10} max={100} step={5} value={Math.round(shown.opacity * 100)} disabled={shown.hidden} onChange={(e) => plan.patch({ opacity: Number(e.target.value) / 100 })} aria-label={t("How solid the plan is")} />
           </label>
           <div className="plan-switches">
             <label className="switch-row">
               <input type="checkbox" className="switch" checked={shown.paper} onChange={(e) => plan.patch({ paper: e.target.checked })} />
-              <span className="grow">Show the white paper<span className="plan-note">Off shows just the plan's lines on the aerial.</span></span>
+              <span className="grow">{t("Show the white paper")}<span className="plan-note">{t("Off shows just the plan's lines on the aerial.")}</span></span>
             </label>
             <label className="switch-row">
               <input type="checkbox" className="switch" checked={!shown.hidden} onChange={(e) => plan.patch({ hidden: !e.target.checked })} />
-              <span className="grow">Show the plan</span>
+              <span className="grow">{t("Show the plan")}</span>
             </label>
           </div>
-          <p className="plan-note">Draw over it with Area, Line and Count. Sizes come from the map, so they're right once the plan is lined up.</p>
+          <p className="plan-note">{t("Draw over it with Area, Line and Count. Sizes come from the map, so they're right once the plan is lined up.")}</p>
         </>
       )}
       <input ref={input} type="file" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void plan.add(f); }} />

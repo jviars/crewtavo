@@ -15,7 +15,9 @@ import { businessCountry } from "@crewtavo/core/countries";
 import { documentColor, paperSize, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import type { ClientChecklist } from "@crewtavo/core/forms";
 import { normalizePitch, pitchFactor } from "@crewtavo/core/geo";
+import { LAWN_ITEMS } from "@crewtavo/core/lawn";
 import { chosenTotals, lineTotal, optionLabels, taxName, taxNumber, toCents, type Amount, type ScheduleRow } from "@crewtavo/core/money";
+import { PAVING_ITEMS } from "@crewtavo/core/paving";
 import { dateIn, dateLocale, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
 import { linkToken } from "@/lib/linkToken";
 import {
@@ -38,7 +40,9 @@ import {
   type QuoteContract,
 } from "../documents/build";
 import type { DocumentCompany, DocumentData } from "../documents/types";
-import { languageChoice, msg, t } from "@/lib/i18n";
+import { generatedBuildingName, localizedBuildingName } from "../measure/buildingNames";
+import { localizedMeasurementTitle } from "../measure/measurementTitle";
+import { english, languageChoice, msg, t } from "@/lib/i18n";
 
 /** A Client Hub link's token as the server made it (lib/linkToken.ts). */
 export const hubToken = linkToken;
@@ -944,7 +948,11 @@ export function clientNotIncludedText(leftOut: unknown, shownOptionId: string | 
   return notIncludedLine(leftOut, shownOptionId, onIt, t);
 }
 
+const MEASURED_ITEM_WORDS: Record<string, string> = Object.fromEntries([...PAVING_ITEMS, ...LAWN_ITEMS].map((item) => [english(item.name), item.name]));
+
 const MEASURED_WORDS: Record<string, string> = {
+  ...MEASURED_ITEM_WORDS,
+  Cutout: msg("Cutout"),
   Area: msg("Area", "measure"),
   Line: msg("Line", "measure"),
   Length: msg("Length", "measure"),
@@ -956,11 +964,55 @@ const MEASURED_WORDS: Record<string, string> = {
   Valley: msg("Valley", "measure"),
 };
 
+const MEASURED_LABEL = new RegExp(`^(${Object.keys(MEASURED_WORDS)
+  .sort((a, b) => b.length - a.length)
+  .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  .join("|")}) (\\d+)$`);
+
+/** A measurement's own title ("Measurement") in the client's language; one somebody named stays as typed. */
+export function clientMeasuredTitle(title: string): string {
+  return localizedMeasurementTitle(title);
+}
+
 /** A measurement's made-up label ("Eave 1") in the client's language; one somebody renamed stays as typed. */
 export function clientMeasuredLabel(label: string): string {
   if (label === "Roof area") return t("Roof area");
-  const made = /^(Area|Line|Length|Count|Eave|Rake|Ridge|Hip|Valley) (\d+)$/.exec(label);
+  const building = generatedBuildingName(label);
+  if (building) return localizedBuildingName(building);
+  const made = MEASURED_LABEL.exec(label);
   return made ? `${t(MEASURED_WORDS[made[1]!] ?? made[1]!)} ${made[2]}` : label;
+}
+
+const HUB_ELEVATION_CREDIT = msg("Elevation courtesy of the U.S. Geological Survey (3D Elevation Program)");
+const HUB_OSM_CREDIT = msg("Building outlines © OpenStreetMap contributors");
+const FIXED_IMAGERY_CREDITS = new Set([
+  HUB_ELEVATION_CREDIT,
+  msg("Imagery courtesy of the Commonwealth of Virginia (VGIN)"),
+  msg("Powered by Esri · Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community"),
+  msg("Imagery ©Google"),
+  msg("Map data © OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap"),
+  msg("Imagery: USDA NAIP (public domain), courtesy of the U.S. Geological Survey"),
+  msg("Imagery courtesy of the U.S. Geological Survey (The National Map)"),
+  msg("Imagery: USDA NAIP (public domain), via Microsoft Planetary Computer"),
+]);
+
+function localizedImageryBase(credit: string): string {
+  if (FIXED_IMAGERY_CREDITS.has(credit)) return t(credit);
+  const state = /^Imagery: (.+)$/.exec(credit);
+  return state ? t("Imagery: {attribution}", { attribution: state[1]! }) : credit;
+}
+
+export function clientImageryCredit(attribution: string): string {
+  let base = attribution;
+  const strip = (credit: string) => {
+    const ending = ` · ${credit}`;
+    if (!base.endsWith(ending)) return false;
+    base = base.slice(0, -ending.length);
+    return true;
+  };
+  const osm = strip(HUB_OSM_CREDIT);
+  const elevation = strip(HUB_ELEVATION_CREDIT);
+  return [localizedImageryBase(base), elevation ? t(HUB_ELEVATION_CREDIT) : null, osm ? t(HUB_OSM_CREDIT) : null].filter(Boolean).join(" · ");
 }
 
 /** The package as the homeowner reads it: "Architectural shingle" -> "Architectural shingle roof". */

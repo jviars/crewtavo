@@ -77,6 +77,8 @@ export const COVERED = [
   // The office's quotes and invoices (sending a quote, its options bar and records are also what the iPad visit renders).
   "apps/web/src/features/quotes",
   "apps/web/src/features/invoices",
+  // Measure: the map, drawing tools, imagery, roofs, lawns, paving and site plans.
+  "apps/web/src/features/measure",
 ];
 
 /** Where t()/msg()/<T> text is read from. */

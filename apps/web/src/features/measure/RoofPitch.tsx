@@ -7,16 +7,18 @@
  * the last choice and only shows when it works.
  */
 import { isPitch, normalizePitch, pitchFactor, pitchSlope } from "@crewtavo/core/geo";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
 import { api } from "@/lib/api";
-import { formatNumber } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { LidarPitch, type NamedRoof } from "./LidarPitch";
 import { photoAngle, pitchFromAngle, rad, startingHandles, tiltOf, type Handles, type Spot } from "./pitchMath";
+import { getLocale, t } from "@/lib/i18n";
 
 /** The pitches roofers quote most, as rise per 12. */
 const COMMON = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
@@ -34,7 +36,7 @@ export function riseOf(pitch: string | null | undefined): number | null {
 
 
 /** "6/12" as roofers say it, or "Flat". */
-export const pitchLabel = (pitch: string) => (riseOf(pitch) === 0 ? "Flat" : isPitch(pitch) && pitch.trim() ? normalizePitch(pitch) : pitch);
+export const pitchLabel = (pitch: string) => (riseOf(pitch) === 0 ? t("Flat") : isPitch(pitch) && pitch.trim() ? normalizePitch(pitch) : pitch);
 
 /** A small gable at the pitch's angle (flat is a low box). */
 export function RoofGlyph({ rise, size = 28 }: { rise: number; size?: number }) {
@@ -54,10 +56,10 @@ export function PitchNote({ pitch }: { pitch: string }) {
   return (
     <div className="pitch-note">
       <span className="pitch-note-text">
-        {rise === 0 ? "Flat: the roof is the size it looks from above." : `×${formatNumber(pitchFactor(pitch), 3)}: the roof is ${more}% bigger than it looks from above.`}
+        {rise === 0 ? t("Flat: the roof is the size it looks from above.") : t("×{factor}: the roof is {more}% bigger than it looks from above.", { factor: formatNumber(pitchFactor(pitch), 3), more })}
       </span>
-      {rise >= STEEP_FROM && <span className="chip chip-amber">Steep</span>}
-      {rise > 0 && rise < LOW_BELOW && <span className="chip chip-blue">Low slope</span>}
+      {rise >= STEEP_FROM && <span className="chip chip-amber">{t("Steep")}</span>}
+      {rise > 0 && rise < LOW_BELOW && <span className="chip chip-blue">{t("Low slope")}</span>}
     </div>
   );
 }
@@ -66,7 +68,7 @@ export function PitchNote({ pitch }: { pitch: string }) {
  * Buttons for the common pitches and a box for any other. With `inherit`, a first button follows
  * the drawing's own pitch (for one roof section), which is the empty value.
  */
-export function PitchPicker({ value, onChange, inherit, label = "Roof pitch" }: { value: string; onChange: (pitch: string) => void; inherit?: string; label?: string }) {
+export function PitchPicker({ value, onChange, inherit, label = t("Roof pitch") }: { value: string; onChange: (pitch: string) => void; inherit?: string; label?: string }) {
   const rise = riseOf(value);
   const isCommon = (r: number) => value.trim() !== "" && rise !== null && Math.abs(rise - r) < 0.01;
   const custom = value.trim() !== "" && !COMMON.some(isCommon);
@@ -77,23 +79,23 @@ export function PitchPicker({ value, onChange, inherit, label = "Roof pitch" }: 
       <div className="pitch-grid" role="group" aria-label={label}>
         {inherit !== undefined && (
           <button type="button" className="pitch-inherit" aria-pressed={value.trim() === ""} onClick={() => onChange("")}>
-            <span>Same as the roof</span>
-            <small>{inherit.trim() ? pitchLabel(inherit) : "not set"}</small>
+            <span>{t("Same as the roof")}</span>
+            <small>{inherit.trim() ? pitchLabel(inherit) : t("not set")}</small>
           </button>
         )}
         {COMMON.map((r) => (
-          <button key={r} type="button" aria-pressed={isCommon(r)} onClick={() => onChange(`${r}/12`)} aria-label={r === 0 ? "Flat" : `${r} in 12`}>
+          <button key={r} type="button" aria-pressed={isCommon(r)} onClick={() => onChange(`${r}/12`)} aria-label={r === 0 ? t("Flat") : t("{rise} in 12", { rise: r })}>
             <RoofGlyph rise={r} />
-            <span>{r === 0 ? "Flat" : `${r}/12`}</span>
+            <span>{r === 0 ? t("Flat") : `${r}/12`}</span>
           </button>
         ))}
       </div>
       <label className="pitch-other">
-        <span className="pitch-label">Other</span>
+        <span className="pitch-label">{t("Other")}</span>
         <input
           className="input"
           value={editing ? other : custom ? value : ""}
-          placeholder="e.g. 6.5/12 or 14/12"
+          placeholder={t("e.g. 6.5/12 or 14/12")}
           aria-invalid={custom && rise === null ? true : undefined}
           onFocus={() => {
             setOther(custom ? value : "");
@@ -110,7 +112,7 @@ export function PitchPicker({ value, onChange, inherit, label = "Roof pitch" }: 
           }}
         />
       </label>
-      {custom && rise === null && <span className="field-error">Write it like 7/12, 7-12 or 30°.</span>}
+      {custom && rise === null && <span className="field-error">{t("Write it like 7/12, 7-12 or 30°.")}</span>}
       <PitchNote pitch={value} />
     </div>
   );
@@ -136,21 +138,21 @@ export function MeasurePitch({
   };
   return (
     <div className="pitch-ways">
-      <span className="pitch-label">Measure it</span>
+      <span className="pitch-label">{t("Measure it")}</span>
       <div className="pitch-ways-buttons">
-        {roofs && <Button size="sm" icon="layers" onClick={() => setOpen("lidar")}>From lidar (free)</Button>}
-        <Button size="sm" icon="smartphone" onClick={() => setOpen("phone")}>Phone on the roof</Button>
-        <Button size="sm" icon="camera" onClick={() => setOpen("photo")}>From a photo</Button>
-        {config.features.roofInsights && near && <Button size="sm" icon="globe" onClick={() => setOpen("google")}>Ask Google</Button>}
+        {roofs && <Button size="sm" icon="layers" onClick={() => setOpen("lidar")}>{t("From lidar (free)")}</Button>}
+        <Button size="sm" icon="smartphone" onClick={() => setOpen("phone")}>{t("Phone on the roof")}</Button>
+        <Button size="sm" icon="camera" onClick={() => setOpen("photo")}>{t("From a photo")}</Button>
+        {config.features.roofInsights && near && <Button size="sm" icon="globe" onClick={() => setOpen("google")}>{t("Ask Google")}</Button>}
       </div>
       {open === "lidar" && roofs && (
         roofs.length ? (
           <LidarPitch roofs={roofs} onUse={onPick} onUseSection={onPickSection} onClose={() => setOpen(null)} />
         ) : (
-          <Dialog open onClose={() => setOpen(null)} title="Roof pitch from lidar" size="sm">
+          <Dialog open onClose={() => setOpen(null)} title={t("Roof pitch from lidar")} size="sm">
             <div className="dialog-body stack">
-              <div className="callout callout-info"><Icon name="info" size={16} /><span className="grow">Draw the roof with Area first (or choose Outline the building in the middle), then try again. Lidar reads the pitch inside what you draw.</span></div>
-              <div className="form-actions"><Button variant="primary" onClick={() => setOpen(null)}>OK</Button></div>
+              <div className="callout callout-info"><Icon name="info" size={16} /><span className="grow">{t("Draw the roof with Area first (or choose Outline the building in the middle), then try again. Lidar reads the pitch inside what you draw.")}</span></div>
+              <div className="form-actions"><Button variant="primary" onClick={() => setOpen(null)}>{t("OK")}</Button></div>
             </div>
           </Dialog>
         )
@@ -220,40 +222,40 @@ function PhoneGauge({ onUse, onClose }: { onUse: (pitch: string) => void; onClos
   const rise = reading ? Math.tan(rad(reading.tilt)) * 12 : null;
   const suggestion = reading ? pitchFromAngle(reading.tilt) : null;
   return (
-    <Dialog open onClose={onClose} title="Measure the pitch with your phone" description="Lay the phone flat on the shingles. It reads the slope from its tilt sensor." size="sm">
+    <Dialog open onClose={onClose} title={t("Measure the pitch with your phone")} description={t("Lay the phone flat on the shingles. It reads the slope from its tilt sensor.")} size="sm">
       <div className="dialog-body stack">
         {status === "start" && (
           <>
             <ol className="measure-help-tips">
-              <li>Set the phone on a flat stretch of roof, away from the ridge and edges. Any direction works.</li>
-              <li>A thick case or camera bump can tip it a little. Lay it on a straight board, or take the case off, for the best reading.</li>
-              <li>Wait for it to say Steady, then use the reading.</li>
+              <li>{t("Set the phone on a flat stretch of roof, away from the ridge and edges. Any direction works.")}</li>
+              <li>{t("A thick case or camera bump can tip it a little. Lay it on a straight board, or take the case off, for the best reading.")}</li>
+              <li>{t("Wait for it to say Steady, then use the reading.")}</li>
             </ol>
-            <div className="form-actions"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" icon="smartphone" onClick={start}>Start</Button></div>
+            <div className="form-actions"><Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button><Button variant="primary" icon="smartphone" onClick={start}>{t("Start")}</Button></div>
           </>
         )}
         {status === "reading" && (
           <>
             <div className="pitch-reading" role="status" aria-live="polite">
               {rise === null ? (
-                <span className="pitch-wait"><span className="spinner" style={{ width: 16, height: 16 }} />Waiting for the sensor…</span>
+                <span className="pitch-wait"><span className="spinner" style={{ width: 16, height: 16 }} />{t("Waiting for the sensor…")}</span>
               ) : (
                 <>
                   <RoofGlyph rise={rise} size={72} />
                   <strong className="num">{formatNumber(rise, 1)}/12</strong>
-                  <span className="pitch-reading-note" data-steady={reading!.steady || undefined}>{formatNumber(reading!.tilt, 1)}° · {reading!.steady ? "Steady" : "Hold still…"}</span>
+                  <span className="pitch-reading-note" data-steady={reading!.steady || undefined}>{formatNumber(reading!.tilt, 1)}° · {reading!.steady ? t("Steady") : t("Hold still…")}</span>
                 </>
               )}
             </div>
             <div className="form-actions">
-              <Button variant="ghost" onClick={onClose}>Cancel</Button>
-              <Button variant="primary" disabled={!suggestion || !reading?.steady} onClick={() => suggestion && onUse(suggestion)}>{suggestion ? `Use ${suggestion}` : "Use it"}</Button>
+              <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
+              <Button variant="primary" disabled={!suggestion || !reading?.steady} onClick={() => suggestion && onUse(suggestion)}>{suggestion ? t("Use {pitch}", { pitch: suggestion }) : t("Use it")}</Button>
             </div>
           </>
         )}
-        {status === "none" && <Unavailable onClose={onClose}>This device doesn't have a tilt sensor, or the browser isn't sharing it. Open this page on your phone, or measure from a photo instead.</Unavailable>}
-        {status === "denied" && <Unavailable onClose={onClose}>Motion access is off for this site. On an iPhone, close Safari's tab and open the page again to be asked, or measure from a photo instead.</Unavailable>}
-        {status === "insecure" && <Unavailable onClose={onClose}>Phones only share their tilt sensor with secure (https://) addresses. Open Crewtavo at its https address, or measure from a photo instead.</Unavailable>}
+        {status === "none" && <Unavailable onClose={onClose}>{t("This device doesn't have a tilt sensor, or the browser isn't sharing it. Open this page on your phone, or measure from a photo instead.")}</Unavailable>}
+        {status === "denied" && <Unavailable onClose={onClose}>{t("Motion access is off for this site. On an iPhone, close Safari's tab and open the page again to be asked, or measure from a photo instead.")}</Unavailable>}
+        {status === "insecure" && <Unavailable onClose={onClose}>{t("Phones only share their tilt sensor with secure (https://) addresses. Open Crewtavo at its https address, or measure from a photo instead.")}</Unavailable>}
       </div>
     </Dialog>
   );
@@ -263,7 +265,7 @@ function Unavailable({ children, onClose }: { children: string; onClose: () => v
   return (
     <>
       <div className="callout callout-info"><Icon name="info" size={16} /><span className="grow">{children}</span></div>
-      <div className="form-actions"><Button variant="primary" onClick={onClose}>OK</Button></div>
+      <div className="form-actions"><Button variant="primary" onClick={onClose}>{t("OK")}</Button></div>
     </>
   );
 }
@@ -306,20 +308,20 @@ function PhotoGauge({ onUse, onClose }: { onUse: (pitch: string) => void; onClos
   const rise = angle === null ? null : Math.tan(rad(angle)) * 12;
   const suggestion = angle === null ? null : pitchFromAngle(angle);
   return (
-    <Dialog open onClose={onClose} title="Measure the pitch from a photo" description="Take the picture straight at a gable end, then line up the two lines." size="lg">
+    <Dialog open onClose={onClose} title={t("Measure the pitch from a photo")} description={t("Take the picture straight at a gable end, then line up the two lines.")} size="lg">
       <div className="dialog-body stack">
         {!photo ? (
           <>
             <ol className="measure-help-tips">
-              <li>Stand square to a gable end (the triangle at the end of the roof). Standing off to the side makes it read steeper than it is.</li>
-              <li>Step back and zoom in rather than shooting up from close by.</li>
-              <li>Then drag the orange line along the roof edge and the blue line along something level: the gutter, the fascia, or a row of siding.</li>
+              <li>{t("Stand square to a gable end (the triangle at the end of the roof). Standing off to the side makes it read steeper than it is.")}</li>
+              <li>{t("Step back and zoom in rather than shooting up from close by.")}</li>
+              <li>{t("Then drag the orange line along the roof edge and the blue line along something level: the gutter, the fascia, or a row of siding.")}</li>
             </ol>
             <label className="btn btn-primary pitch-photo-pick">
-              <Icon name="camera" size={16} />Take or choose a photo
+              <Icon name="camera" size={16} />{t("Take or choose a photo")}
               <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => choose(e.target.files?.[0])} />
             </label>
-            <div className="form-actions"><Button variant="ghost" onClick={onClose}>Cancel</Button></div>
+            <div className="form-actions"><Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button></div>
           </>
         ) : (
           <>
@@ -332,7 +334,7 @@ function PhotoGauge({ onUse, onClose }: { onUse: (pitch: string) => void; onClos
               onPointerUp={() => (dragging.current = null)}
               onPointerCancel={() => (dragging.current = null)}
             >
-              <img src={photo.url} alt="The roof to measure" draggable={false} />
+              <img src={photo.url} alt={t("The roof to measure")} draggable={false} />
               {handles && (
                 <>
                   <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
@@ -347,7 +349,7 @@ function PhotoGauge({ onUse, onClose }: { onUse: (pitch: string) => void; onClos
                         className="pitch-handle"
                         data-line={line}
                         style={{ left: `${handles[line][end][0] * 100}%`, top: `${handles[line][end][1] * 100}%` }}
-                        aria-label={`${line === "roof" ? "Roof edge" : "Level line"}, ${end ? "second" : "first"} end`}
+                        aria-label={t("{line}, {end} end", { line: line === "roof" ? t("Roof edge") : t("Level line"), end: end ? t("second", { context: "ordinal" }) : t("first", { context: "ordinal" }) })}
                         onPointerDown={(e) => {
                           // The photo follows the finger from here, even past the handle.
                           box.current?.setPointerCapture?.(e.pointerId);
@@ -360,19 +362,19 @@ function PhotoGauge({ onUse, onClose }: { onUse: (pitch: string) => void; onClos
               )}
             </div>
             <div className="pitch-photo-key">
-              <span className="pitch-key" data-line="roof">Roof edge</span>
-              <span className="pitch-key" data-line="level">Level line</span>
+              <span className="pitch-key" data-line="roof">{t("Roof edge")}</span>
+              <span className="pitch-key" data-line="level">{t("Level line")}</span>
               <span className="grow" />
               {rise !== null && <strong className="num" role="status">{formatNumber(rise, 1)}/12 · {formatNumber(angle!, 1)}°</strong>}
             </div>
             <div className="form-actions">
               <label className="btn btn-ghost">
-                Another photo
+                {t("Another photo")}
                 <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => choose(e.target.files?.[0])} />
               </label>
               <span className="spacer" />
-              <Button variant="ghost" onClick={onClose}>Cancel</Button>
-              <Button variant="primary" disabled={!suggestion} onClick={() => suggestion && onUse(suggestion)}>{suggestion ? `Use ${suggestion}` : "Use it"}</Button>
+              <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
+              <Button variant="primary" disabled={!suggestion} onClick={() => suggestion && onUse(suggestion)}>{suggestion ? t("Use {pitch}", { pitch: suggestion }) : t("Use it")}</Button>
             </div>
           </>
         )}
@@ -395,28 +397,28 @@ function GoogleRoof({ at, onUse, onClose }: { at: { lat: number; lng: number }; 
   // The same pitch on several planes (both sides of a gable) is one choice, biggest first.
   const pitches = [...(insights.data?.segments ?? []).reduce((m, s) => m.set(s.pitch, (m.get(s.pitch) ?? 0) + s.plan_area_sqft), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
   return (
-    <Dialog open onClose={onClose} title="Roof pitch from Google" description="Google's Solar API looks at the building nearest the middle of the map." size="sm">
+    <Dialog open onClose={onClose} title={t("Roof pitch from Google")} description={t("Google's Solar API looks at the building nearest the middle of the map.")} size="sm">
       <div className="dialog-body stack">
         {insights.isPending ? (
-          <span className="pitch-wait" role="status"><span className="spinner" style={{ width: 16, height: 16 }} />Asking Google…</span>
+          <span className="pitch-wait" role="status"><span className="spinner" style={{ width: 16, height: 16 }} />{t("Asking Google…")}</span>
         ) : insights.error ? (
-          <div className="callout callout-info"><Icon name="info" size={16} /><span className="grow">{(insights.error as Error).message}</span></div>
+          <div className="callout callout-info"><Icon name="info" size={16} /><span className="grow">{translateError(getLocale(), (insights.error as Error).message)}</span></div>
         ) : !pitches.length ? (
-          <p className="pitch-note-text">Google found the building but no sloped roof on it.</p>
+          <p className="pitch-note-text">{t("Google found the building but no sloped roof on it.")}</p>
         ) : (
           <div className="pitch-results">
             {pitches.map(([pitch, sqft]) => (
               <div key={pitch} className="pitch-result">
                 <RoofGlyph rise={riseOf(pitch) ?? 0} />
                 <strong className="grow">{pitch}</strong>
-                <span className="pitch-note-text">{formatNumber(sqft)} sq ft from above</span>
-                <Button size="sm" onClick={() => onUse(pitch)}>Use</Button>
+                <span className="pitch-note-text">{t("{area} sq ft from above", { area: formatNumber(sqft) })}</span>
+                <Button size="sm" onClick={() => onUse(pitch)}>{t("Use")}</Button>
               </div>
             ))}
-            {insights.data?.imagery_date && <p className="pitch-note-text">From Google imagery taken {insights.data.imagery_date}.</p>}
+            {insights.data?.imagery_date && <p className="pitch-note-text">{t("From Google imagery taken {date}.", { date: t.locale === "es" ? formatDate(insights.data.imagery_date) : insights.data.imagery_date })}</p>}
           </div>
         )}
-        <div className="form-actions"><Button variant="ghost" onClick={onClose}>Close</Button></div>
+        <div className="form-actions"><Button variant="ghost" onClick={onClose}>{t("Close")}</Button></div>
       </div>
     </Dialog>
   );

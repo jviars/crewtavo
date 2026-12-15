@@ -339,3 +339,53 @@ Sentences the everyday screens get from shared helpers (`es/shared.ts`). Whole s
 | Currency names | Dólar estadounidense, Dólar canadiense, Libra esterlina, Euro… | In the Company tab's currency list |
 | Country names | The language's own, from the browser (`Intl.DisplayNames`) | Sorted in Spanish |
 | Time zone | America/New York (hora oriental) | The zone's id, then its name in Spanish |
+
+## Chunk 4a: Measure
+
+Measure is office and estimator work, so **tú**. The drawing and takeoff sheet a client may later see keep the same plain words; product and agency names (Google, Esri, USGS, NAIP, OpenStreetMap, fal.ai, SAM, WebGPU) stay as named.
+
+| English | Spanish | Note |
+|---|---|---|
+| Measure / Measurement | Medir / Medición | As in the app's navigation |
+| Shape (a drawn area, line or count) | Figura | "Eliminar esta figura" |
+| Area / Line / Count (shape kinds) | Área / Línea / Conteo | `measure::` contexts, since the short English collides elsewhere |
+| Length | Largo | A measured line's total, as the client-facing measurement table already has it |
+| Cut out (the tool) | Recortar | `tool::Cut out`; the shape or legend noun "Cut out" is "Recorte" |
+| Cutout (a shape) | Recorte | Generated names: "Recorte 1" |
+| Outline (verb) / outline (noun) | Delinear / contorno | Find's button is "Delinear" |
+| Find | Buscar | The map's detection tool; results say "Se encontró…" |
+| Takeoff / quantity takeoff | Cantidades | The measured list a quote is priced from; "cómputo de cantidades" is the formal term, but the sheet and panel use the plain word |
+| Takeoff sheet | Hoja de cantidades | Its uppercase heading is "CANTIDADES" |
+| Takeoff item | Partida | A measured kind of work, as a budget partida; "Sin partida" for none |
+| Lawn | Césped | Not "pasto", for consistency across regions |
+| Bed (a planting or mulch bed) | Cama de plantas; short: Cama | Generated names use the short form: "Cama 1" |
+| Mulch | mulch | The loanword US landscaping crews use; not regional "mantillo" here |
+| Edging (lawn edging) | Orillado | The work measured in feet; not physical "bordes" |
+| Lot / yard | Lote / patio | In Measure's detection copy |
+| Pavement | Pavimento | |
+| Asphalt / concrete / gravel | Asfalto / concreto / grava | US Latin American use |
+| Sealcoat | Sellado asfáltico | Already in the settings glossary; "Área de sellado asfáltico" for the measured area |
+| Patch | Parche | Pavement repair |
+| Mill and overlay | Fresado y sobrecapa | Paving; a native speaker's read may pick the regional shop term later |
+| Crack seal | Sellado de grietas | |
+| Striping | Pintura de líneas | Parking-lot lines |
+| Stall | Cajón de estacionamiento; short: Cajón | ADA stall: "Cajón ADA" |
+| Crosswalk | Cruce peatonal | |
+| Stop bar | Línea de alto | |
+| Fire lane | Carril de bomberos | |
+| Curb | Bordillo | Regional words differ (guarnición, cordón); keep this one in the app |
+| Wheel stop | Tope de rueda | |
+| Bollard | Bolardo | |
+| Speed bump | Tope | |
+| Drain | Desagüe | Catch basins included in the hint |
+| Aerial imagery | Imágenes aéreas | One picture on screen: "la imagen aérea" |
+| Street map | Mapa de calles | |
+| Terrain | Terreno | The shaded map type |
+| Slope | Pendiente | Ground slope; a roof's slope stays "inclinación" |
+| Contour lines | Curvas de nivel | |
+| Site plan | Plano de la obra | A PDF or picture lined up over the aerial |
+| sq yd / cu yd | yardas² / yardas³ | Spelled out as "yardas cuadradas/cúbicas" in running text |
+| in (inches, compact) | pulg | As in Settings |
+| Drip edge / ridge cap | Borde de goteo / tapa de cumbrera | Roof accessories; the measured edges keep the row above (alero, remate de frontón…) |
+| Roof section / roof plane | Sección del techo / plano del techo | A plane is what lidar finds |
+| From above (plan-view area) | Desde arriba | "1,000 pies² desde arriba" |

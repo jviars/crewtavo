@@ -4,6 +4,7 @@
  * PDF then show the picture saved with it and the sizes. Moving it to another quote or invoice hides
  * it there until someone shows it (a database trigger). Plain edits, so they go straight to Supabase.
  */
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -17,7 +18,8 @@ import { supabase, unwrap } from "@/lib/api";
 import { signedUrls } from "@/lib/files";
 import { formatDate, formatNumber } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { t } from "@/lib/i18n";
+import { getLocale, t } from "@/lib/i18n";
+import { localizedMeasurementTitle } from "./measurementTitle";
 
 export interface DrawingRow {
   id: string;
@@ -118,7 +120,7 @@ export function ShareDrawing({
       queryClient.invalidateQueries({ queryKey: ["measurements"] });
       toastFor(patch);
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t("Couldn't change that")),
+    onError: (error) => toast.error(error instanceof Error ? translateError(getLocale(), error.message) : t("Couldn't change that")),
   });
   const name = (row: { client: unknown }) => (row.client as { display_name: string } | null)?.display_name;
   const quotes = options.data?.quotes ?? [];
@@ -256,7 +258,7 @@ export function DrawingsCard({
       queryClient.invalidateQueries({ queryKey: ["measurements"] });
       toastFor(patch);
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t("Couldn't change that")),
+    onError: (error) => toast.error(error instanceof Error ? translateError(getLocale(), error.message) : t("Couldn't change that")),
   });
   const rows = drawings.data ?? [];
   const on = rows.filter((m) => m[column] === parentId);
@@ -264,12 +266,13 @@ export function DrawingsCard({
 
   const row = (m: DrawingRow, attached: boolean) => {
     const open = `/measure?measurement=${m.id}&${kind}=${parentId}`;
+    const title = localizedMeasurementTitle(m.title);
     return (
       <div key={m.id} className="drawing-row">
         {/* The saved map picture leads the row; a drawing with none (from a report) is its words alone, with no empty tile. */}
-        {m.snapshot_path && <Link to={open} className="drawing-row-thumb" aria-label={t("Open {title}", { title: m.title })}><DrawingThumb url={pictures.data?.[m.snapshot_path]} title={m.title} size={48} /></Link>}
+        {m.snapshot_path && <Link to={open} className="drawing-row-thumb" aria-label={t("Open {title}", { title })}><DrawingThumb url={pictures.data?.[m.snapshot_path]} title={title} size={48} /></Link>}
         <div className="drawing-row-body">
-          <Link to={open} className="drawing-row-title">{m.title}</Link>
+          <Link to={open} className="drawing-row-title">{title}</Link>
           <span className="drawing-row-meta">{sizes(m)} · {formatDate(m.created_at)}</span>
           {attached && editable && (
             <label className="switch-row drawing-switch">
@@ -285,7 +288,7 @@ export function DrawingsCard({
           <Menu
             triggerClassName="btn btn-sm btn-ghost btn-icon"
             label={t("Drawing actions")}
-            title={m.title}
+            title={title}
             items={[
               { label: t("Open the drawing"), icon: "area", onSelect: () => navigate(open) },
               { separator: true },

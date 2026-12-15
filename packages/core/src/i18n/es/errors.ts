@@ -804,4 +804,47 @@ export const ERRORS: PatternTable = [
   // Chunk 2d: a quote's payment schedule with a date that's missing or already past (private.schedule_date_problem), the date as the database writes it
   ["Payment {number} needs its date.", "Al pago {number} le falta su fecha."],
   ["Payment {number} is due on {date}, which has already passed. Give it a new date.", "El pago {number} vence el {date}, una fecha que ya pasó. Ponle una fecha nueva."],
+
+  // Chunk 4a: Measure. Saving a drawing (routes/sales.ts, services/measurements.ts, core geo.ts), and
+  // Find everything in view through fal.ai (routes/paving.ts, integrations/fal.ts). A target fal
+  // couldn't read comes back inside an otherwise successful answer, so the web app reads these shapes
+  // itself before it shows them.
+  ["Shape {number} needs its points as [longitude, latitude] numbers", "La figura {number} necesita que sus puntos sean números [longitud, latitud]"],
+  ["Shape {number} needs a measured value of zero or more", "La figura {number} necesita un valor medido de cero o más"],
+  ["Invalid roof pitch \"{pitch}\"", "La inclinación del techo \"{pitch}\" no es válida"],
+  ["Roof pitch should look like 7/12.", "La inclinación del techo debe escribirse como 7/12."],
+  ["The pitch for {label} should look like 7/12.", "La inclinación de {label} debe escribirse como 7/12."],
+  ["Google has no roof data for this location. Measure the pitch on site.", "Google no tiene datos del techo de este lugar. Mide la inclinación en el sitio."],
+  ["{feature} isn't turned on yet. Ask whoever set up Crewtavo to add it.", "Esa función todavía no está activada. Pídele a quien configuró Crewtavo que la active."],
+  // Raising the plan-upload limit through Railway (services/uploads.ts, and what Railway's answer can be).
+  ["Connect Crewtavo to Railway first, in Settings → Web address. Then try again.", "Primero conecta Crewtavo con Railway, en Configuración → Dirección web. Luego inténtalo de nuevo."],
+  ["Crewtavo can't find the storage service in this Railway project, so the limit has to be changed by hand.", "Crewtavo no encuentra el servicio de almacenamiento en este proyecto de Railway, así que el límite tiene que cambiarse a mano."],
+  ["Crewtavo can't tell which Railway project it's in. Add the address by hand instead.", "Crewtavo no puede saber en qué proyecto de Railway está. Agrega la dirección a mano."],
+  ["Couldn't reach Railway. Crewtavo tries again in a few minutes.", "No se pudo conectar con Railway. Crewtavo lo intenta de nuevo en unos minutos."],
+  ["Railway asked Crewtavo to slow down. It tries again in a few minutes.", "Railway le pidió a Crewtavo que espere. Lo intenta de nuevo en unos minutos."],
+  ["Railway didn't accept the project token. Make a new one in the project's Settings → Tokens, for this environment.", "Railway no aceptó el token del proyecto. Crea uno nuevo en la sección Settings → Tokens del proyecto, para este entorno."],
+  ["Crewtavo's Railway access doesn't reach this project. Log in with Railway again and choose this project.", "El acceso de Crewtavo a Railway no llega a este proyecto. Inicia sesión con Railway de nuevo y elige este proyecto."],
+  ["Railway answered with an error ({status}). Crewtavo tries again in a few minutes.", "Railway respondió con un error ({status}). Crewtavo lo intenta de nuevo en unos minutos."],
+  ["Railway said: {problem}", "Railway dijo: {problem}"],
+  ["Send the map picture as a JPEG.", "Envía la imagen del mapa como JPEG."],
+  ["That's a lot of searches in a few minutes. Wait a little and try again.", "Son muchas búsquedas en pocos minutos. Espera un poco e inténtalo de nuevo."],
+  ["Find everything in view needs fal.ai. An owner or admin can install it on the Apps page.", "Para buscar todo lo que se ve se necesita fal.ai. Un dueño o administrador puede instalarlo en la página de Aplicaciones."],
+  ["Couldn't reach fal.ai. Try again in a minute.", "No se pudo conectar con fal.ai. Inténtalo en un minuto."],
+  ["fal.ai didn't accept the key on the Apps page. Make a new key at fal.ai and paste it on the fal.ai app's page.", "fal.ai no aceptó la clave de la página de Aplicaciones. Crea una clave nueva en fal.ai y pégala en la página de fal.ai en Aplicaciones."],
+  ["Your fal.ai account is out of credit. Add some at fal.ai under Billing, then try again.", "Tu cuenta de fal.ai se quedó sin crédito. Agrega crédito en fal.ai, en Billing, e inténtalo de nuevo."],
+  ["fal.ai refused the key. Check that it's an API key with access to models, then paste it again.", "fal.ai rechazó la clave. Revisa que sea una clave de API con acceso a modelos y vuelve a pegarla."],
+  ["fal.ai is busy right now. Try again in a minute.", "fal.ai está ocupado ahora mismo. Inténtalo en un minuto."],
+  ["fal.ai refused part of what Crewtavo asked for ({refused}). Zooming in won't change that.", "fal.ai rechazó parte de lo que Crewtavo le pidió ({refused}). Acercar el mapa no cambiará eso."],
+  ["fal.ai couldn't read the map picture. Zoom in a little and try again.", "fal.ai no pudo leer la imagen del mapa. Acerca el mapa un poco e inténtalo de nuevo."],
+  ["fal.ai had a problem looking at the aerial. Try again in a minute.", "fal.ai tuvo un problema al revisar la imagen aérea. Inténtalo en un minuto."],
+  ["Couldn't reach fal.ai to check the key. Check the server's internet connection and try again.", "No se pudo conectar con fal.ai para comprobar la clave. Revisa la conexión a internet del servidor e inténtalo de nuevo."],
+  ["fal.ai didn't accept that key. Copy the whole key from fal.ai (it has a colon in the middle) and paste it again.", "fal.ai no aceptó esa clave. Copia la clave completa de fal.ai (tiene dos puntos en medio) y vuelve a pegarla."],
+  ["fal.ai couldn't check the key right now (error {status}). Try again in a minute.", "fal.ai no pudo comprobar la clave ahora mismo (error {status}). Inténtalo en un minuto."],
+
+  // The storage gateway's refusal when an upload doesn't fit (core storage.ts): the company's
+  // limit, then the person's own. The sizes stay as written ("600 MB", "45 GB").
+  ["This {size} file doesn't fit: {used} of the {limit} storage limit is used. An owner or admin can raise it in Settings → Storage, or empty the Trash.", "Este archivo de {size} no cabe: ya se usan {used} del límite de almacenamiento de {limit}. El dueño o un administrador puede subirlo en Configuración → Almacenamiento, o vaciar la Papelera."],
+  ["{used} of the {limit} storage limit is used. An owner or admin can raise it in Settings → Storage, or empty the Trash.", "Ya se usan {used} del límite de almacenamiento de {limit}. El dueño o un administrador puede subirlo en Configuración → Almacenamiento, o vaciar la Papelera."],
+  ["This {size} file doesn't fit in your storage: you've used {used} of your {limit}. Ask an owner to raise it, or move old files to the Trash.", "Este archivo de {size} no cabe en tu almacenamiento: ya usaste {used} de tu límite de {limit}. Pídele a un dueño que lo suba, o mueve archivos viejos a la Papelera."],
+  ["You've used {used} of your {limit}. Ask an owner to raise it, or move old files to the Trash.", "Ya usaste {used} de tu límite de {limit}. Pídele a un dueño que lo suba, o mueve archivos viejos a la Papelera."],
 ];
