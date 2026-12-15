@@ -34,13 +34,14 @@ export const scheduleTools = {
   }),
   create_visit: tool({
     description:
-      "Schedule a visit for a job (job_id), an estimate visit for a request (kind assessment, request_id), a task or an event. Give a date, and a start_time and duration for a set time (any number of minutes, like 20 or 50; otherwise it's an anytime visit that day). time_fixed keeps the start time when the crew's route is organized (the customer expects it). days > 1 makes multi-day work, one visit per work day. People (list_team) and equipment can go on it. The client of a job visit or an assessment is told it's booked ten minutes later, if the business has that message on (Settings → Client notifications).",
+      "Schedule a visit for a job (job_id), an estimate visit for a request (kind assessment, request_id), a task or an event. It's at the job's or the request's property unless you give another (property_id, from get_client); a task or event somewhere else gets an address instead. Give a date, and a start_time and duration for a set time (any number of minutes, like 20 or 50; otherwise it's an anytime visit that day). time_fixed keeps the start time when the crew's route is organized (the customer expects it). days > 1 makes multi-day work, one visit per work day. People (list_team) and equipment can go on it. The client of a job visit or an assessment is told it's booked ten minutes later, if the business has that message on (Settings → Client notifications).",
     input: z.object({
       title: z.string().trim().min(1).max(200),
       kind: z.enum(["job", "assessment", "task", "event"]).default("job"),
       job_id: z.uuid().optional(),
       request_id: z.uuid().optional(),
-      property_id: z.uuid().optional().describe("Default: the job's property."),
+      property_id: z.uuid().optional().describe("The client's property it's at. Default: the job's property, else the request's."),
+      address: z.string().trim().max(300).optional().describe("Where it is when it isn't at a client's property (a task at the supply yard), as one line."),
       date: date.optional().describe("Leave out (with status unscheduled) to put it on the waiting list."),
       start_time: time.optional(),
       duration_min: z.number().int().min(1).max(1440).default(60).describe("Any whole number of minutes."),
@@ -57,9 +58,13 @@ export const scheduleTools = {
     area: "schedule",
     run: async (ctx, a) => {
       const job = a.job_id ? await one(ctx.db.from("jobs").select("property_id").eq("id", a.job_id).eq("company_id", ctx.companyId).maybeSingle(), "That job") : null;
+      // An estimate visit is at the request's property, as when it's booked from the request's page.
+      const request = a.request_id && !a.property_id && !job?.property_id
+        ? await one(ctx.db.from("requests").select("property_id").eq("id", a.request_id).eq("company_id", ctx.companyId).maybeSingle(), "That request")
+        : null;
       const start = a.date && a.start_time ? zonedTimeToUtc(a.date, a.start_time, ctx.timezone) : null;
       return createVisits(scopeOf(ctx), {
-        title: a.title, kind: a.kind, job_id: a.job_id ?? null, request_id: a.request_id ?? null, property_id: a.property_id ?? job?.property_id ?? null,
+        title: a.title, kind: a.kind, job_id: a.job_id ?? null, request_id: a.request_id ?? null, property_id: a.property_id ?? job?.property_id ?? request?.property_id ?? null, address: a.address || null,
         crew_id: a.crew_id ?? null, status: a.date ? a.status : "unscheduled", notes: a.notes ?? null,
         scheduled_on: a.date ?? null, starts_at: start?.toISOString() ?? null, ends_at: start ? new Date(start.getTime() + a.duration_min * 60_000).toISOString() : null,
         time_fixed: Boolean(start) && a.time_fixed,
@@ -69,7 +74,7 @@ export const scheduleTools = {
   }),
   update_visit: tool({
     description:
-      "Move or change a visit: its date, start time (or anytime: start_time null), length (any number of minutes), whether its time is fixed, crew, people (the whole list), equipment, status, title or notes. Moving a visit takes it out of its organized route. Moving one day of multi-day work moves the days after it too (shift_series, default true). A deleted recurring visit stays deleted; to skip one, use delete_visit. A visit you mark completed on a job charged automatically (autopay) waits for the office to approve its charge. Moving a client's visit to another day or by an hour or more, cancelling it or taking it off the schedule tells the client ten minutes later, once, if the business has those messages on (Settings → Client notifications).",
+      "Move or change a visit: its date, start time (or anytime: start_time null), length (any number of minutes), whether its time is fixed, crew, people (the whole list), equipment, status, title, notes, or where it is: the client's property (property_id, from get_client), or for a task or event not at a client's, an address. Moving a visit to another day, crew or property takes it out of its organized route. Moving one day of multi-day work moves the days after it too (shift_series, default true). A deleted recurring visit stays deleted; to skip one, use delete_visit. A visit you mark completed on a job charged automatically (autopay) waits for the office to approve its charge. Moving a client's visit to another day or by an hour or more, cancelling it or taking it off the schedule tells the client ten minutes later, once, if the business has those messages on (Settings → Client notifications).",
     input: z.object({
       visit_id: z.uuid(),
       date: date.nullable().optional().describe("null puts it back on the waiting list."),
@@ -82,6 +87,8 @@ export const scheduleTools = {
       status: z.enum(["unscheduled", "scheduled", "en_route", "in_progress", "completed", "cancelled"]).optional(),
       title: z.string().trim().min(1).max(200).optional(),
       notes: z.string().trim().max(5000).nullable().optional(),
+      property_id: z.uuid().nullable().optional().describe("The client's property it's at. Its map location, route and weather come from it."),
+      address: z.string().trim().max(300).nullable().optional().describe("Where it is when it isn't at a client's property, as one line. A property, when it has one, comes first."),
       shift_series: z.boolean().default(true),
       ...companyArg,
     }),
@@ -104,7 +111,8 @@ export const scheduleTools = {
           if (visit.scheduled_on === null) fields.status = "scheduled";
         }
       }
-      for (const k of ["crew_id", "assignee_ids", "equipment_ids", "status", "title", "notes", "time_fixed"] as const) if (a[k] !== undefined) fields[k] = a[k];
+      for (const k of ["crew_id", "assignee_ids", "equipment_ids", "status", "title", "notes", "time_fixed", "property_id"] as const) if (a[k] !== undefined) fields[k] = a[k];
+      if (a.address !== undefined) fields.address = a.address || null;
       return updateVisit(scopeOf(ctx), a.visit_id, { ...fields, shift_series: a.shift_series });
     },
   }),

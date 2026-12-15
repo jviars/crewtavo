@@ -1,7 +1,8 @@
 /** Clients, requests, notes, the schedule, guides and equipment: looking things up, logging requests and notes. */
+import { fieldLabel } from "@crewtavo/core/websiteForms";
 import { z } from "zod";
 import { fieldValues } from "./customFields";
-import { companyArg, friendly, rows, tool } from "./tool";
+import { companyArg, friendly, one, rows, tool } from "./tool";
 
 export const recordTools = {
   search_clients: tool({
@@ -37,16 +38,42 @@ export const recordTools = {
     },
   }),
   list_requests: tool({
-    description: "Incoming work requests, newest first.",
+    description: "Incoming work requests, newest first, with the client and the street of the property each is for. Read one in full (what the client wrote, their answers, the whole address) with get_request.",
     input: z.object({
       status: z.enum(["new", "assessment_scheduled", "assessment_complete", "quoted", "converted", "archived"]).optional(),
       limit: z.number().int().min(1).max(50).default(20),
       ...companyArg,
     }),
     run: (ctx, a) => {
-      let q = ctx.db.from("requests").select("id, number, title, status, source, created_at, client:clients(id, display_name)").eq("company_id", ctx.companyId);
+      let q = ctx.db.from("requests").select("id, number, title, status, source, created_at, client:clients(id, display_name), property:properties(id, line1, city)").eq("company_id", ctx.companyId);
       if (a.status) q = q.eq("status", a.status);
       return rows(q.order("created_at", { ascending: false }).limit(a.limit));
+    },
+  }),
+  get_request: tool({
+    description:
+      "One request, as its page shows it: what the client asked for in their own words (details, and a form's answers by question), who they are and how to reach them, the property it's for with its address, the time they asked for on a booking form, and its visits and quotes. Book its estimate visit with create_visit (kind assessment, request_id), which puts it at this property.",
+    input: z.object({ request_id: z.uuid(), ...companyArg }),
+    run: async (ctx, a) => {
+      const { answers, form, website_form_id, ...request } = await one(
+        ctx.db
+          .from("requests")
+          .select(
+            "id, number, title, details, status, source, website_form_id, answers, promo_code, created_at, asked_starts_at, asked_ends_at, assigned_to, client:clients(id, display_name, email, phone), property:properties(id, label, line1, line2, city, region, postal_code), form:intake_forms(name, questions), visits(id, title, kind, status, scheduled_on, starts_at, ends_at), quotes(id, number, title, status)",
+          )
+          .eq("id", a.request_id)
+          .eq("company_id", ctx.companyId)
+          .maybeSingle(),
+        "That request",
+      );
+      // Under the booking form's own questions, or a website form's field names, as the request's page labels them.
+      const questions = new Map(((form?.questions ?? []) as Array<{ key: string; label: string }>).map((q) => [q.key, q.label]));
+      const given = Object.entries((answers ?? {}) as Record<string, unknown>).filter(([, v]) => v !== "" && v != null && !(Array.isArray(v) && !v.length));
+      return {
+        ...request,
+        form: form?.name ?? (website_form_id ? "Website form" : null),
+        answers: given.map(([key, answer]) => ({ question: questions.get(key) ?? (website_form_id ? fieldLabel(key) : key), answer })),
+      };
     },
   }),
   create_request: tool({

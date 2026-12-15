@@ -164,6 +164,8 @@ export const visitChangeInput = z.object({
   crew_id: uuid.nullable().optional(),
   status: z.enum(STATUSES).optional(),
   notes: z.string().max(5000).nullable().optional(),
+  /** The client's property it's at: an estimate visit booked before anyone said where, say. */
+  property_id: uuid.nullable().optional(),
   address: z.string().trim().max(300).nullable().optional(),
   /** Keep this start time when the route is organized. */
   time_fixed: z.boolean().optional(),
@@ -238,21 +240,22 @@ export async function updateVisit(s: Scope, id: string, body: z.infer<typeof vis
   // (private.visit_defaults). Only for a visit not finished before: a finished visit's date stays,
   // so a Complete sent again can't move it.
   const stamp = tapped && current && !current.completed_at ? { completed_at: tapped, ...(s.userId && { completed_by: s.userId }) } : {};
-  const reschedules = assignee_ids !== undefined || equipment_ids !== undefined || ["starts_at", "ends_at", "scheduled_on", "crew_id", "time_fixed"].some((k) => k in fields);
+  const reschedules = assignee_ids !== undefined || equipment_ids !== undefined || ["starts_at", "ends_at", "scheduled_on", "crew_id", "time_fixed", "property_id"].some((k) => k in fields);
   // Which visits and people: the database decides (every crew with the "schedule" area, a crew
   // lead's own crew without it). See private.schedules_crew().
   if (reschedules && !DISPATCH.includes(s.role)) throw new HttpError(403, "Your role can't reschedule or reassign visits.");
   if (fields.starts_at && fields.ends_at && Date.parse(fields.ends_at) <= Date.parse(fields.starts_at)) throw new HttpError(400, "The visit has to end after it starts.");
-  const moves = ["starts_at", "scheduled_on", "crew_id"].some((k) => k in fields);
+  const moves = ["starts_at", "scheduled_on", "crew_id", "property_id"].some((k) => k in fields);
   const before =
     shift_series || moves
-      ? must(await s.db.from("visits").select("scheduled_on, starts_at, crew_id, series_id, series_day").eq("id", id).eq("company_id", s.companyId).maybeSingle(), "Visit not found.")
+      ? must(await s.db.from("visits").select("scheduled_on, starts_at, crew_id, property_id, series_id, series_day").eq("id", id).eq("company_id", s.companyId).maybeSingle(), "Visit not found.")
       : null;
-  // A visit that moves leaves its place in the route; an anytime visit has no time to keep.
+  // A visit that moves (to another day, crew or place) leaves its place in the route; an anytime visit has no time to keep.
   const moved =
     before &&
     (("scheduled_on" in fields && fields.scheduled_on !== before.scheduled_on) ||
       ("crew_id" in fields && (fields.crew_id ?? null) !== before.crew_id) ||
+      ("property_id" in fields && (fields.property_id ?? null) !== before.property_id) ||
       ("starts_at" in fields && (fields.starts_at ? !before.starts_at || Date.parse(fields.starts_at) !== Date.parse(before.starts_at) : before.starts_at !== null)));
   const routeFields = { ...(moved && { route_order: null }), ...("starts_at" in fields && !fields.starts_at && { time_fixed: false }) };
   // On the way: when they should get there, for the client's text ({{eta}}), worked out each time.
