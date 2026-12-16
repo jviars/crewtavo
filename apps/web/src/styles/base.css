@@ -22,6 +22,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (pointer: coarse), (max-width: 900px) {
   :root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"], .code-slot), select, textarea) { font-size: max(16px, 1em); }
 }
+/*
+ * iPhone and iPad Safari draw a date or time field's padding and border outside its width whatever
+ * box-sizing says, so a full-width one sticks out of its form by 22px and the dialog scrolls sideways.
+ * Without Safari's own look it measures like any field, looks the same, and still opens the date or
+ * time picker. (-webkit-touch-callout is Safari's on iPhone and iPad only.)
+ */
+@supports (-webkit-touch-callout: none) {
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"]) { -webkit-appearance: none; appearance: none; }
+}
 button { cursor: pointer; }
 a { color: var(--green); text-decoration: none; transition: color var(--dur-fast); }
 a:hover { color: var(--green-dark); }
