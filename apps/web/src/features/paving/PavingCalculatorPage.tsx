@@ -37,6 +37,7 @@ import { EmptyState, ErrorState, NoAccess } from "@/components/ui/States";
 import { supabase, unwrap } from "@/lib/api";
 import { addDaysIso, currencySymbol, formatMoney, formatMoneyCents, formatNumber, todayIn } from "@/lib/format";
 import { hasRole, useSession } from "@/lib/session";
+import { quantityUnit } from "@/lib/units";
 import { ClientPicker, PropertySelect, type PickedClient } from "../clients/ClientForm";
 import { PropertyDialog } from "../clients/PropertyDialog";
 import {
@@ -45,6 +46,8 @@ import {
   calculate,
   workedOut,
   jobFrom,
+  calculatorLocale,
+  calcText,
   jobName,
   leftOut,
   quoteLine,
@@ -73,12 +76,17 @@ import styles from "./paving.module.css";
 import { worksheetsKey } from "./WorksheetsCard";
 import { mergeSettings } from "@/lib/companySettings";
 import { Select } from "@/components/ui/Select";
+import { msg, T, t } from "@/lib/i18n";
+import { pavingQuoteTitleForSave, pavingQuoteTitleText } from "./quoteTitle";
 
-const UNIT_WORDS: Record<string, string> = { gal: "gal", ton: "tons", "sq yd": "sq yd", "sq ft": "sq ft", ft: "ft", day: "days", ea: "each" };
+const UNIT_WORDS: Record<string, string> = { gal: msg("gal", "price unit"), ton: msg("tons", "price unit"), "sq yd": msg("sq yd", "price unit"), "sq ft": msg("sq ft", "price unit"), ft: msg("ft", "price unit"), day: msg("days", "price unit"), ea: msg("each", "price unit") };
+const UNIT_ONE: Record<string, string> = { gal: msg("gal", "price unit"), ton: msg("ton", "price unit"), "sq yd": msg("sq yd", "price unit"), "sq ft": msg("sq ft", "price unit"), ft: msg("ft", "price unit"), day: msg("day", "price unit"), ea: msg("ea", "price unit") };
+const unitWord = (unit: string) => (Object.hasOwn(UNIT_WORDS, unit) ? t(UNIT_WORDS[unit]) : unit);
+const unitOne = (unit: string) => (Object.hasOwn(UNIT_ONE, unit) ? t(UNIT_ONE[unit]) : unit);
 const PROFIT_WAYS: Array<{ id: ProfitBy; label: string }> = [
-  { id: "day", label: "By the day" },
-  { id: "percent", label: "% of cost" },
-  { id: "none", label: "None" },
+  { id: "day", label: msg("By the day") },
+  { id: "percent", label: msg("% of cost") },
+  { id: "none", label: msg("None", "profit") },
 ];
 
 /** An area on a project's takeoff that a job here can be for, in whole square feet. */
@@ -105,7 +113,7 @@ interface OpenWorksheet {
 
 export function PavingCalculatorPage() {
   // Its prices and profit are the business's own: only those who sell open it (a crew's sign-in doesn't carry them, routes/account.ts).
-  return hasRole(useSession(), "admin", "office", "estimator") ? <Calculator /> : <NoAccess title="Paving calculator" />;
+  return hasRole(useSession(), "admin", "office", "estimator") ? <Calculator /> : <NoAccess title={t("Paving calculator")} />;
 }
 
 function Calculator() {
@@ -145,7 +153,7 @@ function Calculator() {
     enabled: Boolean(worksheetId),
     queryFn: async () => {
       const row = unwrap(await supabase().from("paving_worksheets").select("id, quote_id, line_id, notes, data, quote:quotes(id, title, status)").eq("id", worksheetId!).maybeSingle()) as OpenWorksheet | null;
-      if (!row) throw new Error("That worksheet wasn't found. Its quote may have been deleted.");
+      if (!row) throw new Error(t("That worksheet wasn't found. Its quote may have been deleted."));
       return row;
     },
   });
@@ -175,11 +183,11 @@ function Calculator() {
         db.from("paving_worksheets").select("name, data").eq("quote_id", projectId!).order("created_at").limit(1),
       ]);
       const q = unwrap(quote);
-      if (!q) throw new Error("That quote wasn't found. It may have been deleted.");
-      const t = unwrap(takeoff);
+      if (!q) throw new Error(t("That quote wasn't found. It may have been deleted."));
+      const measuredTakeoff = unwrap(takeoff);
       // A quote without options becomes option 1 when another is added, named for the job on it.
       const first = unwrap(worksheets)[0];
-      const measured = t ? pavingQuantities(takeoffSections(t)) : null;
+      const measured = measuredTakeoff ? pavingQuantities(takeoffSections(measuredTakeoff)) : null;
       const areas = TAKEOFF_AREAS.flatMap(([item, value]): TakeoffArea[] => {
         const sqft = Math.round(measured?.[value] ?? 0);
         return sqft > 0 ? [{ item, name: pavingItem(item)!.name, sqft }] : [];
@@ -204,18 +212,18 @@ function Calculator() {
   const saveSetup = async (change: (current: CalcSetup) => CalcSetup) => {
     // The setup itself is kept apart from the settings crews read (company_private_settings); saving it through the company moves it there.
     const kept = (unwrap(await supabase().from("company_private_settings").select("settings").eq("company_id", company.id).maybeSingle())?.settings ?? {}) as Record<string, unknown>;
-    const next = change(parseSetup(kept.paving_calculator));
+    const next = change(parseSetup(kept.paving_calculator, calculatorLocale(company.settings)));
     // Only the setup: the rest of the settings stay as they're saved then.
     await mergeSettings(company.id, { paving_calculator: next });
     await session.refresh();
     return next;
   };
   const keepPrices = useMutation({
-    meta: { success: "Saved. Every new estimate starts from these prices." },
+    meta: { success: t("Saved. Every new estimate starts from these prices.") },
     mutationFn: () => saveSetup((current) => withPrices(current, priced)),
   });
   const keepJob = useMutation({
-    meta: { success: (j: { name: string }) => `Saved "${j.name}" as a job type.` },
+    meta: { success: (j: { name: string }) => t("Saved \"{name}\" as a job type.", { name: calcText(j.name) }) },
     mutationFn: async (name: string) => {
       const job = jobFrom(input, name, `job-${crypto.randomUUID().slice(0, 8)}`);
       await saveSetup((current) => ({ ...current, jobs: [...current.jobs, job] }));
@@ -256,7 +264,7 @@ function Calculator() {
       const first = project.data?.firstJob;
       unwrap(await db.rpc("apply_quote_options", { p_quote: quoteId, p_options: [{ name: line.name, lines: [{ ...line, sort: 0 }] }], p_mode: "add", ...(first ? { p_current: { name: first } } : {}) }));
       const added = unwrap(await db.from("quote_line_items").select("id, option_id").eq("quote_id", quoteId)).find((l) => !before.has(l.id));
-      if (!added?.option_id) throw new Error("The option was added, but its line wasn't found. Open the quote to check it.");
+      if (!added?.option_id) throw new Error(t("The option was added, but its line wasn't found. Open the quote to check it."));
       // Options are made from the fields every line has; what this one is made of, and its labor, go on after.
       unwrap(await db.from("quote_line_items").update({ parts: line.parts, unit_labor_cost: line.unit_labor_cost }).eq("id", added.id));
       const kept = await db.from("paving_worksheets").insert({ company_id: company.id, quote_id: quoteId, line_id: added.id, name: line.name, notes: notes.trim() || null, data: data as never });
@@ -299,7 +307,7 @@ function Calculator() {
   };
 
   if (worksheetId && worksheet.isPending) return <DetailSkeleton />;
-  if (worksheetId && worksheet.error) return <><BackLink to="/paving">Paving</BackLink><ErrorState error={worksheet.error} onRetry={() => worksheet.refetch()} /></>;
+  if (worksheetId && worksheet.error) return <><BackLink to="/paving">{t("Paving")}</BackLink><ErrorState error={worksheet.error} onRetry={() => worksheet.refetch()} /></>;
 
   const target = worksheet.data?.quote ?? project.data?.quote ?? null;
   const targetOpen = target ? EDITABLE.includes(target.status) : false;
@@ -312,26 +320,26 @@ function Calculator() {
 
   // The way forward: in the summary on a desktop, pinned over the tab bar with the total on a phone.
   const primary = !canSell ? null : worksheet.data ? (
-    <Button variant="primary" icon="check" disabled={!calc.total || !targetOpen} loading={updateQuote.isPending} onClick={() => updateQuote.mutate()}>Update the quote</Button>
+    <Button variant="primary" icon="check" disabled={!calc.total || !targetOpen} loading={updateQuote.isPending} onClick={() => updateQuote.mutate()}>{t("Update the quote")}</Button>
   ) : asOption ? (
     <Button variant="primary" icon="plus" disabled={!calc.total || !targetOpen || optionNumber > 3} loading={addOption.isPending} onClick={() => addOption.mutate()}>
-      Add as option {Math.min(optionNumber, 3)}
+      {t("Add as option {number}", { number: Math.min(optionNumber, 3) })}
     </Button>
   ) : projectId ? (
-    <Button variant="primary" icon="plus" disabled={!calc.total || !targetOpen} loading={putOnProject.isPending} onClick={() => putOnProject.mutate()}>Put on the estimate</Button>
+    <Button variant="primary" icon="plus" disabled={!calc.total || !targetOpen} loading={putOnProject.isPending} onClick={() => putOnProject.mutate()}>{t("Put on the estimate")}</Button>
   ) : (
-    <Button variant="primary" icon="send" disabled={!calc.total} onClick={() => setQuoting(true)}>Turn into quote</Button>
+    <Button variant="primary" icon="send" disabled={!calc.total} onClick={() => setQuoting(true)}>{t("Turn into quote")}</Button>
   );
 
   return (
     <>
       <DetailHeader
-        crumb={{ to: backTo, label: target?.title ?? "Paving" }}
-        title={worksheet.data ? "Worksheet" : "Paving calculator"}
-        actions={isAdmin && <Link className="btn" to="/paving/calculator/setup"><Icon name="settings" size={16} />Set up</Link>}
+        crumb={{ to: backTo, label: target?.title != null ? pavingQuoteTitleText(target.title) : t("Paving") }}
+        title={worksheet.data ? t("Worksheet") : t("Paving calculator")}
+        actions={isAdmin && <Link className="btn" to="/paving/calculator/setup"><Icon name="settings" size={16} />{t("Set up")}</Link>}
       >
         <p className={cx("page-lede", styles.headLede)}>
-          {worksheet.data ? "The working behind this quote, at the prices it was priced at. Change anything, then update the quote." : "Pick the job, type the area, and the tons, gallons and price work themselves out. Change any amount or price as you go."}
+          {worksheet.data ? t("The working behind this quote, at the prices it was priced at. Change anything, then update the quote.") : t("Pick the job, type the area, and the tons, gallons and price work themselves out. Change any amount or price as you go.")}
         </p>
       </DetailHeader>
 
@@ -339,24 +347,24 @@ function Calculator() {
         <div className={cx("callout callout-info", styles.callout)} role="note">
           <Icon name="dollar" size={16} />
           <div className="grow">
-            <div>These are sample prices. Set your own.</div>
+            <div>{t("These are sample prices. Set your own.")}</div>
             {isAdmin
-              ? "It only takes a few minutes: what you call each material, what you pay for it, your crew's day rate and how you take profit. Every estimate uses them after that."
-              : "An owner or admin sets your business's prices in Set up. Until then, change any price here for this job."}
+              ? t("It only takes a few minutes: what you call each material, what you pay for it, your crew's day rate and how you take profit. Every estimate uses them after that.")
+              : t("An owner or admin sets your business's prices in Set up. Until then, change any price here for this job.")}
           </div>
-          {isAdmin && <Link className="btn" to="/paving/calculator/setup">Set your prices</Link>}
+          {isAdmin && <Link className="btn" to="/paving/calculator/setup">{t("Set your prices")}</Link>}
         </div>
       )}
 
       <div className={styles.calc}>
         <div className={styles.calcMain}>
-          <Section title="The job" action={isAdmin && setup.jobs.length > 0 && <button type="button" onClick={() => setNamingJob(true)}>Save as a job type</button>}>
+          <Section title={t("The job")} action={isAdmin && setup.jobs.length > 0 && <button type="button" onClick={() => setNamingJob(true)}>{t("Save as a job type")}</button>}>
             <div className={styles.jobArea}>
               {setup.jobs.length > 0 && (
-                <div className={styles.jobs} role="group" aria-label="What kind of job?">
+                <div className={styles.jobs} role="group" aria-label={t("What kind of job?")}>
                   {setup.jobs.map((j) => (
                     <button key={j.id} type="button" className={styles.job} aria-pressed={input.job === j.id} onClick={() => pickJob(j.id)}>
-                      {j.name}
+                      {calcText(j.name)}
                     </button>
                   ))}
                 </div>
@@ -368,14 +376,14 @@ function Calculator() {
           {sections.length > 0 && (
             <div className={styles.lineTable}>
               <div className={styles.lineHead} aria-hidden="true">
-                <span>Item</span>
-                <span>Amount</span>
-                <span>Price</span>
-                <span className="num">Total</span>
+                <span>{t("Item")}</span>
+                <span>{t("Amount")}</span>
+                <span>{t("Price")}</span>
+                <span className="num">{t("Total")}</span>
               </div>
           {sections.map((section) => (
-            <section key={section} className={styles.lineGroup} aria-label={section}>
-              <h2 className={styles.groupLabel}>{section}</h2>
+            <section key={section} className={styles.lineGroup} aria-label={calcText(section)}>
+              <h2 className={styles.groupLabel}>{calcText(section)}</h2>
               {calc.lines
                 .filter((l) => l.item.section === section)
                 .map((line) => (
@@ -393,48 +401,52 @@ function Calculator() {
             </div>
           )}
 
-          <Section title="Profit">
+          <Section title={t("Profit")}>
             <ProfitPicker input={input} calc={calc} onChange={setInput} />
           </Section>
           <label className="field">
-            <span>Notes for the office <span className="optional">· never on the quote</span></span>
-            <textarea className="textarea" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Quote 2 · entire driveway, including the circle" />
+            <span>{t("Notes for the office")} <span className="optional">{t("· never on the quote")}</span></span>
+            <textarea className="textarea" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("Quote 2 · entire driveway, including the circle")} />
           </label>
           {!setup.items.length && (
-            <EmptyState inline icon="calculator" title="There's nothing to price yet" action={isAdmin && <Link className="btn" to="/paving/calculator/setup"><Icon name="plus" size={16} />Add your items</Link>}>
-              {isAdmin ? "Add the materials, crews and trucks you price with in Set up." : "An owner or admin can add the items in Set up."}
+            <EmptyState inline icon="calculator" title={t("There's nothing to price yet")} action={isAdmin && <Link className="btn" to="/paving/calculator/setup"><Icon name="plus" size={16} />{t("Add your items")}</Link>}>
+              {isAdmin ? t("Add the materials, crews and trucks you price with in Set up.") : t("An owner or admin can add the items in Set up.")}
             </EmptyState>
           )}
         </div>
 
-        <aside className={styles.summary} aria-label="The estimate">
+        <aside className={styles.summary} aria-label={t("The estimate")}>
           <Summary calc={calc} />
           <div className={styles.summaryForm}>
             {/* Nothing stops a bid going out at cost, so it says so first. */}
             {canSell && gap && <p className={styles.warn} role="status">{gap}</p>}
             {primary && <div className={cx(styles.summaryPrimary, "hide-mobile")}>{primary}</div>}
-            {canSell && worksheet.data && !targetOpen && <p className={styles.summaryNote}>This quote is signed, so its price can't change.</p>}
-            {canSell && asOption && project.data && !targetOpen && <p className={styles.summaryNote}>This quote is signed, so its options can't change.</p>}
-            {canSell && asOption && project.data && targetOpen && optionNumber > 3 && <p className={styles.summaryNote}>This quote already offers 3 options, the most it can. Take one off on the quote first.</p>}
-            {canSell && asOption && project.data && targetOpen && optionNumber === 2 && <p className={styles.summaryNote}>What's on the quote now becomes option 1{project.data.firstJob ? `, ${project.data.firstJob}` : ""}. The client picks one.</p>}
-            {canSell && !worksheet.data && !asOption && projectId && project.data && !targetOpen && <p className={styles.summaryNote}>Its proposal is already signed, so the estimate can't change.</p>}
+            {canSell && worksheet.data && !targetOpen && <p className={styles.summaryNote}>{t("This quote is signed, so its price can't change.")}</p>}
+            {canSell && asOption && project.data && !targetOpen && <p className={styles.summaryNote}>{t("This quote is signed, so its options can't change.")}</p>}
+            {canSell && asOption && project.data && targetOpen && optionNumber > 3 && <p className={styles.summaryNote}>{t("This quote already offers 3 options, the most it can. Take one off on the quote first.")}</p>}
+            {canSell && asOption && project.data && targetOpen && optionNumber === 2 && (
+              <p className={styles.summaryNote}>{project.data.firstJob
+                ? t("What's on the quote now becomes option 1, {job}. The client picks one.", { job: calcText(project.data.firstJob) })
+                : t("What's on the quote now becomes option 1. The client picks one.")}</p>
+            )}
+            {canSell && !worksheet.data && !asOption && projectId && project.data && !targetOpen && <p className={styles.summaryNote}>{t("Its proposal is already signed, so the estimate can't change.")}</p>}
             {canSell && <FormError error={worksheet.data ? updateQuote.error : asOption ? (addOption.error ?? project.error) : projectId ? (putOnProject.error ?? project.error) : null} />}
-            {canSell && worksheet.data && <Link className="btn btn-block" to={`/paving/worksheets/${worksheet.data.id}`}><Icon name="printer" size={16} />Print worksheet</Link>}
+            {canSell && worksheet.data && <Link className="btn btn-block" to={`/paving/worksheets/${worksheet.data.id}`}><Icon name="printer" size={16} />{t("Print worksheet")}</Link>}
             {pricesDiffer(companySetup, priced) &&
               (isAdmin ? (
-                <Button block icon="check" loading={keepPrices.isPending} onClick={() => keepPrices.mutate()}>Save these prices for every job</Button>
+                <Button block icon="check" loading={keepPrices.isPending} onClick={() => keepPrices.mutate()}>{t("Save these prices for every job")}</Button>
               ) : (
-                <p className={styles.summaryNote}>These prices are for this job. An owner or admin can save them for every job.</p>
+                <p className={styles.summaryNote}>{t("These prices are for this job. An owner or admin can save them for every job.")}</p>
               ))}
-            {!worksheet.data && <button type="button" className={styles.startOver} onClick={startOver}><Icon name="undo" size={14} />Start over</button>}
+            {!worksheet.data && <button type="button" className={styles.startOver} onClick={startOver}><Icon name="undo" size={14} />{t("Start over")}</button>}
           </div>
         </aside>
       </div>
 
       {primary && (
-        <ActionBar label="The estimate">
+        <ActionBar label={t("The estimate")}>
           <span className={styles.barTotal}>
-            <span>Estimate</span>
+            <span>{t("Estimate")}</span>
             <strong>{formatMoney(calc.total)}</strong>
           </span>
           {primary}
@@ -500,44 +512,44 @@ function Area({ input, calc, areas, autoFocus, onSqft, onSides }: { input: CalcI
   return (
     <div className={styles.area}>
       <div className={styles.areaHead}>
-        <span className={styles.fieldLabel}>How big is it?</span>
-        <div className="segmented" role="group" aria-label="How to enter the area">
-          <button type="button" aria-pressed={!bySides} onClick={() => onSides(null)}>Total sq ft</button>
-          <button type="button" aria-pressed={bySides} onClick={() => !bySides && onSides([{ length: 0, width: 0 }])}>Length × width</button>
+        <span className={styles.fieldLabel}>{t("How big is it?")}</span>
+        <div className="segmented" role="group" aria-label={t("How to enter the area")}>
+          <button type="button" aria-pressed={!bySides} onClick={() => onSides(null)}>{t("Total sq ft")}</button>
+          <button type="button" aria-pressed={bySides} onClick={() => !bySides && onSides([{ length: 0, width: 0 }])}>{t("Length × width")}</button>
         </div>
       </div>
       {!bySides ? (
         <div className={styles.areaRow}>
-          <NumberBox label="Area in square feet" value={input.sqft} onChange={onSqft} width={160} big autoFocus={autoFocus} />
-          <span className={styles.unit}>sq ft</span>
+          <NumberBox label={t("Area in square feet")} value={input.sqft} onChange={onSqft} width={160} big autoFocus={autoFocus} />
+          <span className={styles.unit}>{t("sq ft")}</span>
           {/* A takeoff with more than one kind of area: which one this job is for. */}
           {areas.length > 1 ? (
-            <div className="segmented" role="group" aria-label="Which area from the takeoff">
-              {areas.map((a) => <button key={a.item} type="button" aria-pressed={input.sqft === a.sqft} onClick={() => onSqft(a.sqft)}>{a.name} · {formatNumber(a.sqft)}</button>)}
+            <div className="segmented" role="group" aria-label={t("Which area from the takeoff")}>
+              {areas.map((a) => <button key={a.item} type="button" aria-pressed={input.sqft === a.sqft} onClick={() => onSqft(a.sqft)}>{t(a.name)} · {formatNumber(a.sqft)}</button>)}
             </div>
           ) : (
-            areas.some((a) => a.sqft === input.sqft) && <span className="chip"><Icon name="area" size={13} />From the takeoff</span>
+            areas.some((a) => a.sqft === input.sqft) && <span className="chip"><Icon name="area" size={13} />{t("From the takeoff")}</span>
           )}
         </div>
       ) : (
         <div className={styles.sides}>
           {sides.map((s, i) => (
             <div key={i} className={styles.areaRow}>
-              <NumberBox label={`Area ${i + 1} length in feet`} value={s.length} onChange={(v) => setSide(i, { length: v })} width={100} />
-              <span className={styles.unit}>ft ×</span>
-              <NumberBox label={`Area ${i + 1} width in feet`} value={s.width} onChange={(v) => setSide(i, { width: v })} width={100} />
-              <span className={styles.unit}>ft =</span>
-              <span className={styles.sideTotal}>{formatNumber(s.length * s.width)} sq ft</span>
+              <NumberBox label={t("Area {number} length in feet", { number: i + 1 })} value={s.length} onChange={(v) => setSide(i, { length: v })} width={100} />
+              <span className={styles.unit}>{t("ft ×")}</span>
+              <NumberBox label={t("Area {number} width in feet", { number: i + 1 })} value={s.width} onChange={(v) => setSide(i, { width: v })} width={100} />
+              <span className={styles.unit}>{t("ft =")}</span>
+              <span className={styles.sideTotal}>{t("{amount} sq ft", { amount: formatNumber(s.length * s.width) })}</span>
               {sides.length > 1 && (
-                <button type="button" className="btn btn-icon btn-sm btn-ghost" aria-label={`Remove area ${i + 1}`} onClick={() => onSides(sides.filter((_, j) => j !== i))}><Icon name="x" size={15} /></button>
+                <button type="button" className="btn btn-icon btn-sm btn-ghost" aria-label={t("Remove area {number}", { number: i + 1 })} onClick={() => onSides(sides.filter((_, j) => j !== i))}><Icon name="x" size={15} /></button>
               )}
             </div>
           ))}
-          <button type="button" className={styles.addLink} onClick={() => onSides([...sides, { length: 0, width: 0 }])}><Icon name="plus" size={14} />Add another area</button>
+          <button type="button" className={styles.addLink} onClick={() => onSides([...sides, { length: 0, width: 0 }])}><Icon name="plus" size={14} />{t("Add another area")}</button>
         </div>
       )}
       <p className={styles.areaNote}>
-        {calc.sqft ? <>{whole(calc.sqft)} sq ft is <strong>{whole(calc.sqyd)} sq yd</strong>, which is what the amounts below work from.</> : "Everything below works from the area."}
+        {calc.sqft ? <T text="{sqft} sq ft is <strong>{sqyd} sq yd</strong>, which is what the amounts below work from." sqft={whole(calc.sqft)} sqyd={whole(calc.sqyd)} strong={(inner) => <strong>{inner}</strong>} /> : t("Everything below works from the area.")}
       </p>
     </div>
   );
@@ -546,19 +558,19 @@ function Area({ input, calc, areas, autoFocus, onSqft, onSides }: { input: CalcI
 /** The total, what it's per sq ft, and how it splits into materials, the rest and profit. */
 function Summary({ calc }: { calc: Calc }) {
   const parts = [
-    { key: "materials", label: "Materials", value: calc.materials },
-    { key: "work", label: "Crew, trucks and milling", value: calc.work },
-    { key: "profit", label: "Profit", value: calc.profit },
-    ...(calc.toMinimum > 0 ? [{ key: "minimum", label: "Up to your minimum", value: calc.toMinimum }] : []),
+    { key: "materials", label: t("Materials"), value: calc.materials },
+    { key: "work", label: t("Crew, trucks and milling"), value: calc.work },
+    { key: "profit", label: t("Profit"), value: calc.profit },
+    ...(calc.toMinimum > 0 ? [{ key: "minimum", label: t("Up to your minimum"), value: calc.toMinimum }] : []),
   ];
   return (
     <div className={styles.sum}>
       <div className={styles.sumHead}>
-        <span className={styles.sumLabel}>The bid</span>
+        <span className={styles.sumLabel}>{t("The bid")}</span>
         <AnimatedNumber value={calc.total} format={MONEY_CENTS} className={styles.total} />
-        <span className={styles.sumNote}>{calc.sqft && calc.total ? `${formatMoneyCents(calc.total / calc.sqyd)} a sq yd · ${formatMoneyCents(calc.perSqft * 100)} per 100 sq ft` : "Type the area and the days to see the price."}</span>
+        <span className={styles.sumNote}>{calc.sqft && calc.total ? t("{yard} a sq yd · {hundred} per 100 sq ft", { yard: formatMoneyCents(calc.total / calc.sqyd), hundred: formatMoneyCents(calc.perSqft * 100) }) : t("Type the area and the days to see the price.")}</span>
       </div>
-      <div className={styles.split} role="img" aria-label={calc.total > 0 ? `The bid: ${parts.filter((p) => p.value > 0).map((p) => `${p.label} ${formatMoney(p.value)}`).join(", ")}` : "Nothing priced yet"}>
+      <div className={styles.split} role="img" aria-label={calc.total > 0 ? t("The bid: {parts}", { parts: parts.filter((p) => p.value > 0).map((p) => t("{label} {amount}", { label: p.label, amount: formatMoney(p.value) })).join(", ") }) : t("Nothing priced yet")}>
         {parts.map((p) => p.value > 0 && <span key={p.key} data-part={p.key} style={{ flexGrow: p.value }} />)}
       </div>
       <dl className={styles.sums}>
@@ -580,8 +592,11 @@ function Summary({ calc }: { calc: Calc }) {
 function LineRow({ line, typed, onValue, onAmount, onPrice }: { line: CalcLine; typed: boolean; onValue: (v: number) => void; onAmount: (v: number | undefined) => void; onPrice: (v: number) => void }) {
   const { item, value } = line;
   const basis = BASES[item.basis];
-  const unit = UNIT_WORDS[line.unit] ?? line.unit;
+  // English keeps the unit words the calculator has always shown; Spanish pluralizes them with the amount.
+  const unit = t.locale === "en" ? unitWord(line.unit) : quantityUnit(line.unit, line.quantity);
+  const itemName = calcText(item.name);
   const choice = item.choices?.find((c) => c.value === value) ?? null;
+  const choiceName = choice ? calcText(choice.label) : null;
   // A dropdown whose choices carry their own prices has nothing to price until one is picked.
   const noPrice = !choice && Boolean(item.choices?.some((c) => c.price !== undefined));
   const needsPrice = line.quantity > 0 && line.price === 0 && !noPrice;
@@ -589,49 +604,54 @@ function LineRow({ line, typed, onValue, onAmount, onPrice }: { line: CalcLine; 
   return (
     <div className={styles.line} data-off={line.total === 0 || undefined}>
       <div className={styles.lineWhat}>
-        <span className={styles.lineName}>{item.name}</span>
+        <span className={styles.lineName}>{itemName}</span>
         {item.choices?.length ? (
-          <Select className="select input-sm" aria-label={`${item.name}: which`} value={String(value)} onChange={(e) => onValue(Number(e.target.value))}>
-            <option value="0">None</option>
-            {item.choices.map((c) => (
-              <option key={c.value} value={String(c.value)}>
-                {c.label}
-                {basis.per ? ` · ${c.value} ${basis.per}` : c.price !== undefined ? ` · ${c.price ? `${formatMoneyCents(c.price)}/${line.unit}` : "no price yet"}` : ""}
-              </option>
-            ))}
-            {value > 0 && !choice && <option value={String(value)}>Other: {value}</option>}
+          <Select className="select input-sm" aria-label={t("{item}: which", { item: itemName })} value={String(value)} onChange={(e) => onValue(Number(e.target.value))}>
+            <option value="0">{t("None", { context: "choice" })}</option>
+            {item.choices.map((c) => {
+              const label = calcText(c.label);
+              const words = basis.per
+                ? t("{label} · {value} {per}", { label, value: c.value, per: t(basis.per) })
+                : c.price !== undefined
+                  ? c.price
+                    ? t("{label} · {price}/{unit}", { label, price: formatMoneyCents(c.price), unit: unitOne(line.unit) })
+                    : t("{label} · no price yet", { label })
+                  : label;
+              return <option key={c.value} value={String(c.value)}>{words}</option>;
+            })}
+            {value > 0 && !choice && <option value={String(value)}>{t("Other: {value}", { value })}</option>}
           </Select>
         ) : area || item.basis === "haul" ? (
           <label className={styles.lineCheck}>
             <input type="checkbox" checked={value > 0} onChange={(e) => onValue(e.target.checked ? 1 : 0)} />
-            {area ? "Over the whole area" : "Every ton on the job"}
+            {area ? t("Over the whole area") : t("Every ton on the job")}
           </label>
         ) : basis.per ? (
           <span className={styles.inline}>
-            <NumberBox label={`${item.name}, ${basis.per}`} value={value} onChange={onValue} width={64} small />
-            <span className={styles.unit}>{basis.per}</span>
+            <NumberBox label={t("{item}, {per}", { item: itemName, per: t(basis.per) })} value={value} onChange={onValue} width={64} small />
+            <span className={styles.unit}>{t(basis.per)}</span>
           </span>
         ) : null}
       </div>
       <div className={styles.lineCell}>
         <span className={styles.inline}>
-          {workedOut(item.basis) ? <NumberBox label={`${item.name}, ${unit}`} value={line.quantity} onChange={onAmount} /> : <NumberBox label={`${item.name}, ${unit}`} value={value} onChange={onValue} />}
+          {workedOut(item.basis) ? <NumberBox label={t("{item}, {unit}", { item: itemName, unit })} value={line.quantity} onChange={onAmount} /> : <NumberBox label={t("{item}, {unit}", { item: itemName, unit })} value={value} onChange={onValue} />}
           <span className={styles.unit}>{unit}</span>
         </span>
         {typed && line.quantity !== line.worked && (
-          <button type="button" className={styles.reset} onClick={() => onAmount(undefined)} title="Go back to the amount the calculator worked out">
-            Worked out: {formatNumber(line.worked, Number.isInteger(line.worked) ? 0 : 2)}
+          <button type="button" className={styles.reset} onClick={() => onAmount(undefined)} title={t("Go back to the amount the calculator worked out")}>
+            {t("Worked out: {amount}", { amount: formatNumber(line.worked, Number.isInteger(line.worked) ? 0 : 2) })}
           </button>
         )}
       </div>
       <div className={styles.lineCell}>
         {!noPrice && (
           <span className={styles.inline}>
-            <NumberBox label={`${item.name} price per ${line.unit}${choice ? `, ${choice.label}` : ""}`} value={line.price} onChange={onPrice} prefix={currencySymbol()} invalid={needsPrice} />
-            <span className={styles.unit}>/{line.unit}</span>
+            <NumberBox label={choiceName ? t("{item} price per {unit}, {choice}", { item: itemName, unit: unitOne(line.unit), choice: choiceName }) : t("{item} price per {unit}", { item: itemName, unit: unitOne(line.unit) })} value={line.price} onChange={onPrice} prefix={currencySymbol()} invalid={needsPrice} />
+            <span className={styles.unit}>/{unitOne(line.unit)}</span>
           </span>
         )}
-        {needsPrice && <span className={styles.warn}>Needs a price</span>}
+        {needsPrice && <span className={styles.warn}>{t("Needs a price")}</span>}
       </div>
       <span className={styles.lineTotal}>{formatMoney(line.total)}</span>
     </div>
@@ -645,37 +665,37 @@ function ProfitPicker({ input, calc, onChange }: { input: CalcInput; calc: Calc;
   return (
     <div className={styles.profit}>
       <div className={styles.profitRow}>
-        <div className="segmented" role="group" aria-label="How to take profit">
-          {PROFIT_WAYS.map((w) => <button key={w.id} type="button" aria-pressed={profit.by === w.id} onClick={() => set({ by: w.id })}>{w.label}</button>)}
+        <div className="segmented" role="group" aria-label={t("How to take profit")}>
+          {PROFIT_WAYS.map((w) => <button key={w.id} type="button" aria-pressed={profit.by === w.id} onClick={() => set({ by: w.id })}>{t(w.label)}</button>)}
         </div>
       </div>
       <div className={styles.profitRow}>
         {profit.by === "day" ? (
           <>
-            <NumberBox label="Profit days" value={calc.profitDays} onChange={(v) => onChange({ ...input, profitDays: v })} width={72} />
-            <span className={styles.unit}>days ×</span>
-            <NumberBox label="Profit per day" value={profit.amount} onChange={(v) => set({ amount: v })} prefix={currencySymbol()} width={120} />
-            <span className={cx(styles.unit, styles.grow)}>/day</span>
+            <NumberBox label={t("Profit days")} value={calc.profitDays} onChange={(v) => onChange({ ...input, profitDays: v })} width={72} />
+            <span className={styles.unit}>{t("days ×")}</span>
+            <NumberBox label={t("Profit per day")} value={profit.amount} onChange={(v) => set({ amount: v })} prefix={currencySymbol()} width={120} />
+            <span className={cx(styles.unit, styles.grow)}>{t("/day")}</span>
             {input.profitDays !== null && input.profitDays !== calc.crewDays && (
-              <button type="button" className={styles.reset} onClick={() => onChange({ ...input, profitDays: null })}>Crew days: {formatNumber(calc.crewDays)}</button>
+              <button type="button" className={styles.reset} onClick={() => onChange({ ...input, profitDays: null })}>{t("Crew days: {days}", { days: formatNumber(calc.crewDays) })}</button>
             )}
           </>
         ) : profit.by === "percent" ? (
           <>
-            <NumberBox label="Profit percent of cost" value={profit.amount} onChange={(v) => set({ amount: v })} width={72} />
-            <span className={cx(styles.unit, styles.grow)}>% of {formatMoney(calc.cost)}</span>
+            <NumberBox label={t("Profit percent of cost")} value={profit.amount} onChange={(v) => set({ amount: v })} width={72} />
+            <span className={cx(styles.unit, styles.grow)}>{t("% of {cost}", { cost: formatMoney(calc.cost) })}</span>
           </>
         ) : (
           <span className={cx(styles.areaNote, styles.grow)}>
-            No profit line: it's in your prices, where Crewtavo can't see it. So this quote and its job show a 0% margin (or just what the minimum charge adds). That's expected, not a mistake.
+            {t("No profit line: it's in your prices, where Crewtavo can't see it. So this quote and its job show a 0% margin (or just what the minimum charge adds). That's expected, not a mistake.")}
           </span>
         )}
         <span className={styles.lineTotal}>{formatMoney(calc.profit)}</span>
       </div>
       <div className={styles.profitRow}>
-        <span className={styles.fieldLabel}>Minimum charge</span>
-        <NumberBox label="Minimum charge" value={input.minimum} onChange={(minimum) => onChange({ ...input, minimum })} prefix={currencySymbol()} width={120} />
-        <span className={cx(styles.areaNote, styles.grow)}>{calc.toMinimum > 0 ? `This job comes up ${formatMoney(calc.toMinimum)} to reach it.` : "A smaller job is brought up to this."}</span>
+        <span className={styles.fieldLabel}>{t("Minimum charge")}</span>
+        <NumberBox label={t("Minimum charge")} value={input.minimum} onChange={(minimum) => onChange({ ...input, minimum })} prefix={currencySymbol()} width={120} />
+        <span className={cx(styles.areaNote, styles.grow)}>{calc.toMinimum > 0 ? t("This job comes up {amount} to reach it.", { amount: formatMoney(calc.toMinimum) }) : t("A smaller job is brought up to this.")}</span>
       </div>
     </div>
   );
@@ -692,6 +712,8 @@ function QuoteDialog({ setup, input, calc, data, notes, onClose }: { setup: Calc
   const [noClient, setNoClient] = useState(false);
   useEffect(() => setPropertyId(null), [client?.id]);
   const job = jobName(setup, input);
+  const shownJob = calcText(job);
+  const exampleTitle = pavingQuoteTitleText(pavingQuoteTitleForSave(job, "12 Main St", setup.locale)); // i18n-ignore: an example street address
 
   const create = useMutation({
     meta: { inline: true },
@@ -706,7 +728,7 @@ function QuoteDialog({ setup, input, calc, data, notes, onClose }: { setup: Calc
             company_id: company.id,
             client_id: client!.id,
             property_id: propertyId,
-            title: title.trim() || (street ? `${job} at ${street}` : job),
+            title: title.trim() || pavingQuoteTitleForSave(job, street, setup.locale),
             work_kind: "paving",
             tax_rate: Number(settings.default_tax_rate ?? 0),
             valid_until: addDaysIso(todayIn(company.timezone), Number(settings.quote_valid_days ?? 30)),
@@ -728,7 +750,7 @@ function QuoteDialog({ setup, input, calc, data, notes, onClose }: { setup: Calc
 
   return (
     <>
-      <Dialog open onClose={onClose} title="Turn into quote" description={`${job} for ${formatMoneyCents(calc.total)}. Pick who it's for, and the quote opens ready to send.`}>
+      <Dialog open onClose={onClose} title={t("Turn into quote")} description={t("{job} for {amount}. Pick who it's for, and the quote opens ready to send.", { job: shownJob, amount: formatMoneyCents(calc.total) })}>
         <form
           onSubmit={(e: FormEvent<HTMLFormElement>) => {
             e.preventDefault();
@@ -736,28 +758,28 @@ function QuoteDialog({ setup, input, calc, data, notes, onClose }: { setup: Calc
             setNoClient(true);
           }}
         >
-          <Field label="Client" error={noClient && !client ? "Pick who it's for, or type a name to add them." : null}>
+          <Field label={t("Client")} error={noClient && !client ? t("Pick who it's for, or type a name to add them.") : null}>
             <ClientPicker value={client} onChange={setClient} />
           </Field>
           {client && (
-            <Field label="Property">
+            <Field label={t("Property")}>
               <div className={styles.property}>
                 <PropertySelect clientId={client.id} value={propertyId} onChange={setPropertyId} />
-                <button type="button" className={styles.addLink} onClick={() => setAddingAddress(true)}><Icon name="plus" size={14} />Add an address</button>
+                <button type="button" className={styles.addLink} onClick={() => setAddingAddress(true)}><Icon name="plus" size={14} />{t("Add an address")}</button>
               </div>
             </Field>
           )}
-          <Field label="Project name" optional hint={`For example: ${job} at 12 Main St.`}>
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder={job} />
+          <Field label={t("Project name")} optional hint={t("For example: {title}.", { title: exampleTitle })}>
+            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder={shownJob} />
           </Field>
           <div className="callout">
             <Icon name="lock" size={16} />
-            <span className="grow">The client sees one line, <strong>{job}</strong>, with the area and the material amounts. Your worksheet, with its prices, crew days and profit, stays with your office on the quote and its job.</span>
+            <span className="grow"><T text="The client sees one line, <strong>{job}</strong>, with the area and the material amounts. Your worksheet, with its prices, crew days and profit, stays with your office on the quote and its job." job={shownJob} strong={(inner) => <strong>{inner}</strong>} /></span>
           </div>
           <FormError error={create.error} />
           <div className="form-actions">
-            <Button onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="primary" icon="send" loading={create.isPending}>Make the quote</Button>
+            <Button onClick={onClose}>{t("Cancel")}</Button>
+            <Button type="submit" variant="primary" icon="send" loading={create.isPending}>{t("Make the quote")}</Button>
           </div>
         </form>
       </Dialog>
@@ -770,20 +792,20 @@ function QuoteDialog({ setup, input, calc, data, notes, onClose }: { setup: Calc
 function JobTypeDialog({ pending, error, onClose, onSave }: { pending: boolean; error: unknown; onClose: () => void; onSave: (name: string) => void }) {
   const [name, setName] = useState("");
   return (
-    <Dialog open onClose={onClose} title="Save as a job type" description="Its depths, rates and days fill in when someone picks it, for everyone in your business." size="sm">
+    <Dialog open onClose={onClose} title={t("Save as a job type")} description={t("Its depths, rates and days fill in when someone picks it, for everyone in your business.")} size="sm">
       <form
         onSubmit={(e: FormEvent<HTMLFormElement>) => {
           e.preventDefault();
           if (name.trim()) onSave(name.trim());
         }}
       >
-        <Field label="Name">
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder="Driveway with a circle" />
+        <Field label={t("Name")}>
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder={t("Driveway with a circle")} />
         </Field>
         <FormError error={error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="check" loading={pending}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="check" loading={pending}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>

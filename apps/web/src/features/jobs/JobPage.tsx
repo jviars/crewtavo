@@ -47,6 +47,7 @@ import { ShowcaseDialog } from "../marketing/ShowcaseDialog";
 import { JobChecklists } from "./FilledChecklists";
 import { PlansCard } from "../plans/PlansCard";
 import { WorksheetsCard } from "../paving/WorksheetsCard";
+import { weatherRisksText } from "../paving/weatherText";
 import { PropertyEquipment } from "../clients/PropertyEquipment";
 import { InvoiceJobDialog, JobDetailsDialog, PauseJobDialog, type JobRecord } from "./JobDialogs";
 import { JobDiscountNote } from "./JobDiscountNote";
@@ -630,7 +631,7 @@ export function JobPage() {
                           v.invoice_id && t("Invoiced", { context: "visit" }),
                         ]}
                       />
-                      {v.hold_reason && <div className={styles.hold}>{t("Weather: {reason}", { reason: v.hold_reason })}</div>}
+                      {v.hold_reason && <div className={styles.hold}>{t("Weather: {reason}", { reason: weatherRisksText(v.hold_reason) })}</div>}
                       <VisitExtraLines extras={visitExtras.get(v.id) ?? []} visit={v} />
                     </div>
                     <span className="rel-end"><StatusPill label={statusText("visit", v.status)} tone={visitTone(v.status)} /></span>

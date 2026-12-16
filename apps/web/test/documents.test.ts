@@ -126,6 +126,8 @@ describe("words and numbers on the page", () => {
     expect(quantityLabel(2, "box")).toBe("2 boxes");
     expect(quantityLabel(1.5, "hr")).toBe("1.5 hr");
     expect(quantityLabel(2, "hours")).toBe("2 hr");
+    expect(quantityLabel(1, "job")).toBe("1 job");
+    expect(quantityLabel(2, "job")).toBe("2 jobs");
     expect(quantityLabel(0.333, "visit")).toBe("0.33 visits");
   });
 
@@ -428,6 +430,8 @@ describe("a document in the client's language", () => {
       { name: "Pago 2", due: "Cuando termine el trabajo", amount: 450 },
     ]);
     expect(doc.repeats).toBe("Cada 2 semanas: martes (de abril a octubre)");
+    // A paving calculator's standard generated option name translates; a typed one still doesn't.
+    expect(quoteDocument(quote, quoteLines, { locale: "es", choice: { name: "Mill and overlay", tier: null } }).facts).toEqual(["Su elección: Fresado y sobrecapa"]);
     // The business's own message stays as typed; only the fixed words around it translate.
     expect(doc.notes).toBe("Thanks for having us out.\n\nNo incluye: Drip edge.");
   });
@@ -447,9 +451,12 @@ describe("a document in the client's language", () => {
     expect(html).not.toContain("Terms and conditions");
     expect(html).toContain("Architectural shingle roof");
     expect(html).toContain("Thanks for having us out.");
-    // Quantities are never pluralized with English endings.
+    // Quantities are never pluralized with English endings; the app's flat-rate unit reads in Spanish.
     expect(html).toContain("24.2 sq");
     expect(html).not.toContain("squares");
+    expect(quantityLabel(1, "job", "es")).toBe("1 trabajo");
+    expect(quantityLabel(2, "job", "es")).toBe("2 trabajos");
+    expect(quantityLabel(2, "bucket", "es")).toBe("2 bucket");
   });
 
   it("keeps the business's own terms as typed in a Spanish document", () => {

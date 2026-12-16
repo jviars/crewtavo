@@ -10,7 +10,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { choiceTotalText, clientAutopayRefusal, clientMaybeName, invoiceKickText, moveVisitDraft, quoteKickText, type InvoiceView } from "../src/features/hub/document";
+import { choiceTotalText, clientAutopayRefusal, clientMaybeName, clientProjectTitle, invoiceKickText, moveVisitDraft, quoteKickText, type InvoiceView, type QuoteView } from "../src/features/hub/document";
 import { HubPage } from "../src/features/hub/HubPage";
 import { PlanCard } from "../src/features/hub/HubPlan";
 import { HubReviews } from "../src/features/hub/HubReviews";
@@ -49,6 +49,29 @@ function invoiceView(): InvoiceView {
 function hubInvoice() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(["hub", "tok"], invoiceView());
+  return renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(MemoryRouter, { initialEntries: ["/hub/tok"] }, createElement(Routes, null, createElement(Route, { path: "/hub/:token", element: createElement(HubPage) }))),
+    ),
+  );
+}
+
+function quoteView(title: string): QuoteView {
+  return {
+    kind: "quote", home: null, company, template: {}, contract: null, drawings: [], preview: false,
+    quote: {
+      id: "q1", number: 12, status: "sent", title, message: null, subtotal: 45, discount_amount: 0, promo: null, tax_rate: 0, tax_amount: 0, total: 45,
+      deposit_amount: 0, valid_until: null, sent_at: "2026-10-22T15:00:00Z", approved_at: null, client: { display_name: "Pat Lee" }, property: null, range: null,
+      lines: [{ id: "l1", name: "Weekly mow", description: null, quantity: 1, unit: "visit", unit_price: 45, optional: false, selected: true }],
+    },
+  };
+}
+
+function hubQuote(title: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(["hub", "tok"], quoteView(title));
   return renderToStaticMarkup(
     createElement(
       QueryClientProvider,
@@ -152,6 +175,18 @@ describe("the Client Hub in Spanish", () => {
     expect(html).toContain("Su plan");
     expect(html).toContain("Servicio");
     expect(html).toContain("Servicio a $20.00, precio para miembros");
+  });
+
+  it("shows a generated trade project title in Spanish on a quote link, while a typed title stays as typed", () => {
+    setLanguageChoice(true);
+    setLocale("es");
+    const html = text(hubQuote("Mill and overlay at 12 Main St"));
+    expect(html).toContain("Fresado y sobrecapa en 12 Main St");
+    expect(html).not.toContain("Mill and overlay at 12 Main St");
+    expect(text(hubQuote("Surface mix at 12 Main St"))).toContain("Surface mix at 12 Main St");
+    expect(clientProjectTitle("Roof at 12 Oak St")).toBe("Techo de 12 Oak St");
+    setLocale("en");
+    expect(text(hubQuote("Mill and overlay at 12 Main St"))).toContain("Mill and overlay at 12 Main St");
   });
 
   it("translates the fixed fallback reviewer name and leaves real reviewers unchanged", () => {

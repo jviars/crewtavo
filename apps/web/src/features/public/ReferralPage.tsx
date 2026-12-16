@@ -84,7 +84,7 @@ export function ReferralPage() {
                     <h2 id="referral-you" className={k.legend}>{t("How to reach you")}</h2>
                     <div className={k.grid2}>
                       <Field className={k.full} label={t("Your name")} requiredMessage={t("Enter your name, so we know who to reply to.")}><input className="input" value={f.name} onChange={set("name")} required minLength={2} maxLength={120} autoComplete="name" /></Field>
-                      <Field label="Email" error={tried && missingContact ? t("Add an email or a phone number, so we can reach you.") : null}><input className="input" type="email" value={f.email} onChange={set("email")} maxLength={200} autoComplete="email" /></Field>
+                      <Field label={t("Email")} error={tried && missingContact ? t("Add an email or a phone number, so we can reach you.") : null}><input className="input" type="email" value={f.email} onChange={set("email")} maxLength={200} autoComplete="email" /></Field>
                       <Field label={t("Phone")} hint={view.data.company.texts ? textDisclosure(view.data.company.name) : undefined}><input className="input" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: formatPhoneTyping(e.target.value) })} maxLength={30} autoComplete="tel" /></Field>
                     </div>
                     {missingContact && !tried && (f.name || f.line1) && <p className={k.note}>{t("Add an email or phone number so we can reach you.")}</p>}

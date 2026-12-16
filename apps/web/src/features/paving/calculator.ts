@@ -12,23 +12,48 @@
  * priced with, so a price changed later never changes an old bid.
  */
 import { lineTotal, toCents } from "@crewtavo/core/money";
-import { isPavingWork, type LinePart, type PavingWork } from "@crewtavo/core/paving";
+import { languageChoice, msg, t } from "@/lib/i18n";
+import { isPavingWork, PAVING_CALCULATOR_ES, type LinePart, type PavingWork } from "@crewtavo/core/paving";
 
 /** How an item's amount is figured. Tons and gallons come from the area, trucking from the tons; the rest are typed. */
 export const BASES = {
-  depth: { label: "Tons, by depth", unit: "ton", per: "in deep", material: true },
-  spread_lb: { label: "Tons, by pounds per sq yd", unit: "ton", per: "lb per sq yd", material: true },
-  spread_gal: { label: "Gallons, by gallons per sq yd", unit: "gal", per: "gal per sq yd", material: true },
-  area_sqyd: { label: "The whole area, per sq yd", unit: "sq yd", per: null, material: false },
-  area_sqft: { label: "The whole area, per sq ft", unit: "sq ft", per: null, material: false },
-  haul: { label: "Per ton hauled (every ton on the job)", unit: "ton", per: null, material: false },
-  length: { label: "By the foot", unit: "ft", per: null, material: false },
-  days: { label: "By the day", unit: "day", per: null, material: false },
-  count: { label: "Each", unit: "ea", per: null, material: false },
-  flat: { label: "Once per job", unit: "ea", per: null, material: false },
+  depth: { label: msg("Tons, by depth"), unit: "ton", per: msg("in deep"), material: true },
+  spread_lb: { label: msg("Tons, by pounds per sq yd"), unit: "ton", per: msg("lb per sq yd"), material: true },
+  spread_gal: { label: msg("Gallons, by gallons per sq yd"), unit: "gal", per: msg("gal per sq yd"), material: true },
+  area_sqyd: { label: msg("The whole area, per sq yd"), unit: "sq yd", per: null, material: false },
+  area_sqft: { label: msg("The whole area, per sq ft"), unit: "sq ft", per: null, material: false },
+  haul: { label: msg("Per ton hauled (every ton on the job)"), unit: "ton", per: null, material: false },
+  length: { label: msg("By the foot"), unit: "ft", per: null, material: false },
+  days: { label: msg("By the day"), unit: "day", per: null, material: false },
+  count: { label: msg("Each"), unit: "ea", per: null, material: false },
+  flat: { label: msg("Once per job"), unit: "ea", per: null, material: false },
 } as const;
 export type Basis = keyof typeof BASES;
 export const BASIS_IDS = Object.keys(BASES) as Basis[];
+
+/** The standard setup's editable names and headings, and the canonical words blank ones become. */
+const standardCalcTexts = (): string[] => [
+  ...DEFAULT_SETUP.items.flatMap((item) => [item.name, item.section, ...(item.choices ?? []).map((choice) => choice.label)]),
+  ...DEFAULT_SETUP.jobs.map((job) => job.name),
+  msg("Paving"),
+  msg("Item"),
+  msg("Other"),
+  msg("Materials"),
+  msg("Job"),
+];
+
+/** A standard calculator word for display; the job word is the work, not the nav's shorter "Pavimento". */
+const standardText = (text: string) => (text === "Paving" ? t("Paving", { context: "calculator" }) : t(text));
+
+/** A standard calculator name or heading for display. Anything else is the business's own text and stays as typed. */
+export const calcText = (text: string) => (standardCalcTexts().includes(text) ? standardText(text) : text);
+
+/** Editable calculator setup text as saved: a standard name left as its translation is still the standard's canonical English. */
+export function canonicalCalcText(text: string): string {
+  const clean = text.trim();
+  for (const standard of standardCalcTexts()) if (clean === standard || clean === standardText(standard)) return standard;
+  return text;
+}
 const AREA_PICKS: readonly Basis[] = ["depth", "spread_lb", "spread_gal", "area_sqyd", "area_sqft"];
 /** Picked for each job from the area (a depth, a rate, on or off): what a job type sets. */
 export const fromArea = (basis: Basis) => AREA_PICKS.includes(basis);
@@ -99,6 +124,12 @@ export interface CalcSetup {
   waste: number;
   /** The least a job is priced at (0: none). */
   minimum: number;
+  /**
+   * The language a starter setup was written in, so the fixed words its scope sentence is built
+   * with stay in that language after it's saved on a worksheet. Left out on the canonical English
+   * setup (and on setups saved before the calculator had Spanish).
+   */
+  locale?: "es";
 }
 
 /**
@@ -108,42 +139,42 @@ export interface CalcSetup {
  */
 export const DEFAULT_SETUP: CalcSetup = {
   items: [
-    { id: "top", name: "Top coat asphalt", section: "Asphalt", basis: "depth", price: 100, weight: DEFAULT_WEIGHT, work: "asphalt" },
-    { id: "intermediate", name: "Intermediate asphalt", section: "Asphalt", basis: "depth", price: 92, weight: DEFAULT_WEIGHT, work: "asphalt" },
-    { id: "base", name: "Base asphalt", section: "Asphalt", basis: "depth", price: 91, weight: DEFAULT_WEIGHT, work: "asphalt" },
-    { id: "stone21a", name: "Crusher run base stone (21A)", section: "Stone and tar", basis: "depth", price: 30, weight: DEFAULT_WEIGHT, work: "stone" },
-    { id: "stone8", name: "Chip stone, 3/8 inch (#8), top layer", section: "Stone and tar", basis: "spread_lb", price: 30, work: "tar_chip" },
-    { id: "stone68", name: "Chip stone, 3/4 inch (#68), prime coat", section: "Stone and tar", basis: "spread_lb", price: 31 },
+    { id: "top", name: msg("Top coat asphalt"), section: msg("Asphalt"), basis: "depth", price: 100, weight: DEFAULT_WEIGHT, work: "asphalt" },
+    { id: "intermediate", name: msg("Intermediate asphalt"), section: msg("Asphalt"), basis: "depth", price: 92, weight: DEFAULT_WEIGHT, work: "asphalt" },
+    { id: "base", name: msg("Base asphalt"), section: msg("Asphalt"), basis: "depth", price: 91, weight: DEFAULT_WEIGHT, work: "asphalt" },
+    { id: "stone21a", name: msg("Crusher run base stone (21A)"), section: msg("Stone and tar"), basis: "depth", price: 30, weight: DEFAULT_WEIGHT, work: "stone" },
+    { id: "stone8", name: msg("Chip stone, 3/8 inch (#8), top layer"), section: msg("Stone and tar"), basis: "spread_lb", price: 30, work: "tar_chip" },
+    { id: "stone68", name: msg("Chip stone, 3/4 inch (#68), prime coat"), section: msg("Stone and tar"), basis: "spread_lb", price: 31 },
     {
       id: "liquid",
-      name: "Liquid asphalt emulsion (CRS-2)",
-      section: "Stone and tar",
+      name: msg("Liquid asphalt emulsion (CRS-2)"),
+      section: msg("Stone and tar"),
       basis: "spread_gal",
       price: 4.5,
-      choices: [{ label: "Tack coat", value: 0.1 }, { label: "Over existing tar", value: 0.3 }, { label: "New tar", value: 0.4 }],
+      choices: [{ label: msg("Tack coat"), value: 0.1 }, { label: msg("Over existing tar"), value: 0.3 }, { label: msg("New tar"), value: 0.4 }],
     },
     {
       id: "mill",
-      name: "Milling",
-      section: "Milling and prep",
+      name: msg("Milling"),
+      section: msg("Milling and prep"),
       basis: "area_sqyd",
       price: 0,
       choices: [{ label: '1"', value: 1, price: 0 }, { label: '1.5"', value: 1.5, price: 5 }, { label: '2"', value: 2, price: 6 }, { label: '3"', value: 3, price: 0 }, { label: '4"', value: 4, price: 0 }],
       work: "milling",
     },
-    { id: "fabric", name: "Fabric", section: "Milling and prep", basis: "area_sqyd", price: 2.75 },
-    { id: "sawCut", name: "Saw cutting", section: "Milling and prep", basis: "length", price: 0 },
-    { id: "fullCrew", name: "Full crew", section: "Crew and trucks", basis: "days", price: 5000, crew: true },
-    { id: "halfCrew", name: "Half crew", section: "Crew and trucks", basis: "days", price: 2500, crew: true },
-    { id: "truck", name: "Truck hire", section: "Crew and trucks", basis: "days", price: 800 },
-    { id: "trucking", name: "Trucking", section: "Crew and trucks", basis: "haul", price: 0 },
-    { id: "mobilization", name: "Mobilization", section: "Crew and trucks", basis: "flat", price: 0 },
+    { id: "fabric", name: msg("Fabric"), section: msg("Milling and prep"), basis: "area_sqyd", price: 2.75 },
+    { id: "sawCut", name: msg("Saw cutting"), section: msg("Milling and prep"), basis: "length", price: 0 },
+    { id: "fullCrew", name: msg("Full crew"), section: msg("Crew and trucks"), basis: "days", price: 5000, crew: true },
+    { id: "halfCrew", name: msg("Half crew"), section: msg("Crew and trucks"), basis: "days", price: 2500, crew: true },
+    { id: "truck", name: msg("Truck hire"), section: msg("Crew and trucks"), basis: "days", price: 800 },
+    { id: "trucking", name: msg("Trucking"), section: msg("Crew and trucks"), basis: "haul", price: 0 },
+    { id: "mobilization", name: msg("Mobilization"), section: msg("Crew and trucks"), basis: "flat", price: 0 },
   ],
   jobs: [
-    { id: "overlay", name: "Mill and overlay", values: { mill: 2, liquid: 0.1, top: 2 } },
-    { id: "pave", name: "New asphalt paving", values: { stone21a: 8, top: 2 } },
-    { id: "chip", name: "Tar and chip", values: { liquid: 0.4, stone8: 35 } },
-    { id: "gravel", name: "Gravel", values: { stone21a: 8 } },
+    { id: "overlay", name: msg("Mill and overlay"), values: { mill: 2, liquid: 0.1, top: 2 } },
+    { id: "pave", name: msg("New asphalt paving"), values: { stone21a: 8, top: 2 } },
+    { id: "chip", name: msg("Tar and chip"), values: { liquid: 0.4, stone8: 35 } },
+    { id: "gravel", name: msg("Gravel"), values: { stone21a: 8 } },
   ],
   profit: { by: "day", amount: 7000 },
   waste: 0,
@@ -156,6 +187,26 @@ export const DEFAULT_SETUP: CalcSetup = {
  * they pick one in Set up.
  */
 const STANDARD_WORK = new Map(DEFAULT_SETUP.items.flatMap((i) => (i.work ? [[i.id, { basis: i.basis, work: i.work }] as const] : [])));
+
+/**
+ * The standard setup in the business's own language. Spanish is written out rather than run through
+ * t(): it is starter business data, so it has to be right even before the Spanish catalog is loaded.
+ */
+export function starterSetup(locale: unknown): CalcSetup {
+  const setup = structuredClone(DEFAULT_SETUP);
+  if (locale !== "es") return setup;
+  return {
+    ...setup,
+    locale: "es",
+    items: setup.items.map((item) => ({
+      ...item,
+      name: PAVING_CALCULATOR_ES.items[item.name as keyof typeof PAVING_CALCULATOR_ES.items] ?? item.name,
+      section: PAVING_CALCULATOR_ES.sections[item.section as keyof typeof PAVING_CALCULATOR_ES.sections] ?? item.section,
+      ...(item.choices ? { choices: item.choices.map((choice) => ({ ...choice, label: PAVING_CALCULATOR_ES.choices[choice.label as keyof typeof PAVING_CALCULATOR_ES.choices] ?? choice.label })) } : {}),
+    })),
+    jobs: setup.jobs.map((job) => ({ ...job, name: PAVING_CALCULATOR_ES.jobs[job.name as keyof typeof PAVING_CALCULATOR_ES.jobs] ?? job.name })),
+  };
+}
 
 export interface Side {
   length: number;
@@ -295,9 +346,9 @@ export function leftOut(setup: CalcSetup, input: CalcInput, calc: Calc): string 
   if (!calc.total) return null;
   const noCrew = calc.crewDays === 0 && setup.items.some((i) => i.basis === "days" && i.crew);
   const noProfit = input.profit.by !== "none" && calc.profit === 0;
-  if (noCrew && noProfit) return "No crew days yet, so this price has no crew time and no profit in it.";
-  if (noCrew) return "No crew days yet, so this price has no crew time in it.";
-  return noProfit ? "This price has no profit in it." : null;
+  if (noCrew && noProfit) return t("No crew days yet, so this price has no crew time and no profit in it.");
+  if (noCrew) return t("No crew days yet, so this price has no crew time in it.");
+  return noProfit ? t("This price has no profit in it.") : null;
 }
 
 /** A fresh job: the first job type picked, trucking and mobilization on when they have prices, nothing else filled in. */
@@ -334,7 +385,7 @@ export function keptOverrides(before: Calc, after: Calc, overrides: Overrides): 
 export const sectionsOf = (setup: CalcSetup) => [...new Set(setup.items.map((i) => i.section))];
 
 /** What the quote line is called: the job type, or plain "Paving". */
-export const jobName = (setup: CalcSetup, input: CalcInput) => setup.jobs.find((j) => j.id === input.job)?.name ?? "Paving";
+export const jobName = (setup: CalcSetup, input: CalcInput) => setup.jobs.find((j) => j.id === input.job)?.name ?? (setup.locale === "es" ? PAVING_CALCULATOR_ES.words.paving : msg("Paving"));
 
 /**
  * What the quote line is made of, kept on it (quote_line_items.parts) and on the job's line after:
@@ -381,7 +432,7 @@ const text = (v: unknown, fallback: string, max = 80) => (typeof v === "string" 
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const numbers = (v: unknown) => Object.fromEntries(Object.entries(record(v)).filter(([, n]) => typeof n === "number" && Number.isFinite(n) && n >= 0)) as Record<string, number>;
 
-function parseItem(raw: unknown, i: number): CalcItem | null {
+function parseItem(raw: unknown, i: number, locale: unknown = null): CalcItem | null {
   const r = record(raw);
   const basis = BASIS_IDS.includes(r.basis as Basis) ? (r.basis as Basis) : null;
   if (!basis) return null;
@@ -398,8 +449,8 @@ function parseItem(raw: unknown, i: number): CalcItem | null {
   const work = isPavingWork(r.work) ? r.work : r.work === null ? null : standard?.basis === basis ? standard.work : undefined;
   return {
     id,
-    name: text(r.name, "Item"),
-    section: text(r.section, "Other", 40),
+    name: text(r.name, locale === "es" ? PAVING_CALCULATOR_ES.words.item : msg("Item")),
+    section: text(r.section, locale === "es" ? PAVING_CALCULATOR_ES.words.other : msg("Other"), 40),
     basis,
     price: amount(r.price),
     ...(basis === "depth" ? { weight: amount(r.weight, DEFAULT_WEIGHT) || DEFAULT_WEIGHT } : {}),
@@ -415,22 +466,29 @@ const parseProfit = (raw: unknown, fallback: Profit): Profit => {
 };
 
 /** A setup as saved, with anything that isn't one dropped; the standard setup when there's none. */
-export function parseSetup(raw: unknown): CalcSetup {
+export function parseSetup(raw: unknown, locale: unknown = null): CalcSetup {
   const r = record(raw);
-  if (!Array.isArray(r.items)) return structuredClone(DEFAULT_SETUP);
+  // The business's language starts a setup that isn't there; one already saved keeps the language
+  // it was written in (locale), so an English setup in a Spanish business doesn't gain Spanish blanks.
+  const starterLocale = r.locale === "es" || locale === "es" ? "es" : null;
+  if (!Array.isArray(r.items)) return starterSetup(starterLocale);
+  const setupLocale = r.locale === "es" ? "es" : null;
   const seen = new Set<string>();
-  const items = r.items.map(parseItem).filter((i): i is CalcItem => i !== null && !seen.has(i.id) && Boolean(seen.add(i.id)));
+  const items = r.items.map((item, i) => parseItem(item, i, setupLocale)).filter((i): i is CalcItem => i !== null && !seen.has(i.id) && Boolean(seen.add(i.id)));
   const jobs = Array.isArray(r.jobs)
     ? r.jobs.flatMap((j, i): JobType[] => {
         const o = record(j);
-        return [{ id: text(o.id, `job-${i}`, 40), name: text(o.name, "Job"), values: numbers(o.values) }];
+        return [{ id: text(o.id, `job-${i}`, 40), name: text(o.name, setupLocale === "es" ? PAVING_CALCULATOR_ES.words.job : msg("Job")), values: numbers(o.values) }];
       })
     : [];
-  return { items, jobs, profit: parseProfit(r.profit, DEFAULT_SETUP.profit), waste: Math.min(amount(r.waste), 100), minimum: amount(r.minimum) };
+  return { items, jobs, profit: parseProfit(r.profit, starterSetup(setupLocale).profit), waste: Math.min(amount(r.waste), 100), minimum: amount(r.minimum), ...(r.locale === "es" ? { locale: "es" as const } : {}) };
 }
 
+/** The language the calculator's starter content is written in for this business. */
+export const calculatorLocale = (settings: unknown) => (languageChoice() && record(settings).locale === "es" ? "es" : null);
+
 /** The business's setup, from companies.settings. */
-export const setupFrom = (settings: unknown) => parseSetup(record(settings).paving_calculator);
+export const setupFrom = (settings: unknown) => parseSetup(record(settings).paving_calculator, calculatorLocale(settings));
 
 /** A worksheet as saved, or null when it isn't one. */
 export function parseWorksheet(raw: unknown): WorksheetData | null {
@@ -466,17 +524,21 @@ const UNIT_WORDS: Record<string, [string, string]> = { ton: ["ton", "tons"], gal
  * What the job is, in words the client can read on the proposal: the area and the work, with the
  * amounts of material but none of the prices, days or profit.
  */
-export function scopeText(calc: Calc): string {
+export function scopeText(calc: Calc, locale: unknown = null): string {
+  const es = locale === "es";
+  const words: Record<string, readonly [string, string]> = es ? PAVING_CALCULATOR_ES.units : UNIT_WORDS;
   const parts = calc.lines.flatMap((l) => {
     // Days, trucking and mobilization are how the job gets done, not what the client gets.
     if (l.quantity <= 0 || l.item.basis === "days" || l.item.basis === "haul" || l.item.basis === "flat") return [];
     const choice = l.item.choices?.find((c) => c.value === l.value);
     if (l.item.basis === "area_sqyd" || l.item.basis === "area_sqft") return [choice ? `${l.item.name} (${choice.label})` : l.item.name];
-    const [one, many] = UNIT_WORDS[l.unit] ?? [l.unit, l.unit];
-    const depth = l.item.basis === "depth" && l.value > 0 && l.quantity === l.worked ? `, ${n(l.value)}" deep` : "";
+    const [one, many] = words[l.unit] ?? [l.unit, l.unit];
+    const depth = l.item.basis === "depth" && l.value > 0 && l.quantity === l.worked ? (es ? PAVING_CALCULATOR_ES.scopeDepth(n(l.value)) : `, ${n(l.value)}" deep`) : "";
     return [`${l.item.name}${depth}: ${n(l.quantity)}${one ? ` ${l.quantity === 1 ? one : many}` : ""}`];
   });
-  return [`${n(calc.sqft)} sq ft (${n(Math.round(calc.sqyd))} sq yd)`, ...parts].join(". ") + ".";
+  const lead = es ? PAVING_CALCULATOR_ES.scopeLead(n(calc.sqft), n(Math.round(calc.sqyd))) : `${n(calc.sqft)} sq ft (${n(Math.round(calc.sqyd))} sq yd)`; // i18n-ignore: canonical English, or written by the Spanish helper
+  // i18n-ignore: canonical client-line text, translated by shape where shown; a Spanish starter writes Spanish here
+  return [lead, ...parts].join(". ") + ".";
 }
 
 /**
@@ -491,7 +553,7 @@ export const laborOf = (calc: Calc) => Math.min(calc.cost, calc.lines.reduce((t,
  */
 export const quoteLine = (setup: CalcSetup, input: CalcInput, calc: Calc) => ({
   name: jobName(setup, input),
-  description: scopeText(calc),
+  description: scopeText(calc, setup.locale),
   quantity: 1,
   unit: "job",
   unit_price: calc.total,

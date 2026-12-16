@@ -60,13 +60,15 @@ export const COVERED = [
   // screens, which "See every truck" and a scanned shelf label open; its order screens are the office's), plans, paperwork,
   // sending an invoice.
   ...["plans/FieldPlans.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "subs/paperwork.ts", "public/PaperworkPage.tsx"].map((f) => `apps/web/src/features/${f}`),
-  ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "publicApi.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts"].map((f) => `apps/web/src/lib/${f}`),
+  ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "publicApi.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts", "units.ts"].map((f) => `apps/web/src/lib/${f}`),
   // Roofing: the office's projects, packages, catalog and materials, and the iPad visit (pricing with the homeowner,
   // signing together, and the signed copy), with the shared estimate pieces under the same folder.
   "apps/web/src/features/roofing",
   "apps/web/src/features/materials",
-  // The shared trade pieces roofing builds its project pages from; the rest of paving is its own milestone.
-  ...["paving/NewTakeoffDialog.tsx", "paving/TradeParts.tsx", "dispatch/CrewFit.tsx"].map((f) => `apps/web/src/features/${f}`),
+  // Paving's office screens: projects, the calculator and its setup, worksheets and the printout.
+  "apps/web/src/features/paving",
+  // The shared dispatch piece the trade pages build their scheduling from.
+  "apps/web/src/features/dispatch/CrewFit.tsx",
   // The office's front screens: Home, requests, clients (with a client's page, the import and duplicates) and the sales board.
   "apps/web/src/features/home",
   "apps/web/src/features/requests",
@@ -91,11 +93,11 @@ const TEXT_PROPS = new Set([
   "eyebrow", "detail", "summary", "doneLabel", "saveLabel", "submitLabel", "busyLabel", "addLabel", "lede", "body", "slowHint", "requiredMessage",
 ]);
 /** Object keys whose text people read (toasts' meta, confirm()'s question, a menu's items). */
-const TEXT_KEYS = new Set(["success", "error", "title", "body", "message", "label", "hint", "description", "confirmLabel", "cancelLabel", "placeholder", "empty", "note", "detail", "heading"]);
+const TEXT_KEYS = new Set(["success", "error", "title", "body", "message", "label", "hint", "description", "confirmLabel", "cancelLabel", "placeholder", "empty", "note", "detail", "heading", "end"]);
 /** Calls whose string arguments people read. */
 const TEXT_CALLS = /^(toast(\.\w+)?|alert|window\.alert|window\.confirm|window\.prompt|new Error|set(Problem|Error|Note|Message|Failed|Warning)|useDocumentTitle|done)$/;
 /** Text that reads the same in every language. */
-const SAME_EVERYWHERE = new Set(["Crewtavo", "Google", "Apple", "Android", "iPhone", "iPad", "Stripe", "Railway", "Claude", "PDF", "SMS", "GPS", "Email", "OK", "Windows", "Mac", "Edge", "Chrome", "Firefox", "Safari"]);
+const SAME_EVERYWHERE = new Set(["Crewtavo", "Google", "Apple", "Android", "iPhone", "iPad", "Stripe", "Railway", "Claude", "PDF", "PNG", "SMS", "GPS", "OK", "Windows", "Mac", "Edge", "Chrome", "Firefox", "Safari"]);
 
 const isTranslateCall = (node) =>
   ts.isCallExpression(node) &&

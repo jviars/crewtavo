@@ -22,7 +22,7 @@ import { optionBaseTotal, optionTotals, taxNameShown, taxPercent, taxRateFromPer
 import { isPackagePicturePath } from "@crewtavo/core/presets";
 import { quotePromoRule } from "@crewtavo/core/promos";
 import { parseRule } from "@crewtavo/core/recurrence";
-import { activityText } from "@crewtavo/core/i18n/patterns";
+import { activityText, translateError, translateLine } from "@crewtavo/core/i18n/patterns";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -56,6 +56,7 @@ import {
   contractTemplate,
   documentCompany,
   documentOptions,
+  documentTierWord,
   isSignedQuote,
   mySignatureKey,
   NO_CONTRACT,
@@ -723,7 +724,7 @@ export function QuotePage() {
 
   const totals = (
     <Section title={t("Totals")} className={styles.totalsSection}>
-      {viewedRow && <p className={styles.totalsFor}>{totalsCaption(viewedRow.name, { shown: viewed === q.option_id, signed })}</p>}
+      {viewedRow && <p className={styles.totalsFor}>{totalsCaption(translateLine(t.locale, viewedRow.name), { shown: viewed === q.option_id, signed })}</p>}
       <div className={cx("totals", styles.sum)}>
         {/* The figures roll to their new values as lines change, rather than snapping. */}
         <div className="line"><span>{t("Subtotal")}</span><AnimatedNumber value={tab.subtotal} format={MONEY_CENTS} /></div>
@@ -788,7 +789,7 @@ export function QuotePage() {
         </div>
         {percentDeposit && editable && !scheduled && <div className="line"><span>{t("Deposit amount")}</span><AnimatedNumber value={deposit} format={MONEY_CENTS} /></div>}
         {!percentDeposit && !scheduled && cap.name && editable && Number(q.deposit_amount) > cap.amount && (
-          <p className={styles.warn}>{t("That's more than {name} comes to ({amount}). Lower it so it fits whichever option they choose.", { name: cap.name, amount: formatMoneyCents(cap.amount) })}</p>
+          <p className={styles.warn}>{t("That's more than {name} comes to ({amount}). Lower it so it fits whichever option they choose.", { name: translateLine(t.locale, cap.name), amount: formatMoneyCents(cap.amount) })}</p>
         )}
         {/* A quote made from a template is valid for the usual days from then. */}
         {!isTemplate && (
@@ -988,7 +989,7 @@ export function QuotePage() {
             </div>
           }
         >
-          <div id={panelId} role={offers ? "tabpanel" : undefined} aria-label={viewedRow ? viewedRow.name : undefined}>
+          <div id={panelId} role={offers ? "tabpanel" : undefined} aria-label={viewedRow ? translateLine(t.locale, viewedRow.name) : undefined}>
             {view === "lines" && (
               <LineItems
                 table="quote_line_items"
@@ -1246,7 +1247,7 @@ function ChooseOptionDialog({ choices, initial, shownId, pricedOnSite, action, c
 }) {
   const group = useId();
   const [picked, setPicked] = useState(initial);
-  const nameOf = (id: string | null) => choices.find((c) => c.option.id === id)?.option.name ?? "";
+  const nameOf = (id: string | null) => translateLine(t.locale, choices.find((c) => c.option.id === id)?.option.name ?? "");
   const anyPriced = choices.some((c) => c.priced);
   return (
     <Dialog
@@ -1271,11 +1272,11 @@ function ChooseOptionDialog({ choices, initial, shownId, pricedOnSite, action, c
               <span className={styles.choiceText}>
                 {(tier || option.id === shownId) && (
                   <span className={styles.choiceChips}>
-                    {tier && <span className="chip">{tier}</span>}
+                    {tier && <span className="chip">{documentTierWord(tier, t)}</span>}
                     {option.id === shownId && <span className="chip chip-green">{t("Shown first")}</span>}
                   </span>
                 )}
-                <strong className={styles.choiceName}>{option.name}</strong>
+                <strong className={styles.choiceName}>{translateLine(t.locale, option.name)}</strong>
                 <span className={styles.choiceTotal}>{priced && total !== null ? formatMoneyCents(total) : t("No lines of its own yet")}</span>
               </span>
             </label>
@@ -1731,7 +1732,7 @@ function MeasurementsCard({ quoteId, propertyId, lat, lng, editable, onApplied }
       {!asking && <FormError error={apply.error} />}
       {apply.data && (
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12 }}>
-          {apply.data.lines.map((l, i) => <li key={`${i}-${l.name}`}>{l.name}: {l.error ? <span className="error-text">{l.error}</span> : measuredLine(l.field === "unit_price", l.value, l.depth_in)}</li>)}
+          {apply.data.lines.map((l, i) => <li key={`${i}-${l.name}`}>{translateLine(t.locale, l.name)}: {l.error ? <span className="error-text">{translateError(t.locale, l.error)}</span> : measuredLine(l.field === "unit_price", l.value, l.depth_in)}</li>)}
           {apply.data.lines.length === 0 && <li className="muted">{t("No lines on this quote use a formula.")}</li>}
         </ul>
       )}
@@ -1746,7 +1747,7 @@ function MeasurementsCard({ quoteId, propertyId, lat, lng, editable, onApplied }
           >
             <p className="muted" style={{ margin: 0 }}>{t("These lines work out their amount from a depth. Each starts with its price list item's own depth, or the drawing's. Check them, then fill the quantities.")}</p>
             {asking.lines.map((line, i) => (
-              <Field key={line.id} label={t("{name} (inches deep)", { name: line.name })}>
+              <Field key={line.id} label={t("{name} (inches deep)", { name: translateLine(t.locale, line.name) })}>
                 <DecimalInput
                   className="input"
                   inputMode="decimal"

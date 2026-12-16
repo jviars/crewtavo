@@ -26,6 +26,7 @@ import { CrewEquipmentCard } from "../equipment/CrewEquipmentCard";
 import { TruckStockCard } from "./MyTruckPage";
 import { dayRoute } from "../schedule/dayRoute";
 import { useSchedulingRights } from "../schedule/myCrews";
+import { weatherRisksText } from "../paving/weatherText";
 import { ClockCard } from "./ClockCard";
 import { TripsCard } from "../timesheets/Mileage";
 import { visitContact } from "./contact";
@@ -234,7 +235,7 @@ function DayVisit({ visit: v, index, now, when, going, onStatus }: { visit: Visi
           <span className="day-visit-title" id={titleId}>{v.title}</span>
           {where(v) && <span className="day-visit-where">{where(v)}</span>}
         </Link>
-        {v.hold_reason && <div className="day-visit-warn"><Icon name="cloud" size={15} />{t("Weather: {reason}", { reason: v.hold_reason })}</div>}
+        {v.hold_reason && <div className="day-visit-warn"><Icon name="cloud" size={15} />{t("Weather: {reason}", { reason: weatherRisksText(v.hold_reason) })}</div>}
       </div>
       {(quiet.length > 0 || (now && next)) && (
         <div className="day-visit-acts">

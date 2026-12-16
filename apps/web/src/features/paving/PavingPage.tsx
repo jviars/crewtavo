@@ -18,7 +18,8 @@
  * priced from its cheapest until it's signed. The five steps show until there's a first project. The
  * quiet line at the foot adds the standard paving services to a price list that's missing some.
  */
-import { getPreset, missingPresetServices } from "@crewtavo/core/presets";
+import { andList } from "@crewtavo/core/andList";
+import { missingPresetServices } from "@crewtavo/core/presets";
 import type { TotalsPromo } from "@crewtavo/core/money";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
@@ -33,15 +34,19 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { formatMoney, formatMoneyCents, formatNumber, timeAgo } from "@/lib/format";
 import { hasRole, useSession } from "@/lib/session";
 import { lowestOption, SIGNED } from "../roofing/flow/model";
+import { useStarterPreset } from "../roofing/packages";
 import { groupProjects, isOpenProject, isPaving, owed, projectGroup, sectionsOf, stageLabel, STEPS, TAKEOFF_FIELDS, type ProjectGroupKey, type TakeoffRow } from "./data";
 import { LotSketch } from "./LotSketch";
 import { NewTakeoffDialog } from "./NewTakeoffDialog";
 import { measureLinkFor } from "./ProjectFlow";
 import { moneyStrip, type StripRow } from "./strip";
 import { measuredLine, shortDate } from "./words";
+import { pavingQuoteTitleText } from "./quoteTitle";
 import styles from "./paving.module.css";
 import list from "./list.module.css";
 import sketch from "./sketch.module.css";
+import { t } from "@/lib/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 
 const QUOTE_FIELDS = "id, number, title, status, work_kind, updated_at, sent_at, approved_at, valid_until, deposit_percent, deposit_amount, deposit_invoice_id, total, tax_rate, discount_amount, promo:promo_codes(kind, value), client:clients(display_name), property:properties(id, line1, city, region, postal_code), lines:quote_line_items(id, name, option_id, quantity, unit_price, taxable, optional, selected), options:quote_options!quote_options_quote_fkey(id), jobs!jobs_company_id_quote_id_fkey(id, status, updated_at, invoices!invoices_company_id_job_id_fkey(status, total, balance_due))";
 
@@ -91,12 +96,22 @@ type Filter = "open" | "done" | "closed" | "all";
 /** Still being worked on: not lost or archived, and its job (if any) not finished. */
 const isOpen = (r: ListRow) => isOpenProject(r.quote);
 
+/** Service or work names in a compact list; English keeps the list page's comma joining. */
+const nameList = (names: readonly string[]) => (t.locale === "en" ? names.join(", ") : andList(names, t));
+
+const nameListWithMore = (names: readonly string[], shown: number) => {
+  if (names.length <= shown) return nameList(names);
+  const extra = names.length - shown;
+  if (t.locale === "en") return t("{names} and {count} more", { names: names.slice(0, shown).join(", "), count: extra });
+  return andList([...names.slice(0, shown), t("{count} more", { count: extra })], t);
+};
+
 /** Whether a project has the words typed: its name, client, street or quote number. */
 const matches = (r: ListRow, term: string) => {
   const q = r.quote;
   const number = term.replace(/^#/, "");
   return (
-    [q.title, q.client?.display_name, q.property?.line1, q.property?.city].some((v) => v?.toLowerCase().includes(term)) ||
+    [q.title, pavingQuoteTitleText(q.title), q.client?.display_name, q.property?.line1, q.property?.city].some((v) => v?.toLowerCase().includes(term)) ||
     (/^\d+$/.test(number) && String(q.number ?? "") === number)
   );
 };
@@ -161,27 +176,27 @@ export function PavingPage() {
   return (
     <>
       <PageHeader
-        title="Paving"
+        title={t("Paving")}
         // The steps under the header say how a job moves until there's a project; after that the money
         // says where things stand, so there's no lead line.
         actions={
           canSell && (
             <>
-              <Link className="btn" to="/paving/calculator"><Icon name="calculator" size={16} />Calculator</Link>
-              <Button variant="primary" icon="plus" onClick={newTakeoff}>New takeoff</Button>
+              <Link className="btn" to="/paving/calculator"><Icon name="calculator" size={16} />{t("Calculator")}</Link>
+              <Button variant="primary" icon="plus" onClick={newTakeoff}>{t("New takeoff")}</Button>
             </>
           )
         }
       />
 
       {!all.length && (
-        <ol className={styles.steps} aria-label="How a paving job moves">
+        <ol className={styles.steps} aria-label={t("How a paving job moves")}>
           {STEPS.map((step, i) => (
             <li key={step.id} className={styles.step}>
               <b className={styles.stepNumber} aria-hidden="true">{i + 1}</b>
               <span className={styles.stepText}>
-                <span className={styles.stepLabel}>{step.label}</span>
-                {step.text}
+                <span className={styles.stepLabel}>{t(step.label)}</span>
+                {t(step.text)}
               </span>
               {i < STEPS.length - 1 && <span className={styles.stepChevron}><Icon name="chevronRight" size={14} /></span>}
             </li>
@@ -192,8 +207,8 @@ export function PavingPage() {
       {projects.error ? (
         <ErrorState error={projects.error} onRetry={() => projects.refetch()} />
       ) : !all.length ? (
-        <EmptyState icon="area" title="No paving takeoffs yet" action={canSell && <Button icon="plus" onClick={newTakeoff}>Start a takeoff</Button>}>
-          Pick a client and an address, outline the asphalt and mark the striping on the aerial, and the quantities price themselves into a proposal.
+        <EmptyState icon="area" title={t("No paving takeoffs yet")} action={canSell && <Button icon="plus" onClick={newTakeoff}>{t("Start a takeoff")}</Button>}>
+          {t("Pick a client and an address, outline the asphalt and mark the striping on the aerial, and the quantities price themselves into a proposal.")}
         </EmptyState>
       ) : (
         <>
@@ -201,36 +216,36 @@ export function PavingPage() {
           <Toolbar
             filters={
               <FilterTabs
-                label="Filter projects"
+                label={t("Filter projects")}
                 value={filter}
                 onChange={setFilter}
                 options={[
-                  { value: "open", label: "Open", count: open.length },
-                  { value: "done", label: "Done", count: done.length, hidden: !done.length },
-                  { value: "closed", label: "Lost or archived", count: closed.length, hidden: !closed.length },
-                  { value: "all", label: "All", count: all.length },
+                  { value: "open", label: t("Open", { context: "projects" }), count: open.length },
+                  { value: "done", label: t("Done", { context: "projects" }), count: done.length, hidden: !done.length },
+                  { value: "closed", label: t("Lost or archived", { context: "projects" }), count: closed.length, hidden: !closed.length },
+                  { value: "all", label: t("All", { context: "projects" }), count: all.length },
                 ]}
               />
             }
-            search={<SearchField value={search} onChange={setSearch} placeholder="Find a project, client or street" label="Search projects" />}
+            search={<SearchField value={search} onChange={setSearch} placeholder={t("Find a project, client or street")} label={t("Search projects")} />}
           />
           {!shown.length ? (
             term ? (
-              <EmptyState icon="search" title="No projects match" action={<Button onClick={() => setSearch("")}>Clear search</Button>} />
+              <EmptyState icon="search" title={t("No projects match")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>} />
             ) : (
-              <EmptyState icon="check" title={filter === "open" ? "Nothing open" : "None here"} action={<Button onClick={() => setFilter("all")}>Show all projects</Button>}>
-                {filter === "open" ? "Every project is done, lost or archived." : "No projects are in this list yet."}
+              <EmptyState icon="check" title={filter === "open" ? t("Nothing open") : t("None here")} action={<Button onClick={() => setFilter("all")}>{t("Show all projects")}</Button>}>
+                {filter === "open" ? t("Every project is done, lost or archived.") : t("No projects are in this list yet.")}
               </EmptyState>
             )
           ) : (
-            <div className={list.groups} aria-label="Paving projects" role="region">
+            <div className={list.groups} aria-label={t("Paving projects")} role="region">
               {groupProjects(shown).map((g) => {
                 const sum = g.key === "working" || g.key === "closed" ? null : g.rows.reduce((t, r) => t + priceOf(r.quote).amount, 0);
                 return (
                   <section key={g.key} className={list.group} aria-labelledby={`grp-${g.key}`}>
                     <header className={list.groupHead}>
                       <i style={{ background: GROUP_TONE[g.key] }} aria-hidden="true" />
-                      <h2 id={`grp-${g.key}`}>{g.label}</h2>
+                      <h2 id={`grp-${g.key}`}>{t(g.label)}</h2>
                       <span className={list.count}>{g.rows.length}</span>
                       {sum !== null && sum > 0 && <span className={list.sum}>{formatMoney(sum)}</span>}
                     </header>
@@ -240,7 +255,7 @@ export function PavingPage() {
                   </section>
                 );
               })}
-              <p className={list.foot}>{`${shown.length} ${{ open: "open ", done: "done ", closed: "lost or archived ", all: "" }[filter]}${shown.length === 1 ? "project" : "projects"}`}</p>
+              <p className={list.foot}>{footText(filter, shown.length)}</p>
             </div>
           )}
         </>
@@ -259,6 +274,14 @@ function priceOf(q: ListRow["quote"]): { amount: number; from: boolean } {
   return from !== null ? { amount: from, from: true } : { amount: q.lines.length ? Number(q.total) : 0, from: false };
 }
 
+/** The count under the groups, with the filter's word where there is one. */
+function footText(filter: Filter, count: number): string {
+  if (filter === "open") return t.plural(count, { one: "{count} open project", other: "{count} open projects" });
+  if (filter === "done") return t.plural(count, { one: "{count} done project", other: "{count} done projects" });
+  if (filter === "closed") return t.plural(count, { one: "{count} lost or archived project", other: "{count} lost or archived projects" });
+  return t.plural(count, { one: "{count} project", other: "{count} projects" });
+}
+
 /**
  * The open projects' money: four equal columns (and waiting to be paid when something is) over one
  * bar sized by what each is worth. Being priced has no price yet, so it's counted and left off the bar.
@@ -266,21 +289,21 @@ function priceOf(q: ListRow["quote"]): { amount: number; from: boolean } {
 function MoneyStrip({ rows }: { rows: ListRow[] }) {
   const cols = moneyStrip(rows, (r) => priceOf(r.quote as ListRow["quote"]).amount);
   const money = cols.filter((c) => c.amount !== null && c.amount > 0);
-  const summary = money.map((c) => `${c.label} ${formatMoney(c.amount!)}`).join(", ");
+  const summary = money.map((c) => t("{label} {amount}", { label: c.label, amount: formatMoney(c.amount!) })).join(", ");
   return (
-    <section className={list.strip} aria-label="Where the open projects stand">
+    <section className={list.strip} aria-label={t("Where the open projects stand")}>
       <div className={list.cols} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` }}>
         {cols.map((c) => (
           <div key={c.key} className={list.col}>
             <span className={list.k}><i style={{ background: c.color }} aria-hidden="true" />{c.label}</span>
-            <b className={list.v}>{c.amount === null ? `${c.count} ${c.count === 1 ? "project" : "projects"}` : c.count ? formatMoney(c.amount) : "None"}</b>
+            <b className={list.v}>{c.amount === null ? t.plural(c.count, { one: "{count} project", other: "{count} projects" }) : c.count ? formatMoney(c.amount) : t("None")}</b>
             <span className={list.n}>{c.note}</span>
           </div>
         ))}
       </div>
       {money.length > 0 && (
-        <div className={list.bar} role="img" aria-label={`The open projects' money: ${summary}`}>
-          {money.map((c) => <i key={c.key} style={{ flexGrow: c.amount!, background: c.color }} title={`${c.label}: ${formatMoney(c.amount!)}`} />)}
+        <div className={list.bar} role="img" aria-label={t("The open projects' money: {summary}", { summary })}>
+          {money.map((c) => <i key={c.key} style={{ flexGrow: c.amount!, background: c.color }} title={t("{label}: {amount}", { label: c.label, amount: formatMoney(c.amount!) })} />)}
         </div>
       )}
     </section>
@@ -294,21 +317,21 @@ function nextStep(r: ListRow, canSell: boolean): { label: string; to: string } |
   const job = q.jobs?.[0];
   switch (projectGroup(q)) {
     case "changes":
-      return { label: "Revise", to: `${page}#estimate` };
+      return { label: t("Revise"), to: `${page}#estimate` };
     case "won":
-      return { label: "Schedule", to: `${page}#schedule` };
+      return { label: t("Schedule"), to: `${page}#schedule` };
     case "invoice":
-      return job ? { label: "Invoice", to: `/jobs/${job.id}?invoice=1` } : { label: "Open", to: page };
+      return job ? { label: t("Invoice"), to: `/jobs/${job.id}?invoice=1` } : { label: t("Open"), to: page };
     case "ready":
-      return { label: "Send", to: page };
+      return { label: t("Send"), to: page };
     case "working":
-      if (!canSell) return { label: "Open", to: page };
-      return r.takeoff || r.priced ? { label: "Price it", to: `${page}#estimate` } : { label: "Take off", to: measureLinkFor({ id: "paving" }, { id: q.id, property: q.property }, null) };
+      if (!canSell) return { label: t("Open"), to: page };
+      return r.takeoff || r.priced ? { label: t("Price it"), to: `${page}#estimate` } : { label: t("Take off"), to: measureLinkFor({ id: "paving" }, { id: q.id, property: q.property }, null) };
     case "job":
     case "unpaid":
-      return job ? { label: "Open the job", to: `/jobs/${job.id}` } : { label: "Open", to: page };
+      return job ? { label: t("Open the job"), to: `/jobs/${job.id}` } : { label: t("Open"), to: page };
     default:
-      return { label: "Open", to: page };
+      return { label: t("Open"), to: page };
   }
 }
 
@@ -316,28 +339,28 @@ function nextStep(r: ListRow, canSell: boolean): { label: string; to: string } |
 function stateLine(r: ListRow): { lead: string; sub: string } {
   const q = r.quote;
   const job = q.jobs?.[0];
-  const updated = `updated ${timeAgo(r.updated_at)}`;
+  const updated = t("updated {when}", { when: timeAgo(r.updated_at) });
   switch (projectGroup(q)) {
     case "changes":
-      return { lead: "Changes asked for", sub: updated };
+      return { lead: t("Changes asked for"), sub: updated };
     case "won": {
-      const deposit = q.deposit_invoice_id ? "deposit billed" : Number(q.deposit_percent) > 0 || Number(q.deposit_amount) > 0 ? "deposit not billed" : "no deposit asked";
-      return { lead: q.approved_at ? `Signed ${shortDate(q.approved_at)}` : "Signed", sub: deposit };
+      const deposit = q.deposit_invoice_id ? t("deposit billed") : Number(q.deposit_percent) > 0 || Number(q.deposit_amount) > 0 ? t("deposit not billed") : t("no deposit asked");
+      return { lead: q.approved_at ? t("Signed {date}", { date: shortDate(q.approved_at) }) : t("Signed", { context: "proposal" }), sub: deposit };
     }
     case "invoice":
-      return owed(job) === "unsent" ? { lead: "Invoice not sent", sub: `job updated ${timeAgo(job!.updated_at)}` } : { lead: "Job finished", sub: `updated ${timeAgo(job!.updated_at)}` };
+      return owed(job) === "unsent" ? { lead: t("Invoice not sent"), sub: t("job updated {when}", { when: timeAgo(job!.updated_at) }) } : { lead: t("Job finished"), sub: t("updated {when}", { when: timeAgo(job!.updated_at) }) };
     case "ready":
-      return { lead: "Not sent yet", sub: updated };
+      return { lead: t("Not sent yet"), sub: updated };
     case "sent":
-      return { lead: q.sent_at ? `Sent ${timeAgo(q.sent_at)}` : "Sent", sub: q.valid_until ? `good until ${shortDate(q.valid_until)}` : "waiting for a yes" };
+      return { lead: q.sent_at ? t("Sent {when}", { when: timeAgo(q.sent_at) }) : t("Sent", { context: "proposal" }), sub: q.valid_until ? t("good until {date}", { date: shortDate(q.valid_until) }) : t("waiting for a yes") };
     case "working":
-      if (r.takeoff) return { lead: "To price", sub: `takeoff ${shortDate(r.takeoff.updated_at)}` };
-      if (r.priced) return { lead: "To price", sub: "on the calculator" };
-      return { lead: "To take off", sub: `started ${timeAgo(q.updated_at)}` };
+      if (r.takeoff) return { lead: t("To price"), sub: t("takeoff {date}", { date: shortDate(r.takeoff.updated_at) }) };
+      if (r.priced) return { lead: t("To price"), sub: t("on the calculator") };
+      return { lead: t("To take off"), sub: t("started {when}", { when: timeAgo(q.updated_at) }) };
     case "unpaid":
-      return { lead: "Waiting to be paid", sub: `invoice sent, ${updated}` };
+      return { lead: t("Waiting to be paid"), sub: t("invoice sent, {updated}", { updated }) };
     case "job":
-      return { lead: "In progress", sub: job ? `job updated ${timeAgo(job.updated_at)}` : updated };
+      return { lead: t("In progress"), sub: job ? t("job updated {when}", { when: timeAgo(job.updated_at) }) : updated };
     default:
       return { lead: stageLabel(q, Boolean(r.takeoff)).label, sub: updated };
   }
@@ -349,10 +372,13 @@ function ProjectRowView({ row: r, canSell }: { row: ListRow; canSell: boolean })
   const state = stateLine(r);
   const price = priceOf(q);
   const sections = r.takeoff ? sectionsOf(r.takeoff) : [];
-  const measured = r.takeoff ? measuredLine(sections, Number(r.takeoff.total_area_sqft)) : r.priced ? { lead: r.sqft ? `${formatNumber(r.sqft)} sq ft` : "Priced on the calculator", sub: "No takeoff" } : { lead: "Not measured yet", sub: "" };
+  const measured = r.takeoff ? measuredLine(sections, Number(r.takeoff.total_area_sqft)) : r.priced ? { lead: r.sqft ? t("{amount} sq ft", { amount: formatNumber(r.sqft) }) : t("Priced on the calculator"), sub: t("No takeoff") } : { lead: t("Not measured yet"), sub: "" };
   // The work named on it, lower-cased to read as a phrase: "sealcoat, hot-pour crack seal and 2 more".
-  const work = [...new Set(q.lines.map((l) => l.name.charAt(0).toLowerCase() + l.name.slice(1)))];
-  const workWords = work.slice(0, 2).join(", ") + (work.length > 2 ? ` and ${work.length - 2} more` : "");
+  const work = [...new Set(q.lines.map((l) => {
+    const name = translateLine(t.locale, l.name);
+    return name.charAt(0).toLowerCase() + name.slice(1);
+  }))];
+  const workWords = nameListWithMore(work, 2);
   const place = q.property?.line1 ?? q.property?.city ?? null;
   const next = nextStep(r, canSell);
   const geojson = r.takeoff?.geojson;
@@ -362,20 +388,20 @@ function ProjectRowView({ row: r, canSell }: { row: ListRow; canSell: boolean })
         {geojson ? <LotSketch geojson={geojson} w={76} h={54} detail={false} className={sketch.thumb} /> : <span className={list.blank}><Icon name={r.priced ? "calculator" : "area"} size={16} /></span>}
       </span>
       <span className={list.who}>
-        <Link to={`/paving/${q.id}`} className={list.name}>{q.title}</Link>
-        <span className={list.sub}>{[q.client?.display_name, place].filter(Boolean).join(" · ") || (q.number ? `Quote ${q.number}` : "No client yet")}</span>
+        <Link to={`/paving/${q.id}`} className={list.name}>{pavingQuoteTitleText(q.title)}</Link>
+        <span className={list.sub}>{[q.client?.display_name, place].filter(Boolean).join(" · ") || (q.number ? t("Quote {number}", { number: q.number }) : t("No client yet"))}</span>
       </span>
       <span className={cx(list.what, list.wide)}>
         <span>{measured.lead}</span>
-        <span className={list.sub}>{workWords || measured.sub || (q.options?.length ? `${q.options.length} options` : "")}</span>
+        <span className={list.sub}>{workWords || measured.sub || (q.options?.length ? t.plural(q.options.length, { one: "{count} option", other: "{count} options" }) : "")}</span>
       </span>
       <span className={list.state}>
         <span className={list.stage}>{state.lead}</span>
         <span className={cx(list.sub, list.wide)}>{state.sub}</span>
       </span>
       <span className={list.price}>
-        {price.amount > 0 ? <b>{price.from ? `From ${formatMoneyCents(price.amount)}` : formatMoneyCents(price.amount)}</b> : <span className={list.sub}>Not priced</span>}
-        {price.amount > 0 && <span className={cx(list.sub, list.wide)}>{price.from ? `${q.options.length} options` : q.jobs?.length ? "job total" : "with tax"}</span>}
+        {price.amount > 0 ? <b>{price.from ? t("From {amount}", { amount: formatMoneyCents(price.amount) }) : formatMoneyCents(price.amount)}</b> : <span className={list.sub}>{t("Not priced")}</span>}
+        {price.amount > 0 && <span className={cx(list.sub, list.wide)}>{price.from ? t.plural(q.options.length, { one: "{count} option", other: "{count} options" }) : q.jobs?.length ? t("job total") : t("with tax")}</span>}
       </span>
       <span className={cx(list.go, list.wide)}>{next && <Link className="btn btn-sm" to={next.to}>{next.label}</Link>}</span>
     </li>
@@ -390,30 +416,31 @@ function ProjectRowView({ row: r, canSell }: { row: ListRow; canSell: boolean })
 function PriceBook() {
   const { company } = useSession();
   const queryClient = useQueryClient();
-  const standard = getPreset("paving").services;
+  const preset = useStarterPreset("paving");
+  const standard = preset?.services ?? [];
   const services = useQuery({
     queryKey: ["services", company.id, "preset-keys"],
     queryFn: async () => unwrap(await supabase().from("services").select("preset_key").eq("company_id", company.id)),
   });
   const missing = services.data ? missingPresetServices(services.data, standard) : [];
   const add = useMutation({
-    meta: { success: (r: { added: string[] }) => (r.added.length ? `Added ${r.added.length} paving ${r.added.length === 1 ? "service" : "services"} to your price list` : "Your price list already has them") },
+    meta: { success: (r: { added: string[] }) => (r.added.length ? t.plural(r.added.length, { one: "Added {count} paving service to your price list", other: "Added {count} paving services to your price list" }) : t("Your price list already has them")) },
     mutationFn: () => api.post<{ added: string[] }>("/paving/services"),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["services"] }),
   });
-  if (!services.data || !missing.length) return null;
-  const names = missing.slice(0, 3).map((m) => m.name).join(", ") + (missing.length > 3 ? ` and ${missing.length - 3} more` : "");
+  if (!preset || !services.data || !missing.length) return null;
+  const names = nameListWithMore(missing.map((m) => m.name), 3);
   return (
-    <div className={styles.nudge} role="group" aria-label="Price book">
+    <div className={styles.nudge} role="group" aria-label={t("Price book")}>
       <Icon name="book" size={15} />
-      <span className={styles.nudgeText} title="Each takeoff item prices from a service in your price list with a formula, like sealcoat from sealcoat_sqft or striping from stripe_ft.">
-        Your price list is missing {missing.length} standard paving {missing.length === 1 ? "service" : "services"}: {names}.
+      <span className={styles.nudgeText} title={t("Each takeoff item prices from a service in your price list with a formula, like sealcoat from sealcoat_sqft or striping from stripe_ft.")}>
+        {t.plural(missing.length, { one: "Your price list is missing {count} standard paving service: {names}.", other: "Your price list is missing {count} standard paving services: {names}." }, { names })}
       </span>
       <button type="button" className={styles.nudgeAction} disabled={add.isPending} aria-busy={add.isPending || undefined} onClick={() => add.mutate()}>
         {add.isPending && <span className="spinner" style={{ width: 12, height: 12 }} aria-hidden="true" />}
-        Add {missing.length === 1 ? "it" : "them"}
+        {missing.length === 1 ? t("Add it") : t("Add them")}
       </button>
-      <Link className={styles.nudgeLink} to="/settings?tab=prices">Price list</Link>
+      <Link className={styles.nudgeLink} to="/settings?tab=prices">{t("Price list")}</Link>
     </div>
   );
 }

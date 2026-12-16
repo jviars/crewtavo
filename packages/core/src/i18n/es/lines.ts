@@ -16,6 +16,7 @@
  * "December 14, 2026", each rewritten in Spanish; {number} is digits; anything else (a job's title,
  * an amount, a payment's name, a promo code) is left as it is.
  */
+import { PAVING_CALCULATOR_ES } from "../../paving";
 import type { PatternTable } from "../patterns";
 
 export interface LineGroup {
@@ -129,5 +130,19 @@ export const LINE_GROUPS: readonly LineGroup[] = [
   },
 ];
 
+
+/**
+ * The paving calculator's standard generated line names, item names and dropdown choices. These are
+ * written by apps/web/src/features/paving/calculator.ts rather than the database, so they are not in
+ * LINE_GROUPS (whose test reads the database functions). calculator.ts marks the same English with
+ * msg() for the office's own catalog; this table is for canonical text already saved on a quote.
+ */
+export const PAVING_CALCULATOR_LINES: PatternTable = [
+  ["Paving", PAVING_CALCULATOR_ES.words.paving],
+  ...Object.entries(PAVING_CALCULATOR_ES.jobs),
+  ...Object.entries(PAVING_CALCULATOR_ES.items),
+  ...Object.entries(PAVING_CALCULATOR_ES.choices),
+];
+
 /** Every shape, in order: the first that matches wins. */
-export const LINES: PatternTable = LINE_GROUPS.flatMap((g) => g.lines);
+export const LINES: PatternTable = [...LINE_GROUPS.flatMap((g) => g.lines), ...PAVING_CALCULATOR_LINES];

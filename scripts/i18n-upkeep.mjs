@@ -221,7 +221,7 @@ const GLOSSARY_POSITIVE = [
   { row: "License (a contractor's)", match: /\blicenses?\b/iu, expect: /\blicencias?\b/iu, unless: [/\bCrewtavo Terms and License\b|\blicense page\b|\blicense text\b/iu] },
   { row: "Tax", match: /\btaxes?\b|\btax\b/iu, expect: /\bimpuestos?\b|\bfiscal\b/iu, unless: [/\btaxable\b/iu] },
   { row: "Late fee", match: /\blate fees?\b/iu, expect: /\brecargos?(?: de)? por pago tard(?:i|í)o\b/iu, unless: [] },
-  { row: "Booking (a client's)", match: /\bbookings?\b/iu, expect: /\breservas?\b/iu, unless: [/\bbooking form\b/iu] },
+  { row: "Booking (a client's)", match: /\bbookings?\b/iu, expect: /\breservas?\b/iu, unless: [/\bbooking form\b/iu, /\bcrew'?s bookings\b/iu, /\bcrew bookings\b/iu] },
   { row: "Payment schedule", match: /\bpayment schedules?\b/iu, expect: /\bcalendarios? de pagos?\b/iu, unless: [] },
   { row: "Promo code", match: /\bpromo codes?\b/iu, expect: /\bc(?:o|ó)digos? promocional(?:es)?\b/iu, unless: [] },
   { row: "Terms and conditions", match: /\bterms(?: and conditions)?\b/iu, expect: /\bt(?:e|é)rminos(?: y condiciones)?\b/iu, unless: [/\bcontract terms\b|\bpayment terms\b|\bCrewtavo Terms\b|\bterms of service\b|\bwithin its terms\b/iu] },

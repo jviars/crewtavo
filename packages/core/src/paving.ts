@@ -176,6 +176,58 @@ export function itemTotal(sections: readonly Section[], id: string): { value: nu
 export const isPavingTakeoff = (sections: readonly Pick<Section, "item">[]) => sections.some((s) => pavingItem(s.item));
 
 // ---------------------------------------------------------------------------------------------
+// The paving calculator's Spanish starter content
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The standard calculator setup written in Spanish, and the fixed words its scope sentence is built
+ * with. This is starter business data (like presetsEs.ts), not screen copy, so it is written out
+ * here rather than read from the catalog; es/lines.ts uses the same table for canonical English
+ * scopes saved before the calculator had Spanish.
+ */
+export const PAVING_CALCULATOR_ES = {
+  words: { paving: "Pavimentación", takeoff: "Medición de pavimento", item: "Artículo", other: "Otro", materials: "Materiales", job: "Trabajo" },
+  items: {
+    "Top coat asphalt": "Asfalto de capa de rodadura",
+    "Intermediate asphalt": "Asfalto intermedio",
+    "Base asphalt": "Asfalto de base",
+    "Crusher run base stone (21A)": "Base de piedra triturada (21A)",
+    "Chip stone, 3/8 inch (#8), top layer": "Piedra triturada de 3/8 de pulgada (#8), capa superior",
+    "Chip stone, 3/4 inch (#68), prime coat": "Piedra triturada de 3/4 de pulgada (#68), capa de imprimación",
+    "Liquid asphalt emulsion (CRS-2)": "Emulsión asfáltica líquida (CRS-2)",
+    Milling: "Fresado",
+    Fabric: "Geotela",
+    "Saw cutting": "Corte con sierra",
+    "Full crew": "Cuadrilla completa",
+    "Half crew": "Media cuadrilla",
+    "Truck hire": "Camión contratado",
+    Trucking: "Acarreo",
+    Mobilization: "Movilización",
+  },
+  sections: {
+    Asphalt: "Asfalto",
+    "Stone and tar": "Piedra y brea",
+    "Milling and prep": "Fresado y preparación",
+    "Crew and trucks": "Cuadrilla y camiones",
+  },
+  choices: {
+    "Tack coat": "Capa de adherencia",
+    "Over existing tar": "Sobre asfalto existente",
+    "New tar": "Asfalto nuevo",
+  },
+  jobs: {
+    "Mill and overlay": "Fresado y sobrecapa",
+    "New asphalt paving": "Pavimento asfáltico nuevo",
+    "Tar and chip": "Riego asfáltico con grava",
+    Gravel: "Grava",
+  },
+  units: { ton: ["tonelada", "toneladas"], gal: ["galón", "galones"], ft: ["pie", "pies"], ea: ["", ""] },
+  scopeDepth: (value: string) => `, ${value} pulg de espesor`,
+  scopeLead: (sqft: string, sqyd: string) => `${sqft} pies² (${sqyd} yardas²)`,
+  titleAt: (job: string, street: string) => `${job} en ${street}`,
+} as const;
+
+// ---------------------------------------------------------------------------------------------
 // Kinds of work on a job priced with the paving calculator
 // ---------------------------------------------------------------------------------------------
 
@@ -187,18 +239,27 @@ export const isPavingTakeoff = (sections: readonly Pick<Section, "item">[]) => s
  * be for a kind. The database knows the same list (private.paving_work_label).
  */
 export const PAVING_WORK = {
-  asphalt: "Hot-mix asphalt",
-  tar_chip: "Tar and chip",
-  sealcoat: "Sealcoat",
-  striping: "Striping",
-  stone: "Stone base and gravel",
-  milling: "Milling",
+  // i18n-ignore: canonical weather-rule identity, translated where shown
+  asphalt: msg("Hot-mix asphalt"),
+  tar_chip: msg("Tar and chip"),
+  sealcoat: msg("Sealcoat"),
+  striping: msg("Striping"),
+  stone: msg("Stone base and gravel"),
+  milling: msg("Milling"),
 } as const;
 export type PavingWork = keyof typeof PAVING_WORK;
 export const PAVING_WORK_IDS = Object.keys(PAVING_WORK) as PavingWork[];
 export const isPavingWork = (value: unknown): value is PavingWork => typeof value === "string" && Object.hasOwn(PAVING_WORK, value);
 /** What a weather rule for a kind of calculator work is called: "Hot-mix asphalt (paving calculator)". */
-export const pavingWorkLabel = (work: PavingWork) => `${PAVING_WORK[work]} (paving calculator)`;
+const PAVING_WORK_LABELS = {
+  asphalt: msg("Hot-mix asphalt (paving calculator)"),
+  tar_chip: msg("Tar and chip (paving calculator)"),
+  sealcoat: msg("Sealcoat (paving calculator)"),
+  striping: msg("Striping (paving calculator)"),
+  stone: msg("Stone base and gravel (paving calculator)"),
+  milling: msg("Milling (paving calculator)"),
+} as const;
+export const pavingWorkLabel = (work: PavingWork) => PAVING_WORK_LABELS[work];
 
 /**
  * One of the calculator's items on a quote or job line, as the line keeps it (`parts`): how much of

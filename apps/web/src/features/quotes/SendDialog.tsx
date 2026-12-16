@@ -167,7 +167,7 @@ export function SendDialog({
           }}
         >
           <div className="segmented" role="group" aria-label={t("How to send")}>
-            <button type="button" aria-pressed={channel === "email"} onClick={() => setChannel("email")}>Email</button>
+            <button type="button" aria-pressed={channel === "email"} onClick={() => setChannel("email")}>{t("Email")}</button>
             <button type="button" aria-pressed={channel === "sms"} onClick={() => setChannel("sms")}>{t("Text")}</button>
             <button type="button" aria-pressed={channel === "link"} onClick={() => setChannel("link")}>{t("Copy link")}</button>
           </div>

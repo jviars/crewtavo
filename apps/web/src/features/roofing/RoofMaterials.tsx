@@ -25,6 +25,7 @@ import { translateError } from "@crewtavo/core/i18n/patterns";
 import { formatMoney, formatMoneyCents, formatNumber, timeAgo } from "@/lib/format";
 import { errorMessage } from "@/lib/errors";
 import { can, hasRole, useSession } from "@/lib/session";
+import { quantityUnit } from "@/lib/units";
 import { materialNoteText, supplierUnitAmount, type ServiceMaterial } from "../materials/data";
 import { HowMany, MaterialPicker } from "../materials/MaterialPicker";
 import { useMaterialReprice, type PricedLine, type PricedQuote } from "./estimate/useMaterialReprice";
@@ -157,7 +158,7 @@ export function RoofMaterials({ quote, editable, live = editable, onChanged, opt
             <div key={line.id} className="material-line" data-optional={!counts(line) || undefined}>
               <div className="material-line-head">
                 <strong className="grow">{line.name}{choice && <span className="tag material-choice">{choice}</span>}</strong>
-                <span className="muted small nowrap">{formatNumber(Number(line.quantity), Number(line.quantity) < 100 ? 1 : 0)} {line.unit}</span>
+                <span className="muted small nowrap">{formatNumber(Number(line.quantity), Number(line.quantity) < 100 ? 1 : 0)} {quantityUnit(line.unit, Number(line.quantity))}</span>
                 <strong className="num">{rows.length ? formatMoney(lineCost(rows)) : null}</strong>
               </div>
               {rows.length > 0 && (

@@ -324,7 +324,7 @@ function Composer({ client, onSent }: { client: { id: string; display_name: stri
       <div className="row wrap" style={{ gap: 10 }}>
         <div className="segmented segmented-sm" role="group" aria-label={t("Send as")}>
           <button type="button" aria-pressed={channel === "sms"} onClick={() => { setChannel("sms"); send.reset(); }}><Icon name="messages" size={14} />{t("Text")}</button>
-          <button type="button" aria-pressed={channel === "email"} onClick={() => { setChannel("email"); send.reset(); }}><Icon name="mail" size={14} />Email</button>
+          <button type="button" aria-pressed={channel === "email"} onClick={() => { setChannel("email"); send.reset(); }}><Icon name="mail" size={14} />{t("Email")}</button>
           <button type="button" aria-pressed={channel === "note"} onClick={() => { setChannel("note"); send.reset(); }}><Icon name="note" size={14} />{t("Note")}</button>
         </div>
         {problem && <span className="composer-problem">{problem}</span>}

@@ -489,7 +489,7 @@ export function OwnerSetupPage({ platform, onTaken }: { platform?: SetupStatus["
         <p className={o.lead}>{t("You can do everything here, and invite your team once you're in.")}</p>
         <div className={o.form}>
           <Field label={t("Your name")}><input className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" required minLength={2} maxLength={120} autoFocus /></Field>
-          <Field label="Email"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" required /></Field>
+          <Field label={t("Email")}><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" required /></Field>
           <Field label={t("Password")}>
             <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" minLength={8} />
             <span className={o.meter} data-ok={meter.ok || undefined} aria-live="polite">

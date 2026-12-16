@@ -58,6 +58,7 @@ import {
   clientLicenseLine,
   clientMeasuredLabel,
   clientMeasuredTitle,
+  clientProjectTitle,
   clientMethodText,
   clientNotIncludedText,
   clientTaxLine,
@@ -508,7 +509,7 @@ function OptionCard({ option, price, picked, onPick, words, disabled = false }: 
       </div>
       <div className={styles.optionHead}>
         {option.tier && <span className={styles.tierChip}>{clientTierWord(option.tier)}</span>}
-        <h3 className={styles.optionName}>{option.name}</h3>
+        <h3 className={styles.optionName}>{translateLine(t.locale, option.name)}</h3>
       </div>
       {/* A pickable card's radio, for the eye only: the button below is what's pressed. */}
       {onPick && <span className={styles.radio} data-on={picked || undefined} aria-hidden="true" />}
@@ -536,7 +537,7 @@ function OptionCard({ option, price, picked, onPick, words, disabled = false }: 
             }}
           >
             {picked ? words[1] : words[0]}
-            <span className="sr-only"> ({option.name})</span>
+            <span className="sr-only"> ({translateLine(t.locale, option.name)})</span>
           </Button>
         )}
       </div>
@@ -682,7 +683,7 @@ function RangeHub({ token, data, locale, onLanguage, onChanged, onAsk, onPrint, 
                 <p className={styles.sub}>
                   {accepted
                     ? leanedOn
-                      ? t("You told us you're leaning toward {option}. You can still change your mind when we come out.", { option: leanedOn.name })
+                      ? t("You told us you're leaning toward {option}. You can still change your mind when we come out.", { option: translateLine(t.locale, leanedOn.name) })
                       : t("You'll choose one when we come out.")
                     : t("Each has its own range. Tap the one you're leaning toward, if you like: you can still change your mind when we come out.")}
                 </p>
@@ -705,7 +706,7 @@ function RangeHub({ token, data, locale, onLanguage, onChanged, onAsk, onPrint, 
               <div className={styles.lists}>
                 {range.included.length > 0 && (
                   <section className={cx(styles.card, styles.included)}>
-                    <h2>{shown ? t("What's included with {option}", { option: shown.name }) : t("What's included")}</h2>
+                    <h2>{shown ? t("What's included with {option}", { option: translateLine(t.locale, shown.name) }) : t("What's included")}</h2>
                     <ul className={styles.checks}>
                       {range.included.map((item) => (
                         <li key={item}><span className={styles.tick}><Icon name="check" size={14} bold /></span><span>{item}</span></li>
@@ -1088,7 +1089,7 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
         : null;
   // What's signed is what was reviewed: once signing, the add-ons and the promo code are changed from the steps before.
   const editable = open && (current !== "sign" || steps.length === 1);
-  const lineCard = <LinesCard data={data} lines={shownLines} chosen={chosen} onChoose={setChosen} editable={editable} title={offers && option ? t("What's in {option}", { option: option.name }) : t("What's included")} />;
+  const lineCard = <LinesCard data={data} lines={shownLines} chosen={chosen} onChoose={setChosen} editable={editable} title={offers && option ? t("What's in {option}", { option: translateLine(t.locale, option.name) }) : t("What's included")} />;
   const closed = !waiting && !data.preview;
   // Going through the steps (not asking for changes, and not answered already).
   const flow = !requestChanges.isSuccess && !closed && mode === "approve";
@@ -1104,7 +1105,7 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
           <div className="hub-summary-pick">
             <span className="hub-choice-thumb"><OptionPicture option={option} /></span>
             <span className="hub-summary-name">
-              <strong>{option.name}</strong>
+              <strong>{translateLine(t.locale, option.name)}</strong>
               {(option.tier || option.warranty.trim()) && <span>{[option.tier ? clientTierWord(option.tier) : null, option.warranty.trim()].filter(Boolean).join(" · ")}</span>}
             </span>
             {open && current !== "choose" && <button type="button" className="hub-link" onClick={() => goTo("choose")}>{t("Change")}<span className="sr-only"> {t("the option")}</span></button>}
@@ -1114,7 +1115,7 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
       <QuoteTotals token={token} data={data} lines={shownLines} optionId={offers ? optionId : null} chosen={chosen} editable={editable} totals={totals} expired={expired} onChanged={onChanged} />
     </div>
   );
-  const barBase = option ? option.name : t("Total");
+  const barBase = option ? translateLine(t.locale, option.name) : t("Total");
   const barLabel = q.recurrence_rule
     ? totals.tax > 0
       ? t("{name} per visit · with tax", { name: barBase })
@@ -1152,7 +1153,7 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
         <div className="hub-main">
           <section className="hub-card hub-intro">
             <span className="hub-kick">{quoteKickText({ number: q.number, client: q.client?.display_name, validUntil: q.valid_until ? formatDate(q.valid_until) : null })}</span>
-            <h1>{q.title}</h1>
+            <h1>{clientProjectTitle(q.title)}</h1>
             {q.property && <span className="hub-intro-place">{q.property.line1}{q.property.city ? `, ${q.property.city}` : ""}</span>}
             {q.message && <p className="hub-intro-note pre-wrap">{q.message}</p>}
             <HubFieldList fields={q.portal_fields} />

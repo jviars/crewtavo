@@ -40,7 +40,15 @@ import {
 import type { DocumentCompany, DocumentData } from "../documents/types";
 import { localizedMeasuredLabel } from "../measure/generatedLabels";
 import { localizedMeasurementTitle } from "../measure/measurementTitle";
+import { pavingQuoteTitleText } from "../paving/quoteTitle";
+import { roofingQuoteTitleText } from "../roofing/quoteTitle";
 import { languageChoice, msg, t } from "@/lib/i18n";
+
+/**
+ * A quote title the client reads. It is business data and stays as typed; only the titles the
+ * trade flow generated itself are app wording, so their fixed English shape is translated here.
+ */
+export const clientProjectTitle = (title: string) => pavingQuoteTitleText(roofingQuoteTitleText(title));
 
 /** A Client Hub link's token as the server made it (lib/linkToken.ts). */
 export const hubToken = linkToken;
@@ -574,8 +582,8 @@ export function signedThanks(data: Pick<QuoteView, "deposit" | "deposit_due"> & 
 /** The tier word the add-on groups make, as the client reads it. */
 export const clientTierWord = (word: string) => (word === "Good" ? t("Good", { context: "tier" }) : word === "Better" ? t("Better", { context: "tier" }) : word === "Best" ? t("Best", { context: "tier" }) : word);
 
-/** A package's tier and name on the page, translating only the standard tier word and leaving the package's own name as typed. */
-export const clientChoiceLabel = (choice: { name: string; tier?: string | null }) => `${choice.tier?.trim() ? `${clientTierWord(choice.tier.trim())} · ` : ""}${choice.name.trim()}`;
+/** A package's tier and name on the page: the standard tier word and a generated name translate; a typed name stays as typed. */
+export const clientChoiceLabel = (choice: { name: string; tier?: string | null }) => `${choice.tier?.trim() ? `${clientTierWord(choice.tier.trim())} · ` : ""}${translateLine(t.locale, choice.name.trim())}`;
 
 /**
  * The small line over a quote's page: its number, who it's for, and how long it's good, as one

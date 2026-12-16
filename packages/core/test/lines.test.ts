@@ -92,6 +92,19 @@ describe("lines the database writes on a client's quote or invoice", () => {
     expect(translateLine("es", "Tear-off and disposal (2 layers)")).toBe("Tear-off and disposal (2 capas)");
   });
 
+  it("reads the paving calculator's generated scope, translating its fixed parts and standard names only", () => {
+    setLanguageChoice(true);
+    expect(translateLine("es", "Mill and overlay")).toBe("Fresado y sobrecapa");
+    expect(translateLine("es", '12,000 sq ft (1,333 sq yd). Top coat asphalt, 2" deep: 147 tons. Crusher run base stone (21A): 13 tons. Liquid asphalt emulsion (CRS-2): 134 gal. Milling (2"). Saw cutting: 120 ft.')).toBe(
+      '12,000 pies² (1,333 yardas²). Asfalto de capa de rodadura, 2 pulg de espesor: 147 toneladas. Base de piedra triturada (21A): 13 toneladas. Emulsión asfáltica líquida (CRS-2): 134 galones. Fresado (2"). Corte con sierra: 120 pies.',
+    );
+    // A custom name stays as typed, while the generated units and depth around it still read in Spanish.
+    expect(translateLine("es", '900 sq ft (100 sq yd). Surface mix, 1" deep: 1 ton. Binder stone: 2 tons.')).toBe('900 pies² (100 yardas²). Surface mix, 1 pulg de espesor: 1 tonelada. Binder stone: 2 toneladas.');
+    expect(translateLine("es", "12,000 sq ft (1,333 sq yd).")).toBe("12,000 pies² (1,333 yardas²).");
+    // Not the calculator's scope: nothing is half translated.
+    expect(translateLine("es", "12,000 sq ft of warehouse floor.")).toBe("12,000 sq ft of warehouse floor.");
+  });
+
   it("leaves what the business typed, and anything near a shape but not one, exactly as it is", () => {
     setLanguageChoice(true);
     for (const typed of ["Weekly mowing", "Deposit", "Visit on Tuesday", "Late fees", "Discount for seniors", "Mowing (March)", "Less 10%", "", null, undefined]) {

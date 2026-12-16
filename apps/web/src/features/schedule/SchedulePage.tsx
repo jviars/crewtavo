@@ -47,6 +47,7 @@ import { VisitDialog, type VisitInput } from "./VisitDialog";
 import { usePendingChanges } from "./changeRequests";
 import { useSchedulingRights } from "./myCrews";
 import { useDispatchSetup } from "../dispatch/dispatchData";
+import { weatherRisksText, weatherRiskText } from "../paving/weatherText";
 import { visitHours } from "@crewtavo/core/dispatch";
 import { eventOnRow, movePeople, onRow, peopleRows } from "./people";
 import { filterLine } from "./filterLine";
@@ -503,7 +504,7 @@ export function SchedulePage() {
         {fit.people === "inline" ? <span className="tg-line">{title}{!time && doneMark(v)}{faces(v)}</span> : title}
         {fit.client && <span className="tg-m">{who}</span>}
         {fit.people === "row" && <span className="tg-line tg-who">{faces(v)}<span className="tg-m" aria-hidden="true">{firstNames(v)}</span></span>}
-        {fit.hold && (changed ? <span className="tg-w"><Icon name="refresh" size={12} bold />{t("Change requested")}</span> : <span className="tg-w" title={v.hold_reason ?? undefined}><Icon name="cloud" size={12} bold />{v.hold_reason?.split(";")[0]}</span>)}
+        {fit.hold && (changed ? <span className="tg-w"><Icon name="refresh" size={12} bold />{t("Change requested")}</span> : <span className="tg-w" title={v.hold_reason ? weatherRisksText(v.hold_reason) : undefined}><Icon name="cloud" size={12} bold />{v.hold_reason ? weatherRiskText(v.hold_reason.split(";")[0]!) : null}</span>)}
         {!fit.people && v.assignees.length > 0 && <span className="sr-only">{t("With {names}", { names: namesOn(v).replace(/^You\b/, "you") })}</span>}
         {!time && fit.people !== "inline" && v.status === "completed" && <span className="sr-only">{statusText("visit", "completed")}</span>}
       </>
@@ -751,7 +752,7 @@ export function SchedulePage() {
           !(compact && v.status === "scheduled") && <EntityStatus key="status" kind="visit" status={v.status} />,
           compact?.off && <span key="off" className="il-note" data-tone="warning">{t("No map location yet")}</span>,
           changes.has(v.id) && <span key="asked" className="il-note"><Icon name="refresh" size={13} />{t("Change requested")}</span>,
-          v.hold_reason && <span key="hold" className="il-note" data-tone="warning" title={v.hold_reason}><Icon name="cloud" size={13} />{v.hold_reason.split(";")[0]}</span>,
+          v.hold_reason && <span key="hold" className="il-note" data-tone="warning" title={weatherRisksText(v.hold_reason)}><Icon name="cloud" size={13} />{weatherRiskText(v.hold_reason.split(";")[0]!)}</span>,
           crew && <span key="crew" className="sched-meta-crew">{swatch(crew.color)}<span>{crew.name}</span></span>,
           // Beside the map there's room for less: who's on it is in the visit itself. On a phone the
           // faces on the right say who (the names stay for a screen reader).

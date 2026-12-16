@@ -434,11 +434,11 @@ function spokenLines(lines: DocumentLine[], t: Translate): DocumentLine[] {
 }
 
 /** An option as it's named to the customer: "Better · Designer shingle", or just its name without a tier. */
-export const choiceLabel = (choice: { name: string; tier?: string | null }, t: Translate = EN) => `${choice.tier?.trim() ? `${documentTierWord(choice.tier.trim(), t)} · ` : ""}${choice.name.trim()}`;
+export const choiceLabel = (choice: { name: string; tier?: string | null }, t: Translate = EN) => `${choice.tier?.trim() ? `${documentTierWord(choice.tier.trim(), t)} · ` : ""}${translateLine(t.locale, choice.name.trim())}`;
 
 /** "Your choice: Better · Designer shingle", in the strip of a copy being signed or signed, in the document's language. */
 export const choiceFact = (choice: { name: string; tier?: string | null }, t: Translate = EN) =>
-  t("Your choice: {choice}", { choice: `${choice.tier?.trim() ? `${documentTierWord(choice.tier.trim(), t)} · ` : ""}${choice.name.trim()}` });
+  t("Your choice: {choice}", { choice: `${choice.tier?.trim() ? `${documentTierWord(choice.tier.trim(), t)} · ` : ""}${translateLine(t.locale, choice.name.trim())}` });
 
 /** The discount's label in the totals: the promo's code, with its rule as part of the same whole line. */
 const promoDiscountLabel = (code: string, everyVisit: boolean | null | undefined, t: Translate) =>
@@ -458,7 +458,7 @@ export function quoteDocument(quote: DocumentQuote, lines: readonly DocumentQuot
   const shown = approval?.option?.id ?? (extras.optionId !== undefined ? extras.optionId : quote.option_id ?? null);
   const choice = approval?.option ?? extras.choice ?? null;
   const count = extras.options?.length ?? 0;
-  const options = !approval && !choice && count >= 2 && count <= 3 ? extras.options!.map((o) => ({ ...o, chosen: o.id === shown })) : null;
+  const options = !approval && !choice && count >= 2 && count <= 3 ? extras.options!.map((o) => ({ ...o, name: translateLine(t.locale, o.name), chosen: o.id === shown })) : null;
   const contract = extras.contract !== undefined ? extras.contract : signedContract(approval);
   const printed = documentLines(lines, shown);
   const notIn = notIncludedLine(quote.left_out, shown, printed.map((l) => l.name), t);

@@ -112,7 +112,11 @@ export function quantityLabel(quantity: Amount, unit: string | null | undefined,
   const u = (unit ?? "").trim().toLowerCase();
   if (BARE.has(u)) return number;
   const short = SHORT[u] ?? u;
-  if (language === "es") return `${number} ${short}`;
+  if (language === "es") {
+    // "job" is the app's flat-rate unit rather than a measurement; a unit the business typed still stays as typed.
+    const unit = short === "job" ? translator("es")(q === 1 ? "job" : "jobs", { context: "quantity unit" }) : short;
+    return `${number} ${unit}`;
+  }
   if (ABBREVIATED.has(short) || q === 1 || /\s/.test(short) || /s$/.test(short)) return `${number} ${short}`;
   return `${number} ${plural(short)}`;
 }

@@ -54,6 +54,7 @@ import { FieldPlans } from "../plans/FieldPlans";
 import { PropertyEquipment } from "../clients/PropertyEquipment";
 import { guideQuery } from "../kb/kbData";
 import { contactLinks, visitContact, type VisitContact } from "./contact";
+import { weatherRisksText } from "../paving/weatherText";
 import { pendingChecklistSaves, pendingVisitSave, pendingVisitStatus, showVisitStatus, statusSaved, type ChecklistSave, type VisitNotesSave, type VisitStatusChange } from "./fieldActions";
 import { formatDuration, useStatusTap } from "./fieldData";
 import { GeofenceCard } from "./GeofenceCard";
@@ -319,7 +320,7 @@ export function FieldVisitPage() {
           )}
           {codes?.instructions && <p className="visit-site-note pre-wrap">{codes.instructions}</p>}
           {v.property?.notes && <p className="visit-site-note pre-wrap">{v.property.notes}</p>}
-          {v.hold_reason && <div className="visit-warn"><Icon name="cloud" size={15} />{t("Weather: {reason}", { reason: v.hold_reason })}</div>}
+          {v.hold_reason && <div className="visit-warn"><Icon name="cloud" size={15} />{t("Weather: {reason}", { reason: weatherRisksText(v.hold_reason) })}</div>}
         </section>
 
         {(v.job?.instructions || v.request?.details) && (

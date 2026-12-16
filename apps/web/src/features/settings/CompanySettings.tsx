@@ -234,7 +234,7 @@ export function CompanySettings() {
             </Select>
           </Field>
           <Field label={t("Phone")}><input className="input" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: formatPhoneTyping(e.target.value) })} maxLength={40} /></Field>
-          <Field label="Email"><input className="input" type="email" value={f.email} onChange={set("email")} maxLength={200} /></Field>
+          <Field label={t("Email")}><input className="input" type="email" value={f.email} onChange={set("email")} maxLength={200} /></Field>
           <Field label={t("Website")} optional><input className="input" value={f.website} onChange={set("website")} maxLength={200} placeholder="https://" /></Field>
           <Field label={t("Privacy policy link")} optional hint={t("Shown at the bottom of your booking forms, Client Hub, referral, showcase and unsubscribe pages. Pages that collect personal details should link one.")}>
             <input className="input" value={f.privacy_url} onChange={set("privacy_url")} maxLength={PRIVACY_URL_MAX} placeholder="https://" />

@@ -363,6 +363,7 @@ Measure is office and estimator work, so **tú**. The drawing and takeoff sheet 
 | Edging (lawn edging) | Orillado | The work measured in feet; not physical "bordes" |
 | Lot / yard | Lote / patio | In Measure's detection copy |
 | Pavement | Pavimento | |
+| Paving calculator | Calculadora de pavimento | Compact label; the work itself is "pavimentación" |
 | Asphalt / concrete / gravel | Asfalto / concreto / grava | US Latin American use |
 | Sealcoat | Sellado asfáltico | Already in the settings glossary; "Área de sellado asfáltico" for the measured area |
 | Patch | Parche | Pavement repair |

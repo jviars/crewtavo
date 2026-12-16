@@ -5,7 +5,9 @@
  * project is worth: its price while it's out for signing or in work, what's left to bill once the
  * job is done, and what's still owed on invoices sent. Pure, so it's tested on its own.
  */
+import { t } from "@/lib/i18n";
 import { projectGroup, type ProjectGroupKey } from "./data";
+import { pavingQuoteTitleText } from "./quoteTitle";
 
 export interface StripRow {
   quote: {
@@ -30,7 +32,7 @@ export interface StripColumn {
 
 const SETTLED = ["paid", "void", "written_off"];
 const cents = (n: unknown) => Math.round((Number(n) || 0) * 100);
-const projects = (n: number) => `${n} ${n === 1 ? "project" : "projects"}`;
+const projects = (n: number) => t.plural(n, { one: "{count} project", other: "{count} projects" });
 
 /** What a finished job still has to bill: its price less every invoice made on it (not voided, not a draft). */
 export function leftToBill(row: StripRow): number {
@@ -54,13 +56,13 @@ export function moneyStrip<R extends StripRow>(rows: readonly R[], price: (row: 
   const won = by(["won"]);
   const invoice = by(["invoice"]);
   const unpaid = by(["unpaid"]);
-  const named = (list: readonly R[], words: string) => (list.length === 1 ? `${list[0]!.quote.title} ${words}` : `${list.length} ${words}`);
+  const named = (list: readonly R[]) => (list.length === 1 ? t("{title} to schedule", { title: pavingQuoteTitleText(list[0]!.quote.title) }) : t("{count} to schedule", { count: list.length }));
   const columns: StripColumn[] = [
-    { key: "priced", label: "Being priced", color: "var(--req)", amount: null, count: priced.length, note: priced.length ? "to measure or price" : "nothing waiting" },
-    { key: "signing", label: "Out for signing", color: "var(--quote)", amount: sum(signing, price), count: signing.length, note: [projects(signing.length), changes ? `${changes} with changes asked for` : ""].filter(Boolean).join(" · ") },
-    { key: "signed", label: "Signed and in work", color: "var(--job)", amount: sum(signed, price), count: signed.length, note: [projects(signed.length), won.length ? named(won, "to schedule") : ""].filter(Boolean).join(" · ") },
-    { key: "invoice", label: "To invoice", color: "var(--invoice)", amount: sum(invoice, leftToBill), count: invoice.length, note: [projects(invoice.length), invoice.length === 1 ? invoice[0]!.quote.title : ""].filter(Boolean).join(" · ") },
+    { key: "priced", label: t("Being priced"), color: "var(--req)", amount: null, count: priced.length, note: priced.length ? t("to measure or price") : t("nothing waiting") },
+    { key: "signing", label: t("Out for signing"), color: "var(--quote)", amount: sum(signing, price), count: signing.length, note: [projects(signing.length), changes ? t("{count} with changes asked for", { count: changes }) : ""].filter(Boolean).join(" · ") },
+    { key: "signed", label: t("Signed and in work"), color: "var(--job)", amount: sum(signed, price), count: signed.length, note: [projects(signed.length), won.length ? named(won) : ""].filter(Boolean).join(" · ") },
+    { key: "invoice", label: t("To invoice"), color: "var(--invoice)", amount: sum(invoice, leftToBill), count: invoice.length, note: [projects(invoice.length), invoice.length === 1 ? pavingQuoteTitleText(invoice[0]!.quote.title) : ""].filter(Boolean).join(" · ") },
   ];
-  if (unpaid.length) columns.push({ key: "unpaid", label: "Waiting to be paid", color: "color-mix(in srgb, var(--invoice) 45%, var(--page))", amount: sum(unpaid, stillOwed), count: unpaid.length, note: projects(unpaid.length) });
+  if (unpaid.length) columns.push({ key: "unpaid", label: t("Waiting to be paid"), color: "color-mix(in srgb, var(--invoice) 45%, var(--page))", amount: sum(unpaid, stillOwed), count: unpaid.length, note: projects(unpaid.length) });
   return columns;
 }

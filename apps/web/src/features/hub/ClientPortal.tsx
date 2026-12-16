@@ -18,7 +18,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { companyCountry, dateIn, dateLocale, formatDate, formatMoney, formatMoneyCents, formatTime } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { clientAutopayDueText, clientAutopayTiming, clientChecklistAnswerText, clientMethodText, clientReferrerLine, invoiceCardKickText, moveVisitDraft, needsNewCard, quoteCardKickText, waitingInvoices, yoursToPayNote, type HubAutopay, type HubInvoiceAutopay } from "./document";
+import { clientAutopayDueText, clientAutopayTiming, clientChecklistAnswerText, clientProjectTitle, clientMethodText, clientReferrerLine, invoiceCardKickText, moveVisitDraft, needsNewCard, quoteCardKickText, waitingInvoices, yoursToPayNote, type HubAutopay, type HubInvoiceAutopay } from "./document";
 import { AutopayView, CARD_REQUIRED, ON_HOLD_TEXT } from "./HubAutopay";
 import { PlanCard, type HubMembership } from "./HubPlan";
 import { getLocale, msg, T, t } from "@/lib/i18n";
@@ -268,8 +268,8 @@ function Home({ token, data, go, onMessage, onChange, hubFetch, onChanged }: { t
       link: p.invoice ? data.invoices.find((i) => i.number === p.invoice)?.link : undefined,
     })),
     ...data.past_visits.map((v) => ({ at: v.completed_at ?? `${v.scheduled_on}T12:00:00Z`, day: doneOn(v, tz), icon: "check" as IconName, tone: "good", title: t("{title} done", { title: v.title }), detail: v.crew.length ? t("by {crew}", { crew: names(v.crew) }) : t("Visit complete"), link: undefined, visit: v })),
-    ...data.quotes.filter((q) => q.approved_at).map((q) => ({ at: q.approved_at!, day: dateIn(q.approved_at!, tz), icon: "quote" as IconName, tone: "plain", title: t("You approved quote #{number}", { number: q.number }), detail: q.title, link: q.link })),
-    ...data.quotes.filter((q) => q.range?.accepted_at).map((q) => ({ at: q.range!.accepted_at!, day: dateIn(q.range!.accepted_at!, tz), icon: "calendar" as IconName, tone: "plain", title: t("You asked for a visit"), detail: q.title, link: q.link })),
+    ...data.quotes.filter((q) => q.approved_at).map((q) => ({ at: q.approved_at!, day: dateIn(q.approved_at!, tz), icon: "quote" as IconName, tone: "plain", title: t("You approved quote #{number}", { number: q.number }), detail: clientProjectTitle(q.title), link: q.link })),
+    ...data.quotes.filter((q) => q.range?.accepted_at).map((q) => ({ at: q.range!.accepted_at!, day: dateIn(q.range!.accepted_at!, tz), icon: "calendar" as IconName, tone: "plain", title: t("You asked for a visit"), detail: clientProjectTitle(q.title), link: q.link })),
     ...data.requests.map((r) => ({ at: r.created_at, day: dateIn(r.created_at, tz), icon: "requests" as IconName, tone: "plain", title: t("Request #{number} received", { number: r.number }), detail: r.title, link: undefined })),
   ]
     .sort((a, b) => b.at.localeCompare(a.at))
@@ -302,14 +302,14 @@ function Home({ token, data, go, onMessage, onChange, hubFetch, onChanged }: { t
           q.range ? (
             <article key={q.id} className="hub-card hub-todo">
               <span className="hub-kick">{q.valid_until ? t("Estimate #{number} · good until {date}", { number: q.number, date: formatDate(q.valid_until) }) : t("Estimate #{number}", { number: q.number })}</span>
-              <strong className="hub-todo-title">{q.title}</strong>
+              <strong className="hub-todo-title">{clientProjectTitle(q.title)}</strong>
               <span className="hub-range-line">{t("Between {low} and {high}", { low: formatMoney(q.range.low), high: formatMoney(q.range.high) })}</span>
               <a className="hub-btn hub-btn-sm" href={q.link}>{t("See your estimate")}</a>
             </article>
           ) : (
             <article key={q.id} className="hub-card hub-todo">
               <span className="hub-kick">{quoteCardKickText({ number: q.number, status: q.status, validUntil: q.valid_until ? formatDate(q.valid_until) : null })}</span>
-              <strong className="hub-todo-title">{q.title}</strong>
+              <strong className="hub-todo-title">{clientProjectTitle(q.title)}</strong>
               {q.options && <span className="hub-sub">{t.plural(q.options.count, { one: "{count} option, from {price}", other: "{count} options, from {price}" }, { price: formatMoneyCents(q.options.from) })}</span>}
               {!q.options && q.total !== null && <span className="hub-todo-amount">{q.per_visit ? <T text="{amount} <per>per visit</per>" amount={formatMoneyCents(q.total)} per={(part) => <span className="hub-sub"> {part}</span>} /> : formatMoneyCents(q.total)}</span>}
               <a className="hub-btn hub-btn-sm" href={q.link}>{q.options ? t("See your options") : t("Review and approve")}</a>

@@ -322,6 +322,55 @@ export function translateError(locale: Locale | string | null | undefined, messa
   return apply("es", message, tables.es.errors) ?? message;
 }
 
+/** One standard calculator item or choice, when es/lines.ts knows it; anything custom as typed. */
+const scopeWords = (text: string) => apply("es", text, tables.es?.lines ?? [], true) ?? text;
+
+/** The material unit in a paving scope, in Spanish's singular or plural. */
+function scopeUnit(quantity: string, unit: string | undefined): string {
+  if (!unit) return "";
+  const one = quantity === "1";
+  if (unit === "ton" || unit === "tons") return ` ${one ? "tonelada" : "toneladas"}`;
+  if (unit === "gal") return ` ${one ? "galón" : "galones"}`;
+  if (unit === "ft") return ` ${one ? "pie" : "pies"}`;
+  return ` ${unit}`;
+}
+
+/**
+ * One item in a paving calculator's scope. Amount lines are "Name, 2\" deep: 147 tons"; whole-area
+ * ones are "Name" or "Name (choice)". Names and choices are translated only when they are the
+ * calculator's standard generated words; custom ones pass through.
+ */
+function pavingScopePart(part: string): string {
+  const amount = /^(?<name>.+?)(?:, (?<depth>\d[\d,.]*)" deep)?: (?<quantity>\d[\d,.]*)(?: (?<unit>tons?|gal|ft))?$/.exec(part)?.groups;
+  if (amount) {
+    const name = scopeWords(amount.name!);
+    const quantity = `${amount.quantity}${scopeUnit(amount.quantity!, amount.unit)}`;
+    return amount.depth ? `${name}, ${amount.depth} pulg de espesor: ${quantity}` : `${name}: ${quantity}`;
+  }
+  const exact = apply("es", part, tables.es?.lines ?? [], true);
+  if (exact) return exact;
+  const choice = /^(?<name>.+) \((?<choice>[^()]+)\)$/.exec(part)?.groups;
+  if (!choice) return part;
+  const name = apply("es", choice.name!, tables.es?.lines ?? [], true);
+  const label = apply("es", choice.choice!, tables.es?.lines ?? [], true);
+  return name || label ? `${name ?? choice.name} (${label ?? choice.choice})` : part;
+}
+
+/**
+ * A paving calculator's client-facing scope description, kept in canonical English on the quote:
+ * "12,000 sq ft (1,333 sq yd). Top coat asphalt, 2\" deep: 147 tons. …". Only its fixed units and
+ * structure translate; custom item and choice names stay as the business typed them. Pieces that
+ * don't parse are left exactly as they are, and the same ". " separators go back, so even a custom
+ * name with a period can't lose or gain words.
+ */
+function translatePavingScope(text: string): string | null {
+  if (!text.endsWith(".")) return null;
+  const parts = text.slice(0, -1).split(". ");
+  const area = /^(?<sqft>\d[\d,.]*) sq ft \((?<sqyd>\d[\d,.]*) sq yd\)$/.exec(parts[0]!)?.groups;
+  if (!area) return null;
+  return [`${area.sqft} pies² (${area.sqyd} yardas²)`, ...parts.slice(1).map(pavingScopePart)].join(". ") + ".";
+}
+
 /**
  * What the database wrote on a client's quote or invoice (an invoice's title, a line's name or
  * description: es/lines.ts) in the client's language, or as it came: English whatever `locale`
@@ -332,6 +381,8 @@ export function translateLine<T extends string | null | undefined>(locale: Local
   if (locale !== "es" || !languageChoice() || !tables.es || !text) return text;
   const exact = apply("es", text, tables.es.lines, true);
   if (exact) return exact as T;
+  const scope = translatePavingScope(text);
+  if (scope) return scope as T;
   const layers = /^(.+) \((\d+) layers\)$/.exec(text);
   if (!layers) return text;
   const count = Number(layers[2]);

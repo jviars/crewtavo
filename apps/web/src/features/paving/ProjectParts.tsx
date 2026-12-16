@@ -25,6 +25,7 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { loadSettings } from "@/lib/companySettings";
 import { addressLine, dateIn, formatDay, formatMoney, formatMoneyCents, formatNumber, todayIn } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { quantityUnit } from "@/lib/units";
 import { initials } from "@/components/ui/Avatar";
 import { viewedLines, type TakeoffRow } from "./data";
 import type { FlowTrade, Line, Quote } from "./ProjectFlow";
@@ -32,6 +33,10 @@ import { formatAmount } from "./ProjectFlow";
 import { crewFor, jobDays, milesBetween, NEAR_MILES, nextWorkdays, pickDay, planDays, type Booking, type DayPlan } from "./schedule";
 import { daysUntil, shortDate } from "./words";
 import styles from "./project.module.css";
+import { T, t } from "@/lib/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
+import { weatherRiskText } from "./weatherText";
+import { pavingQuoteTitleText } from "./quoteTitle";
 
 const SKY_ICON: Record<Sky, IconName> = {
   clear: "sun",
@@ -73,8 +78,8 @@ export function ProposalPreview({ quote, takeoff, sheet, canSell, picture, onCha
   // The option shown first (once signed, the one chosen), with the shared lines: what the client opens to.
   const lines = viewedLines(quote.lines, quote.option_id).filter((l) => countsOn(l, quote.option_id) || l.optional);
   const deposit = depositOf(quote);
-  const client = quote.client?.display_name ?? "The client";
-  const reach = [quote.client?.email && "email", quote.client?.phone && "text"].filter(Boolean).join(" or ");
+  const client = quote.client?.display_name ?? t("The client");
+  const reach = quote.client?.email && quote.client?.phone ? t("email or text") : quote.client?.email ? t("email") : quote.client?.phone ? t("text") : "";
   const dated = quote.sent_at ?? quote.created_at ?? null;
   const today = todayIn(company.timezone);
   const left = quote.valid_until ? daysUntil(quote.valid_until, today) : null;
@@ -82,7 +87,7 @@ export function ProposalPreview({ quote, takeoff, sheet, canSell, picture, onCha
   return (
     <div className={styles.see}>
       <div className={styles.paperGround}>
-        <article className={styles.paper} aria-label={`The proposal as ${client} sees it`}>
+        <article className={styles.paper} aria-label={t("The proposal as {client} sees it", { client })}>
           <header className={styles.letterhead}>
             <span className={styles.mark} aria-hidden="true">{initials(company.name)}</span>
             <span className={styles.lhText}>
@@ -90,29 +95,29 @@ export function ProposalPreview({ quote, takeoff, sheet, canSell, picture, onCha
               {address && <small>{address}</small>}
             </span>
             <span className={styles.lhNo}>
-              <b>Proposal{quote.number ? ` #${quote.number}` : ""}</b>
+              <b>{quote.number ? t("Proposal #{number}", { number: quote.number }) : t("Proposal")}</b>
               {dated && <small>{shortDate(dated)}</small>}
             </span>
           </header>
-          <p className={styles.paperTitle}>{quote.title}</p>
+          <p className={styles.paperTitle}>{pavingQuoteTitleText(quote.title)}</p>
           {quote.property && <p className={styles.paperFor}>{client} · {addressLine(quote.property)}</p>}
           <ul className={styles.paperLines}>
             {lines.map((l) => (
               <li key={l.id}>
-                <span>{l.name}{l.optional && <em> · optional</em>}</span>
-                <small>{formatAmount(Number(l.quantity))} {l.unit}</small>
+                <span>{translateLine(t.locale, l.name)}{l.optional && <em> · {t("optional")}</em>}</span>
+                <small>{formatAmount(Number(l.quantity))} {quantityUnit(l.unit, Number(l.quantity))}</small>
                 <b>{formatMoney(Number(l.quantity) * Number(l.unit_price))}</b>
               </li>
             ))}
           </ul>
           <dl className={styles.paperTotals}>
-            {Number(quote.discount_amount) > 0 && <div><dt>Discount</dt><dd>−{formatMoneyCents(quote.discount_amount)}</dd></div>}
-            {Number(quote.tax_amount) > 0 && <div><dt>Tax</dt><dd>{formatMoneyCents(quote.tax_amount)}</dd></div>}
-            <div className={styles.paperTotal}><dt>Total</dt><dd>{formatMoneyCents(quote.total)}</dd></div>
+            {Number(quote.discount_amount) > 0 && <div><dt>{t("Discount")}</dt><dd>−{formatMoneyCents(quote.discount_amount)}</dd></div>}
+            {Number(quote.tax_amount) > 0 && <div><dt>{t("Tax")}</dt><dd>{formatMoneyCents(quote.tax_amount)}</dd></div>}
+            <div className={styles.paperTotal}><dt>{t("Total")}</dt><dd>{formatMoneyCents(quote.total)}</dd></div>
           </dl>
           <footer className={styles.sig}>
-            <span>{signed && quote.approval?.signature ? <img src={quote.approval.signature} alt={`Signature of ${quote.approval.name ?? client}`} /> : null}<small>{signed && quote.approval?.name ? `Signed by ${quote.approval.name}` : "Client signature"}</small></span>
-            <span><small>Date{signed && quote.approved_at ? ` · ${shortDate(quote.approved_at)}` : ""}</small></span>
+            <span>{signed && quote.approval?.signature ? <img src={quote.approval.signature} alt={t("Signature of {name}", { name: quote.approval.name ?? client })} /> : null}<small>{signed && quote.approval?.name ? t("Signed by {name}", { name: quote.approval.name }) : t("Client signature")}</small></span>
+            <span><small>{t("Date")}{signed && quote.approved_at ? ` · ${shortDate(quote.approved_at)}` : ""}</small></span>
           </footer>
         </article>
       </div>
@@ -120,16 +125,16 @@ export function ProposalPreview({ quote, takeoff, sheet, canSell, picture, onCha
         <li>
           <Icon name="send" size={16} />
           <span>
-            <b>{quote.sent_at ? `Sent ${shortDate(quote.sent_at)}` : reach ? `Goes by ${reach}` : "Goes as a link"}</b>
-            <small>to {client}, with a link to read it and sign online</small>
+            <b>{quote.sent_at ? t("Sent {date}", { date: shortDate(quote.sent_at), context: "proposal" }) : reach ? t("Goes by {reach}", { reach }) : t("Goes as a link")}</b>
+            <small>{t("to {client}, with a link to read it and sign online", { client })}</small>
           </span>
         </li>
         {deposit.amount > 0 && (
           <li>
             <Icon name="dollar" size={16} />
             <span>
-              <b>{deposit.percent ? `${formatNumber(deposit.percent, Number.isInteger(deposit.percent) ? 0 : 2)}% deposit` : "A deposit"} when signed</b>
-              <small>{formatMoneyCents(deposit.amount)}{quote.deposit_invoice_id ? ", billed" : ""}</small>
+              <b>{deposit.percent ? t("{percent}% deposit when signed", { percent: formatNumber(deposit.percent, Number.isInteger(deposit.percent) ? 0 : 2) }) : t("A deposit when signed")}</b>
+              <small>{quote.deposit_invoice_id ? t("{amount}, billed", { amount: formatMoneyCents(deposit.amount) }) : formatMoneyCents(deposit.amount)}</small>
             </span>
           </li>
         )}
@@ -137,8 +142,8 @@ export function ProposalPreview({ quote, takeoff, sheet, canSell, picture, onCha
           <li>
             <Icon name="calendar" size={16} />
             <span>
-              <b>{left !== null && left < 0 ? "No longer good" : `Good until ${shortDate(quote.valid_until)}`}</b>
-              <small>{left === null ? "" : left < 0 ? `it ran out on ${shortDate(quote.valid_until)}` : left === 0 ? "today is the last day" : `${left} ${left === 1 ? "day" : "days"} from today`}</small>
+              <b>{left !== null && left < 0 ? t("No longer good") : t("Good until {date}", { date: shortDate(quote.valid_until) })}</b>
+              <small>{left === null ? "" : left < 0 ? t("it ran out on {date}", { date: shortDate(quote.valid_until) }) : left === 0 ? t("today is the last day") : t.plural(left, { one: "{count} day from today", other: "{count} days from today" })}</small>
             </span>
           </li>
         )}
@@ -147,10 +152,10 @@ export function ProposalPreview({ quote, takeoff, sheet, canSell, picture, onCha
             <Icon name="area" size={16} />
             <label className={styles.factSwitch}>
               <span>
-                <b>{takeoff.show_on_quote && takeoff.snapshot_path ? `The ${sheet.name} is attached` : `Attach the ${sheet.name}`}</b>
-                <small>{takeoff.snapshot_path ? sheet.text : sheet.missing}{picture && <> <a href={picture} target="_blank" rel="noreferrer">See it</a></>}</small>
+                <b>{takeoff.show_on_quote && takeoff.snapshot_path ? t("The {sheet} is attached", { sheet: t(sheet.name) }) : t("Attach the {sheet}", { sheet: t(sheet.name) })}</b>
+                <small>{takeoff.snapshot_path ? t(sheet.text) : t(sheet.missing)}{picture && <> <a href={picture} target="_blank" rel="noreferrer">{t("See it")}</a></>}</small>
               </span>
-              <input type="checkbox" className="switch" aria-label={`Show the ${sheet.name} on the proposal`} checked={takeoff.show_on_quote} disabled={!canSell || showSheet.isPending || !takeoff.snapshot_path} onChange={(e) => showSheet.mutate(e.target.checked)} />
+              <input type="checkbox" className="switch" aria-label={t("Show the {sheet} on the proposal", { sheet: t(sheet.name) })} checked={takeoff.show_on_quote} disabled={!canSell || showSheet.isPending || !takeoff.snapshot_path} onChange={(e) => showSheet.mutate(e.target.checked)} />
             </label>
           </li>
         )}
@@ -181,6 +186,12 @@ export interface WhenItGoesState {
   rules: WeatherRule[];
   loading: boolean;
   error: unknown;
+}
+
+export function shopForecastText(miles: number): string {
+  return miles < 1
+    ? t("the forecast at your shop, under a mile from the lot")
+    : t.plural(Math.round(miles), { one: "the forecast at your shop, {count} mile from the lot", other: "the forecast at your shop, {count} miles from the lot" }, { count: formatNumber(miles) });
 }
 
 /**
@@ -259,17 +270,17 @@ export function useWhenItGoes(quote: Quote, enabled: boolean, canSeeWeather: boo
   const outlook = weather.data ? weather.data.days.map((d) => ({ ...d, wind_max_mph: d.wind_max_mph })) : null;
   const days = useMemo(() => planDays(dates, bookings, outlook, applied), [dates, bookings, outlook, applied]);
   const day = picked && dates.includes(picked) ? picked : pickDay(days);
-  const forecast = weather.data && miles !== null ? `the forecast at your shop, ${miles < 1 ? "under a mile" : `${formatNumber(miles)} ${Math.round(miles) === 1 ? "mile" : "miles"}`} from the lot` : null;
+  const forecast = weather.data && miles !== null ? shopForecastText(miles) : null;
   const noForecast = !lot
-    ? "The lot has no map location, so there's no forecast here."
+    ? t("The lot has no map location, so there's no forecast here.")
     : !shop
-      ? "Your shop has no map location in Settings → Company, so there's no forecast here."
+      ? t("Your shop has no map location in Settings → Company, so there's no forecast here.")
       : !near
-        ? "Your shop is too far from the lot for its forecast to stand for the lot's."
+        ? t("Your shop is too far from the lot for its forecast to stand for the lot's.")
         : !canSeeWeather
           ? null
           : weather.isError
-            ? "The forecast couldn't be loaded right now."
+            ? t("The forecast couldn't be loaded right now.")
             : null;
   return {
     days,
@@ -290,25 +301,25 @@ export function useWhenItGoes(quote: Quote, enabled: boolean, canSeeWeather: boo
 export const dayWords = (date: string) => formatDay(`${date}T12:00:00`);
 
 export function WhenItGoes({ when, footer }: { when: WhenItGoesState; footer?: ReactNode }) {
-  if (when.loading) return <p className={styles.quiet} role="status">Looking at the crew's days…</p>;
-  if (when.error) return <p className={styles.quiet} role="alert">The crew's days couldn't be loaded. Reload the page to try again.</p>;
+  if (when.loading) return <p className={styles.quiet} role="status">{t("Looking at the crew's days…")}</p>;
+  if (when.error) return <p className={styles.quiet} role="alert">{t("The crew's days couldn't be loaded. Reload the page to try again.")}</p>;
   if (!when.crews.length) {
     return (
       <p className={styles.quiet}>
-        No crews yet, so there are no crew days to pick from. Add them in <Link to="/settings?tab=crews">Settings → Crews</Link>, or make the job and schedule it there.
+        <T text="No crews yet, so there are no crew days to pick from. Add them in <link>Settings → Crews</link>, or make the job and schedule it there." link={(inner) => <Link to="/settings?tab=crews">{inner}</Link>} />
       </p>
     );
   }
   const chosen = when.days.find((d) => d.date === when.day) ?? null;
   return (
     <div className={styles.when}>
-      <ol className={styles.days} aria-label={`The next days for ${when.crew?.name ?? "the crew"}`}>
+      <ol className={styles.days} aria-label={t("The next days for {crew}", { crew: when.crew?.name ?? t("the crew") })}>
         {when.days.map((d) => {
           const on = d.date === when.day;
           const [weekday, ...rest] = dayWords(d.date).split(", ");
           // The whole day in words, what's booked included: the card's own name and its hover title.
-          const booked = d.bookings.length ? `${when.crew?.name ?? "The crew"} has ${d.bookings.map((b) => b.title).join(", ")}` : null;
-          const wx = d.weather ? [d.weather.high != null && `high of ${Math.round(d.weather.high)}°`, d.weather.rain != null && `${d.weather.rain}% chance of rain`].filter(Boolean).join(", ") : null;
+          const booked = d.bookings.length ? t("{crew} has {bookings}", { crew: when.crew?.name ?? t("The crew"), bookings: d.bookings.map((b) => b.title).join(", ") }) : null;
+          const wx = d.weather ? [d.weather.high != null && t("high of {high}°", { high: Math.round(d.weather.high) }), d.weather.rain != null && t("{pct}% chance of rain", { pct: d.weather.rain })].filter(Boolean).join(", ") : null;
           const words = [dayWords(d.date), wx, booked ?? d.note].filter(Boolean).join(". ");
           return (
             <li key={d.date}>
@@ -319,10 +330,10 @@ export function WhenItGoes({ when, footer }: { when: WhenItGoesState; footer?: R
                   <span className={styles.dayWx}>
                     <Icon name={SKY_ICON[d.weather.sky as Sky] ?? "cloud"} size={15} />
                     {d.weather.high != null ? `${Math.round(d.weather.high)}°` : "—"}
-                    {d.weather.rain != null && d.weather.rain >= 30 && <small>{d.weather.rain}% rain</small>}
+                    {d.weather.rain != null && d.weather.rain >= 30 && <small>{t("{pct}% rain", { pct: d.weather.rain })}</small>}
                   </span>
                 ) : (
-                  when.forecast && <span className={styles.dayWx}><small>No forecast yet</small></span>
+                  when.forecast && <span className={styles.dayWx}><small>{t("No forecast yet")}</small></span>
                 )}
                 <span className={styles.dayNote}>{d.note}</span>
               </button>
@@ -334,13 +345,23 @@ export function WhenItGoes({ when, footer }: { when: WhenItGoesState; footer?: R
         <p className={styles.chosen}>
           <Icon name="check" size={15} bold />
           <b>{dayWords(chosen.date)}</b>
-          <span>{when.crew?.name}{chosen.bookings.length ? `, with ${chosen.bookings.length} ${chosen.bookings.length === 1 ? "visit" : "visits"} already` : ""}{chosen.risks.length ? `: ${chosen.risks[0]}` : ""}</span>
+          <span>
+            {when.crew?.name}
+            {chosen.bookings.length > 0 && <>, {t.plural(chosen.bookings.length, { one: "with {count} visit already", other: "with {count} visits already" })}</>}
+            {chosen.risks.length > 0 && <>: {weatherRiskText(chosen.risks[0]!)}</>}
+          </span>
         </p>
       ) : (
-        <p className={styles.quiet}>No day in the next {when.days.length} fits{when.forecast ? " the weather and" : ""} the crew's bookings. Pick one anyway, or make the job and schedule it later.</p>
+        <p className={styles.quiet}>{when.forecast
+          ? t("No day in the next {count} fits the weather and the crew's bookings. Pick one anyway, or make the job and schedule it later.", { count: when.days.length })
+          : t("No day in the next {count} fits the crew's bookings. Pick one anyway, or make the job and schedule it later.", { count: when.days.length })}</p>
       )}
       <p className={styles.quiet}>
-        {when.forecast ? `Weather from ${when.forecast}, checked against your weather rules${when.rules.length ? "" : " (none apply to this work yet)"}.` : when.noForecast ?? "Crew bookings only: there's no forecast here."}
+        {when.forecast
+          ? when.rules.length
+            ? t("Weather from {forecast}, checked against your weather rules.", { forecast: when.forecast })
+            : t("Weather from {forecast}, checked against your weather rules (none apply to this work yet).", { forecast: when.forecast })
+          : when.noForecast ?? t("Crew bookings only: there's no forecast here.")}
         {footer && <> {footer}</>}
       </p>
     </div>
@@ -352,7 +373,7 @@ export function CrewPicker({ when }: { when: WhenItGoesState }) {
   if (when.crews.length < 2 || !when.crew) return null;
   return (
     <label className={styles.crewPick}>
-      <span className="sr-only">Crew</span>
+      <span className="sr-only">{t("Crew")}</span>
       <select className="input input-sm" value={when.crew.id} onChange={(e) => when.setCrew(e.target.value)}>
         {when.crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>
@@ -365,12 +386,12 @@ export function JobLines({ quote }: { quote: Quote }) {
   const lines: Line[] = viewedLines(quote.lines, quote.option_id).filter((l) => countsOn(l, quote.option_id));
   return (
     <table className={cx("table", styles.jobTable)}>
-      <thead><tr><th>Work</th><th className="num">Amount</th><th className="num">Price</th></tr></thead>
+      <thead><tr><th>{t("Work", { context: "job table" })}</th><th className="num">{t("Amount")}</th><th className="num">{t("Price")}</th></tr></thead>
       <tbody>
         {lines.map((l) => (
           <tr key={l.id}>
-            <td className="strong">{l.name}</td>
-            <td className="num nowrap">{formatAmount(Number(l.quantity))} {l.unit}</td>
+            <td className="strong">{translateLine(t.locale, l.name)}</td>
+            <td className="num nowrap">{formatAmount(Number(l.quantity))} {quantityUnit(l.unit, Number(l.quantity))}</td>
             <td className="num">{formatMoney(Number(l.quantity) * Number(l.unit_price))}</td>
           </tr>
         ))}
@@ -405,6 +426,9 @@ export function useClientHistory(clientId: string | null, seesInvoices: boolean)
 
 export function historyWords(h: { jobs: number; since: number | null; paid: number | null } | undefined): string | null {
   if (!h) return null;
-  if (!h.jobs) return "No jobs yet";
-  return [`${h.jobs} ${h.jobs === 1 ? "job" : "jobs"}${h.since ? ` since ${h.since}` : ""}`, h.paid ? `${formatMoney(h.paid)} paid` : null].filter(Boolean).join(" · ");
+  if (!h.jobs) return t("No jobs yet");
+  const jobs = h.since
+    ? t.plural(h.jobs, { one: "{count} job since {year}", other: "{count} jobs since {year}" }, { year: h.since })
+    : t.plural(h.jobs, { one: "{count} job", other: "{count} jobs" });
+  return [jobs, h.paid ? t("{amount} paid", { amount: formatMoney(h.paid) }) : null].filter(Boolean).join(" · ");
 }

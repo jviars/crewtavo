@@ -10,6 +10,7 @@
  */
 import { STARTER_NOTE } from "@crewtavo/core/contracts";
 import { isSiteAdjustment } from "@crewtavo/core/estimates";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { isExampleWarranty, PACKAGE_LIMITS } from "@crewtavo/core/presets";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type KeyboardEvent } from "react";
@@ -109,14 +110,14 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
   });
 
   const choose = async (option: QuoteOptionRow) => {
-    const ask = showAsk(mode, quote, option.name);
+    const ask = showAsk(mode, quote, translateLine(t.locale, option.name));
     if (ask && !(await confirm(ask))) return;
     show.mutate(option.id);
   };
   const takeOff = async (option: QuoteOptionRow) => {
     const last = options.length <= 2;
     const ok = await confirm({
-      title: t("Take {name} off this estimate?", { name: option.name }),
+      title: t("Take {name} off this estimate?", { name: translateLine(t.locale, option.name) }),
       body: last ? t("Its lines go with it, and the estimate goes back to a single one with the other option's lines.") : t("Its lines go with it."),
       confirmLabel: t("Take it off", { context: "option" }),
       danger: true,
@@ -199,7 +200,7 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
                     {tier && <span className={styles.tabTier}>{documentTierWord(tier, t)}</span>}
                   </span>
                 )}
-                <strong className={styles.tabName}>{option.name}</strong>
+                <strong className={styles.tabName}>{translateLine(t.locale, option.name)}</strong>
                 <span className={styles.tabTotal}>{total === null ? t("No lines yet") : formatMoneyCents(total)}</span>
                 {/* Only in the office: the homeowner looks on at the iPad. */}
                 {mode === "office" && isExampleWarranty(option.warranty) && (
@@ -233,8 +234,8 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
           )}
           <span className="grow" />
           <Menu
-            label={t("More for {name}", { name: current.option.name })}
-            title={current.option.name}
+            label={t("More for {name}", { name: translateLine(t.locale, current.option.name) })}
+            title={translateLine(t.locale, current.option.name)}
             triggerClassName="btn btn-sm btn-ghost btn-icon"
             items={[
               { label: t("Edit this option"), icon: "edit", kbd: "E", onSelect: () => setEditing(current.option) },
@@ -245,7 +246,7 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
           />
         </div>
       ) : signed && tabs.some((tab) => tab.shown) ? (
-        <p className={styles.note}>{t("They chose {name}. {note}", { name: tabs.find((tab) => tab.shown)!.option.name, note: words.note })}</p>
+        <p className={styles.note}>{t("They chose {name}. {note}", { name: translateLine(t.locale, tabs.find((tab) => tab.shown)!.option.name), note: words.note })}</p>
       ) : null}
 
       {addDialog}
@@ -327,7 +328,7 @@ export function AddOptionsDialog({ quote, options, lines, startOver: startingOve
     ? t("Pick one package, or two or three to offer as options.")
     : plan.converting
       ? current
-        ? t("The estimate as it is now becomes option 1 ({name}), and each package you pick becomes another option.", { name: current.name })
+        ? t("The estimate as it is now becomes option 1 ({name}), and each package you pick becomes another option.", { name: translateLine(t.locale, current.name) })
         : t("The estimate as it is now becomes option 1, and each package you pick becomes another option.")
       : options.length
         ? t("Each package you pick becomes another option, up to {max}.", { max: MAX_OPTIONS })
@@ -371,7 +372,7 @@ export function AddOptionsDialog({ quote, options, lines, startOver: startingOve
                 <li key={l.id}>
                   <label className="checkbox">
                     <input type="checkbox" checked={shared.includes(l.id)} onChange={(e) => setTicked(new Map(ticked).set(l.id, e.target.checked))} />
-                    <span>{l.name.trim() || t("A line without a name")}</span>
+                    <span>{l.name.trim() ? translateLine(t.locale, l.name) : t("A line without a name")}</span>
                   </label>
                 </li>
               ))}

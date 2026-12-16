@@ -192,7 +192,7 @@ const ES: Record<string, string> = {
   "Grade and compact stone base": "Nivelación y compactación de base de piedra",
   "Hot-mix asphalt surface": "Superficie de asfalto en caliente",
   "Gravel surface": "Superficie de grava",
-  "Tar and chip surface": "Superficie de brea y gravilla",
+  "Tar and chip surface": "Superficie de riego asfáltico con grava",
   "Concrete flatwork": "Obra plana de concreto",
   "Curb and gutter": "Bordillo y cuneta",
   "Mobilization and trucking": "Movilización y acarreo",

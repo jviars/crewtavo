@@ -12,6 +12,7 @@
  * packages to offer, with a line on what the homeowner will see. On the aerial opens the map; from a
  * report opens the project with the report's form; on site opens it with who measures it and why.
  */
+import { PAVING_CALCULATOR_ES } from "@crewtavo/core/paving";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -33,7 +34,7 @@ import { offerLine, type MeasureWay } from "../roofing/flow/page";
 import own from "../roofing/newEstimate.module.css";
 import styles from "./paving.module.css";
 import { canEditPackages, canSetUpRoofing, packagesKey, setUpRoofing, setupMessage, useRoofPackages } from "../roofing/packages";
-import { english, msg, T, t } from "@/lib/i18n";
+import { english, languageChoice, msg, T, t } from "@/lib/i18n";
 
 const WORDS = {
   paving: { title: msg("New takeoff"), description: msg("Who it's for and where. The map opens next, at the property."), name: msg("Lot sealcoat and restripe"), at: msg("Paving at"), untitled: msg("Paving takeoff"), start: msg("Start the takeoff") },
@@ -98,8 +99,11 @@ export function NewTakeoffDialog({ open, onClose, trade = "paving" }: { open: bo
       const picked = roofing ? chosen.map((p) => p.id) : [];
       const db = supabase();
       const street = propertyId ? unwrap(await db.from("properties").select("line1").eq("id", propertyId).maybeSingle())?.line1 : null;
+      const spanishPaving = trade === "paving" && languageChoice() && company.settings?.locale === "es";
+      // i18n-ignore: canonical saved English, translated by shape where shown; a Spanish business's paving title starts in Spanish
+      const generated = street ? (spanishPaving ? PAVING_CALCULATOR_ES.titleAt(PAVING_CALCULATOR_ES.words.paving, street) : `${english(words.at)} ${street}`) : spanishPaving ? PAVING_CALCULATOR_ES.words.takeoff : english(words.untitled);
       // The section it's made in says whether it's roof or paving work (quotes.work_kind), for a business with both apps.
-      const about = { client_id: client!.id, property_id: propertyId, title: title.trim() || (street ? `${english(words.at)} ${street}` : english(words.untitled)), work_kind: trade };
+      const about = { client_id: client!.id, property_id: propertyId, title: title.trim() || generated, work_kind: trade };
       // One package is remembered on the quote; two or three become its options next.
       const one = picked.length === 1 ? { roof_package_id: picked[0] } : {};
       let id = made.current;

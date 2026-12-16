@@ -15,6 +15,7 @@
  */
 import { evaluateFormula, formulaVariables } from "@crewtavo/core/formulas";
 import { countsOn, discountedLine, lineDiscount, lineTotal, optionLabels, optionLines, regularPrice, repricedLine, toCents } from "@crewtavo/core/money";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { promoCodeOf, removedPromoWords } from "@crewtavo/core/promos";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -32,6 +33,7 @@ import { currencySymbol, formatMoneyCents, formatNumber } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast, type ToastTone } from "@/lib/toast";
+import { priceUnit, quantityUnit } from "@/lib/units";
 import { readJobDiscounts } from "../jobs/JobDiscountNote";
 import { followedPriceOf } from "../roofing/packages";
 import styles from "./LineItems.module.css";
@@ -164,7 +166,7 @@ export function lineSums(lines: readonly Line[], { optionId = null, shownOptionI
 export const placeName = (optionId: string | null | undefined, options: ReadonlyArray<{ id: string; name: string }>) => {
   if (!optionId) return t("On every option");
   const name = options.find((o) => o.id === optionId)?.name;
-  return name ? t("Only on {name}", { name }) : t("Only on one option");
+  return name ? t("Only on {name}", { name: translateLine(t.locale, name) }) : t("Only on one option");
 };
 
 export function LineItems({
@@ -308,7 +310,7 @@ export function LineItems({
     onSuccess: ({ line, note }) => {
       onChanged();
       toast.success(t("Line removed"), {
-        description: note ?? line.name,
+        description: note ?? translateLine(t.locale, line.name),
         tone,
         countdown: true,
         action: {
@@ -358,8 +360,8 @@ export function LineItems({
             const actions = (
               <Menu
                 triggerClassName="btn btn-sm btn-ghost btn-icon line-more"
-                label={t("Actions for {name}", { name: line.name })}
-                title={line.name}
+                label={t("Actions for {name}", { name: translateLine(t.locale, line.name) })}
+                title={translateLine(t.locale, line.name)}
                 items={[
                   { label: t("Edit"), icon: "edit", kbd: "E", hidden: openId === line.id, onSelect: () => setOpenId(line.id) },
                   { label: t("Duplicate"), icon: "copy", hidden: isPromoLine(table, line), kbd: "D", onSelect: () => duplicate.mutate(line) },
@@ -394,7 +396,7 @@ export function LineItems({
         </div>
       )}
       {/* One quiet line (outside the table, which has no row for it), right above the ways to add one. */}
-      {shown.length === 0 && <EmptyState inline title={!editable ? t("No line items") : offers ? (viewingName ? t("Nothing on {name} yet", { name: viewingName }) : t("Nothing on this option yet")) : t("No line items yet")} />}
+      {shown.length === 0 && <EmptyState inline title={!editable ? t("No line items") : offers ? (viewingName ? t("Nothing on {name} yet", { name: translateLine(t.locale, viewingName) }) : t("Nothing on this option yet")) : t("No line items yet")} />}
       {editable && (
         <div className="lines-add">
           <ServicePicker services={services.data ?? []} loading={services.isPending || add.isPending} pending={services.isPending} onPick={(id) => add.mutate(id)} />
@@ -403,7 +405,7 @@ export function LineItems({
           {onOfferOptions && <Button size="sm" variant="ghost" icon="package" onClick={onOfferOptions}>{lines.length ? t("Offer options") : t("Pick packages")}</Button>}
           {offers && (
             <div className={`segmented ${styles.addTo}`} role="group" aria-label={t("New lines go")}>
-              <button type="button" aria-pressed={!addToEvery} onClick={() => setAddToEvery(false)}><span>{viewingName ? t("Only on {name}", { name: viewingName }) : t("Only on this option")}</span></button>
+              <button type="button" aria-pressed={!addToEvery} onClick={() => setAddToEvery(false)}><span>{viewingName ? t("Only on {name}", { name: translateLine(t.locale, viewingName) }) : t("Only on this option")}</span></button>
               <button type="button" aria-pressed={addToEvery} onClick={() => setAddToEvery(true)}><span>{t("On every option")}</span></button>
             </div>
           )}
@@ -444,7 +446,7 @@ function ServicePicker({ services, loading, pending, onPick }: { services: Array
       items={matches.map((s) => ({
         label: s.name,
         description: s.category ?? undefined,
-        end: `${formatMoneyCents(s.unit_price)}/${s.unit}`,
+        end: `${formatMoneyCents(s.unit_price)}/${priceUnit(s.unit)}`,
         onSelect: () => {
           setTerm("");
           onPick(s.id);
@@ -515,8 +517,10 @@ export const addOnLabel = (line: Pick<Line, "optional" | "selected" | "option_gr
 };
 
 /** A line as it reads to the office: click anywhere on it to edit. `shared`: on every option of a quote that offers options. `addOn`: its add-on chip (addOnLabel). */
-function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { line: Line; withOptions: boolean; shared: boolean; addOn: string | null; onOpen?: () => void; actions?: React.ReactNode }) {
+export function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { line: Line; withOptions: boolean; shared: boolean; addOn: string | null; onOpen?: () => void; actions?: React.ReactNode }) {
   const excluded = withOptions && line.optional && !line.selected;
+  const name = translateLine(t.locale, line.name);
+  const description = translateLine(t.locale, line.description);
   // Rounded to the cent as the database rounds it (1.5 × $0.35 is $0.53).
   const amount = lineTotal(line.quantity, line.unit_price);
   const qty = formatNumber(Number(line.quantity), Number(line.quantity) % 1 ? 2 : 0);
@@ -525,7 +529,7 @@ function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { li
   const parts = (
     <>
       <span className="name-cell" role={cell}>
-        <strong>{line.name}</strong>
+        <strong>{name}</strong>
         {(addOn || shared || !line.taxable || line.member_priced) && (
           <span className="line-tags">
             {line.member_priced && <span className="tag">{t("Member price")}</span>}
@@ -534,10 +538,10 @@ function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { li
             {!line.taxable && <span className="tag">{t("No tax")}</span>}
           </span>
         )}
-        {line.description && <span className={cx("line-desc", onOpen ? "ellipsis-2" : "pre-wrap")}>{line.description}</span>}
+        {description && <span className={cx("line-desc", onOpen ? "ellipsis-2" : "pre-wrap")}>{description}</span>}
       </span>
       <span className="num line-qty" role={cell}>{qty}</span>
-      <span className="line-unit" role={cell}>{line.unit}</span>
+      <span className="line-unit" role={cell}>{quantityUnit(line.unit, Number(line.quantity))}</span>
       <span className="num line-price" role={cell}>
         {regularPrice(line) !== null && <s className="muted small" style={{ display: "block" }} aria-label={t("Regular price {price}", { price: formatMoneyCents(regularPrice(line)!) })}>{formatMoneyCents(regularPrice(line)!)}</s>}
         {formatMoneyCents(line.unit_price)}
@@ -555,7 +559,7 @@ function LineSummary({ line, withOptions, shared, addOn, onOpen, actions }: { li
   return (
     <div className="line-view" role="row" data-excluded={excluded || undefined}>
       <div role="cell">
-        <button type="button" className="line-open" onClick={onOpen} aria-label={t("Edit {name}", { name: line.name })}>{parts}</button>
+        <button type="button" className="line-open" onClick={onOpen} aria-label={t("Edit {name}", { name })}>{parts}</button>
       </div>
       <div role="cell">{actions}</div>
     </div>
@@ -600,7 +604,7 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
   });
   // Moved onto another option, the line leaves this list: the toast says where it went.
   const moveTo = useMutation({
-    meta: { success: (_: unknown, optionId: string | null) => (optionId && optionId !== viewing ? (place?.find((o) => o.id === optionId)?.name ? t("Moved to {name}", { name: place.find((o) => o.id === optionId)!.name }) : t("Moved to the other option")) : null), tone: TONES[table] },
+    meta: { success: (_: unknown, optionId: string | null) => (optionId && optionId !== viewing ? (place?.find((o) => o.id === optionId)?.name ? t("Moved to {name}", { name: translateLine(t.locale, place.find((o) => o.id === optionId)!.name) }) : t("Moved to the other option")) : null), tone: TONES[table] },
     mutationFn: async (optionId: string | null) => unwrap(await supabase().from(table).update({ option_id: optionId } as never).eq("id", line.id)),
     onSuccess: onChanged,
     onError: () => setDraft(line),
