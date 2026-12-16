@@ -88,7 +88,7 @@ export default {
   "Set labor rates in Settings → Team to cost tracked hours.": "Define las tarifas de mano de obra en Configuración → Equipo para calcular el costo de las horas registradas.",
   "Charge their saved card": "Cobrar su tarjeta guardada",
   "Repeats": "Se repite",
-  "Plows at {depth} in": "Despeja con {depth} pulg. de nieve",
+  "Plows at {depth} in": "Quitar nieve a partir de {depth} pulg",
   "PO": "OC",
   "Permit": "Permiso",
   "Retainage": "Retención",

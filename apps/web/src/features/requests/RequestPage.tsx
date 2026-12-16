@@ -23,6 +23,7 @@ import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { addressLine, companyCountry, formatDateTime, formatDate, formatMoney } from "@/lib/format";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
+import { visitNotesText } from "@/lib/visitText";
 import { BookedOnlineFact } from "../booking/BookedOnline";
 import { PropertySelect } from "../clients/ClientForm";
 import type { WebVisit } from "../marketing/website";
@@ -357,7 +358,7 @@ export function RequestPage() {
                     key={v.id}
                     lead={<span className="rel-icon"><Icon name="calendar" size={15} /></span>}
                     title={visitWhen(v)}
-                    sub={[<EntityStatus kind="visit" status={v.status} />, visitPeople(v), v.notes]}
+                    sub={[<EntityStatus kind="visit" status={v.status} />, visitPeople(v), visitNotesText(v.notes)]}
                     onClick={canSell ? () => setVisit({ ...v, request_id: r.id, property_id: r.property?.id ?? null, assignee_ids: v.assignees.map((a) => a.user_id) }) : undefined}
                   />
                 ))}

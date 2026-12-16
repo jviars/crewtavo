@@ -31,6 +31,7 @@ import { addDaysIso, clockText, dateLocale, formatMoney, formatTime, todayIn } f
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, keepsTime, useSession } from "@/lib/session";
 import { undoable } from "@/lib/undo";
+import { visitTitleText } from "@/lib/visitText";
 import { ClockCard } from "../field/ClockCard";
 import { CATEGORY_LABELS, type TimerCategory } from "../field/fieldData";
 import { atPropertyNote, describePlace, type EntryPlaces, type StoredPlace } from "./clockPlace";
@@ -173,7 +174,7 @@ export function TimesheetsPage() {
   const placeOf = (id: string) => data.data?.places[id];
   const placeCell = (place: StoredPlace | null | undefined, entry: EntryPlaces | undefined) =>
     place ? `${describePlace(place, entry?.site ?? null).text}${place.lat != null ? ` (${place.lat}, ${place.lng})` : ""}` : "";
-  const whatOfEntry = (r: Entry) => r.visit?.title ?? r.job?.title ?? t(CATEGORY_LABELS[r.category]);
+  const whatOfEntry = (r: Entry) => (r.visit?.title ? visitTitleText(r.visit.title) : (r.job?.title ?? t(CATEGORY_LABELS[r.category])));
 
   // A file for payroll: its dates, times and numbers are written the English way whatever language the screen is in.
   const exportCsv = () =>

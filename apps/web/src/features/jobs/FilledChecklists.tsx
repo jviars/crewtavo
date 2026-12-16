@@ -15,6 +15,7 @@ import { signedUrls } from "@/lib/files";
 import { photoPaths, shownPath } from "@/lib/photoMarkup";
 import { formatDate } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import styles from "./jobs.module.css";
 import { t } from "@/lib/i18n";
 
@@ -84,7 +85,7 @@ export function VisitChecklists({ visitId }: { visitId: string }) {
 
 /** One filled-in checklist: its name and whether it's done, its visit and who filled it in, then its answers as hairline rows. */
 function ChecklistCard({ checklist: c, withVisit = false }: { checklist: Filled; withVisit?: boolean }) {
-  const visitLine = withVisit && c.visit ? `${c.visit.title}${c.visit.scheduled_on ? ` · ${formatDate(c.visit.scheduled_on)}` : ""}` : null;
+  const visitLine = withVisit && c.visit ? `${visitTitleText(c.visit.title)}${c.visit.scheduled_on ? ` · ${formatDate(c.visit.scheduled_on)}` : ""}` : null;
   // An item nobody had to answer and nobody did leaves no row; a required one says it's missing.
   const answers = c.answers.filter((a) => a.type === "photo" || a.text !== null || a.missing);
   return (

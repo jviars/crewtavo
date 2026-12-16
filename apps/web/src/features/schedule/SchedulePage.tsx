@@ -37,6 +37,7 @@ import { addDaysIso, addressLine, companyCountry, dateLocale, formatNumber, form
 import { useListAnimation } from "@/lib/motion";
 import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { visitTitleText } from "@/lib/visitText";
 import { CalendarEventDialog, monthLabel, timedOn, type CalendarEvent } from "./CalendarEventDialog";
 import { dayRoute } from "./dayRoute";
 import { RouteDialog } from "./RouteDialog";
@@ -485,7 +486,7 @@ export function SchedulePage() {
     const day = v.series_total && v.series_total > 1 ? ` · ${t("Day {day} of {days}", { day: v.series_day, days: v.series_total })}` : "";
     const changed = changes.has(v.id);
     const asked = changed && <span className="tg-ask" title={t("Change requested")}><Icon name="refresh" size={11} bold /><span className="sr-only">{t("Change requested:")} </span></span>;
-    if (height === undefined) return <span className="tg-line">{stopOf(v)}{liveMark(v)}<span className="tg-n" style={{ WebkitLineClamp: 1 }}>{asked}{v.title}{day}</span>{doneMark(v)}{faces(v)}</span>;
+    if (height === undefined) return <span className="tg-line">{stopOf(v)}{liveMark(v)}<span className="tg-n" style={{ WebkitLineClamp: 1 }}>{asked}{visitTitleText(v.title)}{day}</span>{doneMark(v)}{faces(v)}</span>;
     // A change requested takes the weather hold's row: it's what to see to first.
     const fit = fitBlock(height, { time: Boolean(v.starts_at), people: v.assignees.length > 0, hold: Boolean(v.hold_reason) || changed, client: Boolean(who) });
     const crew = merged && crewOf(v.crew_id)?.name;
@@ -497,7 +498,7 @@ export function SchedulePage() {
         {doneMark(v)}
       </span>
     );
-    const title = <span className="tg-n" style={{ WebkitLineClamp: fit.title }}>{!fit.hold && asked}{time ? null : stopOf(v)}{v.title}{day}</span>;
+    const title = <span className="tg-n" style={{ WebkitLineClamp: fit.title }}>{!fit.hold && asked}{time ? null : stopOf(v)}{visitTitleText(v.title)}{day}</span>;
     return (
       <>
         {time}
@@ -652,7 +653,7 @@ export function SchedulePage() {
   const mapVisits = view === "map" ? byDay(anchor) : [];
   const located = (v: Visit) => v.property?.lat != null && v.property.lng != null;
   const mapPins = mapVisits.flatMap((v, i) =>
-    located(v) ? [{ id: v.id, lat: v.property!.lat!, lng: v.property!.lng!, label: String(i + 1), title: [v.starts_at ? timeOf(v.starts_at) : t("Anytime"), v.title, v.job?.client?.display_name].filter(Boolean).join(" · "), color: v.crewColor }] : [],
+    located(v) ? [{ id: v.id, lat: v.property!.lat!, lng: v.property!.lng!, label: String(i + 1), title: [v.starts_at ? timeOf(v.starts_at) : t("Anytime"), visitTitleText(v.title), v.job?.client?.display_name].filter(Boolean).join(" · "), color: v.crewColor }] : [],
   );
 
   // ---- The bar over the board -------------------------------------------------------------------
@@ -741,7 +742,7 @@ export function SchedulePage() {
         className={v.status === "completed" ? "sched-row is-done" : "sched-row"}
         current={grid.selected === v.id}
         avatar={lead}
-        title={<><span className="sr-only">{when}: </span>{v.title}</>}
+        title={<><span className="sr-only">{when}: </span>{visitTitleText(v.title)}</>}
         badge={v.series_total && v.series_total > 1 ? <span className="il-num">{t("Day {day} of {days}", { day: v.series_day, days: v.series_total })}</span> : undefined}
         subject={(v.job?.client || v.property || v.address) && [v.job?.client?.display_name, addressLine(v.property) || v.address].filter(Boolean).join(" · ")}
         // Its status as a dot and words; a client's request or a weather hold in color, since someone has to see to it.
@@ -918,13 +919,13 @@ export function SchedulePage() {
                                     data-dragging={drag?.visit.id === v.id || undefined}
                                     data-selected={grid.selected === v.id || undefined}
                                     style={{ "--crew": v.crewColor } as CSSProperties}
-                                    title={conflictText(conflict ?? false, true) ?? (v.assignees.length ? `${v.title} · ${namesOn(v)}` : v.title)}
+                                    title={conflictText(conflict ?? false, true) ?? (v.assignees.length ? `${visitTitleText(v.title)} · ${namesOn(v)}` : visitTitleText(v.title))}
                                     onPointerDown={canDispatch && canMove(v) && !["completed", "cancelled"].includes(v.status) ? startDrag(v, "move") : undefined}
                                     onClick={() => !wasDragging() && show(v)}
                                   >
                                     <span className="tg-line">
                                       {v.starts_at && <span className="tg-chip-time">{timeOf(v.starts_at)}</span>}
-                                      <span className="tg-n">{v.title}</span>
+                                      <span className="tg-n">{visitTitleText(v.title)}</span>
                                       {doneMark(v)}
                                     </span>
                                   </button>
@@ -1012,13 +1013,13 @@ export function SchedulePage() {
                           data-status={v.status}
                           data-selected={grid.selected === v.id || undefined}
                           style={{ ["--crew" as string]: v.crewColor }}
-                          title={v.assignees.length ? `${v.title} · ${namesOn(v)}` : v.title}
+                          title={v.assignees.length ? `${visitTitleText(v.title)} · ${namesOn(v)}` : visitTitleText(v.title)}
                           onPointerDown={canDispatch && canMove(v) && !["completed", "cancelled"].includes(v.status) ? startDrag(v, "move") : undefined}
                           onClick={() => !wasDragging() && show(v)}
                         >
                           <span className="month-dot" aria-hidden />
                           {v.starts_at && <span className="month-time">{shortClock(minutesOf(v.starts_at, tz))} </span>}
-                          <span className="month-name">{v.title}</span>
+                          <span className="month-name">{visitTitleText(v.title)}</span>
                         </button>
                       ))}
                       {shownEvents.map((e) => (
@@ -1070,7 +1071,7 @@ export function SchedulePage() {
                     onPointerDown={canDispatch && canMove(v) ? startDrag(v, "move") : undefined}
                     onClick={() => !wasDragging() && show(v)}
                   >
-                    <span className="unscheduled-title"><span className="grow">{v.title}</span>{faces(v)}</span>
+                    <span className="unscheduled-title"><span className="grow">{visitTitleText(v.title)}</span>{faces(v)}</span>
                     <span className="unscheduled-sub">{[v.job?.client?.display_name ?? v.property?.line1 ?? v.address, v.job && t("Job #{number}", { number: v.job.number }), crewOf(v.crew_id)?.name].filter(Boolean).join(" · ")}</span>
                   </button>
                 ))}
@@ -1298,8 +1299,8 @@ function RainDayCalls({ stops, stale, failed, tz, office }: { stops: RainDayStop
     <InboxRow
       key={s.id}
       avatar={false}
-      title={s.client ?? s.title}
-      subject={[when(s), s.client ? s.title : null].filter(Boolean).join(" · ")}
+      title={s.client ?? visitTitleText(s.title)}
+      subject={[when(s), s.client ? visitTitleText(s.title) : null].filter(Boolean).join(" · ")}
       meta={[s.address]}
       aside={aside}
     >
@@ -1310,7 +1311,7 @@ function RainDayCalls({ stops, stale, failed, tz, office }: { stops: RainDayStop
   const callLink = (s: RainDayStop) =>
     s.phone ? (
       // On a phone, only the button (the number takes the row's width there); tapping it calls.
-      <a className="btn btn-ghost btn-sm rain-call" href={`tel:${s.phone}`} aria-label={t("Call {name} at {phone}", { name: s.client ?? s.title, phone: s.phone })}>
+      <a className="btn btn-ghost btn-sm rain-call" href={`tel:${s.phone}`} aria-label={t("Call {name} at {phone}", { name: s.client ?? visitTitleText(s.title), phone: s.phone })}>
         <Icon name="phone" size={14} /><span className="rain-call-number">{s.phone}</span>
       </a>
     ) : null;

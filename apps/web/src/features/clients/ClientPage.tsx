@@ -25,6 +25,7 @@ import { can, hasRole, useSession } from "@/lib/session";
 import { ClientShowcaseChip, ClientShowcaseNote } from "../marketing/ClientShowcases";
 import { toast } from "@/lib/toast";
 import { undoable } from "@/lib/undo";
+import { visitTitleText } from "@/lib/visitText";
 import { MemberChip, MembershipCard } from "../memberships/MembershipCard";
 import { PlansCard } from "../plans/PlansCard";
 import { NewQuoteDialog } from "../quotes/NewQuoteDialog";
@@ -356,8 +357,8 @@ export function ClientPage() {
           <Fact label={t("Texts")}>{t("Off since {date}. They asked not to be texted.", { date: formatDate(c.sms_opt_out_at) })}</Fact>
         ) : null}
         {/* For "when are you coming?" on the phone: the day as a link to its job, what it is under it. */}
-        <Fact label={t("Next visit")}>{visits.data?.next && <><Link to={visitLink(visits.data.next)}>{nextWhen(visits.data.next, session.company.timezone)}</Link><span className={styles.hint}>{visits.data.next.title}</span></>}</Fact>
-        <Fact label={t("Last visit")}>{visits.data?.last && <><Link to={visitLink(visits.data.last)}>{lastWhen(visits.data.last, session.company.timezone)}</Link><span className={styles.hint}>{visits.data.last.title}</span></>}</Fact>
+        <Fact label={t("Next visit")}>{visits.data?.next && <><Link to={visitLink(visits.data.next)}>{nextWhen(visits.data.next, session.company.timezone)}</Link><span className={styles.hint}>{visitTitleText(visits.data.next.title)}</span></>}</Fact>
+        <Fact label={t("Last visit")}>{visits.data?.last && <><Link to={visitLink(visits.data.last)}>{lastWhen(visits.data.last, session.company.timezone)}</Link><span className={styles.hint}>{visitTitleText(visits.data.last.title)}</span></>}</Fact>
         <Fact label={t("Balance")}>
           {owed > 0 && (
             <>

@@ -15,6 +15,7 @@ import { Icon } from "@/components/ui/Icon";
 import { FIELD_SCOPE } from "@/lib/offline";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { visitTitleText } from "@/lib/visitText";
 import { clockChange, clockSaved, showClockTap, type ClockChange } from "./clockTaps";
 import { clockPlace, onDayClock, useRunningTimer } from "./fieldData";
 import { dismissPrompt, promptStands, promptText, useGeofence, useGeofencePrompts, type GeofencePrompt } from "./geofence";
@@ -70,7 +71,7 @@ export function GeofenceCard({ visitId, onStatus }: { visitId?: string; onStatus
             <Icon name="pin" size={16} />
             <div className="grow geofence-ask">
               <div>{text.title}</div>
-              {shared(p) && <span className="small">{p.title}</span>}
+              {shared(p) && <span className="small">{visitTitleText(p.title)}</span>}
               {p.done && <span>{p.done}.</span>}
               <span>{text.question}</span>
               <span className="field-ask-acts">

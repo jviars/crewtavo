@@ -77,9 +77,14 @@ export function fill(text: string, params?: Params): string {
 
 /**
  * Spanish says "a la 1:15" and "desde la 1:15" for one o'clock, and "las" for every other hour. A
- * line is written with "las {time}", and put right here once the time is in.
+ * line is written with "las {time}", and put right here once the time is in; a sentence that ends in
+ * "p.m." keeps the abbreviation's own point rather than doubling it.
  */
-export const oneOClock = (text: string) => (text.includes("as 1:") ? text.replace(/\b([Ll])as (1:\d{2})(?!\d)/g, "$1a $2") : text);
+export const oneOClock = (text: string) =>
+  text
+    .replace(/\b([Ll])as (1:\d{2})(?!\d)/g, "$1a $2")
+    .replace(/\b([Ll])as (1)(?= [ap]\.m\.)/g, "$1a $2")
+    .replace(/([ap]\.m\.)\./g, "$1");
 
 /** The text and context of a key: msg("Open", "verb") travels as "verb\u0004Open". */
 function split(text: string, context?: string): { english: string; key: string } {

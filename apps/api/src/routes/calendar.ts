@@ -24,6 +24,8 @@
  *   PUT    /api/calendars/google/visits   put visits on Google Calendar, or stop
  */
 import { ADMINS, DISPATCH, looksLikeIcs, parseIcs } from "@crewtavo/core";
+import { translator } from "@crewtavo/core/i18n";
+import { translateLine, translateLines } from "@crewtavo/core/i18n/patterns";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -31,7 +33,7 @@ import { requireCompany, requireUser } from "../lib/auth";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { runInBackground } from "../lib/background";
 import { decryptJson, encryptJson, randomId } from "../lib/crypto";
-import { appUrl, asJson, dbError, HttpError, must, param, readJson, uuid } from "../lib/http";
+import { appUrl, asJson, dbError, HttpError, must, param, readJson, savedLocale, uuid } from "../lib/http";
 import { buildCalendar, type IcsEvent } from "../lib/ics";
 import { noAssistants } from "../lib/noAssistants";
 import { adminClient } from "../lib/supabase";
@@ -142,6 +144,8 @@ calendar.get("/calendar/:file", async (c) => {
   const member = (await admin.from("memberships").select("role").eq("company_id", feed.company_id).eq("user_id", feed.user_id).eq("active", true).maybeSingle()).data;
   if (!member) throw new HttpError(404, "Calendar not found.");
   const everything = feed.scope === "all" && canSeeAll(member.role);
+  const { data: profile } = await admin.from("profiles").select("locale").eq("user_id", feed.user_id).maybeSingle();
+  const t = translator(savedLocale(profile?.locale) ?? "en");
 
   const company = (await admin.from("companies").select("name, timezone").eq("id", feed.company_id).single()).data!;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: company.timezone });
@@ -203,14 +207,15 @@ calendar.get("/calendar/:file", async (c) => {
     const crew = v.crew as unknown as { name: string } | null;
     const details = [
       job?.client?.display_name,
-      job ? `Job #${job.number}` : null,
-      crew ? `Crew: ${crew.name}` : null,
-      v.notes,
-      `Open in Crewtavo: ${everything ? `${base}/schedule?view=day&date=${v.scheduled_on}` : `${base}/field/visits/${v.id}`}`,
+      job ? t("Job #{number}", { number: job.number }) : null,
+      crew ? t("Crew: {crew}", { crew: crew.name }) : null,
+      translateLines(t.locale, v.notes),
+      t("Open in Crewtavo: {link}", { link: everything ? `${base}/schedule?view=day&date=${v.scheduled_on}` : `${base}/field/visits/${v.id}` }),
     ].filter(Boolean);
+    const title = translateLine(t.locale, v.title);
     return {
       uid: `${v.id}@crewtavo`,
-      title: v.status === "completed" ? `✓ ${v.title}` : v.title,
+      title: v.status === "completed" ? `✓ ${title}` : title,
       ...(v.starts_at && v.ends_at ? { start: new Date(v.starts_at), end: new Date(v.ends_at) } : { date: v.scheduled_on! }),
       location: place ? [place.line1, place.city, place.region].filter(Boolean).join(", ") : null,
       description: details.join("\n"),
@@ -222,11 +227,11 @@ calendar.get("/calendar/:file", async (c) => {
   if (!feed.last_used_at || Date.now() - Date.parse(feed.last_used_at) > 3_600_000) {
     await noteFailedWrite(admin.from("calendar_feeds").update({ last_used_at: new Date().toISOString() }).eq("id", feed.id), "note a calendar feed's use", { company_id: feed.company_id });
   }
-  return ics(c, everything ? `${company.name} schedule` : `${company.name}: my visits`, events);
+  return ics(c, everything ? t("{company} schedule", { company: company.name }) : t("{company}: my visits", { company: company.name }), events, t.locale);
 });
 
-function ics(c: Parameters<typeof appUrl>[0], name: string, events: IcsEvent[]) {
-  return c.body(buildCalendar(name, events), 200, {
+function ics(c: Parameters<typeof appUrl>[0], name: string, events: IcsEvent[], language?: string | null) {
+  return c.body(buildCalendar(name, events, language), 200, {
     "Content-Type": "text/calendar; charset=utf-8",
     "Content-Disposition": 'inline; filename="crewtavo.ics"',
     "Cache-Control": "private, max-age=300",

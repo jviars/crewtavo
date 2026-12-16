@@ -408,3 +408,21 @@ Office copy uses **tú**; the homeowner's range, documents, emails and texts kee
 | Tear-off | Retiro del techo viejo | As above |
 | Not included | No incluye | The homeowner document wording; a line's standalone label stays "No incluida" |
 | Roofing square | Cuadrado | In running text and quantities: "24 cuadrados", "por cuadrado"; the concept is "cuadrado de techo" |
+
+## Chunk 4d: Snow
+
+Snow's office copy uses **tú**. A client's name, a job's title, a crew's name, a typed note and the National Weather Service's own alert text stay as written. Snow's generated visit titles and instructions stay canonical English where they are saved and compared; they are translated only as they are displayed or rendered for a recipient.
+
+| English | Spanish | Note |
+|---|---|---|
+| Snow customer | Cliente de nieve | The app's compact term for a job served in snow |
+| Push | Pasada | One pass of the plow or salt truck; "push 2 of 3" is "pasada 2 de 3" |
+| Plow / plowing | Quitar nieve | A plain verb rather than the regional machine noun |
+| Salt run | Pasada de sal | |
+| Trigger | Límite | The snowfall amount that calls for service |
+| Depth | Cantidad de nieve | Compact inches stay "pulg" |
+| Clear by | Despejar antes de | A promised time of day |
+| Storm | Tormenta | The snow from 6pm through the next day |
+| Freezing rain | Lluvia helada | The weather condition |
+| Refreeze | Recongelación | Wet pavement freezing again |
+| Service report | Reporte de servicio | The printable proof of a visit |

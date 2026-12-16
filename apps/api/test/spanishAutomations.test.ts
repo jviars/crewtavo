@@ -218,15 +218,54 @@ describe("what the template variables fill in, in Spanish", () => {
     world({ clients: [spanishClient()] });
     const admin = adminClient(env);
     const visit = (await buildContext(env, admin, CO, "visit", VISIT, BASE))!;
-    expect(visit.vars).toMatchObject({ date: "jueves, 29 de octubre", time: " a las 9:00 a.m.", eta: " y debería llegar en aproximadamente 20 minutos", status: "Programada" });
+    expect(visit.vars).toMatchObject({ title: "Fall cleanup", date: "jueves, 29 de octubre", time: " a las 9:00 a.m.", eta: " y debería llegar en aproximadamente 20 minutos", status: "Programada" });
     const quote = (await buildContext(env, admin, CO, "quote", QUOTE, BASE))!;
     expect(quote.vars).toMatchObject({ total: "$1,234.50", status: "Esperando respuesta" });
     const invoice = (await buildContext(env, admin, CO, "invoice", INVOICE, BASE))!;
-    expect(invoice.vars).toMatchObject({ balance: "$650.25", status: "Vencida" });
+    expect(invoice.vars).toMatchObject({ title: "Factura #34", balance: "$650.25", status: "Vencida" });
     world({ clients: [person({ locale: "es", display_name: "" })], quotes: [quoteRow({ range_low: 18300, range_high: 21050 })] });
     const range = (await buildContext(env, admin, CO, "quote", QUOTE, BASE))!;
     expect(range.vars.total).toBe("$18,300 a $21,050");
     expect(range.vars.client).toMatchObject({ first_name: "estimado cliente" });
+  });
+
+  it("translates an invoice's generated subject in a Spanish client's variables, while a typed subject stays as written", async () => {
+    world({ clients: [spanishClient()], invoices: [invoiceRow({ subject: "Meadowbrook clubhouse (December 2026)" })] });
+    const admin = adminClient(env);
+    expect((await buildContext(env, admin, CO, "invoice", INVOICE, BASE))!.vars.title).toBe("Meadowbrook clubhouse (diciembre de 2026)");
+    expect((await buildContext(env, admin, CO, "invoice", INVOICE, BASE, undefined, "en"))!.vars.title).toBe("Meadowbrook clubhouse (December 2026)");
+    world({ clients: [spanishClient()], invoices: [invoiceRow({ subject: "Salt delivery, March services" })] });
+    expect((await buildContext(env, admin, CO, "invoice", INVOICE, BASE))!.vars.title).toBe("Salt delivery, March services");
+  });
+
+  it("translates a generated snow visit title in a Spanish client's variables, while the team's English copy and a typed title stay as written", async () => {
+    world({ clients: [spanishClient()], visits: [visitRow({ title: "Salt: Smith lot (push 1 of 2)" })] });
+    const admin = adminClient(env);
+    const visit = (await buildContext(env, admin, CO, "visit", VISIT, BASE))!;
+    expect(visit.vars.title).toBe("Pasada de sal: Smith lot (pasada 1 de 2)");
+    const twin = (await buildContext(env, admin, CO, "visit", VISIT, BASE, undefined, "en"))!;
+    expect(twin.vars.title).toBe("Salt: Smith lot (push 1 of 2)");
+    world({ clients: [spanishClient()], visits: [visitRow({ title: "Weekly mow" })] });
+    expect((await buildContext(env, admin, CO, "visit", VISIT, BASE))!.vars.title).toBe("Weekly mow");
+  });
+
+  it("translates a deleted snow visit's title for the client too, keeping the office copy canonical", async () => {
+    world({ clients: [spanishClient()], visits: [] });
+    const admin = adminClient(env);
+    const gone = { title: "Salt: Smith lot (push 1 of 2)", kind: "job", client_id: ANA_ID, property_id: null, job_id: null };
+    expect((await buildContext(env, admin, CO, "visit", VISIT, BASE, gone))!.vars.title).toBe("Pasada de sal: Smith lot (pasada 1 de 2)");
+    expect((await buildContext(env, admin, CO, "visit", VISIT, BASE, gone, "en"))!.vars.title).toBe("Salt: Smith lot (push 1 of 2)");
+  });
+
+  it("writes the day a client asked for in their language too", async () => {
+    world({
+      clients: [spanishClient()],
+      activity: [{ id: 5, company_id: CO, verb: "visit.reschedule_requested", data: { request_id: "ask-1" } }],
+      visit_change_requests: [{ id: "ask-1", company_id: CO, scheduled_on: "2026-11-02", starts_at: "2026-11-02T14:30:00Z", message: "", reason: "" }],
+    });
+    const loaded = (await buildContext(env, adminClient(env), CO, "visit", VISIT, BASE))!;
+    const ctx = await withEvent(adminClient(env), loaded, "visit.reschedule_requested", 5);
+    expect(ctx.vars.change).toMatchObject({ when: "lun, 2 de nov, 9:30 a.m." });
   });
 
   it("says where a visit was, as the client last knew it, in Spanish", async () => {

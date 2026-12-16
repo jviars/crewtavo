@@ -3,6 +3,7 @@
  * number), with replies by email or text, and texts and calls from unknown numbers to attach to a
  * client. Calls only get their own filter once there are some.
  */
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { textsOff, textsOffReason } from "@crewtavo/core/marketing";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -155,7 +156,7 @@ export function MessagesPage() {
                         ) : (
                           <>
                             <Icon name={ICON[c.channel] ?? "messages"} size={13} />
-                            <span>{c.direction === "in" ? "" : c.direction === "internal" ? t("Note: ") : t("You: ")}{c.subject ? `${c.subject} · ` : ""}<MessageBody body={c.body} /></span>
+                            <span>{c.direction === "in" ? "" : c.direction === "internal" ? t("Note: ") : t("You: ")}{c.subject ? `${translateLine(t.locale, c.subject)} · ` : ""}<MessageBody body={c.body} /></span>
                           </>
                         )}
                       </ConversationRow>
@@ -265,7 +266,7 @@ function Thread({ clientId, onBack }: { clientId: string; onBack: () => void }) 
                 {call ? (
                   <div className="msg-bubble"><span className="msg-subject">{call.title}</span><CallNotes view={call} /></div>
                 ) : (
-                  <div className="msg-bubble">{m.subject && <span className="msg-subject">{m.subject}</span>}<MessageBody body={m.body} /></div>
+                  <div className="msg-bubble">{m.subject && <span className="msg-subject">{translateLine(t.locale, m.subject)}</span>}<MessageBody body={m.body} /></div>
                 )}
                 {call ? (
                   <span className="msg-meta">

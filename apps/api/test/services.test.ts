@@ -6,6 +6,7 @@
 import type { IncomingMessage } from "node:http";
 import net from "node:net";
 import { DEFAULT_TEMPLATE } from "@crewtavo/core/documents";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
@@ -62,7 +63,10 @@ const counted = (n: number) => new Response(null, { status: 200, headers: { "Con
 /** The settings plus the connection a request came in on, as server.ts hands them to the app. */
 const connectedFrom = (remoteAddress: string, e: Env = env) => ({ ...e, incoming: { socket: { remoteAddress } } as unknown as IncomingMessage });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setLanguageChoice(false);
+});
 
 describe("campaign sending", () => {
   const campaign = {
@@ -371,6 +375,41 @@ describe("calendar feed queries", () => {
     };
     expect(await feed("field_crew")).toEqual(["Hedges", "Weekly mowing"]);
     expect(await feed("crew_lead")).toEqual(["Hedges", "Weekly mowing", "Stump"]);
+  });
+
+  it("renders the feed in the subscriber's language, generated snow words included, and stays English while the choice is off", async () => {
+    const token = "d".repeat(43);
+    const visit = {
+      id: "visit-snow", title: "Salt: Smith lot (push 1 of 2)", status: "scheduled", scheduled_on: "2999-06-01",
+      starts_at: "2999-06-01T13:00:00Z", ends_at: "2999-06-01T14:00:00Z", notes: "Clear by 7:00 AM\nClose the gate", updated_at: null,
+      crew: { name: "Mowing" }, job: { number: 12, client: { display_name: "Smith" } }, property: null,
+    };
+    const feedText = async () => {
+      serve((call) => {
+        if (call.path === "calendar_feeds" && call.method === "GET") return [{ id: "feed-4", company_id: "co-1", user_id: "user-1", scope: "all", last_used_at: new Date().toISOString() }];
+        if (call.path === "memberships") return [{ role: "owner" }];
+        if (call.path === "profiles") return [{ locale: "es" }];
+        if (call.path === "companies") return Response.json({ name: "Acme", timezone: "UTC" });
+        if (call.path === "visits") return call.url.searchParams.get("order")!.startsWith("scheduled_on.desc") ? [] : [visit];
+        return [];
+      });
+      const res = await app.request(`/api/calendar/${token}.ics`, {}, env);
+      expect(res.status).toBe(200);
+      return (await res.text()).replace(/\r\n /g, "");
+    };
+
+    setLanguageChoice(true);
+    const spanish = await feedText();
+    expect(spanish).toContain("X-WR-CALNAME;LANGUAGE=es:Agenda de Acme");
+    expect(spanish).toContain("SUMMARY;LANGUAGE=es:Pasada de sal: Smith lot (pasada 1 de 2)");
+    expect(spanish).toContain("DESCRIPTION;LANGUAGE=es:Smith\\nTrabajo #12\\nCuadrilla: Mowing\\nDespejar antes de las 7:00 a.m.\\nClose the gate\\nAbrir en Crewtavo: https://ops.example.com/schedule?view=day&date=2999-06-01");
+
+    setLanguageChoice(false);
+    const english = await feedText();
+    expect(english).toContain("X-WR-CALNAME:Acme schedule");
+    expect(english).toContain("SUMMARY:Salt: Smith lot (push 1 of 2)");
+    expect(english).toContain("DESCRIPTION:Smith\\nJob #12\\nCrew: Mowing\\nClear by 7:00 AM\\nClose the gate\\nOpen in Crewtavo: https://ops.example.com/schedule?view=day&date=2999-06-01");
+    expect(english).not.toContain("LANGUAGE=es");
   });
 
   it("fills the whole schedule's feed with what's to come before the last month, when a year of visits is more than it holds", async () => {

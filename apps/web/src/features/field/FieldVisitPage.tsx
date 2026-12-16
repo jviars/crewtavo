@@ -42,6 +42,7 @@ import { FIELD_SCOPE } from "@/lib/offline";
 import { addVisitPhoto, phonePhotos, removePhonePhoto, subscribePhonePhotos, type PhonePhoto } from "@/lib/offlinePhotos";
 import { hasRole, isSub, keepsTime, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { visitTitleText } from "@/lib/visitText";
 import { IN_TRASH } from "../drive/trash";
 import { ShareToggle, shareToggleState } from "../marketing/ShareToggle";
 import { galleryOf, usePhotoGallery } from "../files/PhotoGallery";
@@ -115,7 +116,7 @@ export function FieldVisitPage() {
     },
   });
   const v = visit.data;
-  useDocumentTitle(v?.title ?? t("Visit"));
+  useDocumentTitle(v?.title ? visitTitleText(v.title) : t("Visit"));
   // The job's and property's own fields, to read (a sub reads none: they're the business's).
   const jobFields = useCustomFields("job");
   const propertyFields = useCustomFields("property");
@@ -270,8 +271,8 @@ export function FieldVisitPage() {
       <div className="page-header detail-head visit-head">
         <div className="detail-crumb"><Crumb to="/field">{t("My day")}</Crumb></div>
         {stopText && <span className="visit-stop">{stopText}</span>}
-        <h1 className="page-title">{v.title}</h1>
-        <div className="page-actions"><Menu items={more} title={v.title} /></div>
+        <h1 className="page-title">{visitTitleText(v.title)}</h1>
+        <div className="page-actions"><Menu items={more} title={visitTitleText(v.title)} /></div>
         <MetaLine
           className="detail-meta"
           parts={[

@@ -643,12 +643,14 @@ export function promoWhatText(promo: NonNullable<HubPromoInfo>, showRule: boolea
 }
 
 /**
- * The first words of "Ask to change" for a visit. While language choice is off the draft is exactly
- * as it always was, lowercase title and all; once a language can be chosen the title stays as the
- * business typed it, so Spanish can quote it rather than mutate it.
+ * The first words of "Ask to change" for a visit, as the client reads them. While language choice
+ * is off the draft is exactly as it always was, lowercase title and all; once a language can be
+ * chosen the title stays as the business typed it, so Spanish can quote it rather than mutate it.
+ * A generated snow title is rendered in the client's language here: this draft is their message,
+ * never the visit's saved canonical text.
  */
 export function moveVisitDraft(title: string, date: string): string {
-  const shown = languageChoice() ? title : title.toLowerCase();
+  const shown = languageChoice() ? translateLine(t.locale, title) : title.toLowerCase();
   return `${t("Could we move the {title} visit on {date}?", { title: shown, date })} `;
 }
 

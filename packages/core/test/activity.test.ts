@@ -3,9 +3,10 @@
  * still what its functions write today, each put into Spanish whole, with its dates; and English, and
  * whatever somebody typed, exactly as it is.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { sqlFunction } from "../../../scripts/i18n.mjs";
 import { ACTIVITY, ASSISTANT_TEAM_BODIES, SEARCH } from "../src/i18n/es/activity";
+import { setLanguageChoice } from "../src/i18n";
 import { installSpanish } from "../src/i18n/es";
 import { activityText, translateSearch } from "../src/i18n/patterns";
 
@@ -16,24 +17,24 @@ const ASSEMBLED: Record<string, string[]> = {
   "{client} said yes to {price} to {high} for quote #{number}, leaning toward {option}": ["%s said yes to %s to %s for quote #%s", "', leaning toward %s'"],
   "{client} said yes to {price} to {high} for quote #{number}": ["%s said yes to %s to %s for quote #%s"],
   "Invoice #{number} for {client} edited (total still {amount})": ["Invoice #%s for %s edited (total still %s)"],
-  "Visit completed: {title} ({client})": ["'Visit completed'", "' (' || private.client_name(v_client) || ')'"],
-  "Visit completed: {title}": ["'Visit completed'", "'%s: %s%s'"],
-  "Visit started: {title} ({client})": ["'Visit started'", "' (' || private.client_name(v_client) || ')'"],
-  "Visit started: {title}": ["'Visit started'", "'%s: %s%s'"],
-  "On the way: {title} ({client})": ["'On the way'", "' (' || private.client_name(v_client) || ')'"],
-  "On the way: {title}": ["'On the way'", "'%s: %s%s'"],
-  "Visit booked: {title} ({client})": ["'Visit booked'", "'%s: %s (%s)'"],
-  "Visit moved: {title} ({client})": ["'Visit moved'", "'%s: %s (%s)'"],
-  "Visit cancelled: {title} ({client})": ["'Visit cancelled'", "'%s: %s (%s)'"],
-  "{client} asked to cancel {title}": ["%s asked to %s %s", "'cancel'"],
-  "{client} asked to move {title}": ["%s asked to %s %s", "'move'"],
-  "Snow service scheduled: {title}": ["'Snow service scheduled: '"],
-  "Snow service done: {title}": ["'Snow service done: '"],
+  "Visit completed: {generated} ({client})": ["'Visit completed'", "' (' || private.client_name(v_client) || ')'"],
+  "Visit completed: {generated}": ["'Visit completed'", "'%s: %s%s'"],
+  "Visit started: {generated} ({client})": ["'Visit started'", "' (' || private.client_name(v_client) || ')'"],
+  "Visit started: {generated}": ["'Visit started'", "'%s: %s%s'"],
+  "On the way: {generated} ({client})": ["'On the way'", "' (' || private.client_name(v_client) || ')'"],
+  "On the way: {generated}": ["'On the way'", "'%s: %s%s'"],
+  "Visit booked: {generated} ({client})": ["'Visit booked'", "'%s: %s (%s)'"],
+  "Visit moved: {generated} ({client})": ["'Visit moved'", "'%s: %s (%s)'"],
+  "Visit cancelled: {generated} ({client})": ["'Visit cancelled'", "'%s: %s (%s)'"],
+  "{client} asked to cancel {generated}": ["%s asked to %s %s", "'cancel'"],
+  "{client} asked to move {generated}": ["%s asked to %s %s", "'move'"],
+  "Snow service scheduled: {generated}": ["'Snow service scheduled: '"],
+  "Snow service done: {generated}": ["'Snow service done: '"],
   "New client: {name}": ["'New client: '"],
   "New equipment: {name}": ["'New equipment: '"],
   "Maintenance on {name}": ["'Maintenance'", "'%s on %s'"],
   "Repair on {name}": ["'Repair'", "'%s on %s'"],
-  "Reminder due: {title}": ["'Reminder due: '"],
+  "Reminder due: {generated}": ["'Reminder due: '"],
   "{sub} declined the new price for {job} ({price}): {reason}": ["%s declined the new price for %s (%s)", "': ' || p.decline_reason"],
   "{sub} declined the new price for {job} ({price})": ["%s declined the new price for %s (%s)"],
   "{sub} declined {job} ({price}): {reason}": ["%s declined %s (%s)", "': ' || p.decline_reason"],
@@ -84,6 +85,8 @@ function sample(name: string): string {
   return "Ana Ortiz";
 }
 const written = (english: string) => english.replace(/\{(\w+)\}/g, (_, name: string) => sample(name));
+afterEach(() => setLanguageChoice(false));
+
 const ENGLISH = /\b(?:Dec|December|invoice|Invoice|quote|Quote|job|Job|paid|sent|opened|Visit|visit|joined|cancelled|renews|renewed|ended|ends|AI assistant|referral|Autopay|offered|accepted|declined)\b/;
 
 describe("the activity feed, in Spanish", () => {
@@ -140,6 +143,19 @@ describe("the activity feed, in Spanish", () => {
     expect(es("assistant.team", "Dana Ruiz's AI assistant added Bo Lee as Crew lead")).toBe("El asistente de IA de Dana Ruiz agregó a Bo Lee como Jefe de cuadrilla");
     expect(es("assistant.team", "Dana Ruiz's AI assistant changed Bo Lee's role to Office")).toBe("El asistente de IA de Dana Ruiz cambió el rol de Bo Lee a Oficina");
     expect(es("assistant.time", "Dana Ruiz's AI assistant approved Bo Lee's time")).toBe("El asistente de IA de Dana Ruiz aprobó el tiempo de Bo Lee");
+  });
+
+
+  it("translates a generated snow visit title inside the snow service's own words", () => {
+    setLanguageChoice(true);
+    expect(activityText("es", { verb: "snow.completed", summary: "Snow service done: Smith lot (push 2 of 3)" })).toBe("Servicio de nieve terminado: Smith lot (pasada 2 de 3)");
+    expect(activityText("es", { verb: "snow.scheduled", summary: "Snow service scheduled: Salt: Smith lot (push 1 of 2)" })).toBe("Servicio de nieve programado: Pasada de sal: Smith lot (pasada 1 de 2)");
+  });
+
+  it("translates a generated snow visit title inside the ordinary visit rows too, and leaves a typed title as it is", () => {
+    setLanguageChoice(true);
+    expect(activityText("es", { verb: "visit.completed", summary: "Visit completed: Smith lot (push 2 of 3) (Ana Ortiz)" })).toBe("Visita terminada: Smith lot (pasada 2 de 3) (Ana Ortiz)");
+    expect(activityText("es", { verb: "visit.completed", summary: "Visit completed: Weekly mowing (Ana Ortiz)" })).toBe("Visita terminada: Weekly mowing (Ana Ortiz)");
   });
 
   it("writes the dates the database spells out in Spanish: a membership's renewal, end and new term", () => {

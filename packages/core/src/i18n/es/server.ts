@@ -21,6 +21,14 @@ export default {
   "Something this refers to no longer exists. Refresh the page and try again.": "Eso se refiere a algo que ya no existe. Volver a cargar la página puede ayudar.",
 
 
+  // routes/calendar.ts: the private feed a person's own calendar subscribes to.
+  "{company} schedule": "Agenda de {company}",
+  "{company}: my visits": "{company}: mis visitas",
+  "Crew: {crew}": "Cuadrilla: {crew}",
+  "Open in Crewtavo: {link}": "Abrir en Crewtavo: {link}",
+  "{company} visits": "Visitas de {company}",
+  "Visits from Crewtavo, kept up to date as the schedule changes. Changes made here aren't copied back.": "Visitas de Crewtavo, mantenidas al día cuando cambia la agenda. Los cambios hechos aquí no se copian a Crewtavo.",
+
   // The fixed words in an email's own frame (lib/email.ts): its buttons and unsubscribe link.
   "Add a tip": "Agregar una propina",
   "Manage autopay": "Administrar el pago automático",

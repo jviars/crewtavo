@@ -321,7 +321,7 @@ const ENGLISH_SETTINGS = new Set(["address", "hosting", "storage", "team", "role
  * one-person business opens (company, payments, price list, document style, contract terms,
  * schedule, client notifications, email, calendars), Inventory's part and truck screens, a sub's
  * paperwork link, and the office's Home, requests, clients, messages, sales board, quotes,
- * invoices, payouts, Measure, Paving and Roofing's office screens (projects, packages and the catalog). Everything
+ * invoices, payouts, Measure, Paving, Snow and Roofing's office screens (projects, packages and the catalog). Everything
  * else (the rest of the office's screens, and the ones for editing guides and setting up chat) is still in English.
  */
 export function onSpanishScreen(pathname: string, search = ""): boolean {
@@ -338,8 +338,9 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   // The office's quotes and invoices, and the payouts page (it lives with the invoices).
   if (first === "quotes" || first === "invoices" || first === "payouts" || first === "measure") return true;
   // Roofing's office screens (projects, packages and the catalog), and the iPad site visit, which is the
-  // homeowner's screen and wears their language (useVisitLocale). /packages is the same editor for other trades.
-  if (first === "paving" || first === "roofing" || first === "packages") return true;
+  // homeowner's screen and wears their language (useVisitLocale). /packages is the same editor for other trades,
+  // and /snow includes its printable service report.
+  if (first === "paving" || first === "roofing" || first === "packages" || first === "snow") return true;
   if (first === "inventory") return second === undefined || (second === "locations" && third !== undefined);
   if (first === "chat") return second !== "settings";
   if (first === "kb") return second === undefined || (second !== "new" && second !== "insights" && third === undefined);

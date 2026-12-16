@@ -11,6 +11,7 @@
  * here as the person asking, so the database decides who may: whoever may move the visit.
  */
 import { endWithStop } from "@crewtavo/core/regional";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { arrivalWindowMin, localTime, slotLabel, zonedTimeToUtc } from "@crewtavo/core";
 import type { Env } from "../env";
 import { companyFooter, firstName, renderEmail } from "../lib/email";
@@ -113,7 +114,7 @@ async function tellClient(env: Env, s: Scope, requestId: string, note: string | 
   // The visit as it is now: moved, for an approved reschedule.
   const when = visit.scheduled_on ? slotLabel({ date: visit.scheduled_on, starts_at: visit.starts_at }, co.timezone || "UTC", arrivalWindowMin(co.settings), co.country, t.locale) : t("a day still to be set");
   const cancel = row.data!.kind === "cancel";
-  const title = visit.title;
+  const title = translateLine(t.locale, visit.title);
   const [subject, line] =
     note === null
       ? cancel

@@ -13,14 +13,14 @@ import { ACTIVITY_WORDS, ASSISTANT_TEAM_BODIES } from "./activity";
 
 /** One change to someone's schedule: a notification's title when it's the only one, and a line of its body. */
 const SCHEDULE_LINES: PatternTable = [
-  ["You're on {title}: {when}", "Te pusieron en {title}: {when}"],
-  ["You're on {title}: no date yet", "Te pusieron en {title}: todavía sin fecha"],
-  ["You're off {title} ({when})", "Te quitaron de {title} ({when})"],
-  ["You're off {title} (no date yet)", "Te quitaron de {title} (todavía sin fecha)"],
-  ["{title} on {when} was cancelled", "Se canceló {title} del {when}"],
-  ["{title} is off the schedule for now (was {was})", "{title} salió de la agenda por ahora (era el {was})"],
-  ["{title} moved to {when} (was {was})", "{title} se movió al {when} (era el {was})"],
-  ["{title} now starts {when}", "{title} ahora empieza el {when}"],
+  ["You're on {generated}: {when}", "Te pusieron en {generated}: {when}"],
+  ["You're on {generated}: no date yet", "Te pusieron en {generated}: todavía sin fecha"],
+  ["You're off {generated} ({when})", "Te quitaron de {generated} ({when})"],
+  ["You're off {generated} (no date yet)", "Te quitaron de {generated} (todavía sin fecha)"],
+  ["{generated} on {when} was cancelled", "Se canceló {generated} del {when}"],
+  ["{generated} is off the schedule for now (was {was})", "{generated} salió de la agenda por ahora (era el {was})"],
+  ["{generated} moved to {when} (was {was})", "{generated} se movió al {when} (era el {was})"],
+  ["{generated} now starts {when}", "{generated} ahora empieza el {when}"],
   ["The upcoming visits for job #{number} ({title}) changed", "Cambiaron las próximas visitas del trabajo #{number} ({title})"],
   // Plans added to a job the crew works on
   ["New version of {file} for job #{number} ({title}): {revision}", "Nueva versión de {file} para el trabajo #{number} ({title}): {revision}"],
@@ -186,8 +186,8 @@ export const NOTICES: readonly NoticeGroup[] = [
     kind: "client",
     from: ["private.visit_change_requested"],
     titles: [
-      ["{client} asked to cancel {title}", "{client} pidió cancelar {title}"],
-      ["{client} asked to move {title}", "{client} pidió mover {title}"],
+      ["{client} asked to cancel {generated}", "{client} pidió cancelar {generated}"],
+      ["{client} asked to move {generated}", "{client} pidió mover {generated}"],
     ],
     bodies: [
       ["Booked {when}. No reason given.", "Programada el {when}. No dio motivo."],
@@ -526,6 +526,56 @@ export const NOTICES: readonly NoticeGroup[] = [
     titles: [["An AI assistant changed your team", "Un asistente de IA cambió tu equipo"]],
     bodies: ASSISTANT_TEAM_BODIES,
   },
+];
+
+/**
+ * Notifications the server itself writes in English (unlike the database-written shapes above):
+ * the snow task's storm and ice warnings. They are kept out of NOTICES, whose test reads every
+ * shape against the database function named in `from`.
+ */
+export const SERVER_NOTICES: readonly NoticeGroup[] = [
+  // A storm or ice the snow task tells the crew and the office about (core snow.ts snowNotices and iceNotices).
+  // The place's own name passes through as written; its depths and clock times are rewritten by their captures.
+  {
+    kind: "snow",
+    from: [],
+    titles: [
+      ["Snow by tomorrow: {count} properties to service", "Nieve para mañana: {count} propiedades por atender"],
+      ["Snow today: {count} properties to service", "Nieve hoy: {count} propiedades por atender"],
+      ["Snow by tomorrow at {name}: {depth} forecast", "Nieve para mañana en {name}: pronóstico de {depth}"],
+      ["Snow today at {name}: {depth}", "Nieve hoy en {name}: {depth}"],
+      ["Salt run by tomorrow at {name}: {depth} forecast", "Pasada de sal para mañana en {name}: pronóstico de {depth}"],
+      ["Salt run today at {name}: {depth}", "Pasada de sal hoy en {name}: {depth}"],
+      ["Ice by tomorrow: {count} properties to salt", "Hielo para mañana: {count} propiedades por salar"],
+      ["Freezing rain by tomorrow at {name}", "Lluvia helada para mañana en {name}"],
+      ["Refreeze by tomorrow at {name}", "Riesgo de recongelación para mañana en {name}"],
+    ],
+    bodies: [
+      ["{name}: {depth} from 6pm tonight through tomorrow, trigger {depth2}, {count} pushes, clear by {clock}", "{name}: {depth} desde las 6 p.m. de hoy hasta mañana, límite de {depth2}, {count} pasadas, despejar antes de las {clock}"],
+      ["{name}: {depth} from 6pm tonight through tomorrow, trigger {depth2}, clear by {clock}", "{name}: {depth} desde las 6 p.m. de hoy hasta mañana, límite de {depth2}, despejar antes de las {clock}"],
+      ["{name}: {depth} from 6pm tonight through tomorrow, trigger {depth2}, {count} pushes", "{name}: {depth} desde las 6 p.m. de hoy hasta mañana, límite de {depth2}, {count} pasadas"],
+      ["{name}: {depth} from 6pm tonight through tomorrow, trigger {depth2}", "{name}: {depth} desde las 6 p.m. de hoy hasta mañana, límite de {depth2}"],
+      ["{name}: {depth} today, counted from 6pm last night, trigger {depth2}, {count} pushes, clear by {clock}", "{name}: {depth} hoy, contando desde las 6 p.m. de anoche, límite de {depth2}, {count} pasadas, despejar antes de las {clock}"],
+      ["{name}: {depth} today, counted from 6pm last night, trigger {depth2}, clear by {clock}", "{name}: {depth} hoy, contando desde las 6 p.m. de anoche, límite de {depth2}, despejar antes de las {clock}"],
+      ["{name}: {depth} today, counted from 6pm last night, trigger {depth2}, {count} pushes", "{name}: {depth} hoy, contando desde las 6 p.m. de anoche, límite de {depth2}, {count} pasadas"],
+      ["{name}: {depth} today, counted from 6pm last night, trigger {depth2}", "{name}: {depth} hoy, contando desde las 6 p.m. de anoche, límite de {depth2}"],
+      ["{name}: {depth} from 6pm tonight through tomorrow, salt only (it plows at {depth2}), clear by {clock}", "{name}: {depth} desde las 6 p.m. de hoy hasta mañana, solo salar (se quita nieve desde {depth2}), despejar antes de las {clock}"],
+      ["{name}: {depth} from 6pm tonight through tomorrow, salt only (it plows at {depth2})", "{name}: {depth} desde las 6 p.m. de hoy hasta mañana, solo salar (se quita nieve desde {depth2})"],
+      ["{name}: {depth} today, counted from 6pm last night, salt only (it plows at {depth2}), clear by {clock}", "{name}: {depth} hoy, contando desde las 6 p.m. de anoche, solo salar (se quita nieve desde {depth2}), despejar antes de las {clock}"],
+      ["{name}: {depth} today, counted from 6pm last night, salt only (it plows at {depth2})", "{name}: {depth} hoy, contando desde las 6 p.m. de anoche, solo salar (se quita nieve desde {depth2})"],
+      ["and {count} more", "y {count} más"],
+      ["Can you go out? Say yes or no on My day.", "¿Puedes salir? Responde sí o no en Mi día."],
+      ["Its visit is on tomorrow's schedule already.", "La visita ya está en la agenda de mañana."],
+      ["{count} visits are on tomorrow's schedule already.", "{count} visitas ya están en la agenda de mañana."],
+      ["Its visit is on today's schedule already.", "La visita ya está en la agenda de hoy."],
+      ["{count} visits are on today's schedule already.", "{count} visitas ya están en la agenda de hoy."],
+      ["{name}: freezing rain around {clock} tonight", "{name}: lluvia helada alrededor de las {clock} esta noche"],
+      ["{name}: freezing rain around {clock} tomorrow", "{name}: lluvia helada alrededor de las {clock} de mañana"],
+      ["{name}: wet, then {temp}° by {clock} tonight: it will refreeze", "{name}: mojado y luego {temp}° hacia las {clock} esta noche: se volverá a congelar"],
+      ["{name}: wet, then {temp}° by {clock} tomorrow: it will refreeze", "{name}: mojado y luego {temp}° hacia las {clock} de mañana: se volverá a congelar"],
+    ],
+  },
+
 ];
 
 /** Words the database drops into those sentences (private.sub_document_words, equipment meters). */

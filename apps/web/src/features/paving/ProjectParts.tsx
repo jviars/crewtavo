@@ -25,6 +25,7 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { loadSettings } from "@/lib/companySettings";
 import { addressLine, dateIn, formatDay, formatMoney, formatMoneyCents, formatNumber, todayIn } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import { quantityUnit } from "@/lib/units";
 import { initials } from "@/components/ui/Avatar";
 import { viewedLines, type TakeoffRow } from "./data";
@@ -263,7 +264,7 @@ export function useWhenItGoes(quote: Quote, enabled: boolean, canSeeWeather: boo
     for (const v of visits.data ?? []) {
       const date = v.scheduled_on ?? (v.starts_at ? dateIn(v.starts_at, tz) : null);
       if (!date) continue;
-      map.set(date, [...(map.get(date) ?? []), { title: v.job?.client?.display_name ?? v.job?.title ?? v.title }]);
+      map.set(date, [...(map.get(date) ?? []), { title: v.job?.client?.display_name ?? v.job?.title ?? visitTitleText(v.title) }]);
     }
     return map;
   }, [visits.data, tz]);

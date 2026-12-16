@@ -30,6 +30,7 @@ import { useListAnimation } from "@/lib/motion";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { visitTitleText } from "@/lib/visitText";
 import { BookedOnlineFact } from "../booking/BookedOnline";
 import { AddWorkDialog } from "../invoices/AddWorkDialog";
 import { LineItems } from "../quotes/LineItems";
@@ -609,9 +610,10 @@ export function JobPage() {
                 const overdue = open && Boolean(v.scheduled_on) && v.scheduled_on! < today;
                 const crewOf = v.crew as { name: string; color?: string | null } | null;
                 const day = v.scheduled_on ? visitDay(v.scheduled_on, today) : null;
+                const shownTitle = visitTitleText(v.title);
                 const title = (
                   <>
-                    <span className="rel-title">{v.title}</span>
+                    <span className="rel-title">{shownTitle}</span>
                     {day && <span className="sr-only">, {day.weekday} {day.date}{day.year && ` ${day.year}`}</span>}
                   </>
                 );
@@ -639,11 +641,11 @@ export function JobPage() {
                     {(addsExtras || canDispatch) && (
                       <span className="rel-actions">
                         {addsExtras && v.kind === "job" && visitTakesExtras(v) && (
-                          <Button size="sm" variant="ghost" icon="plus" aria-label={v.scheduled_on ? t("Extra work on {title}, {date}", { title: v.title, date: formatDate(v.scheduled_on) }) : t("Extra work on {title}", { title: v.title })} title={t("Extra work on this visit")} onClick={() => setExtraVisit({ id: v.id, title: v.title, scheduled_on: v.scheduled_on })}>{t("Extra work")}</Button>
+                          <Button size="sm" variant="ghost" icon="plus" aria-label={v.scheduled_on ? t("Extra work on {title}, {date}", { title: shownTitle, date: formatDate(v.scheduled_on) }) : t("Extra work on {title}", { title: shownTitle })} title={t("Extra work on this visit")} onClick={() => setExtraVisit({ id: v.id, title: v.title, scheduled_on: v.scheduled_on })}>{t("Extra work")}</Button>
                         )}
                         {canDispatch && open && (
                           // An icon on a desktop's hover; on a phone, with its word, as the row's actions sit on a line of their own.
-                          <Button size="sm" variant="ghost" icon="check" aria-label={t("Complete {title}", { title: v.title })} title={t("Mark complete")} loading={completeVisit.isPending && completeVisit.variables === v.id} onClick={() => completeVisit.mutate(v.id)}><span className={styles.phoneWord}>{t("Complete")}</span></Button>
+                          <Button size="sm" variant="ghost" icon="check" aria-label={t("Complete {title}", { title: shownTitle })} title={t("Mark complete")} loading={completeVisit.isPending && completeVisit.variables === v.id} onClick={() => completeVisit.mutate(v.id)}><span className={styles.phoneWord}>{t("Complete")}</span></Button>
                         )}
                       </span>
                     )}

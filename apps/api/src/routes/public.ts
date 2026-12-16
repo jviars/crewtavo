@@ -20,6 +20,7 @@ import { ROOFING_CHIMNEY_PRESET_KEYS, ROOFING_DECKING_PRESET_KEYS, TEAR_OFF_PRES
 import { brandColor } from "@crewtavo/core/social";
 import { BOOK_ONLINE_MAX } from "@crewtavo/core/bookOnline";
 import { languageChoice, LOCALES, msg, translator, type Locale } from "@crewtavo/core/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { changeableOnline, openSlots, SLOT_DAYS, SLOT_LEAD_DAYS, slotStep, workdays, type OpenSlot } from "@crewtavo/core/slots";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
 import { visitPeople } from "@crewtavo/core/visitPeople";
@@ -2200,7 +2201,7 @@ publicRoutes.get("/hub/:token/visits/:file", async (c) => {
     [
       {
         uid: `${visit.id}@crewtavo`,
-        title: `${companyName}: ${visit.title}`,
+        title: `${companyName}: ${translateLine(t.locale, visit.title)}`,
         ...(visit.starts_at && visit.ends_at ? { start: new Date(visit.starts_at), end: new Date(visit.ends_at) } : { date: visit.scheduled_on }),
         location: place ? [place.line1, place.city].filter(Boolean).join(", ") : null,
         cancelled: visit.status === "cancelled",

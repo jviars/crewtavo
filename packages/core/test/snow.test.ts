@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setLanguageChoice } from "../src/i18n";
+import { installSpanish } from "../src/i18n/es";
+import { translateError, translateNotice } from "../src/i18n/patterns";
 import { notificationTopic } from "../src/notifications";
 import { clockText, iceNotices, iceRisk, snowBands, snowNotices, snowPlan, snowTierPrice, standardTiers, type SnowSite } from "../src/snow";
 import { weatherSourceOf } from "../src/weather";
@@ -68,6 +71,68 @@ describe("snowNotices", () => {
     const body = snowNotices(many, ["otto"])[0]!.body.split("\n");
     expect([body.length, body[30]]).toEqual([31, "and 2 more"]);
     expect(notificationTopic("snow")).toBe("schedule");
+  });
+});
+
+afterEach(() => setLanguageChoice(false));
+
+describe("snow notices in Spanish", () => {
+  installSpanish();
+  const shown = (title: string, body: string) => translateNotice("es", { kind: "snow", title, body });
+
+  it("translates a plow warning whole, with its inches and clock time, and leaves the place's name as written", () => {
+    const notice = snowNotices([plaza], [], [])[0]!;
+    expect(shown(notice.title, notice.body)).toEqual({
+      kind: "snow",
+      title: "Nieve para mañana en Maple Plaza – 1 Maple Way: pronóstico de 8 pulg",
+      body: "Maple Plaza – 1 Maple Way: 8 pulg desde las 6 p.m. de hoy hasta mañana, límite de 2 pulg, 3 pasadas, despejar antes de las 7 a.m.",
+    });
+    const one = snowNotices([{ ...plaza, clear_by: "01:00:00" }], [], [])[0]!;
+    expect(shown(one.title, one.body).body).toContain("despejar antes de la 1 a.m.");
+  });
+
+  it("translates a salt run, the sub's question and the scheduler's automatic-scheduling line", () => {
+    const notice = snowNotices([bank], ["otto"], ["sam"]).find((n) => n.user_id === "sam")!;
+    expect(shown(notice.title, notice.body)).toEqual({
+      kind: "snow",
+      title: "Pasada de sal para mañana en First Bank: pronóstico de 0.6 pulg",
+      body: "First Bank: 0.6 pulg desde las 6 p.m. de hoy hasta mañana, solo salar (se quita nieve desde 2 pulg)\n¿Puedes salir? Responde sí o no en Mi día.",
+    });
+    const office = snowNotices([bank], ["otto"], [])[0]!;
+    expect(shown(office.title, `${office.body}\nIts visit is on tomorrow's schedule already.`).body).toBe("First Bank: 0.6 pulg desde las 6 p.m. de hoy hasta mañana, solo salar (se quita nieve desde 2 pulg)\nLa visita ya está en la agenda de mañana.");
+  });
+
+  it("translates the snow weather and scheduling errors", () => {
+    expect(translateError("es", "Your shop has no map location yet, so there's no forecast for it. Add its address in Settings → Company.")).toBe("Tu taller todavía no tiene ubicación en el mapa, así que no hay pronóstico. Agrega su dirección en Configuración → Empresa.");
+    expect(translateError("es", "The forecast couldn't be loaded right now. Try again in a minute.")).toBe("No se pudo cargar el pronóstico ahora mismo. Inténtalo en un minuto.");
+    expect(translateError("es", "Say which snow customers to schedule.")).toBe("Indica qué clientes de nieve programar.");
+    expect(translateError("es", "The standard storm prices are up to 8 depths.")).toBe("Los precios estándar por tormenta admiten hasta 8 cantidades de nieve.");
+    expect(translateError("es", "Each depth needs a multiple above 0, and inches above 0 if it has them.")).toBe("Cada cantidad de nieve necesita un múltiplo mayor que 0 y, si tiene pulgadas, deben ser mayores que 0.");
+    expect(translateError("es", "Only the last depth can be left open.")).toBe("Solo la última cantidad puede quedar sin límite.");
+  });
+
+  it("translates a route warning whole, with a generated snow visit title inside it but typed titles as written", () => {
+    setLanguageChoice(true);
+    expect(translateError("es", "Salt: Smith lot (push 1 of 2) can't be reached by 3:40 pm.")).toBe("No se puede llegar a Pasada de sal: Smith lot (pasada 1 de 2) antes de las 3:40 p.m.");
+    expect(translateError("es", "Lawn mowing can't be reached by 3:40 pm.")).toBe("No se puede llegar a Lawn mowing antes de las 3:40 p.m.");
+    expect(translateError("es", "Done around 6:20 pm, after the workday ends at 5:00 pm.")).toBe("Se termina alrededor de las 6:20 p.m., después de que la jornada termina a las 5:00 p.m.");
+    expect(translateError("es", "2 stops have no map location, so they go last. Check the address on the client.")).toBe("2 paradas no tienen ubicación en el mapa, así que van al final. Revisa la dirección del cliente.");
+    expect(translateError("en", "Salt: Smith lot (push 1 of 2) can't be reached by 3:40 pm.")).toBe("Salt: Smith lot (push 1 of 2) can't be reached by 3:40 pm.");
+  });
+
+  it("translates today's storm and ice warnings, including their refreeze details", () => {
+    const today = snowNotices([plaza], [], [], "today")[0]!;
+    expect(shown(today.title, today.body)).toEqual({
+      kind: "snow",
+      title: "Nieve hoy en Maple Plaza – 1 Maple Way: 8 pulg",
+      body: "Maple Plaza – 1 Maple Way: 8 pulg hoy, contando desde las 6 p.m. de anoche, límite de 2 pulg, 3 pasadas, despejar antes de las 7 a.m.",
+    });
+    const ice = iceNotices([{ name: "First Bank", risk: { kind: "refreeze", at: "2026-01-16T02:00", low_f: 24 }, people: ["sam"] }], [], "2026-01-15T18:00")[0]!;
+    expect(shown(ice.title, ice.body)).toEqual({
+      kind: "snow",
+      title: "Riesgo de recongelación para mañana en First Bank",
+      body: "First Bank: mojado y luego 24° hacia las 2 a.m. de mañana: se volverá a congelar",
+    });
   });
 });
 

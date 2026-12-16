@@ -27,10 +27,12 @@ import { companyCountry, dateLocale, formatMoney, formatMoneyCompact, formatTime
 import { installApp, useInstallHint } from "@/lib/install";
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import { groupByEquipment, managesEquipment, nextUp, useEquipmentDue, usePaperwork } from "../equipment/equipmentData";
 import { seesWebsite } from "../marketing/website";
 import { InstallAppCard } from "../field/InstallAppCard";
 import { changeLink, usePendingChanges, type ChangeRequest } from "../schedule/changeRequests";
+import { weatherRiskText } from "../paving/weatherText";
 import { ChangeLine } from "./ChangeLine";
 import { collectedHistory, collectedSince } from "./collected";
 import styles from "./Home.module.css";
@@ -124,7 +126,7 @@ export function HomePage() {
     const asks: Dashboard["attention"] = (changes.data ?? []).slice(0, 5).map((r) => ({
       kind: "visit_change",
       title: askedTitle(r, tz, session.company.settings),
-      detail: r.visit?.title ?? null,
+      detail: r.visit?.title ? visitTitleText(r.visit.title) : null,
       link: changeLink(r),
     }));
     return [...asks, ...(data?.attention ?? []), ...items];
@@ -284,9 +286,9 @@ function TodaySection({ today, office }: { today: Dashboard["today"]; office: bo
                     <span className={styles.crew} style={v.crew_color ? { background: v.crew_color } : undefined} aria-hidden="true" />
                   </>
                 }
-                title={v.title}
+                title={visitTitleText(v.title)}
                 sub={[
-                  v.hold_reason && <span className={styles.hold}><Icon name="cloud" size={13} />{t("Weather: {reason}", { reason: v.hold_reason.split(";")[0] })}</span>,
+                  v.hold_reason && <span className={styles.hold}><Icon name="cloud" size={13} />{t("Weather: {reason}", { reason: weatherRiskText(v.hold_reason.split(";")[0]!) })}</span>,
                   ...(where.length ? where : [statusLabel(v.kind)]),
                 ]}
                 end={<StatusPill label={statusText("visit", v.status)} tone={visitTone(v.status)} />}

@@ -4,6 +4,7 @@
  * move stops up and down to set the order by hand, then save it to the calendar, with Undo. The
  * API plans it (apps/api/src/services/routes.ts); nothing changes until Save.
  */
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -18,6 +19,7 @@ import { englishDateLocale, formatTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { T, t } from "@/lib/i18n";
+import { visitTitleText } from "@/lib/visitText";
 
 interface RouteStopRow {
   id: string;
@@ -136,7 +138,7 @@ export function RouteDialog({ date, crewId, crewName, onClose }: { date: string;
             {p.warnings.length > 0 && (
               <div className="callout callout-warning">
                 <Icon name="alert" size={16} />
-                <div className="grow">{p.warnings.map((w) => <div key={w}>{w}</div>)}</div>
+                <div className="grow">{p.warnings.map((w) => <div key={w}>{translateError(t.locale, w)}</div>)}</div>
               </div>
             )}
             {!p.times && <p className="route-note">{t("Stops are numbered and left as anytime that day, as Settings → Schedule says. Fixed times stay.")}</p>}
@@ -146,7 +148,7 @@ export function RouteDialog({ date, crewId, crewName, onClose }: { date: string;
                 <li key={s.id} className="route-stop" data-started>
                   <span className="route-num"><Icon name="check" size={12} bold /></span>
                   <span style={{ minWidth: 0 }}>
-                    <strong>{s.title}</strong>
+                    <strong>{visitTitleText(s.title)}</strong>
                     <span className="route-sub">{statusText("visit", s.status)}{s.address ? ` · ${s.address}` : ""}</span>
                   </span>
                   <span />
@@ -159,7 +161,7 @@ export function RouteDialog({ date, crewId, crewName, onClose }: { date: string;
                   )}
                   <span className="route-num">{s.order}</span>
                   <span style={{ minWidth: 0 }}>
-                    <strong>{timeOf(s)}</strong> · {s.title}
+                    <strong>{timeOf(s)}</strong> · {visitTitleText(s.title)}
                     <span className="route-sub">
                       {[s.client, s.address].filter(Boolean).join(" · ") || t("No address")}
                       {s.fixed && t(" · fixed time")}
@@ -168,8 +170,8 @@ export function RouteDialog({ date, crewId, crewName, onClose }: { date: string;
                     </span>
                   </span>
                   <span className="route-moves">
-                    <Button size="sm" variant="ghost" icon="chevronUp" aria-label={t("Move {title} earlier", { title: s.title })} disabled={i === 0} onClick={() => move(i, -1)} />
-                    <Button size="sm" variant="ghost" icon="chevronDown" aria-label={t("Move {title} later", { title: s.title })} disabled={i === p.stops.length - 1} onClick={() => move(i, 1)} />
+                    <Button size="sm" variant="ghost" icon="chevronUp" aria-label={t("Move {title} earlier", { title: visitTitleText(s.title) })} disabled={i === 0} onClick={() => move(i, -1)} />
+                    <Button size="sm" variant="ghost" icon="chevronDown" aria-label={t("Move {title} later", { title: visitTitleText(s.title) })} disabled={i === p.stops.length - 1} onClick={() => move(i, 1)} />
                   </span>
                 </li>
               ))}
@@ -219,7 +221,7 @@ function RouteSketch({ shop, back, stops }: { shop: { lat: number; lng: number }
         const [x, y] = at(s);
         return (
           <g key={s.id}>
-            <circle cx={x} cy={y} r={9}><title>{s.title}</title></circle>
+            <circle cx={x} cy={y} r={9}><title>{visitTitleText(s.title)}</title></circle>
             <text x={x} y={y}>{s.order}</text>
           </g>
         );

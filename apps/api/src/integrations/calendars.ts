@@ -14,9 +14,12 @@
  */
 import type { IncomingMessage } from "node:http";
 import { addDays, eventDays, localDate, looksLikeIcs, parseIcs, plainText, type IcsItem } from "@crewtavo/core";
+import { languageChoice, translator, type Translate } from "@crewtavo/core/i18n";
+import { translateLine, translateLines } from "@crewtavo/core/i18n/patterns";
 import { serviceUrl, type Env } from "../env";
 import { decryptJson } from "../lib/crypto";
 import { noteFailedWrite } from "../lib/dbWrite";
+import { savedLocale } from "../lib/http";
 import { NameNotFoundError, PrivateAddressError, privateHost, publicGet, readLimited, TooLargeError } from "../lib/publicHttp";
 import type { Db } from "../lib/supabase";
 import type { CalendarApp } from "./registry";
@@ -445,14 +448,21 @@ export const googleEventId = (visitId: string) => `ctv${visitId.replace(/-/g, ""
 
 /** Make the "<Company> (Crewtavo)" calendar in the connected account. Returns its ID. */
 export async function createVisitsCalendar(env: Env, admin: Db, companyId: string): Promise<{ id: string; name: string }> {
-  const { data: company } = await admin.from("companies").select("name, timezone").eq("id", companyId).single();
-  const name = clip(`${company?.name ?? "Crewtavo"} visits`, 80);
+  const { data: company } = await admin.from("companies").select("name, timezone, settings").eq("id", companyId).single();
+  const t = translator(savedLocale((company?.settings as { locale?: unknown } | null)?.locale) ?? "en");
+  const name = clip(t("{company} visits", { company: company?.name ?? "Crewtavo" }), 80);
   const created = (await gcal(env, admin, companyId, "POST", "/calendars", {
     summary: name,
-    description: "Visits from Crewtavo, kept up to date as the schedule changes. Changes made here aren't copied back.",
+    description: t("Visits from Crewtavo, kept up to date as the schedule changes. Changes made here aren't copied back."),
     timeZone: company?.timezone ?? "UTC",
   }))!;
   return { id: String(created.id), name };
+}
+
+async function pushWords(admin: Db, companyId: string): Promise<Translate> {
+  if (!languageChoice()) return translator("en");
+  const { data: company } = await admin.from("companies").select("settings").eq("id", companyId).maybeSingle();
+  return translator(savedLocale((company?.settings as { locale?: unknown } | null)?.locale) ?? "en");
 }
 
 /**
@@ -474,7 +484,7 @@ export async function deleteVisitsCalendar(env: Env, admin: Db, companyId: strin
 }
 
 /** Put one visit on (or take it off) the visits calendar, so Google matches Crewtavo. */
-export async function pushVisit(env: Env, admin: Db, companyId: string, calendarId: string, visitId: string) {
+export async function pushVisit(env: Env, admin: Db, companyId: string, calendarId: string, visitId: string, words: Translate) {
   const cal = `/calendars/${encodeURIComponent(calendarId)}/events`;
   const eventId = googleEventId(visitId);
   const { data: visit, error } = await admin
@@ -502,10 +512,17 @@ export async function pushVisit(env: Env, admin: Db, companyId: string, calendar
   const link = base ? `${base}/schedule?view=day&date=${visit.scheduled_on}` : null;
   const timed = Boolean(visit.starts_at);
   const end = visit.ends_at ?? (visit.starts_at ? new Date(Date.parse(visit.starts_at) + 3_600_000).toISOString() : null);
+  const title = translateLine(words.locale, visit.title);
   const body = {
-    summary: visit.status === "completed" ? `✓ ${visit.title}` : visit.title,
+    summary: visit.status === "completed" ? `✓ ${title}` : title,
     location: place ? [place.line1, place.city, [place.region, place.postal_code].filter(Boolean).join(" ")].filter(Boolean).join(", ") : undefined,
-    description: [job?.client?.display_name, job ? `Job #${job.number}` : null, crew ? `Crew: ${crew.name}` : null, visit.notes, link ? `Open in Crewtavo: ${link}` : null]
+    description: [
+      job?.client?.display_name,
+      job ? words("Job #{number}", { number: job.number }) : null,
+      crew ? words("Crew: {crew}", { crew: crew.name }) : null,
+      translateLines(words.locale, visit.notes),
+      link ? words("Open in Crewtavo: {link}", { link }) : null,
+    ]
       .filter(Boolean)
       .join("\n"),
     start: timed ? { dateTime: visit.starts_at } : { date: visit.scheduled_on },
@@ -557,9 +574,9 @@ export async function runCalendarJob(env: Env, admin: Db, row: { id?: number; co
   if (!calendarId) return; // turned off since it was queued
   const job = row.payload as VisitJob;
   if (job.recheck) return recheckVisits(env, admin, row.company_id, calendarId);
-  if (job.visit_ids) return pushBatch(env, admin, row.company_id, calendarId, job.visit_ids, row.id);
+  if (job.visit_ids) return pushBatch(env, admin, row.company_id, calendarId, job.visit_ids, await pushWords(admin, row.company_id), row.id);
   try {
-    await pushed(admin, row.company_id, (await pushVisit(env, admin, row.company_id, calendarId, job.visit_id!)) === "saved");
+    await pushed(admin, row.company_id, (await pushVisit(env, admin, row.company_id, calendarId, job.visit_id!, await pushWords(admin, row.company_id))) === "saved");
   } catch (error) {
     // Say so once, rather than trying the visit again for hours.
     if (calendarRefused(error)) return refused(admin, row.company_id);
@@ -687,13 +704,13 @@ async function refused(admin: Db, companyId: string) {
 }
 
 /** A batch's turn: its first hundred visits go, and the rest wait their turn again. One that doesn't go is queued on its own. */
-async function pushBatch(env: Env, admin: Db, companyId: string, calendarId: string, ids: string[], jobId?: number) {
+async function pushBatch(env: Env, admin: Db, companyId: string, calendarId: string, ids: string[], words: Translate, jobId?: number) {
   const failed: string[] = [];
   let failedInARow = 0;
   let saved = false;
   for (const id of ids.slice(0, BATCH)) {
     try {
-      if ((await pushVisit(env, admin, companyId, calendarId, id)) === "saved") saved = true;
+      if ((await pushVisit(env, admin, companyId, calendarId, id, words)) === "saved") saved = true;
       failedInARow = 0;
     } catch (err) {
       // Google refused the sign-in, or visits were turned off: nothing more to send.
@@ -738,6 +755,7 @@ export async function pushUpcomingVisits(env: Env, admin: Db, companyId: string)
   const calendarId = await visitsCalendar(admin, companyId);
   if (!calendarId) return { pushed: 0, queued: 0 };
   const days = await upcoming(admin, companyId);
+  const words = await pushWords(admin, companyId);
   let onGoogle: string[] = [];
   let recheck = false;
   try {
@@ -761,7 +779,7 @@ export async function pushUpcomingVisits(env: Env, admin: Db, companyId: string)
     // Stop if visits were turned off or Google was disconnected meanwhile.
     if (i % 50 === 0 && i > 0 && !(await visitsCalendar(admin, companyId))) return { pushed, queued: 0 };
     try {
-      await pushVisit(env, admin, companyId, calendarId, id);
+      await pushVisit(env, admin, companyId, calendarId, id, words);
       pushed++;
       failedInARow = 0;
     } catch (err) {

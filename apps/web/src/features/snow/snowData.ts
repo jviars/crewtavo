@@ -1,10 +1,20 @@
 /** What the Snow screens share: the snow customers as they load them, and how they word things. */
 import { visitPrice } from "@crewtavo/core/promos";
-import { snowBands, type SnowRules, type SnowTier } from "@crewtavo/core/snow";
+import { clockText as coreClockText, inchesText, snowBands, type SnowRules, type SnowTier } from "@crewtavo/core/snow";
 import { supabase, unwrap } from "@/lib/api";
+import { clockText } from "@/lib/format";
 import { loadSettings } from "@/lib/companySettings";
+import { msg, t } from "@/lib/i18n";
 
-export { inchesText as inches } from "@crewtavo/core/snow";
+/** Snow inches as the reader's language writes them: compact in both, English exactly as core writes it. */
+export const inches = (n: number) => (t.locale === "en" ? inchesText(n) : t("{amount} in", { amount: String(Math.round(n * 10) / 10), context: "snow" }));
+
+/** A snow promise's time in the reader's language; English keeps the country's exact short form. */
+export function snowClockText(time: string, country?: string | null): string {
+  if (t.locale === "en") return coreClockText(time, country);
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return clockText(hour, minute);
+}
 
 const FIELDS =
   "job_id, trigger_in, salt_trigger_in, repeat_in, clear_by, priority, tiers, tell_client, alerted_on, alerted_pushes, job:jobs!inner(id, number, title, status, paused_at, default_crew_id, instructions, client:clients(display_name), property:properties(line1, city, lat, lng), crew:crews(name, lead_user_id, members:crew_members(user_id))), people:snow_site_people(user_id)";
@@ -56,5 +66,5 @@ export const loadPushPrice = async (jobId: string) => {
 };
 
 export interface Member { user_id: string; active: boolean; profile: { full_name: string } | null; sub?: { name: string } }
-export const nameOf = (m: Member | undefined) => (m ? `${m.profile?.full_name || "Someone"}${m.sub ? ` (${m.sub.name})` : ""}` : "Someone who left");
-export const PRIORITIES = [{ value: 1, label: "First" }, { value: 2, label: "Normal" }, { value: 3, label: "After the others" }] as const;
+export const nameOf = (m: Member | undefined) => (m ? `${m.profile?.full_name || t("Someone")}${m.sub ? ` (${m.sub.name})` : ""}` : t("Someone who left"));
+export const PRIORITIES = [{ value: 1, label: msg("First", "snow") }, { value: 2, label: msg("Normal", "snow") }, { value: 3, label: msg("After the others", "snow") }] as const;

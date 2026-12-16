@@ -20,6 +20,7 @@ import { clientLink, KEPT_LINK } from "../lib/links";
 import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson, clientTranslator, dbError, HttpError, must } from "../lib/http";
 import { forClients, translator, type Translate } from "@crewtavo/core/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { emailReady, sendEmail, sendSms, smsReady } from "../lib/notify";
 import { adminClient, type Db } from "../lib/supabase";
 import { logoImage } from "./logo";
@@ -308,7 +309,7 @@ export function bookingCalendar(company: { name: string }, visit: { id: string; 
     [
       {
         uid: `${visit.id}@crewtavo`,
-        title: `${company.name}: ${visit.title}`,
+        title: `${company.name}: ${translateLine(t.locale, visit.title)}`,
         start: new Date(visit.starts_at),
         end: new Date(visit.ends_at),
         location: address ? [address.line1, address.city].filter(Boolean).join(", ") : null,

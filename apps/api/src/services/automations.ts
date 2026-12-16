@@ -54,6 +54,7 @@ import { clientRecipients, type Recipient } from "@crewtavo/core/recipients";
 import { spanishOf } from "@crewtavo/core/automationStarters";
 import { formatter } from "@crewtavo/core/format";
 import { msg, translator, type Locale } from "@crewtavo/core/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { countsOn } from "@crewtavo/core/money";
 import type { Env } from "../env";
 import { companyAddress, companyFooter, firstName, isEmail, renderEmail } from "../lib/email";
@@ -389,7 +390,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
         propertyId = place?.data ? gone.property_id : null;
         jobId = job?.data?.id ?? null;
         facts = { status: "cancelled", kind: gone.kind, job_kind: job?.data?.kind ?? null };
-        makeVars = () => ({ title: gone.title, address: addressOf(place?.data ?? null), date: "", time: "", eta: "" });
+        makeVars = (lang) => ({ title: translateLine(lang, gone.title), address: addressOf(place?.data ?? null), date: "", time: "", eta: "" });
         label = gone.title;
         appPath = jobId ? `/jobs/${jobId}` : "/schedule";
         visit = { status: "cancelled", scheduled_on: null, starts_at: null, gone: true };
@@ -401,7 +402,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
       jobId = data.job_id;
       facts = { status: data.status, kind: data.kind, job_kind: rel.job?.kind ?? null };
       makeVars = (lang) => ({
-        title: data.title,
+        title: translateLine(lang, data.title),
         address: addressOf(rel.property),
         ...visitWhen(data.starts_at, data.scheduled_on, co.timezone || "UTC", arrivalWindowMin(co.settings), co.country, lang),
         eta: etaWords(data.eta_at, Date.now(), lang),
@@ -425,7 +426,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
         status: data.status, invoice_kind: data.kind, job_kind: (data.job as unknown as { kind: string } | null)?.kind ?? null, amount: Number(data.total), amount_paid: Number(data.amount_paid ?? 0),
         line_items: (data.lines as Array<{ name: string }>).map((l) => l.name), autopay: await invoiceOnAutopay(admin, companyId, subjectId),
       };
-      makeVars = (lang) => ({ number: data.number, title: data.subject || `Invoice #${data.number}`, total: fmt(data.total, lang), balance: fmt(data.balance_due, lang) });
+      makeVars = (lang) => ({ number: data.number, title: translateLine(lang, data.subject || `Invoice #${data.number}`), total: fmt(data.total, lang), balance: fmt(data.balance_due, lang) });
       invoice = { status: data.status, balance_due: Number(data.balance_due) };
       label = `Invoice #${data.number}`;
       appPath = `/invoices/${subjectId}`;
@@ -543,7 +544,7 @@ export async function withEvent(admin: Db, ctx: RunContext, trigger: string, act
   }
   if (trigger === "visit.reschedule_requested" || trigger === "visit.cancel_requested") {
     const { data: ask } = await admin.from("visit_change_requests").select("starts_at, scheduled_on, message, reason").eq("company_id", ctx.company.id).eq("id", text(event.request_id)).maybeSingle();
-    const when = ask?.scheduled_on ? slotLabel({ date: ask.scheduled_on, starts_at: ask.starts_at }, ctx.company.timezone || "UTC", arrivalWindowMin(ctx.company.settings), ctx.company.country) : "";
+    const when = ask?.scheduled_on ? slotLabel({ date: ask.scheduled_on, starts_at: ask.starts_at }, ctx.company.timezone || "UTC", arrivalWindowMin(ctx.company.settings), ctx.company.country, ctx.locale) : "";
     return { ...ctx, vars: { ...ctx.vars, change: { when, message: text(ask?.message), reason: text(ask?.reason) } } };
   }
   if (trigger === "visit.rescheduled" || trigger === "visit.cancelled") {

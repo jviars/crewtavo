@@ -67,6 +67,8 @@ export const COVERED = [
   "apps/web/src/features/materials",
   // Paving's office screens: projects, the calculator and its setup, worksheets and the printout.
   "apps/web/src/features/paving",
+  // Snow's office screens: the storm board, customers, weather, season log and service report.
+  "apps/web/src/features/snow",
   // The shared dispatch piece the trade pages build their scheduling from.
   "apps/web/src/features/dispatch/CrewFit.tsx",
   // The office's front screens: Home, requests, clients (with a client's page, the import and duplicates) and the sales board.

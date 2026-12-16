@@ -11,6 +11,7 @@ import type { VisitStatusChange } from "./fieldActions";
 import type { ClockPlace, TimerCategory } from "./fieldData";
 import { msg, t } from "@/lib/i18n";
 import { formatTime } from "@/lib/format";
+import { visitTitleText } from "@/lib/visitText";
 
 /** What each kind of clock is called (fieldData exports it as CATEGORY_LABELS): shown with t(). */
 export const CLOCK_LABELS: Record<TimerCategory, string> = { visit: msg("On a visit"), assessment: msg("Assessment"), drive: msg("Driving"), shop: msg("Shop time"), break: msg("On break"), other: msg("Other work") };
@@ -170,7 +171,7 @@ export function clockSaved(result: { lost: readonly string[] } | undefined, chan
       : t.plural(change.who.length, { one: "Clocked out {count} people", other: "Clocked out {count} people" });
   }
   if (!change.target) return options.day ? t("Clock stopped for the day") : t("Clock stopped");
-  return t("{what}: clock started", { what: change.target.visit?.title ?? t(CLOCK_LABELS[change.target.category]) });
+  return t("{what}: clock started", { what: change.target.visit ? visitTitleText(change.target.visit.title) : t(CLOCK_LABELS[change.target.category]) });
 }
 
 /**
@@ -182,7 +183,7 @@ export function clockLost(result: { lost: readonly string[] }, change: ClockChan
   if (!result.lost.length) return null;
   const own = result.lost.length === 1 && result.lost[0] === change.userId;
   const one = result.lost.length === 1;
-  const what = change.target ? (change.target.visit?.title ?? t(CLOCK_LABELS[change.target.category])) : t("Stop");
+  const what = change.target ? (change.target.visit ? visitTitleText(change.target.visit.title) : t(CLOCK_LABELS[change.target.category])) : t("Stop");
   const time = tappedAt(change.at);
   const name = one && nameOf ? nameOf(result.lost[0]!) : null;
   return {

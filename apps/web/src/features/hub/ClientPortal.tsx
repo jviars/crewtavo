@@ -18,6 +18,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { companyCountry, dateIn, dateLocale, formatDate, formatMoney, formatMoneyCents, formatTime } from "@/lib/format";
 import { toast } from "@/lib/toast";
+import { visitTitleText } from "@/lib/visitText";
 import { clientAutopayDueText, clientAutopayTiming, clientChecklistAnswerText, clientProjectTitle, clientMethodText, clientReferrerLine, invoiceCardKickText, moveVisitDraft, needsNewCard, quoteCardKickText, waitingInvoices, yoursToPayNote, type HubAutopay, type HubInvoiceAutopay } from "./document";
 import { AutopayView, CARD_REQUIRED, ON_HOLD_TEXT } from "./HubAutopay";
 import { PlanCard, type HubMembership } from "./HubPlan";
@@ -202,7 +203,7 @@ function Photos({ token, visit, max = 4 }: { token: string; visit: PortalVisit; 
     <span className="hub-photos">
       {photos.slice(0, max).map((id, i) => (
         <a key={id} href={photoUrl(token, id, true)} target="_blank" rel="noopener" className="hub-photo">
-          <img src={photoUrl(token, id)} alt={t("Photo {number} from {title}", { number: i + 1, title: visit.title })} loading="lazy" />
+          <img src={photoUrl(token, id)} alt={t("Photo {number} from {title}", { number: i + 1, title: visitTitleText(visit.title) })} loading="lazy" />
           {more > 0 && i === max - 1 && <span className="hub-photo-more" aria-hidden="true">+{more}</span>}
         </a>
       ))}
@@ -229,7 +230,7 @@ function VisitCard({ token, visit, tz, windowMin, onMessage, onChange }: { token
       </div>
       {onItsDay && <Progress status={visit.status} />}
       <div className="hub-visit-text">
-        <span className="hub-title">{visit.title}</span>
+        <span className="hub-title">{visitTitleText(visit.title)}</span>
         {visit.address && <span className="hub-sub">{visit.address}</span>}
         {visit.change_requested && <span className="hub-sub">{t("We'll let you know by email.")}</span>}
       </div>
@@ -267,7 +268,7 @@ function Home({ token, data, go, onMessage, onChange, hubFetch, onChanged }: { t
       detail: p.auto ? t("{amount} charged automatically to {card}", { amount: formatMoneyCents(p.amount), card: p.card ? clientMethodText(p.card) : t("your card") }) : t("{amount} by {method}", { amount: formatMoneyCents(p.amount), method: t(METHOD[p.method] ?? msg("payment")) }),
       link: p.invoice ? data.invoices.find((i) => i.number === p.invoice)?.link : undefined,
     })),
-    ...data.past_visits.map((v) => ({ at: v.completed_at ?? `${v.scheduled_on}T12:00:00Z`, day: doneOn(v, tz), icon: "check" as IconName, tone: "good", title: t("{title} done", { title: v.title }), detail: v.crew.length ? t("by {crew}", { crew: names(v.crew) }) : t("Visit complete"), link: undefined, visit: v })),
+    ...data.past_visits.map((v) => ({ at: v.completed_at ?? `${v.scheduled_on}T12:00:00Z`, day: doneOn(v, tz), icon: "check" as IconName, tone: "good", title: t("{title} done", { title: visitTitleText(v.title) }), detail: v.crew.length ? t("by {crew}", { crew: names(v.crew) }) : t("Visit complete"), link: undefined, visit: v })),
     ...data.quotes.filter((q) => q.approved_at).map((q) => ({ at: q.approved_at!, day: dateIn(q.approved_at!, tz), icon: "quote" as IconName, tone: "plain", title: t("You approved quote #{number}", { number: q.number }), detail: clientProjectTitle(q.title), link: q.link })),
     ...data.quotes.filter((q) => q.range?.accepted_at).map((q) => ({ at: q.range!.accepted_at!, day: dateIn(q.range!.accepted_at!, tz), icon: "calendar" as IconName, tone: "plain", title: t("You asked for a visit"), detail: clientProjectTitle(q.title), link: q.link })),
     ...data.requests.map((r) => ({ at: r.created_at, day: dateIn(r.created_at, tz), icon: "requests" as IconName, tone: "plain", title: t("Request #{number} received", { number: r.number }), detail: r.title, link: undefined })),
@@ -453,7 +454,7 @@ function Visits({ token, data, back, onMessage, onChange }: { token: string; dat
               <div key={v.id} className="hub-list-row">
                 <span className="hub-list-icon" data-tone="good"><Icon name="check" size={16} /></span>
                 <span className="hub-list-text">
-                  <strong>{v.title}</strong>
+                  <strong>{visitTitleText(v.title)}</strong>
                   <span>{formatDate(doneOn(v, tz))}{v.crew.length ? ` · ${names(v.crew)}` : ""}</span>
                   <Photos token={token} visit={v} />
                   {v.checklists?.map((cl, i) => (
@@ -614,7 +615,7 @@ function ChangeVisitDialog({ token, data, visit, kind, hubFetch, onClose, onDone
     <button key={key} type="button" className={className} data-on={on || undefined} aria-pressed={on} onClick={pick}>{label}</button>
   );
   return (
-    <Dialog open onClose={onClose} title={kind === "cancel" ? t("Cancel this visit?") : t("Reschedule")} description={t("{title}, {date}", { title: visit.title, date: formatDate(visit.scheduled_on) })}>
+    <Dialog open onClose={onClose} title={kind === "cancel" ? t("Cancel this visit?") : t("Reschedule")} description={t("{title}, {date}", { title: visitTitleText(visit.title), date: formatDate(visit.scheduled_on) })}>
       <form className="hub-dialog-form" onSubmit={(e: FormEvent) => { e.preventDefault(); send.mutate(); }}>
         {kind === "cancel" ? (
           <label className="field"><span>{t("Why?")} <span className="optional">{t("(optional)")}</span></span>
@@ -665,7 +666,7 @@ export function MessageDialog({ token, company, visit, hubFetch, onClose }: { to
     },
   });
   return (
-    <Dialog open onClose={onClose} title={visit ? t("Ask to change a visit") : t("Message {company}", { company })} description={visit ? t("{title}, {date}", { title: visit.title, date: formatDate(visit.scheduled_on) }) : t("They'll reply by email or text.")}>
+    <Dialog open onClose={onClose} title={visit ? t("Ask to change a visit") : t("Message {company}", { company })} description={visit ? t("{title}, {date}", { title: visitTitleText(visit.title), date: formatDate(visit.scheduled_on) }) : t("They'll reply by email or text.")}>
       <form className="hub-dialog-form" onSubmit={(e: FormEvent) => { e.preventDefault(); send.mutate(); }}>
         <Field label={visit ? t("What works better for you?") : t("Your message")} requiredMessage={visit ? t("Tell us a day or time that works better.") : t("Write your message, and we'll get back to you.")}>
           <textarea className="textarea" rows={5} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={4000} required autoFocus />

@@ -18,6 +18,7 @@ import { supabase, unwrap } from "@/lib/api";
 import { signedUrls, uploadFile } from "@/lib/files";
 import { formatDate, todayIn } from "@/lib/format";
 import { hasRole, useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import { ASSET_FIELDS, ASSET_NAMES, assetDetails, byNewest, warrantyNote, type PropertyAsset, type ServiceVisit } from "./propertyAssets";
 import { t } from "@/lib/i18n";
 import styles from "./clients.module.css";
@@ -269,7 +270,7 @@ function ServiceHistory({ assetId }: { assetId: string }) {
       {history.data?.length === 0 && <span className="muted small">{t("No visits yet. A crew ticks Serviced on the visit.")}</span>}
       {history.data?.map((v) => (
         <div key={v.id} className="small">
-          <strong>{formatDate(v.completed_at ?? v.scheduled_on)}</strong> · {v.title}
+          <strong>{formatDate(v.completed_at ?? v.scheduled_on)}</strong> · {visitTitleText(v.title)}
           {v.who && <span className="muted"> · {v.who}</span>}
           {v.checklists.length > 0 && <span className="muted"> · {v.checklists.map((c) => (c.completed_at ? c.template?.name ?? t("Checklist") : t("{checklist} (not finished)", { checklist: c.template?.name ?? t("Checklist") }))).join(", ")}</span>}
         </div>

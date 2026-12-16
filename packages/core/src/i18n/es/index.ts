@@ -31,15 +31,16 @@ import server from "./server";
 import settings from "./settings";
 import setup from "./setup";
 import shared from "./shared";
+import snow from "./snow";
 import team from "./team";
 import visit from "./visit";
 import { ACTIVITY, SEARCH } from "./activity";
 import { ERRORS } from "./errors";
 import { LINES } from "./lines";
-import { NOTICE_WORDS, NOTICES } from "./notices";
+import { NOTICE_WORDS, NOTICES, SERVER_NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { automations, beta, booking, clientErrors, clients, common, dispatch, documents, field, hub, inbox, jobs, materials, messages, measure, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, team, visit };
+export const parts = { automations, beta, booking, clientErrors, clients, common, dispatch, documents, field, hub, inbox, jobs, materials, messages, measure, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, team, visit };
 
 let installed = false;
 
@@ -48,5 +49,5 @@ export function installSpanish() {
   if (installed) return;
   installed = true;
   for (const lines of Object.values(parts)) addCatalog("es", lines);
-  addPatterns("es", { notices: NOTICES, errors: ERRORS, lines: LINES, activity: ACTIVITY, search: SEARCH, words: NOTICE_WORDS });
+  addPatterns("es", { notices: [...NOTICES, ...SERVER_NOTICES], errors: ERRORS, lines: LINES, activity: ACTIVITY, search: SEARCH, words: NOTICE_WORDS });
 }

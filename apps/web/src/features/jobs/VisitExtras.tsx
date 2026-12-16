@@ -23,6 +23,7 @@ import { supabase, unwrap, unwrapOne } from "@/lib/api";
 import { currencySymbol, formatDate, formatDateTime, formatMoneyCents } from "@/lib/format";
 import { everyRow } from "@/lib/paging";
 import { can, hasRole, useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import { priceListColumns } from "../quotes/LineItems";
 import styles from "./jobs.module.css";
 import { t } from "@/lib/i18n";
@@ -242,7 +243,7 @@ export function VisitExtrasEditor({ visitId, jobId, onChanged, titled = true }: 
 /** The job page's Extra work for one of its visits, in a dialog of its own. */
 export function ExtraWorkDialog({ visit, jobId, onClose }: { visit: { id: string; title: string; scheduled_on: string | null }; jobId: string; onClose: () => void }) {
   return (
-    <Dialog open onClose={onClose} title={t("Extra work on this visit")} description={t("{visit}. It's billed once, with this visit, and doesn't change the job's price.", { visit: `${visit.title}${visit.scheduled_on ? ` · ${formatDate(visit.scheduled_on)}` : ""}` })} size="lg">
+    <Dialog open onClose={onClose} title={t("Extra work on this visit")} description={t("{visit}. It's billed once, with this visit, and doesn't change the job's price.", { visit: `${visitTitleText(visit.title)}${visit.scheduled_on ? ` · ${formatDate(visit.scheduled_on)}` : ""}` })} size="lg">
       <div className="dialog-body stack">
         <VisitExtrasEditor visitId={visit.id} jobId={jobId} titled={false} />
         <div className="form-actions">
@@ -319,7 +320,7 @@ export function ExtrasToReview({ jobId, extras, visits }: { jobId: string; extra
                   {edits && targets.length > 0 && (
                     <Select className="select input-sm" style={{ width: "auto" }} value="" aria-label={t("Put {name} on another visit", { name: e.name })} onChange={(ev) => ev.target.value && move.mutate({ id: e.id, visitId: ev.target.value })}>
                       <option value="">{t("Put on another visit…")}</option>
-                      {targets.slice(0, 60).map((v) => <option key={v.id} value={v.id}>{v.scheduled_on ? formatDate(v.scheduled_on) : t("Not scheduled")} · {v.status === "completed" ? t("done") : v.title}</option>)}
+                      {targets.slice(0, 60).map((v) => <option key={v.id} value={v.id}>{v.scheduled_on ? formatDate(v.scheduled_on) : t("Not scheduled")} · {v.status === "completed" ? t("done") : visitTitleText(v.title)}</option>)}
                     </Select>
                   )}
                   {edits && <Button size="sm" variant="ghost" icon="trash" loading={remove.isPending && remove.variables === e.id} onClick={() => remove.mutate(e.id)}>{t("Remove")}</Button>}

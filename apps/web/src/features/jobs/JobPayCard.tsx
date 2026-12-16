@@ -35,6 +35,7 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { companyCountry, currencySymbol, dateIn, formatDate, formatMoneyCents, todayIn } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import { MarkPaidDialog, type ToPay } from "../subs/MarkPaidDialog";
 import { RatesCard } from "../subs/RatesCard";
 import {
@@ -430,7 +431,7 @@ function VisitPicker({ visits, covered, onToggle, disabled, hint }: { visits: re
             <label key={v.id} className={styles.check} aria-disabled={disabled || undefined}>
               <input type="checkbox" checked={covered.includes(v.id)} disabled={disabled} onChange={(e) => onToggle(v.id, e.target.checked)} />
               <span className={styles.what}>
-                <b>{v.title}</b>
+                <b>{visitTitleText(v.title)}</b>
                 <small>{v.scheduled_on ? formatDate(v.scheduled_on) : t("Not scheduled")} · {statusText("visit", v.status)}</small>
               </span>
             </label>

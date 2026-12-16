@@ -43,6 +43,7 @@ import { SpanishOffer } from "./SpanishOffer";
 import { featureOn } from "@/components/shell/nav";
 import { FIELD_SCOPE } from "@/lib/offline";
 import { toast } from "@/lib/toast";
+import { visitTitleText } from "@/lib/visitText";
 import { languageChoice, msg, t } from "@/lib/i18n";
 
 type Visit = MyDayVisit;
@@ -170,7 +171,7 @@ export function FieldTodayPage() {
               {showDone && (
                 <RelatedList>
                   {done.map((v) => (
-                    <RelatedRow key={v.id} to={`/field/visits/${v.id}`} lead={<span className="rel-icon" data-tone="good"><Icon name="check" size={15} /></span>} title={v.title} sub={clientName(v)} />
+                    <RelatedRow key={v.id} to={`/field/visits/${v.id}`} lead={<span className="rel-icon" data-tone="good"><Icon name="check" size={15} /></span>} title={visitTitleText(v.title)} sub={clientName(v)} />
                   ))}
                 </RelatedList>
               )}
@@ -181,7 +182,7 @@ export function FieldTodayPage() {
             <Section title={t("Tomorrow")} count={data.data.tomorrow.length}>
               <RelatedList>
                 {[...data.data.tomorrow].sort(order).map((v) => (
-                  <RelatedRow key={v.id} to={`/field/visits/${v.id}`} lead={v.starts_at ? time(v.starts_at) : t("Anytime")} title={v.title} sub={where(v)} />
+                  <RelatedRow key={v.id} to={`/field/visits/${v.id}`} lead={v.starts_at ? time(v.starts_at) : t("Anytime")} title={visitTitleText(v.title)} sub={where(v)} />
                 ))}
               </RelatedList>
             </Section>
@@ -232,7 +233,7 @@ function DayVisit({ visit: v, index, now, when, going, onStatus }: { visit: Visi
           {v.series_total && v.series_total > 1 && <span className="chip">{t("Day {day} of {days}", { day: v.series_day, days: v.series_total })}</span>}
         </div>
         <Link to={`/field/visits/${v.id}`} className="day-visit-link">
-          <span className="day-visit-title" id={titleId}>{v.title}</span>
+          <span className="day-visit-title" id={titleId}>{visitTitleText(v.title)}</span>
           {where(v) && <span className="day-visit-where">{where(v)}</span>}
         </Link>
         {v.hold_reason && <div className="day-visit-warn"><Icon name="cloud" size={15} />{t("Weather: {reason}", { reason: weatherRisksText(v.hold_reason) })}</div>}

@@ -148,6 +148,7 @@ describe("the Client Hub in Spanish", () => {
     setLanguageChoice(true);
     setLocale("es");
     expect(moveVisitDraft("Weekly mow", "10 nov")).toBe("¿Podríamos cambiar la visita “Weekly mow” del 10 nov? ");
+    expect(moveVisitDraft("Salt: Smith lot (push 1 of 2)", "10 nov")).toBe("¿Podríamos cambiar la visita “Pasada de sal: Smith lot (pasada 1 de 2)” del 10 nov? ");
     setLocale("en");
     expect(moveVisitDraft("Weekly mow", "Nov 10")).toBe("Could we move the Weekly mow visit on Nov 10? ");
     setLanguageChoice(false);

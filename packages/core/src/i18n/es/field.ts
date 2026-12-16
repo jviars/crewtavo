@@ -705,7 +705,7 @@ export default {
   "Job #{number} (suggested)": "Trabajo #{number} (sugerido)",
   "{count} to check": "{count} por revisar",
   "{checklist} (not finished)": "{checklist} (sin terminar)",
-  "Thanks. The office knows you're in.": "Gracias. La oficina ya sabe que cuentas.",
+  "Thanks. The office knows you're in.": "Gracias. La oficina ya sabe que puede contar contigo.",
   "The office has been told you can't.": "Le avisamos a la oficina que no puedes.",
   "Snow is coming for {when}. Can you go out?": "Viene nieve para el {when}. ¿Puedes salir?",
   "You said you can go out for snow on {when}.": "Dijiste que puedes salir por la nieve el {when}.",

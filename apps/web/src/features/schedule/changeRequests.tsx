@@ -15,7 +15,7 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { t } from "@/lib/i18n";
+import { getLocale, t } from "@/lib/i18n";
 
 export interface ChangeRequest {
   id: string;
@@ -57,14 +57,14 @@ export const changeLink = (r: ChangeRequest) => `/schedule?date=${r.visit?.sched
 /** "to move it to Tue, Nov 10, 9:00–11:00 AM", "to move it", or "to cancel it". */
 export function askedFor(r: ChangeRequest, timeZone: string, settings: unknown) {
   if (r.kind === "cancel") return t("to cancel it");
-  return r.scheduled_on ? t("to move it to {slot}", { slot: slotLabel({ date: r.scheduled_on, starts_at: r.starts_at }, timeZone, arrivalWindowMin(settings), companyCountry()) }) : t("to move it");
+  return r.scheduled_on ? t("to move it to {slot}", { slot: slotLabel({ date: r.scheduled_on, starts_at: r.starts_at }, timeZone, arrivalWindowMin(settings), companyCountry(), getLocale()) }) : t("to move it");
 }
 
 /** The whole sentence for what a client asked: "Pat asked to move it to Tue, Nov 10, 9:00–11:00 AM.", "Pat asked to cancel it.". */
 export function askedSentence(r: ChangeRequest, who: string, timeZone: string, settings: unknown) {
   if (r.kind === "cancel") return t("{who} asked to cancel it.", { who });
   if (!r.scheduled_on) return t("{who} asked to move it.", { who });
-  return t("{who} asked to move it to {slot}.", { who, slot: slotLabel({ date: r.scheduled_on, starts_at: r.starts_at }, timeZone, arrivalWindowMin(settings), companyCountry()) });
+  return t("{who} asked to move it to {slot}.", { who, slot: slotLabel({ date: r.scheduled_on, starts_at: r.starts_at }, timeZone, arrivalWindowMin(settings), companyCountry(), getLocale()) });
 }
 
 /** Answering a request from the office's own screens, then everything that shows the visit is read again. */

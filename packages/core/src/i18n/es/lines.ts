@@ -26,7 +26,8 @@ export interface LineGroup {
 
 export const LINE_GROUPS: readonly LineGroup[] = [
   {
-    from: ["public.create_invoice_for_job"],
+    // private.snow_price writes the depth note create_invoice_for_job puts after a visit's date.
+    from: ["public.create_invoice_for_job", "private.snow_price"],
     lines: [
       // An invoice's title.
       ["{title} ({month})", "{title} ({month})"],
@@ -43,6 +44,8 @@ export const LINE_GROUPS: readonly LineGroup[] = [
       ["{pct}% of the {amount} contract", "{pct}% del contrato de {amount}"],
       ["Taxed part", "Parte con impuestos"],
       ["Untaxed part", "Parte sin impuestos"],
+      ["Visit on {date}: {depth} of snow", "Visita del {date}: {depth} de nieve"],
+      ["Visit on {date}: Included in the storm's price", "Visita del {date}: incluida en el precio de la tormenta"],
       ["Visit on {date}: {note}", "Visita del {date}: {note}"],
       ["Visit on {date}", "Visita del {date}"],
       ["Extra work, visit on {date}\n{note}", "Trabajo adicional, visita del {date}\n{note}"],
@@ -103,6 +106,18 @@ export const LINE_GROUPS: readonly LineGroup[] = [
     lines: [["Price adjustment", "Ajuste de precio"]],
   },
   {
+    // A snow visit's generated title around the job's own name, and its generated clear-by note.
+    from: ["private.snow_schedule_visits"],
+    lines: [
+      ["Salt: {title} (push {number} of {total})", "Pasada de sal: {title} (pasada {number} de {total})"],
+      ["Salt: {title}", "Pasada de sal: {title}"],
+      ["{title} (push {number} of {total})", "{title} (pasada {number} de {total})"],
+      ["Clear by {clock}", "Despejar antes de las {clock}"],
+      ["First priority", "Primera prioridad"],
+      ["After the others", "Después de los demás"],
+    ],
+  },
+  {
     // Home's "Needs attention": each item's title and the line under it (the database writes them in English).
     from: ["public.dashboard"],
     lines: [
@@ -144,5 +159,14 @@ export const PAVING_CALCULATOR_LINES: PatternTable = [
   ...Object.entries(PAVING_CALCULATOR_ES.choices),
 ];
 
+/**
+ * Other canonical generated text read on a screen: a message's stored subject, whose visit title is
+ * itself one of the generated shapes above. As everywhere here, names and typed titles pass through.
+ */
+const GENERATED_LINES: PatternTable = [
+  ["Asked to change the visit on an unscheduled day: {generated}", "Se pidió cambiar la visita de un día sin programar: {generated}"],
+  ["Asked to change the visit on {sentenceDate}: {generated}", "Se pidió cambiar la visita del {sentenceDate}: {generated}"],
+];
+
 /** Every shape, in order: the first that matches wins. */
-export const LINES: PatternTable = [...LINE_GROUPS.flatMap((g) => g.lines), ...PAVING_CALCULATOR_LINES];
+export const LINES: PatternTable = [...GENERATED_LINES, ...LINE_GROUPS.flatMap((g) => g.lines), ...PAVING_CALCULATOR_LINES];

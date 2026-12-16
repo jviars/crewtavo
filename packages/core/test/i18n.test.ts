@@ -149,6 +149,8 @@ describe("text written in English, read by its shape", () => {
     expect(spanishDate("Thu Oct 15")).toBe("jue, 15 de oct");
     expect(spanishDate("Mon, Sep 7 at 12:30 PM")).toBe("lun, 7 de sept, 12:30 p.m.");
     expect(spanishDate("Oct 15, 2026")).toBe("15 de oct de 2026");
+    expect(spanishDate("2026-10-15")).toBe("15 de oct de 2026");
+    expect(spanishDate("2026-10-15", true)).toBe("15 oct 2026");
     expect(spanishDate("Oct 5")).toBe("5 de oct");
     expect(spanishDate("6:00 PM Thu")).toBe("6:00 p.m. del jueves");
     expect(spanishDate("7:05 AM")).toBe("7:05 a.m.");
@@ -173,7 +175,7 @@ describe("text written in English, read by its shape", () => {
 
   it("reaches every error line: none is hidden by an earlier one that its words also fit", () => {
     // Each line's English filled in, as the server would write it; the first line that fits it wins.
-    const sample = (english: string) => english.replace(/\{(\w+)\}/g, (_, name: string) => (/^(when|was|date|time)/.test(name) ? "Thu Oct 15" : /^long/.test(name) ? "December 14" : /^month/.test(name) ? "October 2026" : /^(count|number|days|hours)/.test(name) ? "3" : "Sample words"));
+    const sample = (english: string) => english.replace(/\{(\w+)\}/g, (_, name: string) => (/^(when|was|date|time)/.test(name) ? "Thu Oct 15" : /^long/.test(name) ? "December 14" : /^month/.test(name) ? "October 2026" : /^clock/.test(name) ? "7:00 AM" : /^(count|number|days|hours)/.test(name) ? "3" : "Sample words"));
     const patterns = ERRORS.map(([english]) => compilePattern(english));
     const hidden = ERRORS.flatMap(([english], i) => {
       const earlier = patterns.findIndex((re) => re.test(sample(english)));
@@ -211,8 +213,8 @@ const ASSEMBLED: Record<string, string[]> = {
   "Due {date} or at {reading} {wordMeter}": ["'Due '", "' or '", "at %s %s"],
   "Due at {reading} {wordMeter} (now {now})": ["'Due '", "at %s %s", " (now %s)"],
   "Due at {reading} {wordMeter}": ["'Due '", "at %s %s"],
-  "{client} asked to cancel {title}": ["%s asked to %s %s", "'cancel'"],
-  "{client} asked to move {title}": ["%s asked to %s %s", "'move'"],
+  "{client} asked to cancel {generated}": ["%s asked to %s %s", "'cancel'"],
+  "{client} asked to move {generated}": ["%s asked to %s %s", "'move'"],
   // Chunk 2d: a sub's paperwork told to the office (the kind of paperwork is a word from private.sub_document_words), and a decline's reason in quotes
   "{name} sent a W-9": ["%s sent %s %s", "'a'"],
   "{name} sent a license": ["%s sent %s %s", "'a'"],
@@ -323,6 +325,8 @@ describe("notifications to the team, in Spanish", () => {
       title: "2 cambios en tu agenda",
       body: "Te pusieron en A: jue, 12 de nov\nSe canceló B del vie, 13 de nov",
     });
+    expect(es("schedule", "You're on Smith lot (push 2 of 3): Thu Nov 12, 7:00 AM").title).toBe("Te pusieron en Smith lot (pasada 2 de 3): jue, 12 de nov, 7:00 a.m.");
+    expect(es("client", "Ann Lee asked to move Salt: Smith lot (push 1 of 2)").title).toBe("Ann Lee pidió mover Pasada de sal: Smith lot (pasada 1 de 2)");
   });
 
   it("tells someone their time was changed or deleted, with what it was, what it is now and the reason as it was typed", () => {

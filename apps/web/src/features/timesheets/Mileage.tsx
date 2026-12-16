@@ -27,6 +27,7 @@ import { downloadCsv, toCsv } from "@/lib/csv";
 import { addDaysIso, dateLocale, formatMoneyCents, formatNumber, todayIn } from "@/lib/format";
 import { inEnglish, t } from "@/lib/i18n";
 import { hasRole, useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import { memberName } from "../subs/memberName";
 import { useCrewmates } from "./crewmates";
 import { distanceLabel, odometer, purposeLabel, refreshTrips, unitOf, useTrips, type Trip } from "./mileageData";
@@ -277,7 +278,7 @@ export function Mileage({ header, weekNav, week, team }: { header: (actions: Rea
                         {mine.map((r) => {
                           const what = vehicleOf(r);
                           const title = r.purpose === "personal" ? t("Personal") : r.note || t("Business trip");
-                          const sub = [howFar(r), r.purpose === "personal" ? r.note : null, r.stops?.length ? r.stops.map((s) => s.title).join(" → ") : null].filter(Boolean).join(" · ");
+                          const sub = [howFar(r), r.purpose === "personal" ? r.note : null, r.stops?.length ? r.stops.map((s) => visitTitleText(s.title)).join(" → ") : null].filter(Boolean).join(" · ");
                           return (
                             <div key={r.id} className={styles.trip}>
                               <span className={styles.tripDay} title={dayLabel(r.trip_on)}>{weekday(r.trip_on)} {Number(r.trip_on.slice(8))}</span>

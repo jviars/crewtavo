@@ -8,7 +8,7 @@ import { sqlFunction } from "../../../scripts/i18n.mjs";
 import { setLanguageChoice, translator } from "../src/i18n";
 import { installSpanish } from "../src/i18n/es";
 import { LINE_GROUPS } from "../src/i18n/es/lines";
-import { translateLine } from "../src/i18n/patterns";
+import { translateLine, translateLines } from "../src/i18n/patterns";
 
 /** Lines the database puts together from parts, where no one literal holds the words: the parts to find. */
 const ASSEMBLED: Record<string, string[]> = {
@@ -17,6 +17,8 @@ const ASSEMBLED: Record<string, string[]> = {
   "Part of the {amount} total, tax included": ["'Part of the '", "' total'", "', tax included'"],
   "Extra work, visit on {date}\n{note}": ["concat_ws(E'\\n', 'Extra work, visit on '"],
   "Visit on {date}: {note}": ["'Visit on '", "': ' || r.price_note"],
+  "Visit on {date}: {depth} of snow": ["'Visit on '", "': ' || r.price_note", "' in of snow'"],
+  "Visit on {date}: Included in the storm's price": ["'Visit on '", "': ' || r.price_note", "'Included in the storm's price'"],
   "{title} ({month})": ["' (' || to_char(v_month, 'FMMonth YYYY') || ')'"],
   "The invoice was due {long}": ["'The invoice was due '", "'FMMonth FMDD, YYYY'"],
   "Membership, {number} months": ["format('Membership, %s months'"],
@@ -49,6 +51,8 @@ function sample(name: string): string {
   if (name === "code") return "SPRING25";
   if (name === "payment") return "On approval";
   if (name === "note") return "Gate on the left: ring twice";
+  if (/^depth/.test(name)) return "4.0 in";
+  if (/^clock/.test(name)) return "7:00 AM";
   return "Work on deck: phase 2";
 }
 const written = (english: string) => english.replace(/\{(\w+)\}/g, (_, name: string) => sample(name));
@@ -78,7 +82,7 @@ describe("lines the database writes on a client's quote or invoice", () => {
         const line = written(english);
         const out = translateLine("es", line);
         expect(out, line).not.toBe(line);
-        const kept = (english.match(/\{(\w+)\}/g) ?? []).map((c) => c.slice(1, -1)).filter((n) => !["date", "month", "long"].includes(n));
+        const kept = (english.match(/\{(\w+)\}/g) ?? []).map((c) => c.slice(1, -1)).filter((n) => !["date", "month", "long"].includes(n) && !/^depth/.test(n) && !/^clock/.test(n));
         for (const name of kept) expect(out, line).toContain(sample(name));
         expect(out.replaceAll(sample("title"), "").replaceAll(sample("note"), "").replaceAll(sample("payment"), ""), line).not.toMatch(ENGLISH);
       }
@@ -89,7 +93,18 @@ describe("lines the database writes on a client's quote or invoice", () => {
     expect(translateLine("es", "Less deposit (invoice #12)")).toBe("Menos el anticipo (factura n.º 12)");
     expect(translateLine("es", "Less On approval (invoice #14)")).toBe("Menos On approval (factura n.º 14)");
     expect(translateLine("es", "Extra work, visit on Dec 14, 2026\nTwo beds: by the porch")).toBe("Trabajo adicional, visita del 14 dic 2026\nTwo beds: by the porch");
+    expect(translateLine("es", "Visit on Dec 14, 2026: 4.0 in of snow")).toBe("Visita del 14 dic 2026: 4.0 pulg de nieve");
+    expect(translateLine("es", "Visit on Dec 14, 2026: Included in the storm's price")).toBe("Visita del 14 dic 2026: incluida en el precio de la tormenta");
+    expect(translateLine("es", "Smith lot (push 2 of 3)")).toBe("Smith lot (pasada 2 de 3)");
+    expect(translateLine("es", "Salt: Smith lot (push 1 of 2)")).toBe("Pasada de sal: Smith lot (pasada 1 de 2)");
+    expect(translateLine("es", "Clear by 7:00 AM")).toBe("Despejar antes de las 7:00 a.m.");
+    expect(translateLine("es", "Clear by 19:00")).toBe("Despejar antes de las 7:00 p.m.");
+    expect(translateLine("es", "Clear by 01:00")).toBe("Despejar antes de la 1:00 a.m.");
+    expect(translateLine("es", "First priority")).toBe("Primera prioridad");
+    expect(translateLines("es", "Clear by 7:00 AM\nFirst priority\nClose the gate")).toBe("Despejar antes de las 7:00 a.m.\nPrimera prioridad\nClose the gate");
     expect(translateLine("es", "Tear-off and disposal (2 layers)")).toBe("Tear-off and disposal (2 capas)");
+    expect(translateLine("es", "Asked to change the visit on 2026-12-10: Salt: Smith lot (push 1 of 2)")).toBe("Se pidió cambiar la visita del 10 de dic de 2026: Pasada de sal: Smith lot (pasada 1 de 2)");
+    expect(translateLine("es", "Asked to change the visit on an unscheduled day: Lawn mowing")).toBe("Se pidió cambiar la visita de un día sin programar: Lawn mowing");
   });
 
   it("reads the paving calculator's generated scope, translating its fixed parts and standard names only", () => {

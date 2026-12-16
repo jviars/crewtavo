@@ -25,6 +25,7 @@ import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { addDaysIso, englishDateLocale, formatDate, formatTime, todayIn } from "@/lib/format";
 import { shopPlace } from "@/lib/maps";
 import { useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import { VisitChecklists } from "../jobs/FilledChecklists";
 import { VisitExtrasEditor } from "../jobs/VisitExtras";
 import { AddressSearch } from "../measure/AddressSearch";
@@ -495,7 +496,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
             <div className="grow small" style={{ fontWeight: 400 }}>
               {doubleBooked.map(({ id, clashes }) => (
                 <div key={id}>
-                  <T text="<strong>{name}</strong> is also on {list}." strong={(x) => <strong>{x}</strong>} name={nameOf(id)} list={clashes.map((c) => `${c.title} (${bookingDays.length > 1 ? `${shortDay(c.day)}, ` : ""}${formatTime(c.starts_at!, tz)}${c.ends_at ? `–${formatTime(c.ends_at, tz)}` : ""})`).join(", ")} />
+                  <T text="<strong>{name}</strong> is also on {list}." strong={(x) => <strong>{x}</strong>} name={nameOf(id)} list={clashes.map((c) => `${visitTitleText(c.title)} (${bookingDays.length > 1 ? `${shortDay(c.day)}, ` : ""}${formatTime(c.starts_at!, tz)}${c.ends_at ? `–${formatTime(c.ends_at, tz)}` : ""})`).join(", ")} />
                 </div>
               ))}
             </div>
@@ -525,9 +526,9 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
                   {clashes.data.map((cl) => (
                     <div key={`${cl.equipment_id}-${cl.visit_id}`}>
                       {cl.starts_at ? (
-                        <T text="<strong>{name}</strong> is also booked on {title} ({times})." strong={(x) => <strong>{x}</strong>} name={machines.data.find((m) => m.id === cl.equipment_id)?.name} title={cl.title} times={`${new Date(cl.starts_at).toLocaleTimeString(englishDateLocale(), { hour: "numeric", minute: "2-digit", timeZone: tz })}${cl.ends_at ? `–${new Date(cl.ends_at).toLocaleTimeString(englishDateLocale(), { hour: "numeric", minute: "2-digit", timeZone: tz })}` : ""}`} />
+                        <T text="<strong>{name}</strong> is also booked on {title} ({times})." strong={(x) => <strong>{x}</strong>} name={machines.data.find((m) => m.id === cl.equipment_id)?.name} title={visitTitleText(cl.title)} times={`${new Date(cl.starts_at).toLocaleTimeString(englishDateLocale(), { hour: "numeric", minute: "2-digit", timeZone: tz })}${cl.ends_at ? `–${new Date(cl.ends_at).toLocaleTimeString(englishDateLocale(), { hour: "numeric", minute: "2-digit", timeZone: tz })}` : ""}`} />
                       ) : (
-                        <T text="<strong>{name}</strong> is also booked on {title} that day." strong={(x) => <strong>{x}</strong>} name={machines.data.find((m) => m.id === cl.equipment_id)?.name} title={cl.title} />
+                        <T text="<strong>{name}</strong> is also booked on {title} that day." strong={(x) => <strong>{x}</strong>} name={machines.data.find((m) => m.id === cl.equipment_id)?.name} title={visitTitleText(cl.title)} />
                       )}
                     </div>
                   ))}

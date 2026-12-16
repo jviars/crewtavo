@@ -22,10 +22,14 @@
  *                              (an assistant's several changes: "removed Bo Lee, changed Ana's pay rate")
  *   line…                      an offer's line ("Smith roof, Tue Nov 3 to Thu Nov 5, 24 squares,
  *                              $2,040"): its dates, squares and days in Spanish, the rest as it is
+ *   sentence…                  a date or time as above, written out in a sentence even on a client's page
  *   ordinal…                   an English ordinal ("3rd", "11th") as a feminine Spanish one ("3.ª"), for "visit"
+ *   clock…                     a US clock time with or without minutes ("7 AM", "7:30 PM"), in Spanish
+ *   depth…                     inches written as snow writes them ("2.5 in"), in Spanish
  *   month…                     a month and year written out ("December 2026"), in Spanish
  *   long…                      a date with its month written out ("December 14, 2026", or "December 14"), in Spanish
  *   nested…                    an error sentence inside this one, translated by the error table too
+ *   generated…                 canonical generated text inside this one, translated as translateLine does
  *   anything else              left as it is (a visit's title, a person's name, an amount)
  *
  * Notifications are read by their kind (notifications.kind): each kind's writers have their own
@@ -111,20 +115,25 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const A_DAY = `(?:${WEEKDAYS.join("|")})`;
 const A_MONTH = `(?:${MONTHS.join("|")})`;
 const A_TIME = "\\d{1,2}:\\d{2} ?(?:AM|PM)";
-const A_DATE = `(?:${A_DAY},? ${A_MONTH} \\d{1,2}(?:(?:,| at) ${A_TIME})?|${A_MONTH} \\d{1,2}(?:, \\d{4})?(?:(?:,| at) ${A_TIME})?|${A_TIME}(?: ${A_DAY})?)`;
+const A_ISO_DATE = "\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])";
+const A_DATE = `(?:${A_DAY},? ${A_MONTH} \\d{1,2}(?:(?:,| at) ${A_TIME})?|${A_MONTH} \\d{1,2}(?:, \\d{4})?(?:(?:,| at) ${A_TIME})?|${A_TIME}(?: ${A_DAY})?|${A_ISO_DATE})`;
 const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const ES_LONG_MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const A_LONG_MONTH = `(?:${LONG_MONTHS.join("|")})`;
 
 /** What a capture will match, by its name (see the top of this file). */
 function captureSource(name: string): string {
+  if (/^sentence/.test(name)) return A_DATE;
   if (/^(when|was|date|time)/.test(name)) return A_DATE;
   if (/^month/.test(name)) return `${A_LONG_MONTH} \\d{4}`;
   if (/^long/.test(name)) return `${A_LONG_MONTH} \\d{1,2}(?:, \\d{4})?`;
   if (/^ordinal/.test(name)) return "\\d+(?:st|nd|rd|th)";
+  if (/^clock/.test(name)) return "(?:\\d{1,2}(?::\\d{2})? ?(?:AM|PM|am|pm|a\\.m\\.|p\\.m\\.)|\\d{1,2}:\\d{2})";
+  if (/^depth/.test(name)) return "\\d[\\d,.]* in";
   // A word from a list, or the last words of a sentence that others may follow after a comma: one value, without one.
   if (/^(word|solo)/.test(name)) return "[^,]+?";
   if (/^(count|number|days|hours)/.test(name)) return "\\d[\\d,.]*";
+  if (/^generated/.test(name)) return ".+";
   return ".+?";
 }
 
@@ -186,6 +195,12 @@ const DATE_SHAPES = [
  * as es-US Intl writes one) "15 oct 2026".
  */
 export function spanishDate(text: string, label = false): string | null {
+  const iso = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.exec(text.trim());
+  if (iso) {
+    const day = String(Number(iso[3]));
+    const month = ES_MONTHS[Number(iso[2]) - 1];
+    return label ? `${day} ${month} ${iso[1]}` : `${day} de ${month} de ${iso[1]}`;
+  }
   for (const shape of DATE_SHAPES) {
     const g = text.trim().match(shape)?.groups;
     if (!g) continue;
@@ -236,17 +251,32 @@ function apply(locale: Locale, text: string, compiled: Compiled[], label = false
   return null;
 }
 
+/** A canonical clock time in Spanish: "7 AM" or "7:30 pm" as "7 a.m." or "7:30 p.m.", and a 24-hour one ("19:30") the same way. */
+function spanishClock(value: string): string {
+  const meridiem = value.replace(/ ?AM$/, " a.m.").replace(/ ?PM$/, " p.m.").replace(/ ?am$/, " a.m.").replace(/ ?pm$/, " p.m.");
+  if (meridiem !== value) return meridiem;
+  const plain = /^(\d{1,2}):(\d{2})$/.exec(value);
+  if (!plain) return value;
+  const hour = Number(plain[1]);
+  if (hour > 23 || Number(plain[2]) > 59) return value;
+  return `${hour % 12 || 12}:${plain[2]} ${hour < 12 ? "a.m." : "p.m."}`;
+}
+
 /** The translation with each {capture} in, rewritten as its name says (see the top of this file). */
 function fillCaptures(translation: string, groups: Record<string, string>, locale: Locale, words: Record<string, string>, label = false): string {
   return translation.replace(/\{(\w+)\}/g, (whole, name: string) => {
     const value = groups[name];
     if (value === undefined) return whole;
+    if (/^sentence/.test(name)) return (locale === "es" && spanishDate(value)) || value;
     if (/^(when|was|date|time)/.test(name)) return (locale === "es" && spanishDate(value, label)) || value;
     if (/^word/.test(name)) return words[value] ?? value;
     if (/^line/.test(name)) return locale === "es" ? spanishLine(value) : value;
     if (/^nested/.test(name)) return translateError(locale, value);
+    if (/^generated/.test(name)) return translateLine(locale, value);
     if (/^(month|long)/.test(name)) return (locale === "es" && spanishLongDate(value)) || value;
     if (/^ordinal/.test(name)) return locale === "es" ? `${parseInt(value, 10)}.ª` : value;
+    if (/^clock/.test(name) && locale === "es") return spanishClock(value);
+    if (/^depth/.test(name) && locale === "es") return value.replace(/ in$/, " pulg");
     return value;
   });
 }
@@ -388,6 +418,16 @@ export function translateLine<T extends string | null | undefined>(locale: Local
   const count = Number(layers[2]);
   const suffix = translator("es").plural(count, { one: "{count} layer", other: "{count} layers" }, { count });
   return `${layers[1]} (${suffix})` as T;
+}
+
+/**
+ * Generated canonical text that can span newline-separated lines, such as a visit's instructions:
+ * each line is translated only when its whole shape is known, and anything typed or unrecognized is
+ * left exactly as it is. Not for edit inputs or values written back.
+ */
+export function translateLines<T extends string | null | undefined>(locale: Locale | string | null | undefined, text: T): T {
+  if (typeof text !== "string") return text;
+  return text.split("\n").map((line) => translateLine(locale, line)).join("\n") as T;
 }
 
 /** For tests: whether the errors table has a line for this text. */

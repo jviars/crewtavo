@@ -594,11 +594,11 @@ describe("a booking's confirmation, in Spanish", () => {
 });
 
 describe("an answer to a request to move or cancel a visit, in Spanish", () => {
-  const change = (kind: "reschedule" | "cancel", extra: Row = {}) => {
+  const change = (kind: "reschedule" | "cancel", extra: Row = {}, title = "Lawn mowing") => {
     const w = world({
       clientLocale: "es",
       tables: {
-        visit_change_requests: [{ id: id(400), company_id: CO, kind, status: "pending", starts_at: null, ends_at: null, scheduled_on: null, visit: { id: VISIT, title: "Lawn mowing", status: "scheduled", scheduled_on: "2026-12-10", starts_at: "2026-12-10T14:00:00Z", ends_at: "2026-12-10T15:00:00Z" }, client: { id: PAT, display_name: "Pat Lee", email: "pat@example.com", phone: "+15405550101", locale: "es" }, ...extra }],
+        visit_change_requests: [{ id: id(400), company_id: CO, kind, status: "pending", starts_at: null, ends_at: null, scheduled_on: null, visit: { id: VISIT, title, status: "scheduled", scheduled_on: "2026-12-10", starts_at: "2026-12-10T14:00:00Z", ends_at: "2026-12-10T15:00:00Z" }, client: { id: PAT, display_name: "Pat Lee", email: "pat@example.com", phone: "+15405550101", locale: "es" }, ...extra }],
         visits: [{ id: VISIT, company_id: CO, scheduled_on: "2026-12-10", starts_at: "2026-12-10T14:00:00Z", status: "scheduled" }],
       },
     });
@@ -655,6 +655,12 @@ describe("an answer to a request to move or cancel a visit, in Spanish", () => {
       ]
     `);
   });
+
+  it("renders a generated snow visit title in the client's language, without touching a typed title", async () => {
+    await answer(change("cancel", {}, "Salt: Smith lot (push 1 of 2)"), true).catch(() => undefined);
+    expect(emails()[0]!.subject).toBe("Su visita (jue, 10 de dic, 9:00 a.m.) está cancelada");
+    expect(emails()[0]!.text).toContain("Su visita de Pasada de sal: Smith lot (pasada 1 de 2) (jue, 10 de dic, 9:00 a.m.) está cancelada, como usted lo pidió.");
+  });
 });
 
 describe("the calendar files, in Spanish", () => {
@@ -685,6 +691,10 @@ describe("the calendar files, in Spanish", () => {
     setLanguageChoice(false);
     expect(bookingCalendar({ name: "Ridge Paving" }, visit, null, "es")).not.toContain("DESCRIPTION");
     expect(bookingCalendar({ name: "Ridge Paving" }, visit, null, "es")).not.toContain("LANGUAGE");
+    setLanguageChoice(true);
+    const snow = { ...visit, title: "Salt: Smith lot (push 1 of 2)" };
+    expect(bookingCalendar({ name: "Ridge Paving" }, snow, null, "es")).toContain("SUMMARY;LANGUAGE=es:Ridge Paving: Pasada de sal: Smith lot (pasada 1 de 2)");
+    expect(bookingCalendar({ name: "Ridge Paving" }, snow, null, "en")).toContain("SUMMARY:Ridge Paving: Salt: Smith lot (push 1 of 2)");
   });
 
   it("is the visit in Spanish when a client downloads it from their page, cancelled or not", async () => {
@@ -697,6 +707,9 @@ describe("the calendar files, in Spanish", () => {
         }, {
           id: id(41), company_id: CO, title: "Hedge trim", scheduled_on: "2026-12-11", starts_at: null, ends_at: null, status: "cancelled",
           job: { client_id: PAT }, request: null, property: null, company: { name: "Ridge Paving", settings: w0().settings },
+        }, {
+          id: id(42), company_id: CO, title: "Smith lot (push 2 of 3)", scheduled_on: "2026-12-12", starts_at: null, ends_at: null, status: "scheduled",
+          job: { client_id: PAT }, request: null, property: null, company: { name: "Ridge Paving", settings: w0().settings },
         }],
       },
     });
@@ -704,7 +717,7 @@ describe("the calendar files, in Spanish", () => {
     const real = await vi.importActual<typeof import("../src/lib/links")>("../src/lib/links");
     const token = (await real.clientLink(env as never, BASE, { c: CO, t: "client", id: PAT })).split("/hub/")[1]!;
     const files = [];
-    for (const file of [VISIT, id(41)]) {
+    for (const file of [VISIT, id(41), id(42)]) {
       const res = await app.request(`/api/hub/${token}/visits/${file}.ics`, {}, env as never);
       expect(res.status).toBe(200);
       files.push((await res.text()).split("\r\n").filter((l) => /LANGUAGE|DESCRIPTION|SUMMARY|STATUS/.test(l)));
@@ -721,6 +734,11 @@ describe("the calendar files, in Spanish", () => {
           "SUMMARY;LANGUAGE=es:Ridge Paving: Hedge trim",
           "DESCRIPTION;LANGUAGE=es:Su visita con Ridge Paving. Esta visita se canceló",
           "STATUS:CANCELLED",
+        ],
+        [
+          "X-WR-CALNAME;LANGUAGE=es:Ridge Paving",
+          "SUMMARY;LANGUAGE=es:Ridge Paving: Smith lot (pasada 2 de 3)",
+          "DESCRIPTION;LANGUAGE=es:Su visita con Ridge Paving.",
         ],
       ]
     `);

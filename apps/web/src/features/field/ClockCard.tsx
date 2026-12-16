@@ -18,6 +18,7 @@ import { Menu, type MenuEntry } from "@/components/ui/Menu";
 import { FIELD_SCOPE } from "@/lib/offline";
 import { hasRole, keepsTime, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { visitTitleText } from "@/lib/visitText";
 import { clockChange, clockSaved, showClockTap, type ClockChange, type ClockTarget } from "./clockTaps";
 import { CATEGORY_LABELS, clockPlace, onDayClock, recordsPlaces, useElapsed, useRunningTimer, type TimerCategory } from "./fieldData";
 import { LocationNotice } from "./LocationNoticeDialog";
@@ -65,7 +66,7 @@ export function ClockCard({ visits = [] }: { visits?: VisitUnderWay[] }) {
   if (!clocks) return null;
   // What it can go onto: a visit under way (to clock back on after a break), then the rest of the work.
   const targets: MenuEntry[] = [
-    ...visits.filter((v) => v.id !== visit?.id).map((v) => ({ label: v.title, icon: "job" as const, disabled: going !== null, onSelect: () => void tap({ category: "visit", visit: { id: v.id, jobId: v.job_id, title: v.title } }) })),
+    ...visits.filter((v) => v.id !== visit?.id).map((v) => ({ label: visitTitleText(v.title), icon: "job" as const, disabled: going !== null, onSelect: () => void tap({ category: "visit", visit: { id: v.id, jobId: v.job_id, title: v.title } }) })),
     { separator: true },
     ...(["drive", "shop", "break", "other"] as TimerCategory[]).map((c) => ({
       label: t(CATEGORY_LABELS[c]),
@@ -84,7 +85,7 @@ export function ClockCard({ visits = [] }: { visits?: VisitUnderWay[] }) {
       <div className="clock-text">
         {on ? (
           <>
-            <div className="clock-what">{visit ? visit.title : t(CATEGORY_LABELS[timer.data!.category as TimerCategory] ?? msg("Working"))}</div>
+            <div className="clock-what">{visit ? visitTitleText(visit.title) : t(CATEGORY_LABELS[timer.data!.category as TimerCategory] ?? msg("Working"))}</div>
             <div className="clock-meta tabular">{t("Clock running · {elapsed}", { elapsed })}</div>
             {day && <div className="clock-note">{t("It runs between visits too, until you stop for the day.")}</div>}
           </>
