@@ -69,6 +69,9 @@
 .line-edit .total { padding-top: 9px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .line-edit .name-cell .input { font-weight: 600; }
 .line-edit .wide-cell { grid-column: 1 / -1; display: grid; gap: 8px; }
+/* Small under the line, and light enough that a phone's 16px for fields (base.css) still wins. */
+.wide-cell > .textarea { font-size: var(--fs-12); }
+.opts > .select { font-size: var(--fs-11); }
 .line-edit .opts { display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center; font-size: var(--fs-12); color: var(--text-2); }
 .line-edit .opts label { display: flex; gap: 6px; align-items: center; }
 .line-edit[data-saving] .total { opacity: 0.5; }
