@@ -223,10 +223,13 @@ export function AddressSearch({
       className="input-group address-search"
       ref={box}
       // Moving on to another box (Tab, or the next field) closes the list too, so it doesn't sit over
-      // the rest of the form; a click elsewhere is the pointerdown above. Not when nothing else takes
-      // the focus: Safari doesn't focus a suggestion as it's clicked, and that pick has to land.
+      // the rest of the form; a click elsewhere is the pointerdown above. Not when the focus goes to
+      // nothing else, or to what this box sits in: Safari doesn't focus a suggestion as it's tapped or
+      // clicked, it focuses the nearest thing around it that takes focus (a dialog), and closing the
+      // list then would take the suggestion away before the tap lands on it.
       onBlur={(e) => {
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close();
+        const to = e.relatedTarget;
+        if (to && !e.currentTarget.contains(to) && !to.contains(e.currentTarget)) close();
       }}
     >
       <span className="addon">{busy || locating || (fetching && showList) ? <span className="spinner" style={{ width: 14, height: 14 }} /> : <Icon name="search" size={14} />}</span>

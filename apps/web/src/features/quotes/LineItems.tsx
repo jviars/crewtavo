@@ -679,7 +679,7 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
             edited();
           }}
           onBlur={commitText("description")}
-          style={{ minHeight: 38, fontSize: 13 }}
+          style={{ minHeight: 38 }}
           rows={1}
         />
         <div className="opts">
@@ -687,7 +687,7 @@ function LineRow({ table, line, withOptions, showCosts, place, viewing, saveStat
           {place && (
             <Select
               className="select input-sm"
-              style={{ width: "auto", maxWidth: "100%", fontSize: 12 }}
+              style={{ width: "auto", maxWidth: "100%" }}
               aria-label={t("Which options it's on")}
               value={draft.option_id ?? ""}
               disabled={moveTo.isPending}

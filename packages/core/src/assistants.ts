@@ -200,6 +200,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   list_duplicate_clients: "Looked for duplicate clients",
   merge_clients: "Merged two clients",
   list_requests: "Listed requests",
+  get_request: "Looked at a request",
   create_request: "Logged a request",
   add_note: "Added a note",
   attach_chat_photo: "Attached a photo",

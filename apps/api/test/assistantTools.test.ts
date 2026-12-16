@@ -453,6 +453,49 @@ describe("routes", () => {
     expect([visit.starts_at, visit.ends_at, visit.time_fixed]).toEqual(["2099-06-03T13:03:00.000Z", "2099-06-03T13:53:00.000Z", true]);
   });
 
+  it("books a request's estimate visit at the request's property, as its page does", async () => {
+    const REQUEST = "00000000-0000-4000-8000-0000000000e1";
+    const PROPERTY = "00000000-0000-4000-8000-0000000000f1";
+    const { db, sent } = supabase();
+    db.companies = [company];
+    db.requests = [{ id: REQUEST, property_id: PROPERTY }];
+    await call("full", "create_visit", { title: "Estimate: Daniel", kind: "assessment", request_id: REQUEST, date: "2099-06-03", start_time: "12:00", duration_min: 60 });
+    expect(sent.find((r) => r.method === "POST" && r.table === "visits")!.body[0]).toMatchObject({ request_id: REQUEST, property_id: PROPERTY, address: null });
+    // A task somewhere else gets its address in words.
+    await call("full", "create_visit", { title: "Pick up mulch", kind: "task", date: "2099-06-03", address: "Valley Supply, 5 Depot Rd, Radford" });
+    expect(sent.filter((r) => r.method === "POST" && r.table === "visits")[1]!.body[0]).toMatchObject({ property_id: null, address: "Valley Supply, 5 Depot Rd, Radford" });
+  });
+
+  it("puts a visit at a client's property, or at an address, afterwards", async () => {
+    const VISIT = "00000000-0000-4000-8000-0000000000d1";
+    const PROPERTY = "00000000-0000-4000-8000-0000000000f1";
+    const { db, sent } = supabase();
+    db.companies = [company];
+    db.visits = [{ id: VISIT, scheduled_on: "2099-06-03", starts_at: null, ends_at: null, crew_id: null, property_id: null, series_id: null, series_day: null, status: "unscheduled" }];
+    await call("full", "update_visit", { visit_id: VISIT, property_id: PROPERTY });
+    const change = sent.find((r) => r.method === "PATCH" && r.table === "visits")!.body;
+    // At another place it leaves its organized route, as a move to another day does.
+    expect(change).toMatchObject({ property_id: PROPERTY, route_order: null });
+    await call("full", "update_visit", { visit_id: VISIT, address: "Valley Supply, 5 Depot Rd" });
+    expect(sent.filter((r) => r.method === "PATCH" && r.table === "visits").at(-1)!.body).toEqual({ address: "Valley Supply, 5 Depot Rd" });
+  });
+
+  it("reads a request: what the client wrote, their answers by question, and the property it's for", async () => {
+    const REQUEST = "00000000-0000-4000-8000-0000000000e1";
+    const { db } = supabase();
+    db.requests = [{
+      id: REQUEST, number: 28, title: "Contact form", details: null, status: "new", website_form_id: "form-1", form: null,
+      answers: { message: "The back fence needs work before spring.", how_did_you_hear: "Google", company: "" },
+      client: { id: "client-1", display_name: "Daniel", email: "pd@example.com", phone: "703-555-0100" },
+      property: { id: "property-1", label: null, line1: "2670 Market St NE", line2: null, city: "Christiansburg", region: "VA", postal_code: "24073" },
+      visits: [], quotes: [],
+    }];
+    const request = await call("full", "get_request", { request_id: REQUEST });
+    expect(request.answers).toEqual([{ question: "Message", answer: "The back fence needs work before spring." }, { question: "How did you hear", answer: "Google" }]);
+    expect(request).toMatchObject({ number: 28, form: "Website form", property: { line1: "2670 Market St NE", city: "Christiansburg" } });
+    expect(request.website_form_id).toBeUndefined();
+  });
+
   it("finds open time only on the days the business works, around its people's own calendars", async () => {
     const ANA = "00000000-0000-4000-8000-0000000000a1";
     const CREW = "00000000-0000-4000-8000-0000000000c1";
