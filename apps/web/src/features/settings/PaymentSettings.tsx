@@ -261,7 +261,7 @@ export function PaymentSettings() {
       </form>
 
       {/* Read only: the tip switch is Settings → Company's, and the Pay screen, the receipt and the server all follow it. */}
-      <Section level={3} title={t("Tips")} action={<Link to="/settings?tab=company">{t("Change in Company")}</Link>}>
+      <Section level={3} title={t("Tips", { context: "gratuity" })} action={<Link to="/settings?tab=company">{t("Change in Company")}</Link>}>
         <div className={p.status}>
           <p className="set-note">
             {s.tips

@@ -426,3 +426,33 @@ Snow's office copy uses **tú**. A client's name, a job's title, a crew's name, 
 | Freezing rain | Lluvia helada | The weather condition |
 | Refreeze | Recongelación | Wet pavement freezing again |
 | Service report | Reporte de servicio | The printable proof of a visit |
+
+## Chunk 5a: Finance, Metrics and memberships
+
+Office copy uses **tú**. What a saved report emails is written for each recipient in their own
+language, but it is still the office's own copy, so it keeps tú. Business data — a service's name, a
+client's name, a typed lost reason or lead source — stays as typed; only the fixed fallback words
+("Not recorded", "No reason given") translate.
+
+| English | Spanish | Note |
+|---|---|---|
+| Metrics | Métricas | Already the navigation's word |
+| Finance | Finanzas | Already the navigation's word |
+| Revenue | Ingresos | Money the work brought in, before costs |
+| Collected | Cobrado | As in the invoices glossary |
+| Net after fees | Neto de comisiones | Card and bank processing fees are "comisiones" |
+| Margin / target margin | Margen / margen objetivo | As in the quotes glossary |
+| Scorecard | Desempeño | The tab compares each person's work; "{name}'s scorecard" is "Desempeño de {name}" |
+| Callback | Regreso | A visit booked again for the same property and service within the window: had to go back |
+| On time | A tiempo | Clocking in by the end of the arrival window |
+| Average ticket | Ticket promedio | As US Spanish-speaking businesses say it; compact: "Ticket prom." |
+| Paid hours | Horas pagadas | |
+| Labor cost | Costo laboral | "Mano de obra" alone is the work, not its cost |
+| Conversion | Conversión | Share of sent quotes won |
+| Lead source | Fuente | How a client first found the business; "Not recorded" is "Sin registrar" |
+| Win back | Recuperar | Past clients with no work in a year: "clientes para recuperar" |
+| Membership plan | Plan | Masculine; the plan's own name is the business's |
+| Term (a plan's length) | Plazo | "Plazo de 12 meses" |
+| Renewal / renews | Renovación / se renueva | |
+| Times a term | Veces por plazo | How many of an item a plan includes |
+| Saved report | Informe guardado | Metrics → Saved keeps the views the office saved |

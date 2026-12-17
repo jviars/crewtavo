@@ -14,7 +14,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { supabase, unwrap } from "@/lib/api";
-import { dateLocale, formatDate, formatMoney, formatNumber, todayIn } from "@/lib/format";
+import { englishDateLocale, formatDate, formatMoney, formatNumber, todayIn } from "@/lib/format";
 import { everyRow } from "@/lib/paging";
 import { can, hasRole, useSession } from "@/lib/session";
 import { bucketize, bucketsFor, type Range } from "../finance/range";
@@ -22,8 +22,10 @@ import { TabBody } from "../finance/shared";
 import { leadSource } from "../marketing/website";
 import { Bars, Columns, Fig, Head, Keys, Lead, Split, Table, type Part } from "./Parts";
 import { eachUnit, percentChange, rateWords } from "./metricsData";
-import { SourceName, sourceColorList } from "./people";
+import { leadSourceText, SourceName, sourceColorList } from "./people";
 import s from "./Metrics.module.css";
+import { t } from "@/lib/i18n";
+import { beforeWords } from "../finance/figures";
 
 const counted = (r: { count: number | null; error: unknown }) => {
   if (r.error) throw r.error;
@@ -76,7 +78,10 @@ export function Clients({ range }: { range: Range }) {
   // A one-off campaign in Marketing for clients with no visit in 12 months, opened to write and send.
   const winBack = can(session, "marketing") && marketingOn(company.settings);
   const start = useMutation({
-    mutationFn: async () => unwrap(await supabase().from("campaigns").insert({ company_id: cid, name: `Win-back ${new Date().toLocaleDateString(dateLocale(), { month: "short", day: "numeric" })}`, audience: { statuses: ["active"], no_visit_days: 365 } }).select("id").single()),
+    mutationFn: async () => {
+      const name = `Win-back ${new Date().toLocaleDateString(englishDateLocale(), { month: "short", day: "numeric" })}`; // i18n-ignore: canonical generated English campaign name, saved as business data
+      return unwrap(await supabase().from("campaigns").insert({ company_id: cid, name, audience: { statuses: ["active"], no_visit_days: 365 } }).select("id").single());
+    },
     onSuccess: (c) => {
       void queryClient.invalidateQueries({ queryKey: ["campaigns", cid] });
       navigate(`/marketing/campaigns/${c.id}`);
@@ -98,15 +103,15 @@ export function Clients({ range }: { range: Range }) {
         const top = named[0];
         const rate = rateWords(d.created.length, range.days);
         const words = d.created.length
-          ? [rate ? `${rate}.` : null, top && top[1] > (named[1]?.[1] ?? 0) ? `${top[0]} brought the most: ${formatNumber(top[1])} of them.` : null].filter(Boolean).join(" ")
-          : "No new clients in these dates.";
+          ? [rate ? t("{rate}.", { rate }) : null, top && top[1] > (named[1]?.[1] ?? 0) ? t("{source} brought the most: {count} of them.", { source: leadSourceText(top[0]), count: formatNumber(top[1]) }) : null].filter(Boolean).join(" ")
+          : t("No new clients in these dates.");
 
         const lapsedActive = d.lapsed.filter((c) => c.status === "active").length;
         const lapsedLeads = d.lapsed.length - lapsedActive;
         const everyone: Part[] = [
-          { key: "active", label: "Active", value: Math.max(0, d.active - lapsedActive), color: "var(--job)" },
-          { key: "leads", label: "Leads", value: Math.max(0, d.leads - lapsedLeads), color: "var(--req)" },
-          { key: "lapsed", label: "No work in a year", value: d.lapsed.length, color: "var(--border-strong)" },
+          { key: "active", label: t("Active"), value: Math.max(0, d.active - lapsedActive), color: "var(--job)" },
+          { key: "leads", label: t("Leads"), value: Math.max(0, d.leads - lapsedLeads), color: "var(--req)" },
+          { key: "lapsed", label: t("No work in a year"), value: d.lapsed.length, color: "var(--border-strong)" },
         ];
         const optOut = d.lapsed.filter((c) => c.optOut).length;
         const mailable = d.lapsed.filter((c) => c.email && !c.optOut).length;
@@ -115,33 +120,33 @@ export function Clients({ range }: { range: Range }) {
           <div className={s.body}>
             <div className={s.top}>
               <div className={s.main}>
-                <Lead caption="New clients" value={formatNumber(d.created.length)} delta={b !== null ? percentChange(d.created.length, b) : null} after={b ? `on the ${formatNumber(range.days)} days before, ${formatNumber(b)}` : undefined}>
+                <Lead caption={t("New clients")} value={formatNumber(d.created.length)} delta={b !== null ? percentChange(d.created.length, b) : null} after={b ? t("on {period}, {count}", { period: beforeWords(range.days), count: formatNumber(b) }) : undefined}>
                   {words && <p className={s.text}>{words}</p>}
-                  <Columns short whole buckets={buckets} series={[{ key: "new", label: "New clients", color: "var(--solid)" }]} values={bucketize(d.created, buckets, (c) => c.created_at, () => 1, company.timezone).map((v) => [v])} format={(v) => formatNumber(v)} label={`New clients ${eachUnit(buckets)}`} />
+                  <Columns short whole buckets={buckets} series={[{ key: "new", label: t("New clients"), color: "var(--solid)" }]} values={bucketize(d.created, buckets, (c) => c.created_at, () => 1, company.timezone).map((v) => [v])} format={(v) => formatNumber(v)} label={t("New clients {unit}", { unit: eachUnit(buckets) })} />
                 </Lead>
                 <section aria-labelledby="clients-found">
-                  <Head id="clients-found" title="How they found you" count={sourceRows.length ? `${formatNumber(sourceRows.length)} ${sourceRows.length === 1 ? "way" : "ways"}` : undefined} />
+                  <Head id="clients-found" title={t("How they found you")} count={sourceRows.length ? t.plural(sourceRows.length, { one: "{count} way", other: "{count} ways" }, { count: formatNumber(sourceRows.length) }) : undefined} />
                   <Bars
-                    label="How new clients found you"
-                    empty="No new clients in these dates."
+                    label={t("How new clients found you")}
+                    empty={t("No new clients in these dates.")}
                     rows={sourceRows.map(([name, n], i) => ({ key: name, label: <SourceName name={name} />, value: n, shown: formatNumber(n), share: `${Math.round((n / d.created.length) * 100)}%`, color: colors[i] }))}
                   />
                 </section>
               </div>
-              <aside className={s.side} aria-label="Client figures">
-                <Fig label="Active clients" value={formatNumber(d.active)} note={lapsedActive ? `${formatNumber(lapsedActive)} of them with no work in a year` : "Clients marked active"} />
-                <Fig label="Leads" value={formatNumber(d.leads)} note={<Link to="/clients?status=lead">View leads</Link>} />
+              <aside className={s.side} aria-label={t("Client figures")}>
+                <Fig label={t("Active clients")} value={formatNumber(d.active)} note={lapsedActive ? t.plural(lapsedActive, { one: "{count} of them with no work in a year", other: "{count} of them with no work in a year" }, { count: formatNumber(lapsedActive) }) : t("Clients marked active")} />
+                <Fig label={t("Leads")} value={formatNumber(d.leads)} note={<Link to="/clients?status=lead">{t("View leads")}</Link>} />
                 {d.referred && (
                   <Fig
-                    label="Referrals"
+                    label={t("Referrals")}
                     value={formatNumber(d.referred.leads)}
-                    note={<>{[`${formatNumber(d.referred.won)} won`, d.referred.revenue === null ? null : formatMoney(d.referred.revenue)].filter(Boolean).join(" · ")} · <Link to="/marketing?tab=referrals">View referrals</Link></>}
+                    note={<>{[t.plural(d.referred.won, { one: "{count} won", other: "{count} won" }, { count: formatNumber(d.referred.won) }), d.referred.revenue === null ? null : formatMoney(d.referred.revenue)].filter(Boolean).join(" · ")} · <Link to="/marketing?tab=referrals">{t("View referrals")}</Link></>}
                   />
                 )}
                 {d.active + d.leads > 0 && (
-                  <Fig wide label="Everyone on your list" value={null}>
+                  <Fig wide label={t("Everyone on your list")} value={null}>
                     <div className={s.everyone}>
-                      <Split label="Everyone on your list" parts={everyone} height={26} />
+                      <Split label={t("Everyone on your list")} parts={everyone} height={26} />
                       <Keys parts={everyone} />
                     </div>
                   </Fig>
@@ -150,29 +155,37 @@ export function Clients({ range }: { range: Range }) {
             </div>
 
             <section aria-labelledby="clients-lapsed">
-              <Head id="clients-lapsed" title="No work in 12 months or more" count={d.lapsed.length ? formatNumber(d.lapsed.length) : undefined} />
+              <Head id="clients-lapsed" title={t("No work in 12 months or more")} count={d.lapsed.length ? formatNumber(d.lapsed.length) : undefined} />
               {d.lapsed.length > 0 && (
                 <div className={s.band}>
                   <p>
-                    <b>{formatNumber(d.lapsed.length)} past {d.lapsed.length === 1 ? "client" : "clients"}</b> {d.lapsed.length === 1 ? "hasn't" : "haven't"} had work in over a year.{" "}
-                    {[`${formatNumber(mailable)} of them can get marketing email`, optOut ? `${formatNumber(optOut)} unsubscribed` : null, noEmail ? `${formatNumber(noEmail)} ${noEmail === 1 ? "has" : "have"} no email` : null].filter(Boolean).join("; ")}.
+                    {d.lapsed.length === 1 ? (
+                      <><b>{t("{count} past client", { count: formatNumber(d.lapsed.length) })}</b> {t("hasn't had work in over a year.")}{" "}</>
+                    ) : (
+                      <><b>{t("{count} past clients", { count: formatNumber(d.lapsed.length) })}</b> {t("haven't had work in over a year.")}{" "}</>
+                    )}
+                    {[
+                      t.plural(mailable, { one: "{count} of them can get marketing email", other: "{count} of them can get marketing email" }, { count: formatNumber(mailable) }),
+                      optOut ? t.plural(optOut, { one: "{count} unsubscribed", other: "{count} unsubscribed" }, { count: formatNumber(optOut) }) : null,
+                      noEmail ? t.plural(noEmail, { one: "{count} has no email", other: "{count} have no email" }, { count: formatNumber(noEmail) }) : null,
+                    ].filter(Boolean).join("; ")}.
                   </p>
-                  {winBack && <Button variant="dark" icon="megaphone" loading={start.isPending} onClick={() => start.mutate()}>Start a win-back campaign</Button>}
+                  {winBack && <Button variant="dark" icon="megaphone" loading={start.isPending} onClick={() => start.mutate()}>{t("Start a win-back campaign")}</Button>}
                 </div>
               )}
               <div className={d.lapsed.length ? s.bandTable : undefined}>
                 <Table
-                  label="Clients with no work in 12 months or more"
+                  label={t("Clients with no work in 12 months or more")}
                   rows={d.lapsed}
                   rowKey={(r) => r.id}
                   filename={`win-back-${todayIn(company.timezone)}`}
                   initialSort={{ key: "last", desc: true }}
-                  empty="No clients to win back: everyone with past work has had some in the last year."
+                  empty={t("No clients to win back: everyone with past work has had some in the last year.")}
                   cols={[
-                    { key: "name", label: "Client", width: "28%", value: (r) => r.name, render: (r) => <Link className={s.whoLink} to={`/clients/${r.id}`}><b>{r.name}</b></Link> },
-                    { key: "email", label: "Email", width: "34%", phone: false, value: (r) => r.email ?? "", render: (r) => (r.email ? <span className={s.who} style={{ fontWeight: 400 }}>{r.email}{r.optOut && <StatusPill label="Unsubscribed" tone="muted" />}</span> : <span className={s.quietWords}>No email</span>) },
-                    { key: "work", label: "Last work", width: "22%", phone: false, value: (r) => r.work, render: (r) => <span className={s.quietWords}>{r.work}</span> },
-                    { key: "last", label: "Last activity", num: true, width: "16%", value: (r) => r.last.slice(0, 10), render: (r) => formatDate(r.last) },
+                    { key: "name", label: t("Client"), width: "28%", value: (r) => r.name, render: (r) => <Link className={s.whoLink} to={`/clients/${r.id}`}><b>{r.name}</b></Link> },
+                    { key: "email", label: t("Email"), width: "34%", phone: false, value: (r) => r.email ?? "", render: (r) => (r.email ? <span className={s.who} style={{ fontWeight: 400 }}>{r.email}{r.optOut && <StatusPill label={t("Unsubscribed")} tone="muted" />}</span> : <span className={s.quietWords}>{t("No email")}</span>) },
+                    { key: "work", label: t("Last work"), width: "22%", phone: false, value: (r) => r.work, render: (r) => <span className={s.quietWords}>{r.work}</span> },
+                    { key: "last", label: t("Last activity"), num: true, width: "16%", value: (r) => r.last.slice(0, 10), render: (r) => formatDate(r.last) },
                   ]}
                 />
               </div>

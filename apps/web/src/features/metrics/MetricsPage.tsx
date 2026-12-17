@@ -18,14 +18,15 @@ import { Scorecards } from "./Scorecards";
 import { Team } from "./Team";
 import { Work } from "./Work";
 import s from "./Metrics.module.css";
+import { msg, t } from "@/lib/i18n";
 
 const TABS = [
-  { key: "sales", label: "Sales" },
-  { key: "work", label: "Work" },
-  { key: "team", label: "Team" },
-  { key: "scorecards", label: "Scorecards" },
-  { key: "clients", label: "Clients" },
-  { key: "saved", label: "Saved" },
+  { key: "sales", label: msg("Sales") },
+  { key: "work", label: msg("Work") },
+  { key: "team", label: msg("Team") },
+  { key: "scorecards", label: msg("Scorecards") },
+  { key: "clients", label: msg("Clients") },
+  { key: "saved", label: msg("Saved") },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -33,18 +34,18 @@ export function MetricsPage() {
   const session = useSession();
   const state = useRangeParams();
   const tab = (TABS.find((t) => t.key === state.params.get("tab"))?.key ?? "sales") as TabKey;
-  if (!hasRole(session, "admin", "office") || !can(session, "reports")) return <NoAccess title="Metrics" />;
+  if (!hasRole(session, "admin", "office") || !can(session, "reports")) return <NoAccess title={t("Metrics")} />;
   const { range } = state;
   return (
     <>
       <RangeHeader
-        title="Metrics"
+        title={t("Metrics")}
         state={state}
         tabs={TABS}
         tab={tab}
         compared={tab !== "scorecards"}
         extra={tab !== "saved" && <SaveViewButton view={tab} state={state} />}
-        undated={tab === "saved" ? "Views kept with their dates and filters, to open again or email every week or month." : undefined}
+        undated={tab === "saved" ? t("Views kept with their dates and filters, to open again or email every week or month.") : undefined}
       />
       <div key={tab} id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(tab)} className={s.page}>
         {tab === "sales" && <Sales range={range} />}

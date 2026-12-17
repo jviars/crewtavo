@@ -83,6 +83,12 @@ export const COVERED = [
   "apps/web/src/features/invoices",
   // Measure: the map, drawing tools, imagery, roofs, lawns, paving and site plans.
   "apps/web/src/features/measure",
+  // Finance and Metrics (with the saved reports), the membership cards on a client's page and the
+  // plans in Settings, and the rest of the plans card and a sub's name with them.
+  "apps/web/src/features/finance",
+  "apps/web/src/features/metrics",
+  "apps/web/src/features/memberships",
+  ...["plans/plans.ts", "plans/pasteFiles.ts", "subs/memberName.ts"].map((f) => `apps/web/src/features/${f}`),
 ];
 
 /** Where t()/msg()/<T> text is read from. */

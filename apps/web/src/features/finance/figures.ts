@@ -5,6 +5,7 @@
  * how late an invoice is, the change on the period before, and where a scatter's labels can go.
  */
 import { dateLocale, formatNumber } from "@/lib/format";
+import { msg, t } from "@/lib/i18n";
 
 /** Round steps from 0 to at least `max`: `count` of them, each 1, 2, 2.5 or 5 times a power of ten (whole numbers for counts). */
 export function niceTicks(max: number, count = 4, whole = false): number[] {
@@ -78,7 +79,7 @@ export function dayTicks(from: string, to: string, count = 7): Array<{ x: number
 
 /* ------------------------------------------------------------------ Jobs by margin */
 
-export const BANDS = ["Under 0%", "0–10%", "10–20%", "20–30%", "30–40%", "40–50%", "50% +"] as const;
+export const BANDS = [msg("Under 0%"), msg("0–10%"), msg("10–20%"), msg("20–30%"), msg("30–40%"), msg("40–50%"), msg("50% +")] as const;
 
 /** Which band a margin (in percent) falls in: under 0, then tens up to 50, then 50 and over. */
 export const bandOf = (margin: number) => (margin < 0 ? 0 : Math.min(BANDS.length - 1, Math.floor(margin / 10) + 1));
@@ -103,10 +104,10 @@ export const bandUnder = (band: number, target: number | null) => target !== nul
 /* ------------------------------------------------------------------ Time to get paid */
 
 export const WAITS = [
-  { key: "week", label: "Within a week", max: 7 },
-  { key: "month", label: "1–4 weeks", max: 30 },
-  { key: "two", label: "1–2 months", max: 60 },
-  { key: "more", label: "2 months +", max: Infinity },
+  { key: "week", label: msg("Within a week"), max: 7 },
+  { key: "month", label: msg("1–4 weeks"), max: 30 },
+  { key: "two", label: msg("1–2 months"), max: 60 },
+  { key: "more", label: msg("2 months +"), max: Infinity },
 ] as const;
 
 /** Invoice payments by how many days after the invoice they came: what came in each wait, how many, and its share of all of it. */
@@ -143,13 +144,16 @@ export function wholeShares(shares: readonly number[]): number[] {
 export const lateTone = (days: number): "warning" | "danger" => (days > 30 ? "danger" : "warning");
 
 /** "the 90 days before", "the day before": the period a figure is compared with. */
-export const beforeWords = (days: number) => (days === 1 ? "the day before" : `the ${formatNumber(days)} days before`);
+export const beforeWords = (days: number) =>
+  days === 1
+    ? t("the day before")
+    : t.plural(days, { one: "the {count} day before", other: "the {count} days before" }, { count: formatNumber(days) });
 
 /** The change on the period before, in whole percent ("24×" from nine times up); null with nothing before to compare. */
 export function changeOf(now: number, before: number): { dir: "up" | "down" | "flat"; text: string } | null {
   if (!before) return null;
   const change = Math.round(((now - before) / Math.abs(before)) * 100);
-  if (change === 0) return { dir: "flat", text: "Same" };
+  if (change === 0) return { dir: "flat", text: t("Same") };
   const text = change >= 900 ? `${formatNumber(Math.round(now / before))}×` : `${formatNumber(Math.abs(change))}%`;
   return { dir: change > 0 ? "up" : "down", text };
 }
@@ -158,28 +162,36 @@ export function changeOf(now: number, before: number): { dir: "up" | "down" | "f
 export function monthSpan(from: string, to: string): string {
   const month = (d: string, long = false) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { month: long ? "long" : "short", timeZone: "UTC" });
   if (from.slice(0, 7) === to.slice(0, 7)) return month(from, true);
-  return `${month(from)} – ${month(to)}`;
+  return t("{from} – {to}", { from: month(from), to: month(to) });
 }
 
 /* ------------------------------------------------------------------ Words */
 
 /** How a way of paying is said at the start of a sentence: "Cards brought in 62% of it". */
-export const METHOD_WORDS: Record<string, string> = { card: "Cards", ach: "Bank transfers", check: "Checks", cash: "Cash", other: "Other payments" };
+export const METHOD_WORDS: Record<string, string> = { card: msg("Cards"), ach: msg("Bank transfers"), check: msg("Checks"), cash: msg("Cash"), other: msg("Other payments") };
 
 /**
  * The words under what was collected: how many payments and refunds, the way of paying that brought
  * in the most, and how long an invoice took to be paid on average. Says only what the figures hold.
  */
 export function collectedWords({ payments, refunds, top, wait }: { payments: number; refunds: number; top: { method: string; share: number } | null; wait: number | null }): string {
-  if (!payments && !refunds) return "No payments came in.";
-  const first = `from ${formatNumber(payments)} ${payments === 1 ? "payment" : "payments"}${refunds ? `, less ${formatNumber(refunds)} ${refunds === 1 ? "refund" : "refunds"}` : ""}.`;
+  if (!payments && !refunds) return t("No payments came in.");
+  const paymentCount = t.plural(payments, { one: "{count} payment", other: "{count} payments" }, { count: formatNumber(payments) });
+  const refundCount = t.plural(refunds, { one: "{count} refund", other: "{count} refunds" }, { count: formatNumber(refunds) });
+  const first = refunds ? t("from {payments}, less {refunds}.", { payments: paymentCount, refunds: refundCount }) : t("from {payments}.", { payments: paymentCount });
   const days = wait === null ? null : Math.round(wait);
-  const waited = days === null ? null : `an invoice was paid ${formatNumber(days)} ${days === 1 ? "day" : "days"} after it went out, on average`;
-  const word = top ? (METHOD_WORDS[top.method] ?? METHOD_WORDS.other!) : null;
+  const waited =
+    days === null
+      ? null
+      : t.plural(days, { one: "an invoice was paid {count} day after it went out, on average", other: "an invoice was paid {count} days after it went out, on average" }, { count: formatNumber(days) });
+  const word = top ? t(METHOD_WORDS[top.method] ?? METHOD_WORDS.other!) : null;
   const share = top ? Math.round(top.share * 100) : 0;
-  const brought = word ? `${word} brought in ${share >= 100 ? "all" : `${share}%`} of it` : null;
-  const second = [brought, waited].filter(Boolean).join(", and ");
-  return second ? `${first} ${second.charAt(0).toUpperCase()}${second.slice(1)}.` : first;
+  const brought = word ? (share >= 100 ? t("{method} brought in all of it", { method: word }) : t("{method} brought in {share}% of it", { method: word, share })) : null;
+  const cap = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+  if (brought && waited) return t("{first} {brought}, and {waited}.", { first, brought, waited });
+  if (brought) return t("{first} {brought}.", { first, brought });
+  if (waited) return t("{first} {waited}.", { first, waited: cap(waited) });
+  return first;
 }
 
 /* ------------------------------------------------------------------ Labels on a scatter */

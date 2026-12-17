@@ -22,6 +22,7 @@
  *   * Quotes: quotes sent in the range credited to them (the salesperson, else whoever made it), how
  *     many were won and for how much.
  */
+import { msg } from "./i18n";
 import { lineTotal, toCents } from "./money";
 import { visitPrice } from "./promos";
 
@@ -270,15 +271,15 @@ export function scorecards(input: ScorecardInput): { people: Scorecard[]; team: 
 /** The columns a scorecard table and its spreadsheet show; revenue ones only for those who see money. */
 export function scorecardColumns(money: boolean) {
   return [
-    { key: "name", label: "Name" },
-    { key: "visits", label: "Visits done", num: true },
-    ...(money ? [{ key: "revenue", label: "Revenue", num: true, money: true }, { key: "avg_ticket", label: "Average ticket", num: true, money: true }, { key: "revenue_per_hour", label: "Revenue per hour", num: true, money: true }] : []),
-    { key: "hours", label: "Hours worked", num: true },
-    { key: "on_time_rate", label: "On time", num: true, percent: true },
-    { key: "callbacks", label: "Callbacks", num: true },
-    { key: "review_mentions", label: "Review mentions", num: true },
-    { key: "conversion", label: "Quotes won", num: true, percent: true },
-    ...(money ? [{ key: "won_value", label: "Won value", num: true, money: true }] : []),
+    { key: "name", label: msg("Name") },
+    { key: "visits", label: msg("Visits done"), num: true },
+    ...(money ? [{ key: "revenue", label: msg("Revenue"), num: true, money: true }, { key: "avg_ticket", label: msg("Average ticket"), num: true, money: true }, { key: "revenue_per_hour", label: msg("Revenue per hour"), num: true, money: true }] : []),
+    { key: "hours", label: msg("Hours worked"), num: true },
+    { key: "on_time_rate", label: msg("On time"), num: true, percent: true },
+    { key: "callbacks", label: msg("Callbacks"), num: true },
+    { key: "review_mentions", label: msg("Review mentions"), num: true },
+    { key: "conversion", label: msg("Quotes won"), num: true, percent: true },
+    ...(money ? [{ key: "won_value", label: msg("Won value"), num: true, money: true }] : []),
   ] as Array<{ key: string; label: string; num?: boolean; money?: boolean; percent?: boolean }>;
 }
 

@@ -5,6 +5,7 @@
  * shown; hours are decimal hours.
  */
 import { isUnpaidBreak, type BreakPay } from "./breaks";
+import { msg } from "./i18n";
 import { lineTotal } from "./money";
 import { lineParts } from "./paving";
 import { dateTag } from "./regional";
@@ -23,6 +24,16 @@ export const REPORT_PRESETS = [
 ] as const;
 export type ReportPreset = (typeof REPORT_PRESETS)[number]["key"];
 
+/** The kinds of paid time a report names. The context lets Metrics use them as nouns while the field app's same English phrases read as a clock's state. */
+export const TIME_KIND_LABELS: Record<string, string> = {
+  visit: msg("On a visit", "time kind"),
+  assessment: msg("Assessment", "time kind"),
+  drive: msg("Driving", "time kind"),
+  shop: msg("Shop time", "time kind"),
+  break: msg("On break", "time kind"),
+  other: msg("Other work", "time kind"),
+};
+
 export interface ReportRange {
   key: ReportPreset;
   label: string;
@@ -36,7 +47,7 @@ export interface ReportRange {
 }
 
 const iso = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
-const shortDate = (d: string, country?: string | null) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateTag(country), { month: "short", day: "numeric", timeZone: "UTC" });
+const shortDate = (d: string, country?: string | null, language = "en") => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateTag(country, language), { month: "short", day: "numeric", timeZone: "UTC" });
 /** A date's year and month (1–12) and day. */
 const parts = (d: string) => d.split("-").map(Number) as [number, number, number];
 
@@ -47,18 +58,19 @@ function calendarMonths(from: string, to: string): 1 | 3 | 12 | null {
   return ([1, 3, 12] as const).find((n) => (m - 1) % n === 0 && to === iso(y, m - 1 + n, 0)) ?? null;
 }
 
-/** A range that's a whole month, quarter or year, as it's said where the business is: "October 2026", "Q3 2026", "2025". Null for any other. */
-export function calendarWords(from: string, to: string, country?: string | null): string | null {
+/** A range that's a whole month, quarter or year, as it's said where the business is: "October 2026", "Q3 2026", "2025"
+ * ("octubre de 2026", "3T 2026" in Spanish, the trimestre as business writes it there). Null for any other. */
+export function calendarWords(from: string, to: string, country?: string | null, language = "en"): string | null {
   const months = calendarMonths(from, to);
   const [y, m] = parts(from);
   if (months === 12) return String(y);
-  if (months === 3) return `Q${(m + 2) / 3} ${y}`;
-  if (months === 1) return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(dateTag(country), { month: "long", year: "numeric", timeZone: "UTC" });
+  if (months === 3) return language === "es" ? `${(m + 2) / 3}T ${y}` : `Q${(m + 2) / 3} ${y}`;
+  if (months === 1) return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(dateTag(country, language), { month: "long", year: "numeric", timeZone: "UTC" });
   return null;
 }
 
 /** A report's dates; a custom range's label ("Oct 3 – Oct 9") is written the way the business's `country` writes dates. */
-export function resolveRange(key: ReportPreset, today: string, tz: string, custom?: { from?: string | null; to?: string | null }, country?: string | null): ReportRange {
+export function resolveRange(key: ReportPreset, today: string, tz: string, custom?: { from?: string | null; to?: string | null }, country?: string | null, language = "en"): ReportRange {
   const [y, m] = today.split("-").map(Number) as [number, number];
   let from: string;
   let to = today;
@@ -102,7 +114,7 @@ export function resolveRange(key: ReportPreset, today: string, tz: string, custo
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
   return {
     key,
-    label: key === "custom" ? (calendarWords(from, to, country) ?? `${shortDate(from, country)} – ${shortDate(to, country)}`) : REPORT_PRESETS.find((p) => p.key === key)!.label,
+    label: key === "custom" ? (calendarWords(from, to, country, language) ?? `${shortDate(from, country, language)} – ${shortDate(to, country, language)}`) : REPORT_PRESETS.find((p) => p.key === key)!.label,
     from,
     to,
     start: zonedTimeToUtc(from, "00:00", tz).toISOString(),

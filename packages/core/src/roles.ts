@@ -3,6 +3,8 @@
  * the team; a sub is an outsider who signs in to see their own jobs and paperwork, and nothing else
  * (docs/subcontractors-plan.md).
  */
+import { msg } from "./i18n";
+
 export const ROLES = ["owner", "admin", "office", "estimator", "crew_lead", "field_crew", "subcontractor"] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -19,13 +21,13 @@ export const EVERYONE: readonly Role[] = STAFF;
 export const WITH_SUBS: readonly Role[] = ROLES;
 
 export const ROLE_LABELS: Record<Role, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  office: "Office",
-  estimator: "Estimator",
-  crew_lead: "Crew lead",
-  field_crew: "Field crew",
-  subcontractor: "Subcontractor",
+  owner: msg("Owner"),
+  admin: msg("Admin"),
+  office: msg("Office"),
+  estimator: msg("Estimator"),
+  crew_lead: msg("Crew lead"),
+  field_crew: msg("Field crew"),
+  subcontractor: msg("Subcontractor"),
 };
 
 export const isRole = (value: unknown): value is Role => typeof value === "string" && (ROLES as readonly string[]).includes(value);

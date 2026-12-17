@@ -6,6 +6,7 @@
 import type { Catalog } from "../index";
 
 export default {
+  "advice::Tips": "Consejos",
   // apps/web/src/features/measure/AddressSearch.tsx
   "Search a client or an address, US or worldwide": "Busca un cliente o una dirección, en EE. UU. o el mundo",
   "Search a client or an address": "Busca un cliente o una dirección",

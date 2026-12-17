@@ -12,17 +12,18 @@ import { useSession } from "@/lib/session";
 import type { Share } from "./parts";
 import styles from "./Parts.module.css";
 import { dayWords, type Range } from "./range";
+import { msg, t } from "@/lib/i18n";
 
 /** How a payment came in, and its color in every bar, chip and row. */
 export const METHODS: Record<string, { label: string; color: string }> = {
-  card: { label: "Card", color: "var(--invoice)" },
-  ach: { label: "Bank transfer", color: "var(--job)" },
-  check: { label: "Check", color: "var(--req)" },
-  cash: { label: "Cash", color: "var(--fin-cash)" },
-  other: { label: "Other", color: "var(--border-strong)" },
+  card: { label: msg("Card"), color: "var(--invoice)" },
+  ach: { label: msg("Bank transfer"), color: "var(--job)" },
+  check: { label: msg("Check"), color: "var(--req)" },
+  cash: { label: msg("Cash"), color: "var(--fin-cash)" },
+  other: { label: msg("Other"), color: "var(--border-strong)" },
 };
 export const methodKey = (m: string) => (METHODS[m] ? m : "other");
-export const methodOf = (m: string) => METHODS[methodKey(m)]!;
+export const methodOf = (m: string) => { const method = METHODS[methodKey(m)]!; return { ...method, label: t(method.label) }; };
 
 /** Payments received in the range, newest first, with who paid and for which invoice. */
 export function usePayments(range: Range) {
@@ -65,8 +66,8 @@ export function methodShares(payments: Payment[]): Share[] {
   const parts: Share[] = [...by.entries()]
     .filter(([, r]) => r.count)
     .sort((a, b) => b[1].value - a[1].value)
-    .map(([k, r]) => ({ key: k, label: METHODS[k]!.label, color: METHODS[k]!.color, value: r.value, count: r.count }));
-  if (refunds) parts.push({ key: "refunded", label: "Refunded", color: "var(--fill-3)", value: refunded, count: refunds, aside: true });
+    .map(([k, r]) => ({ key: k, label: methodOf(k).label, color: METHODS[k]!.color, value: r.value, count: r.count }));
+  if (refunds) parts.push({ key: "refunded", label: t("Refunded"), color: "var(--fill-3)", value: refunded, count: refunds, aside: true });
   return parts;
 }
 
@@ -87,14 +88,14 @@ export function PaymentRow({ p, time }: { p: Payment; time?: boolean }) {
     <li className={styles.pay} data-refund={refund || undefined} data-no-client={p.client ? undefined : ""}>
       <span className={styles.payAmount}>
         {formatMoneyCents(p.amount)}
-        {Number(p.tip_amount) > 0 && <small>+{formatMoneyCents(p.tip_amount)} tip</small>}
+        {Number(p.tip_amount) > 0 && <small>{t("+{amount} tip", { amount: formatMoneyCents(p.tip_amount) })}</small>}
       </span>
       <span className={styles.payMethod}><i style={{ background: method.color }} aria-hidden="true" />{method.label}</span>
       <span className={styles.payWhat}>
         {p.invoice ? (
-          <Link className={styles.payFor} to={`/invoices/${p.invoice.id}`}>{refund ? `Refund, #${p.invoice.number}` : `Invoice #${p.invoice.number}`}</Link>
+          <Link className={styles.payFor} to={`/invoices/${p.invoice.id}`}>{refund ? t("Refund, #{number}", { number: p.invoice.number }) : t("Invoice #{number}", { number: p.invoice.number })}</Link>
         ) : (
-          p.notes?.trim() || (refund ? "Refund" : "Payment")
+          p.notes?.trim() || (refund ? t("Refund") : t("Payment"))
         )}
       </span>
       <span className={styles.payWho}>{p.client && <Link to={`/clients/${p.client.id}`}>{p.client.display_name}</Link>}</span>

@@ -18,6 +18,7 @@ import { formatMoney, formatNumber } from "@/lib/format";
 import { reportStyles as rt } from "./Charts";
 import { BANDS, bandCounts, bandUnder, changeOf, monotonePath, niceTicks, placeLabels, targetAt, wholeShares } from "./figures";
 import styles from "./Parts.module.css";
+import { t } from "@/lib/i18n";
 
 export { styles as partStyles };
 
@@ -33,16 +34,18 @@ export function Part({ title, count, note, action, children, className, flush }:
 }
 
 /** The change on the period before: "↗ 18% on the 90 days before, $166,510"; with nothing before, just what it was. */
-export function Delta({ now, before, words, format = formatMoney, invert = false }: { now: number; before: number; /** "on the 90 days before" */ words?: string; format?: (n: number) => string; /** Less is better (costs). */ invert?: boolean }) {
+export function Delta({ now, before, period, format = formatMoney, invert = false }: { now: number; before: number; /** "the 90 days before" */ period?: string; format?: (n: number) => string; /** Less is better (costs). */ invert?: boolean }) {
   const change = changeOf(now, before);
-  const after = words ? `${words}, ${format(before)}` : undefined;
-  if (!change) return words ? <span className={styles.delta} data-dir="flat"><span>{`${format(0)} ${words.replace(/^on /, "in ")}`}</span></span> : null;
+  const onWords = period ? t("on {period}", { period }) : null;
+  const inWords = period ? t("in {period}", { period }) : null;
+  const after = onWords ? t("{words}, {amount}", { words: onWords, amount: format(before) }) : undefined;
+  if (!change) return inWords ? <span className={styles.delta} data-dir="flat"><span>{t("{amount} {period}", { amount: format(0), period: inWords })}</span></span> : null;
   const good = change.dir === "flat" ? undefined : (change.dir === "up") !== invert;
   return (
     <span className={styles.delta} data-dir={change.dir === "flat" ? "flat" : good ? "up" : "down"}>
       {change.dir !== "flat" && <Icon name="arrowUpRight" size={14} bold className={change.dir === "down" ? styles.turn : undefined} />}
-      <b>{change.dir === "flat" ? "The same" : change.text}</b>
-      <span className="sr-only">{change.dir === "up" ? " up" : change.dir === "down" ? " down" : ""}</span>
+      <b>{change.dir === "flat" ? t("The same") : change.text}</b>
+      <span className="sr-only">{change.dir === "up" ? t(" up") : change.dir === "down" ? t(" down") : ""}</span>
       {after && <span>{after}</span>}
     </span>
   );
@@ -79,10 +82,10 @@ export function SplitRows({ parts, format = formatMoney, shares = true, label, e
   const total = inBar.reduce((s, p) => s + p.value, 0);
   const whole = wholeShares(inBar.map((p) => p.value));
   const shareOf = new Map(inBar.map((p, i) => [p.key, whole[i]!]));
-  if (!parts.length) return <p className={styles.empty}>{empty ?? "Nothing in this period"}</p>;
+  if (!parts.length) return <p className={styles.empty}>{empty ?? t("Nothing in this period")}</p>;
   return (
     <>
-      <div className={styles.split} role="img" aria-label={`${label}: ${parts.map((p) => `${typeof p.label === "string" ? p.label : p.key} ${format(p.value)}`).join(", ")}`} data-empty={total > 0 ? undefined : ""}>
+      <div className={styles.split} role="img" aria-label={t("{label}: {parts}", { label, parts: parts.map((p) => `${typeof p.label === "string" ? p.label : p.key} ${format(p.value)}`).join(", ") })} data-empty={total > 0 ? undefined : ""}>
         {inBar.map((p) => <i key={p.key} style={{ flexGrow: p.value, flexBasis: 0, background: p.color }} />)}
       </div>
       <ul className={cx("rel", styles.rows)} data-shares={shares}>
@@ -204,7 +207,7 @@ export function RunningChart({ points, dates, label, nowWord, beforeWord, format
           {h && <line className={styles.guide} x1={X(h.x)} x2={X(h.x)} y1={T} y2={T + ph} />}
         </svg>
       )}
-      {width > 0 && empty && <p className={styles.chartEmpty}>Nothing in either period</p>}
+      {width > 0 && empty && <p className={styles.chartEmpty}>{t("Nothing in either period")}</p>}
       {h && (
         <div className={styles.tip} style={{ left: Math.min(Math.max(X(h.x), 90), width - 90), top: 0 }} aria-hidden="true">
           <b style={{ fontWeight: 600 }}>{h.title}</b>
@@ -228,7 +231,7 @@ export function ShareColumns({ groups, label, slowFrom = 2, format = formatMoney
   const most = Math.max(1, ...whole);
   return (
     <>
-      <div className={styles.hist} role="img" aria-label={`${label}: ${groups.map((g, i) => `${g.label} ${whole[i]}%, ${format(g.amount)}`).join("; ")}`}>
+      <div className={styles.hist} role="img" aria-label={t("{label}: {groups}", { label, groups: groups.map((g, i) => `${t(g.label)} ${whole[i]}%, ${format(g.amount)}`).join("; ") })}>
         {groups.map((g, i) => (
           <div key={g.key} data-slow={i >= slowFrom || undefined} data-none={!g.amount || undefined}>
             <b>{whole[i]}%</b>
@@ -237,7 +240,7 @@ export function ShareColumns({ groups, label, slowFrom = 2, format = formatMoney
         ))}
       </div>
       <div className={styles.histX} aria-hidden="true">
-        {groups.map((g) => <span key={g.key}>{g.label}<small>{format(g.amount)}</small></span>)}
+        {groups.map((g) => <span key={g.key}>{t(g.label)}<small>{format(g.amount)}</small></span>)}
       </div>
     </>
   );
@@ -256,23 +259,25 @@ export function MarginBands({ margins, target }: { margins: Array<number | null>
   return (
     <div className={styles.bands}>
       <div className={styles.bandsY} aria-hidden="true">{[...ticks].reverse().map((t) => <span key={t}>{t}</span>)}</div>
-      <div className={styles.bandsPlot} role="img" aria-label={`Jobs by margin: ${BANDS.map((b, i) => `${b} ${counts[i]}`).join(", ")}${target !== null ? `. Your target is ${target}%` : ""}`}>
+      <div className={styles.bandsPlot} role="img" aria-label={target === null
+          ? t("Jobs by margin: {bands}", { bands: BANDS.map((b, i) => `${t(b)} ${counts[i]}`).join(", ") })
+          : t("Jobs by margin: {bands}. Your target is {target}%", { bands: BANDS.map((b, i) => `${t(b)} ${counts[i]}`).join(", "), target })}>
         {counts.map((n, i) => (
           <div key={BANDS[i]} data-band={i === 0 ? "loss" : bandUnder(i, target) ? "under" : undefined} data-none={!n || undefined}>
             <b>{n}</b>
             <i style={{ height: n ? `calc(${n / top} * (100% - 24px))` : 0 }} />
           </div>
         ))}
-        {left && <span className={styles.target} style={{ left }} data-flip={at! > 5 || undefined}><span>Your target, {formatNumber(target!)}%</span></span>}
+        {left && <span className={styles.target} style={{ left }} data-flip={at! > 5 || undefined}><span>{t("Your target, {target}%", { target: formatNumber(target!) })}</span></span>}
       </div>
-      <div className={styles.bandsX} aria-hidden="true">{BANDS.map((b) => <span key={b}>{b}</span>)}</div>
+      <div className={styles.bandsX} aria-hidden="true">{BANDS.map((b) => <span key={b}>{t(b)}</span>)}</div>
     </div>
   );
 }
 
 /** A margin in a cell: a bar to `scale`%, the target as a tick, the figure; amber under the target, red at a loss. */
 export function MarginBar({ margin, target, scale = 60 }: { margin: number | null; target: number | null; scale?: number }) {
-  if (margin === null) return <span className={styles.mg} data-tone="none"><span /><b>None</b></span>;
+  if (margin === null) return <span className={styles.mg} data-tone="none"><span /><b>{t("None")}</b></span>;
   const tone = margin < 0 ? "loss" : target !== null && margin < target ? "under" : undefined;
   const fill = Math.min(100, Math.max(0, (margin / scale) * 100));
   return (
@@ -337,7 +342,7 @@ export function Scatter({ dots, target, label, format }: { dots: Dot[]; target: 
   const Y = (y: number) => T + ph - ((y - yMin) / (yMax - yMin)) * ph;
   // The target's words sit over the line at whichever end has fewer dots under them (the left on a tie),
   // drawn after the dots so a dot never covers them; the names keep out of their box.
-  const targetWords = target === null ? "" : `Your target, ${formatNumber(target)}%`;
+  const targetWords = target === null ? "" : t("Your target, {target}%", { target: formatNumber(target) });
   const tw = targetWords.length * 6.6 + 8;
   const under = (x0: number) => target === null ? 0 : dots.filter((d) => X(d.x) + 7 > x0 && X(d.x) - 7 < x0 + tw && Y(d.y) + 7 > Y(target) - 20 && Y(d.y) - 7 < Y(target)).length;
   const targetEnd = W > 0 && under(L + W - tw) < under(L);
@@ -355,7 +360,7 @@ export function Scatter({ dots, target, label, format }: { dots: Dot[]; target: 
           {dots.map((d, i) => (
             <g key={d.key}>
               <circle cx={X(d.x)} cy={Y(d.y)} r={7} style={{ fill: d.color }}>
-                <title>{`${d.name}: ${format(d.x)}, ${formatNumber(Math.round(d.y))}% margin`}</title>
+                <title>{t("{name}: {revenue}, {margin}% margin", { name: d.name, revenue: format(d.x), margin: formatNumber(Math.round(d.y)) })}</title>
               </circle>
               {placed[i] && <text className={styles.lab} x={placed[i]!.x + L} y={placed[i]!.y + T + 4} textAnchor={placed[i]!.anchor}>{d.name}</text>}
             </g>
@@ -390,7 +395,7 @@ export interface FigureColumn<T> {
  * in the order given) with Show all, and downloads every row as CSV. On a phone each row is a line,
  * its figures in the quiet line under it (Finance.module.css .rt), with a Sort menu in the foot.
  */
-export function FigureTable<T>({ rows, columns, rowKey, filename, initialSort, limit = 10, focus, empty = "Nothing in this period", totals, foot, label }: {
+export function FigureTable<T>({ rows, columns, rowKey, filename, initialSort, limit = 10, focus, empty = t("Nothing in this period"), totals, foot, label }: {
   rows: T[];
   columns: FigureColumn<T>[];
   rowKey: (row: T) => string;
@@ -432,7 +437,7 @@ export function FigureTable<T>({ rows, columns, rowKey, filename, initialSort, l
   const current = columns.find((c) => c.key === sort.key) ?? columns[0]!;
   const exportCsv = () => downloadCsv(`${filename}.csv`, toCsv(sorted.map((r) => Object.fromEntries(sortable.map((c) => [c.key, c.value(r)]))), sortable.map((c) => ({ key: c.key, label: c.label }))));
   const last = columns.length - 1;
-  const toggle = view === "all" ? (focusRows || sorted.length > limit ? "Show fewer" : null) : rows.length > shown.length ? `Show all ${formatNumber(rows.length)}` : null;
+  const toggle = view === "all" ? (focusRows || sorted.length > limit ? t("Show fewer") : null) : rows.length > shown.length ? t("Show all {count}", { count: formatNumber(rows.length) }) : null;
   const words = focused ? focus!.words : foot;
   return (
     <>
@@ -480,13 +485,13 @@ export function FigureTable<T>({ rows, columns, rowKey, filename, initialSort, l
         </span>
         <span className={styles.gap} />
         <Menu
-          items={sortable.map((c) => ({ label: c.label, checked: c.key === current.key, end: c.key === current.key ? (sort.desc ? "High to low" : "Low to high") : undefined, onSelect: () => sortBy(c) }))}
-          label={`Sort by ${current.label}`}
-          title="Sort by"
+          items={sortable.map((c) => ({ label: c.label, checked: c.key === current.key, end: c.key === current.key ? (sort.desc ? t("High to low") : t("Low to high")) : undefined, onSelect: () => sortBy(c) }))}
+          label={t("Sort by {label}", { label: current.label })}
+          title={t("Sort by")}
           triggerClassName={cx(styles.footBtn, rt.phoneOnly)}
-          trigger={<><Icon name="sort" size={15} />Sort</>}
+          trigger={<><Icon name="sort" size={15} />{t("Sort")}</>}
         />
-        <button type="button" className={styles.footBtn} onClick={exportCsv}><Icon name="download" size={15} />Download</button>
+        <button type="button" className={styles.footBtn} onClick={exportCsv}><Icon name="download" size={15} />{t("Download")}</button>
       </div>
     </>
   );

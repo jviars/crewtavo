@@ -23,17 +23,18 @@ import { daysBetween, lateTone } from "./figures";
 import { Part, partStyles as p } from "./parts";
 import { METHODS, methodKey, methodOf, PaymentRow, usePayments, type Payment } from "./payments";
 import { dayWords, type Range } from "./range";
-import { both, datesWords, plural, sum, TabBody } from "./shared";
+import { both, clientCount, datesWords, invoiceCount, openInvoiceCount, paymentCount, refundCount, sum , TabBody } from "./shared";
+import { msg, t } from "@/lib/i18n";
 
 const PAGE = 25;
 const OWED_SHOWN = 7;
 
 type OwedSort = "balance" | "oldest" | "count" | "name";
-const OWED_SORTS: Array<{ key: OwedSort; label: string }> = [
-  { key: "balance", label: "Balance" },
-  { key: "oldest", label: "Oldest due" },
-  { key: "count", label: "Open invoices" },
-  { key: "name", label: "Client" },
+const OWED_SORTS: Array<{ key: OwedSort; label: string; lower: string }> = [
+  { key: "balance", label: msg("Balance"), lower: msg("balance", "lower") },
+  { key: "oldest", label: msg("Oldest due"), lower: msg("oldest due", "lower") },
+  { key: "count", label: msg("Open invoices"), lower: msg("open invoices", "lower") },
+  { key: "name", label: msg("Client"), lower: msg("client", "lower") },
 ];
 
 export function PaymentsTab({ range }: { range: Range }) {
@@ -73,9 +74,9 @@ export function PaymentsTab({ range }: { range: Range }) {
         const writtenOff = sum(d.writtenOff, (i) => Number(i.balance_due));
         const tips = sum(pay, (x) => Number(x.tip_amount ?? 0));
         const filters = [
-          { key: "all", label: "All", color: null as string | null, rows: pay },
-          ...Object.keys(METHODS).map((k) => ({ key: k, label: METHODS[k]!.label, color: METHODS[k]!.color, rows: paid.filter((x) => methodKey(x.method) === k) })),
-          { key: "refunds", label: "Refunds", color: "var(--fill-3)", rows: refunds },
+          { key: "all", label: t("All"), color: null as string | null, rows: pay },
+          ...Object.keys(METHODS).map((k) => ({ key: k, label: methodOf(k).label, color: METHODS[k]!.color, rows: paid.filter((x) => methodKey(x.method) === k) })),
+          { key: "refunds", label: t("Refunds"), color: "var(--fill-3)", rows: refunds },
         ].filter((f) => f.key === "all" || f.rows.length);
         const current = filters.find((f) => f.key === filter) ?? filters[0]!;
         const term = search.trim().toLowerCase().replace(/^#/, "");
@@ -101,11 +102,11 @@ export function PaymentsTab({ range }: { range: Range }) {
             toCsv(
               shown.map((x) => ({
                 date: x.received_at, amount: x.amount, fee: x.fee_amount, tip: x.tip_amount, method: methodOf(x.method).label,
-                status: Number(x.amount) < 0 ? "Refunded" : "Paid", invoice: x.invoice?.number ?? "", client: x.client?.display_name ?? "", notes: x.notes ?? "",
+                status: Number(x.amount) < 0 ? t("Refunded") : t("Paid"), invoice: x.invoice?.number ?? "", client: x.client?.display_name ?? "", notes: x.notes ?? "",
               })),
               [
-                { key: "date", label: "Date" }, { key: "amount", label: "Amount" }, { key: "fee", label: "Fee" }, { key: "tip", label: "Tip" }, { key: "method", label: "Method" },
-                { key: "status", label: "Status" }, { key: "invoice", label: "Invoice" }, { key: "client", label: "Client" }, { key: "notes", label: "Notes" },
+                { key: "date", label: t("Date") }, { key: "amount", label: t("Amount") }, { key: "fee", label: t("Fee") }, { key: "tip", label: t("Tip", { context: "gratuity" }) }, { key: "method", label: t("Method") },
+                { key: "status", label: t("Status") }, { key: "invoice", label: t("Invoice") }, { key: "client", label: t("Client") }, { key: "notes", label: t("Notes") },
               ],
             ),
           );
@@ -130,32 +131,42 @@ export function PaymentsTab({ range }: { range: Range }) {
           downloadCsv(
             `client-balances-${today}.csv`,
             toCsv(owedRows.map((r) => ({ name: r.name, count: r.count, oldest: r.oldest, balance: Math.round(r.balance * 100) / 100 })), [
-              { key: "name", label: "Client" }, { key: "count", label: "Open invoices" }, { key: "oldest", label: "Oldest due" }, { key: "balance", label: "Balance" },
+              { key: "name", label: t("Client") }, { key: "count", label: t("Open invoices") }, { key: "oldest", label: t("Oldest due") }, { key: "balance", label: t("Balance") },
             ]),
           );
-        const sortLabel = OWED_SORTS.find((s) => s.key === owedSort)!.label;
+        const sort = OWED_SORTS.find((s) => s.key === owedSort)!;
+        const sortLabel = t(sort.label);
+        const sortLower = t(sort.lower);
+        const noPayments =
+          current.key === "card" ? t("No card payments in this period")
+            : current.key === "ach" ? t("No bank transfer payments in this period")
+              : current.key === "check" ? t("No check payments in this period")
+                : current.key === "cash" ? t("No cash payments in this period")
+                  : current.key === "other" ? t("No other payments in this period")
+                    : current.key === "refunds" ? t("No refunds payments in this period")
+                      : t("No payments in this period");
 
         return (
           <div className={p.fx}>
-            <StatStrip label="Payments this period" className={p.strip7}>
-              <Stat label="Collected" value={formatMoney(collected)} note={plural(paid.length, "payment")} />
-              <Stat label="Refunded" value={formatMoney(Math.abs(sum(refunds, (x) => Number(x.amount))))} note={refunds.length ? plural(refunds.length, "refund") : "None"} />
-              <Stat label="Processing fees" value={formatMoneyCents(fees)} note={d.payouts ? <Link to="/payouts">See deposits</Link> : "Card and bank payments"} />
-              <Stat label="Net after fees" value={formatMoney(collected - fees)} note="roughly what reaches the bank" />
-              <Stat label="Sales tax billed" value={formatMoney(sum(d.invoices, (i) => Number(i.tax_amount)))} note={`on ${plural(d.invoices.length, "invoice")}`} />
-              <Stat label="Tips" value={formatMoney(tips)} note="not in Collected" />
-              <Stat label="Written off" value={formatMoney(writtenOff)} note={d.writtenOff.length ? <Link to="/invoices?status=written_off">{plural(d.writtenOff.length, "invoice")}</Link> : "None"} />
+            <StatStrip label={t("Payments this period")} className={p.strip7}>
+              <Stat label={t("Collected")} value={formatMoney(collected)} note={paymentCount(paid.length)} />
+              <Stat label={t("Refunded")} value={formatMoney(Math.abs(sum(refunds, (x) => Number(x.amount))))} note={refunds.length ? refundCount(refunds.length) : t("None")} />
+              <Stat label={t("Processing fees")} value={formatMoneyCents(fees)} note={d.payouts ? <Link to="/payouts">{t("See deposits")}</Link> : t("Card and bank payments")} />
+              <Stat label={t("Net after fees")} value={formatMoney(collected - fees)} note={t("roughly what reaches the bank")} />
+              <Stat label={t("Sales tax billed")} value={formatMoney(sum(d.invoices, (i) => Number(i.tax_amount)))} note={t("on {invoices}", { invoices: invoiceCount(d.invoices.length) })} />
+              <Stat label={t("Tips", { context: "gratuity" })} value={formatMoney(tips)} note={t("not in Collected")} />
+              <Stat label={t("Written off")} value={formatMoney(writtenOff)} note={d.writtenOff.length ? <Link to="/invoices?status=written_off">{invoiceCount(d.writtenOff.length)}</Link> : t("None")} />
             </StatStrip>
 
-            <section className={p.filterBar} aria-label="Payments">
+            <section className={p.filterBar} aria-label={t("Payments")}>
               {bar.length > 0 && (
-                <div className={p.split} role="img" aria-label={`Payments by how they were paid: ${bar.map((f) => `${f.label} ${formatMoney(sum(f.rows, (x) => Number(x.amount)))}`).join(", ")}`}>
+                <div className={p.split} role="img" aria-label={t("Payments by how they were paid: {parts}", { parts: bar.map((f) => `${f.label} ${formatMoney(sum(f.rows, (x) => Number(x.amount)))}`).join(", ") })}>
                   {bar.map((f) => <i key={f.key} style={{ flexGrow: sum(f.rows, (x) => Number(x.amount)), flexBasis: 0, background: f.color! }} />)}
                 </div>
               )}
               <div className={p.tools}>
                 {filters.length > 1 && (
-                  <div className={p.chips} role="group" aria-label="Show payments">
+                  <div className={p.chips} role="group" aria-label={t("Show payments")}>
                     {filters.map((f) => (
                       <button key={f.key} type="button" className={p.chip} aria-pressed={current.key === f.key} onClick={() => pick(f.key)}>
                         {f.color && <i style={{ background: f.color }} aria-hidden="true" />}
@@ -166,18 +177,18 @@ export function PaymentsTab({ range }: { range: Range }) {
                   </div>
                 )}
                 <span className={p.gap} />
-                <SearchField value={search} onChange={(v) => { setSearch(v); setCount(PAGE); }} placeholder="Client, invoice # or note" label="Search payments" />
-                <button type="button" className={p.ghost} onClick={exportCsv} disabled={!shown.length}><Icon name="download" size={16} />Download</button>
+                <SearchField value={search} onChange={(v) => { setSearch(v); setCount(PAGE); }} placeholder={t("Client, invoice # or note")} label={t("Search payments")} />
+                <button type="button" className={p.ghost} onClick={exportCsv} disabled={!shown.length}><Icon name="download" size={16} />{t("Download")}</button>
               </div>
             </section>
 
             <div className={p.pairWide}>
-              <section aria-label="Payments by day">
+              <section aria-label={t("Payments by day")}>
                 {visible.length ? (
                   <>
                     {days.map((g) => {
                       const words = dayWords(g.day, today);
-                      const near = words === "Today" || words === "Yesterday";
+                      const near = g.day === today || daysBetween(g.day, today) === 1;
                       return (
                         <section key={g.day} className={p.dayGroup} aria-label={words}>
                           <h3 className={p.day}>
@@ -193,33 +204,33 @@ export function PaymentsTab({ range }: { range: Range }) {
                     })}
                     <div className={p.foot}>
                       <span>
-                        {visible.length < shown.length ? `${formatNumber(visible.length)} of ${plural(shown.length, "payment")}` : plural(shown.length, "payment")}
-                        {visible.length < shown.length && <> · <button type="button" className={p.footMore} onClick={() => setCount(count + PAGE)}>Show {formatNumber(Math.min(PAGE, shown.length - visible.length))} more</button></>}
+                        {visible.length < shown.length ? t("{shown} of {total}", { shown: formatNumber(visible.length), total: paymentCount(shown.length) }) : paymentCount(shown.length)}
+                        {visible.length < shown.length && <> · <button type="button" className={p.footMore} onClick={() => setCount(count + PAGE)}>{t("Show {count} more", { count: formatNumber(Math.min(PAGE, shown.length - visible.length)) })}</button></>}
                       </span>
                       <span className={p.gap} />
-                      <span><b>{formatMoneyCents(sum(shown, (x) => Number(x.amount)))}</b> in all</span>
+                      <span><b>{formatMoneyCents(sum(shown, (x) => Number(x.amount)))}</b> {t("in all")}</span>
                     </div>
                   </>
                 ) : (
-                  <EmptyState icon="dollar" title={term ? `No payments match “${search.trim()}”` : current.key === "all" ? "No payments in this period" : `No ${current.label.toLowerCase()} payments in this period`}>
-                    {term ? "Try a client's name, an invoice number or part of a note." : "Payments show here as they come in, by card, bank transfer, check or cash."}
+                  <EmptyState icon="dollar" title={term ? t("No payments match “{search}”", { search: search.trim() }) : current.key === "all" ? t("No payments in this period") : noPayments}>
+                    {term ? t("Try a client's name, an invoice number or part of a note.") : t("Payments show here as they come in, by card, bank transfer, check or cash.")}
                   </EmptyState>
                 )}
               </section>
 
-              <Part title="Who owes you" count={owing.length ? plural(owing.length, "client") : undefined} note="as of today">
+              <Part title={t("Who owes you")} count={owing.length ? clientCount(owing.length) : undefined} note={t("as of today")}>
                 {owedRows.length ? (
                   <>
-                    <ul className={cx("rel", p.list)} aria-label={`Who owes you, by ${sortLabel.toLowerCase()}`}>
+                    <ul className={cx("rel", p.list)} aria-label={t("Who owes you, by {sort}", { sort: sortLower })}>
                       {owedShown.map((r) => {
                         const late = r.oldest && r.oldest < today ? daysBetween(r.oldest, today) : 0;
                         return (
                           <li key={r.id} className={p.item} data-kind="owe">
                             <span className={p.who}>
                               <b><Link className={p.cover} to={`/clients/${r.id}`}>{r.name}</Link></b>
-                              <span>{plural(r.count, "open invoice")}{r.oldest ? ` · oldest due ${datesWords(r.oldest, r.oldest, today)}` : ""}</span>
+                              <span>{r.oldest ? t("{invoices} · oldest due {date}", { invoices: openInvoiceCount(r.count), date: datesWords(r.oldest, r.oldest, today) }) : openInvoiceCount(r.count)}</span>
                             </span>
-                            <span className={p.tag} data-tone={late ? lateTone(late) : "ok"}>{late ? `${plural(late, "day")} late` : "Not due yet"}</span>
+                            <span className={p.tag} data-tone={late ? lateTone(late) : "ok"}>{late ? t.plural(late, { one: "{count} day late", other: "{count} days late" }, { count: formatNumber(late) }) : t("Not due yet")}</span>
                             <span className={p.amt}>{formatMoney(r.balance)}</span>
                           </li>
                         );
@@ -227,22 +238,22 @@ export function PaymentsTab({ range }: { range: Range }) {
                     </ul>
                     <div className={p.foot}>
                       <span>
-                        {owedRest.length > 0 && !owedAll && <>{plural(owedRest.length, "more client")}, {formatMoney(sum(owedRest, (r) => r.balance))} · </>}
-                        {owedRest.length > 0 && <button type="button" className={p.footMore} onClick={() => setOwedAll(!owedAll)} aria-expanded={owedAll}>{owedAll ? "Show fewer" : "Show all"}</button>}
+                        {owedRest.length > 0 && !owedAll && <>{t.plural(owedRest.length, { one: "{count} more client", other: "{count} more clients" }, { count: formatNumber(owedRest.length) })}, {formatMoney(sum(owedRest, (r) => r.balance))} · </>}
+                        {owedRest.length > 0 && <button type="button" className={p.footMore} onClick={() => setOwedAll(!owedAll)} aria-expanded={owedAll}>{owedAll ? t("Show fewer") : t("Show all")}</button>}
                       </span>
                       <span className={p.gap} />
                       <Menu
-                        items={OWED_SORTS.map((s) => ({ label: s.label, checked: s.key === owedSort, onSelect: () => setOwedSort(s.key) }))}
-                        label={`Sort by ${sortLabel}`}
-                        title="Sort by"
+                        items={OWED_SORTS.map((s) => ({ label: t(s.label), checked: s.key === owedSort, onSelect: () => setOwedSort(s.key) }))}
+                        label={t("Sort by {label}", { label: sortLabel })}
+                        title={t("Sort by")}
                         triggerClassName={p.footBtn}
                         trigger={<><Icon name="sort" size={15} />{sortLabel}</>}
                       />
-                      <button type="button" className={p.footBtn} onClick={exportOwed}><Icon name="download" size={15} />Download</button>
+                      <button type="button" className={p.footBtn} onClick={exportOwed}><Icon name="download" size={15} />{t("Download")}</button>
                     </div>
                   </>
                 ) : (
-                  <p className={p.empty}>Nothing owed.</p>
+                  <p className={p.empty}>{t("Nothing owed.")}</p>
                 )}
               </Part>
             </div>

@@ -996,4 +996,32 @@ export const ERRORS: PatternTable = [
   ["The standard storm prices are up to 8 depths.", "Los precios estándar por tormenta admiten hasta 8 cantidades de nieve."],
   ["Each depth needs a multiple above 0, and inches above 0 if it has them.", "Cada cantidad de nieve necesita un múltiplo mayor que 0 y, si tiene pulgadas, deben ser mayores que 0."],
   ["Only the last depth can be left open.", "Solo la última cantidad puede quedar sin límite."],
+
+  // Metrics and the saved reports it emails (routes/metrics.ts, services/savedReports.ts, core's
+  // scorecards and savedReports). The reasons a recipient is skipped or a send fails are read back
+  // from their canonical English by the office screen that sent it.
+  ["user_id must be a person's id", "El user_id tiene que ser el id de una persona."],
+  ["Choose the custom range's dates.", "Elige las fechas del rango personalizado."],
+  ["Choose a day of the week.", "Elige un día de la semana."],
+  ["That person isn't on the team.", "Esa persona no está en el equipo."],
+  ["Comparing the whole team is for owners and admins. Choose one person.", "Comparar a todo el equipo es para dueños y administradores. Elige una persona."],
+  ["Give it a name.", "Ponle un nombre."],
+  ["Choose PDF, CSV or both.", "Elige PDF, CSV o ambos."],
+  ["That saved report is gone.", "Ese informe guardado ya no existe."],
+  ["Only the person who saved it, an owner or an admin can change it.", "Solo la persona que lo guardó, un dueño o un administrador puede cambiarlo."],
+  ["Only the person who saved it, an owner or an admin can delete it.", "Solo la persona que lo guardó, un dueño o un administrador puede eliminarlo."],
+  ["The report couldn't be made just now. It'll be tried again in a few minutes.", "El informe no se pudo hacer ahora mismo. Se intentará de nuevo en unos minutos."],
+  ["There's too much in these dates to add up at once. Choose a shorter range.", "Hay demasiado en estas fechas para sumar de una vez. Elige un rango más corto."],
+  ["Someone you chose can't get this report. They aren't on the team.", "Alguien que elegiste no puede recibir este informe. No está en el equipo."],
+  ["{name} can't get this report. They can't open Metrics.", "{name} no puede recibir este informe. No puede abrir Métricas."],
+  ["{name} can't get this report. Only owners and admins compare the whole team's scorecards.", "{name} no puede recibir este informe. Solo los dueños y administradores comparan el desempeño de todo el equipo."],
+  ["{name} can't get this report. They're no longer on the team.", "{name} no puede recibir este informe. Ya no está en el equipo."],
+  ["{name} can't get this report. They aren't on the team.", "{name} no puede recibir este informe. No está en el equipo."],
+  ["They stopped these emails.", "Dejó de recibir estos correos."],
+  ["They're no longer on the team.", "Ya no está en el equipo."],
+  ["They have no email address.", "No tiene correo."],
+  ["The email didn't go.", "El correo no salió."],
+  ["They aren't on the team.", "No está en el equipo."],
+  ["They can't open Metrics.", "No puede abrir Métricas."],
+  ["Only owners and admins compare the whole team's scorecards.", "Solo los dueños y administradores comparan el desempeño de todo el equipo."],
 ];

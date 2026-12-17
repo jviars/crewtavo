@@ -76,7 +76,7 @@ export const savesData = () => typeof navigator !== "undefined" && (navigator as
 /** "C-101 Site Plan rev B.pdf" -> "C-101 Site Plan rev B". */
 export function titleFromFileName(name: string): string {
   const base = name.replace(/\.[a-z0-9]{1,8}$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
-  return (base || "Plan").slice(0, 200);
+  return (base || "Plan").slice(0, 200); // i18n-ignore: canonical saved English when a file has no usable name
 }
 
 export function fileSize(bytes: number | null | undefined): string {

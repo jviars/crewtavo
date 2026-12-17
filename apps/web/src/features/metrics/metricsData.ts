@@ -3,12 +3,18 @@
  * the period before, an axis of round steps, how a bucket of a chart is named, a square a day with
  * its shades, the average for each weekday, and the rows of the Sales tab's tables.
  */
+import { andList } from "@crewtavo/core/andList";
 import { addDays } from "@crewtavo/core/time";
 import type { Bucket } from "../finance/range";
+import { formatNumber } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 /* ------------------------------------------------------------------ The change on the period before */
 
 export type Direction = "up" | "down" | "same";
+
+/** Numbers in these figures: English keeps the exact en-US shape they have always had; Spanish groups and decimals its own way. */
+const metricNumber = (n: number) => (t.locale === "en" ? n.toLocaleString("en-US") : formatNumber(n));
 export interface Delta { dir: Direction; text: string; good: boolean | null }
 
 /**
@@ -19,9 +25,9 @@ export interface Delta { dir: Direction; text: string; good: boolean | null }
 export function percentChange(now: number, before: number | null | undefined, better: "up" | "down" | "neither" = "up"): Delta | null {
   if (!before || !Number.isFinite(before) || !Number.isFinite(now)) return null;
   const change = Math.round(((now - before) / Math.abs(before)) * 100);
-  if (change === 0) return { dir: "same", text: "same", good: null };
+  if (change === 0) return { dir: "same", text: t("same"), good: null };
   const dir = change > 0 ? "up" : "down";
-  const text = Math.abs(change) >= 1000 ? `${Math.round(now / before).toLocaleString("en-US")}×` : `${Math.abs(change).toLocaleString("en-US")}%`;
+  const text = Math.abs(change) >= 1000 ? `${metricNumber(Math.round(now / before))}×` : `${metricNumber(Math.abs(change))}%`;
   return { dir, text, good: better === "neither" ? null : dir === better };
 }
 
@@ -29,8 +35,8 @@ export function percentChange(now: number, before: number | null | undefined, be
 export function pointsChange(now: number | null, before: number | null): Delta | null {
   if (now === null || before === null || !Number.isFinite(now) || !Number.isFinite(before)) return null;
   const pts = Math.round(now * 100) - Math.round(before * 100);
-  if (pts === 0) return { dir: "same", text: "same", good: null };
-  return { dir: pts > 0 ? "up" : "down", text: `${Math.abs(pts)} ${Math.abs(pts) === 1 ? "pt" : "pts"}`, good: pts > 0 };
+  if (pts === 0) return { dir: "same", text: t("same"), good: null };
+  return { dir: pts > 0 ? "up" : "down", text: t.plural(Math.abs(pts), { one: "{count} pt", other: "{count} pts" }, { count: Math.abs(pts) }), good: pts > 0 };
 }
 
 /** A share of a whole, 0 to 1, or null with no whole. */
@@ -62,7 +68,7 @@ export function bucketUnit(buckets: Bucket[]): "day" | "week" | "month" {
 }
 
 /** "each week", "each day", "each month": how a chart's title says its bars. */
-export const eachUnit = (buckets: Bucket[]) => `each ${bucketUnit(buckets)}`;
+export const eachUnit = (buckets: Bucket[]) => { const unit = bucketUnit(buckets); return unit === "day" ? t("each day") : unit === "week" ? t("each week") : t("each month"); };
 
 /* ------------------------------------------------------------------ Work: a square a day */
 
@@ -118,7 +124,7 @@ export function heatLevel(count: number, bands: Array<[number, number | null]>):
 }
 
 /** A band in words: "1–2", "3", "5 or more". */
-export const bandWords = ([low, high]: [number, number | null]) => (high === null ? `${low} or more` : low === high ? String(low) : `${low}–${high}`);
+export const bandWords = ([low, high]: [number, number | null]) => (high === null ? t("{count} or more", { count: low }) : low === high ? String(low) : t("{low}–{high}", { low, high }));
 
 /**
  * Each weekday's average over the days of the range so far (Monday is 1, Sunday 7): what was done on
@@ -170,11 +176,11 @@ export type QuoteTotals = ReturnType<typeof quoteTotals>;
 /* ------------------------------------------------------------------ Words */
 
 /** "Ana", "Ana and Ben", "Ana, Ben and Cal". */
-export const listWords = (names: readonly string[]) => (names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+export const listWords = (names: readonly string[]) => andList(names, t);
 
 /** How often, in words a person reads: "About 14 a month" for two months or more, "About 3 a week" from a week, else nothing. */
 export function rateWords(count: number, days: number): string | null {
-  if (days >= 60) return `About ${Math.round((count / days) * 30.4).toLocaleString("en-US")} a month`;
-  if (days >= 14) return `About ${Math.round((count / days) * 7).toLocaleString("en-US")} a week`;
+  if (days >= 60) return t("About {count} a month", { count: formatNumber(Math.round((count / days) * 30.4)) });
+  if (days >= 14) return t("About {count} a week", { count: formatNumber(Math.round((count / days) * 7)) });
   return null;
 }

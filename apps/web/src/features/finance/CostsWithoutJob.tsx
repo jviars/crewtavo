@@ -23,6 +23,7 @@ import { everyRow } from "@/lib/paging";
 import { useSession } from "@/lib/session";
 import { ExpenseDialog } from "../jobs/ExpensesCard";
 import styles from "./Finance.module.css";
+import { t } from "@/lib/i18n";
 
 export interface LooseExpense {
   id: string;
@@ -46,15 +47,15 @@ export const FIRST_SHOWN = 10;
 
 /** "12 costs · $1,840.25 · 2 to reimburse": what the card says under its title. */
 export function looseSummary(rows: ReadonlyArray<Pick<LooseExpense, "amount" | "reimbursable" | "reimbursed_at">>): string {
-  if (!rows.length) return "Fuel, tools and other costs saved without a job";
+  if (!rows.length) return t("Fuel, tools and other costs saved without a job");
   const owed = rows.filter((r) => r.reimbursable && !r.reimbursed_at).length;
   const total = rows.reduce((sum, r) => sum + Math.round(Number(r.amount) * 100), 0) / 100;
-  return [`${rows.length} ${rows.length === 1 ? "cost" : "costs"}`, formatMoneyCents(total), owed ? `${owed} to reimburse` : null].filter(Boolean).join(" · ");
+  return [t.plural(rows.length, { one: "{count} cost", other: "{count} costs" }), formatMoneyCents(total), owed ? t.plural(owed, { one: "{count} to reimburse", other: "{count} to reimburse" }) : null].filter(Boolean).join(" · ");
 }
 
 /** What a row says under its name: its category, description and date, and whether it's owed back. */
 export function looseDetail(e: Pick<LooseExpense, "category" | "description" | "incurred_on" | "reimbursable" | "reimbursed_at">): string {
-  return [e.category, e.description, formatDate(e.incurred_on), e.reimbursable ? (e.reimbursed_at ? "reimbursed" : "to reimburse") : null].filter(Boolean).join(" · ");
+  return [e.category, e.description, formatDate(e.incurred_on), e.reimbursable ? (e.reimbursed_at ? t("reimbursed", { context: "expense" }) : t("to reimburse", { context: "expense" })) : null].filter(Boolean).join(" · ");
 }
 
 export function useCostsWithoutJob(enabled = true) {
@@ -84,12 +85,12 @@ export function CostsWithoutJob({ onChanged }: { onChanged?: () => unknown }) {
     await onChanged?.();
   };
   const reimburse = useMutation({
-    meta: { success: "Marked reimbursed" },
+    meta: { success: t("Marked reimbursed") },
     mutationFn: async (id: string) => unwrap(await supabase().from("expenses").update({ reimbursed_at: new Date().toISOString() }).eq("id", id)),
     onSuccess: refresh,
   });
   const remove = useMutation({
-    meta: { success: "Expense deleted" },
+    meta: { success: t("Expense deleted") },
     mutationFn: async (id: string) => unwrap(await supabase().from("expenses").delete().eq("id", id)),
     onSuccess: refresh,
   });
@@ -101,9 +102,9 @@ export function CostsWithoutJob({ onChanged }: { onChanged?: () => unknown }) {
 
   const rows = costs.data ?? [];
   const shown = all ? rows : rows.slice(0, FIRST_SHOWN);
-  const name = (e: LooseExpense) => e.vendor || e.category || "Expense";
+  const name = (e: LooseExpense) => e.vendor || e.category || t("Expense");
   return (
-    <Section title="Costs that aren't on a job" count={rows.length || undefined} action={<Button icon="plus" onClick={() => setEditing("new")}>Add a cost</Button>}>
+    <Section title={t("Costs that aren't on a job")} count={rows.length || undefined} action={<Button icon="plus" onClick={() => setEditing("new")}>{t("Add a cost")}</Button>}>
       {costs.data && rows.length > 0 && <p className={styles.sub}>{looseSummary(rows)}</p>}
       {costs.error ? (
         <ErrorState compact error={costs.error} onRetry={() => costs.refetch()} />
@@ -112,9 +113,9 @@ export function CostsWithoutJob({ onChanged }: { onChanged?: () => unknown }) {
           {[0, 1].map((i) => <div key={i} className="rel-row"><span className="grow" style={{ display: "grid", gap: 6 }}><Skeleton width="40%" /><Skeleton width="25%" height={10} /></span><Skeleton width={70} /></div>)}
         </div>
       ) : !rows.length ? (
-        <EmptyState inline title="No costs without a job">An expense saved with its Job # left empty shows here</EmptyState>
+        <EmptyState inline title={t("No costs without a job")}>{t("An expense saved with its Job # left empty shows here")}</EmptyState>
       ) : (
-        <RelatedList label="Costs that aren't on a job">
+        <RelatedList label={t("Costs that aren't on a job")}>
           {shown.map((e) => (
             <RelatedRow
               key={e.id}
@@ -126,22 +127,24 @@ export function CostsWithoutJob({ onChanged }: { onChanged?: () => unknown }) {
               actions={
                 <Menu
                   triggerClassName="btn btn-sm btn-ghost btn-icon"
-                  label={`More for ${name(e)}`}
+                  label={t("More for {name}", { name: name(e) })}
                   title={`${name(e)}, ${formatMoneyCents(e.amount)}`}
                   items={[
-                    { label: "Open and change", icon: "edit", onSelect: () => setEditing(e) },
-                    { label: "Open the receipt", icon: "receipt", hidden: !e.receipt_path, onSelect: () => void openReceipt(e.receipt_path!) },
-                    { label: "Mark reimbursed", icon: "check", hidden: !e.reimbursable || Boolean(e.reimbursed_at), onSelect: () => reimburse.mutate(e.id) },
+                    { label: t("Open and change"), icon: "edit", onSelect: () => setEditing(e) },
+                    { label: t("Open the receipt"), icon: "receipt", hidden: !e.receipt_path, onSelect: () => void openReceipt(e.receipt_path!) },
+                    { label: t("Mark reimbursed"), icon: "check", hidden: !e.reimbursable || Boolean(e.reimbursed_at), onSelect: () => reimburse.mutate(e.id) },
                     { separator: true },
                     {
-                      label: "Delete",
+                      label: t("Delete"),
                       icon: "trash",
                       danger: true,
                       onSelect: async () => {
                         const ok = await confirm({
-                          title: "Delete this expense?",
-                          body: `${name(e)}, ${formatMoneyCents(e.amount)} on ${formatDate(e.incurred_on)}.${e.receipt_path ? ` Its receipt goes to the Trash for ${TRASH_DAYS} days.` : ""}`,
-                          confirmLabel: "Delete",
+                          title: t("Delete this expense?"),
+                          body: e.receipt_path
+                            ? t("{name}, {amount} on {date}. Its receipt goes to the Trash for {days} days.", { name: name(e), amount: formatMoneyCents(e.amount), date: formatDate(e.incurred_on), days: TRASH_DAYS })
+                            : t("{name}, {amount} on {date}.", { name: name(e), amount: formatMoneyCents(e.amount), date: formatDate(e.incurred_on) }),
+                          confirmLabel: t("Delete"),
                           danger: true,
                         });
                         if (ok) remove.mutate(e.id);
@@ -156,7 +159,7 @@ export function CostsWithoutJob({ onChanged }: { onChanged?: () => unknown }) {
       )}
       {rows.length > FIRST_SHOWN && (
         <div className={cx("rel", styles.foot)}>
-          <button type="button" className={styles.footBtn} onClick={() => setAll(!all)} aria-expanded={all}>{all ? "Show fewer" : `Show all ${rows.length}`}</button>
+          <button type="button" className={styles.footBtn} onClick={() => setAll(!all)} aria-expanded={all}>{all ? t("Show fewer") : t("Show all {count}", { count: rows.length })}</button>
         </div>
       )}
       {editing && <ExpenseDialog jobId={null} expense={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={refresh} />}

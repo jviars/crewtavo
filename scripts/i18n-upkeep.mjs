@@ -240,6 +240,8 @@ const GLOSSARY_ALLOW = new Set([
   "text::Quote",
   // Measure's generic "property" is the physical parcel, and the masculine "terreno" lets its fixed sentences agree.
   "measure-place::property",
+  // Measure's tips are advice, not the gratuity the glossary's Tip row is for.
+  "advice::Tips",
 ]);
 
 const analysisEnglish = (key) => visibleText(key.includes("::") ? key.slice(key.indexOf("::") + 2) : key);

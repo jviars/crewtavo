@@ -14,12 +14,14 @@ import common from "./common";
 import dispatch from "./dispatch";
 import documents from "./documents";
 import field from "./field";
+import finance from "./finance";
 import hub from "./hub";
 import inbox from "./inbox";
 import jobs from "./jobs";
 import messages from "./messages";
 import materials from "./materials";
 import measure from "./measure";
+import metrics from "./metrics";
 import office from "./office";
 import paving from "./paving";
 import print from "./print";
@@ -40,7 +42,7 @@ import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES, SERVER_NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { automations, beta, booking, clientErrors, clients, common, dispatch, documents, field, hub, inbox, jobs, materials, messages, measure, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, team, visit };
+export const parts = { automations, beta, booking, clientErrors, clients, common, dispatch, documents, field, finance, hub, inbox, jobs, materials, messages, measure, metrics, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, team, visit };
 
 let installed = false;
 

@@ -7,7 +7,7 @@
  * went, driving, the share approved and their labor cost, with a download.
  */
 import { breakPay, isUnpaidBreak } from "@crewtavo/core/breaks";
-import { previousRange } from "@crewtavo/core/reports";
+import { previousRange, TIME_KIND_LABELS } from "@crewtavo/core/reports";
 import { localDate } from "@crewtavo/core/time";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -16,13 +16,14 @@ import { supabase } from "@/lib/api";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { everyRow } from "@/lib/paging";
 import { can, useSession } from "@/lib/session";
-import { CATEGORY_LABELS } from "../field/fieldData";
 import { bucketize, bucketsFor, hoursBetween, type Range } from "../finance/range";
-import { both, hrs, TabBody, timeRates, useTeam } from "../finance/shared";
+import { both, hrs, longHours, personCount, TabBody, timeRates, useTeam } from "../finance/shared";
 import { Columns, Face, Fig, Head, Keys, Lead, Split, Table, type Part } from "./Parts";
 import { eachUnit, listWords, percentChange, pointsChange, ratio } from "./metricsData";
 import { personOf, type Member, type Person } from "./people";
 import s from "./Metrics.module.css";
+import { t } from "@/lib/i18n";
+import { beforeWords } from "../finance/figures";
 
 /** The kinds of work, in the order they stack, each in its own color. */
 const KINDS = [
@@ -35,7 +36,7 @@ const KINDS = [
 ] as const;
 type Kind = (typeof KINDS)[number]["key"];
 const kindOf = (category: string): Kind => (KINDS.some((k) => k.key === category) ? (category as Kind) : "other");
-const label = (k: Kind) => CATEGORY_LABELS[k as keyof typeof CATEGORY_LABELS] ?? k;
+const kindLabel = (k: Kind) => t(TIME_KIND_LABELS[k] ?? k);
 
 interface Entry { id: string; user_id: string; started_at: string; ended_at: string | null; category: string; approved_at: string | null }
 type Timed = Omit<Entry, "ended_at"> & { ended_at: string; labor_rate: number | null; running: boolean; paid: number };
@@ -99,10 +100,10 @@ export function Team({ range }: { range: Range }) {
     <TabBody query={both(query, team)}>
       {([entries, list]) => {
         const members = list as Member[];
-        const t = totals(entries, members);
+        const timeTotals = totals(entries, members);
         const b = before.data && !before.isPlaceholderData ? totals(before.data, members) : null;
-        const shown = KINDS.filter((k) => t.kinds[k.key] > 0 || (k.key !== "break" && k.key !== "other"));
-        const parts: Part[] = shown.map((k) => ({ key: k.key, label: label(k.key), value: t.kinds[k.key], color: k.color, shown: hrs(t.kinds[k.key]) }));
+        const shown = KINDS.filter((k) => timeTotals.kinds[k.key] > 0 || (k.key !== "break" && k.key !== "other"));
+        const parts: Part[] = shown.map((k) => ({ key: k.key, label: kindLabel(k.key), value: timeTotals.kinds[k.key], color: k.color, shown: hrs(timeTotals.kinds[k.key]) }));
 
         const people = new Map<string, { id: string; who: Person; total: number; kinds: Record<Kind, number>; approved: number; cost: number; running: boolean }>();
         for (const e of entries) {
@@ -121,83 +122,89 @@ export function Team({ range }: { range: Range }) {
         const waitingPeople = new Set(waiting.filter((e) => e.paid > 0).map((e) => e.user_id)).size;
         const onClock = rows.filter((r) => r.running);
         const today = localDate(new Date(), company.timezone);
-        const share = ratio(t.onVisits, t.total);
-        const approvedAll = t.total ? rows.reduce((a, r) => a + r.approved, 0) / t.total : null;
-        const words = t.total
-          ? `across ${formatNumber(rows.length)} ${rows.length === 1 ? "person" : "people"}.${share !== null ? ` ${Math.round(share * 100)}% of it was on visits and assessments` : ""}${t.kinds.drive ? `; driving took ${hrs(t.kinds.drive).replace(/ h$/, " hours")}, about ${Math.round((t.kinds.drive / t.total) * 100)}%.` : "."}`
-          : "No time was clocked in these dates.";
+        const share = ratio(timeTotals.onVisits, timeTotals.total);
+        const approvedAll = timeTotals.total ? rows.reduce((a, r) => a + r.approved, 0) / timeTotals.total : null;
+        const across = t.plural(rows.length, { one: "across {count} person", other: "across {count} people" }, { count: formatNumber(rows.length) });
+        const visitShare = share === null ? null : t("{percent}% of it was on visits and assessments", { percent: Math.round(share * 100) });
+        const words = timeTotals.total
+          ? timeTotals.kinds.drive
+            ? t("{across}. {share}; driving took {hours}, about {percent}%.", { across, share: visitShare ?? "", hours: longHours(timeTotals.kinds.drive), percent: Math.round((timeTotals.kinds.drive / timeTotals.total) * 100) })
+            : visitShare
+              ? t("{across}. {share}.", { across, share: visitShare })
+              : t("{across}.", { across })
+          : t("No time was clocked in these dates.");
         return (
           <div className={s.body}>
             <div className={s.top}>
               <div className={s.main}>
-                <Lead caption="Paid hours" value={hrs(t.total)} delta={b && percentChange(t.total, b.total)} after={b && `on the ${formatNumber(range.days)} days before, ${hrs(b.total)}`}>
+                <Lead caption={t("Paid hours")} value={hrs(timeTotals.total)} delta={b && percentChange(timeTotals.total, b.total)} after={b && t("on {period}, {hours}", { period: beforeWords(range.days), hours: hrs(b.total) })}>
                   <p className={s.text}>{words}</p>
-                  {t.total > 0 && (
+                  {timeTotals.total > 0 && (
                     <>
-                      <Split label="Paid hours by kind of work" parts={parts} />
+                      <Split label={t("Paid hours by kind of work")} parts={parts} />
                       <Keys parts={parts} />
                     </>
                   )}
                 </Lead>
                 <section aria-labelledby="team-weeks">
-                  <Head id="team-weeks" title={`Hours ${eachUnit(buckets)}`} note="by kind of work" />
+                  <Head id="team-weeks" title={t("Hours {unit}", { unit: eachUnit(buckets) })} note={t("by kind of work")} />
                   <Columns
                     buckets={buckets}
-                    series={shown.map((k) => ({ key: k.key, label: label(k.key), color: k.color }))}
+                    series={shown.map((k) => ({ key: k.key, label: kindLabel(k.key), color: k.color }))}
                     values={(() => {
                       const per = shown.map((k) => bucketize(entries.filter((e) => kindOf(e.category) === k.key), buckets, (e) => e.started_at, (e) => e.paid, company.timezone));
                       return buckets.map((_, i) => per.map((p) => p[i] ?? 0));
                     })()}
                     format={hrs}
-                    label={`Paid hours ${eachUnit(buckets)}, by kind of work`}
+                    label={t("Paid hours {unit}, by kind of work", { unit: eachUnit(buckets) })}
                   />
                 </section>
               </div>
-              <aside className={s.side} aria-label="Team figures">
-                {costs && <Fig label="Labor cost" value={formatMoney(t.cost)} delta={b && percentChange(t.cost, b.cost, "neither")} note={t.total ? `${formatMoney(t.cost / t.total)} an hour, on their pay rates` : undefined} />}
-                <Fig label="Waiting for approval" value={hrs(pending)} note={pending ? <>{formatNumber(waitingPeople)} {waitingPeople === 1 ? "person" : "people"} · <Link to="/timesheets">Review timesheets</Link></> : "All caught up"} />
-                <Fig label="On visits" value={share === null ? "–" : `${Math.round(share * 100)}%`} delta={b && pointsChange(share, ratio(b.onVisits, b.total))} note={`${hrs(t.onVisits)} on visits and assessments`} />
-                {range.to >= today && <Fig label="Clocked in now" value={formatNumber(onClock.length)} note={onClock.length ? listWords(onClock.map((r) => r.who.name)) : "Nobody is on the clock"} />}
+              <aside className={s.side} aria-label={t("Team figures")}>
+                {costs && <Fig label={t("Labor cost")} value={formatMoney(timeTotals.cost)} delta={b && percentChange(timeTotals.cost, b.cost, "neither")} note={timeTotals.total ? t("{rate} an hour, on their pay rates", { rate: formatMoney(timeTotals.cost / timeTotals.total) }) : undefined} />}
+                <Fig label={t("Waiting for approval")} value={hrs(pending)} note={pending ? <>{personCount(waitingPeople)} · <Link to="/timesheets">{t("Review timesheets")}</Link></> : t("All caught up")} />
+                <Fig label={t("On visits")} value={share === null ? "–" : `${Math.round(share * 100)}%`} delta={b && pointsChange(share, ratio(b.onVisits, b.total))} note={t("{hours} on visits and assessments", { hours: hrs(timeTotals.onVisits) })} />
+                {range.to >= today && <Fig label={t("Clocked in now")} value={formatNumber(onClock.length)} note={onClock.length ? listWords(onClock.map((r) => r.who.name)) : t("Nobody is on the clock")} />}
               </aside>
             </div>
 
             <section aria-labelledby="team-people">
-              <Head id="team-people" title="By team member" count={rows.length ? `${formatNumber(rows.length)} ${rows.length === 1 ? "person" : "people"}` : undefined} />
+              <Head id="team-people" title={t("By team member")} count={rows.length ? personCount(rows.length) : undefined} />
               <Table
-                label="Hours by team member"
+                label={t("Hours by team member")}
                 rows={rows}
                 rowKey={(r) => r.id}
                 filename={`hours-by-person-${range.from}-to-${range.to}`}
                 initialSort={{ key: "total", desc: true }}
                 limit={25}
-                empty="No time tracked in these dates"
-                note="Bars are each person's paid hours, longest first"
+                empty={t("No time tracked in these dates")}
+                note={t("Bars are each person's paid hours, longest first")}
                 legend={<Keys figures={false} parts={parts} />}
-                total={["Everyone", "", hrs(t.total), hrs(t.kinds.drive), approvedAll === null ? "" : `${Math.round(approvedAll * 100)}%`, ...(costs ? [formatMoney(t.cost)] : [])]}
+                total={[t("Everyone"), "", hrs(timeTotals.total), hrs(timeTotals.kinds.drive), approvedAll === null ? "" : `${Math.round(approvedAll * 100)}%`, ...(costs ? [formatMoney(timeTotals.cost)] : [])]}
                 cols={[
                   {
-                    key: "name", label: "Name", width: "26%", value: (r) => r.who.name,
+                    key: "name", label: t("Name"), width: "26%", value: (r) => r.who.name,
                     render: (r) => (
                       <span className={s.who}>
                         <Face who={r.who} />
                         <span>{r.who.name}{r.who.role && <span className={s.whoSub}>{r.who.role}</span>}</span>
-                        {r.running && <StatusPill label="Clocked in" tone="good" />}
+                        {r.running && <StatusPill label={t("Clocked in")} tone="good" />}
                       </span>
                     ),
                   },
                   {
-                    key: "where", label: "Where their time went", width: "30%", noCsv: true, value: (r) => r.total,
+                    key: "where", label: t("Where their time went"), width: "30%", noCsv: true, value: (r) => r.total,
                     render: (r) => (
-                      <span className={s.stack} role="img" aria-label={shown.filter((k) => r.kinds[k.key] > 0).map((k) => `${label(k.key)} ${hrs(r.kinds[k.key])}`).join(", ") || "No hours"} style={{ width: `${longest ? (r.total / longest) * 100 : 0}%` }}>
+                      <span className={s.stack} role="img" aria-label={shown.filter((k) => r.kinds[k.key] > 0).map((k) => `${kindLabel(k.key)} ${hrs(r.kinds[k.key])}`).join(", ") || t("No hours")} style={{ width: `${longest ? (r.total / longest) * 100 : 0}%` }}>
                         {shown.filter((k) => r.kinds[k.key] > 0).map((k) => <i key={k.key} style={{ flexGrow: r.kinds[k.key], background: k.color }} />)}
                       </span>
                     ),
                   },
-                  { key: "total", label: "Total", num: true, width: "10%", value: (r) => Math.round(r.total * 100) / 100, render: (r) => <b>{hrs(r.total)}</b> },
-                  ...KINDS.filter((k) => k.key !== "drive").map((k) => ({ key: k.key, label: label(k.key), num: true, csvOnly: true, value: (r: (typeof rows)[number]) => Math.round(r.kinds[k.key] * 100) / 100 })),
-                  { key: "drive", label: "Driving", num: true, width: "10%", phone: false, value: (r) => Math.round(r.kinds.drive * 100) / 100, render: (r) => hrs(r.kinds.drive) },
-                  { key: "approved", label: "Approved", num: true, width: "10%", phone: false, value: (r) => (r.total ? Math.round((r.approved / r.total) * 100) : 0), render: (r) => (r.total ? `${Math.round((r.approved / r.total) * 100)}%` : ""), quiet: (r) => r.total > 0 && r.approved >= r.total - 1e-9 },
-                  ...(costs ? [{ key: "cost", label: "Labor cost", num: true, width: "14%", phone: false as const, value: (r: (typeof rows)[number]) => Math.round(r.cost * 100) / 100, render: (r: (typeof rows)[number]) => formatMoney(r.cost) }] : []),
+                  { key: "total", label: t("Total"), num: true, width: "10%", value: (r) => Math.round(r.total * 100) / 100, render: (r) => <b>{hrs(r.total)}</b> },
+                  ...KINDS.filter((k) => k.key !== "drive").map((k) => ({ key: k.key, label: kindLabel(k.key), num: true, csvOnly: true, value: (r: (typeof rows)[number]) => Math.round(r.kinds[k.key] * 100) / 100 })),
+                  { key: "drive", label: kindLabel("drive"), num: true, width: "10%", phone: false, value: (r) => Math.round(r.kinds.drive * 100) / 100, render: (r) => hrs(r.kinds.drive) },
+                  { key: "approved", label: t("Approved"), num: true, width: "10%", phone: false, value: (r) => (r.total ? Math.round((r.approved / r.total) * 100) : 0), render: (r) => (r.total ? `${Math.round((r.approved / r.total) * 100)}%` : ""), quiet: (r) => r.total > 0 && r.approved >= r.total - 1e-9 },
+                  ...(costs ? [{ key: "cost", label: t("Labor cost"), num: true, width: "14%", phone: false as const, value: (r: (typeof rows)[number]) => Math.round(r.cost * 100) / 100, render: (r: (typeof rows)[number]) => formatMoney(r.cost) }] : []),
                 ]}
               />
             </section>

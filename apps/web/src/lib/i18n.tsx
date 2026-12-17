@@ -313,7 +313,7 @@ export function BeforeApp() {
 }
 
 /** The Settings tabs (`?tab=`) still in English: the rest of the office's. Every other tab, the unknown ones too (they open Company or Profile), is in Spanish. */
-const ENGLISH_SETTINGS = new Set(["address", "hosting", "storage", "team", "roles", "crews", "zones", "sales-areas", "memberships", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "data", "license"]);
+const ENGLISH_SETTINGS = new Set(["address", "hosting", "storage", "team", "roles", "crews", "zones", "sales-areas", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "data", "license"]);
 
 /**
  * Whether a screen is in Spanish for someone using it: their day and visits, chat, reading guides,
@@ -337,6 +337,8 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   if (first === "" || first === "requests" || first === "clients" || first === "pipeline") return true;
   // The office's quotes and invoices, and the payouts page (it lives with the invoices).
   if (first === "quotes" || first === "invoices" || first === "payouts" || first === "measure") return true;
+  // The office's money and figures: Finance and Metrics (with the saved reports).
+  if (first === "finance" || first === "metrics") return true;
   // Roofing's office screens (projects, packages and the catalog), and the iPad site visit, which is the
   // homeowner's screen and wears their language (useVisitLocale). /packages is the same editor for other trades,
   // and /snow includes its printable service report.

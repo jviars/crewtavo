@@ -131,7 +131,7 @@ export default {
   "Last visit": "Última visita",
   "Balance": "Saldo",
   "{amount} past due": "{amount} vencidos",
-  "Written off": "Cobro cancelado",
+  "Written off": "Dadas de baja",
   "Referred by": "Referido por",
   "{amount} for referring {friend}. Goes on their next invoice.": "{amount} por referir a {friend}. Va en su próxima factura.",
   "{amount} for referring {friend}. Kept off invoices.": "{amount} por referir a {friend}. No se aplica a las facturas.",

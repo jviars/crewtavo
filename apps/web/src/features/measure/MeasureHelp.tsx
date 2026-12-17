@@ -56,7 +56,7 @@ export function MeasureHelp({ open, onClose, touch }: { open: boolean; onClose: 
           ))}
         </ol>
         <section className="measure-help-more" aria-labelledby="measure-help-tips">
-          <h3 id="measure-help-tips">{t("Tips")}</h3>
+          <h3 id="measure-help-tips">{t("Tips", { context: "advice" })}</h3>
           <ul className="measure-help-tips">
             <li>{touch
               ? t("Tap the first point to close an area, or press Finish on the bar over the dock. Double-tap finishes a line. Zoom in close first, so your finger lands on the corner.")

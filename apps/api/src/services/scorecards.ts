@@ -8,6 +8,7 @@
  * average ticket, revenue per hour, won value) is for those who see invoices.
  */
 import { arrivalWindowMin, breakPay, callbackDays, hoursBetween, isUnpaidBreak, localDate, OFFICE, resolveRange, scorecards, type LaterVisit, type Permission, type ReportRange, type Role, type Scorecard, type ScoreVisit } from "@crewtavo/core";
+import { translator, type Locale } from "@crewtavo/core/i18n";
 import { HttpError, must } from "../lib/http";
 import type { Db } from "../lib/supabase";
 
@@ -17,6 +18,8 @@ export interface ScorecardScope {
   companyId: string;
   role: Role;
   permissions: readonly Permission[];
+  /** Whose copy it is: their profile's language, English until people may choose one. */
+  locale?: Locale | null;
 }
 
 /** What this person may see of scorecards, or null for none. */
@@ -98,8 +101,9 @@ export async function scorecardReport(s: ScorecardScope, q: ScorecardQuery): Pro
   const profiles = memberships.length
     ? await inChunks(memberships.map((m) => m.user_id), async (ids) => must(await s.admin.from("profiles").select("user_id, full_name").in("user_id", ids)) ?? [])
     : [];
-  const nameOf = new Map(profiles.map((p) => [p.user_id, p.full_name?.trim() || "Team member"]));
-  const team = memberships.map((m) => ({ user_id: m.user_id, name: nameOf.get(m.user_id) ?? "Team member", active: m.active }));
+  const fallback = translator(s.locale ?? "en")("Team member");
+  const nameOf = new Map(profiles.map((p) => [p.user_id, p.full_name?.trim() || fallback]));
+  const team = memberships.map((m) => ({ user_id: m.user_id, name: nameOf.get(m.user_id) ?? fallback, active: m.active }));
   const members = team.filter((m) => m.active).map(({ user_id, name }) => ({ user_id, name })).sort((a, b) => a.name.localeCompare(b.name));
 
   const one = q.user_id ?? null;

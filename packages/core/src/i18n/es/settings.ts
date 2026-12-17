@@ -409,7 +409,6 @@ export default {
   "Turn on autopay for new recurring jobs of clients on autopay": "Activar el pago automático en los trabajos recurrentes nuevos de clientes con pago automático",
   "And for their recurring jobs billed per visit when they agree. Each job's page has its own switch.": "Y en sus trabajos recurrentes facturados por visita cuando aceptan. La página de cada trabajo tiene su propio interruptor.",
   "Save payment settings": "Guardar la configuración de pagos",
-  "Tips": "Propinas",
   "Change in Company": "Cambiar en Empresa",
   "Clients choose a tip before they pay, and from the receipt after an automatic charge.": "Los clientes eligen una propina antes de pagar, y desde el recibo después de un cobro automático.",
   "Clients aren't offered a tip when they pay or on the receipt, and no tip is charged to a saved card.": "No se les ofrece propina a los clientes al pagar ni en el recibo, y no se cobra propina a una tarjeta guardada.",

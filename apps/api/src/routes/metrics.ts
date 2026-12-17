@@ -24,7 +24,7 @@ metrics.get("/metrics/scorecards", requireUser, requireCompany(OFFICE, "reports"
   if (user && !uuid.safeParse(user).success) throw new HttpError(400, "user_id must be a person's id");
   return c.json(
     await scorecardReport(
-      { admin: adminClient(c.env), companyId: c.var.companyId, role: c.var.role, permissions: c.var.permissions },
+      { admin: adminClient(c.env), companyId: c.var.companyId, role: c.var.role, permissions: c.var.permissions, locale: c.var.t.locale },
       { from: from!, to: to!, callback_days: c.req.query("callback_days"), user_id: user },
     ),
   );
@@ -53,7 +53,7 @@ async function checked(c: Context<AppEnv>, b: ReportBody) {
   if (b.range_preset === "custom" && !(b.range_from && b.range_to && b.range_from <= b.range_to)) throw new HttpError(400, "Choose the custom range's dates.");
   if (b.schedule === "weekly" && b.send_day > 7) throw new HttpError(400, "Choose a day of the week.");
   const filters = reportFilters(b.view, b.filters);
-  const team = await teamAccess(adminClient(c.env), c.var.companyId);
+  const team = await teamAccess(adminClient(c.env), c.var.companyId, c.var.t);
   if (filters.person && (!team.has(filters.person) || team.get(filters.person)!.role === "subcontractor")) throw new HttpError(400, "That person isn't on the team.");
   if (b.view === "scorecards" && !filters.person && !LEADS.includes(c.var.role)) throw new HttpError(403, TEAM_ONLY);
   // Only people who may see it: a report never goes to someone the page wouldn't show it to.
@@ -105,18 +105,19 @@ metrics.get("/metrics/reports", requireUser, requireCompany(OFFICE, "reports"), 
   const [recipients, optouts, team] = await Promise.all([
     ids.length ? must(await admin.from("saved_report_recipients").select("report_id, user_id").in("report_id", ids)) : [],
     ids.length ? must(await admin.from("saved_report_optouts").select("report_id, user_id").in("report_id", ids)) : [],
-    teamAccess(admin, c.var.companyId),
+    teamAccess(admin, c.var.companyId, c.var.t),
   ]);
   const stopped = new Set(optouts.map((o) => `${o.report_id}:${o.user_id}`));
-  const savedBy = reports.map((r) => (r.created_by ? (team.get(r.created_by)?.name ?? "Former team member") : null));
+  const former = c.var.t("Former team member");
+  const savedBy = reports.map((r) => (r.created_by ? (team.get(r.created_by)?.name ?? former) : null));
   return c.json({
     reports: reports.map((r, i) => ({
       ...r,
       filters: reportFilters(r.view, r.filters),
       saved_by: savedBy[i],
       can_edit: r.created_by === c.var.userId || LEADS.includes(c.var.role),
-      schedule_words: scheduleWords(r.schedule as ReportSchedule, r.send_day),
-      recipients: recipients.filter((x) => x.report_id === r.id).map((x) => ({ user_id: x.user_id, name: team.get(x.user_id)?.name ?? "Former team member", stopped: stopped.has(`${r.id}:${x.user_id}`) })),
+      schedule_words: scheduleWords(r.schedule as ReportSchedule, r.send_day, c.var.t),
+      recipients: recipients.filter((x) => x.report_id === r.id).map((x) => ({ user_id: x.user_id, name: team.get(x.user_id)?.name ?? former, stopped: stopped.has(`${r.id}:${x.user_id}`) })),
       mine: { on_list: recipients.some((x) => x.report_id === r.id && x.user_id === c.var.userId), stopped: stopped.has(`${r.id}:${c.var.userId}`) },
     })),
     // Who can be put on a list: everyone who can open Metrics, and for the whole team's scorecards, owners and admins.
@@ -172,7 +173,7 @@ metrics.post("/metrics/reports/:id/send", requireUser, requireCompany(OFFICE, "r
   const retry = () => new Date(Date.now() + 2 * 60_000).toISOString();
   let result: Awaited<ReturnType<typeof sendSavedReport>>;
   try {
-    result = await sendSavedReport(c.env, admin, { id: queued.id, company_id: c.var.companyId, payload: { report_id: report.id, from: range.from, to: range.to } });
+    result = await sendSavedReport(c.env, admin, { id: queued.id, company_id: c.var.companyId, payload: { report_id: report.id, from: range.from, to: range.to } }, c.var.t);
   } catch (error) {
     // More in its dates than can be added up (services/scorecards.ts every): another try would find
     // the same, so the job is closed and the person is told why, as the page would tell them.
