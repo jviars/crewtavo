@@ -108,6 +108,7 @@ describe("what kind of line it is", () => {
     expect(isExtraLayerService({ name: "Tear-off, second layer", formula: "roof_squares" })).toBe(true);
     expect(isExtraLayerService({ name: "Retiro de segunda capa", formula: "roof_squares", preset_key: "tear-off-second-layer" })).toBe(true);
     // The first tear-off isn't one, and neither is something that isn't priced from the roof.
+    expect(isExtraLayerService({ name: "Tear-off and disposal", formula: "roof_squares" })).toBe(false);
     expect(isExtraLayerService({ name: "Tear-off and disposal", formula: "roof_squares", preset_key: "tear-off-and-disposal" })).toBe(false);
     expect(isExtraLayerService({ name: "Retiro y desecho del techo anterior", formula: "roof_squares", preset_key: "tear-off-and-disposal" })).toBe(false);
     expect(isExtraLayerService({ name: "Second layer of felt", formula: null })).toBe(false);

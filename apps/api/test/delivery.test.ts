@@ -398,11 +398,11 @@ describe("someone who uses Crewtavo in Spanish (profiles.locale)", () => {
     const sent = serve(w);
     expect(await deliverNotifications(env)).toMatchObject({ email: 1, sms: 1, push: 1 });
     const [email] = sent.emails();
-    expect(email!.subject).toBe("Te pusieron en Smith mowing: jue, 12 de nov, 7:00 a.m.");
+    expect(email!.subject).toBe("Te asignaron a Smith mowing: jue, 12 de nov, 7:00 a.m.");
     expect(email!.html).toContain('<html lang="es-US">');
     expect(email!.text).toContain("Te llegan por tu configuración de notificaciones. Cámbiala en Crewtavo en Configuración → Perfil: https://ops.example.com/settings?tab=profile");
-    expect(sent.texts()[0]!.Body).toBe("November Lawn: Te pusieron en Smith mowing: jue, 12 de nov, 7:00 a.m. https://ops.example.com/field/visits/v1");
-    expect(sendPush.mock.calls[0]![2]).toMatchObject({ title: "Te pusieron en Smith mowing: jue, 12 de nov, 7:00 a.m.", body: "November Lawn" });
+    expect(sent.texts()[0]!.Body).toBe("November Lawn: Te asignaron a Smith mowing: jue, 12 de nov, 7:00 a.m. https://ops.example.com/field/visits/v1");
+    expect(sendPush.mock.calls[0]![2]).toMatchObject({ title: "Te asignaron a Smith mowing: jue, 12 de nov, 7:00 a.m.", body: "November Lawn" });
   });
 
   it("gets several at once under a Spanish heading", async () => {

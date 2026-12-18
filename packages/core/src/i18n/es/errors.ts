@@ -104,7 +104,7 @@ export const ERRORS: PatternTable = [
   ["That file is too large to read. Fill it in by hand.", "Ese archivo es demasiado grande para leerlo. Llénalo a mano."],
   ["The AI's answer couldn't be read. Fill it in by hand.", "No se pudo leer la respuesta de la IA. Llénalo a mano."],
   // A person's monthly AI budget (apps/api/src/services/aiSpend.ts)
-  ["You've used your {amount} of AI for this month. An owner or admin can raise it under Settings → AI assistants.", "Ya usaste tus {amount} de IA de este mes. El dueño o un administrador puede subirlo en Configuración → Asistentes de IA."],
+  ["You've used your {amount} of AI for this month. An owner or admin can raise it under Settings → AI assistants.", "Ya usaste tus {amount} de IA de este mes. El dueño o un administrador puede aumentarlo en Configuración → Asistentes de IA."],
   ["There's no AI budget for you this month. An owner or admin can give you one under Settings → AI assistants.", "No tienes presupuesto de IA este mes. El dueño o un administrador te puede dar uno en Configuración → Asistentes de IA."],
   ["The file couldn't be opened. Fill it in by hand.", "No se pudo abrir el archivo. Llénalo a mano."],
   ["This draft is gone: someone may have saved or discarded it already.", "Este borrador ya no está: puede que alguien ya lo haya guardado o descartado."],
@@ -975,10 +975,10 @@ export const ERRORS: PatternTable = [
 
   // The storage gateway's refusal when an upload doesn't fit (core storage.ts): the company's
   // limit, then the person's own. The sizes stay as written ("600 MB", "45 GB").
-  ["This {size} file doesn't fit: {used} of the {limit} storage limit is used. An owner or admin can raise it in Settings → Storage, or empty the Trash.", "Este archivo de {size} no cabe: ya se usan {used} del límite de almacenamiento de {limit}. El dueño o un administrador puede subirlo en Configuración → Almacenamiento, o vaciar la Papelera."],
-  ["{used} of the {limit} storage limit is used. An owner or admin can raise it in Settings → Storage, or empty the Trash.", "Ya se usan {used} del límite de almacenamiento de {limit}. El dueño o un administrador puede subirlo en Configuración → Almacenamiento, o vaciar la Papelera."],
-  ["This {size} file doesn't fit in your storage: you've used {used} of your {limit}. Ask an owner to raise it, or move old files to the Trash.", "Este archivo de {size} no cabe en tu almacenamiento: ya usaste {used} de tu límite de {limit}. Pídele a un dueño que lo suba, o mueve archivos viejos a la Papelera."],
-  ["You've used {used} of your {limit}. Ask an owner to raise it, or move old files to the Trash.", "Ya usaste {used} de tu límite de {limit}. Pídele a un dueño que lo suba, o mueve archivos viejos a la Papelera."],
+  ["This {size} file doesn't fit: {used} of the {limit} storage limit is used. An owner or admin can raise it in Settings → Storage, or empty the Trash.", "Este archivo de {size} no cabe: ya se usan {used} del límite de almacenamiento de {limit}. El dueño o un administrador puede aumentarlo en Configuración → Almacenamiento, o vaciar la Papelera."],
+  ["{used} of the {limit} storage limit is used. An owner or admin can raise it in Settings → Storage, or empty the Trash.", "Ya se usan {used} del límite de almacenamiento de {limit}. El dueño o un administrador puede aumentarlo en Configuración → Almacenamiento, o vaciar la Papelera."],
+  ["This {size} file doesn't fit in your storage: you've used {used} of your {limit}. Ask an owner to raise it, or move old files to the Trash.", "Este archivo de {size} no cabe en tu almacenamiento: ya usaste {used} de tu límite de {limit}. Pídele a un dueño que lo aumente, o mueve archivos viejos a la Papelera."],
+  ["You've used {used} of your {limit}. Ask an owner to raise it, or move old files to the Trash.", "Ya usaste {used} de tu límite de {limit}. Pídele a un dueño que lo aumente, o mueve archivos viejos a la Papelera."],
 
   // Snow: the weather and scheduling routes (routes/snow.ts), and what the snow database functions can refuse.
   ["Pick a job to see its weather.", "Elige un trabajo para ver su clima."],
@@ -990,7 +990,7 @@ export const ERRORS: PatternTable = [
   ["Say which snow customers to schedule.", "Indica qué clientes de nieve programar."],
   ["Only the office sets what a visit bills.", "Solo la oficina decide cuánto cobra una visita."],
   ["Your role can't change where forecasts come from.", "Tu rol no puede cambiar de dónde salen los pronósticos."],
-  ["Pick Open-Meteo or the National Weather Service.", "Elige Open-Meteo o el National Weather Service."],
+  ["Pick Open-Meteo or the National Weather Service.", "Elige Open-Meteo o el Servicio Nacional de Meteorología."],
   ["Add your Open-Meteo key on the Apps page first.", "Primero agrega tu clave de Open-Meteo en la página de Aplicaciones."],
   ["Your role can't change the standard storm prices.", "Tu rol no puede cambiar los precios estándar por tormenta."],
   ["The standard storm prices are up to 8 depths.", "Los precios estándar por tormenta admiten hasta 8 cantidades de nieve."],

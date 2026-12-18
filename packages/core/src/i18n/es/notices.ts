@@ -13,8 +13,8 @@ import { ACTIVITY_WORDS, ASSISTANT_TEAM_BODIES } from "./activity";
 
 /** One change to someone's schedule: a notification's title when it's the only one, and a line of its body. */
 const SCHEDULE_LINES: PatternTable = [
-  ["You're on {generated}: {when}", "Te pusieron en {generated}: {when}"],
-  ["You're on {generated}: no date yet", "Te pusieron en {generated}: todavía sin fecha"],
+  ["You're on {generated}: {when}", "Te asignaron a {generated}: {when}"],
+  ["You're on {generated}: no date yet", "Te asignaron a {generated}: todavía sin fecha"],
   ["You're off {generated} ({when})", "Te quitaron de {generated} ({when})"],
   ["You're off {generated} (no date yet)", "Te quitaron de {generated} (todavía sin fecha)"],
   ["{generated} on {when} was cancelled", "Se canceló {generated} del {when}"],

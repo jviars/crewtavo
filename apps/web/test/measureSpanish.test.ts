@@ -157,15 +157,15 @@ describe("Measure in Spanish", () => {
     await expect(uploadPlanFile("company", new File([], "empty.pdf"), () => undefined).promise).rejects.toThrow("empty.pdf está vacío.");
 
     const full = companyStorageFull(44.6e9, 45e9, 600e6);
-    expect(translateError("es", full)).toBe("Este archivo de 600 MB no cabe: ya se usan 44.6 GB del límite de almacenamiento de 45 GB. El dueño o un administrador puede subirlo en Configuración → Almacenamiento, o vaciar la Papelera.");
-    expect(translateError("es", personStorageFull(9.8e9, 10e9, 600e6))).toBe("Este archivo de 600 MB no cabe en tu almacenamiento: ya usaste 9.8 GB de tu límite de 10 GB. Pídele a un dueño que lo suba, o mueve archivos viejos a la Papelera.");
+    expect(translateError("es", full)).toBe("Este archivo de 600 MB no cabe: ya se usan 44.6 GB del límite de almacenamiento de 45 GB. El dueño o un administrador puede aumentarlo en Configuración → Almacenamiento, o vaciar la Papelera.");
+    expect(translateError("es", personStorageFull(9.8e9, 10e9, 600e6))).toBe("Este archivo de 600 MB no cabe en tu almacenamiento: ya usaste 9.8 GB de tu límite de 10 GB. Pídele a un dueño que lo aumente, o mueve archivos viejos a la Papelera.");
     expect(translateError("es", "Connect Crewtavo to Railway first, in Settings → Web address. Then try again.")).toBe("Primero conecta Crewtavo con Railway, en Configuración → Dirección web. Luego inténtalo de nuevo.");
     expect(translateError("es", "Railway answered with an error (503). Crewtavo tries again in a few minutes.")).toBe("Railway respondió con un error (503). Crewtavo lo intenta de nuevo en unos minutos.");
 
     expect(reportStorageFull(new ApiError(full, 507), { title: notAdded(["Site plan.pdf"]), manages: true, open: () => undefined })).toBe(true);
     expect(getToasts().at(-1)).toMatchObject({
       title: "No se agregó Site plan.pdf.",
-      description: "Este archivo de 600 MB no cabe: ya se usan 44.6 GB del límite de almacenamiento de 45 GB. El dueño o un administrador puede subirlo en Configuración → Almacenamiento, o vaciar la Papelera.",
+      description: "Este archivo de 600 MB no cabe: ya se usan 44.6 GB del límite de almacenamiento de 45 GB. El dueño o un administrador puede aumentarlo en Configuración → Almacenamiento, o vaciar la Papelera.",
     });
     expect(getToasts().at(-1)?.action?.label).toBe("Abrir Almacenamiento");
   });

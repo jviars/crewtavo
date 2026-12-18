@@ -63,6 +63,9 @@ a.card-row:hover, button.card-row:hover { background: var(--fill); color: inheri
   .callout:has(> :is(.btn, .row)) { flex-wrap: wrap; row-gap: 10px; }
   .callout:has(> :is(.btn, .row)) > :is(.grow, div:not(.row)) { flex: 1 1 calc(100% - 26px); }
   .callout:has(> svg) > :is(.btn, .row) { margin-left: 26px; }
+  /* A row whose buttons don't fit side by side (longer words in Spanish) wraps inside the card instead of running past its edge. */
+  .callout > .row { flex-wrap: wrap; row-gap: 8px; max-width: 100%; }
+  .callout:has(> svg) > .row { max-width: calc(100% - 26px); }
   /* On a grouped screen's grey ground a plain one takes the cards' white, or it has no edge. */
   .content:has(.m-grouped) .callout:not(.callout-good, .callout-warning, .callout-danger, .callout-info) { background: var(--m-card); }
 }

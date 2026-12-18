@@ -104,7 +104,7 @@ describe("lines the database writes on a client's quote or invoice", () => {
     expect(translateLines("es", "Clear by 7:00 AM\nFirst priority\nClose the gate")).toBe("Despejar antes de las 7:00 a.m.\nPrimera prioridad\nClose the gate");
     expect(translateLine("es", "Tear-off and disposal (2 layers)")).toBe("Tear-off and disposal (2 capas)");
     expect(translateLine("es", "Asked to change the visit on 2026-12-10: Salt: Smith lot (push 1 of 2)")).toBe("Se pidió cambiar la visita del 10 de dic de 2026: Pasada de sal: Smith lot (pasada 1 de 2)");
-    expect(translateLine("es", "Asked to change the visit on an unscheduled day: Lawn mowing")).toBe("Se pidió cambiar la visita de un día sin programar: Lawn mowing");
+    expect(translateLine("es", "Asked to change the visit on an unscheduled day: Lawn mowing")).toBe("Se pidió cambiar una visita sin fecha programada: Lawn mowing");
   });
 
   it("reads the paving calculator's generated scope, translating its fixed parts and standard names only", () => {

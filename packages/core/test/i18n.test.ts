@@ -315,17 +315,17 @@ describe("notifications to the team, in Spanish", () => {
   });
 
   it("reads the schedule changes the database writes, one line at a time", () => {
-    expect(es("schedule", "You're on Smith mowing: Thu Nov 12, 7:00 AM").title).toBe("Te pusieron en Smith mowing: jue, 12 de nov, 7:00 a.m.");
+    expect(es("schedule", "You're on Smith mowing: Thu Nov 12, 7:00 AM").title).toBe("Te asignaron a Smith mowing: jue, 12 de nov, 7:00 a.m.");
     expect(es("schedule", "You're off Smith mowing (Thu Nov 12)").title).toBe("Te quitaron de Smith mowing (jue, 12 de nov)");
     expect(es("schedule", "Hedges on Fri Nov 13, 9:30 AM was cancelled").title).toBe("Se canceló Hedges del vie, 13 de nov, 9:30 a.m.");
     expect(es("schedule", "Hedges moved to Mon Nov 16 (was Fri Nov 13)").title).toBe("Hedges se movió al lun, 16 de nov (era el vie, 13 de nov)");
     expect(es("schedule", "Hedges now starts Fri Nov 13, 10:00 AM").title).toBe("Hedges ahora empieza el vie, 13 de nov, 10:00 a.m.");
-    expect(es("schedule", "You're on Hedges: no date yet").title).toBe("Te pusieron en Hedges: todavía sin fecha");
+    expect(es("schedule", "You're on Hedges: no date yet").title).toBe("Te asignaron a Hedges: todavía sin fecha");
     expect(es("schedule", "2 changes to your schedule", "You're on A: Thu Nov 12\nB on Fri Nov 13 was cancelled")).toEqual({
       title: "2 cambios en tu agenda",
-      body: "Te pusieron en A: jue, 12 de nov\nSe canceló B del vie, 13 de nov",
+      body: "Te asignaron a A: jue, 12 de nov\nSe canceló B del vie, 13 de nov",
     });
-    expect(es("schedule", "You're on Smith lot (push 2 of 3): Thu Nov 12, 7:00 AM").title).toBe("Te pusieron en Smith lot (pasada 2 de 3): jue, 12 de nov, 7:00 a.m.");
+    expect(es("schedule", "You're on Smith lot (push 2 of 3): Thu Nov 12, 7:00 AM").title).toBe("Te asignaron a Smith lot (pasada 2 de 3): jue, 12 de nov, 7:00 a.m.");
     expect(es("client", "Ann Lee asked to move Salt: Smith lot (push 1 of 2)").title).toBe("Ann Lee pidió mover Pasada de sal: Smith lot (pasada 1 de 2)");
   });
 
@@ -340,7 +340,7 @@ describe("notifications to the team, in Spanish", () => {
 
   it("keeps a title whole when it has \" on \" or \": \" in it", () => {
     expect(es("schedule", "Work on deck on Thu Oct 15, 9:00 AM was cancelled").title).toBe("Se canceló Work on deck del jue, 15 de oct, 9:00 a.m.");
-    expect(es("schedule", "You're on Deck: stage 2: Thu Oct 15, 9:00 AM").title).toBe("Te pusieron en Deck: stage 2: jue, 15 de oct, 9:00 a.m.");
+    expect(es("schedule", "You're on Deck: stage 2: Thu Oct 15, 9:00 AM").title).toBe("Te asignaron a Deck: stage 2: jue, 15 de oct, 9:00 a.m.");
     expect(es("schedule", "Check on Mrs. Lee now starts Fri Nov 13, 10:00 AM").title).toBe("Check on Mrs. Lee ahora empieza el vie, 13 de nov, 10:00 a.m.");
   });
 

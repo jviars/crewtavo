@@ -164,7 +164,7 @@ export const PAVING_CALCULATOR_LINES: PatternTable = [
  * itself one of the generated shapes above. As everywhere here, names and typed titles pass through.
  */
 const GENERATED_LINES: PatternTable = [
-  ["Asked to change the visit on an unscheduled day: {generated}", "Se pidió cambiar la visita de un día sin programar: {generated}"],
+  ["Asked to change the visit on an unscheduled day: {generated}", "Se pidió cambiar una visita sin fecha programada: {generated}"],
   ["Asked to change the visit on {sentenceDate}: {generated}", "Se pidió cambiar la visita del {sentenceDate}: {generated}"],
 ];
 
