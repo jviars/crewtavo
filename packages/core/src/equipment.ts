@@ -3,22 +3,23 @@
  * and the dates its paperwork (tags, inspection stickers) runs to. Due states are worked out in
  * Postgres (public.equipment_due, public.equipment_paperwork); these turn them into words.
  */
-import { intlLocale, t } from "./i18n";
+import { orList } from "./andList";
+import { intlLocale, msg, t } from "./i18n";
 
 export const EQUIPMENT_KINDS = [
-  { key: "truck", label: "Truck or vehicle", meter: "miles" },
-  { key: "trailer", label: "Trailer", meter: "none" },
-  { key: "mower", label: "Mower", meter: "hours" },
-  { key: "machine", label: "Machine", meter: "hours" },
-  { key: "tool", label: "Small tool", meter: "none" },
-  { key: "other", label: "Other", meter: "none" },
+  { key: "truck", label: msg("Truck or vehicle"), meter: "miles" },
+  { key: "trailer", label: msg("Trailer"), meter: "none" },
+  { key: "mower", label: msg("Mower"), meter: "hours" },
+  { key: "machine", label: msg("Machine"), meter: "hours" },
+  { key: "tool", label: msg("Small tool"), meter: "none" },
+  { key: "other", label: msg("Other"), meter: "none" },
 ] as const;
 export type EquipmentKind = (typeof EQUIPMENT_KINDS)[number]["key"];
 export type Meter = "hours" | "miles" | "none";
 export type IntervalUnit = "day" | "week" | "month" | "year";
 export type DueState = "overdue" | "due_soon" | "ok";
 
-export const kindLabel = (kind: string) => EQUIPMENT_KINDS.find((k) => k.key === kind)?.label ?? "Other";
+export const kindLabel = (kind: string) => { const hit = EQUIPMENT_KINDS.find((k) => k.key === kind); return hit ? t(hit.label) : t("Other"); };
 export const defaultMeter = (kind: string): Meter => EQUIPMENT_KINDS.find((k) => k.key === kind)?.meter ?? "none";
 
 export interface PlanInterval {
@@ -38,33 +39,33 @@ export interface PlanPreset {
 /** Common schedules to start from. Every manual differs, so people adjust them. */
 export const PLAN_PRESETS: Record<EquipmentKind, PlanPreset[]> = {
   truck: [
-    { name: "Oil change", every_miles: 5000, every_hours: 250, every_count: 6, every_unit: "month" },
-    { name: "Rotate tires", every_miles: 7500, every_count: 6, every_unit: "month" },
+    { name: msg("Oil change"), every_miles: 5000, every_hours: 250, every_count: 6, every_unit: "month" },
+    { name: msg("Rotate tires"), every_miles: 7500, every_count: 6, every_unit: "month" },
   ],
   trailer: [
-    { name: "Check tires, lights and brakes", every_count: 3, every_unit: "month" },
-    { name: "Grease wheel bearings", every_count: 1, every_unit: "year" },
+    { name: msg("Check tires, lights and brakes"), every_count: 3, every_unit: "month" },
+    { name: msg("Grease wheel bearings"), every_count: 1, every_unit: "year" },
   ],
   mower: [
-    { name: "Oil and filter", every_hours: 100, every_count: 1, every_unit: "year" },
-    { name: "Sharpen blades", every_hours: 25 },
-    { name: "Grease fittings", every_hours: 50 },
-    { name: "Air filter", every_hours: 200 },
+    { name: msg("Oil and filter"), every_hours: 100, every_count: 1, every_unit: "year" },
+    { name: msg("Sharpen blades"), every_hours: 25 },
+    { name: msg("Grease fittings"), every_hours: 50 },
+    { name: msg("Air filter"), every_hours: 200 },
   ],
   machine: [
-    { name: "Engine oil and filter", every_hours: 250, every_count: 1, every_unit: "year" },
-    { name: "Grease fittings", every_hours: 10 },
-    { name: "Hydraulic filter", every_hours: 500 },
+    { name: msg("Engine oil and filter"), every_hours: 250, every_count: 1, every_unit: "year" },
+    { name: msg("Grease fittings"), every_hours: 10 },
+    { name: msg("Hydraulic filter"), every_hours: 500 },
   ],
-  tool: [{ name: "Tune-up", every_count: 1, every_unit: "year" }],
+  tool: [{ name: msg("Tune-up"), every_count: 1, every_unit: "year" }],
   other: [],
 };
 
 /** Small-engine upkeep (generators, pressure washers, blowers, saws) for anything with an hour meter. */
 const SMALL_ENGINE: PlanPreset[] = [
-  { name: "Oil change", every_hours: 50, every_count: 1, every_unit: "year" },
-  { name: "Clean the air filter", every_hours: 25 },
-  { name: "Spark plug", every_hours: 100, every_count: 1, every_unit: "year" },
+  { name: msg("Oil change"), every_hours: 50, every_count: 1, every_unit: "year" },
+  { name: msg("Clean the air filter"), every_hours: 25 },
+  { name: msg("Spark plug"), every_hours: 100, every_count: 1, every_unit: "year" },
 ];
 
 /** The starter schedules for a type of machine tracking `meter`; anything on hours without hour-based ones of its own gets small-engine upkeep. */
@@ -84,7 +85,8 @@ const number = (n: number) => n.toLocaleString(intlLocale(), { maximumFractionDi
 const plural = (n: number, one: string, many = `${one}s`) => (Math.abs(n) === 1 ? one : many);
 
 /** "hours" / "hour", "miles" / "mile". */
-export const meterUnit = (meter: Meter | string, n = 2) => (meter === "miles" ? plural(n, "mile") : plural(n, "hour"));
+export const meterUnit = (meter: Meter | string, n = 2) =>
+  meter === "miles" ? t.plural(n, { one: "mile", other: "miles" }) : t.plural(n, { one: "hour", other: "hours" });
 
 /** "1,240.5 hours", "52,310 miles". */
 export const formatMeter = (value: number | null | undefined, meter: Meter | string) =>
@@ -96,17 +98,38 @@ const meterWords = (n: number, meter: Meter | string) =>
     ? t.plural(n, { one: "{count} mile", other: "{count} miles" }, { count: number(n) })
     : t.plural(n, { one: "{count} hour", other: "{count} hours" }, { count: number(n) });
 
-const unitWords: Record<IntervalUnit, string> = { day: "day", week: "week", month: "month", year: "year" };
+const unitWords: Record<IntervalUnit, string> = { day: msg("day"), week: msg("week"), month: msg("month"), year: msg("year") };
+/** "{count} days" and the like, one fixed plural template a unit so the catalog can hold them. */
+const countInUnit = (count: number, unit: IntervalUnit) => {
+  const values = { count };
+  switch (unit) {
+    case "day":
+      return t.plural(count, { one: "{count} day", other: "{count} days" }, values);
+    case "week":
+      return t.plural(count, { one: "{count} week", other: "{count} weeks" }, values);
+    case "month":
+      return t.plural(count, { one: "{count} month", other: "{count} months" }, values);
+    default:
+      return t.plural(count, { one: "{count} year", other: "{count} years" }, values);
+  }
+};
 
 /** "Every 100 hours or 1 year", "Every 6 months", "Every year", "Every 5,000 miles". */
 export function describeInterval(plan: PlanInterval, meter: Meter | string): string {
   const parts: string[] = [];
   if (plan.every_meter && meter !== "none") parts.push(formatMeter(plan.every_meter, meter));
   if (plan.every_count && plan.every_unit) {
-    const unit = unitWords[plan.every_unit as IntervalUnit] ?? plan.every_unit;
-    parts.push(plan.every_count === 1 && !parts.length ? unit : `${plan.every_count} ${plural(plan.every_count, unit)}`);
+    const known = plan.every_unit in unitWords;
+    if (!known) {
+      const unit = String(plan.every_unit);
+      parts.push(plan.every_count === 1 && !parts.length ? unit : `${plan.every_count} ${plural(plan.every_count, unit)}`);
+    } else if (plan.every_count === 1 && !parts.length) {
+      parts.push(t(unitWords[plan.every_unit as IntervalUnit]));
+    } else {
+      parts.push(countInUnit(plan.every_count, plan.every_unit as IntervalUnit));
+    }
   }
-  return parts.length ? `Every ${parts.join(" or ")}` : "No schedule";
+  return parts.length ? t("Every {interval}", { interval: orList(parts, t) }) : t("No schedule");
 }
 
 export interface DueInfo {
@@ -172,18 +195,22 @@ export const dueTone = (state: string): "danger" | "warning" | "good" => (state 
 // ---------------------------------------------------------------------------------------------
 
 export const DOCUMENT_KINDS = [
-  { key: "registration", label: "Registration (tags)" },
-  { key: "inspection", label: "Safety inspection" },
-  { key: "emissions", label: "Emissions inspection" },
-  { key: "insurance", label: "Insurance" },
-  { key: "dot_inspection", label: "DOT annual inspection" },
-  { key: "other", label: "Something else" },
+  { key: "registration", label: msg("Registration (tags)") },
+  { key: "inspection", label: msg("Safety inspection") },
+  { key: "emissions", label: msg("Emissions inspection") },
+  { key: "insurance", label: msg("Insurance") },
+  { key: "dot_inspection", label: msg("DOT annual inspection") },
+  { key: "other", label: msg("Something else") },
 ] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number]["key"];
 
 /** "Registration", "Safety inspection", or what an "other" is called. */
-export const documentLabel = (kind: string, name?: string | null) =>
-  kind === "other" ? name?.trim() || "Paperwork" : kind === "registration" ? "Registration" : DOCUMENT_KINDS.find((k) => k.key === kind)?.label ?? "Paperwork";
+export const documentLabel = (kind: string, name?: string | null) => {
+  if (kind === "other") return name?.trim() || t("Paperwork");
+  if (kind === "registration") return t("Registration");
+  const hit = DOCUMENT_KINDS.find((k) => k.key === kind);
+  return hit ? t(hit.label) : t("Paperwork");
+};
 
 const ymd = (date: string) => date.split("-").map(Number) as [number, number, number];
 const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -221,22 +248,22 @@ export function renewalChoices(kind: string, expiresOn: string | null, today: st
     expiresOn && expiresOn >= addMonths(today, -12) ? addMonths(expiresOn, years * 12) : kind === "registration" ? endOfMonthAfter(today, years * 12) : addMonths(today, years * 12);
   switch (kind) {
     case "registration":
-      return [1, 2, 3].map((n) => ({ label: `${n} ${plural(n, "year")}`, date: from(n) }));
+      return [1, 2, 3].map((n) => ({ label: t.plural(n, { one: "{count} year", other: "{count} years" }, { count: n }), date: from(n) }));
     case "inspection":
     case "dot_inspection":
-      return [{ label: "A year from this month", date: endOfMonthAfter(today, 12) }];
+      return [{ label: t("A year from this month"), date: endOfMonthAfter(today, 12) }];
     case "emissions":
       return [
-        { label: "2 years from this month", date: endOfMonthAfter(today, 24) },
-        { label: "1 year from this month", date: endOfMonthAfter(today, 12) },
+        { label: t("2 years from this month"), date: endOfMonthAfter(today, 24) },
+        { label: t("1 year from this month"), date: endOfMonthAfter(today, 12) },
       ];
     case "insurance":
       return [
-        { label: "6 months", date: expiresOn && expiresOn >= addMonths(today, -12) ? addMonths(expiresOn, 6) : addMonths(today, 6) },
-        { label: "1 year", date: from(1) },
+        { label: t("6 months"), date: expiresOn && expiresOn >= addMonths(today, -12) ? addMonths(expiresOn, 6) : addMonths(today, 6) },
+        { label: t("1 year"), date: from(1) },
       ];
     default:
-      return [1, 2].map((n) => ({ label: `${n} ${plural(n, "year")}`, date: from(n) }));
+      return [1, 2].map((n) => ({ label: t.plural(n, { one: "{count} year", other: "{count} years" }, { count: n }), date: from(n) }));
   }
 }
 

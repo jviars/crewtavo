@@ -127,7 +127,7 @@ describe("saving company settings", () => {
 
   it("says under each pay period that state daily overtime isn't worked out", () => {
     const pay = readFileSync(fileURLToPath(new URL("../src/features/timesheets/PayPeriods.tsx", import.meta.url)), "utf8");
-    expect(pay).toContain("{STATE_OVERTIME_NOTE}");
+    expect(pay).toContain("{t(STATE_OVERTIME_NOTE)}");
   });
 
   it("saves the workdays with the workday hours", () => {

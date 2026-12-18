@@ -9,6 +9,7 @@ import { planLink } from "@/features/plans/plans";
 import { clampView, fitView, minScale, ZOOM_MAX, ZOOM_STEP, zoomAt, type Size, type View, type ViewerFile } from "./files";
 import { StageError, StageLoading, StageMessage, ZoomControls } from "./ViewerParts";
 import styles from "./files.module.css";
+import { t } from "@/lib/i18n";
 
 type Point = { x: number; y: number };
 
@@ -158,8 +159,8 @@ export default function ImageView({ file, src, download }: { file: Pick<ViewerFi
   if (failed) return <StageError error={failed} onRetry={() => setAttempt((n) => n + 1)} />;
   if (unreadable) {
     return (
-      <StageMessage icon="image" title="This picture can't be shown here" action={download}>
-        This browser can't open this kind of picture. Download it to see it on your device.
+      <StageMessage icon="image" title={t("This picture can't be shown here")} action={download}>
+        {t("This browser can't open this kind of picture. Download it to see it on your device.")}
       </StageMessage>
     );
   }
@@ -167,7 +168,7 @@ export default function ImageView({ file, src, download }: { file: Pick<ViewerFi
   const stage = natural ? stageSize() : null;
   return (
     <div className={styles.pane}>
-      <div className={styles.toolbar} role="toolbar" aria-label="Picture">
+      <div className={styles.toolbar} role="toolbar" aria-label={t("Picture")}>
         <ZoomControls
           percent={view ? view.scale * 100 : null}
           onOut={() => zoom(1 / ZOOM_STEP)}
@@ -182,7 +183,7 @@ export default function ImageView({ file, src, download }: { file: Pick<ViewerFi
         className={styles.imageStage}
         data-dragging={dragging || undefined}
         tabIndex={0}
-        aria-label={`${file.title}. Drag to move around; use the zoom buttons or the plus and minus keys to zoom.`}
+        aria-label={t("{title}. Drag to move around; use the zoom buttons or the plus and minus keys to zoom.", { title: file.title })}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

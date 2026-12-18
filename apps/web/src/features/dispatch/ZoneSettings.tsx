@@ -2,8 +2,7 @@
  * Settings → Zones and skills: where each crew works (zones drawn on the map or listed by zip code),
  * and what people and crews can do (skills), for the schedule's warnings and its suggested crews
  * (core dispatch.ts). What a service or a job needs is set on the service (Price list) and the job.
- * A zone's zip codes can also send its new requests to a salesperson (Sales areas). Office screen:
- * English, as Settings is.
+ * A zone's zip codes can also send its new requests to a salesperson (Sales areas).
  */
 import { businessCountry } from "@crewtavo/core/countries";
 import type { ZoneArea } from "@crewtavo/core/dispatch";
@@ -23,17 +22,19 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useDispatchOptions } from "../schedule/VisitDialog";
+import { andList } from "@crewtavo/core/andList";
 import { areaWords, parseZips } from "../settings/salesAreas";
 import type { Member } from "../settings/TeamSettings";
 import { refreshDispatch, useDispatchSetup, type Skill, type ZoneRow } from "./dispatchData";
 import styles from "./dispatch.module.css";
+import { t } from "@/lib/i18n";
 
 const ZoneMap = lazy(() => import("./ZoneMap"));
 const PALETTE = ["#3474d4", "#3b7d23", "#c9852a", "#d2445c", "#8b5cf6", "#0e7490", "#b45309", "#57534e"];
 
 /** "46217, 46227 and 4 more". */
-const someZips = (zips: readonly string[]) => (zips.length <= 3 ? zips.join(", ") : `${zips.slice(0, 3).join(", ")} and ${zips.length - 3} more`);
-const listNames = (names: string[]) => (names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+const someZips = (zips: readonly string[]) => (zips.length <= 3 ? zips.join(", ") : t("{first} and {count} more", { first: zips.slice(0, 3).join(", "), count: zips.length - 3 }));
+const listNames = (names: string[]) => andList(names, t);
 
 export function ZoneSettings() {
   const session = useSession();
@@ -47,12 +48,12 @@ export function ZoneSettings() {
   const refresh = () => refreshDispatch(queryClient, session.company.id);
 
   const removeZone = useMutation({
-    meta: { success: "Zone deleted" },
+    meta: { success: t("Zone deleted") },
     mutationFn: async (id: string) => unwrap(await supabase().from("zones").delete().eq("id", id)),
     onSuccess: refresh,
   });
   const removeSkill = useMutation({
-    meta: { success: "Skill deleted" },
+    meta: { success: t("Skill deleted") },
     mutationFn: async (id: string) => unwrap(await supabase().from("skills").delete().eq("id", id)),
     onSuccess: refresh,
   });
@@ -80,10 +81,10 @@ export function ZoneSettings() {
 
   return (
     <>
-      <Section level={3} title="Zones" count={s.zones.length || undefined} action={<button type="button" onClick={() => setZone("new")}><Icon name="plus" size={14} />Add zone</button>}>
-        <p className="set-note">Draw where a crew works on the map, or list its zip codes. The schedule warns when a visit is outside its crew's zones, and suggests the crews whose zones it's in. A crew with no zone works anywhere.</p>
+      <Section level={3} title={t("Zones")} count={s.zones.length || undefined} action={<button type="button" onClick={() => setZone("new")}><Icon name="plus" size={14} />{t("Add zone")}</button>}>
+        <p className="set-note">{t("Draw where a crew works on the map, or list its zip codes. The schedule warns when a visit is outside its crew's zones, and suggests the crews whose zones it's in. A crew with no zone works anywhere.")}</p>
         {s.zones.length === 0 ? (
-          <EmptyState inline title="No zones yet" action={<Button icon="plus" onClick={() => setZone("new")}>Add zone</Button>} />
+          <EmptyState inline title={t("No zones yet")} action={<Button icon="plus" onClick={() => setZone("new")}>{t("Add zone")}</Button>} />
         ) : (
           <ul className={styles.rows} role="list">
             {s.zones.map((z) => {
@@ -94,19 +95,19 @@ export function ZoneSettings() {
                   <button type="button" className={`${styles.rowMain} ${styles.rowButton}`} onClick={() => setZone(z)}>
                     <span className={styles.rowTitle}>{z.name}</span>
                     <span className={styles.rowSub}>
-                      {z.area && <span>Drawn on the map</span>}
+                      {z.area && <span>{t("Drawn on the map")}</span>}
                       {z.zips.length > 0 && <span>{someZips(z.zips)}</span>}
-                      <span>{names.length ? listNames(names) : "No crew yet"}</span>
+                      <span>{names.length ? listNames(names) : t("No crew yet")}</span>
                     </span>
                   </button>
                   <Menu
                     title={z.name}
                     triggerClassName="btn btn-sm btn-ghost btn-icon"
                     items={[
-                      { label: "Edit", icon: "edit", onSelect: () => setZone(z) },
-                      { label: "Send its requests to a salesperson", icon: "user", hidden: !z.zips.length, onSelect: () => setLeads(z) },
+                      { label: t("Edit"), icon: "edit", onSelect: () => setZone(z) },
+                      { label: t("Send its requests to a salesperson"), icon: "user", hidden: !z.zips.length, onSelect: () => setLeads(z) },
                       { separator: true },
-                      { label: "Delete zone", icon: "trash", danger: true, onSelect: async () => (await confirm({ title: `Delete ${z.name}?`, body: "Its crews stay as they are, with one zone fewer.", confirmLabel: "Delete", danger: true })) && removeZone.mutate(z.id) },
+                      { label: t("Delete zone"), icon: "trash", danger: true, onSelect: async () => (await confirm({ title: t("Delete {name}?", { name: z.name }), body: t("Its crews stay as they are, with one zone fewer."), confirmLabel: t("Delete"), danger: true })) && removeZone.mutate(z.id) },
                     ]}
                   />
                 </li>
@@ -116,8 +117,8 @@ export function ZoneSettings() {
         )}
       </Section>
 
-      <Section level={3} title="Skills" count={s.skills.length || undefined}>
-        <p className="set-note">What the work can need, like Irrigation, Tree climbing or a pesticide license. Say who has each here, and what a service needs on the Price list (or a job, on the job). The schedule warns when nobody on a visit has what it needs.</p>
+      <Section level={3} title={t("Skills")} count={s.skills.length || undefined}>
+        <p className="set-note">{t("What the work can need, like Irrigation, Tree climbing or a pesticide license. Say who has each here, and what a service needs on the Price list (or a job, on the job). The schedule warns when nobody on a visit has what it needs.")}</p>
         {s.skills.length > 0 && (
           <ul className={styles.rows} role="list">
             {s.skills.map((k) => {
@@ -126,15 +127,15 @@ export function ZoneSettings() {
                 <li key={k.id} className={`${styles.row} ${styles.noDot}`}>
                   <button type="button" className={`${styles.rowMain} ${styles.rowButton}`} onClick={() => setSkill(k)}>
                     <span className={styles.rowTitle}>{k.name}</span>
-                    <span className={styles.rowSub}><span>{names.length ? listNames(names) : "Nobody yet"}</span></span>
+                    <span className={styles.rowSub}><span>{names.length ? listNames(names) : t("Nobody yet")}</span></span>
                   </button>
                   <Menu
                     title={k.name}
                     triggerClassName="btn btn-sm btn-ghost btn-icon"
                     items={[
-                      { label: "Who has it", icon: "users", onSelect: () => setSkill(k) },
+                      { label: t("Who has it"), icon: "users", onSelect: () => setSkill(k) },
                       { separator: true },
-                      { label: "Delete skill", icon: "trash", danger: true, onSelect: async () => (await confirm({ title: `Delete ${k.name}?`, body: "It comes off the people, crews, services and jobs that have it.", confirmLabel: "Delete", danger: true })) && removeSkill.mutate(k.id) },
+                      { label: t("Delete skill"), icon: "trash", danger: true, onSelect: async () => (await confirm({ title: t("Delete {name}?", { name: k.name }), body: t("It comes off the people, crews, services and jobs that have it."), confirmLabel: t("Delete"), danger: true })) && removeSkill.mutate(k.id) },
                     ]}
                   />
                 </li>
@@ -143,8 +144,8 @@ export function ZoneSettings() {
           </ul>
         )}
         <form className={styles.addRow} onSubmit={(e: FormEvent) => { e.preventDefault(); if (newSkill.trim()) addSkill.mutate(); }}>
-          <input className="input" value={newSkill} onChange={(e) => setNewSkill(e.target.value)} maxLength={60} placeholder="New skill, e.g. Irrigation" aria-label="New skill" />
-          <Button type="submit" icon="plus" loading={addSkill.isPending} disabled={!newSkill.trim()}>Add skill</Button>
+          <input className="input" value={newSkill} onChange={(e) => setNewSkill(e.target.value)} maxLength={60} placeholder={t("New skill, e.g. Irrigation")} aria-label={t("New skill")} />
+          <Button type="submit" icon="plus" loading={addSkill.isPending} disabled={!newSkill.trim()}>{t("Add skill")}</Button>
         </form>
         <FormError error={addSkill.error} />
       </Section>
@@ -178,11 +179,11 @@ function ZoneDialog({ zone, zones, crews, crewZones, count, onClose, onSaved }: 
   const typed = parseZips(zips);
   const depot = (session.company.settings as { depot?: { lat?: number; lng?: number } | null } | null)?.depot;
   const save = useMutation({
-    meta: { inline: true, success: zone ? "Zone saved" : "Zone added" },
+    meta: { inline: true, success: zone ? t("Zone saved") : t("Zone added") },
     mutationFn: async () => {
-      if (!name.trim()) throw new Error("Give the zone a name.");
-      if (typed.bad.length) throw new Error(`${typed.bad.join(", ")} ${typed.bad.length === 1 ? `isn't a ${words.code}` : `aren't ${words.codes}`}.`);
-      if (!area && !typed.zips.length) throw new Error(`Draw the zone on the map, or list its ${words.codes}.`);
+      if (!name.trim()) throw new Error(t("Give the zone a name."));
+      if (typed.bad.length) throw new Error(typed.bad.length === 1 ? t("{bad} isn't a {code}.", { bad: typed.bad.join(", "), code: t(words.code) }) : t("{bad} aren't {codes}.", { bad: typed.bad.join(", "), codes: t(words.codes) }));
+      if (!area && !typed.zips.length) throw new Error(t("Draw the zone on the map, or list its {codes}.", { codes: t(words.codes) }));
       const row = { name: name.trim(), color, zips: typed.zips, area: area as never };
       const id = zone ? (unwrap(await supabase().from("zones").update(row).eq("id", zone.id)), zone.id) : unwrap(await supabase().from("zones").insert({ ...row, company_id: session.company.id }).select("id").single()).id;
       const add = picked.filter((c) => !had.includes(c));
@@ -196,14 +197,14 @@ function ZoneDialog({ zone, zones, crews, crewZones, count, onClose, onSaved }: 
     },
   });
   return (
-    <Dialog open onClose={onClose} title={zone ? `Edit ${zone.name}` : "Add zone"} size="lg">
+    <Dialog open onClose={onClose} title={zone ? t("Edit {name}", { name: zone.name }) : t("Add zone")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <div className="form-grid">
-          <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder="North side" /></Field>
-          <Field label="Color"><input type="color" className="set-swatch" value={color} onChange={(e) => setColor(e.target.value)} style={{ background: color }} aria-label="Zone color" /></Field>
+          <Field label={t("Name")}><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder={t("North side")} /></Field>
+          <Field label={t("Color")}><input type="color" className="set-swatch" value={color} onChange={(e) => setColor(e.target.value)} style={{ background: color }} aria-label={t("Zone color")} /></Field>
         </div>
         <div className="field">
-          <span id="zone-crews">Crews that work it</span>
+          <span id="zone-crews">{t("Crews that work it")}</span>
           {crews.length ? (
             <div className={styles.chips} role="group" aria-labelledby="zone-crews">
               {crews.map((c) => {
@@ -211,15 +212,15 @@ function ZoneDialog({ zone, zones, crews, crewZones, count, onClose, onSaved }: 
                 return <button key={c.id} type="button" className="tab" aria-pressed={on} onClick={() => setPicked(on ? picked.filter((x) => x !== c.id) : [...picked, c.id])}>{c.name}{on && <Icon name="check" size={12} bold />}</button>;
               })}
             </div>
-          ) : <span className="muted small">Add crews in Settings → Crews first.</span>}
+          ) : <span className="muted small">{t("Add crews in Settings → Crews first.")}</span>}
         </div>
-        <Field label={words.codes[0]!.toUpperCase() + words.codes.slice(1)} optional hint={`Whole ${words.codes}, or the start of one for a wider area, ${words.serviceExample}.`}>
-          <textarea className="input" rows={2} value={zips} onChange={(e) => setZips(e.target.value)} placeholder={words.placeholder} />
+        <Field label={t(words.codesLabel)} optional hint={t("Whole {codes}, or the start of one for a wider area, {example}.", { codes: t(words.codes), example: t(words.serviceExample) })}>
+          <textarea className="input" rows={2} value={zips} onChange={(e) => setZips(e.target.value)} placeholder={t(words.placeholder)} />
         </Field>
         <div className="field">
           <div className="row-between wrap">
-            <span>On the map</span>
-            {!showMap && <Button size="sm" variant="ghost" icon="pen" onClick={() => setShowMap(true)}>Draw it on the map</Button>}
+            <span>{t("On the map")}</span>
+            {!showMap && <Button size="sm" variant="ghost" icon="pen" onClick={() => setShowMap(true)}>{t("Draw it on the map")}</Button>}
           </div>
           {showMap && (
             <Suspense fallback={<Skeleton height={340} radius={10} />}>
@@ -232,13 +233,13 @@ function ZoneDialog({ zone, zones, crews, crewZones, count, onClose, onSaved }: 
               />
             </Suspense>
           )}
-          {!showMap && !area && <span className="muted small">Nothing drawn. A visit is in the zone when its {words.code} is listed above.</span>}
+          {!showMap && !area && <span className="muted small">{t("Nothing drawn. A visit is in the zone when its {code} is listed above.", { code: t(words.code) })}</span>}
         </div>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>{zone ? "Save zone" : "Add zone"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{zone ? t("Save zone") : t("Add zone")}</Button>
         </div>
       </form>
     </Dialog>
@@ -262,9 +263,9 @@ function SkillDialog({ skill, team, crews, memberSkills, crewSkills, onClose, on
   const [people, setPeople] = useState(hadPeople);
   const [crewIds, setCrewIds] = useState(hadCrews);
   const save = useMutation({
-    meta: { inline: true, success: "Skill saved" },
+    meta: { inline: true, success: t("Skill saved") },
     mutationFn: async () => {
-      if (!name.trim()) throw new Error("Give the skill a name.");
+      if (!name.trim()) throw new Error(t("Give the skill a name."));
       const db = supabase();
       const company_id = session.company.id;
       const id = skill ? (name.trim() !== skill.name && unwrap(await db.from("skills").update({ name: name.trim() }).eq("id", skill.id)), skill.id) : unwrap(await db.from("skills").insert({ company_id, name: name.trim() }).select("id").single()).id;
@@ -286,18 +287,18 @@ function SkillDialog({ skill, team, crews, memberSkills, crewSkills, onClose, on
     <button key={key} type="button" className="tab" aria-pressed={on} onClick={flip}>{label}{on && <Icon name="check" size={12} bold />}</button>
   );
   return (
-    <Dialog open onClose={onClose} title={skill ? skill.name : "Add skill"}>
+    <Dialog open onClose={onClose} title={skill ? skill.name : t("Add skill")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required /></Field>
+        <Field label={t("Name")}><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required /></Field>
         <div className="field">
-          <span id="skill-people">People who have it</span>
+          <span id="skill-people">{t("People who have it")}</span>
           <div className={styles.chips} role="group" aria-labelledby="skill-people">
-            {team.map((m) => chip(people.includes(m.user_id), m.profile?.full_name || "Team member", () => setPeople(people.includes(m.user_id) ? people.filter((x) => x !== m.user_id) : [...people, m.user_id]), m.user_id))}
+            {team.map((m) => chip(people.includes(m.user_id), m.profile?.full_name || t("Team member"), () => setPeople(people.includes(m.user_id) ? people.filter((x) => x !== m.user_id) : [...people, m.user_id]), m.user_id))}
           </div>
         </div>
         <div className="field">
-          <span id="skill-crews">Crews that have it as a whole</span>
-          <span className="hint">For what comes with the crew rather than a person, like a bucket truck.</span>
+          <span id="skill-crews">{t("Crews that have it as a whole")}</span>
+          <span className="hint">{t("For what comes with the crew rather than a person, like a bucket truck.")}</span>
           <div className={styles.chips} role="group" aria-labelledby="skill-crews">
             {crews.map((c) => chip(crewIds.includes(c.id), c.name, () => setCrewIds(crewIds.includes(c.id) ? crewIds.filter((x) => x !== c.id) : [...crewIds, c.id]), c.id))}
           </div>
@@ -305,8 +306,8 @@ function SkillDialog({ skill, team, crews, memberSkills, crewSkills, onClose, on
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>
@@ -330,9 +331,9 @@ function LeadsDialog({ zone, onClose }: { zone: ZoneRow; onClose: () => void }) 
   const [userId, setUserId] = useState("");
   const taken = (data.data?.areas ?? []).filter((a) => zone.zips.includes(a.zip) && a.user_id !== userId);
   const save = useMutation({
-    meta: { inline: true, success: "Sales area saved" },
+    meta: { inline: true, success: t("Sales area saved") },
     mutationFn: async () => {
-      if (!userId) throw new Error("Pick who gets its requests.");
+      if (!userId) throw new Error(t("Pick who gets its requests."));
       const theirs = new Set((data.data?.areas ?? []).filter((a) => a.user_id === userId).map((a) => a.zip));
       const add = zone.zips.filter((z) => !theirs.has(z) && !taken.some((a) => a.zip === z));
       if (add.length) unwrap(await supabase().from("sales_areas").insert(add.map((zip) => ({ company_id: session.company.id, user_id: userId, zip }))));
@@ -342,24 +343,24 @@ function LeadsDialog({ zone, onClose }: { zone: ZoneRow; onClose: () => void }) 
       onClose();
     },
   });
-  const nameOf = (id: string) => data.data?.team.find((m) => m.user_id === id)?.profile?.full_name || "someone else";
+  const nameOf = (id: string) => data.data?.team.find((m) => m.user_id === id)?.profile?.full_name || t("someone else");
   return (
-    <Dialog open onClose={onClose} title={`Requests in ${zone.name}`} description={`New requests from ${someZips(zone.zips)} go to the salesperson you pick, as in Settings → Sales areas.`}>
+    <Dialog open onClose={onClose} title={t("Requests in {zone}", { zone: zone.name })} description={t("New requests from {zips} go to the salesperson you pick, as in Settings → Sales areas.", { zips: someZips(zone.zips) })}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         {data.isPending ? <Skeleton height={38} radius={8} /> : (
-          <Field label="Salesperson">
+          <Field label={t("Salesperson")}>
             <Select className="select" value={userId} onChange={(e) => setUserId(e.target.value)}>
-              <option value="">Pick someone</option>
-              {(data.data?.team ?? []).map((m) => <option key={m.user_id} value={m.user_id}>{m.profile?.full_name || "Team member"}</option>)}
+              <option value="">{t("Pick someone")}</option>
+              {(data.data?.team ?? []).map((m) => <option key={m.user_id} value={m.user_id}>{m.profile?.full_name || t("Team member")}</option>)}
             </Select>
           </Field>
         )}
-        {userId && taken.length > 0 && <p className="muted small">{taken.map((a) => `${a.zip} stays ${nameOf(a.user_id)}'s`).join("; ")}. Change it in Settings → Sales areas.</p>}
+        {userId && taken.length > 0 && <p className="muted small">{t("{taken}. Change it in Settings → Sales areas.", { taken: taken.map((a) => t("{zip} stays {name}'s", { zip: a.zip, name: nameOf(a.user_id) })).join("; ") })}</p>}
         <FormError error={save.error ?? data.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={!userId}>Send them there</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending} disabled={!userId}>{t("Send them there")}</Button>
         </div>
       </form>
     </Dialog>

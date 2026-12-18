@@ -313,7 +313,7 @@ export function BeforeApp() {
 }
 
 /** The Settings tabs (`?tab=`) still in English: the rest of the office's. Every other tab, the unknown ones too (they open Company or Profile), is in Spanish. */
-const ENGLISH_SETTINGS = new Set(["address", "hosting", "storage", "team", "roles", "crews", "zones", "sales-areas", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "data", "license"]);
+const ENGLISH_SETTINGS = new Set(["address", "hosting", "storage", "team", "roles", "crews", "sales-areas", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "data", "license"]);
 
 /**
  * Whether a screen is in Spanish for someone using it: their day and visits, chat, reading guides,
@@ -321,7 +321,8 @@ const ENGLISH_SETTINGS = new Set(["address", "hosting", "storage", "team", "role
  * one-person business opens (company, payments, price list, document style, contract terms,
  * schedule, client notifications, email, calendars), Inventory's part and truck screens, a sub's
  * paperwork link, and the office's Home, requests, clients, messages, sales board, quotes,
- * invoices, payouts, Measure, Paving, Snow and Roofing's office screens (projects, packages and the catalog). Everything
+ * invoices, payouts, Measure, Paving, Snow and Roofing's office screens (projects, packages and the catalog), timesheets'
+ * pay, zones and skills, equipment, the inventory orders, and Drive. Everything
  * else (the rest of the office's screens, and the ones for editing guides and setting up chat) is still in English.
  */
 export function onSpanishScreen(pathname: string, search = ""): boolean {
@@ -343,7 +344,9 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   // homeowner's screen and wears their language (useVisitLocale). /packages is the same editor for other trades,
   // and /snow includes its printable service report.
   if (first === "paving" || first === "roofing" || first === "packages" || first === "snow") return true;
-  if (first === "inventory") return second === undefined || (second === "locations" && third !== undefined);
+  if (first === "inventory") return second === undefined || (second === "locations" && third !== undefined) || (second === "orders" && third !== undefined);
+  // Equipment, and Drive with its Trash (its files viewer opens from these and the records around them).
+  if (first === "equipment" || first === "drive") return true;
   if (first === "chat") return second !== "settings";
   if (first === "kb") return second === undefined || (second !== "new" && second !== "insights" && third === undefined);
   if (first === "paperwork") return Boolean(second);

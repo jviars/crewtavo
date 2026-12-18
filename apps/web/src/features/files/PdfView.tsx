@@ -14,6 +14,7 @@ import type { FileEditor, ViewerFile } from "./files";
 import { loadPdfViewer, type PdfKit } from "./pdfViewer";
 import { StageError, StageLoading, StageMessage, ToolButton, ZoomControls } from "./ViewerParts";
 import styles from "./files.module.css";
+import { msg, t } from "@/lib/i18n";
 
 type Tool = "select" | "highlight" | "text" | "draw";
 type LoadingTask = ReturnType<PdfKit["lib"]["getDocument"]>;
@@ -24,17 +25,17 @@ type Bus = InstanceType<PdfKit["viewer"]["EventBus"]>;
 
 /** Colors for Text and Draw. Set outright: pdf.js's own default follows the page's text color, which is white in dark mode. */
 const COLORS = [
-  { name: "Black", value: "#000000" },
-  { name: "Red", value: "#d4202c" },
-  { name: "Blue", value: "#1d5bd6" },
-  { name: "Green", value: "#2c7a1f" },
+  { name: msg("Black"), value: "#000000" },
+  { name: msg("Red"), value: "#d4202c" },
+  { name: msg("Blue"), value: "#1d5bd6" },
+  { name: msg("Green"), value: "#2c7a1f" },
 ] as const;
 
 const TOOLS = [
-  { tool: "select", label: "Select", icon: "pointer" },
-  { tool: "highlight", label: "Highlight", icon: "highlighter" },
-  { tool: "text", label: "Text", icon: "type" },
-  { tool: "draw", label: "Draw", icon: "pen" },
+  { tool: "select", label: msg("Select"), icon: "pointer" },
+  { tool: "highlight", label: msg("Highlight"), icon: "highlighter" },
+  { tool: "text", label: msg("Text"), icon: "type" },
+  { tool: "draw", label: msg("Draw"), icon: "pen" },
 ] as const;
 
 /** Scales pdf.js works out from the screen, which it redoes when the screen changes size. */
@@ -238,7 +239,7 @@ export default forwardRef<FileEditor, PdfViewProps>(function PdfView({ file, edi
   useImperativeHandle(ref, () => ({
     async save() {
       const o = open.current;
-      if (!o) throw new Error("The PDF is still opening. Try again in a moment.");
+      if (!o) throw new Error(t("The PDF is still opening. Try again in a moment."));
       const { doc, viewer, bus, kit } = o;
       // A note being typed or a line being drawn goes into the document when its tool is put down:
       // back to Select first, and wait for pdf.js to finish switching.
@@ -255,7 +256,7 @@ export default forwardRef<FileEditor, PdfViewProps>(function PdfView({ file, edi
       try {
         bytes = await doc.saveDocument();
       } catch {
-        throw new Error("Couldn't save the changes into this PDF. It may be protected or damaged.");
+        throw new Error(t("Couldn't save the changes into this PDF. It may be protected or damaged."));
       }
       return new Blob([bytes], { type: "application/pdf" });
     },
@@ -272,7 +273,7 @@ export default forwardRef<FileEditor, PdfViewProps>(function PdfView({ file, edi
       setTool(next);
     } catch {
       colorPending.current = false;
-      toast.error("This PDF can't be marked up here.");
+      toast.error(t("This PDF can't be marked up here."));
     }
   };
 
@@ -305,13 +306,13 @@ export default forwardRef<FileEditor, PdfViewProps>(function PdfView({ file, edi
     <div className={styles.pane}>
       {(status === "loading" || ready) && (
         <div className={styles.toolbar} role="toolbar" aria-label="PDF">
-          <div className={styles.group} role="group" aria-label="Pages">
-            <ToolButton icon="chevronLeft" label="Previous page" onClick={() => viewer?.previousPage()} disabled={!ready || page <= 1} />
+          <div className={styles.group} role="group" aria-label={t("Pages")}>
+            <ToolButton icon="chevronLeft" label={t("Previous page")} onClick={() => viewer?.previousPage()} disabled={!ready || page <= 1} />
             <input
               className={`input ${styles.pageInput}`}
               inputMode="numeric"
               enterKeyHint="go"
-              aria-label="Page number"
+              aria-label={t("Page number")}
               value={pageInput}
               disabled={!ready}
               onChange={(e) => setPageInput(e.target.value.replace(/\D/g, "").slice(0, 5))}
@@ -321,8 +322,8 @@ export default forwardRef<FileEditor, PdfViewProps>(function PdfView({ file, edi
                 if (e.key === "Enter") goTo(Number(pageInput));
               }}
             />
-            <span className={styles.pageCount}>of {pages || "–"}</span>
-            <ToolButton icon="chevronRight" label="Next page" onClick={() => viewer?.nextPage()} disabled={!ready || page >= pages} />
+            <span className={styles.pageCount}>{t("of {pages}", { pages: pages || "–" })}</span>
+            <ToolButton icon="chevronRight" label={t("Next page")} onClick={() => viewer?.nextPage()} disabled={!ready || page >= pages} />
           </div>
           <ZoomControls
             percent={scale == null ? null : scale * 100}
@@ -336,35 +337,35 @@ export default forwardRef<FileEditor, PdfViewProps>(function PdfView({ file, edi
           />
           {editing && (
             <>
-              <div className={styles.group} role="group" aria-label="Markup tools">
-                {TOOLS.map((t) => (
-                  <ToolButton key={t.tool} icon={t.icon} label={t.label} showLabel pressed={tool === t.tool} disabled={!toolsReady} onClick={() => choose(t.tool)} />
+              <div className={styles.group} role="group" aria-label={t("Markup tools")}>
+                {TOOLS.map((item) => (
+                  <ToolButton key={item.tool} icon={item.icon} label={t(item.label)} showLabel pressed={tool === item.tool} disabled={!toolsReady} onClick={() => choose(item.tool)} />
                 ))}
               </div>
               {(tool === "text" || tool === "draw") && (
-                <div className={styles.group} role="group" aria-label="Color">
+                <div className={styles.group} role="group" aria-label={t("Color")}>
                   {COLORS.map((c) => (
-                    <button key={c.value} type="button" className={styles.swatch} style={{ color: c.value }} aria-label={c.name} title={c.name} aria-pressed={color === c.value} onClick={() => pickColor(c.value)} />
+                    <button key={c.value} type="button" className={styles.swatch} style={{ color: c.value }} aria-label={t(c.name)} title={t(c.name)} aria-pressed={color === c.value} onClick={() => pickColor(c.value)} />
                   ))}
                 </div>
               )}
-              <div className={styles.group} role="group" aria-label="Undo and redo">
-                <ToolButton icon="undo" label="Undo" onClick={() => act("undo")} disabled={!history.undo} />
-                <ToolButton icon="redo" label="Redo" onClick={() => act("redo")} disabled={!history.redo} />
+              <div className={styles.group} role="group" aria-label={t("Undo and redo")}>
+                <ToolButton icon="undo" label={t("Undo")} onClick={() => act("undo")} disabled={!history.undo} />
+                <ToolButton icon="redo" label={t("Redo")} onClick={() => act("redo")} disabled={!history.redo} />
               </div>
             </>
           )}
         </div>
       )}
       <div className={styles.paneBody}>
-        <div ref={scrollerRef} className={styles.pdfScroller} tabIndex={0} aria-label={`${file.title}, PDF`}>
+        <div ref={scrollerRef} className={styles.pdfScroller} tabIndex={0} aria-label={t("{title}, PDF", { title: file.title })}>
           <div ref={pagesRef} className="pdfViewer" />
         </div>
         {status === "loading" && <StageLoading progress={progress} />}
         {status === "error" && <StageError error={error} onRetry={retry} />}
         {status === "password" && (
-          <StageMessage icon="lock" title="This PDF has a password">
-            It can't be opened here. Download it, then open it with its password on your device.
+          <StageMessage icon="lock" title={t("This PDF has a password")}>
+            {t("It can't be opened here. Download it, then open it with its password on your device.")}
           </StageMessage>
         )}
       </div>
@@ -385,7 +386,7 @@ function applyColor(kit: PdfKit, bus: Bus, viewer: Viewer, value: string) {
 /** pdf.js's own errors as sentences. */
 function friendly(error: unknown): Error {
   const name = (error as { name?: string } | null)?.name;
-  if (name === "InvalidPDFException") return new Error("This PDF is damaged, or it isn't really a PDF. Download it to try another app.");
-  if (name === "ResponseException" || name === "MissingPDFException") return new Error("This file couldn't be loaded. Its link may have expired. Try again.");
-  return error instanceof Error ? error : new Error("Couldn't open this PDF. Try again.");
+  if (name === "InvalidPDFException") return new Error(t("This PDF is damaged, or it isn't really a PDF. Download it to try another app."));
+  if (name === "ResponseException" || name === "MissingPDFException") return new Error(t("This file couldn't be loaded. Its link may have expired. Try again."));
+  return error instanceof Error ? error : new Error(t("Couldn't open this PDF. Try again."));
 }

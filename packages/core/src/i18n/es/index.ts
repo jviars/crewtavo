@@ -13,10 +13,14 @@ import clients from "./clients";
 import common from "./common";
 import dispatch from "./dispatch";
 import documents from "./documents";
+import drive from "./drive";
+import equipment from "./equipment";
 import field from "./field";
+import files from "./files";
 import finance from "./finance";
 import hub from "./hub";
 import inbox from "./inbox";
+import inventory from "./inventory";
 import jobs from "./jobs";
 import messages from "./messages";
 import materials from "./materials";
@@ -35,6 +39,7 @@ import setup from "./setup";
 import shared from "./shared";
 import snow from "./snow";
 import team from "./team";
+import timesheets from "./timesheets";
 import visit from "./visit";
 import { ACTIVITY, SEARCH } from "./activity";
 import { ERRORS } from "./errors";
@@ -42,7 +47,7 @@ import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES, SERVER_NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { automations, beta, booking, clientErrors, clients, common, dispatch, documents, field, finance, hub, inbox, jobs, materials, messages, measure, metrics, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, team, visit };
+export const parts = { automations, beta, booking, clientErrors, clients, common, dispatch, documents, drive, equipment, field, files, finance, hub, inbox, inventory, jobs, materials, messages, measure, metrics, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, team, timesheets, visit };
 
 let installed = false;
 

@@ -3,6 +3,7 @@
  * progress, and the sums behind panning and zooming a picture. Importing this touches nothing on the
  * page, so the viewer's entry (FileViewer.tsx) stays small and the unit tests can load it.
  */
+import { t } from "@/lib/i18n";
 
 /** A stored file the viewer can open: a plan_files row, or the fields of one Drive lists. */
 export interface ViewerFile {
@@ -67,7 +68,7 @@ export interface FileEditor {
 export async function fetchBytes(url: string, { signal, onProgress }: { signal?: AbortSignal; onProgress?: (fraction: number) => void } = {}): Promise<ArrayBuffer> {
   const res = await fetch(url, { signal });
   if (!res.ok) {
-    throw new Error(res.status === 404 || res.status === 400 ? "This file wasn't found. It may have been moved to the Trash." : "Couldn't open this file. Try again.");
+    throw new Error(res.status === 404 || res.status === 400 ? t("This file wasn't found. It may have been moved to the Trash.") : t("Couldn't open this file. Try again."));
   }
   const total = Number(res.headers.get("content-length")) || 0;
   if (!res.body || !total || !onProgress) return res.arrayBuffer();

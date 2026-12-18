@@ -456,3 +456,62 @@ client's name, a typed lost reason or lead source — stays as typed; only the f
 | Renewal / renews | Renovación / se renueva | |
 | Times a term | Veces por plazo | How many of an item a plan includes |
 | Saved report | Informe guardado | Metrics → Saved keeps the views the office saved |
+
+## Chunk 5b: timesheets' pay, dispatch zones, equipment, inventory orders, files and Drive
+
+Office copy uses **tú**. Typed names — a machine, a folder, a file's title, a supplier, a zone, a
+skill — stay as typed, and so does anything written into the business's own data (an expense's
+description, a plan's saved name). Canonical data values (expense categories, order statuses) are
+translated only as they are shown. A spreadsheet someone downloads stays English, as every download
+does. PDFs of orders are business documents for the supplier and stay as they are.
+
+| English | Spanish | Note |
+|---|---|---|
+| Pay (the timesheets tab and what someone is paid) | Pago | "Marca como pagado" for marking a period paid |
+| Pay period | Período de pago | |
+| Mark paid | Marcar como pagado | |
+| Piece pay | Pago por pieza | |
+| Commission | Comisión | Card processing fees stay "comisiones" too; context tells them apart |
+| Rate (a commission's percent) | Tasa | "Agregar una tasa" |
+| Sold work / paid work | Trabajo vendido / trabajo pagado | The commission bases |
+| Quote won (a commission event) | Cotización ganada | Events read as nouns: "Reembolso", never the invoice button's "Reembolsar" |
+| Hours over 40 | Horas sobre 40 | The payroll-service flag; "horas extra" where overtime is meant in general |
+| Mileage | Millaje | Already in the field glossary; trips are "viajes" |
+| Direct deposit / payroll service / check / cash | Depósito directo / servicio de nómina / cheque / efectivo | Pay methods |
+| Zone | Zona | Where a crew works |
+| Skill | Habilidad | "Habilidades" in Settings → Zones and skills |
+| Zip code / postcode / postal code | Código postal | One shared word, as the settings glossary already has it |
+| Machine's hour meter | Medidor de horas | |
+| Odometer | Odómetro | |
+| Reading (a meter's) | Lectura | |
+| Maintenance / service done on a machine | Mantenimiento / servicio | |
+| Repair | Reparación | |
+| In service / in the shop / retired | En servicio / en el taller / retirada | A machine is feminine |
+| Due soon / overdue | Vence pronto / atrasado | As the schedule already has them |
+| Tags (a vehicle's registration stickers) | Placas | US Spanish for the decals; the document kind "registration" is "registro" |
+| Inspection sticker | Inspección | "Sticker de inspección" where it must be exact |
+| Renewal / renew | Renovación / renovar | |
+| Log (an entry of work done) | Registro | Verb: "Registrar"; "Marca como hecho" for logging maintenance done |
+| Upkeep | Mantenimiento | Costs of keeping machines going; category stays canonical English in data |
+| Cost to own | Costo de tenerla | The machine's purchase plus upkeep |
+| Parts order | Pedido de partes | "Pedir" is the verb, as Inventory already has it; the document says "orden de compra" only if a supplier-facing PDF must |
+| Supplier | Proveedor | |
+| Receive (what came of an order) | Recibir | |
+| Restock | Reposición | As Inventory already has it: "nivel de reposición" |
+| Drive | Drive | The app's own name for it stays, like Google Drive |
+| Folder | Carpeta | |
+| File | Archivo | |
+| Upload / download | Subir / descargar | |
+| Attach (a file to a record) | Adjuntar | "Quitar de" for taking it off one |
+| Version | Versión | As shared already has it |
+| Restore | Restaurar | From the Trash |
+| Delete forever | Eliminar para siempre | |
+| Empty Trash | Vaciar la Papelera | |
+| Storage | Almacenamiento | Already in settings |
+| Office only (a file) | Solo oficina | As shared already has it |
+| Import from Google Drive | Importar de Google Drive | Google's own screens stay Google's |
+| Word document / PDF / picture | Documento de Word / PDF / imagen | |
+| Zoom in / out | Acercar / alejar | |
+| Fit to screen | Ajustar a la pantalla | |
+| Page {n} of {m} | Página {n} de {m} | As documents already have it |
+| Highlight / draw / select | Resaltar / dibujar / seleccionar | PDF markup tools |

@@ -89,6 +89,19 @@ export const COVERED = [
   "apps/web/src/features/metrics",
   "apps/web/src/features/memberships",
   ...["plans/plans.ts", "plans/pasteFiles.ts", "subs/memberName.ts"].map((f) => `apps/web/src/features/${f}`),
+  // Timesheets' pay: the periods, commission rates and statements, and the download.
+  ...["PayPeriods.tsx", "Commissions.tsx", "payCsv.ts"].map((f) => `apps/web/src/features/timesheets/${f}`),
+  // Dispatch: zones and skills in Settings, the zone map, and what a job needs.
+  ...["JobNeeds.tsx", "NeedsDialog.tsx", "ZoneMap.tsx", "ZoneSettings.tsx"].map((f) => `apps/web/src/features/dispatch/${f}`),
+  "apps/web/src/features/settings/salesAreas.ts",
+  // Equipment's own screens (the crew's card is with the field app's above).
+  "apps/web/src/features/equipment",
+  // Inventory's order screens: an order's page, the suppliers and order dialogs, and a job's orders.
+  ...["OrderPage.tsx", "OrderDialogs.tsx", "JobOrders.tsx", "ordersData.ts"].map((f) => `apps/web/src/features/inventory/${f}`),
+  // The file viewer: PDFs, pictures and Word documents, their editing and versions.
+  ...["FileViewer.tsx", "FileViewerBody.tsx", "PdfView.tsx", "pdfViewer.ts", "ImageView.tsx", "DocxView.tsx", "DocxEdit.tsx", "ViewerParts.tsx", "files.ts"].map((f) => `apps/web/src/features/files/${f}`),
+  // Drive: company folders, files on clients and jobs, versions, the Trash and the Google import.
+  "apps/web/src/features/drive",
 ];
 
 /** Where t()/msg()/<T> text is read from. */

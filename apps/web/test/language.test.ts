@@ -360,13 +360,13 @@ describe("a language the device can't keep", () => {
 
 describe("the language the page says it's in (<html lang>)", () => {
   it("is Spanish on the crew's screens for someone using Spanish, and English on the office's, which still are", () => {
-    for (const path of ["/field", "/field/visits/v1", "/chat", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/", "/requests", "/requests/r1", "/clients", "/clients/c1", "/clients/duplicates", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts", "/measure", "/paving", "/paving/p1", "/paving/calculator", "/paving/calculator/setup", "/paving/worksheets/w1", "/roofing", "/roofing/r1", "/roofing/packages", "/roofing/catalog", "/packages", "/snow", "/snow/report/v1", "/finance", "/metrics"]) {
+    for (const path of ["/field", "/field/visits/v1", "/chat", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/inventory/orders/o1", "/", "/requests", "/requests/r1", "/clients", "/clients/c1", "/clients/duplicates", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts", "/measure", "/paving", "/paving/p1", "/paving/calculator", "/paving/calculator/setup", "/paving/worksheets/w1", "/roofing", "/roofing/r1", "/roofing/packages", "/roofing/catalog", "/packages", "/snow", "/snow/report/v1", "/finance", "/metrics", "/equipment", "/equipment/e1", "/drive", "/drive/trash"]) {
       expect(screenLang("es", path), path).toBe("es");
       expect(screenLang("en", path), path).toBe("en");
     }
     // The iPad site visit is the homeowner's screen, so it says their language too.
     for (const path of ["/roofing/r1/visit", "/roofing/r1/sign", "/roofing/r1/signed"]) expect(screenLang("es", path), path).toBe("es");
-    for (const path of ["/chat/settings", "/kb/new", "/marketing", "/inventory/orders/o1"]) expect(screenLang("es", path), path).toBe("en");
+    for (const path of ["/chat/settings", "/kb/new", "/marketing"]) expect(screenLang("es", path), path).toBe("en");
     expect(screenLang("es", "/settings", "?tab=profile")).toBe("es");
     expect(screenLang("es", "/settings", "?tab=company")).toBe("es");
     expect(screenLang("es", "/settings", "?tab=team")).toBe("en");
@@ -441,22 +441,22 @@ describe("a client page's language", () => {
 
 describe("dates and times", () => {
   it("are Spanish on the screens that are in Spanish, and English on the office's, for someone using Spanish", () => {
-    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/oauth/consent", "/", "/requests/r1", "/clients", "/clients/c1", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts", "/measure", "/paving", "/paving/p1", "/paving/calculator", "/paving/calculator/setup", "/paving/worksheets/w1", "/roofing", "/roofing/r1", "/roofing/packages", "/roofing/catalog", "/packages", "/snow", "/snow/report/v1", "/finance", "/metrics"]) {
+    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/inventory/orders/o1", "/oauth/consent", "/", "/requests/r1", "/clients", "/clients/c1", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts", "/measure", "/paving", "/paving/p1", "/paving/calculator", "/paving/calculator/setup", "/paving/worksheets/w1", "/roofing", "/roofing/r1", "/roofing/packages", "/roofing/catalog", "/packages", "/snow", "/snow/report/v1", "/finance", "/metrics", "/equipment", "/equipment/e1", "/drive", "/drive/trash"]) {
       expect(screenIntlLocale("es", path), path).toBe("es-US");
       expect(screenIntlLocale("en", path), path).toBe("en-US");
     }
-    for (const path of ["/chat/settings", "/kb/new", "/kb/insights", "/kb/p1/edit", "/equipment", "/subs", "/marketing", "/inventory/orders/o1"]) {
+    for (const path of ["/chat/settings", "/kb/new", "/kb/insights", "/kb/p1/edit", "/subs", "/marketing"]) {
       expect(screenIntlLocale("es", path), path).toBe("en-US");
     }
     expect(onSpanishScreen("/messages")).toBe(true);
     // Settings: the tabs a one-person business opens are in Spanish, the rest of the office's aren't.
-    for (const tab of ["profile", "company", "payments", "schedule", "prices", "memberships", "templates", "contracts", "client-notifications", "email", "calendars"]) {
+    for (const tab of ["profile", "company", "payments", "schedule", "prices", "memberships", "templates", "contracts", "client-notifications", "email", "calendars", "zones"]) {
       expect(onSpanishScreen("/settings", `?tab=${tab}`), tab).toBe(true);
     }
     expect(onSpanishScreen("/settings", "")).toBe(true);
     // An unknown tab opens Company or Profile.
     expect(onSpanishScreen("/settings", "?tab=nothing")).toBe(true);
-    for (const tab of ["address", "hosting", "storage", "team", "roles", "crews", "zones", "sales-areas", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "data", "license"]) {
+    for (const tab of ["address", "hosting", "storage", "team", "roles", "crews", "sales-areas", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "data", "license"]) {
       expect(onSpanishScreen("/settings", `?tab=${tab}`), tab).toBe(false);
     }
   });

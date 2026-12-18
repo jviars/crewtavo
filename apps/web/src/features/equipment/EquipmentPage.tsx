@@ -44,27 +44,29 @@ import {
 import { comingDue, upkeepByMachine, upkeepChange, upkeepTotal, usageRate, type MachineUsage, type Reading, type UpkeepSplit } from "./equipmentFigures";
 import { useNarrow } from "./useNarrow";
 import styles from "./Equipment.module.css";
+import { msg, t } from "@/lib/i18n";
+import { andList } from "@crewtavo/core/andList";
 
 const FILTERS = [
-  { key: "all", label: "In use" },
-  { key: "due", label: "Needs attention" },
-  { key: "in_shop", label: "In the shop" },
-  { key: "retired", label: "Retired" },
+  { key: "all", label: msg("In use") },
+  { key: "due", label: msg("Needs attention") },
+  { key: "in_shop", label: msg("In the shop") },
+  { key: "retired", label: msg("Retired") },
 ] as const;
 type FilterKey = (typeof FILTERS)[number]["key"];
 
 /** What an empty filter says, in the filter's own words. */
-const EMPTY_TITLES: Record<FilterKey, string> = { all: "Nothing in use", due: "Everything is up to date", in_shop: "Nothing in the shop", retired: "Nothing retired" };
+const EMPTY_TITLES: Record<FilterKey, string> = { all: msg("Nothing in use"), due: msg("Everything is up to date"), in_shop: msg("Nothing in the shop"), retired: msg("Nothing retired") };
 
 /** Each kind of equipment's mark in the list: a thing, so a rounded square rather than a face. */
 export const KIND_ICONS: Record<string, IconName> = { truck: "truck", trailer: "truck", mower: "mower", machine: "gauge", tool: "wrench", other: "package" };
 
 type GroupKey = "attention" | "in_shop" | "active" | "retired";
 const GROUPS: Array<{ key: GroupKey; label: string; tone?: GroupTone; icon?: IconName; dot: string }> = [
-  { key: "attention", label: "Needs attention", tone: "danger", icon: "alert", dot: "var(--danger)" },
-  { key: "in_shop", label: "In the shop", dot: "var(--info)" },
-  { key: "active", label: "In service", dot: "var(--job)" },
-  { key: "retired", label: "Retired", dot: "var(--text-4)" },
+  { key: "attention", label: msg("Needs attention"), tone: "danger", icon: "alert", dot: "var(--danger)" },
+  { key: "in_shop", label: msg("In the shop"), dot: "var(--info)" },
+  { key: "active", label: msg("In service"), dot: "var(--job)" },
+  { key: "retired", label: msg("Retired"), dot: "var(--text-4)" },
 ];
 
 /**
@@ -85,14 +87,14 @@ const shortMeter = (value: number | null, meter: Equipment["meter"]) => (value =
 
 /** What's next, as the list says it: "Oil change, 210 miles over", "Registration runs out in 19 days". */
 function nextWords(n: NextUp, today: string) {
-  if (n.paper) return `${n.name} ${n.paper.days_left != null && n.paper.days_left > 30 && n.paper.expires_on ? `runs out ${dayInYear(n.paper.expires_on, today)}` : n.summary.toLowerCase()}`;
-  return `${n.name}, ${n.summary.charAt(0).toLowerCase()}${n.summary.slice(1)}`;
+  if (n.paper) return n.paper.days_left != null && n.paper.days_left > 30 && n.paper.expires_on ? t("{name} runs out {date}", { name: n.name, date: dayInYear(n.paper.expires_on, today) }) : t("{name} {summary}", { name: n.name, summary: n.summary.toLowerCase() });
+  return t("{name}, {summary}", { name: n.name, summary: n.summary.charAt(0).toLowerCase() + n.summary.slice(1) });
 }
 
 /** "the roller and Truck 2", "Truck 2, the paver and 3 more". */
 function names(list: readonly string[]) {
-  if (list.length <= 2) return list.join(" and ");
-  return `${list.slice(0, 2).join(", ")} and ${list.length - 2} more`;
+  if (list.length <= 2) return andList(list, t);
+  return andList([...list.slice(0, 2), t("{count} more", { count: list.length - 2 })], t);
 }
 
 type CrewPick = "all" | "none" | string;
@@ -186,23 +188,24 @@ export function EquipmentPage() {
 
   if (list.isPending) return <InboxPageSkeleton tabs={4} groups={2} />;
 
-  const crewLabel = crew === "all" ? "All crews" : crew === "none" ? "No crew" : crews.find(([id]) => id === crew)?.[1] ?? "All crews";
+  const crewLabel = crew === "all" ? t("All crews") : crew === "none" ? t("No crew") : crews.find(([id]) => id === crew)?.[1] ?? t("All crews");
   const changeNote = (() => {
-    if (change.change == null) return change.now > 0 ? `logged since Jan 1` : "nothing logged since Jan 1";
+    if (change.change == null) return change.now > 0 ? t("logged since Jan 1") : t("nothing logged since Jan 1");
     const pct = Math.round(Math.abs(change.change) * 100);
-    return pct === 0 ? "the same as last year by now" : `${pct}% ${change.change > 0 ? "more" : "less"} than last year by now`;
+    if (pct === 0) return t("the same as last year by now");
+    return change.change > 0 ? t("{pct}% more than last year by now", { pct }) : t("{pct}% less than last year by now", { pct });
   })();
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Equipment" actions={canManage && <Button variant="primary" icon="plus" onClick={() => setParams({ new: "1" }, { replace: true })}>Add equipment</Button>} />
+      <PageHeader title={t("Equipment")} actions={canManage && <Button variant="primary" icon="plus" onClick={() => setParams({ new: "1" }, { replace: true })}>{t("Add equipment")}</Button>} />
 
       {all.length > 0 && (
         <div className={styles.controls}>
-          <div className={styles.chips} role="group" aria-label="Show">
+          <div className={styles.chips} role="group" aria-label={t("Show")}>
             {FILTERS.map((f) => (
               <button key={f.key} type="button" className={styles.chip} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
-                {f.label}
+                {t(f.label)}
                 {(f.key === "all" || counts[f.key] > 0) && <span>{counts[f.key]}</span>}
               </button>
             ))}
@@ -210,38 +213,38 @@ export function EquipmentPage() {
           <span className={styles.grow} />
           {crews.length > 0 && (
             <Menu
-              label="Filter by crew"
-              title="Crew"
+              label={t("Filter by crew")}
+              title={t("Crew")}
               align="end"
               triggerClassName={cx("btn", styles.select)}
               trigger={<>{crewLabel}<Icon name="chevronDown" size={15} /></>}
               items={[
-                { label: "All crews", checked: crew === "all", onSelect: () => setCrew("all") },
+                { label: t("All crews"), checked: crew === "all", onSelect: () => setCrew("all") },
                 ...crews.map(([id, name]) => ({ label: name, checked: crew === id, onSelect: () => setCrew(id) })),
-                { label: "No crew", checked: crew === "none", onSelect: () => setCrew("none") },
+                { label: t("No crew"), checked: crew === "none", onSelect: () => setCrew("none") },
               ]}
             />
           )}
           <div className={styles.search}>
-            <SearchField value={search} onChange={setSearch} placeholder="Search equipment" label="Search equipment: name, make, serial or crew" />
+            <SearchField value={search} onChange={setSearch} placeholder={t("Search equipment")} label={t("Search equipment: name, make, serial or crew")} />
           </div>
         </div>
       )}
 
       {all.length > 0 && (
-        <StatStrip label="Equipment at a glance">
-          <Stat label="In service" value={formatNumber(inService)} note={counts.in_shop ? `${counts.in_shop} in the shop` : `none in the shop`} onClick={counts.in_shop ? () => setFilter("in_shop") : undefined} />
+        <StatStrip label={t("Equipment at a glance")}>
+          <Stat label={t("In service")} value={formatNumber(inService)} note={counts.in_shop ? t.plural(counts.in_shop, { one: "{count} in the shop", other: "{count} in the shop" }, { count: counts.in_shop }) : t("none in the shop")} onClick={counts.in_shop ? () => setFilter("in_shop") : undefined} />
           <Stat
-            label="Overdue"
+            label={t("Overdue")}
             value={formatNumber(overdue.length)}
             tone={overdue.length ? "danger" : undefined}
-            note={overdue.length ? names(overdue.map((e) => e.name)) : "nothing overdue"}
+            note={overdue.length ? names(overdue.map((e) => e.name)) : t("nothing overdue")}
             onClick={overdue.length ? () => setFilter("due") : undefined}
-            title={overdue.length ? "Show what needs attention" : undefined}
+            title={overdue.length ? t("Show what needs attention") : undefined}
           />
-          <Stat label="Due in 30 days" value={formatNumber(soon.length)} note={soonPapers ? `${soonPapers} ${soonPapers === 1 ? "is tags or an inspection" : "are tags or inspections"}` : soon.length ? "all maintenance" : "nothing coming due"} />
-          {showCosts && <Stat label="Upkeep this year" value={upkeep.isPending ? "…" : formatMoney(thisYear.total)} note={upkeep.isPending ? undefined : changeNote} />}
-          {showCosts && thisYear.total > 0 && <Stat label="Repairs" value={`${Math.round((thisYear.repairs / thisYear.total) * 100)}%`} note="of upkeep, the rest is service" />}
+          <Stat label={t("Due in 30 days")} value={formatNumber(soon.length)} note={soonPapers ? t.plural(soonPapers, { one: "{count} is tags or an inspection", other: "{count} are tags or inspections" }, { count: soonPapers }) : soon.length ? t("all maintenance") : t("nothing coming due")} />
+          {showCosts && <Stat label={t("Upkeep this year")} value={upkeep.isPending ? "…" : formatMoney(thisYear.total)} note={upkeep.isPending ? undefined : changeNote} />}
+          {showCosts && thisYear.total > 0 && <Stat label={t("Repairs")} value={`${Math.round((thisYear.repairs / thisYear.total) * 100)}%`} note={t("of upkeep, the rest is service")} />}
         </StatStrip>
       )}
 
@@ -249,9 +252,9 @@ export function EquipmentPage() {
       {all.length > 0 && due.data && papers.data && lines.length > 0 && (
         <section className={styles.section} aria-labelledby="coming-due">
           <div className={styles.head}>
-            <h2 className={styles.h2} id="coming-due">Coming due</h2>
+            <h2 className={styles.h2} id="coming-due">{t("Coming due")}</h2>
             <span className={styles.count}>{lines.length}</span>
-            <span className={styles.headNote}>from when each was last done</span>
+            <span className={styles.headNote}>{t("from when each was last done")}</span>
           </div>
           <ComingDueChart lines={lines} today={today} />
         </section>
@@ -261,19 +264,19 @@ export function EquipmentPage() {
         <ErrorState error={list.error} onRetry={() => list.refetch()} />
       ) : all.length === 0 ? (
         // Add equipment is the page header's button, so it isn't repeated here.
-        <EmptyState icon="truck" title="Keep track of your trucks, mowers and tools">
-          Log engine hours and miles, see what maintenance is coming up, and keep every repair and receipt in one place.
+        <EmptyState icon="truck" title={t("Keep track of your trucks, mowers and tools")}>
+          {t("Log engine hours and miles, see what maintenance is coming up, and keep every repair and receipt in one place.")}
         </EmptyState>
       ) : rows.length === 0 ? (
         term ? (
-          <EmptyState icon="search" title="Nothing matches" action={<Button onClick={() => setSearch("")}>Clear search</Button>} />
+          <EmptyState icon="search" title={t("Nothing matches")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>} />
         ) : (
-          <EmptyState icon={filter === "due" ? "check" : "truck"} title={EMPTY_TITLES[filter]} />
+          <EmptyState icon={filter === "due" ? "check" : "truck"} title={t(EMPTY_TITLES[filter])} />
         )
       ) : narrow ? (
-        <InboxList label="Equipment" className={styles.list} foot={<ListFoot>{rows.length} {rows.length === 1 ? "item" : "items"}</ListFoot>}>
+        <InboxList label={t("Equipment")} className={styles.list} foot={<ListFoot>{t.plural(rows.length, { one: "{count} item", other: "{count} items" }, { count: rows.length })}</ListFoot>}>
           {groupEquipment(rows, next).map((g) => (
-            <InboxGroup key={g.key} label={g.label} count={g.rows.length} tone={g.tone} icon={g.icon}>
+            <InboxGroup key={g.key} label={t(g.label)} count={g.rows.length} tone={g.tone} icon={g.icon}>
               {g.rows.map((e) => {
                 const n = next.get(e.id);
                 const model = [e.year, e.make, e.model].filter(Boolean).join(" ");
@@ -286,8 +289,8 @@ export function EquipmentPage() {
                     badge={model ? <span className="il-num">{model}</span> : undefined}
                     avatar={<Icon name={KIND_ICONS[e.kind] ?? "package"} size={16} />}
                     square
-                    subject={n && e.status !== "retired" ? <span className={styles.dueText} data-tone={n.state === "ok" ? undefined : dueTone(n.state)}>{nextWords(n, today)}</span> : <span className={styles.dueNone}>Nothing due</span>}
-                    meta={[e.crew ? <span className={styles.crew}><i aria-hidden="true" style={{ background: e.crew.color || "var(--fill-3)" }} />{e.crew.name}</span> : "No crew", reading]}
+                    subject={n && e.status !== "retired" ? <span className={styles.dueText} data-tone={n.state === "ok" ? undefined : dueTone(n.state)}>{nextWords(n, today)}</span> : <span className={styles.dueNone}>{t("Nothing due")}</span>}
+                    meta={[e.crew ? <span className={styles.crew}><i aria-hidden="true" style={{ background: e.crew.color || "var(--fill-3)" }} />{e.crew.name}</span> : t("No crew"), reading]}
                   />
                 );
               })}
@@ -298,11 +301,11 @@ export function EquipmentPage() {
         <table className={styles.table}>
           <thead>
             <tr>
-              <th scope="col" style={{ width: showCosts ? "26%" : "30%" }}>Equipment</th>
-              <th scope="col" style={{ width: "14%" }}>Who has it</th>
-              <th scope="col" className={styles.num} style={{ width: "10%" }}>Meter</th>
-              <th scope="col">Next</th>
-              {showCosts && <th scope="col" style={{ width: "17%" }}>Upkeep this year</th>}
+              <th scope="col" style={{ width: showCosts ? "26%" : "30%" }}>{t("Equipment")}</th>
+              <th scope="col" style={{ width: "14%" }}>{t("Who has it")}</th>
+              <th scope="col" className={styles.num} style={{ width: "10%" }}>{t("Meter")}</th>
+              <th scope="col">{t("Next")}</th>
+              {showCosts && <th scope="col" style={{ width: "17%" }}>{t("Upkeep this year")}</th>}
             </tr>
           </thead>
           <tbody>
@@ -311,7 +314,7 @@ export function EquipmentPage() {
               const shown = folded ? g.rows.slice(0, FOLDED) : g.rows;
               return [
                 <tr key={`h-${g.key}`} className={styles.groupHead}>
-                  <th colSpan={showCosts ? 5 : 4} scope="colgroup"><i style={{ background: g.dot }} aria-hidden="true" />{g.label}<span>{g.rows.length}</span></th>
+                  <th colSpan={showCosts ? 5 : 4} scope="colgroup"><i style={{ background: g.dot }} aria-hidden="true" />{t(g.label)}<span>{g.rows.length}</span></th>
                 </tr>,
                 ...shown.map((e) => <MachineRow key={e.id} e={e} n={next.get(e.id)} today={today} upkeep={showCosts ? perMachine.get(e.id) ?? ZERO : null} upMax={upMax} />),
                 g.rows.length > FOLD_AT && (
@@ -319,7 +322,7 @@ export function EquipmentPage() {
                     <td colSpan={showCosts ? 5 : 4}>
                       <button type="button" className={styles.fold} aria-expanded={!folded} onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; })}>
                         <Icon name={folded ? "chevronRight" : "chevronDown"} size={15} />
-                        {folded ? `${g.rows.length - FOLDED} more ${g.label.toLowerCase()}` : "Show less"}
+                        {folded ? t("{count} more {label}", { count: g.rows.length - FOLDED, label: t(g.label).toLowerCase() }) : t("Show less")}
                       </button>
                     </td>
                   </tr>
@@ -342,11 +345,11 @@ function MachineRow({ e, n, today, upkeep, upMax }: { e: Equipment; n: NextUp | 
   const meter = shortMeter(e.meter_reading, e.meter);
   const retired = e.status === "retired";
   const pill = retired ? (
-    <StatusPill label="Retired" tone="muted" />
+    <StatusPill label={t("Retired")} tone="muted" />
   ) : e.status === "in_shop" ? (
-    <span className={styles.pill} data-tone="info">In the shop</span>
+    <span className={styles.pill} data-tone="info">{t("In the shop")}</span>
   ) : n && n.state !== "ok" ? (
-    <span className={styles.pill} data-tone={n.state === "overdue" ? "danger" : "warning"}>{n.state === "overdue" ? "Overdue" : "Due soon"}</span>
+    <span className={styles.pill} data-tone={n.state === "overdue" ? "danger" : "warning"}>{n.state === "overdue" ? t("Overdue") : t("Due soon")}</span>
   ) : null;
   return (
     <tr className={styles.machine}>
@@ -360,13 +363,13 @@ function MachineRow({ e, n, today, upkeep, upMax }: { e: Equipment; n: NextUp | 
         </span>
       </td>
       <td>
-        <span className={styles.crew}><i aria-hidden="true" style={{ background: e.crew ? e.crew.color || "var(--fill-3)" : "var(--text-4)" }} />{e.crew?.name ?? "No crew"}</span>
+        <span className={styles.crew}><i aria-hidden="true" style={{ background: e.crew ? e.crew.color || "var(--fill-3)" : "var(--text-4)" }} />{e.crew?.name ?? t("No crew")}</span>
       </td>
-      <td className={styles.num}>{meter ?? <span className={styles.quiet} aria-label="No meter">—</span>}</td>
+      <td className={styles.num}>{meter ?? <span className={styles.quiet} aria-label={t("No meter")}>—</span>}</td>
       <td>
         <span className={styles.next}>
           {pill}
-          {retired ? null : n ? <span className={pill ? undefined : styles.quiet}>{nextWords(n, today)}</span> : <span className={styles.quiet}>Nothing due</span>}
+          {retired ? null : n ? <span className={pill ? undefined : styles.quiet}>{nextWords(n, today)}</span> : <span className={styles.quiet}>{t("Nothing due")}</span>}
         </span>
       </td>
       {upkeep && (

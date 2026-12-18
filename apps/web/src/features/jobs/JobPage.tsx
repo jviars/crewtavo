@@ -12,7 +12,7 @@ import { featureOn } from "@/components/shell/nav";
 import { AnimatedNumber, MONEY_CENTS } from "@/components/ui/AnimatedNumber";
 import { ClientPreview } from "@/components/ui/ClientPreview";
 import { Button, cx } from "@/components/ui/Button";
-import { confirm } from "@/components/ui/Confirm";
+import { confirm, TYPE_DELETE } from "@/components/ui/Confirm";
 import { DetailColumns, DetailHeader } from "@/components/ui/DetailPage";
 import { Icon } from "@/components/ui/Icon";
 import { ListFoot, MetaLine } from "@/components/ui/InboxList";
@@ -412,7 +412,7 @@ export function JobPage() {
       danger: true,
       hidden: !isOffice || hasInvoices,
       onSelect: async () => {
-        if (await confirm({ title: t("Delete job #{number}?", { number: j.number }), body: t("Its visits, line items and checklists are deleted too. Logged time and expenses are kept. This can't be undone."), confirmLabel: t("Delete job"), danger: true, typeToConfirm: visits.length > 5 ? "delete" : undefined })) remove.mutate();
+        if (await confirm({ title: t("Delete job #{number}?", { number: j.number }), body: t("Its visits, line items and checklists are deleted too. Logged time and expenses are kept. This can't be undone."), confirmLabel: t("Delete job"), danger: true, typeToConfirm: visits.length > 5 ? TYPE_DELETE : undefined })) remove.mutate();
       },
     },
   ];

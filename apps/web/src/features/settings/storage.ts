@@ -229,14 +229,14 @@ export function fullness(share: number | null): "ok" | "warning" | "danger" | "f
 
 /** "12.4 GB of 45 GB used", or "12.4 GB used" with no limit. */
 export function companyLine(o: Pick<StorageOverview, "used_bytes" | "limit_bytes">): string {
-  return o.limit_bytes ? `${formatBytes(o.used_bytes)} of ${formatBytes(o.limit_bytes)} used` : `${formatBytes(o.used_bytes)} used`;
+  return o.limit_bytes ? t("{used} of {limit} used", { used: formatBytes(o.used_bytes), limit: formatBytes(o.limit_bytes) }) : t("{used} used", { used: formatBytes(o.used_bytes) });
 }
 
 /** "You've used 3.1 GB of your 10 GB", for someone with a limit of their own (or their role's). */
 export function personalLine(me: StorageOverview["me"]): string | null {
   if (!me.limit_bytes) return null;
-  if (me.used_bytes >= me.limit_bytes) return `You've used all of your ${formatBytes(me.limit_bytes)}`;
-  return `You've used ${formatBytes(me.used_bytes)} of your ${formatBytes(me.limit_bytes)}`;
+  if (me.used_bytes >= me.limit_bytes) return t("You've used all of your {limit}", { limit: formatBytes(me.limit_bytes) });
+  return t("You've used {used} of your {limit}", { used: formatBytes(me.used_bytes), limit: formatBytes(me.limit_bytes) });
 }
 
 /** A limit in GB for a field: "45", "2.5". */

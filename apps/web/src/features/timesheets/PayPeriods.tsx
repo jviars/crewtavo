@@ -30,14 +30,14 @@ import { Stat, StatStrip } from "@/components/ui/StatStrip";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { addDaysIso, englishDateLocale, formatMoney, formatMoneyCents, todayIn } from "@/lib/format";
+import { addDaysIso, dateLocale, formatMoney, formatMoneyCents, todayIn } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { memberName } from "../subs/memberName";
 import { distanceLabel } from "./mileageData";
 import { owedFor, PAY_COLUMNS, payParts, payRows, pieceJobs, totalOf, waitingFor, type PayPart, type PayPerson } from "./payCsv";
 import type { TeamMember } from "./weekData";
-import { inEnglish, t } from "@/lib/i18n";
+import { inEnglish, msg, t } from "@/lib/i18n";
 import styles from "./Timesheets.module.css";
 import { Select } from "@/components/ui/Select";
 import { CommissionRates, CommissionStatement } from "./Commissions";
@@ -47,28 +47,29 @@ interface Summary { from: string; to: string; period_id: string | null; status: 
 interface Period { id: string; starts_on: string; ends_on: string; status: string; paid_at?: string | null; paid_total: number; lines: Array<{ user_id: string; name: string; paid_at?: string | null }> }
 
 /** How the company pays breaks (Settings → Company), as the note under a period says it. */
-const BREAK_RULE: Record<BreakPay, string> = {
-  short_paid: `Breaks of ${SHORT_BREAK_MINUTES} minutes or less are paid; longer ones aren't.`,
-  paid: "Breaks are paid.",
-  unpaid: "Breaks aren't paid.",
-};
+const breakRuleWords = (kind: BreakPay) =>
+  kind === "short_paid"
+    ? t("Breaks of {minutes} minutes or less are paid; longer ones aren't.", { minutes: SHORT_BREAK_MINUTES })
+    : kind === "paid"
+      ? t("Breaks are paid.")
+      : t("Breaks aren't paid.");
 
 const METHODS = [
-  ["direct_deposit", "Direct deposit"],
-  ["payroll_service", "Payroll service"],
-  ["check", "Check"],
-  ["cash", "Cash"],
-  ["other", "Other"],
+  ["direct_deposit", msg("Direct deposit")],
+  ["payroll_service", msg("Payroll service")],
+  ["check", msg("Check")],
+  ["cash", msg("Cash")],
+  ["other", msg("Other")],
 ] as const;
-const methodLabel = (m: string | null) => METHODS.find(([k]) => k === m)?.[1] ?? m ?? "";
-const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(englishDateLocale(), { month: "short", day: "numeric", timeZone: "UTC" });
+const methodLabel = (m: string | null) => { const hit = METHODS.find(([k]) => k === m); return hit ? t(hit[1]) : m ?? ""; };
+const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone: "UTC" });
 
 /** Each part of pay: its color (Timesheets.module.css), its name in the key and in a person's words, and how its money reads. */
 const PARTS: Record<PayPart, { color: string; key: string; words: string; money: (n: number) => string }> = {
-  hourly: { color: "var(--ts-hourly)", key: "Hourly", words: "hourly", money: formatMoney },
-  piece: { color: "var(--ts-piece)", key: "Piece pay", words: "piece pay", money: formatMoney },
-  commission: { color: "var(--ts-commission)", key: "Commission", words: "commission", money: formatMoney },
-  mileage: { color: "var(--ts-miles)", key: "Mileage", words: "mileage", money: formatMoney },
+  hourly: { color: "var(--ts-hourly)", key: msg("Hourly"), words: msg("hourly"), money: formatMoney },
+  piece: { color: "var(--ts-piece)", key: msg("Piece pay"), words: msg("piece pay"), money: formatMoney },
+  commission: { color: "var(--ts-commission)", key: msg("Commission"), words: msg("commission"), money: formatMoney },
+  mileage: { color: "var(--ts-miles)", key: msg("Mileage"), words: msg("mileage"), money: formatMoney },
 };
 const signedMoney = (n: number) => (n < 0 ? `−${formatMoney(-n)}` : formatMoney(n));
 
@@ -79,11 +80,11 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
   const today = todayIn(tz);
   const lastMonday = addDaysIso(mondayOf(today), -7);
   const presets = [
-    { label: "Last week", from: lastMonday, to: addDaysIso(lastMonday, 6) },
-    { label: "This week", from: mondayOf(today), to: addDaysIso(mondayOf(today), 6) },
-    { label: "Last 2 weeks", from: addDaysIso(lastMonday, -7), to: addDaysIso(lastMonday, 6) },
-    { label: "This month", from: `${today.slice(0, 7)}-01`, to: addDaysIso(`${addDaysIso(`${today.slice(0, 7)}-01`, 32).slice(0, 7)}-01`, -1) },
-    { label: "Last month", from: `${addDaysIso(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`, to: addDaysIso(`${today.slice(0, 7)}-01`, -1) },
+    { label: t("Last week"), from: lastMonday, to: addDaysIso(lastMonday, 6) },
+    { label: t("This week"), from: mondayOf(today), to: addDaysIso(mondayOf(today), 6) },
+    { label: t("Last 2 weeks"), from: addDaysIso(lastMonday, -7), to: addDaysIso(lastMonday, 6) },
+    { label: t("This month"), from: `${today.slice(0, 7)}-01`, to: addDaysIso(`${addDaysIso(`${today.slice(0, 7)}-01`, 32).slice(0, 7)}-01`, -1) },
+    { label: t("Last month"), from: `${addDaysIso(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`, to: addDaysIso(`${today.slice(0, 7)}-01`, -1) },
   ];
   const [range, setRange] = useState({ from: presets[0].from, to: presets[0].to });
   const [marking, setMarking] = useState(false);
@@ -98,7 +99,7 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
     queryClient.invalidateQueries({ queryKey: ["pay-periods", session.company.id] });
   };
   const unmark = useMutation({
-    meta: { success: "Paid mark taken back. Their time can be changed again." },
+    meta: { success: t("Paid mark taken back. Their time can be changed again.") },
     mutationFn: () => api.post("/pay/unmark-paid", range),
     onSuccess: refresh,
   });
@@ -122,7 +123,7 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
   const mileage = (d?.mileage_amount ?? 0) > 0 || d?.mileage_rate != null;
   const perUnit = (rate: number) => (rate < 1 ? `${Math.round(rate * 1000) / 10}¢` : formatMoneyCents(rate));
   const exportCsv = () => d && downloadCsv(`pay-${d.from}-to-${d.to}.csv`, inEnglish(() => toCsv(payRows(d.people, methodLabel), [...PAY_COLUMNS])));
-  const takeBack = async () => (await confirm({ title: "Take back the paid mark?", body: "Everyone in this period goes back to not paid, and their time can be changed again. Nothing is paid or refunded.", confirmLabel: "Take it back" })) && unmark.mutate();
+  const takeBack = async () => (await confirm({ title: t("Take back the paid mark?"), body: t("Everyone in this period goes back to not paid, and their time can be changed again. Nothing is paid or refunded."), confirmLabel: t("Take it back") })) && unmark.mutate();
   const preset = presets.find((p) => p.from === range.from && p.to === range.to)?.label ?? "";
   const member = (id: string) => team.find((m) => m.user_id === id);
   const face = (id: string, name: string) => (
@@ -132,8 +133,8 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
   const roleLine = (id: string) => {
     const m = member(id);
     if (!m) return null;
-    const role = m.role && m.role in ROLE_LABELS && !m.sub ? ROLE_LABELS[m.role as Role] : null;
-    return [role, m.labor_rate ? `${formatMoneyCents(Number(m.labor_rate)).replace(/\.00$/, "")} an hour` : null].filter(Boolean).join(" · ") || null;
+    const role = m.role && m.role in ROLE_LABELS && !m.sub ? t(ROLE_LABELS[m.role as Role]) : null;
+    return [role, m.labor_rate ? t("{rate} an hour", { rate: formatMoneyCents(Number(m.labor_rate)).replace(/\.00$/, "") }) : null].filter(Boolean).join(" · ") || null;
   };
   // Their week with the time still to approve: the week of the first entry in the period not yet approved.
   const openWeek = async (userId: string) => {
@@ -144,7 +145,7 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
       const first = unwrap(await supabase().from("time_entries").select("started_at").eq("company_id", session.company.id).eq("user_id", userId).is("approved_at", null).gte("started_at", start).lt("started_at", end).order("started_at").limit(1));
       onOpenWeek(userId, mondayOf(first[0] ? localDate(new Date(first[0].started_at), tz) : range.from));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't open their week.");
+      toast.error(error instanceof Error ? error.message : t("Couldn't open their week."));
     } finally {
       setOpening(null);
     }
@@ -153,15 +154,15 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
   const actions = (
     <>
       <Menu
-        title="Pay"
+        title={t("Pay")}
         items={[
-          { label: "Download as spreadsheet", icon: "download", hidden: !d?.people.length, onSelect: exportCsv },
-          { label: "Commission rates", icon: "percent", onSelect: () => setRates(true) },
+          { label: t("Download as spreadsheet"), icon: "download", hidden: !d?.people.length, onSelect: exportCsv },
+          { label: t("Commission rates"), icon: "percent", onSelect: () => setRates(true) },
           { separator: true, hidden: !anyPaid },
-          { label: "Take back paid", icon: "undo", hidden: !anyPaid, disabled: unmark.isPending, onSelect: () => void takeBack() },
+          { label: t("Take back paid"), icon: "undo", hidden: !anyPaid, disabled: unmark.isPending, onSelect: () => void takeBack() },
         ]}
       />
-      {d && unpaid.length > 0 && <Button variant="primary" icon="check" disabled={waiting.length > 0} title={waiting.length ? "Approve everyone's time first" : undefined} onClick={() => setMarking(true)}>Mark paid</Button>}
+      {d && unpaid.length > 0 && <Button variant="primary" icon="check" disabled={waiting.length > 0} title={waiting.length ? t("Approve everyone's time first") : undefined} onClick={() => setMarking(true)}>{t("Mark paid")}</Button>}
     </>
   );
 
@@ -183,70 +184,70 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
       {header(actions)}
       <div className={cx(styles.page, "m-grouped")}>
         <div className={styles.periodBar}>
-          <div className={styles.periodChips} role="group" aria-label="Period">
+          <div className={styles.periodChips} role="group" aria-label={t("Period")}>
             {presets.map((p) => (
               <button key={p.label} type="button" className={styles.periodChip} aria-pressed={preset === p.label} onClick={() => setRange({ from: p.from, to: p.to })}>{p.label}</button>
             ))}
           </div>
           <div className={styles.dates}>
-            <input className="input" type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} aria-label="From" />
-            <span className="muted">to</span>
-            <input className="input" type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} aria-label="To" />
+            <input className="input" type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} aria-label={t("From")} />
+            <span className="muted">{t("to")}</span>
+            <input className="input" type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} aria-label={t("To")} />
           </div>
         </div>
 
         {summary.isPending && <Loading className={styles.page}><StatsSkeleton count={4} /><SectionSkeleton rows={4} /></Loading>}
         {summary.error && <ErrorState error={summary.error} onRetry={() => summary.refetch()} />}
-        {d && !d.people.length && <div className={styles.empty}><EmptyState icon="clock" title={mileage ? "No time, piece pay, commission or mileage in this period" : "No time, piece pay or commission in this period"} /></div>}
+        {d && !d.people.length && <div className={styles.empty}><EmptyState icon="clock" title={mileage ? t("No time, piece pay, commission or mileage in this period") : t("No time, piece pay or commission in this period")} /></div>}
         {d && d.people.length > 0 && (
           <>
-            <StatStrip label={`Pay for ${dayLabel(d.from)} – ${dayLabel(d.to)}`}>
-              <Stat label="Approved hours" value={`${d.hours.toFixed(2)} h`} note={d.overtime_hours > 0 ? `${d.overtime_hours.toFixed(1)} h over 40, for your payroll service` : `${dayLabel(d.from)} – ${dayLabel(d.to)}`} />
+            <StatStrip label={t("Pay for {from} – {to}", { from: dayLabel(d.from), to: dayLabel(d.to) })}>
+              <Stat label={t("Approved hours")} value={`${d.hours.toFixed(2)} h`} note={d.overtime_hours > 0 ? t("{hours} h over 40, for your payroll service", { hours: d.overtime_hours.toFixed(1) }) : `${dayLabel(d.from)} – ${dayLabel(d.to)}`} />
               <Stat
-                label="Pay"
+                label={t("Pay")}
                 value={formatMoney(d.amount)}
-                note={piece || commission ? [piece && `${formatMoney(d.piece_amount)} piece pay`, commission && `${formatMoneyCents(d.commission_amount ?? 0)} commission`].filter(Boolean).join(" · ") : "At each person's rate"}
+                note={piece || commission ? [piece && t("{amount} piece pay", { amount: formatMoney(d.piece_amount) }), commission && t("{amount} commission", { amount: formatMoneyCents(d.commission_amount ?? 0) })].filter(Boolean).join(" · ") : t("At each person's rate")}
               />
-              {mileage && <Stat label="Mileage paid back" value={formatMoneyCents(d.mileage_amount ?? 0)} note={`${distanceLabel(d.mileage_distance ?? 0, unit)}${d.mileage_rate != null ? ` at ${perUnit(d.mileage_rate)}` : ""}`} />}
-              <Stat label="Still to pay" value={formatMoney(stillOwed)} note={owed.length ? `${owed.length} ${owed.length === 1 ? "person" : "people"}` : "Everyone's paid"} />
+              {mileage && <Stat label={t("Mileage paid back")} value={formatMoneyCents(d.mileage_amount ?? 0)} note={d.mileage_rate != null ? t("{distance} at {rate}", { distance: distanceLabel(d.mileage_distance ?? 0, unit), rate: perUnit(d.mileage_rate) }) : distanceLabel(d.mileage_distance ?? 0, unit)} />}
+              <Stat label={t("Still to pay")} value={formatMoney(stillOwed)} note={owed.length ? t.plural(owed.length, { one: "{count} person", other: "{count} people" }, { count: owed.length }) : t("Everyone's paid")} />
             </StatStrip>
             {ownLeft && (
               <div className="callout callout-info">
                 <Icon name="info" size={16} />
-                <div className="grow">An owner marks your own pay paid.</div>
+                <div className="grow">{t("An owner marks your own pay paid.")}</div>
               </div>
             )}
             {waiting.length > 0 && (
               <div className={styles.warn} role="status">
                 <Icon name="alert" size={18} />
                 <span className={styles.warnText}>
-                  Approve everyone&apos;s time before marking the period paid.{" "}
+                  {t("Approve everyone's time before marking the period paid.")}{" "}
                   {waiting.map((p, i) => (
                     <Fragment key={p.user_id}>
-                      {i > 0 && (i === waiting.length - 1 ? " and " : ", ")}
-                      {waiting.length > 1 ? openButton(p, <b>{p.name}</b>) : <b>{p.name}</b>} {p.running ? "has a clock running" : `has ${p.unapproved_hours.toFixed(2)} h not approved`}
+                      {i > 0 && (i === waiting.length - 1 ? t(" and ") : ", ")}
+                      {waiting.length > 1 ? openButton(p, <b>{p.name}</b>) : <b>{p.name}</b>} {p.running ? t("has a clock running") : t("has {hours} h not approved", { hours: p.unapproved_hours.toFixed(2) })}
                     </Fragment>
                   ))}
                   .
                 </span>
-                {waiting.length === 1 && openButton(waiting[0]!, "Open their week")}
+                {waiting.length === 1 && openButton(waiting[0]!, t("Open their week"))}
               </div>
             )}
 
             <section aria-labelledby="pay-people">
               <div className={styles.sectionHead}>
-                <h2 id="pay-people">People <span className={styles.count}>{people.length}</span></h2>
-                {commission && <span>choose Statement to see someone&apos;s commission</span>}
+                <h2 id="pay-people">{t("People")} <span className={styles.count}>{people.length}</span></h2>
+                {commission && <span>{t("choose Statement to see someone's commission")}</span>}
               </div>
               <table className={styles.payTable}>
-                <caption className="sr-only">{`Pay for ${dayLabel(d.from)} – ${dayLabel(d.to)}`}</caption>
+                <caption className="sr-only">{t("Pay for {from} – {to}", { from: dayLabel(d.from), to: dayLabel(d.to) })}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Person</th>
-                    <th scope="col">Approved hours</th>
-                    <th scope="col">Made up of</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" className={styles.num}>Pay</th>
+                    <th scope="col">{t("Person")}</th>
+                    <th scope="col">{t("Approved hours")}</th>
+                    <th scope="col">{t("Made up of")}</th>
+                    <th scope="col">{t("Status")}</th>
+                    <th scope="col" className={styles.num}>{t("Pay")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -255,14 +256,14 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
                     const regular = Math.max(0, p.hours - p.overtime_hours);
                     const words = [
                       // Someone paid only commission (an owner selling, say) has no hourly pay to show.
-                      ...(p.hours > 0 || p.hourly_amount !== 0 ? [`${PARTS.hourly.money(p.hourly_amount)} ${PARTS.hourly.words}`] : []),
-                      ...(piece ? [p.piece_amount > 0 ? `${formatMoney(p.piece_amount)} piece pay` : "no piece pay"] : []),
-                      ...((p.commission_amount ?? 0) !== 0 ? [`${signedMoney(p.commission_amount)} commission`] : []),
-                      ...((p.mileage_amount ?? 0) > 0 ? [`${formatMoney(p.mileage_amount!)} mileage`] : []),
+                      ...(p.hours > 0 || p.hourly_amount !== 0 ? [t("{amount} hourly", { amount: PARTS.hourly.money(p.hourly_amount) })] : []),
+                      ...(piece ? [p.piece_amount > 0 ? t("{amount} piece pay", { amount: formatMoney(p.piece_amount) }) : t("no piece pay")] : []),
+                      ...((p.commission_amount ?? 0) !== 0 ? [t("{amount} commission", { amount: signedMoney(p.commission_amount) })] : []),
+                      ...((p.mileage_amount ?? 0) > 0 ? [t("{amount} mileage", { amount: formatMoney(p.mileage_amount!) })] : []),
                     ];
                     const quiet = [
-                      (p.already_paid_hours ?? 0) > 0 && `${p.already_paid_hours!.toFixed(2)} h already paid`,
-                      p.break_hours > 0 && `${p.break_hours.toFixed(1)} h unpaid breaks`,
+                      (p.already_paid_hours ?? 0) > 0 && t("{hours} h already paid", { hours: p.already_paid_hours!.toFixed(2) }),
+                      p.break_hours > 0 && t("{hours} h unpaid breaks", { hours: p.break_hours.toFixed(1) }),
                     ].filter(Boolean).join(" · ");
                     return (
                       <tr key={p.user_id}>
@@ -277,11 +278,11 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
                         </th>
                         <td className={styles.payHoursCell}>
                           <span className={styles.payHours}>
-                            <span><b>{p.hours.toFixed(2)} h</b>{p.overtime_hours > 0 ? ` · ${p.overtime_hours.toFixed(1)} over 40` : ""}</span>
+                            <span><b>{p.hours.toFixed(2)} h</b>{p.overtime_hours > 0 ? t(" · {hours} over 40", { hours: p.overtime_hours.toFixed(1) }) : ""}</span>
                             <span
                               className={styles.hoursBar}
                               role="img"
-                              aria-label={[`${regular.toFixed(2)} h at their rate`, p.overtime_hours > 0 && `${p.overtime_hours.toFixed(2)} h over 40`, p.unapproved_hours > 0 && `${p.unapproved_hours.toFixed(2)} h not approved`].filter(Boolean).join(", ")}
+                              aria-label={[t("{hours} h at their rate", { hours: regular.toFixed(2) }), p.overtime_hours > 0 && t("{hours} h over 40", { hours: p.overtime_hours.toFixed(2) }), p.unapproved_hours > 0 && t("{hours} h not approved", { hours: p.unapproved_hours.toFixed(2) })].filter(Boolean).join(", ")}
                             >
                               {regular > 0 && <i style={{ width: pct(regular, widestHours), background: "var(--ts-hourly)" }} />}
                               {p.overtime_hours > 0 && <i style={{ width: pct(p.overtime_hours, widestHours), background: "var(--ts-over)" }} />}
@@ -298,21 +299,21 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
                               </span>
                             )}
                             <span>
-                              {words.join(" · ") || "Nothing yet"}
-                              {(p.commission?.length ?? 0) > 0 && <> · <button type="button" className={styles.linkButton} onClick={() => setStatementOf(p)}>Statement</button></>}
+                              {words.join(" · ") || t("Nothing yet")}
+                              {(p.commission?.length ?? 0) > 0 && <> · <button type="button" className={styles.linkButton} onClick={() => setStatementOf(p)}>{t("Statement")}</button></>}
                             </span>
                             {p.piece.length > 0 && <small className={styles.pieceJobs} title={pieceJobs(p, formatMoneyCents)}>{pieceJobs(p, formatMoneyCents)}</small>}
                           </span>
                         </td>
                         <td className={styles.payStatus}>
                           {p.paid ? (
-                            <span className={styles.chip} data-tone="good" title={[methodLabel(p.paid.method), p.paid.reference].filter(Boolean).join(" · ")}>{`Paid ${formatMoney(p.paid.paid_amount)}`}</span>
+                            <span className={styles.chip} data-tone="good" title={[methodLabel(p.paid.method), p.paid.reference].filter(Boolean).join(" · ")}>{t("Paid {amount}", { amount: formatMoney(p.paid.paid_amount) })}</span>
                           ) : p.unapproved_hours > 0 || p.running ? (
-                            <span className={styles.chip} data-tone="amber">{p.running ? "Clock running" : `${p.unapproved_hours.toFixed(2)} h to approve`}</span>
+                            <span className={styles.chip} data-tone="amber">{p.running ? t("Clock running") : t("{hours} h to approve", { hours: p.unapproved_hours.toFixed(2) })}</span>
                           ) : owedFor(p) ? (
-                            <span className={styles.chip}>Not paid yet</span>
+                            <span className={styles.chip}>{t("Not paid yet")}</span>
                           ) : (p.already_paid_hours ?? 0) > 0 ? (
-                            <span className={styles.chip} data-tone="good">Already paid</span>
+                            <span className={styles.chip} data-tone="good">{t("Already paid")}</span>
                           ) : null}
                         </td>
                         <td className={cx(styles.num, styles.payAmount)}>{formatMoneyCents(totalOf(p))}</td>
@@ -322,7 +323,7 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td>{people.length} {people.length === 1 ? "person" : "people"}</td>
+                    <td>{t.plural(people.length, { one: "{count} person", other: "{count} people" }, { count: people.length })}</td>
                     <td>{totalHours.toFixed(2)} h</td>
                     <td />
                     <td />
@@ -331,18 +332,24 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
                 </tfoot>
               </table>
               <div className={styles.key}>
-                {shownParts.map((k) => <span key={k}><i style={{ background: PARTS[k].color }} />{PARTS[k].key}</span>)}
-                {anyOver && <span><i className={styles.keyLine} style={{ background: "var(--ts-over)" }} />Hours over 40</span>}
-                {anyWaiting && <span><i data-waiting="" />Not approved</span>}
+                {shownParts.map((k) => <span key={k}><i style={{ background: PARTS[k].color }} />{t(PARTS[k].key)}</span>)}
+                {anyOver && <span><i className={styles.keyLine} style={{ background: "var(--ts-over)" }} />{t("Hours over 40")}</span>}
+                {anyWaiting && <span><i data-waiting="" />{t("Not approved")}</span>}
               </div>
               <p className={styles.note}>
-                Approved time at each person&apos;s pay rate{piece ? ", plus piece pay for work done on jobs in this period" : ""}{commission ? ", plus commission earned in it" : ""}. {BREAK_RULE[breakPay(session.company.settings)]}{" "}
-                {d.overtime_note ?? "Hours over 40 in a week are shown for your payroll service; the amounts here are at straight time."}{" "}
-                {STATE_OVERTIME_NOTE}
-                {d.people.some((p) => (p.already_paid_hours ?? 0) > 0) && " Hours already paid with another period aren't counted again."}
-                {d.mileage_rate != null && ` Business trips in their own cars are paid back on top, at ${perUnit(d.mileage_rate)} a${unit === "mi" ? " mile" : " kilometre"}; trips in a company truck aren't.`}
+                {piece && commission
+                  ? t("Approved time at each person's pay rate, plus piece pay for work done on jobs in this period, plus commission earned in it.")
+                  : piece
+                    ? t("Approved time at each person's pay rate, plus piece pay for work done on jobs in this period.")
+                    : commission
+                      ? t("Approved time at each person's pay rate, plus commission earned in it.")
+                      : t("Approved time at each person's pay rate.")}{" "}{breakRuleWords(breakPay(session.company.settings))}{" "}
+                {t(d.overtime_note ?? msg("Hours over 40 in a week are shown for your payroll service; the amounts here are at straight time."))}{" "}
+                {t(STATE_OVERTIME_NOTE)}
+                {d.people.some((p) => (p.already_paid_hours ?? 0) > 0) && t(" Hours already paid with another period aren't counted again.")}
+                {d.mileage_rate != null && (unit === "mi" ? t(" Business trips in their own cars are paid back on top, at {rate} a mile; trips in a company truck aren't.", { rate: perUnit(d.mileage_rate) }) : t(" Business trips in their own cars are paid back on top, at {rate} a kilometre; trips in a company truck aren't.", { rate: perUnit(d.mileage_rate) }))}
                 {(d.mileage_carried ?? 0) > 0 && ` ${t("{distance} of the mileage is from trips logged for days that had already been paid, so this period pays them back.", { distance: distanceLabel(d.mileage_carried!, unit) })}`}
-                {" "}Crewtavo moves no money: mark the period paid once you&apos;ve paid everyone.
+                {" "}{t("Crewtavo moves no money: mark the period paid once you've paid everyone.")}
               </p>
             </section>
           </>
@@ -351,7 +358,7 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
         {Boolean(history.data?.length) && (
           <section aria-labelledby="pay-paid">
             <div className={styles.sectionHead}>
-              <h2 id="pay-paid">Paid periods <span className={styles.count}>{history.data!.length}</span></h2>
+              <h2 id="pay-paid">{t("Paid periods")} <span className={styles.count}>{history.data!.length}</span></h2>
             </div>
             <div className={styles.paidList}>
               {history.data!.map((p) => {
@@ -359,8 +366,8 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
                 return (
                   <button key={p.id} type="button" className={styles.paidRow} aria-current={p.starts_on === range.from && p.ends_on === range.to ? "true" : undefined} onClick={() => setRange({ from: p.starts_on, to: p.ends_on })}>
                     <b>{dayLabel(p.starts_on)} – {dayLabel(p.ends_on)}</b>
-                    <span className={styles.quiet}>{at ? `Marked paid ${dayLabel(localDate(new Date(at), tz))}` : ""}{p.status === "paid" ? "" : `${at ? " · " : ""}Partly paid`}</span>
-                    <span className={styles.quiet}>{p.lines.length} {p.lines.length === 1 ? "person" : "people"}</span>
+                    <span className={styles.quiet}>{at ? t("Marked paid {date}", { date: dayLabel(localDate(new Date(at), tz)) }) : ""}{p.status === "paid" ? "" : `${at ? " · " : ""}${t("Partly paid")}`}</span>
+                    <span className={styles.quiet}>{t.plural(p.lines.length, { one: "{count} person", other: "{count} people" }, { count: p.lines.length })}</span>
                     <b className={styles.num}>{formatMoneyCents(p.paid_total)}</b>
                   </button>
                 );
@@ -372,7 +379,7 @@ export function PayPeriods({ header, team, onOpenWeek }: { header: (actions: Rea
 
       {marking && d && <MarkPaidDialog summary={d} people={unpaid} onClose={() => setMarking(false)} onSaved={refresh} />}
       {statementOf && d && (
-        <CommissionStatement name={statementOf.name} from={d.from} to={d.to} range={`${dayLabel(d.from)} – ${dayLabel(d.to)}`} entries={statementOf.commission ?? []} onClose={() => setStatementOf(null)} />
+        <CommissionStatement name={statementOf.name} from={d.from} to={d.to} range={t("{from} – {to}", { from: dayLabel(d.from), to: dayLabel(d.to) })} entries={statementOf.commission ?? []} onClose={() => setStatementOf(null)} />
       )}
       {rates && <CommissionRates onClose={() => setRates(false)} />}
     </>
@@ -387,7 +394,7 @@ function MarkPaidDialog({ summary, people, onClose, onSaved }: { summary: Summar
   const total = people.reduce((s, p) => s + totalOf(p), 0);
   const trips = people.some((p) => (p.mileage_amount ?? 0) > 0);
   const save = useMutation({
-    meta: { inline: true, success: `Marked ${people.length} ${people.length === 1 ? "person" : "people"} paid` },
+    meta: { inline: true, success: t.plural(people.length, { one: "Marked {count} person paid", other: "Marked {count} people paid" }, { count: people.length }) },
     mutationFn: () => api.post("/pay/mark-paid", { from: summary.from, to: summary.to, user_ids: people.map((p) => p.user_id), method, reference: reference.trim() || null, paid_on: paidOn }),
     onSuccess: () => {
       onSaved();
@@ -395,20 +402,26 @@ function MarkPaidDialog({ summary, people, onClose, onSaved }: { summary: Summar
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Mark paid" description={`${people.length} ${people.length === 1 ? "person" : "people"}, ${formatMoney(total)}. Record this after you've paid them: Crewtavo doesn't send money. Their time, piece pay${trips ? ", commission and trips" : " and commission"} in this period are then locked.`}>
+    <Dialog open onClose={onClose} title={t("Mark paid")} description={[
+            t.plural(people.length, { one: "{count} person, {total}.", other: "{count} people, {total}." }, { count: people.length, total: formatMoney(total) }),
+            t("Record this after you've paid them: Crewtavo doesn't send money."),
+            trips
+              ? t("Their time, piece pay, commission and trips in this period are then locked.")
+              : t("Their time, piece pay and commission in this period are then locked."),
+          ].join(" ")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="How they were paid">
+        <Field label={t("How they were paid")}>
           <Select className="select" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
-            {METHODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {METHODS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
           </Select>
         </Field>
-        <Field label="Reference" optional hint="A check number or your payroll run's ID."><input className="input" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={200} /></Field>
-        <Field label="Paid on"><input className="input" type="date" value={paidOn} onChange={(e) => e.target.value && setPaidOn(e.target.value)} /></Field>
+        <Field label={t("Reference")} optional hint={t("A check number or your payroll run's ID.")}><input className="input" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={200} /></Field>
+        <Field label={t("Paid on")}><input className="input" type="date" value={paidOn} onChange={(e) => e.target.value && setPaidOn(e.target.value)} /></Field>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Mark paid</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Mark paid")}</Button>
         </div>
       </form>
     </Dialog>

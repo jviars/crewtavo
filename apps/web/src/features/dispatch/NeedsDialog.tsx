@@ -1,7 +1,7 @@
 /**
  * The skills a service or a job needs (service_skills, job_skills): picked from the business's skills
  * (Settings → Zones and skills), saved as what changed. A job also needs its services' skills, shown
- * here and changed on the service. Office screen: English.
+ * here and changed on the service.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
@@ -14,6 +14,7 @@ import { supabase, unwrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { refreshDispatch, skillNames, type Skill } from "./dispatchData";
 import styles from "./dispatch.module.css";
+import { t, T } from "@/lib/i18n";
 
 type Target = { table: "service_skills"; column: "service_id"; id: string } | { table: "job_skills"; column: "job_id"; id: string };
 
@@ -32,7 +33,7 @@ export function NeedsDialog({ title, target, skills, had, fromServices = [], onC
   const queryClient = useQueryClient();
   const [picked, setPicked] = useState(had);
   const save = useMutation({
-    meta: { inline: true, success: "Skills saved" },
+    meta: { inline: true, success: t("Skills saved") },
     mutationFn: async () => {
       const db = supabase();
       const gone = had.filter((s) => !picked.includes(s));
@@ -49,24 +50,24 @@ export function NeedsDialog({ title, target, skills, had, fromServices = [], onC
   });
   const inherited = fromServices.filter((s) => !picked.includes(s));
   return (
-    <Dialog open onClose={onClose} title={title} description="The schedule warns when neither a visit's crew nor anyone on it has one of these, and suggests crews that do.">
+    <Dialog open onClose={onClose} title={title} description={t("The schedule warns when neither a visit's crew nor anyone on it has one of these, and suggests crews that do.")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         {skills.length ? (
-          <div className={styles.chips} role="group" aria-label="Skills it needs">
+          <div className={styles.chips} role="group" aria-label={t("Skills it needs")}>
             {skills.map((k) => {
               const on = picked.includes(k.id);
               return <button key={k.id} type="button" className="tab" aria-pressed={on} onClick={() => setPicked(on ? picked.filter((x) => x !== k.id) : [...picked, k.id])}>{k.name}{on && <Icon name="check" size={12} bold />}</button>;
             })}
           </div>
         ) : (
-          <p className="muted">No skills yet. Add them in <Link to="/settings?tab=zones">Settings → Zones and skills</Link>.</p>
+          <p className="muted"><T text="No skills yet. Add them in <link>Settings → Zones and skills</link>." link={(part) => <Link to="/settings?tab=zones">{part}</Link>} /></p>
         )}
-        {inherited.length > 0 && <p className="muted small">Its services also need {skillNames(inherited, skills)}.</p>}
+        {inherited.length > 0 && <p className="muted small">{t("Its services also need {skills}.", { skills: skillNames(inherited, skills) })}</p>}
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={!skills.length}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending} disabled={!skills.length}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>

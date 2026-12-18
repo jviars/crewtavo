@@ -4,6 +4,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Loading, Skeleton, SkeletonText } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import styles from "./files.module.css";
+import { t } from "@/lib/i18n";
 
 /** A toolbar button: an icon with a short label beside it (the label hides on narrow screens). */
 export function ToolButton({ icon, label, showLabel = false, pressed, className, ...rest }: { icon: IconName; label: string; showLabel?: boolean; pressed?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -18,17 +19,17 @@ export function ToolButton({ icon, label, showLabel = false, pressed, className,
 /** Zoom out, how far in it is, zoom in, and back to fitting the screen. */
 export function ZoomControls({ percent, onOut, onIn, onFit, canOut = true, canIn = true }: { percent: number | null; onOut(): void; onIn(): void; onFit(): void; canOut?: boolean; canIn?: boolean }) {
   return (
-    <div className={styles.group} role="group" aria-label="Zoom">
-      <ToolButton icon="zoomOut" label="Zoom out" onClick={onOut} disabled={!canOut} />
+    <div className={styles.group} role="group" aria-label={t("Zoom")}>
+      <ToolButton icon="zoomOut" label={t("Zoom out")} onClick={onOut} disabled={!canOut} />
       <span className={styles.zoomLabel} aria-live="polite">{percent == null ? "–" : `${Math.round(percent)}%`}</span>
-      <ToolButton icon="zoomIn" label="Zoom in" onClick={onIn} disabled={!canIn} />
-      <ToolButton icon="maximize" label="Fit to screen" onClick={onFit} />
+      <ToolButton icon="zoomIn" label={t("Zoom in")} onClick={onIn} disabled={!canIn} />
+      <ToolButton icon="maximize" label={t("Fit to screen")} onClick={onFit} />
     </div>
   );
 }
 
 /** A sheet of paper while the file opens, with how far along it is once that's known. */
-export function StageLoading({ progress, label = "Opening the file" }: { progress?: number | null; label?: string }) {
+export function StageLoading({ progress, label = t("Opening the file") }: { progress?: number | null; label?: string }) {
   return (
     <div className={styles.center}>
       <Loading label={label} className={styles.loadingSheet}>
@@ -58,7 +59,7 @@ export function StageMessage({ icon = "file", title, children, action }: { icon?
 export function StageError({ error, onRetry, title }: { error: unknown; onRetry?: () => void; title?: string }) {
   return (
     <div className={styles.center}>
-      <div className={styles.message}><ErrorState error={error} onRetry={onRetry} title={title ?? "Couldn't open this file"} /></div>
+      <div className={styles.message}><ErrorState error={error} onRetry={onRetry} title={title ?? t("Couldn't open this file")} /></div>
     </div>
   );
 }

@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button, cx } from "@/components/ui/Button";
-import { confirm } from "@/components/ui/Confirm";
+import { confirm, TYPE_DELETE } from "@/components/ui/Confirm";
 import { DetailHeader } from "@/components/ui/DetailPage";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
@@ -137,7 +137,7 @@ function SubDetail() {
   const askRemove = async () => {
     const signIn = access.data && access.data.state !== "none" ? " Their sign-in is removed too, and they're signed out." : "";
     const body = (docs.length ? `Their paperwork is deleted too (its files stay in the Trash for ${TRASH_DAYS} days). To keep it for your records, turn them off instead.` : "This can't be undone.") + signIn;
-    if (await confirm({ title: `Delete ${s.name}?`, body, confirmLabel: "Delete", danger: true, typeToConfirm: docs.length ? "delete" : undefined })) remove.mutate();
+    if (await confirm({ title: `Delete ${s.name}?`, body, confirmLabel: "Delete", danger: true, typeToConfirm: docs.length ? TYPE_DELETE : undefined })) remove.mutate();
   };
   const address = addressLine({ ...s.address, line1: [s.address.line1, s.address.line2].filter(Boolean).join(", ") }) || null;
   const remindSubs = subSettings(session.company.settings).remind_subs && Boolean(s.email || s.phone);

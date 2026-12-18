@@ -4,6 +4,8 @@
  * (public.stock_on_hand), so these only read and word what the database keeps.
  */
 
+import { msg } from "./i18n";
+
 /** A move in the ledger (stock_moves.kind). */
 export const STOCK_MOVE_KINDS = ["received", "used", "moved", "counted", "removed"] as const;
 export type StockMoveKind = (typeof STOCK_MOVE_KINDS)[number];
@@ -13,11 +15,11 @@ export const ORDER_STATUSES = ["draft", "sent", "partial", "received", "cancelle
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  draft: "Draft",
-  sent: "Sent",
-  partial: "Partly received",
-  received: "Received",
-  cancelled: "Cancelled",
+  draft: msg("Draft"),
+  sent: msg("Sent"),
+  partial: msg("Partly received"),
+  received: msg("Received"),
+  cancelled: msg("Cancelled"),
 };
 
 /** Orders still to come in: sent, or some of them come. */

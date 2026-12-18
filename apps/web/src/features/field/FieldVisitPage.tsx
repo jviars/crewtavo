@@ -43,7 +43,7 @@ import { addVisitPhoto, phonePhotos, removePhonePhoto, subscribePhonePhotos, typ
 import { hasRole, isSub, keepsTime, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { visitTitleText } from "@/lib/visitText";
-import { IN_TRASH } from "../drive/trash";
+import { inTrashWords } from "../drive/trash";
 import { ShareToggle, shareToggleState } from "../marketing/ShareToggle";
 import { galleryOf, usePhotoGallery } from "../files/PhotoGallery";
 import { undoable } from "@/lib/undo";
@@ -871,7 +871,7 @@ function useVisitPhotos(visitId: string) {
       undoable({
         title: t("Photo removed"),
         // A sub has no Trash to take it from later: the office can.
-        description: isSub(session) ? undefined : IN_TRASH,
+        description: isSub(session) ? undefined : inTrashWords(),
         tone: "job",
         hide: () => {
           void queryClient.cancelQueries({ queryKey: key });

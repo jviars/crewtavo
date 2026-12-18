@@ -199,6 +199,8 @@ export default {
   "Saved": "Guardado",
   "Still working. Check your signal.": "Todavía en proceso. Revisa tu señal.",
   "Type <word>{typed}</word> to confirm": "Escribe <word>{typed}</word> para confirmar",
+  "type-to-confirm::delete": "eliminar",
+  "type-to-confirm::empty": "vaciar",
   "Confirm": "Confirmar",
   "Close": "Cerrar",
   "Digit {n} of {length}": "Dígito {n} de {length}",

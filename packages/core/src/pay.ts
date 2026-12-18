@@ -5,6 +5,7 @@
  * payroll.
  */
 import { isUnpaidBreak, type BreakPay } from "./breaks";
+import { msg, t } from "./i18n";
 import { addDays, localDate, parseZonedTime } from "./time";
 
 /**
@@ -22,14 +23,14 @@ export const MAX_ENTRY_HOURS = 16;
 
 /** Why a time entry can't be saved as it is, or null: between a minute and 16 hours, not in the future, not over another of the person's entries. */
 export function timeEntryProblem(entry: { startAt: Date; endAt: Date | null }, others: ReadonlyArray<{ started_at: string; ended_at: string | null }> = [], now = new Date()): string | null {
-  if (entry.startAt.getTime() > now.getTime()) return "You can't add time in the future.";
+  if (entry.startAt.getTime() > now.getTime()) return t("You can't add time in the future.");
   if (entry.endAt) {
     const hours = (entry.endAt.getTime() - entry.startAt.getTime()) / 3_600_000;
-    if (!(hours > 0) || hours > MAX_ENTRY_HOURS) return `A single entry has to be between a minute and ${MAX_ENTRY_HOURS} hours.`;
+    if (!(hours > 0) || hours > MAX_ENTRY_HOURS) return t("A single entry has to be between a minute and {hours} hours.", { hours: MAX_ENTRY_HOURS });
   }
   const end = (entry.endAt ?? now).getTime();
   const clash = others.find((o) => Date.parse(o.started_at) < end && (o.ended_at ? Date.parse(o.ended_at) : now.getTime()) > entry.startAt.getTime());
-  return clash ? "That overlaps another entry of theirs. Change or delete that one first." : null;
+  return clash ? t("That overlaps another entry of theirs. Change or delete that one first.") : null;
 }
 
 /** The Monday of a date's week (YYYY-MM-DD). */
@@ -41,12 +42,14 @@ export interface PayEntry { id: string; user_id: string; started_at: string; end
 export interface PiecePay { user_id: string; total: number | string }
 
 /** With piece pay in a period: overtime on it is the payroll service's to work out. */
-export const PIECE_OVERTIME_NOTE =
-  "Hours over 40 in a week are flagged for your payroll service. With piece pay, overtime is worked out from total pay and hours, which your payroll service does.";
+export const PIECE_OVERTIME_NOTE = msg(
+  "Hours over 40 in a week are flagged for your payroll service. With piece pay, overtime is worked out from total pay and hours, which your payroll service does.",
+);
 
 /** Said under every pay period: the hours over 40 are the federal weekly rule only. */
-export const STATE_OVERTIME_NOTE =
-  "State daily overtime isn't worked out. Where your state has daily overtime, or premiums for missed meal and rest breaks, your payroll service works those out from the hours.";
+export const STATE_OVERTIME_NOTE = msg(
+  "State daily overtime isn't worked out. Where your state has daily overtime, or premiums for missed meal and rest breaks, your payroll service works those out from the hours.",
+);
 
 /** What someone was marked paid for a period, as it was recorded then (their pay_period_lines row). */
 export interface PaidLine { user_id: string; hours: number | string; overtime_hours: number | string; break_hours: number | string; amount: number | string; piece_amount: number | string; commission_amount?: number | string | null; mileage_distance?: number | string; mileage_amount?: number | string }

@@ -53,6 +53,7 @@ import { TrashList } from "./DriveTrash";
 import styles from "./drive.module.css";
 import { forgetGoogleToken, loadGooglePicker, openGooglePicker, type PickedFile } from "./googlePicker";
 import { trashFile, trashFolder, undoToast } from "./trash";
+import { msg, t } from "@/lib/i18n";
 
 /** How many rows a list asks for at a time. */
 const PAGE = 200;
@@ -63,7 +64,7 @@ const longer = (step: number) => (limit: number) => Math.min(limit + step, LIST_
 
 export function DrivePage() {
   const session = useSession();
-  if (!seesDrive(session)) return <NoAccess title="Drive" />;
+  if (!seesDrive(session)) return <NoAccess title={t("Drive")} />;
   if (!featureOn(session.company.settings, "drive")) return <DriveOff />;
   return <DriveBrowser />;
 }
@@ -74,10 +75,10 @@ export function DriveTrashPage() {
   const inDrive = seesDrive(session) && featureOn(session.company.settings, "drive");
   // Before the early return, so every render calls the same hooks; a sub never asks for it.
   const storage = useStorageOverview(inDrive && !isSub(session));
-  if (isSub(session)) return <NoAccess title="Trash" />;
+  if (isSub(session)) return <NoAccess title={t("Trash")} />;
   return (
     <div className={styles.page}>
-      <PageHeader title={inDrive ? "Drive" : "Trash"} documentTitle="Trash" lede={inDrive && storage.data ? <StorageLine /> : undefined} />
+      <PageHeader title={inDrive ? t("Drive") : t("Trash")} documentTitle="Trash" lede={inDrive && storage.data ? <StorageLine /> : undefined} />
       {inDrive && <DriveTabs view="trash" />}
       <TrashList />
     </div>
@@ -90,20 +91,20 @@ function DriveOff() {
   const canTurnOn = hasRole(session, "admin") && can(session, "apps");
   return (
     <div className={styles.page}>
-      <PageHeader title="Drive" />
+      <PageHeader title={t("Drive")} />
       <EmptyState
         icon="folder"
-        title="Drive is off"
+        title={t("Drive is off")}
         action={
           <>
-            {canTurnOn && <Link className="btn btn-primary" to="/apps/drive">Install Drive</Link>}
-            <Link className="btn" to="/drive/trash"><Icon name="trash" size={16} />Open the Trash</Link>
+            {canTurnOn && <Link className="btn btn-primary" to="/apps/drive">{t("Install Drive")}</Link>}
+            <Link className="btn" to="/drive/trash"><Icon name="trash" size={16} />{t("Open the Trash")}</Link>
           </>
         }
       >
         {canTurnOn
-          ? "All your files in one place: folders for your company's own papers, every file on each client and job, versions, and a 30-day Trash."
-          : "Ask an owner or admin to install Drive from Apps."}
+          ? t("All your files in one place: folders for your company's own papers, every file on each client and job, versions, and a 30-day Trash.")
+          : t("Ask an owner or admin to install Drive from Apps.")}
       </EmptyState>
       {/* A file found with search still opens. */}
       <ViewerHost />
@@ -112,11 +113,11 @@ function DriveOff() {
 }
 
 const TABS: Array<{ view: DriveView | "trash"; label: string }> = [
-  { view: "company", label: "Company files" },
-  { view: "clients", label: "Clients" },
-  { view: "recent", label: "Recent" },
-  { view: "search", label: "Search" },
-  { view: "trash", label: "Trash" },
+  { view: "company", label: msg("Company files") },
+  { view: "clients", label: msg("Clients") },
+  { view: "recent", label: msg("Recent") },
+  { view: "search", label: msg("Search") },
+  { view: "trash", label: msg("Trash") },
 ];
 
 /** Drive's sections as links (Page-Drive.dc.html): underlined words on a computer, chips that scroll on a phone. Search shows only while searching. */
@@ -124,10 +125,10 @@ function DriveTabs({ view, query = "" }: { view: DriveView | "trash"; query?: st
   const href = (to: DriveView | "trash") =>
     to === "trash" ? "/drive/trash" : to === "company" ? "/drive" : to === "search" ? `/drive?${new URLSearchParams({ view: "search", q: query })}` : `/drive?view=${to}`;
   return (
-    <nav className={`underline-tabs ${styles.tabs}`} aria-label="Drive">
-      {TABS.filter((t) => t.view !== "search" || view === "search").map((t) => (
-        <Link key={t.view} to={href(t.view)} aria-current={view === t.view ? "page" : undefined}>
-          {t.label}
+    <nav className={`underline-tabs ${styles.tabs}`} aria-label={t("Drive")}>
+      {TABS.filter((tab) => tab.view !== "search" || view === "search").map((tab) => (
+        <Link key={tab.view} to={href(tab.view)} aria-current={view === tab.view ? "page" : undefined}>
+          {t(tab.label)}
         </Link>
       ))}
     </nav>
@@ -220,10 +221,10 @@ function ViewerHost() {
   const failed = Boolean(id) && file.data === undefined && file.isError;
   useEffect(() => {
     if (gone && showing) {
-      toast.error("That file isn't here anymore", { description: "Someone may have moved it to the Trash." });
+      toast.error(t("That file isn't here anymore"), { description: t("Someone may have moved it to the Trash.") });
       (closeRequest.current ?? close)();
     } else if (gone || failed) {
-      toast.error(gone ? "That file isn't here" : "Couldn't open that file", { description: gone ? "It may have been moved to the Trash." : errorMessage(file.error) });
+      toast.error(gone ? t("That file isn't here") : t("Couldn't open that file"), { description: gone ? t("It may have been moved to the Trash.") : errorMessage(file.error) });
       close();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -305,9 +306,9 @@ interface DriveActions {
 const Actions = createContext<DriveActions | null>(null);
 const useActions = () => useContext(Actions)!;
 
-const folderLabel = (f: DriveFolder) => (f.parent_id ? f.name : "Company files");
+const folderLabel = (f: DriveFolder) => (f.parent_id ? f.name : t("Company files"));
 const propertyLabel = (p: { label: string | null; line1: string | null; city?: string | null; region?: string | null; postal_code?: string | null }) =>
-  [p.label?.trim(), p.line1 ?? addressLine(p)].filter(Boolean).join(" · ") || "A property";
+  [p.label?.trim(), p.line1 ?? addressLine(p)].filter(Boolean).join(" · ") || t("A property");
 
 function DriveBrowser() {
   const session = useSession();
@@ -363,7 +364,7 @@ function DriveBrowser() {
           ? (properties.data ?? []).map((p) => ({ key: p.id, target: { property_id: p.id }, where: propertyLabel(p) }))
           : []
         : root
-          ? [{ key: root.id, target: { folder_id: root.id }, where: "Company files" }]
+          ? [{ key: root.id, target: { folder_id: root.id }, where: t("Company files") }]
           : [];
   const single = destinations.length === 1 ? destinations[0] : null;
 
@@ -417,15 +418,15 @@ function DriveBrowser() {
       },
       (file, error) => {
         if (error instanceof TooLargeError) tooLarge.report(error);
-        else toast.error(`${file.name} wasn't added`, { description: errorMessage(error) });
+        else toast.error(t("{name} wasn't added", { name: file.name }), { description: errorMessage(error) });
       },
     );
     refreshFiles(queryClient);
     // Those refused for space, in one toast: the server's sentence for the first, with the way to more room.
     if (refused.first) storageFull(refused.first, refused.title("added"));
     if (!added) return;
-    if (replaces) toast.success(`New version of ${replaces.title} added`, { description: "It's the current one now. The older ones are under Versions." });
-    else toast.success(added === 1 ? "File added" : `${added} files added`, to ? { description: `In ${to.where}.` } : undefined);
+    if (replaces) toast.success(t("New version of {title} added", { title: replaces.title }), { description: t("It's the current one now. The older ones are under Versions.") });
+    else toast.success(added === 1 ? t("File added") : t.plural(added, { one: "{count} file added", other: "{count} files added" }, { count: added }), to ? { description: t("In {where}.", { where: to.where }) } : undefined);
   }
   const pick = (to: Destination | null, replaces: DriveFile | null = null) => {
     pickFor.current = { to, replaces };
@@ -450,7 +451,7 @@ function DriveBrowser() {
         run.stopped = true;
         setSending((s) => s.map((u) => (u.key === key ? { ...u, stopping: true } : u)));
       };
-      const name = file.name ?? "A file from Google Drive";
+      const name = file.name ?? t("A file from Google Drive");
       setSending((s) => [...s, { key, name, type: null, preview: null, size: null, progress: null, abort: stop }]);
       try {
         // `full`: a storage limit refused it, in the server's sentence.
@@ -464,19 +465,19 @@ function DriveBrowser() {
         if (refused.add(error, name)) continue;
         // Google may have turned the sign-in down: the next import asks for a new one.
         forgetGoogleToken();
-        toast.error("Copying from Google Drive stopped", { description: errorMessage(error) });
+        toast.error(t("Copying from Google Drive stopped"), { description: errorMessage(error) });
         break;
       } finally {
         remove(key);
       }
     }
     refreshFiles(queryClient);
-    if (added) toast.success(added === 1 ? "Copied 1 file from Google Drive" : `Copied ${added} files from Google Drive`, { description: `In ${to.where}.` });
+    if (added) toast.success(added === 1 ? t("Copied 1 file from Google Drive") : t("Copied {count} files from Google Drive", { count: added }), { description: t("In {where}.", { where: to.where }) });
     if (refused.first) storageFull(refused.first, refused.title("copied"));
-    if (skipped.length === 1) toast.error(`${skipped[0].name} wasn't copied`, { description: skipped[0].reason });
+    if (skipped.length === 1) toast.error(t("{name} wasn't copied", { name: skipped[0].name }), { description: skipped[0].reason });
     else if (skipped.length > 1) {
       const listed = skipped.slice(0, 3).map((s) => `${s.name}: ${s.reason}`).join(" ");
-      toast.error(`${skipped.length} files weren't copied`, { description: skipped.length > 3 ? `${listed} And ${skipped.length - 3} more.` : listed });
+      toast.error(t("{count} files weren't copied", { count: skipped.length }), { description: skipped.length > 3 ? `${listed} ${t("And {count} more.", { count: skipped.length - 3 })}` : listed });
     }
   }
   const preloadGoogle = () => {
@@ -495,28 +496,28 @@ function DriveBrowser() {
       unwrap(await supabase().from("plan_files").update({ crew_visible: !f.crew_visible }).eq("id", f.id).select("id").single());
       return f;
     },
-    meta: { success: (f: DriveFile) => (f.crew_visible ? "Office only now. Crews don't see it." : "The crew can see it now") },
+    meta: { success: (f: DriveFile) => (f.crew_visible ? t("Office only now. Crews don't see it.") : t("The crew can see it now")) },
     onSuccess: () => refreshFiles(queryClient),
   });
   const trash = useMutation({
     mutationFn: (f: DriveFile) => trashFile(f.id),
     onSuccess: (_, f) => {
       refreshFiles(queryClient);
-      undoToast(`${f.title} moved to Trash`, "file", f.id, () => refreshFiles(queryClient));
+      undoToast(t("{title} moved to Trash", { title: f.title }), "file", f.id, () => refreshFiles(queryClient));
     },
   });
   const trashDir = useMutation({
     mutationFn: (f: DriveFolder) => trashFolder(f.id),
     onSuccess: (_, f) => {
       refreshFiles(queryClient);
-      undoToast(`${f.name} moved to Trash`, "folder", f.id, () => refreshFiles(queryClient));
+      undoToast(t("{name} moved to Trash", { name: f.name }), "folder", f.id, () => refreshFiles(queryClient));
     },
   });
   const askTrashFolder = async (f: DriveFolder) => {
     const ok = await confirm({
-      title: `Move ${f.name} to Trash?`,
-      body: "Everything in it goes too, folders and files. It stays in the Trash for 30 days, and you can put it all back from there.",
-      confirmLabel: "Move to Trash",
+      title: t("Move {name} to Trash?", { name: f.name }),
+      body: t("Everything in it goes too, folders and files. It stays in the Trash for 30 days, and you can put it all back from there."),
+      confirmLabel: t("Move to Trash"),
       danger: true,
     });
     if (ok) trashDir.mutate(f);
@@ -526,7 +527,7 @@ function DriveBrowser() {
       const url = await planLink(f.path);
       window.location.href = `${url}${url.includes("?") ? "&" : "?"}download=${encodeURIComponent(f.file_name)}`;
     } catch (error) {
-      toast.error("Couldn't download it", { description: errorMessage(error) });
+      toast.error(t("Couldn't download it"), { description: errorMessage(error) });
     }
   };
 
@@ -538,28 +539,28 @@ function DriveBrowser() {
   const fileMenu = (f: DriveFile): MenuEntry[] => {
     const onRecord = SLOTS.some((s) => f[s]);
     return [
-      { label: "Open", icon: "arrowUpRight", kbd: "O", onSelect: () => openFile(f) },
+      { label: t("Open"), icon: "arrowUpRight", kbd: "O", onSelect: () => openFile(f) },
       // An archived file is kept as it is (as on a job's Plans and files card): no edit, no new version.
-      { label: "Edit", icon: "pen", kbd: "E", hidden: f.archived || !editKind(f), onSelect: () => openFile(f, true) },
-      { label: "Download", icon: "download", kbd: "D", onSelect: () => void download(f) },
+      { label: t("Edit"), icon: "pen", kbd: "E", hidden: f.archived || !editKind(f), onSelect: () => openFile(f, true) },
+      { label: t("Download"), icon: "download", kbd: "D", onSelect: () => void download(f) },
       { separator: true },
-      { label: "Rename", icon: "edit", kbd: "R", onSelect: () => setDialog({ kind: "rename", file: f }) },
-      { label: f.folder_id ? "Move to folder…" : "Put in a folder…", icon: "folderMove", kbd: "M", hidden: !root, onSelect: () => setDialog({ kind: "move", item: { kind: "file", file: f } }) },
-      { label: "Attach to…", icon: "paperclip", onSelect: () => setDialog({ kind: "attach", file: f }) },
-      { label: "Upload a new version", icon: "upload", hidden: f.archived, onSelect: () => pick(null, f) },
-      { label: "Versions", icon: "history", end: String(f.versions), hidden: f.versions < 2, onSelect: () => setDialog({ kind: "versions", file: f }) },
+      { label: t("Rename"), icon: "edit", kbd: "R", onSelect: () => setDialog({ kind: "rename", file: f }) },
+      { label: f.folder_id ? t("Move to folder…") : t("Put in a folder…"), icon: "folderMove", kbd: "M", hidden: !root, onSelect: () => setDialog({ kind: "move", item: { kind: "file", file: f } }) },
+      { label: t("Attach to…"), icon: "paperclip", onSelect: () => setDialog({ kind: "attach", file: f }) },
+      { label: t("Upload a new version"), icon: "upload", hidden: f.archived, onSelect: () => pick(null, f) },
+      { label: t("Versions"), icon: "history", end: String(f.versions), hidden: f.versions < 2, onSelect: () => setDialog({ kind: "versions", file: f }) },
       // Crews see files on their jobs; a file in a folder only is the office's (attaching it asks).
-      { label: f.crew_visible ? "Make it office only" : "Show it to the crew", icon: f.crew_visible ? "lock" : "users", hidden: !onRecord && !f.crew_visible, onSelect: () => crew.mutate(f) },
+      { label: f.crew_visible ? t("Make it office only") : t("Show it to the crew"), icon: f.crew_visible ? "lock" : "users", hidden: !onRecord && !f.crew_visible, onSelect: () => crew.mutate(f) },
       { separator: true },
-      { label: "Move to Trash", icon: "trash", danger: true, onSelect: () => trash.mutate(f) },
+      { label: t("Move to Trash"), icon: "trash", danger: true, onSelect: () => trash.mutate(f) },
     ];
   };
   const folderMenu = (f: DriveFolder): MenuEntry[] => [
-    { label: "Open", icon: "folderOpen", kbd: "O", onSelect: () => openFolder(f.id) },
-    { label: "Rename", icon: "edit", kbd: "R", onSelect: () => setDialog({ kind: "folder", folder: f }) },
-    { label: "Move to folder…", icon: "folderMove", kbd: "M", onSelect: () => setDialog({ kind: "move", item: { kind: "folder", folder: f } }) },
+    { label: t("Open"), icon: "folderOpen", kbd: "O", onSelect: () => openFolder(f.id) },
+    { label: t("Rename"), icon: "edit", kbd: "R", onSelect: () => setDialog({ kind: "folder", folder: f }) },
+    { label: t("Move to folder…"), icon: "folderMove", kbd: "M", onSelect: () => setDialog({ kind: "move", item: { kind: "folder", folder: f } }) },
     { separator: true },
-    { label: "Move to Trash", icon: "trash", danger: true, onSelect: () => void askTrashFolder(f) },
+    { label: t("Move to Trash"), icon: "trash", danger: true, onSelect: () => void askTrashFolder(f) },
   ];
 
   // ----- Dropping files -------------------------------------------------------------------------
@@ -604,30 +605,30 @@ function DriveBrowser() {
   const googleLabel = (
     <>
       <img src={googleLogo} alt="" width={16} height={16} />
-      Import<span className="hide-mobile">from Google Drive</span>
+      <span className="hide-mobile">{t("Import from Google Drive")}</span><span className="mobile-inline">{t("Import")}</span>
     </>
   );
   const headerActions = (
     <>
       {googleKeys && single && (
-        <button type="button" className="btn" onPointerEnter={preloadGoogle} onFocus={preloadGoogle} onClick={() => importFrom(single)} title="Import from Google Drive">
+        <button type="button" className="btn" onPointerEnter={preloadGoogle} onFocus={preloadGoogle} onClick={() => importFrom(single)} title={t("Import from Google Drive")}>
           {googleLabel}
         </button>
       )}
       {googleKeys && destinations.length > 1 && (
         <span onPointerEnter={preloadGoogle} onFocus={preloadGoogle}>
-          <Menu label="Import from Google Drive to which property?" title="Import to which property?" triggerClassName="btn" trigger={googleLabel} items={[{ heading: "To which property?" }, ...destinations.map((d) => ({ label: d.where, icon: "pin" as const, onSelect: () => importFrom(d) }))]} />
+          <Menu label={t("Import from Google Drive to which property?")} title={t("Import to which property?")} triggerClassName="btn" trigger={googleLabel} items={[{ heading: t("To which property?") }, ...destinations.map((d) => ({ label: d.where, icon: "pin" as const, onSelect: () => importFrom(d) }))]} />
         </span>
       )}
-      {view === "company" && current && <Button icon="folderPlus" onClick={() => setDialog({ kind: "folder", parent: current })}>New folder</Button>}
-      {single && <Button variant="primary" icon="upload" onClick={() => pick(single)}>Upload</Button>}
+      {view === "company" && current && <Button icon="folderPlus" onClick={() => setDialog({ kind: "folder", parent: current })}>{t("New folder")}</Button>}
+      {single && <Button variant="primary" icon="upload" onClick={() => pick(single)}>{t("Upload")}</Button>}
       {destinations.length > 1 && (
         <Menu
-          label="Upload to which property?"
-          title="Upload to which property?"
+          label={t("Upload to which property?")}
+          title={t("Upload to which property?")}
           triggerClassName="btn btn-primary"
-          trigger={<><Icon name="upload" size={16} />Upload</>}
-          items={[{ heading: "To which property?" }, ...destinations.map((d) => ({ label: d.where, icon: "pin" as const, onSelect: () => pick(d) }))]}
+          trigger={<><Icon name="upload" size={16} />{t("Upload")}</>}
+          items={[{ heading: t("To which property?") }, ...destinations.map((d) => ({ label: d.where, icon: "pin" as const, onSelect: () => pick(d) }))]}
         />
       )}
     </>
@@ -635,17 +636,17 @@ function DriveBrowser() {
   // Clients with files, found by name (Clients).
   const [findClient, setFindClient] = useState("");
   // The search over every file, on the right of the row under the sections (on a phone, over them).
-  const searchBox = <SearchField value={search} onChange={setSearch} placeholder="Search every file" label="Search every file" />;
+  const searchBox = <SearchField value={search} onChange={setSearch} placeholder={t("Search every file")} label={t("Search every file")} />;
 
   return (
     <Actions.Provider value={actions}>
       <div ref={pageRef} className={styles.page} {...(view === "company" || view === "recent" || view === "search" ? dropProps("page", single) : {})}>
-        <PageHeader title="Drive" actions={headerActions} lede={storage.data ? <StorageLine /> : undefined} />
+        <PageHeader title={t("Drive")} actions={headerActions} lede={storage.data ? <StorageLine /> : undefined} />
         <DriveTabs view={view} query={q} />
         {/* One row for every view, so the search keeps its place (and its focus) as typing moves to the results. */}
         <Bar search={searchBox}>
           {view === "company" && current && <FolderCrumbs current={current} />}
-          {view === "clients" && (clientParam ? <ClientCrumb clientId={clientParam} /> : <SearchField value={findClient} onChange={setFindClient} placeholder="Find a client" label="Find a client" shortcut={false} />)}
+          {view === "clients" && (clientParam ? <ClientCrumb clientId={clientParam} /> : <SearchField value={findClient} onChange={setFindClient} placeholder={t("Find a client")} label={t("Find a client")} shortcut={false} />)}
         </Bar>
         <Uploads sending={sending} />
         {folders.error && !folders.data ? (
@@ -662,7 +663,7 @@ function DriveBrowser() {
         {dropping && (
           <div className={styles.dropBanner} aria-hidden="true">
             <Icon name="upload" size={16} />
-            <span>Drop to add to {dropping.where}</span>
+            <span>{t("Drop to add to {where}", { where: dropping.where })}</span>
           </div>
         )}
         <input
@@ -727,13 +728,13 @@ function StorageLine() {
   return (
     <span className={styles.storage}>
       {share !== null && (
-        <span className={styles.storageBar} data-level={level} role="img" aria-label={`${Math.floor(share * 100)}% of the storage limit used`}>
+        <span className={styles.storageBar} data-level={level} role="img" aria-label={t("{percent}% of the storage limit used", { percent: Math.floor(share * 100) })}>
           <span style={{ width: `${Math.min(100, share * 100)}%` }} />
         </span>
       )}
-      <span data-level={level}>{level === "full" ? `Storage is full: ${companyLine(o)}` : companyLine(o)}</span>
+      <span data-level={level}>{level === "full" ? t("Storage is full: {line}", { line: companyLine(o) }) : companyLine(o)}</span>
       {mine && <span data-level={fullness(shareOf(o.me.used_bytes, o.me.limit_bytes))}>{mine}</span>}
-      {managesStorage(session) && <Link to={STORAGE_SETTINGS}>Storage settings</Link>}
+      {managesStorage(session) && <Link to={STORAGE_SETTINGS}>{t("Storage settings")}</Link>}
     </span>
   );
 }
@@ -766,7 +767,7 @@ function FolderCrumbs({ current }: { current: DriveFolder }) {
   const a = useActions();
   const path = folderPath(a.tree, current.id);
   return (
-    <nav aria-label="Folder" className={current.parent_id ? undefined : styles.atRoot}>
+    <nav aria-label={t("Folder")} className={current.parent_id ? undefined : styles.atRoot}>
       <ol className={styles.crumbs}>
         {path.map((f, i) => (
           <li key={f.id}>
@@ -784,13 +785,13 @@ function ClientCrumb({ clientId }: { clientId: string }) {
   const client = useDriveClient(clientId);
   return (
     <>
-      <nav aria-label="Client">
+      <nav aria-label={t("Client")}>
         <ol className={styles.crumbs}>
-          <li><Link to="/drive?view=clients">Clients</Link></li>
-          <li><Icon name="chevronRight" size={13} /><span aria-current="page">{client.isPending ? <Skeleton width={120} /> : (client.data?.display_name ?? "Client")}</span></li>
+          <li><Link to="/drive?view=clients">{t("Clients")}</Link></li>
+          <li><Icon name="chevronRight" size={13} /><span aria-current="page">{client.isPending ? <Skeleton width={120} /> : (client.data?.display_name ?? t("Client"))}</span></li>
         </ol>
       </nav>
-      <Link className={styles.openClient} to={`/clients/${clientId}`}>Open client<Icon name="arrowRight" size={13} /></Link>
+      <Link className={styles.openClient} to={`/clients/${clientId}`}>{t("Open client")}<Icon name="arrowRight" size={13} /></Link>
     </>
   );
 }
@@ -799,10 +800,10 @@ function ClientCrumb({ clientId }: { clientId: string }) {
 function Uploads({ sending }: { sending: Sending[] }) {
   if (!sending.length) return null;
   return (
-    <ul className={styles.uploads} aria-label="Adding files">
+    <ul className={styles.uploads} aria-label={t("Adding files")}>
       {sending.map((u) => {
         const copying = u.progress === null;
-        const status = copying ? (u.stopping ? "Stopping after this one…" : "Copying from Google Drive…") : u.progress! >= 1 ? "Saving…" : `${Math.round(u.progress! * 100)}% of ${fileSize(u.size)}`;
+        const status = copying ? (u.stopping ? t("Stopping after this one…") : t("Copying from Google Drive…")) : u.progress! >= 1 ? t("Saving…") : t("{percent}% of {size}", { percent: Math.round(u.progress! * 100), size: fileSize(u.size) });
         return (
           <li key={u.key} className={styles.upload} role="status">
             <FileIcon file={{ content_type: u.type, file_name: u.name }} preview={u.preview ?? undefined} />
@@ -816,7 +817,7 @@ function Uploads({ sending }: { sending: Sending[] }) {
               </div>
             </div>
             {(copying ? !u.stopping : u.progress! < 1) ? (
-              <Button size="sm" variant="ghost" icon="x" aria-label={copying ? `Stop copying after ${u.name}` : `Stop uploading ${u.name}`} title="Stop" onClick={u.abort} />
+              <Button size="sm" variant="ghost" icon="x" aria-label={copying ? t("Stop copying after {name}", { name: u.name }) : t("Stop uploading {name}", { name: u.name })} title={t("Stop")} onClick={u.abort} />
             ) : (
               <span />
             )}
@@ -858,7 +859,7 @@ function FileRows({ folders = [], files, where, label, heads = false }: { folder
   if (!heads) return <InboxGroup>{folderRows}{fileRows}</InboxGroup>;
   return (
     <>
-      {folders.length > 0 && <InboxGroup label="Folders" count={folders.length}>{folderRows}</InboxGroup>}
+      {folders.length > 0 && <InboxGroup label={t("Folders")} count={folders.length}>{folderRows}</InboxGroup>}
       {files.length > 0 && <InboxGroup label={label} count={files.length}>{fileRows}</InboxGroup>}
     </>
   );
@@ -886,11 +887,11 @@ function FolderRow({ folder, where }: { folder: DriveFolder; where: boolean }) {
         <Link className="il-link" to={folder.parent_id ? `/drive?folder=${folder.id}` : "/drive"}>
           <span className="il-l1"><span className="il-title">{folder.name}</span></span>
         </Link>
-        <MetaLine className="il-meta" parts={["Folder", inside ? `${inside} ${inside === 1 ? "folder" : "folders"} inside` : null]} />
+        <MetaLine className="il-meta" parts={[t("Folder"), inside ? t.plural(inside, { one: "{count} folder inside", other: "{count} folders inside" }, { count: inside }) : null]} />
       </div>
       {where && <span className={styles.where} />}
       <span className={styles.more}>
-        <Menu triggerClassName="btn btn-sm btn-ghost btn-icon" label={`Actions for ${folder.name}`} title={folder.name} align="end" items={a.folderMenu(folder)} />
+        <Menu triggerClassName="btn btn-sm btn-ghost btn-icon" label={t("Actions for {name}", { name: folder.name })} title={folder.name} align="end" items={a.folderMenu(folder)} />
       </span>
     </ContextMenu>
   );
@@ -904,7 +905,7 @@ function FileRow({ file: f, where, preview }: { file: DriveFile; where: "records
   const folder = f.folder_id ? a.tree.byId.get(f.folder_id) : undefined;
   const showFolder = where === "all" && Boolean(f.folder_id);
   // Who sees it, and whether it's kept as it was: by the name on a computer, on the quiet line on a phone (Mobile-Business.dc.html), first so a long line cuts the date instead.
-  const tags = [onRecord && !f.crew_visible && "Office only", !onRecord && f.crew_visible && "Crew leads see it", f.archived && "Archived"].filter((x): x is string => Boolean(x));
+  const tags = [onRecord && !f.crew_visible && t("Office only"), !onRecord && f.crew_visible && t("Crew leads see it"), f.archived && t("Archived", { context: "file" })].filter((x): x is string => Boolean(x));
   return (
     <ContextMenu render={<li />} items={a.fileMenu(f)} className={`${styles.row}${where ? "" : ` ${styles.rowNoWhere}`}`}>
       <FileIcon file={f} preview={preview} />
@@ -930,14 +931,14 @@ function FileRow({ file: f, where, preview }: { file: DriveFile; where: "records
         <span className={styles.where}>
           {showFolder && (
             <Link to={folder?.parent_id ? `/drive?folder=${f.folder_id}` : "/drive"} title={folder ? folderPath(a.tree, folder.id).map(folderLabel).join(" › ") : undefined}>
-              {folder ? folderLabel(folder) : (f.folder_name ?? "Company files")}
+              {folder ? folderLabel(folder) : (f.folder_name ?? t("Company files"))}
             </Link>
           )}
           {places.map((p) => (p.path ? <Link key={p.slot} to={p.path} title={p.label}>{p.label}</Link> : <span key={p.slot} title={p.label}>{p.label}</span>))}
         </span>
       )}
       <span className={styles.more}>
-        <Menu triggerClassName="btn btn-sm btn-ghost btn-icon" label={`Actions for ${f.title}`} title={f.title} align="end" items={a.fileMenu(f)} />
+        <Menu triggerClassName="btn btn-sm btn-ghost btn-icon" label={t("Actions for {name}", { name: f.title })} title={f.title} align="end" items={a.fileMenu(f)} />
       </span>
     </ContextMenu>
   );
@@ -947,10 +948,10 @@ function FileRow({ file: f, where, preview }: { file: DriveFile; where: "records
  * Under a list that came back full: "Load more". At the most the database sends, it says so instead,
  * so a long list never looks complete when it isn't.
  */
-function more({ shown, limit, onMore, beyond = "Search to find others." }: { shown: number; limit: number; onMore: () => void; beyond?: string }) {
+function more({ shown, limit, onMore, beyond = t("Search to find others.") }: { shown: number; limit: number; onMore: () => void; beyond?: string }) {
   if (shown < Math.min(limit, LIST_MAX)) return undefined;
-  if (shown >= LIST_MAX) return <ListFoot>Showing the first {LIST_MAX}. {beyond}</ListFoot>;
-  return <ListFoot more={{ onClick: onMore, label: "Show more" }}>Showing the first {shown}.</ListFoot>;
+  if (shown >= LIST_MAX) return <ListFoot>{t("Showing the first {max}.", { max: LIST_MAX })} {beyond}</ListFoot>;
+  return <ListFoot more={{ onClick: onMore, label: t("Show more") }}>{t("Showing the first {count}.", { count: shown })}</ListFoot>;
 }
 
 /** A list's place while it loads. */
@@ -975,8 +976,8 @@ function CompanyFiles({ folderId, loading, dropping }: { folderId: string | null
   if (loading) return <ListSkeleton />;
   if (!current) {
     return (
-      <EmptyState icon="folder" title="That folder isn't here" action={<Button onClick={() => a.openFolder(null)}>Go to Company files</Button>}>
-        It may have been moved to the Trash.
+      <EmptyState icon="folder" title={t("That folder isn't here")} action={<Button onClick={() => a.openFolder(null)}>{t("Go to Company files")}</Button>}>
+        {t("It may have been moved to the Trash.")}
       </EmptyState>
     );
   }
@@ -995,20 +996,20 @@ function CompanyFiles({ folderId, loading, dropping }: { folderId: string | null
         <DropArea dropping={dropping}>
           <EmptyState
             icon={isRoot ? "folder" : "folderOpen"}
-            title={isRoot ? "No company files yet" : `Nothing in ${current.name} yet`}
+            title={isRoot ? t("No company files yet") : t("Nothing in {name} yet", { name: current.name })}
             action={
               <>
-                <Button icon="folderPlus" onClick={() => a.newFolder(current)}>New folder</Button>
-                <Button icon="upload" onClick={() => a.upload(to)}>Upload</Button>
+                <Button icon="folderPlus" onClick={() => a.newFolder(current)}>{t("New folder")}</Button>
+                <Button icon="upload" onClick={() => a.upload(to)}>{t("Upload")}</Button>
               </>
             }
           >
-            Make folders for your forms, price sheets and insurance papers, or drop or paste files here.
+            {t("Make folders for your forms, price sheets and insurance papers, or drop or paste files here.")}
           </EmptyState>
         </DropArea>
       ) : (
-        <InboxList label={`In ${folderLabel(current)}`} stale={files.isPlaceholderData} className={dropping ? styles.dropping : undefined} foot={more({ shown: rows.length, limit, onMore: () => setLimit(longer(PAGE)) })}>
-          <FileRows folders={subfolders} files={rows} where="records" label="Files" heads />
+        <InboxList label={t("In {name}", { name: folderLabel(current) })} stale={files.isPlaceholderData} className={dropping ? styles.dropping : undefined} foot={more({ shown: rows.length, limit, onMore: () => setLimit(longer(PAGE)) })}>
+          <FileRows folders={subfolders} files={rows} where="records" label={t("Files")} heads />
         </InboxList>
       )}
     </>
@@ -1032,12 +1033,12 @@ function FileList({ scope, dropping }: { scope: "recent"; dropping: boolean }) {
   else if (!rows.length) {
     body = (
       <DropArea dropping={dropping}>
-        <EmptyState icon="clock" title="No files yet">Files added anywhere in Crewtavo, on a job, a quote or in your company folders, show up here newest first.</EmptyState>
+        <EmptyState icon="clock" title={t("No files yet")}>{t("Files added anywhere in Crewtavo, on a job, a quote or in your company folders, show up here newest first.")}</EmptyState>
       </DropArea>
     );
   } else {
     body = (
-      <InboxList label="Recent files" stale={files.isPlaceholderData} className={dropping ? styles.dropping : undefined} foot={more({ shown: rows.length, limit, onMore: () => setLimit(longer(100)) })}>
+      <InboxList label={t("Recent files")} stale={files.isPlaceholderData} className={dropping ? styles.dropping : undefined} foot={more({ shown: rows.length, limit, onMore: () => setLimit(longer(100)) })}>
         {groups.map((g) => (
           <InboxGroup key={g.key} label={g.label} count={g.files.length}>
             {g.files.map((f) => <FileRow key={f.id} file={f} where="all" preview={previewLink(f, links.data?.open)} />)}
@@ -1065,26 +1066,26 @@ function SearchResults({ query, dropping }: { query: string; dropping: boolean }
   const rows = searching ? (files.data ?? []) : [];
 
   let body: ReactNode;
-  if (!query) body = <EmptyState icon="search" title="Search every file">By name, revision, notes, client or job number.</EmptyState>;
+  if (!query) body = <EmptyState icon="search" title={t("Search every file")}>{t("By name, revision, notes, client or job number.")}</EmptyState>;
   else if (searching && files.isPending && !folders.length) body = <ListSkeleton />;
   else if (files.error && !files.data) body = <ErrorState error={files.error} onRetry={() => files.refetch()} />;
   else if (!folders.length && !rows.length && (!searching || !files.isFetching)) {
     body = (
       <DropArea dropping={dropping}>
-        <EmptyState icon="search" title="No files match" action={<Button onClick={() => navigate("/drive")}>Clear search</Button>}>
-          {searching ? "Try part of the name, a revision, a client's name or a job number." : "Type another letter or two."}
+        <EmptyState icon="search" title={t("No files match")} action={<Button onClick={() => navigate("/drive")}>{t("Clear search")}</Button>}>
+          {searching ? t("Try part of the name, a revision, a client's name or a job number.") : t("Type another letter or two.")}
         </EmptyState>
       </DropArea>
     );
   } else {
     body = (
       <InboxList
-        label={`Files matching ${query}`}
+        label={t("Files matching {query}", { query })}
         stale={files.isPlaceholderData || (searching && files.isFetching)}
         className={dropping ? styles.dropping : undefined}
-        foot={more({ shown: rows.length, limit, onMore: () => setLimit(longer(100)), beyond: "Add to the search to find others." })}
+        foot={more({ shown: rows.length, limit, onMore: () => setLimit(longer(100)), beyond: t("Add to the search to find others.") })}
       >
-        <FileRows folders={folders} files={rows} where="all" label="Files" heads />
+        <FileRows folders={folders} files={rows} where="all" label={t("Files")} heads />
       </InboxList>
     );
   }
@@ -1107,20 +1108,20 @@ function ClientList({ find, onClear }: { find: string; onClear: () => void }) {
   else if (clients.error && !clients.data) body = <ErrorState error={clients.error} onRetry={() => clients.refetch()} />;
   else if (!rows.length) {
     body = term ? (
-      <EmptyState icon="search" title="No clients match" action={<Button onClick={onClear}>Clear</Button>}>Only clients with files show here.</EmptyState>
+      <EmptyState icon="search" title={t("No clients match")} action={<Button onClick={onClear}>{t("Clear")}</Button>}>{t("Only clients with files show here.")}</EmptyState>
     ) : (
-      <EmptyState icon="clients" title="No client files yet">Files on your clients' properties, requests, quotes and jobs show up here, by client.</EmptyState>
+      <EmptyState icon="clients" title={t("No client files yet")}>{t("Files on your clients' properties, requests, quotes and jobs show up here, by client.")}</EmptyState>
     );
   } else {
     body = (
-      <InboxList label="Clients with files" stale={clients.isPlaceholderData} foot={more({ shown: rows.length, limit, onMore: () => setLimit(longer(100)), beyond: "Find a client above to see others." })}>
+      <InboxList label={t("Clients with files")} stale={clients.isPlaceholderData} foot={more({ shown: rows.length, limit, onMore: () => setLimit(longer(100)), beyond: t("Find a client above to see others.") })}>
         <InboxGroup>
           {rows.map((c) => (
             <InboxRow
               key={c.client_id}
               to={`/drive?view=clients&client=${c.client_id}`}
               title={c.client_name}
-              meta={c.files === 1 ? "1 file" : `${c.files} files`}
+              meta={t.plural(c.files, { one: "{count} file", other: "{count} files" }, { count: c.files })}
               aside={<RowAge at={c.updated_at} />}
             />
           ))}
@@ -1139,7 +1140,7 @@ function ClientFiles({ clientId }: { clientId: string }) {
   const properties = useClientProperties(clientId);
   const files = useDriveList(session.company.id, "client", clientId, null, limit);
   const groups = useMemo(() => groupClientFiles(files.data ?? []), [files.data]);
-  const name = client.data?.display_name ?? files.data?.[0]?.client_name ?? "Client";
+  const name = client.data?.display_name ?? files.data?.[0]?.client_name ?? t("Client");
 
   const shown = new Set(groups.map((g) => g.propertyId));
   // Properties with no files yet still show, to drop files on.
@@ -1152,14 +1153,14 @@ function ClientFiles({ clientId }: { clientId: string }) {
 
   if (files.isPending) return <ListSkeleton />;
   if (client.data === null) {
-    return <EmptyState icon="clients" title="That client isn't here" action={<Button onClick={() => navigate("/drive?view=clients")}>See clients</Button>}>They may have been deleted.</EmptyState>;
+    return <EmptyState icon="clients" title={t("That client isn't here")} action={<Button onClick={() => navigate("/drive?view=clients")}>{t("See clients")}</Button>}>{t("They may have been deleted.")}</EmptyState>;
   }
   return (
     <>
       {files.error && !files.data && <ErrorState error={files.error} onRetry={() => files.refetch()} />}
       {files.data && !groups.length && !empty.length && (
-        <EmptyState icon="file" title={`No files for ${name} yet`}>
-          {properties.data && !properties.data.length ? "Add a property to this client first. A client's files are kept with a property." : "Files on their properties, requests, quotes and jobs show up here."}
+        <EmptyState icon="file" title={t("No files for {name} yet", { name })}>
+          {properties.data && !properties.data.length ? t("Add a property to this client first. A client's files are kept with a property.") : t("Files on their properties, requests, quotes and jobs show up here.")}
         </EmptyState>
       )}
       {groups.map((g) => (
@@ -1168,7 +1169,7 @@ function ClientFiles({ clientId }: { clientId: string }) {
             <div key={p.key} className={styles.place}>
               <h3 className={styles.placeHead}>{p.path ? <Link to={p.path}>{p.label}</Link> : p.label}</h3>
               <InboxList label={`${p.label}, ${g.label}`}>
-                <FileRows files={p.files} where={null} label="Files" />
+                <FileRows files={p.files} where={null} label={t("Files")} />
               </InboxList>
             </div>
           ))}
@@ -1176,7 +1177,7 @@ function ClientFiles({ clientId }: { clientId: string }) {
       ))}
       {empty.map((p) => (
         <PropertySection key={p.id} propertyId={p.id} label={propertyLabel(p)}>
-          <EmptyState inline title="No files here yet">Drop files here, or use Upload.</EmptyState>
+          <EmptyState inline title={t("No files here yet")}>{t("Drop files here, or use Upload.")}</EmptyState>
         </PropertySection>
       ))}
       {files.data && more({ shown: files.data.length, limit, onMore: () => setLimit(longer(PAGE)) })}
@@ -1200,11 +1201,11 @@ function PropertySection({ propertyId, label, count, children }: { propertyId: s
           to && (
             <>
               {a.importFrom && (
-                <button type="button" onPointerEnter={a.preloadGoogle} onFocus={a.preloadGoogle} onClick={() => a.importFrom!(to)} aria-label={`Import from Google Drive to ${label}`} title="Import from Google Drive">
-                  <img src={googleLogo} alt="" width={14} height={14} />Import
+                <button type="button" onPointerEnter={a.preloadGoogle} onFocus={a.preloadGoogle} onClick={() => a.importFrom!(to)} aria-label={t("Import from Google Drive to {label}", { label })} title={t("Import from Google Drive")}>
+                  <img src={googleLogo} alt="" width={14} height={14} />{t("Import")}
                 </button>
               )}
-              <button type="button" onClick={() => a.upload(to)} aria-label={`Upload to ${label}`}><Icon name="upload" size={14} />Upload</button>
+              <button type="button" onClick={() => a.upload(to)} aria-label={t("Upload to {label}", { label })}><Icon name="upload" size={14} />{t("Upload")}</button>
             </>
           )
         }

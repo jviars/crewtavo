@@ -15,6 +15,7 @@ import { DocxEditor, useFonts, type DocxEditorRef } from "@docx-editor.dev/react
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { DOCX_TYPE, type FileEditor } from "./files";
 import styles from "./files.module.css";
+import { t } from "@/lib/i18n";
 
 // Before the first editor is made: the shaper reads where its WebAssembly is once. The copy that
 // came with the installed package (it refuses any other version).
@@ -41,7 +42,7 @@ export default forwardRef<FileEditor, DocxEditProps>(function DocxEdit({ data, t
   useImperativeHandle(ref, () => ({
     async save() {
       const saved = await editor.current?.save();
-      if (!saved) throw new Error("The document is still opening. Try again in a moment.");
+      if (!saved) throw new Error(t("The document is still opening. Try again in a moment."));
       return new Blob([saved], { type: DOCX_TYPE });
     },
   }), []);

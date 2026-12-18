@@ -189,7 +189,7 @@ const GLOSSARY_POSITIVE = [
   { row: "Recipient", match: /\brecipients?\b/iu, expect: /\bdestinatarios?\b/iu, unless: [] },
   { row: "Due date", match: /\bdue dates?\b/iu, expect: /\bvencimiento\b|\bvence\b|\bvencida\b/iu, unless: [] },
   { row: "Street address", match: /\bstreet addresses?\b|\baddresses?\b/iu, expect: /\bdirecci(?:o|ó)n(?:es)?\b/iu, unless: [/\bemail addresses?\b|\bIP addresses?\b|\bweb addresses?\b/iu] },
-  { row: "ZIP or postal code", match: /\bzip(?: code)?\b|\bpostal codes?\b/iu, expect: /\bc(?:o|ó)digo postal\b/iu, unless: [] },
+  { row: "ZIP or postal code", match: /\bzip(?: code)?\b|\bpostal codes?\b/iu, expect: /\bc(?:o|ó)digos? postal(?:es)?\b/iu, unless: [] },
   { row: "Crew", match: /\bcrews?\b/iu, expect: /\bcuadrillas?\b/iu, unless: [] },
   { row: "Crew lead / Foreman", match: /\b(?:crew leads?|foreman|foremen)\b/iu, expect: /\bjefes? de cuadrilla\b|\bcapataz\b/iu, unless: [] },
   { row: "Team member", match: /\bteam members?\b/iu, expect: /\bmiembros? del equipo\b/iu, unless: [] },

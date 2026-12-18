@@ -8,6 +8,7 @@
  * popup straight from a tap, so openGooglePicker must be called in the click handler itself, with
  * nothing awaited before it: once the scripts are loaded.
  */
+import { t } from "@/lib/i18n";
 
 const API_JS = "https://apis.google.com/js/api.js";
 const GSI_JS = "https://accounts.google.com/gsi/client";
@@ -98,7 +99,7 @@ function script(src: string): Promise<void> {
     el.addEventListener("error", () => {
       // Gone, so the next try adds it again.
       el.remove();
-      reject(new Error(`${src} didn't load`));
+      reject(new Error(t("{src} didn't load", { src })));
     }, { once: true });
     if (!existing) {
       el.src = src;
@@ -117,8 +118,8 @@ export function loadGooglePicker(): Promise<void> {
       () =>
         new Promise<void>((resolve, reject) => {
           const gapi = globals().gapi;
-          if (!gapi) return reject(new Error("gapi missing"));
-          gapi.load("picker", { callback: resolve, onerror: () => reject(new Error("picker failed")), timeout: 20_000, ontimeout: () => reject(new Error("picker timed out")) });
+          if (!gapi) return reject(new Error(t("gapi missing")));
+          gapi.load("picker", { callback: resolve, onerror: () => reject(new Error(t("picker failed"))), timeout: 20_000, ontimeout: () => reject(new Error(t("picker timed out"))) });
         }),
     ),
     script(GSI_JS),
@@ -126,7 +127,7 @@ export function loadGooglePicker(): Promise<void> {
     () => undefined,
     () => {
       loading = null;
-      throw new Error("Google Drive didn't load. Check the connection and try again.");
+      throw new Error(t("Google Drive didn't load. Check the connection and try again."));
     },
   );
   return loading;
@@ -160,8 +161,8 @@ function tokenClient(google: GoogleNs, clientId: string): TokenClient {
       waiting = null;
       if (!wait) return;
       // Declining isn't a failure worth a message.
-      if (r.error || !r.access_token) return wait.failed(r.error === "access_denied" ? null : "Google didn't sign you in. Try again.");
-      if (!oauth2.hasGrantedAllScopes(r, SCOPE)) return wait.failed("To import, let Crewtavo see the files you pick in Google Drive. Try again and allow it.");
+      if (r.error || !r.access_token) return wait.failed(r.error === "access_denied" ? null : t("Google didn't sign you in. Try again."));
+      if (!oauth2.hasGrantedAllScopes(r, SCOPE)) return wait.failed(t("To import, let Crewtavo see the files you pick in Google Drive. Try again and allow it."));
       token = { value: r.access_token, expires: Date.now() + Number(r.expires_in ?? 3599) * 1000 };
       wait.done(r.access_token);
     },
@@ -170,7 +171,7 @@ function tokenClient(google: GoogleNs, clientId: string): TokenClient {
       waiting = null;
       if (!wait) return;
       if (e.type === "popup_closed") return wait.failed(null);
-      wait.failed(e.type === "popup_failed_to_open" ? "Google's sign-in window didn't open. Allow pop-ups for Crewtavo, then try again." : "Google sign-in didn't finish. Try again.");
+      wait.failed(e.type === "popup_failed_to_open" ? t("Google's sign-in window didn't open. Allow pop-ups for Crewtavo, then try again.") : t("Google sign-in didn't finish. Try again."));
     },
   });
   client = { id: clientId, tokens };
@@ -197,7 +198,7 @@ export function openGooglePicker(
       .setAppId(keys.appId)
       .setOAuthToken(accessToken)
       .setOrigin(window.location.origin)
-      .setTitle("Pick files to copy into Crewtavo")
+      .setTitle(t("Pick files to copy into Crewtavo"))
       .addView(myDrive)
       .addView(shared)
       .enableFeature(picker.Feature.MULTISELECT_ENABLED)

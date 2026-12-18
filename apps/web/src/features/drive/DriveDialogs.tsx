@@ -24,10 +24,11 @@ import {
 } from "./data";
 import styles from "./drive.module.css";
 import { trashVersion, undoToast } from "./trash";
+import { msg, t } from "@/lib/i18n";
 
 /** The database's "already a folder called that here", in words. */
 function savedFolder<R extends { data: unknown; error: { code?: string; message: string } | null }>(result: R, name: string, where: string): NonNullable<R["data"]> {
-  if (result.error?.code === "23505") throw new Error(`There's already a folder called ${name} ${where}.`);
+  if (result.error?.code === "23505") throw new Error(t("There's already a folder called {name} {where}.", { name, where }));
   return unwrap(result);
 }
 
@@ -41,7 +42,7 @@ export function FolderNameDialog({ folder, parent, onClose, onSaved }: { folder?
   const queryClient = useQueryClient();
   const [name, setName] = useState(folder?.name ?? "");
   const save = useMutation({
-    meta: { inline: true, success: folder ? "Folder renamed" : "Folder added" },
+    meta: { inline: true, success: folder ? t("Folder renamed") : t("Folder added") },
     mutationFn: async () => {
       const problem = folderNameProblem(name);
       if (problem) throw new Error(problem);
@@ -49,7 +50,7 @@ export function FolderNameDialog({ folder, parent, onClose, onSaved }: { folder?
       const result = folder
         ? await supabase().from("drive_folders").update({ name: clean }).eq("id", folder.id).select(FOLDER_FIELDS).single()
         : await supabase().from("drive_folders").insert({ company_id: session.company.id, parent_id: parent!.id, name: clean }).select(FOLDER_FIELDS).single();
-      return savedFolder(result, clean, "here") as unknown as DriveFolder;
+      return savedFolder(result, clean, t("here")) as unknown as DriveFolder;
     },
     onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ["drive"] });
@@ -62,13 +63,13 @@ export function FolderNameDialog({ folder, parent, onClose, onSaved }: { folder?
     save.mutate();
   };
   return (
-    <Dialog open onClose={onClose} title={folder ? "Rename folder" : "New folder"} description={!folder && parent?.parent_id ? `Inside ${parent.name}` : undefined} size="sm">
+    <Dialog open onClose={onClose} title={folder ? t("Rename folder") : t("New folder")} description={!folder && parent?.parent_id ? t("Inside {name}", { name: parent.name }) : undefined} size="sm">
       <form onSubmit={submit}>
-        <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Forms" autoFocus /></Field>
+        <Field label={t("Name")}><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder={t("Forms")} autoFocus /></Field>
         <FormError error={save.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={!name.trim()}>{folder ? "Rename" : "Add folder"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending} disabled={!name.trim()}>{folder ? t("Rename") : t("Add folder")}</Button>
         </div>
       </form>
     </Dialog>
@@ -85,9 +86,9 @@ export function RenameFileDialog({ file, onClose }: { file: DriveFile; onClose: 
   const [title, setTitle] = useState(file.title);
   const [revision, setRevision] = useState(file.revision ?? "");
   const save = useMutation({
-    meta: { inline: true, success: "Saved" },
+    meta: { inline: true, success: t("Saved") },
     mutationFn: async () => {
-      if (!title.trim()) throw new Error("Give it a name.");
+      if (!title.trim()) throw new Error(t("Give it a name."));
       unwrap(await supabase().from("plan_files").update({ title: title.trim(), revision: revision.trim() || null }).eq("id", file.id).select("id").single());
     },
     onSuccess: () => {
@@ -96,21 +97,21 @@ export function RenameFileDialog({ file, onClose }: { file: DriveFile; onClose: 
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Rename" description={file.file_name} size="sm">
+    <Dialog open onClose={onClose} title={t("Rename")} description={file.file_name} size="sm">
       <form
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           save.mutate();
         }}
       >
-        <Field label="Name"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} autoFocus /></Field>
-        <Field label="Revision" optional hint="As it's marked on the file, so everyone knows which one they're looking at.">
-          <input className="input" value={revision} onChange={(e) => setRevision(e.target.value)} maxLength={60} placeholder="Rev B, 2026 edition" />
+        <Field label={t("Name")}><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} autoFocus /></Field>
+        <Field label={t("Revision")} optional hint={t("As it's marked on the file, so everyone knows which one they're looking at.")}>
+          <input className="input" value={revision} onChange={(e) => setRevision(e.target.value)} maxLength={60} placeholder={t("Rev B, 2026 edition")} />
         </Field>
         <FormError error={save.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>
@@ -130,15 +131,15 @@ export function MoveDialog({ item, tree, onClose }: { item: MoveItem; tree: Fold
   const [to, setTo] = useState<string | null>(null);
   const blocked = item.kind === "folder" ? new Set([item.folder.id, ...folderDescendants(tree, item.folder.id)]) : new Set<string>();
   const rows = flatTree(tree).filter((r) => !blocked.has(r.folder.id));
-  const name = (f: DriveFolder) => (f.parent_id ? f.name : "Company files");
+  const name = (f: DriveFolder) => (f.parent_id ? f.name : t("Company files"));
   const destination = to ? tree.byId.get(to) : undefined;
   const move = useMutation({
-    meta: { inline: true, success: () => (destination ? `Moved to ${name(destination)}` : "Moved") },
+    meta: { inline: true, success: () => (destination ? t("Moved to {name}", { name: name(destination) }) : t("Moved")) },
     mutationFn: async () => {
-      if (!to || !destination) throw new Error("Pick a folder to move it to.");
+      if (!to || !destination) throw new Error(t("Pick a folder to move it to."));
       if (item.kind === "file") return placeFile(item.file.id, () => ({ folder_id: to }));
       const result = await supabase().from("drive_folders").update({ parent_id: to }).eq("id", item.folder.id).select("id").single();
-      savedFolder(result, item.folder.name, `in ${name(destination)}`);
+      savedFolder(result, item.folder.name, t("in {folder}", { folder: name(destination) }));
     },
     onSuccess: () => {
       refreshFiles(queryClient);
@@ -147,14 +148,14 @@ export function MoveDialog({ item, tree, onClose }: { item: MoveItem; tree: Fold
   });
   const title = item.kind === "file" ? item.file.title : item.folder.name;
   return (
-    <Dialog open onClose={onClose} title={`Move ${title}`} description={here ? `Now in ${folderPath(tree, here).map(name).join(" › ")}` : "Pick a folder in Company files."} size="sm">
+    <Dialog open onClose={onClose} title={t("Move {title}", { title })} description={here ? t("Now in {path}", { path: folderPath(tree, here).map(name).join(" › ") }) : t("Pick a folder in Company files.")} size="sm">
       <form
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           move.mutate();
         }}
       >
-        <div className={styles.tree} role="listbox" aria-label="Folders">
+        <div className={styles.tree} role="listbox" aria-label={t("Folders")}>
           {rows.map(({ folder, depth }) => {
             const current = folder.id === here;
             return (
@@ -170,15 +171,15 @@ export function MoveDialog({ item, tree, onClose }: { item: MoveItem; tree: Fold
               >
                 <Icon name={to === folder.id ? "folderOpen" : "folder"} size={16} />
                 <span className="grow ellipsis">{name(folder)}</span>
-                {current ? <span className="muted small">Here now</span> : <span className={styles.treeCheck}><Icon name="check" size={15} /></span>}
+                {current ? <span className="muted small">{t("Here now")}</span> : <span className={styles.treeCheck}><Icon name="check" size={15} /></span>}
               </button>
             );
           })}
         </div>
         <FormError error={move.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={move.isPending} disabled={!to}>Move here</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={move.isPending} disabled={!to}>{t("Move here")}</Button>
         </div>
       </form>
     </Dialog>
@@ -192,11 +193,20 @@ export function MoveDialog({ item, tree, onClose }: { item: MoveItem; tree: Fold
 type Found = { kind: "client" | "property" | "request" | "quote" | "job"; id: string; title: string; subtitle: string; clientId: string | null; number: number | null };
 const KINDS = new Set(["client", "property", "request", "quote", "job"]);
 const KIND_ICON: Record<Found["kind"], IconName> = { client: "clients", property: "pin", request: "requests", quote: "quote", job: "job" };
-const NOUN: Record<Found["kind"], string> = { client: "Client", property: "Property", request: "Request", quote: "Quote", job: "Job" };
+const NOUN: Record<Found["kind"], string> = { client: msg("Client"), property: msg("Property"), request: msg("Request"), quote: msg("Quote"), job: msg("Job") };
 const TABLE: Record<Exclude<Slot, "property_id">, "jobs" | "quotes" | "requests"> = { job_id: "jobs", quote_id: "quotes", request_id: "requests" };
 const RECORD_SLOT: Record<"request" | "quote" | "job", Exclude<Slot, "property_id">> = { request: "request_id", quote: "quote_id", job: "job_id" };
 
-const foundLabel = (f: Found) => (f.kind === "property" ? [f.title, f.subtitle].filter(Boolean).join(" · ") : [f.number ? `${NOUN[f.kind]} #${f.number}` : NOUN[f.kind], f.title].filter(Boolean).join(" · "));
+const foundLabel = (f: Found) => {
+  if (f.kind === "property") return [f.title, f.subtitle].filter(Boolean).join(" · ");
+  const head =
+    f.number && f.kind === "job"
+      ? t("Job #{number}", { number: f.number })
+      : f.number && f.kind === "quote"
+        ? t("Quote #{number}", { number: f.number })
+        : t(NOUN[f.kind]);
+  return [head, f.title].filter(Boolean).join(" · ");
+};
 
 /**
  * The record picked in Attach to…, with whose it is and where it is (a recently opened record doesn't
@@ -205,7 +215,7 @@ const foundLabel = (f: Found) => (f.kind === "property" ? [f.title, f.subtitle].
  */
 async function pickFor(chosen: Found, propertyId: string | null): Promise<AttachPick> {
   if (chosen.kind === "client") {
-    if (!propertyId) throw new Error("Pick one of their properties. A client's files are kept with a property.");
+    if (!propertyId) throw new Error(t("Pick one of their properties. A client's files are kept with a property."));
     return { slot: "property_id", id: propertyId, clientId: chosen.id, propertyId, label: chosen.title };
   }
   if (chosen.kind === "property") {
@@ -214,7 +224,14 @@ async function pickFor(chosen: Found, propertyId: string | null): Promise<Attach
   }
   const slot = RECORD_SLOT[chosen.kind];
   const row = unwrap(await supabase().from(TABLE[slot]).select("client_id, property_id").eq("id", chosen.id).maybeSingle());
-  if (!row) throw new Error(`That ${NOUN[chosen.kind].toLowerCase()} isn't here anymore. It may have been deleted.`);
+  if (!row)
+    throw new Error(
+      chosen.kind === "job"
+        ? t("That job isn't here anymore. It may have been deleted.")
+        : chosen.kind === "quote"
+          ? t("That quote isn't here anymore. It may have been deleted.")
+          : t("That request isn't here anymore. It may have been deleted."),
+    );
   return { slot, id: chosen.id, clientId: row.client_id ?? chosen.clientId, propertyId: row.property_id ?? null, label: foundLabel(chosen) };
 }
 
@@ -266,7 +283,7 @@ export function AttachDialog({ file, rootId, onClose }: { file: DriveFile; rootI
   const attach = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
-      if (!chosen) throw new Error("Pick where it goes.");
+      if (!chosen) throw new Error(t("Pick where it goes."));
       // Looked up again: the record may have changed since it was picked.
       const pick = await pickFor(chosen, propertyId);
       const patch = attachPatch(file, pick);
@@ -277,15 +294,15 @@ export function AttachDialog({ file, rootId, onClose }: { file: DriveFile; rootI
       return { label: pick.label, left: left.map((p) => placeName(file, p)) };
     },
     onSuccess: ({ label, left }) => {
-      toast.success(left.length ? `Moved to ${label}` : `Attached to ${label}`, left.length ? { description: `It's no longer on ${andList(left)}.` } : undefined);
+      toast.success(left.length ? t("Moved to {label}", { label }) : t("Attached to {label}", { label }), left.length ? { description: t("It's no longer on {places}.", { places: andList(left) }) } : undefined);
       refreshFiles(queryClient);
       onClose();
     },
   });
   const detach = useMutation({
-    meta: { inline: true, success: (_: void, place: Place) => `Taken off ${place.label}` },
+    meta: { inline: true, success: (_: void, place: Place) => t("Taken off {label}", { label: place.label }) },
     mutationFn: async (place: Place) => {
-      if (!rootId) throw new Error("Drive is still loading. Try again in a moment.");
+      if (!rootId) throw new Error(t("Drive is still loading. Try again in a moment."));
       await placeFile(file.id, (row) => detachPatch(row, place.slot, rootId));
     },
     onSuccess: (_, place) => {
@@ -312,7 +329,7 @@ export function AttachDialog({ file, rootId, onClose }: { file: DriveFile; rootI
   };
 
   return (
-    <Dialog open onClose={onClose} title="Attach to…" description={`${file.title}. It stays in its folder too.`} size="md">
+    <Dialog open onClose={onClose} title={t("Attach to…")} description={t("{title}. It stays in its folder too.", { title: file.title })} size="md">
       <form
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
@@ -321,13 +338,13 @@ export function AttachDialog({ file, rootId, onClose }: { file: DriveFile; rootI
       >
         {places.length > 0 && (
           <div className="stack-sm">
-            <span className={styles.sectionLabel}>On now</span>
+            <span className={styles.sectionLabel}>{t("On now")}</span>
             <ul className={styles.attachedList}>
               {places.map((p) => (
                 <li key={p.slot} className={styles.attached}>
                   <span title={p.label}>{p.label}</span>
                   <Button size="sm" variant="ghost" loading={detach.isPending && detach.variables?.slot === p.slot} onClick={() => detach.mutate(p)}>
-                    Remove from {p.slot === "property_id" ? "this property" : p.label.split(" · ")[0]}
+                    {t("Remove from {place}", { place: p.slot === "property_id" ? t("this property") : p.label.split(" · ")[0] })}
                   </Button>
                 </li>
               ))}
@@ -341,63 +358,63 @@ export function AttachDialog({ file, rootId, onClose }: { file: DriveFile; rootI
             <div className={styles.chosen}>
               <Icon name={KIND_ICON[chosen.kind]} size={16} />
               <span className="grow ellipsis"><strong>{foundLabel(chosen)}</strong>{chosen.kind !== "property" && chosen.subtitle && <span className="muted"> · {chosen.subtitle}</span>}</span>
-              <Button size="sm" variant="ghost" onClick={() => setChosen(null)}>Change</Button>
+              <Button size="sm" variant="ghost" onClick={() => setChosen(null)}>{t("Change")}</Button>
             </div>
             {chosen.kind === "client" && (
-              <Field label="Which property?" hint="A client's files are kept with one of their properties.">
+              <Field label={t("Which property?")} hint={t("A client's files are kept with one of their properties.")}>
                 <PropertySelect clientId={chosen.id} value={propertyId} onChange={setPropertyId} />
               </Field>
             )}
             {leaves.length > 0 && (
               <p className="small" role="status" style={{ margin: 0, color: "var(--warning)" }}>
-                It comes off {andList(leaves.map((p) => placeName(file, p)))}.
+                {t("It comes off {places}.", { places: andList(leaves.map((p) => placeName(file, p))) })}
               </p>
             )}
             <FormError error={picked.error} />
             <label className="switch-row" style={{ fontWeight: 500 }}>
               <input type="checkbox" className="switch" checked={crew} onChange={(e) => setCrew(e.target.checked)} />
-              The crew can see it
+              {t("The crew can see it")}
             </label>
-            {chosen.kind === "job" && crew && <p className="muted small" style={{ margin: 0 }}>The crew on its upcoming visits gets a notification.</p>}
+            {chosen.kind === "job" && crew && <p className="muted small" style={{ margin: 0 }}>{t("The crew on its upcoming visits gets a notification.")}</p>}
           </div>
         ) : (
           <div className="stack-sm">
             <label className={styles.search}>
               <Icon name="search" size={15} />
               <input
-                placeholder="Search clients, addresses, requests, quotes and jobs"
+                placeholder={t("Search clients, addresses, requests, quotes and jobs")}
                 value={term}
                 onChange={(e) => setTerm(e.target.value)}
                 onKeyDown={onKeyDown}
-                aria-label="Search for where it goes"
+                aria-label={t("Search for where it goes")}
                 autoComplete="off"
                 autoFocus
               />
             </label>
-            <div className={styles.results} role="listbox" aria-label={query.length >= 2 ? "Matches" : "Recently opened"}>
-              {query.length < 2 && options.length > 0 && <div className={styles.resultsHead}>Recently opened</div>}
+            <div className={styles.results} role="listbox" aria-label={query.length >= 2 ? t("Matches") : t("Recently opened")}>
+              {query.length < 2 && options.length > 0 && <div className={styles.resultsHead}>{t("Recently opened")}</div>}
               {query.length >= 2 && results.isPending && [0, 1, 2].map((i) => <div key={i} className={styles.result} aria-hidden="true"><Skeleton width={`${60 - i * 12}%`} /></div>)}
               {options.map((o, i) => (
                 <button key={`${o.kind}-${o.id}`} type="button" role="option" aria-selected={i === index} className={styles.result} onMouseMove={() => setIndex(i)} onClick={() => choose(o)}>
                   <Icon name={KIND_ICON[o.kind]} size={16} />
                   <span className="grow" style={{ minWidth: 0 }}>
                     <span className={styles.resultTitle}>{o.kind === "property" ? o.title : foundLabel(o)}</span>
-                    <span className={styles.resultSub}>{[NOUN[o.kind], o.subtitle].filter(Boolean).join(" · ")}</span>
+                    <span className={styles.resultSub}>{[t(NOUN[o.kind]), o.subtitle].filter(Boolean).join(" · ")}</span>
                   </span>
                 </button>
               ))}
-              {query.length >= 2 && results.data && !options.length && <div className={styles.resultsEmpty}>Nothing matches. Try a client's name, an address or a job number.</div>}
-              {query.length < 2 && !options.length && <div className={styles.resultsEmpty}>Type a client's name, an address, or a request, quote or job.</div>}
+              {query.length >= 2 && results.data && !options.length && <div className={styles.resultsEmpty}>{t("Nothing matches. Try a client's name, an address or a job number.")}</div>}
+              {query.length < 2 && !options.length && <div className={styles.resultsEmpty}>{t("Type a client's name, an address, or a request, quote or job.")}</div>}
             </div>
           </div>
         )}
 
         <FormError error={attach.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>{places.length !== placesOf(file).length ? "Done" : "Cancel"}</Button>
+          <Button onClick={onClose}>{places.length !== placesOf(file).length ? t("Done") : t("Cancel")}</Button>
           {/* Not before the record's looked up: what the file would come off shows first. */}
           <Button type="submit" variant="primary" icon="paperclip" loading={attach.isPending} disabled={!pickable || picked.isPending || picked.isFetching}>
-            {leaves.length ? "Move here" : "Attach"}
+            {leaves.length ? t("Move here") : t("Attach")}
           </Button>
         </div>
       </form>
@@ -419,12 +436,12 @@ export function VersionsDialog({ file, onOpen, onDownload, onClose }: { file: Dr
     mutationFn: (id: string) => trashVersion(id),
     onSuccess: (_, id) => {
       refreshFiles(queryClient);
-      undoToast(`Version ${rows.length} moved to Trash`, "version", id, () => refreshFiles(queryClient));
+      undoToast(t("Version {number} moved to Trash", { number: rows.length }), "version", id, () => refreshFiles(queryClient));
       onClose();
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Versions" description={file.title} size="md">
+    <Dialog open onClose={onClose} title={t("Versions")} description={file.title} size="md">
       <div className="dialog-body">
         {versions.isPending && <div className="stack-sm"><Skeleton height={44} /><Skeleton height={44} /></div>}
         {versions.error && <FormError error={versions.error} />}
@@ -434,16 +451,16 @@ export function VersionsDialog({ file, onOpen, onDownload, onClose }: { file: Dr
               <li key={v.id} className={styles.version}>
                 <span className="grow" style={{ minWidth: 0 }}>
                   <span className="row" style={{ gap: 10 }}>
-                    <span className={styles.versionName}>Version {rows.length - i}</span>
-                    {i === 0 && <StatusPill label="Current" tone="good" />}
+                    <span className={styles.versionName}>{t("Version {number}", { number: rows.length - i })}</span>
+                    {i === 0 && <StatusPill label={t("Current")} tone="good" />}
                   </span>
                   <span className={styles.versionMeta}>
-                    {[v.revision?.trim(), fileSize(v.size_bytes), `added ${formatDate(v.created_at)}`, v.created_by_name && `by ${v.created_by_name}`].filter(Boolean).join(" · ")}
+                    {[v.revision?.trim(), fileSize(v.size_bytes), v.created_by_name ? t("added {date} by {name}", { date: formatDate(v.created_at), name: v.created_by_name }) : t("added {date}", { date: formatDate(v.created_at) })].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 <span className={styles.versionButtons}>
-                  <Button size="sm" variant="ghost" onClick={() => onOpen(v.id)}>Open</Button>
-                  <Button size="sm" variant="ghost" icon="download" aria-label={`Download version ${rows.length - i}`} title="Download" onClick={() => onDownload(v)} />
+                  <Button size="sm" variant="ghost" onClick={() => onOpen(v.id)}>{t("Open")}</Button>
+                  <Button size="sm" variant="ghost" icon="download" aria-label={t("Download version {number}", { number: rows.length - i })} title={t("Download")} onClick={() => onDownload(v)} />
                 </span>
               </li>
             ))}
@@ -451,12 +468,12 @@ export function VersionsDialog({ file, onOpen, onDownload, onClose }: { file: Dr
         )}
         {rows.length > 1 && (
           <div className="stack-sm">
-            <p className="muted small" style={{ margin: 0 }}>Added a version by mistake? Move it to the Trash and version {rows.length - 1} becomes the current one again.</p>
+            <p className="muted small" style={{ margin: 0 }}>{t("Added a version by mistake? Move it to the Trash and version {number} becomes the current one again.", { number: rows.length - 1 })}</p>
             <FormError error={back.error} />
-            <Button variant="danger" size="sm" icon="trash" style={{ justifySelf: "start" }} loading={back.isPending} onClick={() => back.mutate(rows[0].id)}>Move version {rows.length} to Trash</Button>
+            <Button variant="danger" size="sm" icon="trash" style={{ justifySelf: "start" }} loading={back.isPending} onClick={() => back.mutate(rows[0].id)}>{t("Move version {number} to Trash", { number: rows.length })}</Button>
           </div>
         )}
-        <div className="form-actions"><Button variant="primary" onClick={onClose}>Done</Button></div>
+        <div className="form-actions"><Button variant="primary" onClick={onClose}>{t("Done")}</Button></div>
       </div>
     </Dialog>
   );
@@ -484,19 +501,19 @@ export function GoogleReadyDialog({ load, onChoose, onClose }: { load: () => Pro
     meta: { silent: true },
   });
   return (
-    <Dialog open onClose={onClose} title="Import from Google Drive" size="sm">
+    <Dialog open onClose={onClose} title={t("Import from Google Drive")} size="sm">
       <div className="dialog-body">
         {ready.isPending && (
-          <p className="row" style={{ margin: 0 }} role="status"><Spinner size={16} /> Getting Google Drive ready…</p>
+          <p className="row" style={{ margin: 0 }} role="status"><Spinner size={16} /> {t("Getting Google Drive ready…")}</p>
         )}
         {ready.error && <FormError error={ready.error} />}
-        {ready.data && <p style={{ margin: 0 }}>Sign in to Google if it asks, then pick the files to copy into Crewtavo, up to 20 at a time.</p>}
+        {ready.data && <p style={{ margin: 0 }}>{t("Sign in to Google if it asks, then pick the files to copy into Crewtavo, up to 20 at a time.")}</p>}
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           {ready.error ? (
-            <Button variant="primary" icon="refresh" onClick={() => ready.refetch()}>Try again</Button>
+            <Button variant="primary" icon="refresh" onClick={() => ready.refetch()}>{t("Try again")}</Button>
           ) : (
-            <Button variant="primary" disabled={!ready.data} onClick={onChoose}>Choose files</Button>
+            <Button variant="primary" disabled={!ready.data} onClick={onChoose}>{t("Choose files")}</Button>
           )}
         </div>
       </div>
