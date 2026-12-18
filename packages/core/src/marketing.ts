@@ -12,7 +12,7 @@
  *                        (supabase/migrations/20261031000100_referral_credits.sql).
  */
 import { triggerDef, type Action, type Condition } from "./automations";
-import { msg, t as currentText, type Translate } from "./i18n";
+import { msg, t as currentText, translator, type Translate } from "./i18n";
 import { toUnits, type Amount } from "./money";
 import { REVIEW_STOP_NOTE } from "./reviews";
 import { addDays, localDate, localTime, zonedTimeToUtc } from "./time";
@@ -371,13 +371,13 @@ export function reminderStopNote(note: string): string {
  * when the next one is due or why there are no more. `remindersSet` is how many the business has
  * set now; `when` formats a time in the company's time zone.
  */
-export function reminderLines(ask: RecentAsk, remindersSet: number, when: (iso: string) => string): string[] {
+export function reminderLines(ask: RecentAsk, remindersSet: number, when: (iso: string) => string, tr: Translate = currentText): string[] {
   const failed = Math.min(ask.reminders_failed ?? 0, ask.reminders_sent);
   const went = ask.reminders_sent - failed;
   const lines: string[] = [];
-  if (went) lines.push(`${went} ${went === 1 ? "reminder" : "reminders"} sent`);
-  if (failed) lines.push(`${failed === 1 ? "Reminder" : `${failed} reminders`} failed${ask.reminder_error ? `: ${ask.reminder_error}` : ""}`);
-  if (ask.next_reminder_at && ask.status === "sent" && ask.reminders_sent < remindersSet) lines.push(`Next reminder ${when(ask.next_reminder_at)}`);
+  if (went) lines.push(tr.plural(went, { one: "{count} reminder sent", other: "{count} reminders sent" }, { count: went }));
+  if (failed) lines.push(tr.plural(failed, { one: "Reminder failed", other: "{count} reminders failed" }, { count: failed }) + (ask.reminder_error ? `: ${ask.reminder_error}` : ""));
+  if (ask.next_reminder_at && ask.status === "sent" && ask.reminders_sent < remindersSet) lines.push(tr("Next reminder {when}", { when: when(ask.next_reminder_at) }));
   else if (ask.reminder_note && ask.status === "sent") lines.push(reminderStopNote(ask.reminder_note));
   return lines;
 }
@@ -409,6 +409,12 @@ export type AskRuleKind = "after_job" | "recurring";
 export const RECURRING_TRIGGER = "job.recurring_third_visit";
 
 /** The choices for Ask when, named as the triggers are everywhere else. */
+export const ASK_WHEN_CLAUSE: Record<AskWhen, string> = {
+  "job.completed": msg("a job is completed", "ask"),
+  "visit.completed": msg("a visit is completed", "ask"),
+  "invoice.paid": msg("an invoice is paid in full", "ask"),
+};
+
 export const ASK_WHEN: Array<{ verb: AskWhen; label: string }> = (["job.completed", "visit.completed", "invoice.paid"] as const).map((verb) => ({
   verb,
   label: triggerDef(verb)?.label ?? verb,
@@ -431,55 +437,63 @@ export const ASK_TEMPLATE_KEYS: Record<AskRuleKind, string> = { after_job: "revi
 
 /** The rule's name for each choice. A name someone wrote themselves stays. */
 export const ASK_NAMES: Record<AskWhen, string> = {
-  "job.completed": "Ask for a Google review after a job",
-  "visit.completed": "Ask for a Google review after a visit",
-  "invoice.paid": "Ask for a Google review when an invoice is paid",
+  "job.completed": msg("Ask for a Google review after a job"),
+  "visit.completed": msg("Ask for a Google review after a visit"),
+  "invoice.paid": msg("Ask for a Google review when an invoice is paid"),
 };
-export const RECURRING_NAME = "Ask for a Google review on recurring work";
+export const RECURRING_NAME = msg("Ask for a Google review on recurring work");
 
 const STARTER_DESCRIPTIONS = {
-  after_job: "Sends your review link a day after a job is completed.",
+  after_job: msg("Sends your review link a day after a job is completed."),
+  // The shape rules written before the visit choice carry: only ever English, only matched.
   recurring_old: "Sends your review link a day after a recurring job's third visit, once for each job.",
-  recurring: "Sends your review link a day after a recurring job reaches the visit you chose in Marketing, once for each job.",
+  recurring: msg("Sends your review link a day after a recurring job reaches the visit you chose in Marketing, once for each job."),
 };
 
 const AFTER_WHAT: Record<AskWhen, string> = {
-  "job.completed": "a job is completed",
-  "visit.completed": "a visit is completed, except on recurring work",
-  "invoice.paid": "an invoice is paid in full, except deposits and recurring work",
+  "job.completed": msg("a job is completed", "ask"),
+  "visit.completed": msg("a visit is completed, except on recurring work", "ask"),
+  "invoice.paid": msg("an invoice is paid in full, except deposits and recurring work", "ask"),
 };
 
 /** "a day after", "2 hours after", "as soon as". */
-function afterDelay(minutes: number) {
-  if (!minutes) return "as soon as";
-  if (minutes === 1440) return "a day after";
-  if (minutes % 1440 === 0) return `${minutes / 1440} days after`;
-  if (minutes % 60 === 0) return `${minutes / 60} ${minutes === 60 ? "hour" : "hours"} after`;
-  return `${minutes} minutes after`;
+function afterDelay(minutes: number, tr: Translate = currentText): string {
+  if (!minutes) return tr("as soon as", { context: "delay" });
+  if (minutes === 1440) return tr("a day after", { context: "delay" });
+  if (minutes % 1440 === 0) return tr.plural(minutes / 1440, { one: "{count} day after", other: "{count} days after" }, { count: minutes / 1440, context: "delay" });
+  if (minutes % 60 === 0) return tr.plural(minutes / 60, { one: "{count} hour after", other: "{count} hours after" }, { count: minutes / 60, context: "delay" });
+  return tr.plural(minutes, { one: "{count} minute after", other: "{count} minutes after" }, { count: minutes, context: "delay" });
 }
 
-/** The description the form writes for a rule. */
-export function askDescription(kind: AskRuleKind, when: AskWhen, delayMinutes: number): string {
-  if (kind === "recurring") return delayMinutes === 1440 ? STARTER_DESCRIPTIONS.recurring : `Sends your review link ${afterDelay(delayMinutes)} a recurring job reaches the visit you chose in Marketing, once for each job.`;
-  if (when === "job.completed" && delayMinutes === 1440) return STARTER_DESCRIPTIONS.after_job;
-  return `Sends your review link ${afterDelay(delayMinutes)} ${AFTER_WHAT[when]}.`;
+/** The description the form writes for a rule, in the language of whoever saves it. */
+export function askDescription(kind: AskRuleKind, when: AskWhen, delayMinutes: number, tr: Translate = currentText): string {
+  if (kind === "recurring") return delayMinutes === 1440 ? tr(STARTER_DESCRIPTIONS.recurring) : tr("Sends your review link {delay} a recurring job reaches the visit you chose in Marketing, once for each job.", { delay: afterDelay(delayMinutes, tr) });
+  if (when === "job.completed" && delayMinutes === 1440) return tr(STARTER_DESCRIPTIONS.after_job);
+  return tr("Sends your review link {delay} {what}.", { delay: afterDelay(delayMinutes, tr), what: tr(AFTER_WHAT[when]) });
 }
 
 /** When the form's rule sends its ask: "Goes out a day after a visit is completed." */
-export function askTiming(kind: AskRuleKind, when: AskWhen, delayMinutes: number): string {
+export function askTiming(kind: AskRuleKind, when: AskWhen, delayMinutes: number, tr: Translate = currentText): string {
   const label = triggerDef(when)?.label ?? when;
-  const what = kind === "recurring" ? "a recurring job reaches that visit" : label.charAt(0).toLowerCase() + label.slice(1);
-  return `Goes out ${afterDelay(delayMinutes)} ${what}.`;
+  const clause = kind === "recurring" ? tr("a recurring job reaches that visit", { context: "ask" }) : tr(label);
+  const what = clause.charAt(0).toLowerCase() + clause.slice(1);
+  return tr("Goes out {delay} {what}.", { delay: afterDelay(delayMinutes, tr), what });
 }
 
 /** Descriptions the form (or the starter rules) wrote: the form replaces only these. */
 export function isAskDescription(description: string | null | undefined, kind: AskRuleKind, delayMinutes: number): boolean {
   if (!description?.trim()) return true;
-  const known =
-    kind === "recurring"
-      ? [STARTER_DESCRIPTIONS.recurring_old, STARTER_DESCRIPTIONS.recurring, askDescription("recurring", "job.completed", delayMinutes)]
-      : [STARTER_DESCRIPTIONS.after_job, ...ASK_WHEN.map((w) => askDescription("after_job", w.verb, delayMinutes))];
-  return known.includes(description.trim());
+  const known = new Set<string>([STARTER_DESCRIPTIONS.recurring_old]);
+  for (const tr of [translator("en"), currentText]) {
+    if (kind === "recurring") {
+      known.add(tr(STARTER_DESCRIPTIONS.recurring));
+      known.add(askDescription("recurring", "job.completed", delayMinutes, tr));
+    } else {
+      known.add(tr(STARTER_DESCRIPTIONS.after_job));
+      for (const w of ASK_WHEN) known.add(askDescription("after_job", w.verb, delayMinutes, tr));
+    }
+  }
+  return known.has(description.trim());
 }
 
 export interface AskRule {
@@ -543,12 +557,14 @@ export function askRuleUpdate(rule: AskRule | null | undefined, kind: AskRuleKin
   };
   const name = kind === "recurring" ? RECURRING_NAME : ASK_NAMES[form.when];
   if (!rule) {
-    return { ...change, template_key: ASK_TEMPLATE_KEYS[kind], name, description: askDescription(kind, form.when, 1440), delay_minutes: 1440 };
+    return { ...change, template_key: ASK_TEMPLATE_KEYS[kind], name: currentText(name), description: askDescription(kind, form.when, 1440), delay_minutes: 1440 };
   }
-  const names = kind === "recurring" ? [RECURRING_NAME] : Object.values(ASK_NAMES);
+  // A name the form wrote is replaced; one someone wrote themselves stays. Written in either
+  // language, since the language of the office that wrote it isn't recorded with it.
+  const systemNames = (kind === "recurring" ? [RECURRING_NAME] : Object.values(ASK_NAMES)).flatMap((key) => [...new Set([translator("en")(key), currentText(key)])]);
   return {
     ...change,
-    ...(names.includes(rule.name.trim()) ? { name } : {}),
+    ...(systemNames.includes(rule.name.trim()) ? { name: currentText(name) } : {}),
     ...(isAskDescription(rule.description, kind, rule.delay_minutes) ? { description: askDescription(kind, form.when, rule.delay_minutes) } : {}),
   };
 }
@@ -562,7 +578,7 @@ export const STOP_WORDS = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "Q
 export const START_WORDS = ["START", "UNSTOP", "YES"];
 
 /** How a text review ask or reminder ends, so the client knows how to stop them (carriers' A2P rules expect it). */
-export const STOP_LINE = "Reply STOP to opt out.";
+export const STOP_LINE = msg("Reply STOP to opt out.");
 
 /** A keyword that only ever means "stop texting me", written as a text tells someone to send it. */
 const OPT_OUT_KEYWORD = "STOP|STOPALL|UNSUBSCRIBE|OPTOUT|OPT OUT";
@@ -699,8 +715,9 @@ export function textConsentLine(source: string | null | undefined, on: string | 
  * messaging policy: "you must obtain prior express consent from the message recipient", and
  * promotional messages need "prior express written consent from the recipient".
  */
-export const TEXT_CONSENT_HINT =
-  "Text only people who agreed to get texts from you. Texts that promote something (a sale, a discount, a new service) need their agreement in writing.";
+export const TEXT_CONSENT_HINT = msg(
+  "Text only people who agreed to get texts from you. Texts that promote something (a sale, a discount, a new service) need their agreement in writing.",
+);
 
 /** Under "Text the client" in a rule: the same, in a line. */
 export const RULE_TEXT_CONSENT_HINT = msg("Goes to clients who agreed to get your texts. A text that promotes something needs their agreement in writing.");
@@ -712,7 +729,7 @@ export const RULE_EMAIL_HINT = msg("For messages about a client's own work. For 
 export const RESUBSCRIBE_HINT = msg("They unsubscribed. Turn this back on only if they asked you to.");
 
 /** Under the review ask's message: what Google doesn't allow of a business asking for reviews. */
-export const REVIEW_ASK_RULES = "Don't offer anything for a review, and don't ask only your happy clients: Google doesn't allow either.";
+export const REVIEW_ASK_RULES = msg("Don't offer anything for a review, and don't ask only your happy clients: Google doesn't allow either.");
 /** Google's "Prohibited & restricted content" for Maps contributions: merchants may not offer incentives for reviews or selectively solicit positive ones. */
 export const REVIEW_ASK_POLICY_URL = "https://support.google.com/contributionpolicy/answer/7400114";
 
@@ -863,17 +880,17 @@ export function creditMoney(amount: Amount, currency = "USD"): string {
 const percentWords = (value: number) => `${Number(value.toFixed(2))}%`;
 
 /** The credit as words: "a $50 credit", "10% of their first job back as a credit", or "" when none is set. */
-export function referralRewardWords(reward: ReferralReward, currency = "USD"): string {
+export function referralRewardWords(reward: ReferralReward, currency = "USD", tr: Translate = currentText): string {
   if (reward.value <= 0) return "";
-  return reward.kind === "percent" ? `${percentWords(reward.value)} of their first job back as a credit` : `a ${creditMoney(reward.value, currency)} credit`;
+  return reward.kind === "percent" ? tr("{percent} of their first job back as a credit", { percent: percentWords(reward.value) }) : tr("a {amount} credit", { amount: creditMoney(reward.value, currency) });
 }
 
 /** What the client who shares their link gets, said to them, or "" when no credit is set. */
-export function referrerLine(reward: ReferralReward, currency = "USD"): string {
+export function referrerLine(reward: ReferralReward, currency = "USD", tr: Translate = currentText): string {
   if (reward.value <= 0) return "";
   return reward.kind === "percent"
-    ? `You'll get ${percentWords(reward.value)} of their first job back as a credit on your next invoice.`
-    : `You'll get a ${creditMoney(reward.value, currency)} credit on your next invoice once they pay their first one.`;
+    ? tr("You'll get {percent} of their first job back as a credit on your next invoice.", { percent: percentWords(reward.value) })
+    : tr("You'll get a {amount} credit on your next invoice once they pay their first one.", { amount: creditMoney(reward.value, currency) });
 }
 
 /**
@@ -894,15 +911,15 @@ export function referrerDisclosure(referrer: string, company: string, reward: Re
  * The offer as the client who shares their link reads it. It's written to the friend ("10% off
  * your first service"), so it's quoted: "For your friends: “10% off your first service”".
  */
-export const friendOfferLine = (offer: string) => `For your friends: “${offer}”`;
+export const friendOfferLine = (offer: string, tr: Translate = currentText) => tr("For your friends: “{offer}”", { offer });
 
 /**
  * {{rewards}} in the referral ask: what the friend gets (the offer, quoted) and what the client
  * gets, each on its own line, or "" when neither is set.
  */
-export function referralRewards(settings: Settings, currency = "USD"): string {
+export function referralRewards(settings: Settings, currency = "USD", tr: Translate = currentText): string {
   const { reward, offer } = referralSettings(settings);
-  return [offer ? friendOfferLine(offer) : "", referrerLine(reward, currency)].filter(Boolean).join("\n");
+  return [offer ? friendOfferLine(offer, tr) : "", referrerLine(reward, currency, tr)].filter(Boolean).join("\n");
 }
 
 /** A credit as the database works it out: the amount, or the percent of `base` rounded to cents, half away from zero. */
@@ -958,20 +975,20 @@ export interface CreditOnInvoice {
 /** Text, or an invoice the page links to. */
 export type CreditPart = string | { invoice: { id: string; number: number | null } };
 
-const NO_CREDIT: Record<string, string> = {
-  self: "they referred themselves",
-  already_client: "they were already a client",
-  lost: "the work was lost",
-  not_set: "no credit was set when they were referred",
-  by_hand: "you chose no credit",
+const NO_CREDIT: Record<string, () => string> = {
+  self: () => currentText("they referred themselves"),
+  already_client: () => currentText("they were already a client"),
+  lost: () => currentText("the work was lost"),
+  not_set: () => currentText("no credit was set when they were referred"),
+  by_hand: () => currentText("you chose no credit"),
 };
 
 function onInvoices(credits: readonly CreditOnInvoice[]): CreditPart[] {
   const known = credits.filter((c) => c.invoice);
-  if (!known.length) return ["on an invoice"];
-  const parts: CreditPart[] = [known.length === 1 ? "on invoice " : "on invoices "];
+  if (!known.length) return [currentText("on an invoice")];
+  const parts: CreditPart[] = [known.length === 1 ? currentText("on invoice") : currentText("on invoices"), " "];
   known.forEach((c, i) => {
-    if (i) parts.push(i === known.length - 1 ? " and " : ", ");
+    if (i) parts.push(i === known.length - 1 ? ` ${currentText("and", { context: "list" })} ` : ", ");
     parts.push({ invoice: c.invoice! });
   });
   return parts;
@@ -989,25 +1006,25 @@ export function creditLine(referral: CreditReferral, credits: readonly CreditOnI
   const given = cents(referral.given_amount);
   const applied = credits.reduce((sum, c) => sum + cents(c.amount), 0);
   const left = Math.max(Math.round((amount - given - applied) * 100) / 100, 0);
-  const givenPart = given > 0 ? [`, ${money(given)} given outside Crewtavo`] : [];
+  const givenPart: CreditPart[] = given > 0 ? [", ", currentText("{given} given outside Crewtavo", { given: money(given) })] : [];
   switch (referral.reward_status) {
     case "pending":
-      if (referral.reward_kind === "percent") return [`${percentWords(cents(referral.reward_value))} of their first job, worked out when they pay their first invoice`];
-      return [`${money(referral.reward_value)} credit once they pay their first invoice`];
+      if (referral.reward_kind === "percent") return [currentText("{percent} of their first job, worked out when they pay their first invoice", { percent: percentWords(cents(referral.reward_value)) })];
+      return [currentText("{amount} credit once they pay their first invoice", { amount: money(referral.reward_value) })];
     case "earned": {
-      const rest = `${money(left)} ${referral.auto_apply ? "to go" : "kept off invoices"}`;
-      if (applied) return [`${money(applied)} of ${money(amount)} `, ...onInvoices(credits), ...givenPart, `, ${rest}`];
-      if (given) return [`${money(given)} of ${money(amount)} given outside Crewtavo, ${rest}`];
-      return [`${money(amount)} credit, ${referral.auto_apply ? "goes on their next invoice" : "kept off invoices"}`];
+      const rest = referral.auto_apply ? currentText("{left} to go", { left: money(left) }) : currentText("{left} kept off invoices", { left: money(left) });
+      if (applied) return [currentText("{applied} of {amount}", { applied: money(applied), amount: money(amount) }), " ", ...onInvoices(credits), ...givenPart, ", ", rest];
+      if (given) return [currentText("{given} of {amount} given outside Crewtavo", { given: money(given), amount: money(amount) }), ", ", rest];
+      return [referral.auto_apply ? currentText("{amount} credit, goes on their next invoice", { amount: money(amount) }) : currentText("{amount} credit, kept off invoices", { amount: money(amount) })];
     }
     case "applied":
-      if (given) return [`${money(applied)} `, ...onInvoices(credits), ...givenPart];
-      return [`${money(amount)} credit `, ...onInvoices(credits)];
+      if (given) return [money(applied), " ", ...onInvoices(credits), ...givenPart];
+      return [currentText("{amount} credit", { amount: money(amount) }), " ", ...onInvoices(credits)];
     case "issued":
-      if (!applied) return [`${money(given || amount)} credit, given outside Crewtavo`];
-      return [`${money(applied)} `, ...onInvoices(credits), `, ${money(given)} given outside Crewtavo`];
+      if (!applied) return [currentText("{amount} credit, given outside Crewtavo", { amount: money(given || amount) })];
+      return [money(applied), " ", ...onInvoices(credits), ", ", currentText("{given} given outside Crewtavo", { given: money(given) })];
     default:
-      return [`No credit: ${NO_CREDIT[referral.no_reward_reason ?? ""] ?? "none was set"}`];
+      return [currentText("No credit: {reason}", { reason: (NO_CREDIT[referral.no_reward_reason ?? ""] ?? (() => currentText("none was set")))() })];
   }
 }
 
@@ -1052,8 +1069,9 @@ export function isReferralRule(rule: Pick<AskRule, "trigger" | "conditions" | "a
 }
 
 /** "Goes out a week after a job is completed." */
-export function referralRuleTiming(rule: Pick<AskRule, "trigger" | "delay_minutes">): string {
+export function referralRuleTiming(rule: Pick<AskRule, "trigger" | "delay_minutes">, tr: Translate = currentText): string {
   const label = triggerDef(rule.trigger)?.label ?? rule.trigger;
-  const when = rule.delay_minutes === 10080 ? "a week after" : afterDelay(rule.delay_minutes);
-  return `Goes out ${when} ${label.charAt(0).toLowerCase()}${label.slice(1)}.`;
+  const when = rule.delay_minutes === 10080 ? tr("a week after", { context: "delay" }) : afterDelay(rule.delay_minutes, tr);
+  const clause = tr(label);
+  return tr("Goes out {when} {trigger}.", { when, trigger: clause.charAt(0).toLowerCase() + clause.slice(1) });
 }

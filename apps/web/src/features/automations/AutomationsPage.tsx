@@ -25,6 +25,7 @@ import { toast } from "@/lib/toast";
 import { ConnectEmailHint, ConnectTextingHint } from "../settings/ConnectEmailHint";
 import { VisitNoticesNotice } from "../settings/VisitNotices";
 import styles from "./Automations.module.css";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { msg, t } from "@/lib/i18n";
 
 export interface RuleRow {
@@ -269,12 +270,12 @@ export function RunHistory({ ruleId }: { ruleId?: string }) {
                       {result.map((x, i) => (
                         <li key={i} data-tone={x.skipped ? "muted" : x.ok ? "good" : "danger"}>
                           <span aria-hidden="true">{x.skipped ? "–" : x.ok ? "✓" : "✕"}</span>
-                          <span>{x.skipped && r.status !== "skipped" ? t("Skipped: {detail}", { detail: x.detail }) : x.detail}</span>
+                          <span>{x.skipped && r.status !== "skipped" ? t("Skipped: {detail}", { detail: translateError(t.locale, x.detail) }) : translateError(t.locale, x.detail)}</span>
                         </li>
                       ))}
                     </ul>
                   )}
-                  {(!result.length || r.status === "pending") && r.error && <p className={styles.runError}>{r.error}</p>}
+                  {(!result.length || r.status === "pending") && r.error && <p className={styles.runError}>{translateError(t.locale, r.error)}</p>}
                 </div>
                 <div className={styles.runEnd}>
                   <StatusPill label={t(RUN_LABELS[r.status] ?? r.status)} tone={RUN_TONES[r.status] ?? "muted"} />

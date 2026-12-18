@@ -4,6 +4,7 @@
  * reads them back, as the database does for a new referral).
  */
 import { creditMoney, DEFAULT_REFERRAL_MESSAGE, MAX_REFERRAL_AMOUNT, referralSettings, type ReferralRewardKind } from "@crewtavo/core/marketing";
+import { t } from "@/lib/i18n";
 
 type Settings = Record<string, unknown>;
 
@@ -31,12 +32,12 @@ export const rewardValue = (form: Pick<ReferralForm, "value">) => {
 export function rewardError(form: Pick<ReferralForm, "kind" | "value">): string | null {
   if (!form.value.trim()) return null;
   const value = Number(form.value);
-  if (form.kind === "percent") return Number.isFinite(value) && value >= 1 && value <= 100 ? null : "Pick a percentage from 1 to 100.";
-  return Number.isFinite(value) && value >= 0 && value <= MAX_REFERRAL_AMOUNT ? null : "Enter an amount up to $10,000.";
+  if (form.kind === "percent") return Number.isFinite(value) && value >= 1 && value <= 100 ? null : t("Pick a percentage from 1 to 100.");
+  return Number.isFinite(value) && value >= 0 && value <= MAX_REFERRAL_AMOUNT ? null : t("Enter an amount up to $10,000.");
 }
 
 /** The email can't go without the client's link in it. */
-export const messageError = (form: Pick<ReferralForm, "message">) => (form.message.includes("{{link}}") ? null : "Include {{link}} so clients get their own link to share.");
+export const messageError = (form: Pick<ReferralForm, "message">) => (form.message.includes("{{link}}") ? null : t("Include {{link}} so clients get their own link to share."));
 
 /**
  * The change useSettingsSaver makes, worked out from the settings as they are when it saves: the
@@ -69,9 +70,9 @@ export function rewardChanged(form: ReferralForm, settings: Settings | null | un
 export function referralSummary(settings: Settings | null | undefined, currency = "USD"): string {
   const { reward, offer } = referralSettings(settings);
   const credit = reward.value <= 0
-    ? "No credit for clients"
+    ? t("No credit for clients")
     : reward.kind === "percent"
-      ? `${Number(reward.value.toFixed(2))}% of each friend's first job as credit`
-      : `${creditMoney(reward.value, currency)} credit for each friend who becomes a client`;
-  return [credit, offer ? `friends see “${offer}”` : "no offer for friends"].join(" · ");
+      ? t("{percent}% of each friend's first job as credit", { percent: Number(reward.value.toFixed(2)) })
+      : t("{amount} credit for each friend who becomes a client", { amount: creditMoney(reward.value, currency) });
+  return [credit, offer ? t("friends see “{offer}”", { offer }) : t("no offer for friends")].join(" · ");
 }

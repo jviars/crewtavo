@@ -55,7 +55,7 @@ describe("folded setup", () => {
     // Referrals' offer heads the side, and comes first on a phone.
     const referrals = source("../src/features/marketing/Referrals.tsx");
     expect(referrals).toContain("sideFirst");
-    expect(referrals).toContain('{ready ? (canSave ? "Change the offer and email" : "See the offer and email") : "Set up the offer"}');
+    expect(referrals).toContain('{ready ? (canSave ? t("Change the offer and email") : t("See the offer and email")) : t("Set up the offer")}');
     expect(referrals).toContain("Set up the offer first.");
     // An example never reads as a value that's already set.
     expect(referrals).toContain('placeholder={percent ? "e.g. 10" : "e.g. 50"}');

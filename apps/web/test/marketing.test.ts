@@ -210,7 +210,7 @@ describe("Marketing's code", () => {
     const runs = source("../src/features/automations/AutomationsPage.tsx");
     expect(runs).toContain('{ value: "skipped", label: msg("Skipped", "runs"), empty: msg("Nothing skipped") }');
     // The pill says Skipped when every action was; a skipped action in a run that did more says so itself.
-    expect(runs).toContain('x.skipped && r.status !== "skipped" ? t("Skipped: {detail}", { detail: x.detail }) : x.detail');
+    expect(runs).toContain('x.skipped && r.status !== "skipped" ? t("Skipped: {detail}", { detail: translateError(t.locale, x.detail) }) : translateError(t.locale, x.detail)');
   });
 
   it("lets a quote or invoice be texted to a different number for a client who texted STOP", () => {
@@ -391,7 +391,7 @@ describe("the automated campaign cards' words", () => {
     expect(emailsSentHint({ emails_sent_30d: 106, automated_sent_30d: 102, opted_out: 2 })).toBe("102 automated, 4 from one-off campaigns · 2 unsubscribed");
     expect(emailsSentHint({ emails_sent_30d: 4, automated_sent_30d: 0, opted_out: 1 })).toBe("4 from one-off campaigns · 1 unsubscribed");
     expect(emailsSentHint({ emails_sent_30d: 0, automated_sent_30d: 0, opted_out: 0 })).toBe("None sent yet · 0 unsubscribed");
-    expect(source("../src/features/marketing/MarketingResults.tsx")).toContain("note={emailsSentHint({ emails_sent_30d: t.emails, automated_sent_30d: t.automated, opted_out: summary.opted_out })}");
+    expect(source("../src/features/marketing/MarketingResults.tsx")).toContain("note={emailsSentHint({ emails_sent_30d: totals.emails, automated_sent_30d: totals.automated, opted_out: summary.opted_out })}");
   });
 
   it("say on uninstalling that following up on quotes keeps going only while it's on, in short lists", () => {
@@ -432,7 +432,7 @@ describe("the Campaigns tab and a campaign's page", () => {
     // Its money, campaign emails and referrals, only for someone with Invoices.
     expect(source("../src/features/marketing/MarketingResults.tsx")).toContain("const money = summary.campaign_revenue !== null;");
     // Only while the follow-up rule is on.
-    expect(page).toContain('{followUp?.enabled && <>{" "}Following up on sent quotes keeps going.</>}');
+    expect(page).toContain('{followUp?.enabled && <>{" "}{t("Following up on sent quotes keeps going.")}</>}');
   });
 
   it("pages through every recipient from where the last page left off", () => {
@@ -550,9 +550,9 @@ describe("the Referrals tab's credit, offer and email", () => {
     expect(tab).not.toContain(".limit(200)");
     expect(tab).not.toContain("Show all");
     expect(tab).toContain('{ count: "exact" }');
-    expect(tab).toContain("Showing {rows.length.toLocaleString()} of {total.toLocaleString()}");
+    expect(tab).toContain('t("Showing {shown} of {total}", { shown: rows.length.toLocaleString(), total: total.toLocaleString() })');
     // The list's foot has Load more (ListFoot's own words) until every referral shows, then Show less.
-    expect(tab).toContain("<ListFoot more={rows.length < total ? { onClick: () => setLimit((l) => (l < PAGE ? PAGE : l + PAGE)), loading: referrals.isFetching } : { onClick: () => setLimit(SHOWN), label: \"Show less\" }}>");
+    expect(tab).toContain("<ListFoot more={rows.length < total ? { onClick: () => setLimit((l) => (l < PAGE ? PAGE : l + PAGE)), loading: referrals.isFetching } : { onClick: () => setLimit(SHOWN), label: t(\"Show less\") }}>");
   });
 
   it("counts what was given outside Crewtavo apart from what's left", () => {
@@ -572,7 +572,7 @@ describe("the Referrals tab's credit, offer and email", () => {
   it("doesn't call a credit given when it's only turned back on", () => {
     const tab = source("../src/features/marketing/Referrals.tsx");
     expect(tab).not.toContain('"Credit given"');
-    expect(tab).toContain("${v.referrer} gets the credit when ${v.friend} pays.");
+    expect(tab).toContain('t("{referrer} gets the credit when {friend} pays.", { referrer: v.referrer, friend: v.friend })');
   });
 
   it("shows top referrers' trouble loading, and every amount in cents", () => {
@@ -590,9 +590,9 @@ describe("the Referrals tab's credit, offer and email", () => {
   it("says one status per referral, in StatusPill's words", () => {
     const tab = source("../src/features/marketing/Referrals.tsx");
     // Each row's steps end in its credit, in StatusPill's words; read aloud, the referral and its credit.
-    expect(tab).toContain('{r.reward_status === "pending" ? "Credit" : statusText("credit", r.reward_status)}');
+    expect(tab).toContain('{r.reward_status === "pending" ? t("Credit") : statusText("credit", r.reward_status)}');
     expect(tab).toContain("aria-label={`${statusText(\"referral\", r.status)}. ${statusText(pill.kind, pill.status)}`}");
-    expect(source("../src/components/ui/StatusPill.tsx")).toContain('credit: { pending: "Pending", earned: "Earned", applied: "Applied", issued: "Given", none: "No credit" }');
+    expect(source("../src/components/ui/StatusPill.tsx")).toContain('credit: { pending: msg("Pending", "credit"), earned: msg("Earned", "credit"), applied: msg("Applied", "credit"), issued: msg("Given", "credit"), none: msg("No credit", "credit") }');
   });
 });
 
@@ -784,7 +784,7 @@ describe("Google reviews on the Reviews tab", () => {
 
   it("confirms a reply before it goes on Google, an edit too, and counts its characters", () => {
     const reviews = source("../src/features/marketing/GoogleReviews.tsx");
-    expect(reviews).toContain('updating ? "Update your reply on Google?" : "Post this reply on Google?"');
+    expect(reviews).toContain('updating ? t("Update your reply on Google?") : t("Post this reply on Google?")');
     expect(reviews).toContain("Everyone can read it on Google");
     expect(reviews).toContain("REPLY_MAX.toLocaleString");
     expect(reviews).toContain("An admin can add a Claude or OpenAI key on the Apps page to draft replies.");
@@ -820,8 +820,8 @@ describe("Google reviews on the Reviews tab", () => {
     const reviews = source("../src/features/marketing/GoogleReviews.tsx");
     expect(reviews).not.toContain("${r.reviewer_name}'s review");
     expect(reviews).not.toContain("${review.reviewer_name}'s review");
-    expect(reviews).toContain('under {reviewer ? `${reviewer}\'s review` : "the review"}');
-    expect(reviews).toContain('`Who left ${reviewer ? `${reviewer}\'s review` : "this review"}?');
+    expect(reviews).toContain('t("Who left {name}');
+    expect(reviews).toContain('t("Who left this review?');
   });
 
   it("reads whether a client already left a review wherever asks are offered", () => {
@@ -858,7 +858,7 @@ describe("Google reviews on the Reviews tab", () => {
     const waiting = g({ state: "approval", first_synced_at: null, google: { average_rating: null, total_reviews: null }, reviews: 0, progress: null });
     expect([showsList(waiting), showsList(g({ state: "not_connected" })), showsList(undefined)]).toEqual([false, false, false]);
     expect([showsList({ ...waiting, reviews: 12 }), showsList(g({ state: "ok", first_synced_at: null, reviews: 0 })), showsList(g({ state: "disconnected" }))]).toEqual([true, true, true]);
-    expect(source("../src/features/marketing/GoogleReviews.tsx")).toContain('{g.reviews > 0 && <div className={styles.reviewTools}><Toolbar\n          label="Show"');
+    expect(source("../src/features/marketing/GoogleReviews.tsx")).toContain('{g.reviews > 0 && <div className={styles.reviewTools}><Toolbar\n          label={t("Show")}');
   });
 
   it("gives Check again on the tab to owners and admins, keeps the trend under what's in the way, and says replies wait only when they can post", () => {
@@ -878,17 +878,17 @@ describe("Google reviews on the Reviews tab", () => {
   it("says a client who already reviewed isn't asked, once, with the way to undo it on the tab itself", () => {
     const ask = source("../src/features/marketing/Reviews.tsx").slice(source("../src/features/marketing/Reviews.tsx").indexOf("function AskNow()"));
     expect(ask).toContain("already left a Google review, so they aren't asked again. Not them?");
-    expect(ask).toContain("See their review</Link> and undo the match.");
+    expect(ask).toContain("<link>See their review</link> and undo the match.");
     // The last-asked line is in the other branch, and the button shows only for a client who hasn't reviewed.
     expect(ask.indexOf("{reviewed ? (")).toBeLessThan(ask.indexOf("Last asked"));
-    expect(ask.indexOf("{!reviewed && (")).toBeLessThan(ask.indexOf('{channel === "link" ? "Copy review link" : "Ask for a review"}'));
+    expect(ask.indexOf("{!reviewed && (")).toBeLessThan(ask.indexOf('{channel === "link" ? t("Copy review link") : t("Ask for a review")}'));
     const client = source("../src/features/clients/ClientPage.tsx");
     expect(client).toContain("checked={!c.review_opt_out && !c.marketing_opt_out && !c.reviewed_at}");
     expect(client).toContain("Left a Google review, so not asked");
   });
 
   it("names a review's reply status in the glossary's words", () => {
-    expect(source("../src/components/ui/StatusPill.tsx")).toContain('review: { needs_reply: "Needs a reply", replied: "Replied" }');
+    expect(source("../src/components/ui/StatusPill.tsx")).toContain('review: { needs_reply: msg("Needs a reply", "review"), replied: msg("Replied", "review") }');
   });
 });
 
@@ -905,7 +905,7 @@ describe("Marketing → Social", () => {
 
   it("sits between Campaigns and Promo codes, and goes with Marketing", () => {
     const page = source("../src/features/marketing/MarketingPage.tsx");
-    const tabs = ["Campaigns</button>", "Social</button>", "Promo codes</button>"].map((label) => page.indexOf(label));
+    const tabs = ['{t("Campaigns")}</button>', '{t("Social")}</button>', '{t("Promo codes")}</button>'].map((label) => page.indexOf(label));
     expect(tabs.every((i) => i > 0)).toBe(true);
     expect([...tabs].sort((a, b) => a - b)).toEqual(tabs);
     expect(page.indexOf("return <MarketingOff />")).toBeLessThan(page.indexOf("<Social />"));

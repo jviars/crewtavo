@@ -721,7 +721,7 @@ describe("referrals", () => {
     expect(text({ reward_status: "none", no_reward_reason: "self" })).toBe("No credit: they referred themselves");
     expect(text({ reward_status: "none", no_reward_reason: "already_client" })).toBe("No credit: they were already a client");
     expect(text({ status: "lost", reward_status: "none", no_reward_reason: "lost" })).toBe("No credit: the work was lost");
-    expect(creditLine({ ...base, reward_status: "applied" }, [inv(1042, 50)])).toEqual(["$50 credit ", "on invoice ", { invoice: { id: "inv-1042", number: 1042 } }]);
+    expect(creditLine({ ...base, reward_status: "applied" }, [inv(1042, 50)])).toEqual(["$50 credit", " ", "on invoice", " ", { invoice: { id: "inv-1042", number: 1042 } }]);
     expect(creditText(creditLine({ ...base, reward_status: "applied" }, [inv(1042, 50)], "GBP"))).toBe("£50 credit on invoice #1042");
   });
 

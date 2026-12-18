@@ -10,9 +10,9 @@ import type { ReactNode } from "react";
 import { cx } from "@/components/ui/Button";
 import { StatsSkeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { statusText } from "@/components/ui/StatusPill";
 import { supabase, unwrap } from "@/lib/api";
 import { formatMoney, formatMoneyCents, formatMoneyCompact, todayIn } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { shortDate } from "../finance/range";
 import styles from "./Marketing.module.css";
@@ -115,18 +115,18 @@ function MoneyWeeks({ weeks }: { weeks: MarketingWeek[] }) {
 
 /** The figures, a line of their weeks beside each; Review requests and Referrals open their tabs. */
 function Figures({ history, summary, onOpen, row }: { history: MarketingHistory; summary: MarketingSummary; onOpen: (tab: Open) => void; row: boolean }) {
-  const { totals: t, lines } = history;
+  const { totals, lines } = history;
   const fmt = (n: number) => n.toLocaleString("en-US");
   return (
     <ul className={cx(styles.figs, row && styles.figsRow)} aria-label="Marketing figures">
-      <Figure label="Emails sent" value={fmt(t.emails)} line={lines.emails} color="email" noun="Emails sent"
-        note={emailsSentHint({ emails_sent_30d: t.emails, automated_sent_30d: t.automated, opted_out: summary.opted_out })} />
-      {t.texts > 0 && <Figure label="Texts sent" value={fmt(t.texts)} line={lines.texts} color="texts" noun="Texts sent" note="Campaign texts" />}
-      <Figure label="Review requests" value={fmt(t.asks)} line={lines.asks} color="review" noun="Review requests"
-        note={t.asks ? `${share(t.askOpens, t.asks)}% opened the link` : "None sent yet"} onClick={() => onOpen("reviews")} />
-      <Figure label="Referrals" value={fmt(t.referrals)} line={lines.referrals} color="referral" noun="Referrals"
-        note={`${fmt(t.won)} became ${t.won === 1 ? "a job" : "jobs"}`} onClick={() => onOpen("referrals")} />
-      <Figure label={`Referral credits ${statusText("credit", "earned").toLowerCase()}`} value={formatMoneyCents(summary.credits_owed)} note={EARNED_HINT} />
+      <Figure label="Emails sent" value={fmt(totals.emails)} line={lines.emails} color="email" noun="Emails sent"
+        note={emailsSentHint({ emails_sent_30d: totals.emails, automated_sent_30d: totals.automated, opted_out: summary.opted_out })} />
+      {totals.texts > 0 && <Figure label="Texts sent" value={fmt(totals.texts)} line={lines.texts} color="texts" noun="Texts sent" note="Campaign texts" />}
+      <Figure label="Review requests" value={fmt(totals.asks)} line={lines.asks} color="review" noun="Review requests"
+        note={totals.asks ? `${share(totals.askOpens, totals.asks)}% opened the link` : "None sent yet"} onClick={() => onOpen("reviews")} />
+      <Figure label="Referrals" value={fmt(totals.referrals)} line={lines.referrals} color="referral" noun="Referrals"
+        note={`${fmt(totals.won)} became ${totals.won === 1 ? "a job" : "jobs"}`} onClick={() => onOpen("referrals")} />
+      <Figure label={t("Referral credits earned")} value={formatMoneyCents(summary.credits_owed)} note={t(EARNED_HINT)} />
     </ul>
   );
 }

@@ -636,7 +636,7 @@ describe("referral credits on an invoice", () => {
     const tab = readFileSync(fileURLToPath(new URL("../src/features/marketing/Referrals.tsx", import.meta.url)), "utf8");
     expect(tab).toContain("takesCredit(i) && creditRoom(i) > 0");
     expect(tab).toContain("subtotal, discount_amount, credit_amount");
-    expect(tab).toContain('r?.auto_apply ? "It goes on their next one."');
+    expect(tab).toContain('r?.auto_apply ? t("It goes on their next one.")');
   });
 
   it("show on the invoice page after the discount, with the client's credits to apply", () => {
@@ -655,7 +655,7 @@ describe("referral credits on an invoice", () => {
 
   it("say how much of the credit each invoice takes in the apply dialog", () => {
     const tab = readFileSync(fileURLToPath(new URL("../src/features/marketing/Referrals.tsx", import.meta.url)), "utf8");
-    expect(tab).toContain("creditRoom(i) >= left ? `Takes all ${formatMoneyCents(left)}` : `Takes ${formatMoneyCents(creditRoom(i))} of ${formatMoneyCents(left)}`");
+    expect(tab).toContain('creditRoom(i) >= left ? t("Takes all {amount}", { amount: formatMoneyCents(left) }) : t("Takes {took} of {amount}", { took: formatMoneyCents(creditRoom(i)), amount: formatMoneyCents(left) })');
   });
 });
 

@@ -64,6 +64,7 @@ import { CustomFieldFacts, useCustomFields } from "../customFields/CustomFields"
 import { JobNeedsFact } from "../dispatch/JobNeeds";
 import { memberName, useTeam } from "../requests/RequestsPage";
 import styles from "./jobs.module.css";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { msg, t } from "@/lib/i18n";
 
 /** The sections a job only shows once it uses them, offered under its line items until then. */
@@ -280,7 +281,7 @@ export function JobPage() {
   });
   const review = useMutation({
     mutationFn: (channel: "email" | "sms") => api.post<AskResult>("/reviews/request", { client_id: j!.client!.id, job_id: id, channel }),
-    onSuccess: (r) => toast[askToastKind(r)](r.detail),
+    onSuccess: (r) => toast[askToastKind(r)](translateError(t.locale, r.detail)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["review-requests", session.company.id] }),
   });
 

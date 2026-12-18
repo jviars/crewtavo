@@ -4,6 +4,7 @@
  * rules (packages/core/src/marketing.ts says their shapes).
  */
 import { ordinal, readAskRule, reviewSettings, type AskChannel, type AskWhen } from "@crewtavo/core/marketing";
+import { t } from "@/lib/i18n";
 
 export interface AskRuleRow {
   id: string;
@@ -80,26 +81,27 @@ export const askBody = (form: AskForm) => ({
  */
 export function reminderDropWords(before: number, after: number, waiting: number): { title: string; body: string; confirmLabel: string; cancelLabel: string } | null {
   if (after >= before || waiting <= 0) return null;
-  const who = waiting === 1 ? "1 client is" : `${waiting.toLocaleString("en-US")} clients are`;
-  const them = waiting === 1 ? "it" : "them";
+  const count = waiting.toLocaleString("en-US");
   return after === 0
     ? {
-        title: "Turn reminders off?",
-        body: `${who} waiting on a reminder. Turning reminders off stops ${them} for good: turning them back on later won't send ${them}.`,
-        confirmLabel: "Turn off",
-        cancelLabel: "Keep them",
+        title: t("Turn reminders off?"),
+        body: t.plural(waiting, { one: "{count} client is waiting on a reminder. Turning reminders off stops it for good: turning them back on later won't send it.", other: "{count} clients are waiting on a reminder. Turning reminders off stops them for good: turning them back on later won't send them." }, { count }),
+        confirmLabel: t("Turn off"),
+        cancelLabel: t("Keep them"),
       }
     : {
-        title: "Send one reminder only?",
-        body: `${who} waiting on a second reminder. Saving stops ${them} for good: going back to two later won't send ${them}.`,
-        confirmLabel: "Send one only",
-        cancelLabel: "Keep them",
+        title: t("Send one reminder only?"),
+        body: t.plural(waiting, { one: "{count} client is waiting on a second reminder. Saving stops it for good: going back to two later won't send it.", other: "{count} clients are waiting on a second reminder. Saving stops them for good: going back to two later won't send them." }, { count }),
+        confirmLabel: t("Send one only"),
+        cancelLabel: t("Keep them"),
       };
 }
 
 /** What the save's toast says once reminders were dropped (PUT /api/reviews/asks' reminders_dropped). */
 export const remindersDroppedWords = (dropped: number) =>
-  dropped > 0 ? `Saved. ${dropped === 1 ? "1 waiting reminder was" : `${dropped.toLocaleString("en-US")} waiting reminders were`} stopped.` : null;
+  dropped > 0
+    ? t.plural(dropped, { one: "Saved. {count} waiting reminder was stopped.", other: "Saved. {count} waiting reminders were stopped." }, { count: dropped.toLocaleString("en-US") })
+    : null;
 
 /** What asking by hand answers (POST /api/reviews/request). */
 export interface AskResult {
@@ -122,9 +124,9 @@ export function askSendProblems(channel: AskChannel, features: { sms: boolean; e
   const emails = channel !== "sms";
   return {
     text: !texts || features.sms ? null
-      : emails && features.email ? "Texting isn't set up on this Crewtavo, so asks go by email only, or fail for clients with no email."
-      : "Texting isn't set up on this Crewtavo, so asks can't go by text.",
-    email: emails && !features.email ? "Email isn't connected yet, so asks can't go by email." : null,
+      : emails && features.email ? t("Texting isn't set up on this Crewtavo, so asks go by email only, or fail for clients with no email.")
+      : t("Texting isn't set up on this Crewtavo, so asks can't go by text."),
+    email: emails && !features.email ? t("Email isn't connected yet, so asks can't go by email.") : null,
   };
 }
 
@@ -133,9 +135,13 @@ export function askSendProblems(channel: AskChannel, features: { sms: boolean; e
  * "By email · reminders 3 and 5 days after · recurring jobs after the 3rd visit".
  */
 export function askSummary(form: Pick<AskForm, "channel" | "reminders" | "days" | "recurring" | "visits">): string {
-  const by = form.channel === "both" ? "By text and email" : form.channel === "sms" ? "By text" : "By email";
+  const by = form.channel === "both" ? t("By text and email") : form.channel === "sms" ? t("By text") : t("By email");
   const days = form.days.slice(0, form.reminders);
-  const reminders = !days.length ? "no reminders" : days.length === 1 ? `a reminder ${days[0]} ${days[0] === 1 ? "day" : "days"} after` : `reminders ${days[0]} and ${days[1]} days after`;
-  const recurring = form.recurring ? `recurring jobs after the ${ordinal(form.visits)} visit` : "not on recurring work";
+  const reminders = !days.length
+    ? t("no reminders")
+    : days.length === 1
+      ? t.plural(days[0], { one: "a reminder {count} day after", other: "a reminder {count} days after" }, { count: days[0] })
+      : t("reminders {d1} and {d2} days after", { d1: days[0], d2: days[1] });
+  const recurring = form.recurring ? t("recurring jobs after the {ordinal} visit", { ordinal: t.locale === "en" ? ordinal(form.visits) : String(form.visits) }) : t("not on recurring work");
   return [by, reminders, recurring].join(" · ");
 }

@@ -264,7 +264,7 @@ export default {
   "A client asks to cancel": "Un cliente pide cancelar",
   "An invoice is sent": "Se envía una factura",
   "An invoice becomes past due": "Una factura se vence",
-  "An invoice is paid in full": "Una factura se paga por completo",
+  "An invoice is paid in full": "Se paga una factura por completo",
   "A payment is received": "Se recibe un pago",
   "A job is offered to a sub": "Se le ofrece un trabajo a un subcontratista",
   "A sub takes a job offer": "Un subcontratista acepta una oferta de trabajo",

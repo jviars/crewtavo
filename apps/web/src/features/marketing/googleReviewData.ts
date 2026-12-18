@@ -9,6 +9,7 @@ import { phoneDisplay } from "@crewtavo/core/phone";
 import { nameMatch, SIGNIN_MESSAGE, type ReviewProblem } from "@crewtavo/core/reviews";
 import { ApiError } from "@/lib/errors";
 import { formatTime, timeAgo } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 export interface GoogleState {
   state: "not_connected" | "disconnected" | ReviewProblem | "ok";
@@ -69,8 +70,8 @@ export const tooSoon = (error: unknown) => error instanceof ApiError && error.st
 
 /** What the Reviews count says under it: unmatched reviews, or where the count is from. */
 export function countHint(g: Pick<GoogleState, "google">, unmatched: number): string {
-  if (unmatched) return `${unmatched.toLocaleString("en-US")} not matched to a client`;
-  return g.google.total_reviews !== null ? "On Google" : "Brought in from Google";
+  if (unmatched) return t.plural(unmatched, { one: "{count} not matched to a client", other: "{count} not matched to a client" }, { count: unmatched.toLocaleString("en-US") });
+  return g.google.total_reviews !== null ? t("On Google") : t("Brought in from Google");
 }
 
 export interface ReviewFilters {
@@ -123,42 +124,42 @@ export function problemCopy(g: GoogleState, timeZone: string): ProblemCopy | nul
         tone: "warning",
         title: message,
         body: admin
-          ? `Whoever owns ${g.own_app ? "your Google app's" : "this server's"} Google Cloud project asks Google for access with Google's form, using an email that manages your Business Profile. The profile needs to have been verified for 60 days or more, and Google takes about 2 weeks. Review asks keep working meanwhile, and Crewtavo checks again every 6 hours.`
-          : "Review asks keep working meanwhile. An owner or admin can request access in Apps.",
-        link: link("Open in Apps"),
+          ? t("Whoever owns {whose} Google Cloud project asks Google for access with Google's form, using an email that manages your Business Profile. The profile needs to have been verified for 60 days or more, and Google takes about 2 weeks. Review asks keep working meanwhile, and Crewtavo checks again every 6 hours.", { whose: g.own_app ? t("your Google app's") : t("this server's") })
+          : t("Review asks keep working meanwhile. An owner or admin can request access in Apps."),
+        link: link(t("Open in Apps")),
       };
     case "not_enabled":
       return {
         tone: "warning",
         title: message,
         body: admin
-          ? "Turn on the My Business Account Management, Business Information and Google My Business APIs in the Google Cloud project, then Check again in Apps."
-          : "Review asks keep working meanwhile. An owner or admin can fix this in Apps.",
-        link: link("Open in Apps"),
+          ? t("Turn on the My Business Account Management, Business Information and Google My Business APIs in the Google Cloud project, then Check again in Apps.")
+          : t("Review asks keep working meanwhile. An owner or admin can fix this in Apps."),
+        link: link(t("Open in Apps")),
       };
     case "signin":
-      return { tone: "danger", title: SIGNIN_MESSAGE.split(".")[0] + ".", body: admin ? "Reconnect it in Apps to keep bringing reviews in." : "An owner or admin can reconnect it in Apps.", link: link("Open in Apps") };
+      return { tone: "danger", title: SIGNIN_MESSAGE.split(".")[0] + ".", body: admin ? t("Reconnect it in Apps to keep bringing reviews in.") : t("An owner or admin can reconnect it in Apps."), link: link(t("Open in Apps")) };
     case "pick":
       // A Google account that manages no Business Profile has nothing to pick: another one signs in.
       if (g.problem_detail === "none") {
         return {
           tone: "warning",
-          title: message || "The Google account signed in doesn't manage a Business Profile.",
-          body: admin ? "Sign in with the Google account that manages it, in Apps → Google Business Profile." : "An owner or admin can sign in with the Google account that manages it, in Apps.",
-          link: link("Open in Apps"),
+          title: message || t("The Google account signed in doesn't manage a Business Profile."),
+          body: admin ? t("Sign in with the Google account that manages it, in Apps → Google Business Profile.") : t("An owner or admin can sign in with the Google account that manages it, in Apps."),
+          link: link(t("Open in Apps")),
         };
       }
-      return { tone: "info", title: message || "Pick the location whose reviews come in.", body: admin ? "Pick it in Apps → Google Business Profile." : "An owner or admin can pick it in Apps.", link: link("Open in Apps") };
+      return { tone: "info", title: message || t("Pick the location whose reviews come in."), body: admin ? t("Pick it in Apps → Google Business Profile.") : t("An owner or admin can pick it in Apps."), link: link(t("Open in Apps")) };
     case "location":
-      return { tone: "warning", title: message, body: admin ? "" : "An owner or admin can fix this in Apps.", link: link("Open in Apps") };
+      return { tone: "warning", title: message, body: admin ? "" : t("An owner or admin can fix this in Apps."), link: link(t("Open in Apps")) };
     case "error":
-      return { tone: "warning", title: message, body: g.next_sync_at ? `Crewtavo tries again at ${formatTime(g.next_sync_at, timeZone)}.` : "Crewtavo tries again soon.", link: null };
+      return { tone: "warning", title: message, body: g.next_sync_at ? t("Crewtavo tries again at {when}.", { when: formatTime(g.next_sync_at, timeZone) }) : t("Crewtavo tries again soon."), link: null };
     case "disconnected":
       return {
         tone: "info",
-        title: "Google Business Profile is disconnected, so new reviews don't come in.",
-        body: `The reviews already here show for up to 30 days after the last sync, and their clients still aren't asked again.${admin ? "" : " Ask an owner or admin to connect it in Apps."}`,
-        link: link("Connect Google Business Profile"),
+        title: t("Google Business Profile is disconnected, so new reviews don't come in."),
+        body: admin ? t("The reviews already here show for up to 30 days after the last sync, and their clients still aren't asked again.") : t("The reviews already here show for up to 30 days after the last sync, and their clients still aren't asked again. Ask an owner or admin to connect it in Apps."),
+        link: link(t("Connect Google Business Profile")),
       };
     default:
       return null;
@@ -173,20 +174,21 @@ export function problemCopy(g: GoogleState, timeZone: string): ProblemCopy | nul
 export function progressWords(progress: GoogleState["progress"]): string | null {
   if (!progress) return null;
   const total = progress.total ? progress.total.toLocaleString("en-US") : null;
-  if (!progress.seen) return total ? `Bringing in your ${total} ${progress.total === 1 ? "review" : "reviews"}` : "Bringing in your reviews";
+  if (!progress.seen) return total ? t.plural(progress.total!, { one: "Bringing in your {count} review", other: "Bringing in your {count} reviews" }, { count: total }) : t("Bringing in your reviews");
   const seen = progress.seen.toLocaleString("en-US");
-  return total ? `Bringing in your reviews: ${seen} of ${total}` : `Bringing in your reviews: ${seen} so far`;
+  return total ? t("Bringing in your reviews: {seen} of {total}", { seen, total }) : t("Bringing in your reviews: {seen} so far", { seen });
 }
 
 /** "Location saved" on the app page, and that reviews are on their way only when they are: a verified location, with Marketing on. */
-export const locationSavedWords = (res: { syncing?: boolean }) => (res.syncing ? "Location saved. Your reviews are on their way." : "Location saved.");
+export const locationSavedWords = (res: { syncing?: boolean }) => (res.syncing ? t("Location saved. Your reviews are on their way.") : t("Location saved."));
 
 /** "Replied 2 days ago by Mia", or "Replied on Google 2 days ago" for a reply made in Google's own app. */
 export function repliedWords(review: { reply_updated_at: string | null; replied_by: string | null }, names: ReadonlyMap<string, string>): string {
   const when = review.reply_updated_at ? timeAgo(review.reply_updated_at) : "";
   const who = review.replied_by ? names.get(review.replied_by) : null;
-  if (!review.replied_by) return `Replied on Google ${when}`.trim();
-  return `Replied ${when}${who ? ` by ${who}` : ""}`.trim();
+  if (!review.replied_by) return when ? t("Replied on Google {when}", { when }) : t("Replied on Google");
+  if (who) return when ? t("Replied {when} by {who}", { when, who }) : t("Replied by {who}", { who });
+  return when ? t("Replied {when}", { when }) : t("Replied");
 }
 
 /** "AS" for Ana Smith, for a reviewer with no photo. */
@@ -231,10 +233,10 @@ export function sharedNames(clients: readonly SuggestedClient[]): Set<string> {
 
 /** Change location's confirm: the reviews from the old location are removed, and asks start again for whoever they matched. */
 export function changeLocationWords(count: number, from: string | null | undefined): string {
-  const old = from ?? "the old location";
+  const old = from ?? t("the old location");
   return count === 1
-    ? `The 1 review from ${old} is removed, and asks start again for any client it matched.`
-    : `The ${count.toLocaleString("en-US")} reviews from ${old} are removed, and asks start again for any clients they matched.`;
+    ? t("The 1 review from {location} is removed, and asks start again for any client it matched.", { location: old })
+    : t("The {count} reviews from {location} are removed, and asks start again for any clients they matched.", { count: count.toLocaleString("en-US"), location: old });
 }
 
 /**
@@ -244,6 +246,6 @@ export function changeLocationWords(count: number, from: string | null | undefin
  */
 export function reviewCountWords(count: number, inMarketing: boolean): string {
   if (!count) return "";
-  const n = `${count.toLocaleString("en-US")} ${count === 1 ? "review" : "reviews"}`;
-  return inMarketing ? ` · ${n} in Marketing → Reviews` : ` · ${n} brought in`;
+  const n = t.plural(count, { one: "{count} review", other: "{count} reviews" }, { count: count.toLocaleString("en-US") });
+  return inMarketing ? t(" · {count} in Marketing → Reviews", { count: n }) : t(" · {count} brought in", { count: n });
 }

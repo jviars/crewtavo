@@ -111,6 +111,11 @@ export const COVERED = [
   ...["BookingAdminPage.tsx", "EmbedDialog.tsx"].map((f) => `apps/web/src/features/booking/${f}`),
   // The website editor's frame inside Crewtavo.
   "apps/web/src/features/website",
+  // Marketing's reputation loop: review asks and their messages, referrals and their credits, the Google
+  // reviews list with its replies and matching, reviews on quotes, and comparing with competitors.
+  // (Campaigns, postcards, social, showcases and promo codes are their own chunks; the files they share
+  // with these are covered where they're written.)
+  ...["Reviews.tsx", "Referrals.tsx", "GoogleReviews.tsx", "QuoteReviews.tsx", "ReviewCompare.tsx", "ReviewTrend.tsx", "EmailEditor.tsx", "askForm.ts", "googleReviewData.ts", "referralForm.ts", "reviewPlaces.ts", "reviewCompareState.ts", "website.ts", "Bars.tsx", "useStacked.ts"].map((f) => `apps/web/src/features/marketing/${f}`),
 ];
 
 /** Where t()/msg()/<T> text is read from. */
@@ -129,10 +134,14 @@ const TEXT_CALLS = /^(toast(\.\w+)?|alert|window\.alert|window\.confirm|window\.
 /** Text that reads the same in every language. */
 const SAME_EVERYWHERE = new Set(["Crewtavo", "Google", "Apple", "Android", "iPhone", "iPad", "Stripe", "Railway", "Claude", "PDF", "PNG", "SMS", "GPS", "OK", "Windows", "Mac", "Edge", "Chrome", "Firefox", "Safari"]);
 
+// The translator's names: t in the app, currentText where t is taken (core's marketing), tr where
+// the caller passes one in. msg marks a constant for t() where it's shown.
+const TRANSLATE_NAMES = new Set(["t", "msg", "tr", "currentText"]);
+
 const isTranslateCall = (node) =>
   ts.isCallExpression(node) &&
-  ((ts.isIdentifier(node.expression) && (node.expression.text === "t" || node.expression.text === "msg")) ||
-    (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "plural" && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "t"));
+  ((ts.isIdentifier(node.expression) && TRANSLATE_NAMES.has(node.expression.text)) ||
+    (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "plural" && ts.isIdentifier(node.expression.expression) && TRANSLATE_NAMES.has(node.expression.expression.text)));
 
 const FUNCTION_KINDS = new Set([
   ts.SyntaxKind.FunctionDeclaration, ts.SyntaxKind.FunctionExpression, ts.SyntaxKind.ArrowFunction, ts.SyntaxKind.MethodDeclaration,
@@ -188,7 +197,7 @@ export function keysIn(file) {
       const callee = node.expression.getText(sf);
       const line = lineOf(sf, node);
       if (callee !== "msg" && !insideFunction(node)) problems.push({ file, line, problem: `${callee}() runs as the file loads, before the language is known: use msg() there and t() where it's shown` });
-      if (callee === "t.plural") {
+      if (callee.endsWith(".plural")) {
         const forms = node.arguments[1];
         const one = stringValue(objectProp(forms, "one")?.initializer);
         const other = stringValue(objectProp(forms, "other")?.initializer);
@@ -203,9 +212,9 @@ export function keysIn(file) {
           const context = callee === "msg" ? stringValue(node.arguments[1]) : stringValue(objectProp(node.arguments[1], "context")?.initializer);
           keys.push({ file, line, kind: callee === "msg" ? "msg" : "t", key: context ? `${context}::${value}` : value, english: value });
           const params = node.arguments[1];
-          if (callee === "t" && placeholders(value).length && !(params && ts.isObjectLiteralExpression(params))) {
+          if (callee !== "msg" && placeholders(value).length && !(params && ts.isObjectLiteralExpression(params))) {
             problems.push({ file, line, problem: `"${value}" has {placeholders} but no values` });
-          } else if (callee === "t" && params && ts.isObjectLiteralExpression(params) && !params.properties.some((p) => ts.isSpreadAssignment(p))) {
+          } else if (callee !== "msg" && params && ts.isObjectLiteralExpression(params) && !params.properties.some((p) => ts.isSpreadAssignment(p))) {
             const given = new Set(params.properties.map((p) => p.name?.getText(sf).replace(/["']/g, "")));
             for (const name of placeholders(value)) if (!given.has(name)) problems.push({ file, line, problem: `"${value}" has {${name}} but no value for it` });
           }

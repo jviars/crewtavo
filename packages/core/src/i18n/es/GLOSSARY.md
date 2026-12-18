@@ -538,3 +538,27 @@ does. PDFs of orders are business documents for the supplier and stay as they ar
 | Deposit to book | Anticipo para reservar | |
 | Bot check | Verificación de que es una persona | In instructions: "comprueba que lo envía una persona" |
 | Website editor | Editor del sitio web | Sveltia CMS and Decap CMS keep their own names |
+
+## Chunk 6b: reviews, referrals and the Google review screens
+
+| English | Spanish | Note |
+| --- | --- | --- |
+| Review ask / referral ask | Solicitud de reseña / solicitud de referidos | "Reseña" stays singular in the phrase: each ask is for one review |
+| Review link | Enlace de reseñas | The link to the business's reviews profile, so plural |
+| Referral link | Enlace de referidos | |
+| Google review | Reseña de Google | |
+| Match (a review to a client) | Coincidencia | Undoing one: "deshacer la coincidencia" |
+| Star (a rating's) | Estrella | "Any stars" in a filter is neutral: "Cualquier estrella" |
+| Reply (to a review) | Respuesta | The button is "Responder" |
+| Credit (a referral's) | Crédito | "Crédito de $50 en la factura #1042" |
+| Given outside Crewtavo | Dado fuera de Crewtavo | Agrees with the credit: "dados" when the amounts are the subject |
+| Kept off invoices | Sin aplicar a facturas | Auto-apply off |
+| Friend (a referral's) | Amigo | Consistently, not "amistad" or "conocido" |
+| They (the friend, unnamed) | Esa persona | Avoids gendering the friend |
+| Unsubscribed from marketing | Canceló la suscripción al marketing | As the unsubscribe page's own "Cancelar la suscripción" |
+| Competitor | Competidor | Countable; the mass noun is "la competencia" |
+| This is us | Este somos nosotros | The business itself among competitors |
+| Picked for quotes | Elegidas para las cotizaciones | Feminine plural with the businesses compared |
+| Postcard | Postal | |
+| Campaign | Campaña | |
+

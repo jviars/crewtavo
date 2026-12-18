@@ -17,6 +17,7 @@
 import { MAX_COMPETITORS, ranked, standing, type ComparedPlace, type Standing } from "@crewtavo/core/reviewCompare";
 import { api, ApiError } from "@/lib/api";
 import { checkPlacesKey, PlacesProblem, type FoundPlace, type LivePlace, type Provider } from "./reviewPlaces";
+import { msg, t } from "@/lib/i18n";
 
 /** A place on the card as Crewtavo keeps it: Google's ID for it, and whether it's the business itself. */
 export interface SavedPlace {
@@ -40,7 +41,7 @@ export const switchComparison = (enabled: boolean) => api.put<CompareState>("/re
 export const savePlace = (placeId: string, own: boolean) => api.post<Omit<CompareState, "can_switch">>("/reviews/compare/places", { place_id: placeId, own });
 export const removePlace = (id: string) => api.delete<Omit<CompareState, "can_switch">>(`/reviews/compare/places/${id}`);
 
-export const NO_KEY = "Add a Google key in Settings → Maps first, with Places API (New) turned on for it.";
+export const NO_KEY = msg("Add a Google key in Settings → Maps first, with Places API (New) turned on for it.");
 
 /**
  * Turning the comparison on. The key is checked with Google from this browser first (a search for
@@ -149,7 +150,7 @@ export function compareRows(places: readonly SavedPlace[], readings: Readings): 
   let n = 0;
   const rows = places.map((p): CompareRow => {
     const r = readings[p.place_id];
-    const fallback = p.is_own ? "Your business" : `Competitor ${++n}`;
+    const fallback = p.is_own ? t("Your business") : t("Competitor {number}", { number: ++n });
     const known = r && r.status !== "gone" ? r : null;
     return {
       id: p.id,

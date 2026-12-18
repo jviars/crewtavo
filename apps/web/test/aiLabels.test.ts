@@ -40,6 +40,6 @@ describe("AI answers and drafts say they're AI's, and to check them", () => {
   it("under a review reply, once AI suggested it", () => {
     const reviews = source("marketing/GoogleReviews.tsx");
     expect(reviews).toContain("setSuggested(true);");
-    expect(reviews).toContain(`{suggested && <span className="muted small" role="status">Written by AI from their review. It can be wrong: read it and make it yours before you post it.</span>}`);
+    expect(reviews).toContain(`{suggested && <span className="muted small" role="status">{t("Written by AI from their review. It can be wrong: read it and make it yours before you post it.")}</span>}`);
   });
 });

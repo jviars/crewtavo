@@ -39,11 +39,11 @@ describe("a campaign's composer", () => {
 
 describe("Marketing", () => {
   it("says which emails aren't going out for want of an address, with a link to Settings → Company for those who can add it", () => {
-    expect(source("../src/features/marketing/MarketingPage.tsx")).toContain('<SenderAddressNote what="campaigns, review asks and referral asks by email won\'t go out" />');
+    expect(source("../src/features/marketing/MarketingPage.tsx")).toContain('<SenderAddressNote what={t("campaigns, review asks and referral asks by email won\'t go out")} />');
     const note = source("../src/features/marketing/SenderAddress.tsx");
     expect(note).toContain("if (hasPostalAddress(session.company.address, businessCountry(session.company))) return null;");
     expect(note).toContain("Marketing emails have to show your company's postal address, and it isn't filled in yet, so {what}.");
-    expect(note).toContain('<Link to="/settings?tab=company" className="strong">Add it in Settings → Company</Link> (a PO box is fine).');
+    expect(note).toContain('<Link to="/settings?tab=company" className="strong">{t("Add it in Settings → Company")}</Link> {t("(a PO box is fine).")}');
   });
 
   it("doesn't say an automated campaign's email carries an address there isn't", () => {

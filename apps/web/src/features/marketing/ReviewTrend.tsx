@@ -8,6 +8,7 @@
 import { reviewTrend, type ReviewMonth } from "@crewtavo/core/reviews";
 import { TrendChart } from "../finance/Charts";
 import styles from "./Presence.module.css";
+import { t } from "@/lib/i18n";
 
 export function ReviewTrend({ months, timeZone }: { months: ReviewMonth[]; timeZone: string }) {
   const trend = reviewTrend(months, new Date(), timeZone);
@@ -19,9 +20,9 @@ export function ReviewTrend({ months, timeZone }: { months: ReviewMonth[]; timeZ
   const rated = trend.filter((m) => m.average !== null);
   return (
     <div className={styles.trend}>
-      <TrendChart buckets={buckets} values={trend.map((m) => m.count)} format={(n) => `${n} ${n === 1 ? "review" : "reviews"}`} label="Google reviews each month" height={120} />
+      <TrendChart buckets={buckets} values={trend.map((m) => m.count)} format={(n) => `${n} ${n === 1 ? "review" : "reviews"}`} label={t("Google reviews each month")} height={120} />
       {rated.length > 0 && (
-        <dl className={styles.averages} aria-label="Average stars each month">
+        <dl className={styles.averages} aria-label={t("Average stars each month")}>
           {rated.map((m) => (
             <div key={m.month}>
               <dt>{m.label}</dt>

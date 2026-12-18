@@ -24,6 +24,7 @@ import forms from "./forms";
 import hub from "./hub";
 import inbox from "./inbox";
 import inventory from "./inventory";
+import marketing from "./marketing";
 import jobs from "./jobs";
 import messages from "./messages";
 import materials from "./materials";
@@ -50,7 +51,7 @@ import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES, SERVER_NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, dispatch, documents, drive, equipment, field, files, finance, forms, hub, inbox, inventory, jobs, materials, messages, measure, metrics, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, team, timesheets, visit };
+export const parts = { automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, dispatch, documents, drive, equipment, field, files, finance, forms, hub, inbox, inventory, jobs, marketing, materials, messages, measure, metrics, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, team, timesheets, visit };
 
 let installed = false;
 

@@ -25,6 +25,7 @@ import { dateLocale, formatDate, formatDateTime, timeAgo } from "@/lib/format";
 import { useTabStrip } from "@/lib/tabStrip";
 import { can, hasRole, useSession } from "@/lib/session";
 import { undoable } from "@/lib/undo";
+import { t } from "@/lib/i18n";
 import { ConnectEmailHint } from "../settings/ConnectEmailHint";
 import { AutomatedCampaigns, useAutomatedStates } from "./AutomatedCampaigns";
 import { CampaignBooked, OpenBar, resultsSummary, useCampaignResults } from "./CampaignResults";
@@ -63,23 +64,23 @@ export function MarketingPage() {
       },
   });
 
-  if (!hasRole(session, "admin", "office") || !can(session, "marketing")) return <NoAccess title="Marketing" />;
+  if (!hasRole(session, "admin", "office") || !can(session, "marketing")) return <NoAccess title={t("Marketing")} />;
   if (!featureOn(session.company.settings, "marketing")) return <MarketingOff />;
   // What marketing brought in, week by week, and the figures beside it (MarketingResults.tsx, Marketing-Results.dc.html).
   const results = summary.isPending ? <StatsSkeleton count={5} /> : summary.data ? <MarketingResults summary={summary.data} onOpen={setTab} /> : null;
   return (
     <>
-      <PageHeader title="Marketing" />
-      <SenderAddressNote what="campaigns, review asks and referral asks by email won't go out" />
+      <PageHeader title={t("Marketing")} />
+      <SenderAddressNote what={t("campaigns, review asks and referral asks by email won't go out")} />
       {/* Words only, as the board has them; on a phone they're chips that scroll sideways (Mobile-Apps.dc.html). */}
-      <div ref={tabs} className={cx("underline-tabs underline-tabs-compact", styles.tabs)} role="tablist" aria-label="Marketing sections">
-        <button type="button" role="tab" aria-selected={tab === "campaigns"} onClick={() => setTab("campaigns")}>Campaigns</button>
-        <button type="button" role="tab" aria-selected={tab === "social"} onClick={() => setTab("social")}>Social</button>
-        <button type="button" role="tab" aria-selected={tab === "showcases"} onClick={() => setTab("showcases")}>Showcases</button>
-        <button type="button" role="tab" aria-selected={tab === "promos"} onClick={() => setTab("promos")}>Promo codes</button>
-        <button type="button" role="tab" aria-selected={tab === "reviews"} onClick={() => setTab("reviews")}>Reviews</button>
-        <button type="button" role="tab" aria-selected={tab === "referrals"} onClick={() => setTab("referrals")}>Referrals</button>
-        {website && <button type="button" role="tab" aria-selected={tab === "website"} onClick={() => setTab("website")}>Website</button>}
+      <div ref={tabs} className={cx("underline-tabs underline-tabs-compact", styles.tabs)} role="tablist" aria-label={t("Marketing sections")}>
+        <button type="button" role="tab" aria-selected={tab === "campaigns"} onClick={() => setTab("campaigns")}>{t("Campaigns")}</button>
+        <button type="button" role="tab" aria-selected={tab === "social"} onClick={() => setTab("social")}>{t("Social")}</button>
+        <button type="button" role="tab" aria-selected={tab === "showcases"} onClick={() => setTab("showcases")}>{t("Showcases")}</button>
+        <button type="button" role="tab" aria-selected={tab === "promos"} onClick={() => setTab("promos")}>{t("Promo codes")}</button>
+        <button type="button" role="tab" aria-selected={tab === "reviews"} onClick={() => setTab("reviews")}>{t("Reviews")}</button>
+        <button type="button" role="tab" aria-selected={tab === "referrals"} onClick={() => setTab("referrals")}>{t("Referrals")}</button>
+        {website && <button type="button" role="tab" aria-selected={tab === "website"} onClick={() => setTab("website")}>{t("Website")}</button>}
       </div>
       {/* What it brought in only on Campaigns, under the tabs: each other section has its own figures. */}
       {tab === "campaigns" && results}
@@ -107,13 +108,13 @@ function MarketingOff() {
   const followUp = states.data?.find((x) => x.template_key === "quote_followup");
   return (
     <>
-      <PageHeader title="Marketing" />
+      <PageHeader title={t("Marketing")} />
       {/* Not boxed: the page says it's off, what still works, and how to bring it back. */}
-      <EmptyState icon="marketing" title="Marketing is off" action={canTurnOn && <Link className="btn btn-primary" to="/apps/marketing">Install Marketing</Link>}>
-        {canTurnOn ? "Ask happy clients for reviews and referrals, send campaigns and post to your social pages. Install it to bring back everything you had." : "Ask an owner or admin to install Marketing from Apps."}
-        {" "}Referral credits clients have earned, or earn later from links already shared, still go on their invoices.
-        {followUp?.enabled && <>{" "}Following up on sent quotes keeps going.</>}
-        {followUp?.enabled && can(session, "automations") && <>{" "}<Link to={`/automations/${followUp.rule_id}`}>Turn it off in Automations</Link>.</>}
+      <EmptyState icon="marketing" title={t("Marketing is off")} action={canTurnOn && <Link className="btn btn-primary" to="/apps/marketing">{t("Install Marketing")}</Link>}>
+        {canTurnOn ? t("Ask happy clients for reviews and referrals, send campaigns and post to your social pages. Install it to bring back everything you had.") : t("Ask an owner or admin to install Marketing from Apps.")}
+        {" "}{t("Referral credits clients have earned, or earn later from links already shared, still go on their invoices.")}
+        {followUp?.enabled && <>{" "}{t("Following up on sent quotes keeps going.")}</>}
+        {followUp?.enabled && can(session, "automations") && <>{" "}<Link to={`/automations/${followUp.rule_id}`}>{t("Turn it off in Automations")}</Link>.</>}
       </EmptyState>
       {analyticsOn(session) && (
         <Section title="Website visits" flush>

@@ -7,6 +7,7 @@ import type { Channel, Device } from "@crewtavo/core/analytics";
 import { addDays } from "@crewtavo/core/time";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase, unwrap } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { can, hasRole, useSession, type Session } from "@/lib/session";
 
 export interface WebDay { day: string; visitors: number; pageviews: number; visits: number; requests: number }
@@ -74,8 +75,9 @@ export function periodTotals(days: WebDay[], range: { from: string; to: string; 
  * form · Google"), when the business counts its website's visits.
  */
 export function leadSource(source: string | null | undefined, requests?: Array<{ web_visit: unknown }> | null): string {
-  const named = source?.trim() || "Not recorded";
+  const named = source?.trim();
+  if (!named) return t("Not recorded");
   if (named !== "Website form") return named;
   const visit = requests?.map((r) => r.web_visit as WebVisit | null).find((v) => v?.source);
-  return visit ? `Website form · ${visit.source}` : named;
+  return visit ? t("Website form · {source}", { source: visit.source }) : t("Website form");
 }

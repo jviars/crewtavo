@@ -48,6 +48,7 @@ import { PhotosCard } from "../files/PhotosCard";
 import { socialKey } from "../marketing/socialData";
 import { askToastKind, type AskResult } from "../marketing/askForm";
 import { CustomFieldFacts, useCustomFields } from "../customFields/CustomFields";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { msg, t } from "@/lib/i18n";
 
 type WorkTab = "requests" | "quotes" | "jobs" | "invoices";
@@ -196,7 +197,7 @@ export function ClientPage() {
   });
   const review = useMutation({
     mutationFn: (channel: AskChannel) => api.post<AskResult>("/reviews/request", { client_id: id, channel }),
-    onSuccess: (r) => toast[askToastKind(r)](r.detail),
+    onSuccess: (r) => toast[askToastKind(r)](translateError(t.locale, r.detail)),
     // Marketing → Reviews lists the ask, failed or not, and "Ask a client now" says when they were last asked.
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["review-requests", session.company.id] });
