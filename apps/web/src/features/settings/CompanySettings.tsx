@@ -1,6 +1,6 @@
 import { TIPS_LAW_NOTE } from "@crewtavo/core/autopay";
 import { businessCountry, clientAddressLabels, countryChoices, REGION_MAX } from "@crewtavo/core/countries";
-import { LATE_FEE_LAW_NOTE, lateFeeSettings, minimumCharge, type LateFee } from "@crewtavo/core/billing";
+import { attachesInvoicePdf, LATE_FEE_LAW_NOTE, lateFeeSettings, minimumCharge, type LateFee } from "@crewtavo/core/billing";
 import { BREAK_PAY_HINTS, BREAK_PAY_LABELS, breakPay, type BreakPay } from "@crewtavo/core/breaks";
 import { CLOCK_MODE_HINTS, CLOCK_MODE_LABELS, clockMode, type ClockMode } from "@crewtavo/core/clock";
 import { FT_PER_M } from "@crewtavo/core/geo";
@@ -101,6 +101,7 @@ export function CompanySettings() {
       arrival_window_min: String(arrivalWindowMin(s)),
       color: s.branding?.color ?? "#0f2a35",
       hub_tips: s.hub_tips ? "1" : "",
+      attach_invoice_pdf: attachesInvoicePdf(s) ? "1" : "",
       field_payments: fieldPayments(s),
       hub_crew_photos: s.hub_crew_photos === true ? "1" : "",
       record_location: s.clock?.record_location === false ? "" : "1",
@@ -175,6 +176,8 @@ export function CompanySettings() {
         arrival_window_min: Number(v.arrival_window_min),
         branding: { color: v.color },
         hub_tips: v.hub_tips === "1",
+        // Read by the server when it emails an invoice (services/sales.ts deliver, core attachesInvoicePdf).
+        attach_invoice_pdf: v.attach_invoice_pdf === "1",
         // Read by the server before a crew takes a payment on site (routes/fieldPay.ts, core fieldPay.ts).
         field_payments: v.field_payments,
         // Read by the server when it shows a client their visits (routes/public.ts): off unless chosen.
@@ -344,6 +347,12 @@ export function CompanySettings() {
             hint={<>{t("Also offered on the receipt after an automatic charge. Off: no tip choice anywhere, and no tip is charged.")} {t(TIPS_LAW_NOTE)}</>}
             checked={f.hub_tips === "1"}
             onChange={(on) => setF({ ...f, hub_tips: on ? "1" : "" })}
+          />
+          <SwitchRow
+            label={t("Attach the invoice as a PDF to invoice emails")}
+            hint={t("Clients can open, save or print it without the link. The email still has the link to view and pay online.")}
+            checked={f.attach_invoice_pdf === "1"}
+            onChange={(on) => setF({ ...f, attach_invoice_pdf: on ? "1" : "" })}
           />
         </div>
         <div className="set-grid">

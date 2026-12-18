@@ -141,6 +141,8 @@ export default {
   "Days after the due date": "Días después del vencimiento",
   "Let clients add a tip when they pay online": "Dejar que los clientes agreguen una propina al pagar en línea",
   "Also offered on the receipt after an automatic charge. Off: no tip choice anywhere, and no tip is charged.": "También se ofrece en el recibo después de un cobro automático. Desactivado: no hay opción de propina en ninguna parte y no se cobra propina.",
+  "Attach the invoice as a PDF to invoice emails": "Adjuntar la factura en PDF a los correos de facturas",
+  "Clients can open, save or print it without the link. The email still has the link to view and pay online.": "Los clientes pueden abrirla, guardarla o imprimirla sin el enlace. El correo sigue teniendo el enlace para verla y pagarla en línea.",
   "Who takes payments on site": "Quién cobra en el sitio",
   "On a finished visit: a code the client scans to pay by card or save a card for autopay, or cash or a check recorded there. Crews see what's owed, never your prices. Cards are typed only on Stripe's page, on the client's own phone.": "En una visita terminada: un código que el cliente escanea para pagar con tarjeta o guardar una tarjeta para el pago automático, o efectivo o cheque registrado ahí. Las cuadrillas ven lo que se debe, nunca tus precios. Las tarjetas se escriben solo en la página de Stripe, en el teléfono del propio cliente.",
   "Workday": "Jornada",

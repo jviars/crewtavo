@@ -11,20 +11,20 @@
  */
 import { addressLines, contractValues, depositFor, fillIn, resolveSections, sectionsHash, type ContractInput, type ContractOption, type LibrarySection } from "@crewtavo/core/contracts";
 import { paperSize, pickTemplate, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
-import type { ClientChecklist } from "@crewtavo/core/forms";
 import { translator, type Locale, type Translate } from "@crewtavo/core/i18n";
 import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { businessCountry } from "@crewtavo/core/countries";
-import { countsOn, lineTotal, optionBaseTotal, regularPrice, optionTierLabels, optionTotals, quoteTotals, scheduleAmounts, scheduleRows, taxName, taxNumber, toCents, type Amount, type OptionLine, type ScheduleRow } from "@crewtavo/core/money";
+import { optionBaseTotal, optionTierLabels, optionTotals, quoteTotals, scheduleAmounts, scheduleRows, taxName, taxNumber, type Amount, type OptionLine, type ScheduleRow } from "@crewtavo/core/money";
 import { notIncluded } from "@crewtavo/core/estimates";
 import { isPackagePicturePath, packagePictureSrc } from "@crewtavo/core/presets";
 import { isIsoDate } from "@crewtavo/core/time";
 import { logoUrl } from "@/lib/files";
 import { companyCountry, dateIn, todayIn } from "@/lib/format";
-import { escapeHtml } from "@/lib/html";
 import { scheduleText } from "../jobs/repeatText";
-import type { DocumentCompany, DocumentContract, DocumentData, DocumentLine, DocumentOption, DocumentSection, DocumentSignature } from "./types";
+import type { DocumentCompany, DocumentContract, DocumentData, DocumentOption, DocumentSection, DocumentSignature } from "./types";
 import { shortDate } from "./words";
+import { invoiceDocument as sharedInvoiceDocument, type DocumentInvoice } from "./invoice";
+import { documentLines, exemption, fieldFacts, promoDiscountLabel, rateOf, spokenLines, type DocumentQuoteLine } from "./lines";
 
 // ---------------------------------------------------------------------------------------------
 // The business
@@ -39,6 +39,9 @@ type Address = { line1?: string | null; line2?: string | null; city?: string | n
 export { addressLines };
 
 export { initials, inkOn, licenseLine, longDate, quantityLabel, readableOnWhite, shortDate, taxLine, taxNumberLine, websiteLabel } from "./words";
+// The lines and the invoice, kept where the server can print an invoice too (lines.ts, invoice.ts).
+export { countedLine, documentLines, type DocumentQuoteLine } from "./lines";
+export { checklistAnswerText, checklistSections, creditNoteLabel, type DocumentInvoice } from "./invoice";
 
 /** Fixed words in English, for the office's documents and callers with no language of their own. */
 const EN = translator("en");
@@ -302,38 +305,7 @@ export function quoteSchedule(quote: Pick<DocumentQuote, "payment_schedule" | "a
   return rows.map((r, i) => ({ name: t("Payment {number}", { number: i + 1 }), due: documentScheduleDueText(r, t), amount: r.amount }));
 }
 
-/** The rate the tax was worked out at, when it's known: "VAT (20%)" in the totals. */
-const rateOf = (rate: Amount) => (rate === null || rate === undefined || String(rate).trim() === "" ? {} : { taxRate: Number(rate) });
 
-/** "Tax exempt" in the totals, for a tax-exempt client charged no tax (with their certificate number or note). */
-const exemption = (client: DocumentQuote["client"], tax: Amount) => (client?.tax_exempt && Number(tax ?? 0) === 0 ? { taxExempt: client.tax_exempt_note?.trim() || "" } : {});
-
-/** Custom fields as the strip prints them: "Permit number: P-1042". */
-const fieldFacts = (fields: ReadonlyArray<{ label: string; text: string }> | undefined) => (fields ?? []).map((f) => `${f.label}: ${f.text}`);
-
-export interface DocumentQuoteLine {
-  name: string;
-  description?: string | null;
-  quantity: Amount;
-  unit: string;
-  unit_price: Amount;
-  /** Its regular price, when it's sold for less (core regularPrice). */
-  list_price?: Amount;
-  optional?: boolean | null;
-  selected?: boolean | null;
-  /**
-   * The option it's on; null for a line on every option (and every line of a quote without options).
-   * Required, so a screen that forgets to load it doesn't print every option's lines as shared.
-   */
-  option_id: string | null;
-  sort?: number | null;
-  /** site_adjustment for a price set on site (core isSiteAdjustment). */
-  kind?: string | null;
-  service_id?: string | null;
-  formula?: string | null;
-  /** Printed as the line's mark (DocumentLine.mark), for a screen that shows which line just changed. */
-  mark?: string;
-}
 
 /**
  * The day a quote's paper is dated, on the business's calendar: the day it was sent, else the day it
@@ -386,52 +358,9 @@ export interface DocumentExtras {
   reviews?: DocumentData["reviews"];
 }
 
-/**
- * Whether a line counts while `shownOptionId` is the option shown: it's shared or on that option,
- * and it isn't an add-on the customer left off (core countsOn). Lines of a quote without options
- * all count but those add-ons.
- */
-export const countedLine = (l: { option_id?: string | null; optional?: boolean | null; selected?: boolean | null }, shownOptionId: string | null = null) => countsOn(l, shownOptionId);
 
-/** A price set on site, as a line prints it. */
-const siteLine = (l: DocumentQuoteLine) => l.kind === "site_adjustment";
 
-/**
- * A quote's lines as printed: the ones that count with that option shown (none for a quote without
- * options), in order. A price set on site prints as a normal line; one set below the estimate on an
- * option is booked as two lines, the taxed part and the untaxed (core siteAdjustmentLines), and
- * prints as the one price adjustment it is.
- */
-export function documentLines(lines: readonly DocumentQuoteLine[], shownOptionId: string | null = null): DocumentLine[] {
-  const counted = lines
-    .map((line, i) => ({ line, i }))
-    .filter(({ line }) => countedLine(line, shownOptionId))
-    .sort((a, b) => (a.line.sort ?? 0) - (b.line.sort ?? 0) || a.i - b.i)
-    .map(({ line }) => line);
-  const printed: DocumentLine[] = [];
-  counted.forEach((line, i) => {
-    const total = lineTotal(line.quantity, line.unit_price);
-    const last = printed.at(-1);
-    if (last && siteLine(line) && siteLine(counted[i - 1]!)) {
-      const sum = (toCents(last.total) + toCents(total)) / 100;
-      Object.assign(last, { unit_price: sum, total: sum, description: last.description ?? (line.description?.trim() || null) });
-      return;
-    }
-    const regular = regularPrice(line);
-    printed.push({ name: line.name, description: line.description?.trim() || null, quantity: Number(line.quantity ?? 0), unit: line.unit, unit_price: Number(line.unit_price ?? 0), total, ...(regular !== null ? { list_price: regular } : {}), ...(line.mark ? { mark: line.mark } : {}) });
-  });
-  return printed;
-}
 
-/**
- * Lines as the reader reads them: a name or description the database wrote ("Deposit for …", "Visit
- * on Dec 14, 2026") in their language (core translateLine); the business's own words as typed. The
- * same lines, untouched, in English.
- */
-function spokenLines(lines: DocumentLine[], t: Translate): DocumentLine[] {
-  if (t.locale === "en") return lines;
-  return lines.map((l) => ({ ...l, name: translateLine(t.locale, l.name), description: translateLine(t.locale, l.description) }));
-}
 
 /** An option as it's named to the customer: "Better · Designer shingle", or just its name without a tier. */
 export const choiceLabel = (choice: { name: string; tier?: string | null }, t: Translate = EN) => `${choice.tier?.trim() ? `${documentTierWord(choice.tier.trim(), t)} · ` : ""}${translateLine(t.locale, choice.name.trim())}`;
@@ -440,9 +369,6 @@ export const choiceLabel = (choice: { name: string; tier?: string | null }, t: T
 export const choiceFact = (choice: { name: string; tier?: string | null }, t: Translate = EN) =>
   t("Your choice: {choice}", { choice: `${choice.tier?.trim() ? `${documentTierWord(choice.tier.trim(), t)} · ` : ""}${translateLine(t.locale, choice.name.trim())}` });
 
-/** The discount's label in the totals: the promo's code, with its rule as part of the same whole line. */
-const promoDiscountLabel = (code: string, everyVisit: boolean | null | undefined, t: Translate) =>
-  everyVisit == null ? t("Promo code {code}", { code }) : everyVisit ? t("Promo code {code} · off every visit", { code }) : t("Promo code {code} · one-time discount", { code });
 
 /**
  * A quote as an estimate document, with its signatures once it's signed. With options, it prints
@@ -666,124 +592,17 @@ export function approvalContract(contract: QuoteContract): ApprovalContract {
   return { terms: contract.terms, sections: contract.sections.map((s) => ({ id: s.id, title: s.title, body: s.html, place: s.place, initials: s.initials, initialed: false })) };
 }
 
+
 // ---------------------------------------------------------------------------------------------
 // An invoice as a document
 // ---------------------------------------------------------------------------------------------
 
-/** The invoice fields a document reads: the staff app's invoice row and the Client Hub's both fit. */
-export interface DocumentInvoice {
-  number: number | null;
-  issued_on: string;
-  due_on: string | null;
-  subject: string | null;
-  notes: string | null;
-  subtotal: Amount;
-  discount_amount: Amount;
-  /** Referral credits: what the invoice takes of them (credit_amount), each with its note. */
-  credit_amount?: Amount;
-  credits?: ReadonlyArray<{ amount: Amount; note: string }> | null;
-  /** The rate its tax was worked out at, for "VAT (20%)" in the totals; left out (older servers), the tax's name alone. */
-  tax_rate?: Amount;
-  tax_amount: Amount;
-  total: Amount;
-  retainage_amount: Amount;
-  balance_due: Amount;
-  promo?: { code?: string | null } | null;
-  /** tax_exempt prints "Tax exempt" in the totals, with tax_exempt_note. */
-  client?: { display_name: string; tax_exempt?: boolean | null; tax_exempt_note?: string | null } | null;
-  /** An invoice offers no options: every line is on it. */
-  lines: ReadonlyArray<Omit<DocumentQuoteLine, "option_id">>;
-  payments: ReadonlyArray<{ amount: Amount; received_at: string }>;
-  /** The invoice's custom fields marked to print, in the strip with its subject. */
-  pdf_fields?: ReadonlyArray<{ label: string; text: string }>;
-  /** The checklists shown to the client on the visits it bills, printed after its contract (the Client Hub sends them). */
-  checklists?: readonly ClientChecklist[];
-}
-
-/** A checklist answer in the document's language: fixed yes/no and signature words translate, while typed answers stay as typed. */
-export function checklistAnswerText(answer: { text: string; type?: string }, t: Translate): string {
-  if (answer.type === "check" || (!answer.type && (answer.text === "Yes" || answer.text === "No"))) {
-    return answer.text === "Yes" ? t("Yes") : answer.text === "No" ? t("No") : answer.text;
-  }
-  if (answer.type === "signature" && answer.text === "Signed") return t("Signed");
-  return answer.text;
-}
-
-/** Each checklist as a section of its own: its name and visit day, then a row for each answer. */
-export const checklistSections = (checklists: readonly ClientChecklist[] = [], t: Translate = EN): DocumentSection[] =>
-  checklists.map((c, i) => ({
-    id: `checklist-${i}`,
-    title: c.visit_on ? `${c.name} · ${shortDate(c.visit_on, undefined, companyCountry(), t.locale)}` : c.name,
-    html: `<table><tbody>${c.answers.map((a) => `<tr><td>${escapeHtml(a.label)}</td><td>${escapeHtml(checklistAnswerText(a, t)).replace(/\n/g, "<br>")}</td></tr>`).join("")}</tbody></table>`,
-    place: "terms",
-    initials: false,
-  }));
-
-/** A referral credit's note in the document's language: the server's fixed shapes translate; anything else is as it came. */
-export function creditNoteLabel(note: string, t: Translate): string {
-  if (note === "Referral credit") return t("Referral credit");
-  const friend = /^Referral credit: thanks for referring (.+)$/.exec(note);
-  return friend ? t("Referral credit: thanks for referring {friend}", { friend: friend[1]! }) : note;
-}
-
 /**
- * Each credit as much of it as the invoice takes, in the order they went on, so they add up to
- * credit_amount. A void invoice keeps the credit it was sent with after the credits are given
- * back, so what no credit accounts for is one "Referral credit" line.
+ * An invoice as its template document (invoice.ts), with its dates written as the business on
+ * screen writes them.
  */
-function invoiceCredits(credits: ReadonlyArray<{ amount: Amount; note: string }>, total: number, t: Translate) {
-  let left = Math.round(total * 100);
-  const lines: Array<{ label: string; amount: number }> = [];
-  for (const c of credits) {
-    const cents = Math.min(Math.round(Number(c.amount) * 100), left);
-    if (cents <= 0) break;
-    lines.push({ label: creditNoteLabel(c.note, t), amount: cents / 100 });
-    left -= cents;
-  }
-  if (left > 0) lines.push({ label: t("Referral credit"), amount: left / 100 });
-  return lines;
-}
-
-/**
- * An invoice as its template document: what was billed, what's been paid and refunded (on the
- * business's calendar, `timeZone`), and what's left, with its contract sections after its notes.
- * `lateFeeNote` (core lateFeeNotice, where a late fee could still go on it) is printed as the last
- * paragraph of its notes, so the client is told about the fee before one is added.
- */
-export function invoiceDocument(inv: DocumentInvoice, extras: { timeZone: string; contract?: DocumentContract | null; lateFeeNote?: string | null; locale?: Locale | null }): DocumentData {
-  const t = translator(extras.locale);
-  const day = (at: string) => shortDate(dateIn(at, extras.timeZone), undefined, companyCountry(), t.locale);
-  // Printed as deductions from the total ("−$500.00"); a refund's negative amount adds back. A
-  // payment that was only a tip doesn't change what's owed, so it isn't among them.
-  const payments = inv.payments
-    .filter((p) => Number(p.amount) !== 0)
-    .map((p) => ({ label: Number(p.amount) > 0 ? t("Paid {date}", { date: day(p.received_at) }) : t("Refunded {date}", { date: day(p.received_at) }), amount: Number(p.amount) }));
-  if (Number(inv.retainage_amount) > 0) payments.unshift({ label: t("Retainage (billed later)"), amount: Number(inv.retainage_amount) });
-  const discount = Math.min(Number(inv.discount_amount), Math.max(Number(inv.subtotal), 0));
-  return {
-    kind: "invoice",
-    ...(inv.credits?.length || Number(inv.credit_amount ?? 0) > 0 ? { credits: invoiceCredits(inv.credits ?? [], Number(inv.credit_amount ?? 0), t) } : {}),
-    number: inv.number,
-    locale: t.locale,
-    date: inv.issued_on,
-    dueOn: inv.due_on,
-    title: translateLine(t.locale, inv.subject),
-    ...(inv.pdf_fields?.length ? { facts: fieldFacts(inv.pdf_fields) } : {}),
-    client: { name: inv.client?.display_name ?? "", lines: [] },
-    lines: spokenLines(documentLines(inv.lines.map((l) => ({ ...l, option_id: null }))), t),
-    subtotal: Number(inv.subtotal),
-    discount,
-    discountLabel: discount > 0 && inv.promo?.code ? promoDiscountLabel(inv.promo.code, null, t) : undefined,
-    tax: Number(inv.tax_amount),
-    ...rateOf(inv.tax_rate),
-    ...exemption(inv.client, inv.tax_amount),
-    total: Number(inv.total),
-    payments,
-    balanceDue: Number(inv.balance_due),
-    notes: [inv.notes?.trim(), extras.lateFeeNote?.trim()].filter(Boolean).join("\n\n") || null,
-    ...(extras.contract || inv.checklists?.length ? { contract: { sections: [...(extras.contract?.sections ?? []), ...checklistSections(inv.checklists, t)] } } : {}),
-  };
-}
+export const invoiceDocument = (inv: DocumentInvoice, extras: { timeZone: string; contract?: DocumentContract | null; lateFeeNote?: string | null; locale?: Locale | null }): DocumentData =>
+  sharedInvoiceDocument(inv, { country: companyCountry(), ...extras });
 
 export { SAMPLE_DOCUMENT, SAMPLE_GENERAL_DOCUMENT, TRADE_SAMPLES, sampleDocument } from "./samples";
 

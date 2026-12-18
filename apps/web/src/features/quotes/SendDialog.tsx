@@ -17,6 +17,7 @@ import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { formatPhoneTyping } from "@/lib/validate";
 import { listWords, ownChoices, sendList, sendListProblem, sendPayload, type SendChannel, type SendChoices } from "./sendRecipients";
+import { attachesInvoicePdf } from "@crewtavo/core/billing";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { phoneExample } from "@crewtavo/core/phone";
 import { getLocale, t } from "@/lib/i18n";
@@ -32,6 +33,8 @@ interface Sent {
   not_sent?: Array<{ to: string; reason: string }>;
   /** The sender's own copy, when they asked for one. */
   copy?: { to: string; sent: boolean; reason?: string };
+  /** The invoice's PDF, when the business attaches it to the email (Settings → Company). */
+  pdf?: { attached: boolean; reason?: string };
 }
 
 // "Send me a copy" stays as this person last left it, on this device: there's no per-person setting to keep it in.
@@ -122,6 +125,8 @@ export function SendDialog({
   });
 
   const unavailable = (channel === "email" && !config.features.email) || (channel === "sms" && !config.features.sms);
+  // The business attaches the invoice as a PDF to its emails (Settings → Company).
+  const pdfToo = kind === "invoice" && channel === "email" && attachesInvoicePdf(company.settings);
   const done = send.data;
   // A server from before it sent to several sent to the first one only, and doesn't say who.
   const reached = done?.sent_to ?? list.slice(0, 1);
@@ -137,12 +142,16 @@ export function SendDialog({
               <span className="success-mark"><Icon name="check" size={30} bold /></span>
               <strong style={{ fontSize: 16 }}>{channel === "email" ? t("Emailed to {who}", { who: listWords(reached) }) : t("Texted to {who}", { who: listWords(reached) })}</strong>
               {done.copy?.sent && <span className="muted small">{t("A copy went to {who}.", { who: done.copy.to })}</span>}
+              {done.pdf?.attached && <span className="muted small">{t("The invoice's PDF went with it.")}</span>}
               {config.features.devMail && <span className="muted small">{t("Development mode: it's in the local Mailpit inbox.")}</span>}
             </div>
           ) : null}
           {done.not_sent?.map((missed) => (
             <div key={missed.to} className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{t("It didn't reach {who}.", { who: missed.to })} <span style={{ fontWeight: 400 }}>{translateError(getLocale(), missed.reason)}</span></div></div>
           ))}
+          {done.sent && done.pdf && !done.pdf.attached && (
+            <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{t("It went without the PDF, which couldn't be made just then.")} <span style={{ fontWeight: 400 }}>{t("Use “Print or save PDF” on the invoice to send it yourself.")}</span></div></div>
+          )}
           {done.copy && !done.copy.sent && (
             <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{t("Your copy didn't go.")} <span style={{ fontWeight: 400 }}>{translateError(getLocale(), done.copy.reason ?? "")}</span></div></div>
           )}
@@ -217,7 +226,7 @@ export function SendDialog({
           {channel !== "link" && tried && problem && <span className="field-error" role="alert">{problem}</span>}
           {channel === "email" && <Field label={t("Subject")}><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} required /></Field>}
           {channel !== "link" && (
-            <Field label={t("Message")} optional hint={t("The link is added automatically.")}>
+            <Field label={t("Message")} optional hint={pdfToo ? t("The link and the invoice's PDF are added automatically.") : t("The link is added automatically.")}>
               <textarea className="textarea" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={channel === "sms" ? 400 : 4000} placeholder={kind === "quote" ? t("Thanks for having us out. Here's what we recommend…") : t("Thanks for your business.")} />
             </Field>
           )}

@@ -7,18 +7,17 @@
  * and profit) gets one. The business's details, logo and template are read with the server's key, as
  * the browser's role doesn't read companies.settings.
  */
-import { addressLines, localDate, taxName, taxNumber } from "@crewtavo/core";
-import { businessCountry } from "@crewtavo/core/countries";
-import { paperSize, pickTemplate } from "@crewtavo/core/documents";
+import { localDate } from "@crewtavo/core";
 import { orderTotal } from "@crewtavo/core/inventory";
 import { formatter } from "@crewtavo/core/format";
-import type { DocumentCompany, DocumentData } from "../../../web/src/features/documents/types";
+import type { DocumentData } from "../../../web/src/features/documents/types";
 import type { Env } from "../env";
 import { companyAddress, firstName, isEmail, renderEmail } from "../lib/email";
 import { dbError, HttpError, must } from "../lib/http";
 import { emailReady, sendEmail, sendProblem } from "../lib/notify";
-import { adminClient, type Db } from "../lib/supabase";
+import type { Db } from "../lib/supabase";
 import { longDate, type PaperKind } from "../pdf/document";
+import { documentBusiness } from "./documentBusiness";
 import { documentPdf } from "./documentPdf";
 import { logoImage } from "./logo";
 
@@ -90,34 +89,10 @@ export function purchaseOrderDocument(order: PurchaseOrderRow, opts: { country: 
   };
 }
 
-/** The business as the paper's letterhead shows it, and what its PDF needs to know of it. */
-async function business(env: Env, companyId: string) {
-  const admin = adminClient(env);
-  const [found, templates] = await Promise.all([
-    admin.from("companies").select("name, phone, email, website, address, country, currency, timezone, trade_preset, settings").eq("id", companyId).maybeSingle(),
-    admin.from("document_templates").select("id, is_default, settings").eq("company_id", companyId),
-  ]);
-  const row = must(found);
-  const country = businessCountry(row);
-  const company: DocumentCompany = {
-    name: row.name,
-    phone: row.phone?.trim() || null,
-    email: row.email?.trim() || null,
-    website: row.website?.trim() || null,
-    address: addressLines(row.address),
-    logo: logoImage("", companyId, row.settings)?.src ?? null,
-    settings: row.settings ?? {},
-    taxName: taxName(row.settings, country),
-    taxNumber: taxNumber(row.settings),
-    paper: paperSize(country),
-  };
-  return { row, company, country, template: pickTemplate(templates.data ?? [], null, row.trade_preset) };
-}
-
 /** The order's PDF and its file's name ("Purchase order 1042.pdf"). Throws Busy or TookTooLong as documentPdf does. */
 export async function purchaseOrderPdf(env: Env, companyId: string, order: PurchaseOrderRow) {
   if (order.lines.length > MOST_ORDER_LINES) throw new HttpError(413, `This order has more than ${MOST_ORDER_LINES} parts, too many to print. Split it into two.`);
-  const { row, company, country, template } = await business(env, companyId);
+  const { row, company, country, template } = await documentBusiness(env, companyId);
   const data = purchaseOrderDocument(order, { country, timezone: row.timezone || "UTC" });
   const pdf = await documentPdf(env, { companyId, template, company, data, currency: row.currency || "USD", paper: PURCHASE_ORDER_PAPER });
   return { pdf, name: `Purchase order ${order.number}.pdf`, row, data };

@@ -9,14 +9,14 @@
 import { AUTOPAY_YOURS_TO_PAY } from "@crewtavo/core/autopay";
 import type { Locale } from "@crewtavo/core/i18n";
 import { translateError, translateLine } from "@crewtavo/core/i18n/patterns";
-import { lateFeeNotice, type LateFee } from "@crewtavo/core/billing";
+import type { LateFee } from "@crewtavo/core/billing";
 import { depositFor, type ContractInput, type LibrarySection } from "@crewtavo/core/contracts";
 import { businessCountry } from "@crewtavo/core/countries";
 import { documentColor, paperSize, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import type { ClientChecklist } from "@crewtavo/core/forms";
 import { normalizePitch, pitchFactor } from "@crewtavo/core/geo";
 import { chosenTotals, lineTotal, optionLabels, taxName, taxNumber, toCents, type Amount, type ScheduleRow } from "@crewtavo/core/money";
-import { dateIn, dateLocale, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
+import { companyCountry, dateIn, dateLocale, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
 import { linkToken } from "@/lib/linkToken";
 import {
   checklistAnswerText,
@@ -24,7 +24,6 @@ import {
   documentScheduleDueText,
   hasContract,
   inkOn,
-  invoiceDocument as buildInvoiceDocument,
   keptContract,
   licenseLine,
   liveContract,
@@ -37,6 +36,7 @@ import {
   type ApprovalOption,
   type QuoteContract,
 } from "../documents/build";
+import { clientInvoiceDocument } from "../documents/invoice";
 import type { DocumentCompany, DocumentData } from "../documents/types";
 import { localizedMeasuredLabel } from "../measure/generatedLabels";
 import { localizedMeasurementTitle } from "../measure/measurementTitle";
@@ -748,8 +748,8 @@ export function hubInvoiceContract(view: InvoiceView): QuoteContract | null {
  */
 export function invoiceDocument(view: InvoiceView): DocumentData {
   const tz = view.company.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const invoice = view.invoice.status === "written_off" ? { ...view.invoice, balance_due: 0 } : view.invoice;
-  return buildInvoiceDocument(invoice, { timeZone: tz, locale: t.locale, contract: hubInvoiceContract(view), lateFeeNote: view.late_fee ? lateFeeNotice(view.late_fee, formatMoneyCents, t) : null });
+  // The same client's copy the server attaches to the invoice's email (documents/invoice.ts).
+  return clientInvoiceDocument(view.invoice, { timeZone: tz, country: companyCountry(), locale: t.locale, contract: hubInvoiceContract(view), lateFee: view.late_fee, money: formatMoneyCents });
 }
 
 // ---------------------------------------------------------------------------------------------

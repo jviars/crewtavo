@@ -7,10 +7,9 @@ import { autopaySettings, isBankAccount, methodLabel, tipsAllowed } from "@crewt
 import { TEXT_LINK_TOKEN } from "@crewtavo/core/campaigns";
 import { lateFeeCouldApply, lateFeeSettings } from "@crewtavo/core/billing";
 import { contractValues, fillIn } from "@crewtavo/core/contracts";
-import { shownCustomFields } from "@crewtavo/core/customFields";
 import { pickTemplate, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import { hidesExactPrice, inRangeMode, isSiteAdjustment, notIncluded, optionsRange, priceRange, rangeSettings, rangeWithin, sentRangeLines } from "@crewtavo/core/estimates";
-import { clientAnswers, inServiceArea, type ClientChecklist } from "@crewtavo/core/forms";
+import { inServiceArea } from "@crewtavo/core/forms";
 import { marketingOn, referralSettings, referralsReady, referrerDisclosure, referrerLine } from "@crewtavo/core/marketing";
 import { chosenTotals, countsOn, optionBaseTotal, optionTotals, scheduleRows } from "@crewtavo/core/money";
 import { isPackagePicturePath, packagePictureSrc } from "@crewtavo/core/presets";
@@ -73,6 +72,7 @@ import { isDrawnPng, isPng, LOGO_MAX_BYTES, logoImage, logoOf } from "../service
 import { PACKAGE_PICTURE_MAX_BYTES } from "../services/packagePictures";
 import { bookFormTime, bookingCalendar, bookingView, bookedVisitTitle, callOffBookedNotice, confirmBooking, firstOpenWeek, formOpenings, visitBusyTimes, type BookingForm } from "../services/onlineBooking";
 import { hubMemberships, membershipError } from "../services/memberships";
+import { clientChecklists, HUB_INVOICE_COLUMNS, hubFields, invoiceChecklists } from "../services/hubRecords";
 import { bookingMenu, bookingSummary, bookPricedTime, formBooking, offersServices, paidFormBooking, PRICED_FORM_FIELDS, releaseFormBooking, type PricedForm } from "../services/formBookings";
 import { isJpeg } from "../services/photos";
 import { isRoofWork, quoteMeasurement, roofingOn, sitePriceSet, workKind } from "../services/roofPackages";
@@ -453,22 +453,6 @@ async function hubDrawings(admin: ReturnType<typeof adminClient>, companyId: str
 }
 
 /**
- * A quote's or invoice's custom fields the business marked to print (pdf_fields) and to show on the
- * Hub (portal_fields), as they read: the other fields, and the values behind them, are never sent.
- */
-async function hubFields(admin: ReturnType<typeof adminClient>, companyId: string, record: "quote" | "invoice", values: unknown, country?: string | null) {
-  const { data } = await admin
-    .from("custom_field_definitions")
-    .select("key, label, type, choices, show_on_pdf, show_in_portal, sort, archived_at")
-    .eq("company_id", companyId)
-    .eq("record_type", record)
-    .is("archived_at", null)
-    .order("sort");
-  const shown = (where: "pdf" | "portal") => shownCustomFields(data ?? [], values, where, country).map(({ label, text }) => ({ label, text }));
-  return { pdf_fields: shown("pdf"), portal_fields: shown("portal") };
-}
-
-/**
  * Who is signed in to Crewtavo in the browser a Hub page was opened in, as the page says it (their
  * user id; apps/web features/hub/document.ts teamMemberHere). Nothing is trusted to it: it only ever
  * keeps an open from being counted as the client's.
@@ -719,9 +703,7 @@ publicRoutes.get("/hub/:token", async (c) => {
   const invoice = must(
     await admin
       .from("invoices")
-      .select(
-        "id, number, kind, status, subject, notes, issued_on, due_on, late_fee_at, no_late_fee, subtotal, discount_amount, credit_amount, tax_rate, tax_amount, total, retainage_amount, amount_paid, balance_due, client_id, job_id, billing_month, promo:promo_codes(code, kind, value, description), credits:referral_credits(amount, note, created_at), client:clients(display_name, billing_address, tax_exempt, tax_exempt_note, locale), job:jobs(property:properties(line1, city, region, postal_code), quote:quotes!jobs_company_id_quote_id_fkey(approval, option_id, roof_package_id, option:quote_options!quotes_option_fkey(name, warranty))), lines:invoice_line_items(name, description, quantity, unit, unit_price, list_price, sort, discount_quote_id), payments(amount, tip_amount, received_at), custom_fields",
-      )
+      .select(HUB_INVOICE_COLUMNS)
       .eq("company_id", l.c)
       .eq("id", l.id)
       .maybeSingle(),
@@ -1659,50 +1641,6 @@ async function overLimitInvoices(admin: ReturnType<typeof adminClient>, companyI
   if (error) throw dbError(error);
   for (const invoice of owed) if (overLimit((data ?? []).filter((row) => row.invoice_id === invoice.id), invoice.balance_due)) yours.add(invoice.id);
   return yours;
-}
-
-/**
- * The finished checklists on these visits that the business shows clients (Show to client, in
- * Settings → Checklists), as clientAnswers words them. The others' answers are never read.
- */
-async function clientChecklists(admin: ReturnType<typeof adminClient>, companyId: string, visits: ReadonlyArray<{ id: string; scheduled_on: string | null }>) {
-  const byVisit = new Map<string, ClientChecklist[]>();
-  if (!visits.length) return byVisit;
-  const shown = await admin.from("checklist_templates").select("id, name, items").eq("company_id", companyId).eq("show_to_client", true);
-  if (shown.error) throw dbError(shown.error);
-  if (!shown.data.length) return byVisit;
-  const { data, error } = await admin
-    .from("checklist_responses")
-    .select("visit_id, template_id, answers")
-    .eq("company_id", companyId)
-    .in("visit_id", visits.map((v) => v.id))
-    .in("template_id", shown.data.map((t) => t.id))
-    .not("completed_at", "is", null)
-    .order("created_at");
-  if (error) throw dbError(error);
-  for (const r of data) {
-    const template = shown.data.find((t) => t.id === r.template_id);
-    const answers = template ? clientAnswers(template.items, r.answers) : [];
-    if (!template || !answers.length) continue;
-    const visit_on = visits.find((v) => v.id === r.visit_id)?.scheduled_on ?? null;
-    byVisit.set(r.visit_id, [...(byVisit.get(r.visit_id) ?? []), { name: template.name, visit_on, answers }]);
-  }
-  return byVisit;
-}
-
-/**
- * The checklists an invoice prints (clientChecklists): those on the visits it bills, or with none
- * linked to it, its job's done visits (a monthly invoice's, that month's), by day.
- */
-async function invoiceChecklists(admin: ReturnType<typeof adminClient>, companyId: string, invoice: { id: string; job_id: string | null; billing_month: string | null }) {
-  if (!invoice.job_id) return [];
-  const { data, error } = await admin.from("visits").select("id, scheduled_on, invoice_id").eq("company_id", companyId).eq("job_id", invoice.job_id).eq("status", "completed").order("scheduled_on");
-  if (error) throw dbError(error);
-  const billed = data.filter((v) => v.invoice_id === invoice.id);
-  const month = invoice.billing_month?.slice(0, 7);
-  const visits = billed.length ? billed : data.filter((v) => !month || v.scheduled_on?.startsWith(month));
-  const byVisit = await clientChecklists(admin, companyId, visits);
-  return visits.flatMap((v) => byVisit.get(v.id) ?? []);
 }
 
 /** Autopay while it's being set up (not on yet, or a card saved and waiting for a yes): what a quote approved through any link goes on to. */

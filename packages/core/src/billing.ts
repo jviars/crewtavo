@@ -249,3 +249,10 @@ export function workLines(input: { hours: readonly LoggedTime[]; rate: PriceItem
   }
   return lines;
 }
+
+/**
+ * Whether the business attaches the invoice as a PDF to the emails that send it (Settings → Company,
+ * settings.attach_invoice_pdf): off unless it's turned on. The email still carries the link to view
+ * and pay it.
+ */
+export const attachesInvoicePdf = (settings: unknown): boolean => (settings as { attach_invoice_pdf?: unknown } | null)?.attach_invoice_pdf === true;

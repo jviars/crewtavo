@@ -18,6 +18,7 @@ export default {
   "Here's your invoice for {amount}.": "Esta es su factura por {amount}.",
   "You can view and pay it online:": "Puede verla y pagarla en línea:",
   "You can view it online:": "Puede verla en línea:",
+  "The invoice is attached as a PDF.": "Le adjuntamos la factura en PDF.",
   "Reminder: invoice #{number} from {company}": "Recordatorio: factura n.º {number} de {company}",
   "A friendly reminder that {amount} is still owed on invoice #{number}.": "Un recordatorio amable: aún se debe {amount} de la factura n.º {number}.",
   "A friendly reminder that {amount} is still owed on invoice #{number}, which was due {date}.": "Un recordatorio amable: aún se debe {amount} de la factura n.º {number}, que venció el {date}.",

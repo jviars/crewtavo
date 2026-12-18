@@ -397,6 +397,11 @@ describe("an open quote that offers options", () => {
       sections: [{
         id: "checklist-0", title: "Cleanup sign-off · Oct 3, 2026", place: "terms", initials: false,
         html: "<table><tbody><tr><td>Gutters cleared</td><td>Yes</td></tr><tr><td>Notes</td><td>Moved &lt;b&gt;pots&lt;/b&gt;<br>back</td></tr></tbody></table>",
+        // Its rows too, as a browser reads that table, for a PDF the server makes with no browser to read it.
+        blocks: [
+          { kind: "row", table: 1, head: false, columns: 2, cells: [{ tag: "td", html: "Gutters cleared", colSpan: 1 }, { tag: "td", html: "Yes", colSpan: 1 }] },
+          { kind: "row", table: 1, head: false, columns: 2, cells: [{ tag: "td", html: "Notes", colSpan: 1 }, { tag: "td", html: "Moved &lt;b&gt;pots&lt;/b&gt;<br>back", colSpan: 1 }] },
+        ],
       }],
     });
   });

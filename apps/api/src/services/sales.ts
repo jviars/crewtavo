@@ -6,6 +6,7 @@
  * the client chooses, and the most its deposit can be.
  */
 import { laborRates, localDate, workLines, workToBill } from "@crewtavo/core";
+import { attachesInvoicePdf } from "@crewtavo/core/billing";
 import { hidesExactPrice, inRangeMode, optionsIntroText, quoteIntroText, rangeIntroText } from "@crewtavo/core/estimates";
 import { optionBaseTotal, toCents, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
 import { clientRecipients, emailMatchKey, MAX_RECIPIENTS, phoneMatchKey, uniqueAddresses, type Recipient } from "@crewtavo/core/recipients";
@@ -21,9 +22,12 @@ import { reportError } from "../lib/monitoring";
 import { clientLinks, sentToClient } from "../lib/links";
 import { NO_LINKS_FOR_ASSISTANTS } from "../lib/noAssistants";
 import { sendEmail, sendSms } from "../lib/notify";
+import type { EmailAttachment } from "../lib/smtp";
 import { adminClient, type Db } from "../lib/supabase";
+import { Busy, TookTooLong } from "../pdf/threads";
 import { companyAddress } from "./automations";
 import { loadOptions, manualApproval } from "./contracts";
+import { invoicePdf, TooLongToPrint } from "./invoicePaper";
 import { logoImage } from "./logo";
 import { addedByAssistant, addedByAssistantRefusal, clientReach, recipientsColumn, sendChoicesFor, sendToEach, stoppedNumbers } from "./recipients";
 import { textWithStopLine } from "./stopLine";
@@ -223,6 +227,26 @@ export interface Delivered {
   not_sent?: Array<{ to: string; reason: string }>;
   /** The sender's own copy, when they asked for one: whether it went, and why not. */
   copy?: { to: string; sent: boolean; reason?: string };
+  /** The invoice's PDF, when the business attaches it to its email: whether it went with it, and why not. */
+  pdf?: { attached: boolean; reason?: string };
+}
+
+/**
+ * The invoice's PDF for its email (services/invoicePaper.ts), or why it couldn't be made. Never a
+ * reason not to send: the email goes with its link either way. Someone sending it from the invoice
+ * is told it went without (the send dialog, from `pdf`); sends no one is watching (reminders,
+ * invoices made from jobs) just go with the link, and an unexpected failure is reported.
+ */
+async function attachedInvoice(s: SalesScope, id: string, t: Translate): Promise<{ attachment?: EmailAttachment; reason?: string }> {
+  try {
+    return { attachment: await invoicePdf(s.env, s.companyId, id, t) };
+  } catch (error) {
+    // Too many PDFs at once, or a slow one, happens now and then; anything else is a fault to look at.
+    if (error instanceof Busy || error instanceof TookTooLong || error instanceof TooLongToPrint) return { reason: error.message };
+    console.error("Couldn't make an invoice's PDF for its email", error);
+    reportError(error, { company_id: s.companyId, invoice_id: id });
+    return { reason: "The PDF couldn't be made." };
+  }
 }
 
 /**
@@ -266,13 +290,18 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
     body.message?.trim() ||
     defaults.intro ||
     (kind === "quote" ? quoteIntroText(amount, t) : [t("Here's your invoice for {amount}.", { amount }), defaults.note ? t(defaults.note) : "", await invoiceLinkLine(s, t)].filter(Boolean).join(" "));
-  const message = (link: string) => `${greeting}\n\n${intro}\n\n${link}\n\n${t("Thanks,")}\n${company.name}`;
   const people = await sendTo(admin, s.companyId, channel, client, body, company.settings, s.assistant === true);
+  // The invoice as a PDF on its email, when the business attaches one (Settings → Company): made
+  // once for everyone it goes to, now that who that is is settled. Never from someone who doesn't
+  // see the money: their own copy would carry it.
+  const paper = kind === "invoice" && channel === "email" && !s.noMoney && attachesInvoicePdf(company.settings) ? await attachedInvoice(s, record.id, t) : null;
+  const attached = paper?.attachment ? `${t("The invoice is attached as a PDF.")}\n\n` : "";
+  const message = (link: string) => `${greeting}\n\n${intro}\n\n${link}\n\n${attached}${t("Thanks,")}\n${company.name}`;
   await forgetEarlier();
   const subject = body.subject || defaults.subject || t("{label} from {company}", { label, company: company.name });
   const footer = [company.name, companyAddress(company.address as Record<string, string>), company.phone].filter(Boolean).join(" · ");
   const email = (to: string, text: string) =>
-    sendEmail(s.env, { to, subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, s.companyId, company.settings), text, footer, locale: t.locale }), replyTo: company.email ?? undefined, fromName: company.name }, s.companyId);
+    sendEmail(s.env, { to, subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, s.companyId, company.settings), text, footer, locale: t.locale }), replyTo: company.email ?? undefined, fromName: company.name, ...(paper?.attachment && { attachments: [paper.attachment] }) }, s.companyId);
   const delivery =
     channel === "email"
       ? await sendToEach(people, (person) => email(person.to, message(linkFor("email", person.to))))
@@ -323,6 +352,7 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
     // Reached some and not others: who it didn't reach, and why.
     ...(delivery.went.length && delivery.failed.length ? { not_sent: delivery.failed.map((person) => ({ to: person.to, reason: person.reason })) } : {}),
     ...(copy ? { copy } : {}),
+    ...(paper && { pdf: paper.attachment ? { attached: true } : { attached: false, reason: paper.reason } }),
   };
 }
 
