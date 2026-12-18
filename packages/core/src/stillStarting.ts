@@ -1,0 +1,22 @@
+/**
+ * What Crewtavo says (a 503) while the sign-in, data or storage service behind it isn't answering
+ * yet. That's the minute or two after every update and restart, so a report of it, from the server
+ * or from a page that had one open, only tells the owner that an update happened, and every
+ * business that updates would send one. It's still logged; it's just not an error to look into.
+ */
+export const STILL_STARTING = "This part of Crewtavo is still starting. Try again in a moment.";
+
+/**
+ * Whether an error (or the words a report carries) is that, including when a caller kept the words
+ * inside its own ("Database error: This part of Crewtavo is still starting...").
+ */
+export function stillStarting(error: unknown): boolean {
+  const said = typeof error === "string" ? error : error && typeof error === "object" ? (error as { message?: unknown }).message : null;
+  return typeof said === "string" && said.includes(STILL_STARTING);
+}
+
+/** Whether an error report, as the SDK hands it to beforeSend, is that. */
+export function eventStillStarting(event: unknown): boolean {
+  const e = event as { exception?: { values?: { value?: unknown }[] }; message?: unknown } | null;
+  return [...(e?.exception?.values ?? []).map((v) => v.value), e?.message].some(stillStarting);
+}

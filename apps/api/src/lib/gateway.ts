@@ -3,6 +3,7 @@
  * and supabase-js use this server's address as the Supabase URL (server.ts mounts it in stack mode;
  * see lib/stack.ts).
  */
+import { STILL_STARTING } from "@crewtavo/core/stillStarting";
 import type { HttpBindings } from "@hono/node-server";
 import { Hono, type Context } from "hono";
 import type { Env } from "../env";
@@ -43,7 +44,7 @@ export function gateway(
     routes.get(`/auth/v1/.well-known/${doc}`, async (c) => {
       const issuer = `${(env.APP_URL ?? new URL(c.req.url).origin).replace(/\/$/, "")}/auth/v1`;
       const metadata = await authMetadata([`${stack.auth.replace(/\/$/, "")}/.well-known/${doc}`], stack.auth, issuer);
-      if (!metadata) return c.json({ message: "This part of Crewtavo is still starting. Try again in a moment." }, 503);
+      if (!metadata) return c.json({ message: STILL_STARTING }, 503);
       return c.json(metadata, 200, { "Cache-Control": "public, max-age=300" });
     });
   }
@@ -348,6 +349,6 @@ async function forward(request: Request, upstream: string, prefix: string, visit
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out });
   } catch (error) {
     console.error(`Gateway: ${target.host} didn't answer`, (error as Error).message);
-    return Response.json({ message: "This part of Crewtavo is still starting. Try again in a moment." }, { status: 503 });
+    return Response.json({ message: STILL_STARTING }, { status: 503 });
   }
 }

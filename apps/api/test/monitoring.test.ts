@@ -3,6 +3,7 @@ import type { Envelope, Event } from "@sentry/core";
 import { describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
+import { STILL_STARTING } from "@crewtavo/core/stillStarting";
 import { ERROR_REPORTS } from "@crewtavo/core/usageReport";
 import { dbError } from "../src/lib/http";
 import { databaseUnreachable, reportError, resetOutageReports, sentryOptions, setOwnersAllowErrorReports } from "../src/lib/monitoring";
@@ -190,6 +191,48 @@ describe("the database out of reach", () => {
       const sent = beforeSend({ exception: { values: [{ type: "Error", value: "claim_autopay_sends failed: Timed out acquiring connection from connection pool." }] } })!;
       expect(sent.fingerprint).toEqual(["database-unreachable"]);
       expect(beforeSend({ exception: { values: [{ type: "Error", value: "Couldn't list the openings" }] } })!.fingerprint).toBeUndefined();
+    } finally {
+      setOwnersAllowErrorReports(null);
+    }
+  });
+});
+
+describe("a server that is still starting", () => {
+  // What an update leaves for a minute or two: the gateway can't reach the sign-in or data service yet.
+  const starting = [new Error(STILL_STARTING), new Error(`Database error: ${STILL_STARTING}`)];
+
+  it("is logged but not reported, while another error still is", async () => {
+    const events: Event[] = [];
+    const options = sentryOptions({ CREWTAVO_SENTRY_DSN: "https://public@errors.example.com/1", CREWTAVO_SENTRY_ENVIRONMENT: "test" })!;
+    Sentry.init({
+      ...options,
+      defaultIntegrations: false,
+      transport: () => ({
+        send: async (envelope: Envelope) => {
+          for (const [header, item] of envelope[1]) if (header.type === "event") events.push(item as Event);
+          return {};
+        },
+        flush: async () => true,
+      }),
+    });
+    try {
+      for (const error of starting) reportError(error, { route: "/api/jobs" });
+      // One the SDK met itself, outside reportError, is let go in beforeSend.
+      Sentry.captureException(starting[0]);
+      reportError(new Error("Couldn't list the openings"));
+      await Sentry.flush(1000);
+      expect(events.map((e) => e.exception?.values?.[0]?.value)).toEqual(["Couldn't list the openings"]);
+    } finally {
+      await Sentry.close();
+    }
+  });
+
+  it("isn't sent to Crewtavo's own tracker either", () => {
+    const { beforeSend } = sentryOptions({ ...env, CREWTAVO_VERSION: "0.5.80" } as Env)! as { beforeSend: (event: Event) => Event | null };
+    try {
+      setOwnersAllowErrorReports(true);
+      expect(beforeSend({ exception: { values: [{ type: "Error", value: STILL_STARTING }] } })).toBeNull();
+      expect(beforeSend({ exception: { values: [{ type: "Error", value: "Couldn't list the openings" }] } })).not.toBeNull();
     } finally {
       setOwnersAllowErrorReports(null);
     }

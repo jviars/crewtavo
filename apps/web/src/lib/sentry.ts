@@ -3,6 +3,7 @@
  * leaves out tracing, replays and feedback. Loaded on demand; nothing else should import it.
  */
 import { anonymizeEvent, SENTRY_DATA_COLLECTION, scrubEvent } from "@crewtavo/core/privacy";
+import { eventStillStarting } from "@crewtavo/core/stillStarting";
 import {
   breadcrumbsIntegration,
   browserApiErrorsIntegration,
@@ -52,6 +53,8 @@ export function start({ dsn, environment, release, anonymous }: MonitoringConfig
     beforeBreadcrumb: (crumb, hint) => safeBreadcrumb(crumb, hint, site),
     beforeSend: (event) => {
       if (!on) return null;
+      // A page that was open while the server updated: it comes back by itself, so it isn't a bug.
+      if (eventStillStarting(event)) return null;
       // The page as its route ("/book/:company/:form"), then emails, phone numbers and tokens masked.
       const safe = scrubEvent(safeEvent(event, site));
       // To Crewtavo's own tracker, this server's web address is taken out wherever it appears.

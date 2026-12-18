@@ -13,6 +13,7 @@
  *     of them (errorReportsOn, read by refreshErrorReports in services/usageReports.ts).
  */
 import { anonymizeEvent, SENTRY_DATA_COLLECTION, scrubEvent } from "@crewtavo/core/privacy";
+import { eventStillStarting, stillStarting } from "@crewtavo/core/stillStarting";
 import { ERROR_REPORTS, usageReportsAllowed } from "@crewtavo/core/usageReport";
 import { captureException, getClient } from "@sentry/core";
 import type { Env } from "../env";
@@ -78,7 +79,7 @@ export function groupOutage<T>(event: T): T {
 export function sentryOptions(env: MonitoringEnv) {
   const environment = env.CREWTAVO_SENTRY_ENVIRONMENT || "production";
   if (env.CREWTAVO_SENTRY_DSN) {
-    return { dsn: env.CREWTAVO_SENTRY_DSN, environment, release: release(env), dataCollection: SENTRY_DATA_COLLECTION, beforeSend: <T>(event: T): T => groupOutage(scrubEvent(event)) };
+    return { dsn: env.CREWTAVO_SENTRY_DSN, environment, release: release(env), dataCollection: SENTRY_DATA_COLLECTION, beforeSend: <T>(event: T): T | null => (eventStillStarting(event) ? null : groupOutage(scrubEvent(event))) };
   }
   if (!toCrewtavo(env)) return undefined;
   const hosts = ownHosts(env);
@@ -88,7 +89,7 @@ export function sentryOptions(env: MonitoringEnv) {
     release: release(env),
     dataCollection: SENTRY_DATA_COLLECTION,
     includeServerName: false,
-    beforeSend: <T>(event: T): T | null => (ownersAllow === true ? anonymizeEvent(groupOutage(scrubEvent(event)), hosts) : null),
+    beforeSend: <T>(event: T): T | null => (ownersAllow === true && !eventStillStarting(event) ? anonymizeEvent(groupOutage(scrubEvent(event)), hosts) : null),
   };
 }
 
@@ -120,6 +121,8 @@ let outageReport: { at: number; heldBack: number } | null = null;
 /** Report something unexpected. `context` should be ids and names of things, never people's data. */
 export function reportError(error: unknown, context?: Record<string, unknown>, now = Date.now()) {
   if (!getClient()) return;
+  // A server mid-update, which every update does: logged where it happened, but nothing to look into.
+  if (stillStarting(error)) return;
   if (databaseUnreachable(error)) {
     if (outageReport && now - outageReport.at < OUTAGE_REPORT_EVERY_MS) {
       outageReport.heldBack += 1;
