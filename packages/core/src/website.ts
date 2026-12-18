@@ -3,6 +3,7 @@
  * on the Website page. Sveltia CMS and Decap CMS share how they're set up, so either works. What
  * the API found when it was installed lives in companies.settings.website; nothing in it is secret.
  */
+import { msg } from "./i18n";
 
 export type WebsiteCms = "sveltia" | "decap";
 
@@ -21,7 +22,7 @@ export interface WebsiteSite {
   checked_at: string;
 }
 
-export const CMS_NAMES: Record<WebsiteCms, string> = { sveltia: "Sveltia CMS", decap: "Decap CMS" };
+export const CMS_NAMES: Record<WebsiteCms, string> = { sveltia: msg("Sveltia CMS"), decap: msg("Decap CMS") };
 
 /** The installed editor in a company's settings, or null. */
 export function websiteOf(settings: Record<string, unknown> | null | undefined): WebsiteSite | null {

@@ -347,6 +347,8 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   if (first === "inventory") return second === undefined || (second === "locations" && third !== undefined) || (second === "orders" && third !== undefined);
   // Equipment, and Drive with its Trash (its files viewer opens from these and the records around them).
   if (first === "equipment" || first === "drive") return true;
+  // Automations, hiring, the office's side of online booking, and the website editor's frame.
+  if (first === "automations" || first === "applicants" || first === "booking" || first === "website") return true;
   if (first === "chat") return second !== "settings";
   if (first === "kb") return second === undefined || (second !== "new" && second !== "insights" && third === undefined);
   if (first === "paperwork") return Boolean(second);

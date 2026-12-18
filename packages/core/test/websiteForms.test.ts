@@ -270,7 +270,7 @@ describe("a form's bot check", () => {
 
   it("is one script line for Crewtavo's own check, from the form's own address", () => {
     const line = `<script src="${action}/check.js" async></script>`;
-    expect(botCheckLines(action, "script")).toEqual([{ where: "Anywhere on each page that has the form", line }]);
+    expect(botCheckLines(action, "script")).toEqual([{ where: "Anywhere on each page that has the form", line, place: "page" }]);
     expect(botCheckLines(`${action}/`, "script")[0]!.line).toBe(line);
     const form = exampleForm(action, { botCheck: "script", promo: true });
     // After the form, which still has its hidden field and its promo box.

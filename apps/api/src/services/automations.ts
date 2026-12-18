@@ -212,7 +212,7 @@ export { companyAddress, companyFooter };
 function statusWords(subject: SubjectKind, status: unknown, lang: Locale): string {
   const label = statusChoices(subject).find((s) => s.value === status)?.label;
   if (!label) return typeof status === "string" ? status : "";
-  return lang === "en" ? label : translator(lang)(label, { context: subject });
+  return translator(lang)(label);
 }
 
 type Property = { line1: string; city: string | null; region: string | null } | null;

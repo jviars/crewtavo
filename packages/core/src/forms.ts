@@ -4,6 +4,8 @@
  * Problems come back as thrown errors worded for a person.
  */
 
+import { t } from "./i18n";
+
 // ---------------------------------------------------------------------------------------------
 // Booking forms (public.intake_forms)
 // ---------------------------------------------------------------------------------------------
@@ -71,17 +73,17 @@ export function normalizeIntakeForm(
   taken: readonly string[] = [],
 ): { name: string; slug: string; service_area_zips: string[]; questions: IntakeQuestion[] } {
   const name = form.name.trim();
-  if (!name) throw new Error("Name the form.");
+  if (!name) throw new Error(t("Name the form."));
   const slug = form.slug?.trim() ? formSlug(form.slug) : formSlug(name);
-  if (taken.includes(slug)) throw new Error("Another form already uses that link.");
+  if (taken.includes(slug)) throw new Error(t("Another form already uses that link."));
   const zips = form.zips.map((z) => z.trim().toUpperCase()).filter(Boolean);
   const badZips = zips.filter((z) => !isPostalCode(z));
-  if (badZips.length) throw new Error(`Not a ZIP or postal code: ${badZips.slice(0, 3).join(", ")}`);
+  if (badZips.length) throw new Error(t("Not a ZIP or postal code: {codes}", { codes: badZips.slice(0, 3).join(", ") }));
   const questions = form.questions.filter((q) => q.type !== "address");
-  if (questions.length > 30) throw new Error("A form can have at most 30 questions.");
-  if (questions.some((q) => !(INTAKE_QUESTION_TYPES as readonly string[]).includes(q.type))) throw new Error(`Question types are: ${INTAKE_QUESTION_TYPES.join(", ")}.`);
-  if (questions.some((q) => !q.label.trim())) throw new Error("Every question needs a label.");
-  if (questions.some((q) => hasOptions(q.type) && !q.options?.some((o) => o.trim()))) throw new Error("Choice questions need options.");
+  if (questions.length > 30) throw new Error(t("A form can have at most 30 questions."));
+  if (questions.some((q) => !(INTAKE_QUESTION_TYPES as readonly string[]).includes(q.type))) throw new Error(t("Question types are: {types}.", { types: INTAKE_QUESTION_TYPES.join(", ") }));
+  if (questions.some((q) => !q.label.trim())) throw new Error(t("Every question needs a label."));
+  if (questions.some((q) => hasOptions(q.type) && !q.options?.some((o) => o.trim()))) throw new Error(t("Choice questions need options."));
   const keys = new Set<string>();
   const clean = questions.map((q) => {
     let key = q.key || formSlug(q.label).replace(/-/g, "_");
@@ -131,12 +133,12 @@ export function normalizeChecklist(checklist: {
   items: ReadonlyArray<{ key?: string | null; label: string; type: string; required?: boolean; options?: readonly string[] | null; sop_page_id?: string | null }>;
 }): { name: string; items: ChecklistItem[] } {
   const name = checklist.name.trim();
-  if (!name) throw new Error("Name the checklist.");
-  if (!checklist.items.length) throw new Error("Add at least one item.");
-  if (checklist.items.length > MAX_CHECKLIST_ITEMS) throw new Error(`A checklist can have at most ${MAX_CHECKLIST_ITEMS} items.`);
-  if (checklist.items.some((i) => !(CHECKLIST_ITEM_TYPES as readonly string[]).includes(i.type))) throw new Error(`Item types are: ${CHECKLIST_ITEM_TYPES.join(", ")}.`);
-  if (checklist.items.some((i) => !i.label.trim())) throw new Error("Every item needs a label.");
-  if (checklist.items.some((i) => i.type === "choice" && !i.options?.some((o) => o.trim()))) throw new Error("Choice items need at least one option.");
+  if (!name) throw new Error(t("Name the checklist."));
+  if (!checklist.items.length) throw new Error(t("Add at least one item."));
+  if (checklist.items.length > MAX_CHECKLIST_ITEMS) throw new Error(t("A checklist can have at most {count} items.", { count: MAX_CHECKLIST_ITEMS }));
+  if (checklist.items.some((i) => !(CHECKLIST_ITEM_TYPES as readonly string[]).includes(i.type))) throw new Error(t("Item types are: {types}.", { types: CHECKLIST_ITEM_TYPES.join(", ") }));
+  if (checklist.items.some((i) => !i.label.trim())) throw new Error(t("Every item needs a label."));
+  if (checklist.items.some((i) => i.type === "choice" && !i.options?.some((o) => o.trim()))) throw new Error(t("Choice items need at least one option."));
   const taken: string[] = [];
   const items = checklist.items.map((i) => {
     const key = i.key && !taken.includes(i.key) ? i.key : checklistItemKey(i.label, taken);

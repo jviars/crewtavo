@@ -8,14 +8,15 @@
  * taken too, when the form sends them (enctype="multipart/form-data"): a résumé, a cover letter.
  */
 import { exampleCheckLines, fieldLabel, fieldRole, readSubmission, spelling, visitorLine, visitorLines, type BotCheck, type FieldValue, type Fields } from "./websiteForms";
+import { msg, t } from "./i18n";
 
 export const APPLICANT_STATUSES = [
-  { key: "new", label: "New" },
-  { key: "reviewing", label: "Reviewing" },
-  { key: "interview", label: "Interview" },
-  { key: "offer", label: "Offer made" },
-  { key: "hired", label: "Hired" },
-  { key: "not_hired", label: "Not hired" },
+  { key: "new", label: msg("New", "applicant") },
+  { key: "reviewing", label: msg("Reviewing", "applicant") },
+  { key: "interview", label: msg("Interview", "applicant") },
+  { key: "offer", label: msg("Offer made", "applicant") },
+  { key: "hired", label: msg("Hired", "applicant") },
+  { key: "not_hired", label: msg("Not hired", "applicant") },
 ] as const;
 export type ApplicantStatus = (typeof APPLICANT_STATUSES)[number]["key"];
 /** Still being decided: everything but Hired and Not hired. */
@@ -28,14 +29,14 @@ export type Details = Partial<Record<Detail, string>>;
 
 /** How each one is shown to the office, in this order. The message is shown on its own. */
 export const DETAIL_LABELS: Record<Exclude<Detail, "message">, string> = {
-  position: "Position",
-  start_date: "Can start",
-  availability: "Availability",
-  desired_pay: "Desired pay",
-  experience: "Experience",
-  drivers_license: "Driver's license",
-  location: "Lives in",
-  heard_from: "Heard about the job from",
+  position: msg("Position"),
+  start_date: msg("Can start"),
+  availability: msg("Availability"),
+  desired_pay: msg("Desired pay"),
+  experience: msg("Experience"),
+  drivers_license: msg("Driver's license"),
+  location: msg("Lives in"),
+  heard_from: msg("Heard about the job from"),
 };
 
 type JobRole = Exclude<Detail, "message"> | "cover_letter";
@@ -188,8 +189,8 @@ export interface ApplicantFile {
 /** What a file is, from the field it came in: a résumé, a cover letter, or the field's own name. */
 export function fileLabel(field: string): string {
   const spelled = spelling(field);
-  if (RESUME_FIELDS.has(spelled)) return "Résumé";
-  if (COVER_FIELDS.has(spelled)) return "Cover letter";
+  if (RESUME_FIELDS.has(spelled)) return t("Résumé");
+  if (COVER_FIELDS.has(spelled)) return t("Cover letter");
   return fieldLabel(field);
 }
 
@@ -212,7 +213,7 @@ export const fileSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1,
  */
 export function applicationEmail(input: { formName: string; application: Application; files: Array<{ name: string; field: string; size: number }>; link: string | null }): { subject: string; text: string } {
   const { application: a, formName, files, link } = input;
-  const who = a.name ?? a.email ?? a.phone ?? "someone";
+  const who = a.name ?? a.email ?? a.phone ?? t("someone");
   const short: string[] = [];
   const long: string[] = [];
   // What the applicant typed never stands as a paragraph of its own (visitorLines).
@@ -225,14 +226,18 @@ export function applicationEmail(input: { formName: string; application: Applica
   const attached = files.map((f) => `${visitorLine(fileLabel(f.field))}: ${visitorLine(f.name)} (${fileSize(f.size)})`);
   const first = (a.name ?? "").split(/\s+/)[0];
   return {
-    subject: a.subject ?? `New application from ${who}${a.details.position ? ` for ${a.details.position}` : ""}`,
+    subject: a.subject ?? (a.details.position ? t("New application from {who} for {position}", { who, position: a.details.position }) : t("New application from {who}", { who })),
     text: [
-      `New job application from your website's ${formName}.`,
+      t("New job application from your website's {formName}.", { formName }),
       short.join("\n"),
       ...long,
-      attached.length ? `${attached.join("\n")}\nOpen ${files.length === 1 ? "it" : "them"} in Crewtavo.` : null,
-      link ?? "It's in Applicants in Crewtavo.",
-      a.email ? `Reply to this email to answer ${first || "them"}.` : null,
+      attached.length
+          ? files.length === 1
+            ? t("{attached}\nOpen it in Crewtavo.", { attached: attached.join("\n") })
+            : t("{attached}\nOpen them in Crewtavo.", { attached: attached.join("\n") })
+          : null,
+      link ?? t("It's in Applicants in Crewtavo."),
+      a.email ? (first ? t("Reply to this email to answer {first}.", { first }) : t("Reply to this email to answer them.")) : null,
     ].filter(Boolean).join("\n\n"),
   };
 }
@@ -268,7 +273,7 @@ export function exampleApplicationForm(action: string, options: { botCheck?: Bot
     `  <label>Résumé <input type="file" name="resume" accept="${FILE_ACCEPT}"></label>`,
     `  <label>Tell us about yourself <textarea name="message" rows="5"></textarea></label>`,
     `  <label>How did you hear about the job? <input type="text" name="heard_from"></label>`,
-    `  <!-- Keeps bots out. Leave it here, hidden. -->`,
+    t("  <!-- Keeps bots out. Leave it here, hidden. -->"),
     `  <input type="text" name="_gotcha" style="display:none" tabindex="-1" autocomplete="off">`,
     ...check.aboveButton,
     `  <button type="submit">Apply</button>`,

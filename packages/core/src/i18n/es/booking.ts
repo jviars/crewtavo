@@ -124,4 +124,8 @@ export default {
   "{name} (1 {unit})": "{name} (1 {unit})",
   "Minimum charge": "Cargo mínimo",
   "Then {amount} a visit, {schedule}, billed after each one.": "Luego, {amount} por visita, {schedule}; se cobra después de cada una.",
+
+  // What the client is told when their picks can't go together, and the parts of a repeat price.
+  "Pick up to {count} services.": "Elija hasta {count} servicios.",
+  "Pick services that repeat on the same schedule. Book the others separately.": "Elija servicios que se repiten en el mismo horario. Reserve los demás por separado.",
 } satisfies Catalog;

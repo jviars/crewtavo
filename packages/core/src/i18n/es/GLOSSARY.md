@@ -515,3 +515,26 @@ does. PDFs of orders are business documents for the supplier and stay as they ar
 | Fit to screen | Ajustar a la pantalla | |
 | Page {n} of {m} | Página {n} de {m} | As documents already have it |
 | Highlight / draw / select | Resaltar / dibujar / seleccionar | PDF markup tools |
+
+## Chunk 6a: automations, hiring, the office's side of online booking and the website editor
+
+| English | Spanish | Note |
+| --- | --- | --- |
+| Rule (an automation's) | Regla | |
+| Run (of a rule) | Ejecución | "Las ejecuciones"; a rule is feminine with the automation itself |
+| Applicant | Solicitante | In full where it must distinguish from a client's request: "solicitante de empleo" (the nav) |
+| Job application | Solicitud de empleo | As the client-facing form's errors already have it; bare "solicitud" inside the hiring screens |
+| Apply (for a job) | Aplicar | The verb as US crews say it: "aplicó", "aplican" |
+| Interview | Entrevista | |
+| Résumé | Currículum | |
+| Cover letter | Carta de presentación | |
+| Position (a job opening) | Puesto | |
+| Hired / not hired | Contratado / no contratado | Masculine generic for a person, as Spanish writes it |
+| Offer made | Oferta hecha | |
+| Where they applied / heard of the job | Dónde aplicó / cómo supo del trabajo | |
+| Booking form | Formulario de reservas | "Reservas en línea" is the screen, as Settings already has it |
+| Live / off (a form) | Activo / desactivado | The form's own state |
+| Put the form on your website (embed) | Poner el formulario en el sitio web | The instructions avoid the loanword "embed"; a builder's own buttons stay as they read |
+| Deposit to book | Anticipo para reservar | |
+| Bot check | Verificación de que es una persona | In instructions: "comprueba que lo envía una persona" |
+| Website editor | Editor del sitio web | Sveltia CMS and Decap CMS keep their own names |

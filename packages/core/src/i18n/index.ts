@@ -69,10 +69,12 @@ const pluralRule = (locale: Locale, count: number) => {
   return rule.select(count) as keyof PluralForms | "zero" | "two" | "few";
 };
 
-/** Fills {name} with params.name; a placeholder with no value stays as it is. */
+/** Fills {name} with params.name; a placeholder with no value stays as it is. A time ending in "a.m." then a sentence's own stop is one stop, not two, in English as in Spanish. */
 export function fill(text: string, params?: Params): string {
   if (!params || !text.includes("{")) return text;
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name !== "context" && name in params ? String(params[name] ?? "") : whole));
+  return text
+    .replace(/\{(\w+)\}/g, (whole, name: string) => (name !== "context" && name in params ? String(params[name] ?? "") : whole))
+    .replace(/\b([ap])\.m\.\./g, "$1.m.");
 }
 
 /**

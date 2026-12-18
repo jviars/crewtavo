@@ -43,12 +43,12 @@ describe("the privacy policy link", () => {
     // Nothing shows for a business that set none, and the link opens in its own tab.
     const link = source("../src/components/ui/PrivacyLink.tsx");
     expect(link).toContain("if (!url) return null;");
-    expect(link).toContain('<a href={url} target="_blank" rel="noopener noreferrer" className={className}>{PRIVACY_LINK_LABEL}</a>');
+    expect(link).toContain('<a href={url} target="_blank" rel="noopener noreferrer" className={className}>{t(PRIVACY_LINK_LABEL)}</a>');
   });
 
   it("is asked for on the booking settings page, of the people who can add it, while there's none", () => {
     const booking = source("../src/features/booking/BookingAdminPage.tsx");
     expect(booking).toContain('{hasRole(session, "admin") && !privacyUrl(company.settings) && (');
-    expect(booking).toContain('Forms that collect personal details should link your privacy policy. <Link to="/settings?tab=company">Add the link in Settings → Company</Link> and it shows under every form.');
+    expect(booking).toContain('Forms that collect personal details should link your privacy policy. <link>Add the link in Settings → Company</link> and it shows under every form.');
   });
 });

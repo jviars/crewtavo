@@ -102,6 +102,15 @@ export const COVERED = [
   ...["FileViewer.tsx", "FileViewerBody.tsx", "PdfView.tsx", "pdfViewer.ts", "ImageView.tsx", "DocxView.tsx", "DocxEdit.tsx", "ViewerParts.tsx", "files.ts"].map((f) => `apps/web/src/features/files/${f}`),
   // Drive: company folders, files on clients and jobs, versions, the Trash and the Google import.
   "apps/web/src/features/drive",
+  // The office's automations: the rules list, a rule's editor and the activity runs.
+  "apps/web/src/features/automations",
+  // Hiring: the applicants list and a person's application.
+  "apps/web/src/features/careers",
+  // The office's side of online booking: the forms list, a form's editor and the embed instructions.
+  // (The client's side, the public form itself, is covered above with the Hub.)
+  ...["BookingAdminPage.tsx", "EmbedDialog.tsx"].map((f) => `apps/web/src/features/booking/${f}`),
+  // The website editor's frame inside Crewtavo.
+  "apps/web/src/features/website",
 ];
 
 /** Where t()/msg()/<T> text is read from. */
@@ -161,7 +170,8 @@ export function listFiles(paths) {
 
 const lineOf = (sf, node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 const stringValue = (node) => (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null);
-export const placeholders = (text) => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
+// {{client.name}} is an automation template's merge field, not a t() value: leave double braces out.
+export const placeholders = (text) => [...new Set([...text.replace(/\{\{[^}]*\}\}/g, "").matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
 export const tags = (text) => [...new Set([...text.matchAll(/<(\w+)>/g)].map((m) => m[1]))].sort();
 
 /**
@@ -559,7 +569,7 @@ export function wrapFile(file, lines = null) {
 }
 
 function addImport(text, file, names) {
-  const from = file.startsWith("apps/web/") ? "@/lib/i18n" : "@crewtavo/core/i18n";
+  const from = file.startsWith("apps/web/") ? "@/lib/i18n" : file.startsWith("packages/core/") ? "./i18n" : "@crewtavo/core/i18n";
   const existing = text.match(new RegExp(`import \\{([^}]*)\\} from "${from.replace(/[/@]/g, "\\$&")}";`));
   if (existing) {
     const have = existing[1].split(",").map((s) => s.trim()).filter(Boolean);

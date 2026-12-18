@@ -21,17 +21,18 @@ import { supabase, textFilter, unwrap } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useStatusCounts } from "@/lib/listing";
 import { can, hasRole, useSession } from "@/lib/session";
+import { msg, t } from "@/lib/i18n";
 import { formatPhoneTyping } from "@/lib/validate";
 import { filesJson, isWaiting, refreshApplicants, seesApplicants, uploadApplicantFile, WAITING_DAYS, type Applicant } from "./applicants";
 import styles from "./Applicants.module.css";
 
 const FILTERS = [
-  { key: "open", label: "Open", statuses: OPEN_STATUSES },
-  { key: "new", label: "New", statuses: ["new"] },
-  { key: "interview", label: "Interviews", statuses: ["interview", "offer"] },
-  { key: "hired", label: "Hired", statuses: ["hired"] },
-  { key: "not_hired", label: "Not hired", statuses: ["not_hired"] },
-  { key: "all", label: "All", statuses: null },
+  { key: "open", label: msg("Open", "applicant"), statuses: OPEN_STATUSES },
+  { key: "new", label: msg("New", "applicant"), statuses: ["new"] },
+  { key: "interview", label: msg("Interviews", "applicant"), statuses: ["interview", "offer"] },
+  { key: "hired", label: msg("Hired", "applicant"), statuses: ["hired"] },
+  { key: "not_hired", label: msg("Not hired", "applicant"), statuses: ["not_hired"] },
+  { key: "all", label: msg("All", "applicant"), statuses: null },
 ] as const;
 type FilterKey = (typeof FILTERS)[number]["key"];
 /** Filters whose count is worth showing: the ones still being decided. */
@@ -46,7 +47,7 @@ export function groupApplicants<T extends Pick<Row, "status">>(rows: readonly T[
 
 export function ApplicantsPage() {
   const session = useSession();
-  if (!seesApplicants(session)) return <NoAccess title="Applicants" />;
+  if (!seesApplicants(session)) return <NoAccess title={t("Applicants")} />;
   return <ApplicantList />;
 }
 
@@ -101,39 +102,38 @@ function ApplicantList() {
 
   if (applicants.isPending) return <InboxPageSkeleton tabs={6} groups={2} />;
   const rows = applicants.data ?? [];
-  const noun = filter === "open" ? (rows.length === 1 ? "open application" : "open applications") : rows.length === 1 ? "application" : "applications";
 
   return (
     <>
       <PageHeader
-        title="Applicants"
+        title={t("Applicants")}
         actions={
           <>
-            {setsUpApps && <Link to="/apps/careers" className="btn"><Icon name="settings" size={16} />Careers form</Link>}
-            <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>Add applicant</Button>
+            {setsUpApps && <Link to="/apps/careers" className="btn"><Icon name="settings" size={16} />{t("Careers form")}</Link>}
+            <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>{t("Add applicant")}</Button>
           </>
         }
       />
       <Toolbar
         filters={
           <FilterTabs
-            label="Filter applicants"
+            label={t("Filter applicants")}
             value={filter}
             onChange={setFilter}
-            options={FILTERS.map((f) => ({ value: f.key, label: f.label, count: counts.data && (COUNTED.includes(f.key) || f.key === filter) ? counts.data[f.key] : undefined }))}
+            options={FILTERS.map((f) => ({ value: f.key, label: t(f.label), count: counts.data && (COUNTED.includes(f.key) || f.key === filter) ? counts.data[f.key] : undefined }))}
           />
         }
-        search={<SearchField value={search} onChange={setSearch} placeholder="Name, email, phone or position" label="Search applicants" />}
+        search={<SearchField value={search} onChange={setSearch} placeholder={t("Name, email, phone or position")} label={t("Search applicants")} />}
         tools={
           (positions.data?.length ?? 0) > 1 && (
             <Menu
               align="end"
-              label={position ? `Position: ${position}` : "Every position"}
-              title="Position"
+              label={position ? t("Position: {position}", { position }) : t("Every position")}
+              title={t("Position")}
               triggerClassName={cx("btn btn-sm btn-ghost toolbar-btn", position && "is-on")}
-              trigger={<><Icon name="filter" size={15} /><span className="toolbar-btn-text">{position || "Every position"}</span></>}
+              trigger={<><Icon name="filter" size={15} /><span className="toolbar-btn-text">{position || t("Every position")}</span></>}
               items={[
-                { label: "Every position", checked: !position, onSelect: () => setPosition("") },
+                { label: t("Every position"), checked: !position, onSelect: () => setPosition("") },
                 { separator: true },
                 ...positions.data!.map((p) => ({ label: p, checked: position === p, onSelect: () => setPosition(p) })),
               ]}
@@ -145,27 +145,29 @@ function ApplicantList() {
         <ErrorState error={applicants.error} onRetry={() => applicants.refetch()} />
       ) : rows.length === 0 ? (
         term || position ? (
-          <EmptyState icon="search" title="No applicants match" action={<Button onClick={() => { setSearch(""); setPosition(""); }}>Clear search</Button>} />
+          <EmptyState icon="search" title={t("No applicants match")} action={<Button onClick={() => { setSearch(""); setPosition(""); }}>{t("Clear search")}</Button>} />
         ) : !installed && counts.data?.all === 0 ? (
-          <EmptyState icon="user" title="Take applications from your website" action={setsUpApps && <Link to="/apps/careers" className="btn">Set up Careers</Link>}>
+          <EmptyState icon="user" title={t("Take applications from your website")} action={setsUpApps && <Link to="/apps/careers" className="btn">{t("Set up Careers")}</Link>}>
             {setsUpApps
-              ? "Install Careers in Apps and point the Apply form on your website at it. Each application lands here, résumé and all."
-              : "An admin can install Careers in Apps so applications from your website land here, résumé and all."}
+              ? t("Install Careers in Apps and point the Apply form on your website at it. Each application lands here, résumé and all.")
+              : t("An admin can install Careers in Apps so applications from your website land here, résumé and all.")}
           </EmptyState>
         ) : (
-          <EmptyState icon="user" title={filter === "open" ? "No open applications" : "Nobody here"} action={filter === "open" && <Button icon="plus" onClick={() => setAdding(true)}>Add applicant</Button>}>
-            {filter === "open" ? "Applications from your website's careers form land here as they arrive. Add people who apply in person or on a job board too." : "No applicants have this status."}
+          <EmptyState icon="user" title={filter === "open" ? t("No open applications") : t("Nobody here")} action={filter === "open" && <Button icon="plus" onClick={() => setAdding(true)}>{t("Add applicant")}</Button>}>
+            {filter === "open" ? t("Applications from your website's careers form land here as they arrive. Add people who apply in person or on a job board too.") : t("No applicants have this status.")}
           </EmptyState>
         )
       ) : (
-        <InboxList label="Applicants" stale={applicants.isPlaceholderData} foot={<ListFoot>{rows.length} {noun}</ListFoot>}>
+        <InboxList label={t("Applicants")} stale={applicants.isPlaceholderData} foot={<ListFoot>{filter === "open"
+            ? t.plural(rows.length, { one: "{count} open application", other: "{count} open applications" }, { count: rows.length })
+            : t.plural(rows.length, { one: "{count} application", other: "{count} applications" }, { count: rows.length })}</ListFoot>}>
           {groupApplicants(rows).map((g) => (
-            <InboxGroup key={g.key} label={g.label} count={g.rows.length}>
+            <InboxGroup key={g.key} label={t(g.label)} count={g.rows.length}>
               {g.rows.map((a) => {
                 const waiting = isWaiting(a);
                 const interview = a.status === "interview" && a.interview_at;
                 const contact = [a.email, a.phone].filter(Boolean).join(" · ");
-                const files = a.files.length === 0 ? "No résumé" : a.files.length === 1 ? "Résumé attached" : `${a.files.length} files`;
+                const files = a.files.length === 0 ? t("No résumé") : a.files.length === 1 ? t("Résumé attached") : t.plural(a.files.length, { one: "{count} file", other: "{count} files" }, { count: a.files.length });
                 // A phone's second line is what they applied for and whether a résumé came with it (Mobile-Team, Applicants).
                 const applied = a.position ? [a.position, a.files.length ? files.toLowerCase() : null].filter(Boolean).join(" · ") : a.files.length ? files : contact;
                 return (
@@ -174,7 +176,7 @@ function ApplicantList() {
                     to={`/applicants/${a.id}`}
                     title={a.name}
                     badge={a.position ? <span className={cx("tag", styles.desk)}>{a.position}</span> : undefined}
-                    unread={a.status === "new" ? "New" : undefined}
+                    unread={a.status === "new" ? t("New", { context: "applicant" }) : undefined}
                     subject={
                       contact || applied ? (
                         <>
@@ -186,17 +188,17 @@ function ApplicantList() {
                     meta={[
                       <span key="files" className={styles.desk}><Icon name="file" size={13} />{files}</span>,
                       a.availability,
-                      interview && <span key="at" className={cx(styles.interview, "meta-break")}><Icon name="calendar" size={13} />Interview {formatDateTime(a.interview_at!, tz)}</span>,
+                      interview && <span key="at" className={cx(styles.interview, "meta-break")}><Icon name="calendar" size={13} />{t("Interview {when}", { when: formatDateTime(a.interview_at!, tz) })}</span>,
                     ]}
                     aside={
                       <>
                         {a.status === "offer" ? <span className="il-age" title={formatDateTime(a.status_changed_at, tz)}>{shortAge(a.status_changed_at)}</span> : <RowAge at={a.created_at} tone={waiting ? "warning" : undefined} timeZone={tz} />}
                         {waiting ? (
-                          <span className={cx("il-sub", styles.wait)} data-tone="warning">Waiting over {WAITING_DAYS} days</span>
+                          <span className={cx("il-sub", styles.wait)} data-tone="warning">{t("Waiting over {count} days", { count: WAITING_DAYS })}</span>
                         ) : a.status === "offer" ? (
-                          <span className="il-sub">Waiting on their answer</span>
+                          <span className="il-sub">{t("Waiting on their answer")}</span>
                         ) : a.status === "new" && a.website_form_id ? (
-                          <span className="il-sub">From your website</span>
+                          <span className="il-sub">{t("From your website")}</span>
                         ) : null}
                       </>
                     }
@@ -224,7 +226,7 @@ function AddApplicantDialog({ onClose, onAdded }: { onClose: () => void; onAdded
   const [notes, setNotes] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const add = useMutation({
-    meta: { inline: true, success: "Applicant added" },
+    meta: { inline: true, success: t("Applicant added") },
     mutationFn: async () => {
       const id = crypto.randomUUID();
       const files = file ? [await uploadApplicantFile(session.company.id, id, file, "resume")] : [];
@@ -245,39 +247,39 @@ function AddApplicantDialog({ onClose, onAdded }: { onClose: () => void; onAdded
     if (name.trim()) add.mutate();
   };
   return (
-    <Dialog open onClose={onClose} title="Add applicant" description="Someone who applied in person, by phone or on a job board. Applications from your website come in by themselves." size="lg">
+    <Dialog open onClose={onClose} title={t("Add applicant")} description={t("Someone who applied in person, by phone or on a job board. Applications from your website come in by themselves.")} size="lg">
       <form onSubmit={submit}>
-        <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} autoFocus /></Field>
+        <Field label={t("Name")}><input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} autoFocus /></Field>
         <div className="form-grid">
-          <Field label="Email" optional><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} /></Field>
-          <Field label="Phone" optional><input className="input" type="tel" value={phone} onChange={(e) => setPhone(formatPhoneTyping(e.target.value))} maxLength={30} /></Field>
+          <Field label={t("Email")} optional><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} /></Field>
+          <Field label={t("Phone")} optional><input className="input" type="tel" value={phone} onChange={(e) => setPhone(formatPhoneTyping(e.target.value))} maxLength={30} /></Field>
         </div>
         <div className="form-grid">
-          <Field label="Position" optional><input className="input" value={position} onChange={(e) => setPosition(e.target.value)} maxLength={200} placeholder="Crew member" /></Field>
-          <Field label="Where they applied" optional><input className="input" value={heardFrom} onChange={(e) => setHeardFrom(e.target.value)} maxLength={200} placeholder="Indeed, walked in, a referral" /></Field>
+          <Field label={t("Position")} optional><input className="input" value={position} onChange={(e) => setPosition(e.target.value)} maxLength={200} placeholder={t("Crew member")} /></Field>
+          <Field label={t("Where they applied")} optional><input className="input" value={heardFrom} onChange={(e) => setHeardFrom(e.target.value)} maxLength={200} placeholder={t("Indeed, walked in, a referral")} /></Field>
         </div>
-        <Field label="Résumé" optional hint="A PDF, a Word document or a photo of it, up to 10 MB.">
+        <Field label={t("Résumé")} optional hint={t("A PDF, a Word document or a photo of it, up to 10 MB.")}>
           {/* The same picker as a sub's documents: a quiet drop area, then the file's name with a way to take it back. */}
           {file ? (
             <div className={styles.picked}>
               <Icon name={file.type.startsWith("image/") ? "image" : "file"} size={16} />
               <span className="grow">{file.name} <span className="muted small">{fileSize(file.size)}</span></span>
-              <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label={`Remove ${file.name}`} onClick={() => setFile(null)}><Icon name="x" size={14} /></button>
+              <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label={t("Remove {name}", { name: file.name })} onClick={() => setFile(null)}><Icon name="x" size={14} /></button>
             </div>
           ) : (
             <label className="dropzone" style={{ padding: 16 }}>
               <Icon name="upload" size={20} />
-              <span className="strong">Choose their résumé</span>
+              <span className="strong">{t("Choose their résumé")}</span>
               <input type="file" className="sr-only" accept={FILE_ACCEPT} onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
             </label>
           )}
         </Field>
-        <Field label="Notes" optional><textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={10000} rows={3} /></Field>
+        <Field label={t("Notes")} optional><textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={10000} rows={3} /></Field>
         <FormError error={add.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={add.isPending} slowHint={false}>Add applicant</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={add.isPending} slowHint={false}>{t("Add applicant")}</Button>
         </div>
       </form>
     </Dialog>

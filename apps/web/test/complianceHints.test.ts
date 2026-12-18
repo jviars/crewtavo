@@ -20,10 +20,10 @@ describe("hints for the business", () => {
   it("say the same under a rule's text, and under its email that promotions belong in Campaigns", () => {
     const rule = source("../src/features/automations/RulePage.tsx");
     expect(RULE_TEXT_CONSENT_HINT).toBe("Goes to clients who agreed to get your texts. A text that promotes something needs their agreement in writing.");
-    expect(rule).toContain("{RULE_TEXT_CONSENT_HINT}");
+    expect(rule).toContain("{t(RULE_TEXT_CONSENT_HINT)}");
     expect(RULE_EMAIL_HINT).toBe("For messages about a client's own work. For promotions, use Marketing → Campaigns: a rule's email has no unsubscribe link.");
     // Not on an automated campaign's rule, whose email does go as a campaign's, with the link.
-    expect(rule).toContain("{!campaign && <p className={styles.note}>{RULE_EMAIL_HINT}</p>}");
+    expect(rule).toContain("{!campaign && <p className={styles.note}>{t(RULE_EMAIL_HINT)}</p>}");
     expect(rule).toContain("campaign={Boolean(campaign)}");
   });
 

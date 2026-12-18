@@ -2,6 +2,7 @@
  * The Equipment, Applicants and Subcontractors lists as inbox rows (Page-Equipment, Page-Applicants and
  * Page-Subs .dc.html): each is grouped by what needs doing first, and empty groups are left out.
  */
+import { english } from "@crewtavo/core/i18n";
 import { describe, expect, it } from "vitest";
 import { groupApplicants } from "../src/features/careers/ApplicantsPage";
 import { groupEquipment } from "../src/features/equipment/EquipmentPage";
@@ -30,7 +31,7 @@ describe("the Equipment list's groups", () => {
 describe("the Applicants list's groups", () => {
   it("follows the pipeline, new first, and skips statuses nobody is in", () => {
     const groups = groupApplicants([{ status: "offer" }, { status: "new" }, { status: "interview" }, { status: "new" }] as const);
-    expect(groups.map((g) => g.label)).toEqual(["New", "Interview", "Offer made"]);
+    expect(groups.map((g) => english(g.label))).toEqual(["New", "Interview", "Offer made"]);
     expect(groups.map((g) => g.rows.length)).toEqual([2, 1, 1]);
   });
 });

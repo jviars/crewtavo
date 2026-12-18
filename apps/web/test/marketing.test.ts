@@ -208,9 +208,9 @@ describe("Marketing's code", () => {
 
   it("says Skipped once in a rule's runs, and filters to skipped runs", () => {
     const runs = source("../src/features/automations/AutomationsPage.tsx");
-    expect(runs).toContain('{ value: "skipped", label: "Skipped", empty: "Nothing skipped" }');
+    expect(runs).toContain('{ value: "skipped", label: msg("Skipped", "runs"), empty: msg("Nothing skipped") }');
     // The pill says Skipped when every action was; a skipped action in a run that did more says so itself.
-    expect(runs).toContain('x.skipped && r.status !== "skipped" ? `Skipped: ${x.detail}` : x.detail');
+    expect(runs).toContain('x.skipped && r.status !== "skipped" ? t("Skipped: {detail}", { detail: x.detail }) : x.detail');
   });
 
   it("lets a quote or invoice be texted to a different number for a client who texted STOP", () => {
@@ -540,7 +540,8 @@ describe("the Referrals tab's credit, offer and email", () => {
     const rule = source("../src/features/automations/RulePage.tsx");
     expect(rule).toContain('request_referral: "gift"');
     expect(rule).toContain('case "request_referral": return { type };');
-    expect(rule).toContain('<Link to="/marketing?tab=referrals">referral settings</Link>');
+    expect(rule).toContain('<link>referral settings</link>');
+    expect(rule).toContain('link={(s) => <Link to="/marketing?tab=referrals">{s}</Link>}');
     expect(source("../src/features/automations/AutomationsPage.tsx")).toContain('a.type === "request_referral"');
   });
 

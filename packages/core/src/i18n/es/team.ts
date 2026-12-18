@@ -1006,7 +1006,7 @@ export default {
   "Your status": "Tu estado",
   "{count} of {max} characters": "{count} de {max} caracteres",
   "At the supply yard": "En el patio del proveedor",
-  "Clear it": "Quitarlo",
+  "Clear it": "Quitar",
   "Clear status": "Quitar el estado",
   "until {time}": "hasta {time}",
   "from the clock": "según el reloj",

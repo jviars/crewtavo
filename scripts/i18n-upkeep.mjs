@@ -129,7 +129,7 @@ export const toneProblems = () => toneProblemsIn(catalogEntries());
 // Style: es-US punctuation, numbers, dates and times
 // ---------------------------------------------------------------------------------------------
 
-const ENGLISH_DATE_WORDS = /\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tue|Wed|Thu|Fri|Sat|Sun|AM|PM)\b/;
+const ENGLISH_DATE_WORDS = /(?<![\p{L}\p{M}])(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tue|Wed|Thu|Fri|Sat|Sun|AM|PM)(?![\p{L}\p{M}])/u;
 const CLIENT_NUMBER_FILES = new Set(["hub.ts", "booking.ts", "documents.ts", "print.ts", "publicPages.ts", "clientErrors.ts", "messages.ts"]);
 
 /** Lines whose letters only look like an English date word because Spanish uses the same abbreviation. */
@@ -180,7 +180,7 @@ export function glossaryRows(glossaryPath = path.join(ROOT, CATALOG_DIR, "GLOSSA
 const GLOSSARY_POSITIVE = [
   { row: "Visit", match: /\bvisits?\b/iu, expect: /\bvisitas?\b/iu, unless: [] },
   { row: "Job", match: /\bjobs?\b/iu, expect: /\btrabajos?\b/iu, unless: [/\bjob (applications?|description|posting|title)\b/iu] },
-  { row: "Quote", match: /\bquotes?\b/iu, expect: /\bcotizaci(?:o|ó)n(?:es)?\b/iu, unless: [/^text::Quote$/, /\b(?:ready|able|asked|use|use Change price|time|chose|choose|wanted) to quote\b/iu] },
+  { row: "Quote", match: /\bquotes?\b/iu, expect: /\bcotizaci(?:o|ó)n(?:es)?\b/iu, unless: [/^text::Quote$/, /\b(?:ready|able|asked|use|use Change price|time|chose|choose|wanted) to quote\b/iu, /\/quote\?promo/iu] },
   { row: "Estimate", match: /\bestimates?\b/iu, expect: /\bestimad[ao]s?\b/iu, unless: [/\bestimated\b/iu] },
   { row: "Invoice", match: /\binvoices?\b/iu, expect: /\bfactur/iu, unless: [/\bto invoice\b/iu] },
   { row: "Client", match: /\bclients?\b/iu, expect: /\bclientes?\b|\bcliente\b/iu, unless: [/\bclient (side|facing|language)\b/iu] },
@@ -221,11 +221,11 @@ const GLOSSARY_POSITIVE = [
   { row: "License (a contractor's)", match: /\blicenses?\b/iu, expect: /\blicencias?\b/iu, unless: [/\bCrewtavo Terms and License\b|\blicense page\b|\blicense text\b/iu] },
   { row: "Tax", match: /\btaxes?\b|\btax\b/iu, expect: /\bimpuestos?\b|\bfiscal\b/iu, unless: [/\btaxable\b/iu] },
   { row: "Late fee", match: /\blate fees?\b/iu, expect: /\brecargos?(?: de)? por pago tard(?:i|í)o\b/iu, unless: [] },
-  { row: "Booking (a client's)", match: /\bbookings?\b/iu, expect: /\breservas?\b/iu, unless: [/\bbooking form\b/iu, /\bcrew'?s bookings\b/iu, /\bcrew bookings\b/iu] },
+  { row: "Booking (a client's)", match: /\bbookings?\b/iu, expect: /\breservas?\b/iu, unless: [/\bbooking form\b/iu, /\bcrew'?s bookings\b/iu, /\bcrew bookings\b/iu, /\bbooking a time\b/iu] },
   { row: "Payment schedule", match: /\bpayment schedules?\b/iu, expect: /\bcalendarios? de pagos?\b/iu, unless: [] },
   { row: "Promo code", match: /\bpromo codes?\b/iu, expect: /\bc(?:o|ó)digos? promocional(?:es)?\b/iu, unless: [] },
   { row: "Terms and conditions", match: /\bterms(?: and conditions)?\b/iu, expect: /\bt(?:e|é)rminos(?: y condiciones)?\b/iu, unless: [/\bcontract terms\b|\bpayment terms\b|\bCrewtavo Terms\b|\bterms of service\b|\bwithin its terms\b/iu] },
-  { row: "Page (of a document)", match: /\bpages?\b/iu, expect: /\bp(?:a|á)ginas?\b/iu, unless: [/\b(?:web|landing|sign-in|settings|client|home|social|page's)\b/iu] },
+  { row: "Page (of a document)", match: /\bpages?\b/iu, expect: /\bp(?:a|á)ginas?\b/iu, unless: [/\b(?:web|landing|sign-in|settings|client|home|social|page's)\b/iu, /\bpages router\b/iu] },
 ];
 
 /** Wrong words that drift into the places above even when the right word would be obvious. */
@@ -242,6 +242,8 @@ const GLOSSARY_ALLOW = new Set([
   "measure-place::property",
   // Measure's tips are advice, not the gratuity the glossary's Tip row is for.
   "advice::Tips",
+  // The booking form's visit-length field is just "Duración": the screen is about nothing else.
+  "Visit length",
 ]);
 
 const analysisEnglish = (key) => visibleText(key.includes("::") ? key.slice(key.indexOf("::") + 2) : key);

@@ -5,7 +5,7 @@
  * Pure: the caller reads the schedule and passes the busy times in.
  */
 import { msg, translator, type Locale, type Translate } from "./i18n";
-import { dateTag, endWithStop } from "./regional";
+import { dateTag } from "./regional";
 import { scheduleSettings } from "./routing";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "./time";
 
@@ -266,8 +266,8 @@ export function bookingSpan(startsAt: string, endsAt: string | null, timeZone: s
  * notification: asked for and waiting while the request is new, booked once it isn't. Null for a
  * request with no time.
  */
-export function askedTimeLine(request: { status: string; asked_starts_at?: string | null; asked_ends_at?: string | null }, timeZone: string, country?: string | null): string | null {
+export function askedTimeLine(request: { status: string; asked_starts_at?: string | null; asked_ends_at?: string | null }, timeZone: string, country?: string | null, t: Translate = translator("en")): string | null {
   if (!request.asked_starts_at) return null;
-  const when = bookingSpan(request.asked_starts_at, request.asked_ends_at ?? null, timeZone, country);
-  return request.status === "new" ? `${endWithStop(`Asked for ${when}`)} It waits for your OK.` : endWithStop(`Booked online for ${when}`);
+  const when = bookingSpan(request.asked_starts_at, request.asked_ends_at ?? null, timeZone, country, t);
+  return request.status === "new" ? t("Asked for {when}. It waits for your OK.", { when }) : t("Booked online for {when}.", { when });
 }

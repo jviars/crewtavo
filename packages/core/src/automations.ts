@@ -4,7 +4,7 @@
  */
 
 import { andList } from "./andList";
-import { msg, translator, type Locale, type Translate } from "./i18n";
+import { msg, t, translator, type Locale, type Translate } from "./i18n";
 import { noDoubleStop } from "./regional";
 
 export type SubjectKind = "client" | "request" | "quote" | "job" | "visit" | "invoice";
@@ -44,8 +44,8 @@ const SUB_OFFER: Pick<TriggerDef, "group" | "subject" | "actions" | "hides" | "a
   group: "Subcontractors", subject: "job", actions: ["notify", "create_task"], hides: ["total"], area: "subs", notifyRoles: ["owner", "admin", "office"],
 };
 const SUB_VARIABLES = [
-  { token: "sub.name", label: "Sub's name" },
-  { token: "sub.price", label: "Their price", officeOnly: true },
+  { token: "sub.name", label: msg("Sub's name") },
+  { token: "sub.price", label: msg("Their price"), officeOnly: true },
 ];
 
 /**
@@ -59,7 +59,7 @@ const AUTOPAY: Pick<TriggerDef, "group" | "area" | "notifyRoles" | "actions"> = 
   group: "Autopay", area: "invoices", notifyRoles: ["owner", "admin", "office"],
   actions: ["notify", "send_email", "send_sms", "add_tag", "remove_tag", "create_task", "request_review", "update_status", "invite_autopay"],
 };
-const AUTOPAY_CARD = { token: "autopay.card", label: "Card", officeOnly: true };
+const AUTOPAY_CARD = { token: "autopay.card", label: msg("Card"), officeOnly: true };
 
 /**
  * Memberships (supabase/migrations/20261211100000_memberships.sql, docs/memberships.md), on the
@@ -68,8 +68,14 @@ const AUTOPAY_CARD = { token: "autopay.card", label: "Card", officeOnly: true };
  * {{plan.date}} (the day it renews, ends or runs to) come from the event; never its price.
  */
 const MEMBERSHIP: Pick<TriggerDef, "group" | "subject"> = { group: "Memberships", subject: "client" };
-const PLAN_NAME = { token: "plan.name", label: "Plan" };
+const PLAN_NAME = { token: "plan.name", label: msg("Plan") };
 const planDate = (label: string) => [PLAN_NAME, { token: "plan.date", label }];
+
+/** The groups triggers are listed under in the builder, translated where they're shown. */
+export const TRIGGER_GROUP_LABELS: Record<TriggerDef["group"], string> = {
+  Clients: msg("Clients"), Requests: msg("Requests"), Quotes: msg("Quotes"), Jobs: msg("Jobs"), Visits: msg("Visits"), Invoices: msg("Invoices"),
+  Subcontractors: msg("Subcontractors"), Autopay: msg("Autopay"), Memberships: msg("Memberships"),
+};
 
 export const TRIGGERS: TriggerDef[] = [
   { verb: "client.created", label: msg("A client is added"), group: "Clients", subject: "client", delayable: true },
@@ -82,9 +88,9 @@ export const TRIGGERS: TriggerDef[] = [
   {
     verb: "referral.earned", label: msg("A client earns a referral credit"), group: "Clients", subject: "client", delayable: true,
     variables: [
-      { token: "referral.name", label: "Friend's first name" },
-      { token: "referral.credit", label: "Their credit" },
-      { token: "referral.invoice", label: "Invoice the credit went on" },
+      { token: "referral.name", label: msg("Friend's first name") },
+      { token: "referral.credit", label: msg("Their credit") },
+      { token: "referral.invoice", label: msg("Invoice the credit went on") },
     ],
   },
   { verb: "request.created", label: msg("A request comes in"), group: "Requests", subject: "request", delayable: true },
@@ -109,7 +115,7 @@ export const TRIGGERS: TriggerDef[] = [
   { verb: "visit.scheduled", label: msg("A visit is booked"), group: "Visits", subject: "visit", delayable: false },
   {
     verb: "visit.rescheduled", label: msg("A visit is moved"), group: "Visits", subject: "visit", delayable: false,
-    variables: [{ token: "old.date", label: "Date it was on" }, { token: "old.time", label: "Time it was at" }],
+    variables: [{ token: "old.date", label: msg("Date it was on") }, { token: "old.time", label: msg("Time it was at") }],
   },
   // {{date}} and {{time}} are when it was to be: by now the visit has no day, or is gone.
   { verb: "visit.cancelled", label: msg("A visit is cancelled"), group: "Visits", subject: "visit", delayable: false },
@@ -125,11 +131,11 @@ export const TRIGGERS: TriggerDef[] = [
   // approves. The client's own words go in notices and emails, never in a task the crew sees.
   {
     verb: "visit.reschedule_requested", label: msg("A client asks to reschedule"), group: "Visits", subject: "visit", delayable: false,
-    variables: [{ token: "change.when", label: "Time they asked for" }, { token: "change.message", label: "What suits them", officeOnly: true }],
+    variables: [{ token: "change.when", label: msg("Time they asked for") }, { token: "change.message", label: msg("What suits them"), officeOnly: true }],
   },
   {
     verb: "visit.cancel_requested", label: msg("A client asks to cancel"), group: "Visits", subject: "visit", delayable: false,
-    variables: [{ token: "change.reason", label: "Their reason", officeOnly: true }],
+    variables: [{ token: "change.reason", label: msg("Their reason"), officeOnly: true }],
   },
   { verb: "invoice.sent", label: msg("An invoice is sent"), group: "Invoices", subject: "invoice", delayable: true },
   { verb: "invoice.overdue", label: msg("An invoice becomes past due"), group: "Invoices", subject: "invoice", delayable: true },
@@ -139,27 +145,27 @@ export const TRIGGERS: TriggerDef[] = [
   { ...SUB_OFFER, verb: "sub_offer.accepted", label: msg("A sub takes a job offer"), delayable: true, variables: SUB_VARIABLES },
   {
     ...SUB_OFFER, verb: "sub_offer.declined", label: msg("A sub turns down a job offer"), delayable: false,
-    variables: [...SUB_VARIABLES, { token: "sub.reason", label: "Their reason", officeOnly: true }],
+    variables: [...SUB_VARIABLES, { token: "sub.reason", label: msg("Their reason"), officeOnly: true }],
   },
   { ...SUB_OFFER, verb: "sub_offer.expired", label: msg("A job offer to a sub runs out"), delayable: false, variables: SUB_VARIABLES },
   {
     ...AUTOPAY, verb: "autopay.enabled", label: msg("Autopay is set up"), subject: "client", delayable: true,
-    variables: [AUTOPAY_CARD, { token: "autopay.link", label: "Change card link", officeOnly: true }],
+    variables: [AUTOPAY_CARD, { token: "autopay.link", label: msg("Change card link"), officeOnly: true }],
   },
   {
     ...AUTOPAY, verb: "autopay.failed", label: msg("An autopay charge fails"), subject: "invoice", delayable: false,
-    variables: [AUTOPAY_CARD, { token: "autopay.reason", label: "Why it failed", officeOnly: true }, { token: "autopay.link", label: "Update card link", officeOnly: true }],
+    variables: [AUTOPAY_CARD, { token: "autopay.reason", label: msg("Why it failed"), officeOnly: true }, { token: "autopay.link", label: msg("Update card link"), officeOnly: true }],
   },
   {
     ...AUTOPAY, verb: "payment_method.expiring", label: msg("A saved card expires next month"), subject: "client", delayable: true,
-    variables: [AUTOPAY_CARD, { token: "autopay.expires", label: "Expires" }, { token: "autopay.link", label: "Update card link", officeOnly: true }],
+    variables: [AUTOPAY_CARD, { token: "autopay.expires", label: msg("Expires") }, { token: "autopay.link", label: msg("Update card link"), officeOnly: true }],
   },
   { ...MEMBERSHIP, verb: "membership.started", label: msg("A client joins a plan"), delayable: true, variables: [PLAN_NAME] },
-  { ...MEMBERSHIP, verb: "membership.renewing", label: msg("A plan renews soon"), delayable: false, variables: planDate("Renews on") },
-  { ...MEMBERSHIP, verb: "membership.ending", label: msg("A plan that won't renew ends soon"), delayable: false, variables: planDate("Ends on") },
-  { ...MEMBERSHIP, verb: "membership.renewed", label: msg("A plan renews"), delayable: true, variables: planDate("Runs to") },
-  { ...MEMBERSHIP, verb: "membership.cancelled", label: msg("A client cancels their plan online"), delayable: false, variables: planDate("Ends on") },
-  { ...MEMBERSHIP, verb: "membership.ended", label: msg("A plan ends"), delayable: true, variables: planDate("Ended on") },
+  { ...MEMBERSHIP, verb: "membership.renewing", label: msg("A plan renews soon"), delayable: false, variables: planDate(msg("Renews on")) },
+  { ...MEMBERSHIP, verb: "membership.ending", label: msg("A plan that won't renew ends soon"), delayable: false, variables: planDate(msg("Ends on")) },
+  { ...MEMBERSHIP, verb: "membership.renewed", label: msg("A plan renews"), delayable: true, variables: planDate(msg("Runs to")) },
+  { ...MEMBERSHIP, verb: "membership.cancelled", label: msg("A client cancels their plan online"), delayable: false, variables: planDate(msg("Ends on")) },
+  { ...MEMBERSHIP, verb: "membership.ended", label: msg("A plan ends"), delayable: true, variables: planDate(msg("Ended on")) },
 ];
 
 /** A membership's event (MEMBERSHIP above). */
@@ -203,9 +209,9 @@ export function textsAtAnyHour(verb: string | null | undefined, delayed: boolean
 /** When a rule's text waits for morning, said under its message in the rule editor. Null for on-my-way, which never waits. */
 export function textQuietHint(verb: string): string | null {
   if (verb === "visit.en_route") return null;
-  if (textsAtAnyHour(verb, false)) return "Sent right away with no delay on the rule. With a delay, a text that comes due between 9pm and 8am waits until 8am.";
-  const stale = isVisitNotice(verb) ? " News of a visit that's before 8am goes by email instead, or by text when there's no email address." : "";
-  return `Between 9pm and 8am your time, this text waits until 8am.${stale}`;
+  if (textsAtAnyHour(verb, false)) return t("Sent right away with no delay on the rule. With a delay, a text that comes due between 9pm and 8am waits until 8am.");
+  const stale = isVisitNotice(verb) ? t(" News of a visit that's before 8am goes by email instead, or by text when there's no email address.") : "";
+  return `${t("Between 9pm and 8am your time, this text waits until 8am.")}${stale}`;
 }
 
 /** Whether a trigger is about autopay: its rules' emails and texts are kept from the crew, and it never adds a client note. */
@@ -241,23 +247,23 @@ export interface ConditionFieldDef {
 }
 
 const STATUS_CHOICES: Record<SubjectKind, Array<{ value: string; label: string }>> = {
-  client: [{ value: "lead", label: "Lead" }, { value: "active", label: "Active" }, { value: "archived", label: "Archived" }],
+  client: [{ value: "lead", label: msg("Lead", "client") }, { value: "active", label: msg("Active", "client") }, { value: "archived", label: msg("Archived", "client") }],
   request: [
-    { value: "new", label: "New" }, { value: "assessment_scheduled", label: "Assessment booked" }, { value: "assessment_complete", label: "Assessment done" },
-    { value: "quoted", label: "Quoted" }, { value: "converted", label: "Converted" }, { value: "archived", label: "Archived" },
+    { value: "new", label: msg("New", "request") }, { value: "assessment_scheduled", label: msg("Assessment booked", "request") }, { value: "assessment_complete", label: msg("Assessment done", "request") },
+    { value: "quoted", label: msg("Quoted", "request") }, { value: "converted", label: msg("Converted", "request") }, { value: "archived", label: msg("Archived", "request") },
   ],
   quote: [
-    { value: "draft", label: "Draft" }, { value: "sent", label: "Awaiting response" }, { value: "changes_requested", label: "Changes requested" },
-    { value: "approved", label: "Approved" }, { value: "converted", label: "Converted" }, { value: "lost", label: "Lost" }, { value: "archived", label: "Archived" },
+    { value: "draft", label: msg("Draft", "quote") }, { value: "sent", label: msg("Awaiting response", "quote") }, { value: "changes_requested", label: msg("Changes requested", "quote") },
+    { value: "approved", label: msg("Approved", "quote") }, { value: "converted", label: msg("Converted", "quote") }, { value: "lost", label: msg("Lost", "quote") }, { value: "archived", label: msg("Archived", "quote") },
   ],
-  job: [{ value: "active", label: "Active" }, { value: "requires_invoicing", label: "Requires invoicing" }, { value: "completed", label: "Completed" }, { value: "archived", label: "Archived" }],
+  job: [{ value: "active", label: msg("Active", "job") }, { value: "requires_invoicing", label: msg("Requires invoicing", "job") }, { value: "completed", label: msg("Completed", "job") }, { value: "archived", label: msg("Archived", "job") }],
   visit: [
-    { value: "scheduled", label: "Scheduled" }, { value: "en_route", label: "On the way" }, { value: "in_progress", label: "In progress" },
-    { value: "completed", label: "Completed" }, { value: "cancelled", label: "Cancelled" },
+    { value: "scheduled", label: msg("Scheduled", "visit") }, { value: "en_route", label: msg("On the way", "visit") }, { value: "in_progress", label: msg("In progress", "visit") },
+    { value: "completed", label: msg("Completed", "visit") }, { value: "cancelled", label: msg("Cancelled", "visit") },
   ],
   invoice: [
-    { value: "draft", label: "Draft" }, { value: "sent", label: "Awaiting payment" }, { value: "partially_paid", label: "Partly paid" },
-    { value: "paid", label: "Paid" }, { value: "overdue", label: "Past due" }, { value: "void", label: "Void" }, { value: "written_off", label: "Written off" },
+    { value: "draft", label: msg("Draft", "invoice") }, { value: "sent", label: msg("Awaiting payment", "invoice") }, { value: "partially_paid", label: msg("Partly paid", "invoice") },
+    { value: "paid", label: msg("Paid", "invoice") }, { value: "overdue", label: msg("Past due", "invoice") }, { value: "void", label: msg("Void", "invoice") }, { value: "written_off", label: msg("Written off", "invoice") },
   ],
 };
 
@@ -303,14 +309,14 @@ export const CONDITION_FIELDS: ConditionFieldDef[] = [
 ];
 
 export const OP_LABELS: Record<ConditionOp, string> = {
-  equals: "is",
-  not_equals: "is not",
-  in: "is one of",
-  includes: "include",
-  excludes: "don't include",
-  contains: "contains",
-  gte: "is at least",
-  lte: "is at most",
+  equals: msg("is", "op"),
+  not_equals: msg("is not", "op"),
+  in: msg("is one of", "op"),
+  includes: msg("include", "op"),
+  excludes: msg("don't include", "op"),
+  contains: msg("contains", "op"),
+  gte: msg("is at least", "op"),
+  lte: msg("is at most", "op"),
 };
 
 export const fieldsFor = (subject: SubjectKind) => CONDITION_FIELDS.filter((f) => f.subjects === "all" || f.subjects.includes(subject));
@@ -444,22 +450,22 @@ export type Action =
 export type ActionType = Action["type"];
 
 export const ACTIONS: Array<{ type: ActionType; label: string; description: string; subjects: SubjectKind[] | "all" }> = [
-  { type: "notify", label: "Notify my team", description: "An in-app notification for people by role.", subjects: "all" },
-  { type: "send_email", label: "Email the client", description: "Sent to the client's email address.", subjects: "all" },
-  { type: "send_sms", label: "Text the client", description: "Sent to the client's mobile number.", subjects: "all" },
-  { type: "add_tag", label: "Add a client tag", description: "Tags help segment clients for campaigns.", subjects: "all" },
-  { type: "remove_tag", label: "Remove a client tag", description: "", subjects: "all" },
-  { type: "add_note", label: "Add a note to the client", description: "An internal note on the client's timeline.", subjects: "all" },
-  { type: "create_task", label: "Create a task", description: "A task on the schedule for the office.", subjects: "all" },
-  { type: "request_review", label: "Ask for a Google review", description: "Sends your review link (set it in Marketing).", subjects: "all" },
-  { type: "request_referral", label: "Ask for referrals", description: "Emails the client their referral link (set it up in Marketing).", subjects: "all" },
-  { type: "update_status", label: "Change the status", description: "Archive a quote or request automatically.", subjects: ["quote", "request"] },
-  { type: "invite_autopay", label: "Invite to autopay", description: "Sends a link to save a card and agree to automatic charges.", subjects: "all" },
+  { type: "notify", label: msg("Notify my team"), description: msg("An in-app notification for people by role."), subjects: "all" },
+  { type: "send_email", label: msg("Email the client"), description: msg("Sent to the client's email address."), subjects: "all" },
+  { type: "send_sms", label: msg("Text the client"), description: msg("Sent to the client's mobile number."), subjects: "all" },
+  { type: "add_tag", label: msg("Add a client tag"), description: msg("Tags help segment clients for campaigns."), subjects: "all" },
+  { type: "remove_tag", label: msg("Remove a client tag"), description: "", subjects: "all" },
+  { type: "add_note", label: msg("Add a note to the client"), description: msg("An internal note on the client's timeline."), subjects: "all" },
+  { type: "create_task", label: msg("Create a task"), description: msg("A task on the schedule for the office."), subjects: "all" },
+  { type: "request_review", label: msg("Ask for a Google review"), description: msg("Sends your review link (set it in Marketing)."), subjects: "all" },
+  { type: "request_referral", label: msg("Ask for referrals"), description: msg("Emails the client their referral link (set it up in Marketing)."), subjects: "all" },
+  { type: "update_status", label: msg("Change the status"), description: msg("Archive a quote or request automatically."), subjects: ["quote", "request"] },
+  { type: "invite_autopay", label: msg("Invite to autopay"), description: msg("Sends a link to save a card and agree to automatic charges."), subjects: "all" },
 ];
 
 export const STATUS_ACTION_CHOICES: Partial<Record<SubjectKind, Array<{ value: string; label: string }>>> = {
-  quote: [{ value: "lost", label: "Mark lost" }, { value: "archived", label: "Archive" }],
-  request: [{ value: "archived", label: "Archive" }],
+  quote: [{ value: "lost", label: msg("Mark lost") }, { value: "archived", label: msg("Archive") }],
+  request: [{ value: "archived", label: msg("Archive") }],
 };
 
 export const actionsFor = (subject: SubjectKind) => ACTIONS.filter((a) => a.subjects === "all" || a.subjects.includes(subject));
@@ -507,23 +513,23 @@ export function messageFor(action: Extract<Action, { type: "send_email" | "send_
 // ---------------------------------------------------------------------------------------------
 
 export const TEMPLATE_VARIABLES: Array<{ token: string; label: string; subjects: SubjectKind[] | "all" }> = [
-  { token: "client.first_name", label: "Client first name", subjects: "all" },
-  { token: "client.name", label: "Client name", subjects: "all" },
-  { token: "company.name", label: "Your company", subjects: "all" },
-  { token: "company.phone", label: "Your phone", subjects: "all" },
-  { token: "number", label: "Number", subjects: ["request", "quote", "job", "invoice"] },
-  { token: "title", label: "Title", subjects: "all" },
-  { token: "total", label: "Total", subjects: ["quote", "job", "invoice"] },
-  { token: "balance", label: "Balance due", subjects: ["invoice"] },
+  { token: "client.first_name", label: msg("Client first name"), subjects: "all" },
+  { token: "client.name", label: msg("Client name"), subjects: "all" },
+  { token: "company.name", label: msg("Your company"), subjects: "all" },
+  { token: "company.phone", label: msg("Your phone"), subjects: "all" },
+  { token: "number", label: msg("Number"), subjects: ["request", "quote", "job", "invoice"] },
+  { token: "title", label: msg("Title"), subjects: "all" },
+  { token: "total", label: msg("Total"), subjects: ["quote", "job", "invoice"] },
+  { token: "balance", label: msg("Balance due"), subjects: ["invoice"] },
   // A quote's or invoice's Client Hub page, or for a client the Hub's home, where they can ask for work.
   // For a visit it's the Hub's home too: the client's visits are there, to see or ask to move.
-  { token: "link", label: "Client Hub link", subjects: ["client", "quote", "invoice", "visit"] },
-  { token: "last_visit", label: "Last visit date", subjects: ["client"] },
-  { token: "date", label: "Visit date", subjects: ["visit"] },
-  { token: "time", label: "Visit time", subjects: ["visit"] },
+  { token: "link", label: msg("Client Hub link"), subjects: ["client", "quote", "invoice", "visit"] },
+  { token: "last_visit", label: msg("Last visit date"), subjects: ["client"] },
+  { token: "date", label: msg("Visit date"), subjects: ["visit"] },
+  { token: "time", label: msg("Visit time"), subjects: ["visit"] },
   // While a crew is on the way: " and should arrive in about 20 minutes", or nothing when that isn't known (etaWords).
-  { token: "eta", label: "Arrival time", subjects: ["visit"] },
-  { token: "address", label: "Address", subjects: ["visit", "request", "quote", "job"] },
+  { token: "eta", label: msg("Arrival time"), subjects: ["visit"] },
+  { token: "address", label: msg("Address"), subjects: ["visit", "request", "quote", "job"] },
 ];
 
 /**
@@ -622,57 +628,54 @@ export interface RuleShape {
 export function validateRule(rule: RuleShape): string[] {
   const errors: string[] = [];
   const trigger = triggerDef(rule.trigger);
-  if (!rule.name.trim()) errors.push("Give the rule a name.");
-  if (!trigger) errors.push("Choose what starts the rule.");
-  if (rule.delay_minutes < 0 || rule.delay_minutes > 525_600) errors.push("The wait must be between 0 minutes and a year.");
-  if (!rule.actions.length) errors.push("Add at least one action.");
-  if (rule.actions.length > 10) errors.push("A rule can have at most 10 actions.");
+  if (!rule.name.trim()) errors.push(t("Give the rule a name."));
+  if (!trigger) errors.push(t("Choose what starts the rule."));
+  if (rule.delay_minutes < 0 || rule.delay_minutes > 525_600) errors.push(t("The wait must be between 0 minutes and a year."));
+  if (!rule.actions.length) errors.push(t("Add at least one action."));
+  if (rule.actions.length > 10) errors.push(t("A rule can have at most 10 actions."));
   if (rule.trigger === "client.inactive") {
     const days = rule.conditions.filter((c) => c.field === "days_since_visit" && c.op === "gte");
     if (!days.length || days.some((c) => !Number.isInteger(Number(c.value)) || Number(c.value) < 30 || Number(c.value) > 730)) {
-      errors.push("Say how many days without a visit, from 30 to 730.");
+      errors.push(t("Say how many days without a visit, from 30 to 730."));
     }
   }
   rule.conditions.forEach((c, i) => {
     const value = Array.isArray(c.value) ? c.value.join("") : String(c.value ?? "");
-    if (!value.trim()) errors.push(`Condition ${i + 1} needs a value.`);
-    if ((c.op === "gte" || c.op === "lte") && !Number.isFinite(Number(c.value))) errors.push(`Condition ${i + 1} needs a number.`);
+    if (!value.trim()) errors.push(t("Condition {number} needs a value.", { number: i + 1 }));
+    if ((c.op === "gte" || c.op === "lte") && !Number.isFinite(Number(c.value))) errors.push(t("Condition {number} needs a number.", { number: i + 1 }));
   });
   rule.actions.forEach((a, i) => {
-    const n = `Action ${i + 1}`;
-    if (a.type === "notify" && !a.title?.trim()) errors.push(`${n}: add a notification title.`);
-    if (a.type === "notify" && !(a.roles?.length || a.user_ids?.length)) errors.push(`${n}: choose who to notify.`);
-    if (a.type === "send_email" && (!a.subject?.trim() || !a.body?.trim())) errors.push(`${n}: the email needs a subject and a message.`);
-    if (a.type === "send_sms" && !a.body?.trim()) errors.push(`${n}: the text needs a message.`);
-    if (a.type === "send_sms" && a.body.length > 640) errors.push(`${n}: keep texts under 640 characters.`);
+    const number = i + 1;
+    if (a.type === "notify" && !a.title?.trim()) errors.push(t("Action {number}: add a notification title.", { number }));
+    if (a.type === "notify" && !(a.roles?.length || a.user_ids?.length)) errors.push(t("Action {number}: choose who to notify.", { number }));
+    if (a.type === "send_email" && (!a.subject?.trim() || !a.body?.trim())) errors.push(t("Action {number}: the email needs a subject and a message.", { number }));
+    if (a.type === "send_sms" && !a.body?.trim()) errors.push(t("Action {number}: the text needs a message.", { number }));
+    if (a.type === "send_sms" && a.body.length > 640) errors.push(t("Action {number}: keep texts under 640 characters.", { number }));
     // The Spanish version, when the business wrote one: held to the same limits, and an email's is whole or not there.
-    if (a.type === "send_email" && a.es && Boolean(a.es.subject?.trim()) !== Boolean(a.es.body?.trim())) errors.push(`${n}: the Spanish email needs a subject and a message, or leave both empty.`);
-    if (a.type === "send_sms" && a.es?.body && a.es.body.length > 640) errors.push(`${n}: keep texts under 640 characters in Spanish too.`);
-    if ((a.type === "add_tag" || a.type === "remove_tag") && !a.tag?.trim()) errors.push(`${n}: enter a tag.`);
-    if (a.type === "add_note" && !a.body?.trim()) errors.push(`${n}: write the note.`);
-    if (a.type === "create_task" && !a.title?.trim()) errors.push(`${n}: name the task.`);
-    if (a.type === "create_task" && !(a.days_from_now >= 0 && a.days_from_now <= 365)) errors.push(`${n}: the task must be due within a year.`);
-    if (a.type === "update_status" && trigger && !STATUS_ACTION_CHOICES[trigger.subject]?.some((s) => s.value === a.status)) errors.push(`${n}: choose a status.`);
-    if (a.type === "invite_autopay" && a.channel !== "email" && a.channel !== "sms") errors.push(`${n}: choose email or text.`);
-    if (trigger && a.type !== "update_status" && !actionsForTrigger(trigger.verb).some((t) => t.type === a.type)) {
-      errors.push(`${n}: “${ACTIONS.find((t) => t.type === a.type)?.label ?? a.type}” doesn't fit what starts this rule.`);
+    if (a.type === "send_email" && a.es && Boolean(a.es.subject?.trim()) !== Boolean(a.es.body?.trim())) errors.push(t("Action {number}: the Spanish email needs a subject and a message, or leave both empty.", { number }));
+    if (a.type === "send_sms" && a.es?.body && a.es.body.length > 640) errors.push(t("Action {number}: keep texts under 640 characters in Spanish too.", { number }));
+    if ((a.type === "add_tag" || a.type === "remove_tag") && !a.tag?.trim()) errors.push(t("Action {number}: enter a tag.", { number }));
+    if (a.type === "add_note" && !a.body?.trim()) errors.push(t("Action {number}: write the note.", { number }));
+    if (a.type === "create_task" && !a.title?.trim()) errors.push(t("Action {number}: name the task.", { number }));
+    if (a.type === "create_task" && !(a.days_from_now >= 0 && a.days_from_now <= 365)) errors.push(t("Action {number}: the task must be due within a year.", { number }));
+    if (a.type === "update_status" && trigger && !STATUS_ACTION_CHOICES[trigger.subject]?.some((s) => s.value === a.status)) errors.push(t("Action {number}: choose a status.", { number }));
+    if (a.type === "invite_autopay" && a.channel !== "email" && a.channel !== "sms") errors.push(t("Action {number}: choose email or text.", { number }));
+    if (trigger && a.type !== "update_status" && !actionsForTrigger(trigger.verb).some((at) => at.type === a.type)) {
+      errors.push(t("Action {number}: “{action}” doesn't fit what starts this rule.", { number, action: t(ACTIONS.find((at) => at.type === a.type)?.label ?? a.type) }));
     }
     if (trigger?.notifyRoles && a.type === "notify" && (a.roles ?? []).some((r) => !trigger.notifyRoles!.includes(r))) {
-      errors.push(`${n}: only the office hears about this (${listWords(trigger.notifyRoles.map((r) => ROLE_GROUP_LABELS[r]?.toLowerCase() ?? r))}), never the crew.`);
+      errors.push(t("Action {number}: only the office hears about this ({roles}), never the crew.", { number, roles: andList(trigger.notifyRoles.map((r) => (ROLE_GROUP_LABELS[r] ? t(ROLE_GROUP_LABELS[r]) : r).toLowerCase()), t) }));
     }
     if (trigger && a.type === "create_task" && usesToken(a.title, officeOnlyTokens(trigger.verb))) {
       errors.push(
         isAutopayTrigger(trigger.verb)
-          ? `${n}: a task is on the schedule, where the crew sees it, so it can't show card or autopay details.`
-          : `${n}: a task is on the schedule, where the crew sees it, so it can't show the sub's price or reason.`,
+          ? t("Action {number}: a task is on the schedule, where the crew sees it, so it can't show card or autopay details.", { number })
+          : t("Action {number}: a task is on the schedule, where the crew sees it, so it can't show the sub's price or reason.", { number }),
       );
     }
   });
   return errors;
 }
-
-/** "owners, admins and office". */
-const listWords = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
 export function describeDelay(minutes: number, t: Translate = translator("en")): string {
   if (!minutes) return "";

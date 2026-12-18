@@ -418,9 +418,9 @@ function BotCheckSettings({ form, careers, check, onCheck, siteKey, keysUnreadab
       {lines.length > 0 && (
         <div className={styles.group}>
           <p className={kit.label}>{lines.length === 1 ? "Add this line to your website" : "Add these lines to your website"}</p>
-          {lines.map(({ where, line }) => (
+          {lines.map(({ where, line, place }) => (
             <div key={line} className={styles.line}>
-              <span className={kit.hint}>{where === "Inside the form, above its Send button" && careers ? "Inside the form, above its Apply button" : where}:</span>
+              <span className={kit.hint}>{place === "inside" && careers ? "Inside the form, above its Apply button" : where}:</span>
               <CodeRow value={line} name={where} />
             </div>
           ))}
