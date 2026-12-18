@@ -23,7 +23,7 @@ export const ROOF_STEPS: Array<FlowStep<RoofStepId>> = [
   { id: "takeoff", label: msg("Measure"), icon: "area", text: msg("Outline the roof and set its pitch") },
   { id: "estimate", label: msg("Estimate"), icon: "dollar", text: msg("Price it from a roof package") },
   { id: "range", label: msg("Range"), icon: "send", text: msg("Send the homeowner a price range") },
-  { id: "visit", label: msg("Site visit"), icon: "tablet", text: msg("Check the roof and sign on the iPad") },
+  { id: "visit", label: msg("Site visit", "step"), icon: "tablet", text: msg("Check the roof and sign on the iPad") },
   { id: "schedule", label: msg("Schedule"), icon: "calendar", text: msg("Turn it into a job for a crew") },
   { id: "invoice", label: msg("Invoice"), icon: "invoice", text: msg("Bill the deposit and the rest") },
 ];

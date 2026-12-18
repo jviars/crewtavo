@@ -55,6 +55,8 @@ import { drawable, loadedShapes } from "./reopen";
 import { defaultNames, englishDefaultNames, formatShapeValue, MeasureMap, type MeasureMapHandle, type Shape, type Tool } from "./MeasureMap";
 import { useTooLarge } from "../plans/UploadLimit";
 import { isRoofingCompany } from "../roofing/data";
+import { pavingQuoteTitleText } from "../paving/quoteTitle";
+import { roofingQuoteTitleText } from "../roofing/quoteTitle";
 import { isSavedPlan, LineUpBanner, PlanCard, usePlanOnMap } from "./PlanOnMap";
 import { FindInView } from "./FindInView";
 import { googleElevationKey, readGoogleSlope } from "./googleElevation";
@@ -232,15 +234,22 @@ export function MeasurePage() {
   // Whether the title in the box is still Measure's own word, rather than an address or someone's
   // own words. The drawing saves that one in English, as drawings always have.
   const titleGenerated = useRef(true);
+  // A roofing or paving project's own generated title ("Roof at 12 Oak St"), kept in its saved English
+  // while the box shows it in the reader's language; null once the title is anything else.
+  const titleKept = useRef<string | null>(null);
+  const projectTitleText = (saved: string) =>
+    params.has("roofing") ? roofingQuoteTitleText(saved) : params.has("paving") ? pavingQuoteTitleText(saved) : saved;
   const typeTitle = (next: string) => {
     titleEdited.current = true;
     titleGenerated.current = false;
+    titleKept.current = null;
     setTitle(next);
   };
-  const autoTitle = (next: string) => {
+  const autoTitle = (next: string, shown = next) => {
     if (!titleEdited.current) {
       titleGenerated.current = false;
-      setTitle(next);
+      titleKept.current = shown === next ? null : next;
+      setTitle(shown);
     }
   };
   const [mapState, setMapState] = useState<"loading" | "ready" | "error">("loading");
@@ -363,11 +372,13 @@ export function MeasurePage() {
   useEffect(() => {
     // A new drawing is named after the property until someone names it (a paving or roofing project's, after the project).
     const street = (params.has("paving") || params.has("roofing")) && ctx?.quote?.title ? ctx.quote.title : ctx?.property?.line1;
-    if (!ctx?.measurement && street) autoTitle(street);
+    if (!ctx?.measurement && street) autoTitle(street, street === ctx?.quote?.title ? projectTitleText(street) : street);
     if (ctx?.measurement) {
       const generated = isGeneratedMeasurementTitle(ctx.measurement.title);
+      const shown = generated ? t("Measurement") : projectTitleText(ctx.measurement.title);
       titleGenerated.current = generated;
-      setTitle(generated ? t("Measurement") : ctx.measurement.title);
+      titleKept.current = !generated && shown !== ctx.measurement.title ? ctx.measurement.title : null;
+      setTitle(shown);
       setPitch(ctx.measurement.roof_pitch ?? "");
       setWaste(String(Number(ctx.measurement.waste_pct ?? 10)));
       setSaved({ id: ctx.measurement.id, quote_id: ctx.measurement.quote_id, invoice_id: ctx.measurement.invoice_id, show_on_quote: ctx.measurement.show_on_quote, show_on_invoice: ctx.measurement.show_on_invoice, snapshot_path: ctx.measurement.snapshot_path });
@@ -510,7 +521,7 @@ export function MeasurePage() {
     () => Object.fromEntries(summary.sections.flatMap((s) => (s.item === "stall_row" ? [[s.feature_id, t.plural(stallsAlong(s.value), { one: "{count} stalls", other: "{count} stalls" }, { count: stallsAlong(s.value) })]] : []))),
     [summary],
   );
-  const titleForSave = measurementTitleForSave(title, titleGenerated.current);
+  const titleForSave = titleKept.current ?? measurementTitleForSave(title, titleGenerated.current);
   const signature = JSON.stringify([shapes.map((s) => [s.kind, s.geometry]), shapes.map((s) => savedLabels[s.id] ?? ""), titleForSave, depth, pitch, waste, pitches, edges, items, fromOsm, shapes.map((s) => slopes[s.id]?.reading ?? null)]);
   const shapesDirty = shapes.length > 0 && signature !== savedSignature;
   // A reopened drawing starts out saved.
@@ -741,6 +752,7 @@ export function MeasurePage() {
     if (!picked) return;
     if (!titleEdited.current) {
       titleGenerated.current = true;
+      titleKept.current = null;
       setTitle(t("Measurement"));
     }
     setPicked(null);
@@ -991,7 +1003,7 @@ export function MeasurePage() {
   const roofingProject = params.has("roofing") && ctx?.quote ? ctx.quote : null;
   const project = pavingProject ? { ...pavingProject, path: `/paving/${pavingProject.id}` } : roofingProject ? { ...roofingProject, path: `/roofing/${roofingProject.id}` } : null;
   const back = project
-    ? { to: project.path, label: project.title || t("Quote #{number}", { number: project.number }) }
+    ? { to: project.path, label: project.title ? projectTitleText(project.title) : t("Quote #{number}", { number: project.number }) }
     : ctx?.invoice
     ? { to: `/invoices/${ctx.invoice.id}`, label: t("Invoice #{number}", { number: ctx.invoice.number }) }
     : ctx?.quote

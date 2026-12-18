@@ -84,6 +84,7 @@ export default {
   "Revise": "Ajustar",
   "Price it": "Cotizar",
   "Remind": "Recordar",
+  "step::Site visit": "Visita",
   "Not measured": "Sin medir",
   "to measure on site": "por medir en sitio",
   "nothing drawn yet": "nada dibujado todavía",

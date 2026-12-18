@@ -64,7 +64,7 @@
 }
 
 /* One package */
-.editor { display: grid; gap: 32px; min-width: 0; max-width: 1040px; }
+.editor { display: grid; gap: 32px; min-width: 0; max-width: 1040px; container-type: inline-size; }
 .note { margin: 0; font-size: var(--fs-12); line-height: 1.5; color: var(--text-3); }
 .notes { display: grid; gap: 6px; margin-top: 10px; }
 .notes :global(.callout) { margin: 0; }
@@ -78,6 +78,13 @@
 @media (max-width: 600px) {
   .head { grid-template-columns: minmax(0, 1fr) auto; }
   .nameField { grid-column: 1 / -1; }
+}
+/* Beside the package list on a laptop the editor is narrow too: the name gets its own row rather than a few letters' width. */
+@container (max-width: 560px) {
+  .head { grid-template-columns: minmax(0, 1fr) auto; }
+  .nameField { grid-column: 1 / -1; }
+  /* A section's switch or add button goes under its title rather than squeezing it onto three lines. */
+  .editor :global(.sec-head) { flex-wrap: wrap; row-gap: 8px; }
 }
 
 .look { display: grid; gap: 16px; }

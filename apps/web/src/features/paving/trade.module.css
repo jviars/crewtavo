@@ -11,7 +11,7 @@
 .stp a:hover b { color: var(--ink); }
 .stp a:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 .seg { display: block; height: 6px; margin-bottom: 7px; border-radius: 3px; background: var(--fill-3); }
-.stp b { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-13); font-weight: 600; color: var(--text-3); white-space: nowrap; }
+.stp b { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; font-size: var(--fs-13); font-weight: 600; color: var(--text-3); white-space: nowrap; }
 .stp b svg { flex: none; }
 .stp b em { padding: 1px 7px; border-radius: var(--radius-pill); background: var(--c); color: #fff; font-size: var(--fs-11); font-style: normal; font-weight: 700; }
 .note { overflow: hidden; font-size: var(--fs-12); color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; }

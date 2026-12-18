@@ -1,5 +1,6 @@
 import { optionBaseTotal, quoteTotals, type OptionLine } from "@crewtavo/core/money";
 import { optionsRange, priceRange } from "@crewtavo/core/estimates";
+import { english } from "@crewtavo/core/i18n";
 import { describe, expect, it } from "vitest";
 import { readApproval } from "../src/features/documents/build";
 import { currentStep, STEPS, type TakeoffRow } from "../src/features/paving/data";
@@ -72,7 +73,7 @@ const out = { status: "sent", range_low: 18300, range_high: 21050, range_sent_at
 describe("the roofing project's steps", () => {
   it("has six steps of its own, and paving keeps its five", () => {
     expect(ROOF_STEPS.map((s) => s.id)).toEqual(["takeoff", "estimate", "range", "visit", "schedule", "invoice"]);
-    expect(ROOF_STEPS.map((s) => s.label)).toEqual(["Measure", "Estimate", "Range", "Site visit", "Schedule", "Invoice"]);
+    expect(ROOF_STEPS.map((s) => english(s.label))).toEqual(["Measure", "Estimate", "Range", "Site visit", "Schedule", "Invoice"]);
     expect(STEPS.map((s) => s.id)).toEqual(["takeoff", "estimate", "proposal", "schedule", "invoice"]);
   });
 
