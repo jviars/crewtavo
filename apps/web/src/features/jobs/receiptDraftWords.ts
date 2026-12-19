@@ -2,7 +2,7 @@
  * What a receipt dropped in with others (ReceiptDrafts) is and says, apart from being read: with
  * reading switched off it simply waits to be filled in, which is not a failure; and when it couldn't
  * even be sent to be read (a server from before this, no connection), it says why instead of
- * sitting at "Reading…". The office's alone, so these lines are in English for now.
+ * sitting at "Reading…".
  */
 import { ApiError } from "@/lib/errors";
 import { msg, t } from "@/lib/i18n";

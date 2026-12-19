@@ -3,7 +3,7 @@
  * tile, their paperwork as dots with the problem in words, what's owed grouped by sub, what was paid
  * this year by sub and by month, the offers waiting and how many were taken, the average job, and
  * the reminder line. Days are the company's (todayIn, dateIn). No React or Supabase here, so it's
- * tested on its own (test/subFigures.test.ts). Office screens: plain English, no t().
+ * tested on its own (test/subFigures.test.ts).
  */
 import { isChangeOffer } from "@crewtavo/core/subOffers";
 import { currencySymbol, dateIn, dateLocale } from "@/lib/format";

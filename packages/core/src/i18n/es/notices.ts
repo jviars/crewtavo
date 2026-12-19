@@ -5,8 +5,9 @@
  * what those write, and packages/core/test/i18n.test.ts holds every line against the functions'
  * own text in supabase/migrations, so a change of wording there fails the test until this follows.
  *
- * The more particular shape of two goes first. A kind with no group here (a client's message, an
- * automation's alert, anything for the office) stays in English.
+ * The more particular shape of two goes first. What someone typed (a client's message, the words of
+ * an automation's alert) stays as written; a new kind needs its group here, which
+ * apps/api/test/serverNoticesSpanish.test.ts checks for the ones the server writes.
  */
 import type { NoticeGroup, PatternTable } from "../patterns";
 import { ACTIVITY_WORDS, ASSISTANT_TEAM_BODIES } from "./activity";
