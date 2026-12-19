@@ -12,6 +12,20 @@ import type { NoticeGroup, PatternTable } from "../patterns";
 import { ACTIVITY_WORDS, ASSISTANT_TEAM_BODIES } from "./activity";
 import { HOSTING_WARNING_BODIES, HOSTING_WARNING_TITLES } from "./errors";
 
+/**
+ * The line a new request gets when its client picked a time online (core slots.ts askedTimeLine), alone or after the rule's own
+ * words ("Spring cleanup\nBooked online for Tue, Nov 3, 10:00 to 11:00 AM."). The words before it are the client's or the rule's.
+ */
+const BOOKED_LINES: PatternTable = [
+  ...[
+    ["Asked for {span}. It waits for your OK.", "Pidió para el {span}. Espera tu visto bueno."],
+    // A time ending "a.m." (Canada) takes no second full stop.
+    ["Asked for {span} It waits for your OK.", "Pidió para el {span} Espera tu visto bueno."],
+    ["Booked online for {span}.", "Reservada en línea para el {span}."],
+    ["Booked online for {span}", "Reservada en línea para el {span}"],
+  ].flatMap(([en, es]) => [[en!, es!] as const, [`{title}\n${en}`, `{title}\n${es}`] as const]),
+];
+
 /** One change to someone's schedule: a notification's title when it's the only one, and a line of its body. */
 const SCHEDULE_LINES: PatternTable = [
   ["You're on {generated}: {when}", "Te asignaron a {generated}: {when}"],
@@ -737,7 +751,22 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
   {
     kind: "security",
     from: [],
-    titles: [["Someone was given admin access", "Alguien recibió acceso de administrador"]],
+    titles: [
+      ["Someone was given admin access", "Alguien recibió acceso de administrador"],
+      // Stripe connected, switched or disconnected (routes/apps.ts noteStripeChange)
+      ["Stripe was disconnected", "Se desconectó Stripe"],
+      ["Stripe was connected", "Se conectó Stripe"],
+      ["The Stripe key was replaced, maybe with a different account", "Se reemplazó la clave de Stripe, quizás por la de otra cuenta"],
+      ["The Stripe key was replaced", "Se reemplazó la clave de Stripe"],
+      ["Stripe was switched to another account", "Stripe se cambió a otra cuenta"],
+      // The company's email connected, changed or disconnected (routes/email.ts noteMailboxChange)
+      ["The company's email was connected", "Se conectó el correo de la empresa"],
+      ["The company's email was changed", "Se cambió el correo de la empresa"],
+      ["The company's email was disconnected", "Se desconectó el correo de la empresa"],
+      // A backup of the whole database taken out (routes/backups.ts), and a reset link made for someone (routes/recovery.ts)
+      ["A database backup was downloaded", "Se descargó un respaldo de la base de datos"],
+      ["A password reset link was made for your account", "Se creó un enlace para restablecer la contraseña de tu cuenta"],
+    ],
     bodies: [
       ["{name} invited {email} as {wordLevel}. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} invitó a {email} como {wordLevel}. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
       ["{name} made {person} Owner. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} hizo a {person} Dueño. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
@@ -750,6 +779,22 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
       ["{name} made the {role} role, with admin access. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} creó el rol {role}, con acceso de administrador. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
       ["{name} gave the {role} role admin access. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} le dio acceso de administrador al rol {role}. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
       ["{name} made {person} {wordLevel}. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} hizo a {person} {wordLevel}. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+      // Stripe: who did it, and the account or accounts as Stripe names them, "Name (acct_…)"
+      ["{name} disconnected Stripe ({account}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} desconectó Stripe ({account}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Apps, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
+      ["{name} connected Stripe ({account}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} conectó Stripe ({account}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Apps, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
+      ["{name} replaced the Stripe key ({account}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} reemplazó la clave de Stripe ({account}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Apps, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
+      ["{name} switched Stripe from {before} to {after}. If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} cambió Stripe de {before} a {after}. Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Apps, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
+      ["{name} replaced the Stripe key with one that may be for a different Stripe account ({account}, was {before}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} reemplazó la clave de Stripe por una que quizás es de otra cuenta de Stripe ({account}, antes {before}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Apps, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
+      // The company's email: the address, and the one it was before
+      ["{name} connected the company's email ({email}). If this wasn't you, sign in, check Settings → Email, and change your password.", "{name} conectó el correo de la empresa ({email}). Si no fuiste tú, inicia sesión, revisa Configuración → Correo y cambia tu contraseña."],
+      ["{name} changed the company's email ({email}, was {before}). If this wasn't you, sign in, check Settings → Email, and change your password.", "{name} cambió el correo de la empresa ({email}, antes {before}). Si no fuiste tú, inicia sesión, revisa Configuración → Correo y cambia tu contraseña."],
+      ["{name} changed the company's email ({email}). If this wasn't you, sign in, check Settings → Email, and change your password.", "{name} cambió el correo de la empresa ({email}). Si no fuiste tú, inicia sesión, revisa Configuración → Correo y cambia tu contraseña."],
+      ["{name} disconnected the company's email (a mailbox). If this wasn't you, sign in, check Settings → Email, and change your password.", "{name} desconectó el correo de la empresa (un buzón). Si no fuiste tú, inicia sesión, revisa Configuración → Correo y cambia tu contraseña."],
+      ["{name} disconnected the company's email ({email}). If this wasn't you, sign in, check Settings → Email, and change your password.", "{name} desconectó el correo de la empresa ({email}). Si no fuiste tú, inicia sesión, revisa Configuración → Correo y cambia tu contraseña."],
+      ["{name} downloaded a backup of the whole database ({file}). If this wasn't you, sign in and change your password.", "{name} descargó un respaldo de toda la base de datos ({file}). Si no fuiste tú, inicia sesión y cambia tu contraseña."],
+      // The person a reset link was made for (the company's name, or "your company" when it has none)
+      ["{name} made it. If you didn't ask for one, tell your company's owner.", "{name} lo creó. Si no pediste uno, avisa al dueño de tu empresa."],
+      ["{name} made it. If you didn't ask for one, tell {company}'s owner.", "{name} lo creó. Si no pediste uno, avisa al dueño de {company}."],
     ],
   },
 
@@ -810,6 +855,9 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
       ["A quote's map drawings are paused for the day", "Los dibujos del mapa de una cotización están en pausa por hoy"],
       ["An invoice's map drawings are paused for the day", "Los dibujos del mapa de una factura están en pausa por hoy"],
       ["A client's visit photos are paused for the day", "Las fotos de visitas de un cliente están en pausa por hoy"],
+      ["A showcase's photos are paused for the day", "Las fotos de una muestra de trabajos están en pausa por hoy"],
+      // The files strangers sent in a day (lib/publicUploads.ts)
+      ["Files sent to you are paused for today", "Los archivos que te envían están en pausa por hoy"],
     ],
     bodies: [
       ...HOSTING_WARNING_BODIES,
@@ -819,6 +867,10 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
       ["The last good backup is from {longdate}. Open Settings → Your data to see why, and press Back up now.", "El último respaldo bueno es del {longdate}. Abre Configuración → Tus datos para ver por qué, y presiona Respaldar ahora."],
       ["No backup has worked yet. Open Settings → Your data to see why, and press Back up now.", "Ningún respaldo ha funcionado todavía. Abre Configuración → Tus datos para ver por qué, y presiona Respaldar ahora."],
       // A paused link: its own title passes through as written inside the quotes.
+      // A guide with no title is "a guide" in the sentence.
+      ["The link to “a guide” has sent a lot of pictures in the last day, far more than people reading it need, so its pictures are paused until tomorrow; its words still show. If the link went somewhere it shouldn't, make a new one from the guide's Share.", "El enlace a “una guía” ha enviado muchas imágenes en el último día, muchas más de las que necesita quien lo lee, así que sus imágenes están en pausa hasta mañana; el texto sí se muestra. Si el enlace fue a donde no debía, crea uno nuevo desde Compartir en la guía."],
+      ["The link to the showcase “{title}” has sent a lot of photos in the last day, far more than visitors need, so its photos are paused until tomorrow; its words still show. If that's more than you expected, unpublishing it takes the page down.", "El enlace a la muestra de trabajos “{title}” ha enviado muchas fotos en el último día, muchas más de las que necesitan los visitantes, así que sus fotos están en pausa hasta mañana; el texto sí se muestra. Si es más de lo que esperabas, despublicarla baja la página."],
+      ["Booking forms, subs' paperwork links and job applications brought in far more files today than they usually do, so more are turned away until tomorrow and people are asked to email them. If you didn't expect that many, someone may be sending them to fill your storage.", "Los formularios de reservas, los enlaces de documentación de subcontratistas y las solicitudes de empleo trajeron hoy muchos más archivos de lo normal, así que se rechazan más hasta mañana y se les pide a las personas que los envíen por correo. Si no esperabas tantos, alguien podría estar enviándolos para llenar tu almacenamiento."],
       ["The link to “{title}” has sent a lot of pictures in the last day, far more than people reading it need, so its pictures are paused until tomorrow; its words still show. If the link went somewhere it shouldn't, make a new one from the guide's Share.", "El enlace a “{title}” ha enviado muchas imágenes en el último día, muchas más de las que necesita quien lo lee, así que sus imágenes están en pausa hasta mañana; el texto sí se muestra. Si el enlace fue a donde no debía, crea uno nuevo desde Compartir en la guía."],
       ["The Client Hub link to this quote has sent its map drawings far more times in the last day than a client looks at them, so they're paused until tomorrow; the quote itself still opens. If the link went somewhere it shouldn't, reset the client's links from their page.", "El enlace del portal del cliente a esta cotización ha enviado sus dibujos del mapa muchas más veces en el último día de las que un cliente los mira, así que están en pausa hasta mañana; la cotización sí abre. Si el enlace fue a donde no debía, restablece los enlaces del cliente desde su página."],
       ["The Client Hub link to this invoice has sent its map drawings far more times in the last day than a client looks at them, so they're paused until tomorrow; the invoice itself still opens. If the link went somewhere it shouldn't, reset the client's links from their page.", "El enlace del portal del cliente a esta factura ha enviado sus dibujos del mapa muchas más veces en el último día de las que un cliente los mira, así que están en pausa hasta mañana; la factura sí abre. Si el enlace fue a donde no debía, restablece los enlaces del cliente desde su página."],
@@ -830,6 +882,89 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
   // for every owner and admin to read in their own language). The body is up to three sentences, joined by a space:
   // what happened ("The last few emails didn't go.", left out when the sign-in was refused), the reason the provider
   // gave (it passes through the error table, and stays as it was when no line has it) and how to fix it.
+  // The changes a business's own outside accounts or reports ask for from the owners: the daily report notice (services/usageReports.ts)
+  {
+    kind: "usage_reports",
+    from: [],
+    titles: [["Crewtavo now sends anonymous usage and error reports", "Crewtavo ahora envía informes anónimos de uso y de errores"]],
+    bodies: [
+      [
+        "Once a day, which parts of Crewtavo you use and where people hit problems, as counts; and errors as they happen, with emails, phone numbers and your web address taken out. Never your clients' details, amounts or messages. It starts in a week; you can see it or turn it off in Settings → Your data.",
+        "Una vez al día, qué partes de Crewtavo usas y dónde la gente tiene problemas, en conteos; y los errores en cuanto ocurren, sin correos, números de teléfono ni tu dirección web. Nunca los datos, montos ni mensajes de tus clientes. Empieza en una semana; puedes verlo o apagarlo en Configuración → Tus datos.",
+      ],
+    ],
+  },
+
+  // Stripe turning the company's key down (integrations/stripe.ts keyRefused), told to the people who look after money
+  {
+    kind: "autopay",
+    from: [],
+    titles: [["Your Stripe key can't charge saved cards anymore", "Tu clave de Stripe ya no puede cobrar las tarjetas guardadas"]],
+    bodies: [["Update it on the Apps page. Until then, invoices go out with the Pay link.", "Actualízala en la página de Apps. Mientras tanto, las facturas salen con el enlace de pago."]],
+  },
+
+  // A quote drafted for a request that came in (services/quoteDrafts.ts draftArrivedRequest): the client's name is theirs
+  {
+    kind: "quote",
+    from: [],
+    titles: [
+      ["A draft quote is ready for request #{number} from a client", "Hay una cotización en borrador lista para la solicitud #{number} de un cliente"],
+      ["A draft quote is ready for request #{number} from {name}", "Hay una cotización en borrador lista para la solicitud #{number} de {name}"],
+      ["A draft quote is ready for request # from a client", "Hay una cotización en borrador lista para la solicitud de un cliente"],
+      ["A draft quote is ready for request # from {name}", "Hay una cotización en borrador lista para la solicitud de {name}"],
+    ],
+    bodies: [
+      ["AI drafted it from the request and your price list. Check the quantity on 1 line. Look it over before you send it.", "La IA la redactó a partir de la solicitud y tu lista de precios. Revisa la cantidad en 1 línea. Revísala antes de enviarla."],
+      ["AI drafted it from the request and your price list. Check the quantity on {count} lines. Look it over before you send it.", "La IA la redactó a partir de la solicitud y tu lista de precios. Revisa la cantidad en {count} líneas. Revísala antes de enviarla."],
+      ["AI drafted it from the request and your price list. Look it over before you send it.", "La IA la redactó a partir de la solicitud y tu lista de precios. Revísala antes de enviarla."],
+      ["It was drafted from your price list. Look it over before you send it.", "Se redactó con tu lista de precios. Revísala antes de enviarla."],
+    ],
+  },
+
+  // Texts and calls from clients and from numbers nobody knows, told to the office (services/inboundTexts.ts tellOffice, services/quo.ts).
+  // What was texted is theirs, as they wrote it.
+  {
+    kind: "client",
+    from: [],
+    titles: [
+      ["An unknown number asked to stop texts", "Un número desconocido pidió dejar de recibir textos"],
+      ["{name} asked to stop texts", "{name} pidió dejar de recibir textos"],
+      ["{name} turned off texts", "{name} desactivó los textos"],
+      ["{name} turned texts back on", "{name} volvió a activar los textos"],
+      ["Voicemail from an unknown number", "Mensaje de voz de un número desconocido"],
+      ["Quo's AI agent took a call from an unknown number", "El agente de IA de Quo atendió una llamada de un número desconocido"],
+      ["Missed call from an unknown number", "Llamada perdida de un número desconocido"],
+      ["Voicemail from {name}", "Mensaje de voz de {name}"],
+      ["Quo's AI agent took a call from {name}", "El agente de IA de Quo atendió una llamada de {name}"],
+      ["Missed call from {name}", "Llamada perdida de {name}"],
+    ],
+    bodies: [
+      ["They texted {said} from {phone}, so Crewtavo won't text that number. If that isn't what they meant, you can turn its texts back on from the client's page, only if they ask.", "Enviaron {said} desde {phone}, así que Crewtavo no enviará textos a ese número. Si no era eso lo que querían decir, puedes volver a activar sus textos desde la página del cliente, solo si lo piden."],
+      ["They texted {said}, so Crewtavo won't text them. If that isn't what they meant, you can turn texts back on from their page, only if they ask.", "Enviaron {said}, así que Crewtavo no les enviará textos. Si no era eso lo que querían decir, puedes volver a activar los textos desde su página, solo si lo piden."],
+      ["They texted STOP from {phone}. Crewtavo won't text that number until they text START.", "Enviaron STOP desde {phone}. Crewtavo no enviará textos a ese número hasta que envíen START."],
+      ["They texted STOP. Crewtavo won't text them until they text START.", "Enviaron STOP. Crewtavo no les enviará textos hasta que envíen START."],
+      ["They texted {said} from {phone}, so Crewtavo can text that number again.", "Enviaron {said} desde {phone}, así que Crewtavo ya puede enviar textos a ese número otra vez."],
+      ["They texted {said}, so Crewtavo can text them again.", "Enviaron {said}, así que Crewtavo ya puede enviarles textos otra vez."],
+      ["{phone} texted {said}, so Crewtavo won't text it.", "{phone} envió {said}, así que Crewtavo no le enviará textos."],
+      ["They left a voicemail. Its words show on their timeline once Quo has them.", "Dejaron un mensaje de voz. Sus palabras aparecen en su línea de tiempo cuando Quo las tenga."],
+      ["Nobody at the business spoke with them. Quo's summary shows on their timeline once it's ready.", "Nadie del negocio habló con ellos. El resumen de Quo aparece en su línea de tiempo cuando esté listo."],
+      ["They called your Quo number and nobody answered.", "Llamaron a tu número de Quo y nadie contestó."],
+      ["{phone} called your Quo number.", "{phone} llamó a tu número de Quo."],
+    ],
+  },
+  // A text that's only a message: the title says whose, and the words are theirs
+  {
+    kind: "client",
+    from: [],
+    titles: [
+      ["New text from an unknown number", "Nuevo texto de un número desconocido"],
+      ["New text from a client", "Nuevo texto de un cliente"],
+      ["New text from {name}", "Nuevo texto de {name}"],
+    ],
+    bodies: [],
+    freeBody: true,
+  },
+
   ...SENDING_WARNINGS_ES,
 
   // Google reviews needing a sign-in, a location or another account, and the first sync done (services/googleReviews.ts,
@@ -906,7 +1041,7 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
     kind: "request",
     from: [],
     titles: [["New request from {name}", "Nueva solicitud de {name}"]],
-    bodies: [],
+    bodies: BOOKED_LINES,
     freeBody: true,
   },
   {
@@ -914,6 +1049,16 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
     from: [],
     titles: [["Invoice #{number} paid", "Factura #{number} pagada"]],
     bodies: [["{name} paid {amount}.", "{name} pagó {amount}."]],
+  },
+
+  // A request the office is told about, whatever its rule's own title says: the time its client picked online is added to the body
+  // (services/automations.ts, core slots.ts askedTimeLine). The rest of the body, and the title, are the rule's own words.
+  {
+    kind: "request",
+    from: [],
+    titles: [["{title}", "{title}"]],
+    bodies: BOOKED_LINES,
+    freeBody: true,
   },
 ];
 

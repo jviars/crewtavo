@@ -27,6 +27,8 @@
  *   clock…                     a US clock time with or without minutes ("7 AM", "7:30 PM"), in Spanish
  *   depth…                     inches written as snow writes them ("2.5 in"), in Spanish
  *   month…                     a month and year written out ("December 2026"), in Spanish
+ *   span…                      a time a client picked online, as the booking page writes it ("Tue, Nov 3, 10:00 to 11:00 AM",
+ *                              "Tue 3 Nov, 10:00 to 11:00"), in Spanish
  *   long…                      a date with its month written out ("December 14, 2026", or "December 14"), in Spanish
  *   nested…                    an error sentence inside this one, translated by the error table too
  *   generated…                 canonical generated text inside this one, translated as translateLine does
@@ -120,11 +122,15 @@ const A_DATE = `(?:${A_DAY},? ${A_MONTH} \\d{1,2}(?:(?:,| at) ${A_TIME})?|${A_MO
 const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const ES_LONG_MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const A_LONG_MONTH = `(?:${LONG_MONTHS.join("|")})`;
+// bookingSpan (core slots.ts): "Tue, Nov 3, 10:00 to 11:00 AM" in the US, "Tue 3 Nov, 10:00 to 11:00" in the UK, "10:00 a.m." in Canada; the end is left out when there isn't one.
+const A_SPAN_TIME = "\\d{1,2}:\\d{2}(?:\\s?(?:AM|PM|am|pm|a\\.m\\.|p\\.m\\.))?";
+const A_SPAN = `${A_DAY},? (?:${A_MONTH} \\d{1,2}|\\d{1,2} ${A_MONTH}), ${A_SPAN_TIME}(?: to ${A_SPAN_TIME})?`;
 
 /** What a capture will match, by its name (see the top of this file). */
 function captureSource(name: string): string {
   if (/^sentence/.test(name)) return A_DATE;
   if (/^(when|was|date|time)/.test(name)) return A_DATE;
+  if (/^span/.test(name)) return A_SPAN;
   if (/^month/.test(name)) return `${A_LONG_MONTH} \\d{4}`;
   if (/^long/.test(name)) return `${A_LONG_MONTH} \\d{1,2}(?:, \\d{4})?`;
   if (/^ordinal/.test(name)) return "\\d+(?:st|nd|rd|th)";
@@ -216,6 +222,26 @@ export function spanishDate(text: string, label = false): string | null {
   return null;
 }
 
+/**
+ * A time a client picked online (bookingSpan): "Tue, Nov 3, 10:00 to 11:00 AM" → "mar, 3 de nov, 10:00 a 11:00 a.m.". The start has no
+ * AM or PM of its own when the end's is shared ("1:00 to 2:00 PM"), and then is left as it is; a 24-hour time is read as a 12-hour one.
+ */
+function spanishSpan(text: string): string | null {
+  const time = "\\d{1,2}:\\d{2}(?:\\s?(?:AM|PM|am|pm|a\\.m\\.|p\\.m\\.))?";
+  const g = new RegExp(`^(?<dy>${WEEKDAYS.join("|")}),? (?:(?<mon>${MONTHS.join("|")}) (?<d>\\d{1,2})|(?<d2>\\d{1,2}) (?<mon2>${MONTHS.join("|")})), (?<t1>${time})(?: to (?<t2>${time}))?$`).exec(text.trim())?.groups;
+  if (!g) return null;
+  const clean = (value: string | undefined) => value?.replace(/\s+/g, " ").trim();
+  const [start, end] = [clean(g.t1)!, clean(g.t2)];
+  const meridiem = /[ap]\.?m\.?$/i;
+  // "10:00 to 11:00": neither says AM or PM, so both are 24-hour times; "1:00 to 2:00 PM": the start shares the end's.
+  const both24 = !meridiem.test(start) && !(end && meridiem.test(end));
+  const said = (value: string, shared: boolean) => (shared ? value : spanishClock(value));
+  const when = said(start, !meridiem.test(start) && !both24);
+  const day = g.dy ? ES_WEEKDAYS[WEEKDAYS.indexOf(g.dy)] : "";
+  const mon = ES_MONTHS[MONTHS.indexOf((g.mon ?? g.mon2)!)];
+  return `${day}, ${Number(g.d ?? g.d2)} de ${mon}, ${end ? `${when} a ${said(end, false)}` : when}`;
+}
+
 /** "December 2026" → "diciembre de 2026", "December 14, 2026" → "14 de diciembre de 2026", "December 14" → "14 de diciembre". */
 function spanishLongDate(text: string): string | null {
   const g = text.trim().match(new RegExp(`^(?<mon>${A_LONG_MONTH})(?: (?<d>\\d{1,2})(?:,)?)?(?: (?<y>\\d{4}))?$`))?.groups;
@@ -269,6 +295,7 @@ function fillCaptures(translation: string, groups: Record<string, string>, local
     if (value === undefined) return whole;
     if (/^sentence/.test(name)) return (locale === "es" && spanishDate(value)) || value;
     if (/^(when|was|date|time)/.test(name)) return (locale === "es" && spanishDate(value, label)) || value;
+    if (/^span/.test(name)) return (locale === "es" && spanishSpan(value)) || value;
     if (/^word/.test(name)) return words[value] ?? value;
     if (/^line/.test(name)) return locale === "es" ? spanishLine(value) : value;
     if (/^nested/.test(name)) return translateError(locale, value);

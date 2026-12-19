@@ -57,9 +57,9 @@ describe("the warning that email or texts stopped going out", () => {
     const out = translateNotice("es", refused);
     expect(out.body).toMatch(/^Resend no aceptó esta clave de API\./);
     expect(out.body).toMatch(/Las cotizaciones, facturas y recordatorios/);
-    // A reason with the provider's own number in it stays as it was, in a notice that is otherwise Spanish.
-    const odd = await warning("email", { reason: resendProblem(418, "I'm a teapot") });
-    expect(translateNotice("es", odd).body).toBe(`Los últimos correos no salieron. Resend refused it (418: I'm a teapot). Las cotizaciones, facturas y recordatorios no le llegarán a nadie por correo hasta que se arregle, en Configuración → Correo.`);
+    // A reason that nobody has put into Spanish stays as it was, in a notice that is otherwise Spanish.
+    const odd = await warning("email", { reason: "Something nobody has a line for." });
+    expect(translateNotice("es", odd).body).toBe(`Los últimos correos no salieron. Something nobody has a line for. Las cotizaciones, facturas y recordatorios no le llegarán a nadie por correo hasta que se arregle, en Configuración → Correo.`);
   });
 
   it("reads each of the three ways texts can be fixed, and the first sentence's absence", async () => {

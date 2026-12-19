@@ -88,6 +88,9 @@ const SAMPLES: Record<string, string[]> = {
   "Something changed since the preview%. Preview again, then apply": ["", " (job #12)"],
   "This job is invoiced %, so its payment schedule no longer applies": ["after each visit", "as repeating work"],
   "This job's payment schedule still has payments to come: %. Billing it % would bill them twice, so drop them from the job first": ["3|after each visit", "3|as repeating work"],
+  "% was also marked paid for % to % after this, and that mark left out the days the two share as already paid. Take back that one first.": ["Ana Ortiz|Oct 15|Oct 20"],
+  "This campaign's cards were made less than 7 days ago, and Lob may still need its picture. It can be deleted from %.": ["December 19"],
+  "This trip was paid back with % to %. Take back that paid mark first to change it.": ["Oct 15|Oct 20"],
   "% #% is already used, so the next number has to be % or higher. Two %s can't share a number.": ["Request|41|42|request", "Quote|41|42|quote", "Job|41|42|job", "Invoice|41|42|invoice"],
 };
 
@@ -103,14 +106,10 @@ function written(text: string): string[] {
 }
 
 /**
- * Messages that stay in English on purpose. Each one is a message that is not a sentence of its own, or whose
- * English month or day name sits inside it where a pattern can't say it in Spanish yet.
+ * Messages that stay in English on purpose. Each one is a message that is not a sentence of its own.
  */
 const STAYS_ENGLISH: Record<string, string> = {
   "%": "Not a message: the function passes along another's message as it is (a `raise exception '%'`), which is translated where it was written.",
-  "% was also marked paid for % to % after this, and that mark left out the days the two share as already paid. Take back that one first.": "An English month and day inside the text (private.date_text writes 'Oct 15').",
-  "This campaign's cards were made less than 7 days ago, and Lob may still need its picture. It can be deleted from %.": "An English month name inside the text (private.date_text writes 'December 19').",
-  "This trip was paid back with % to %. Take back that paid mark first to change it.": "An English month and day inside the text (to_char 'Oct 15').",
 };
 
 beforeEach(() => {
@@ -185,6 +184,9 @@ describe("the database's error messages", () => {
     ["That's more than the 80.00 still owed on that invoice.", "Eso es más de los 80.00 que aún se deben en esa factura."],
     ["This job is invoiced as repeating work, so its payment schedule no longer applies", "Este trabajo se factura como trabajo recurrente, así que su calendario de pagos ya no aplica"],
     ["\"9021\" isn't a zip or postal code.", "\"9021\" no es un código postal."],
+    ["Ana Ortiz was also marked paid for Oct 15 to Oct 20 after this, and that mark left out the days the two share as already paid. Take back that one first.", "A Ana Ortiz también se le marcó el pago del 15 de oct al 20 de oct después de esto, y esa marca dejó fuera los días que los dos períodos comparten como ya pagados. Primero quita esa marca."],
+    ["This campaign's cards were made less than 7 days ago, and Lob may still need its picture. It can be deleted from December 19.", "Las tarjetas de esta campaña se hicieron hace menos de 7 días, y puede que Lob todavía necesite su imagen. Se podrá eliminar a partir del 19 de diciembre."],
+    ["This trip was paid back with Oct 15 to Oct 20. Take back that paid mark first to change it.", "Este viaje se reembolsó con el pago del 15 de oct al 20 de oct. Primero hay que quitar esa marca de pagado para cambiarlo."],
   ])("reads %s", (english, spanish) => {
     expect(translateError("es", english)).toBe(spanish);
   });

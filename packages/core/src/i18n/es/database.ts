@@ -379,6 +379,10 @@ export const DATABASE_ERRORS: PatternTable = [
   ["Some of their hours in this period have already been paid with another period ({left} h are left to pay). Look again, then mark them paid.", "Una parte de sus horas de este período ya se pagó con otro período (quedan {left} h por pagar). Revisa de nuevo y luego marca el pago."],
   ["Their trips to pay back for this period have changed since you looked ({distance} now). Look again, then mark them paid.", "Sus viajes por reembolsar de este período cambiaron desde que lo viste (ahora {distance}). Revisa de nuevo y luego marca el pago."],
   ["{name} has pay on record. Turn them off instead.", "{name} tiene pagos registrados. Mejor desactiva a esa persona."],
+  // The pay marked paid for days that overlap (private.pay_line_paid_once): the days are written as the business's country writes them, "Oct 15"
+  ["{name} was also marked paid for {when} to {when2} after this, and that mark left out the days the two share as already paid. Take back that one first.", "A {name} también se le marcó el pago del {when} al {when2} después de esto, y esa marca dejó fuera los días que los dos períodos comparten como ya pagados. Primero quita esa marca."],
+  // A postcard campaign's pictures are kept a week after its last card (private.postcard_campaign_guard)
+  ["This campaign's cards were made less than 7 days ago, and Lob may still need its picture. It can be deleted from {longdate}.", "Las tarjetas de esta campaña se hicieron hace menos de 7 días, y puede que Lob todavía necesite su imagen. Se podrá eliminar a partir del {longdate}."],
   // private.referral_delete_guard
   ["This referral's credit is on invoice #{invoice}. Take it off first", "El crédito de este referido está en la factura #{invoice}. Quítalo primero"],
   // private.set_next_number (the kind is one of the four numbered things)
