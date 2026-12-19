@@ -257,7 +257,11 @@ function PostcardScreen() {
           confirmLabel: t("Mail {cards}", { cards }),
           typeToConfirm: String(count),
         })
-      : await confirm({ title: t("Make {cards} in test?", { cards }), body: t("This is a test key: Lob makes each card so you can see it in your Lob dashboard, but nothing is printed or mailed, and nothing is charged."), confirmLabel: t("Make {cards} in test", { cards }) });
+      : await confirm({
+          title: t.plural(count, { one: "Make {count} test postcard?", other: "Make {count} test postcards?" }, { count: n }),
+          body: t("This is a test key: Lob makes each card so you can see it in your Lob dashboard, but nothing is printed or mailed, and nothing is charged."),
+          confirmLabel: t.plural(count, { one: "Make {count} test postcard", other: "Make {count} test postcards" }, { count: n }),
+        });
     if (ok && mode) send.mutate({ count, mode, draft: draftAsSaved(draft) });
   };
 

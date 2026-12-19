@@ -26,7 +26,7 @@ import styles from "./Presence.module.css";
 import tabs from "./Tabs.module.css";
 import { SourceMark, sourceMark } from "./SourceMark";
 import { periodTotals, useWebStats, type Figure } from "./website";
-import { msg, t, T, english } from "@/lib/i18n";
+import { getLocale, msg, t, T, english } from "@/lib/i18n";
 
 /** `short` names it in the segmented control, where four have to fit a phone. */
 const FIGURES: Record<Figure, { label: string; short: string; chart: string }> = {
@@ -204,7 +204,7 @@ export function WebsiteSection() {
 }
 
 /** A label's first letter lowered, for mid-sentence composition ("Visitors" → "visitors"): safe for these noun labels, which never start with a proper noun. */
-const lowerFirst = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
+const lowerFirst = (words: string) => (getLocale() === "en" ? words.toLowerCase() : words.charAt(0).toLowerCase() + words.slice(1));
 
 /** The range named the way the picker's button names it: presets translated, custom already locale-formatted by core. */
 const rangeCaption = (range: ReportRange) => (range.key === "custom" ? range.label : presetWords(range.key));

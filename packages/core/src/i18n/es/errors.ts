@@ -1193,7 +1193,7 @@ export const ERRORS: PatternTable = [
   ["The front has to be a JPEG or PNG picture. Pick another.", "El frente tiene que ser una imagen JPEG o PNG. Elige otra."],
   ["No one in this audience has a complete mailing address.", "Nadie en esta audiencia tiene una dirección postal completa."],
   ["This mails one postcard to your own address, and Lob charges for it. Confirm to send it.", "Esto manda una postal a tu propia dirección, y Lob cobra por ella. Confirma para enviarla."],
-  ["That's five cards mailed to yourself this hour. Try again later.", "Eso son cinco tarjetas mandadas a ti mismo esta hora. Intenta más tarde."],
+  ["That's five cards mailed to yourself this hour. Try again later.", "Eso son cinco tarjetas enviadas a tu propia dirección en esta hora. Intenta más tarde."],
   ["Only a campaign being mailed can be stopped.", "Solo una campaña que se está mandando se puede detener."],
   ["Postcard campaigns are limited to {count} cards. Narrow the audience.", "Las campañas de postales están limitadas a {count} tarjetas. Acota la audiencia."],
   ["This mails {count} postcard and Lob charges for each. Confirm that number to send.", "Esto manda {count} postal y Lob cobra por cada una. Confirma ese número para enviar."],
@@ -1206,7 +1206,7 @@ export const ERRORS: PatternTable = [
   ["This page said no key, but the Lob key on file is a live key, so nothing was sent. Reload the page and check before sending.", "Esta página decía que no había clave, pero la clave de Lob registrada es real, así que no se envió nada. Recarga la página y revisa antes de enviar."],
   ["This page said no key, but the Lob key on file is a test key, so nothing was sent. Reload the page and check before sending.", "Esta página decía que no había clave, pero la clave de Lob registrada es de prueba, así que no se envió nada. Recarga la página y revisa antes de enviar."],
   // Social posts and review cards
-  ["That photo isn't OK to share.", "Esa foto no está OK para compartir."],
+  ["That photo isn't OK to share.", "Esa foto no está lista para compartir."],
   ["That photo couldn't be read.", "No se pudo leer esa foto."],
   ["That post isn't here.", "Esa publicación no está aquí."],
   ["This post can't be cancelled now.", "Esta publicación no se puede cancelar ahora."],
@@ -1221,7 +1221,7 @@ export const ERRORS: PatternTable = [
   ["This review has characters the card can't show yet.", "Esta reseña tiene caracteres que la tarjeta aún no puede mostrar."],
   ["This review names the client or their street, so it can't be posted.", "Esta reseña nombra al cliente o su calle, así que no se puede publicar."],
   ["One of the photos isn't here anymore.", "Una de las fotos ya no está aquí."],
-  ["One of the photos isn't marked OK to share.", "Una de las fotos no está marcada como OK para compartir."],
+  ["One of the photos isn't marked OK to share.", "Una de las fotos no está marcada como lista para compartir."],
   ["Pick a review.", "Elige una reseña."],
   ["Instagram needs a photo.", "Instagram necesita una foto."],
   ["Write what to post.", "Escribe qué publicar."],
@@ -1232,7 +1232,7 @@ export const ERRORS: PatternTable = [
   ["This sub is turned off. Turn them back on to send them a link.", "Este subcontratista está desactivado. Reactívalo para enviarle un enlace."],
   ["This sub is turned off. Turn them back on to give them a sign-in.", "Este subcontratista está desactivado. Reactívalo para darle acceso."],
   ["Couldn't look up their sign-in. Try again in a moment.", "No se pudo consultar su acceso. Intenta en un momento."],
-  ["Couldn't give them a sign-in. Ask your Crewtavo host to look into it.", "No se pudo darles acceso. Pídele a tu anfitrión de Crewtavo que lo revise."],
+  ["Couldn't give them a sign-in. Ask your Crewtavo host to look into it.", "No se pudo darles acceso. Pídele a quien administra tu Crewtavo que lo revise."],
   ["Couldn't make their sign-in. Try again in a moment.", "No se pudo crear su acceso. Intenta en un momento."],
   ["That email belongs to someone on your team. A sub needs their own email, or none.", "Ese correo pertenece a alguien de tu equipo. Un subcontratista necesita su propio correo, o ninguno."],
   ["Subcontractor not found.", "No se encontró el subcontratista."],
@@ -1248,9 +1248,9 @@ export const ERRORS: PatternTable = [
   // Social posts and review cards
   // Showcases
   // Subcontractors: sign-in links, uploads and offers
-  ["Google Business Profile isn't connected.", "El Perfil de Negocio de Google no está conectado."],
-  ["Google Business Profile isn't approved by Google yet.", "Google aún no aprueba el Perfil de Negocio de Google."],
-  ["Reconnect Google Business Profile in Apps.", "Reconecta el Perfil de Negocio de Google en Apps."],
+  ["Google Business Profile isn't connected.", "Google Business Profile no está conectado."],
+  ["Google Business Profile isn't approved by Google yet.", "Google aún no ha aprobado Google Business Profile."],
+  ["Reconnect Google Business Profile in Apps.", "Reconecta Google Business Profile en Apps."],
   ["Pick your location in Apps.", "Elige tu ubicación en Apps."],
   ["Google isn't answering just now. Crewtavo tries again.", "Google no responde por ahora. Crewtavo lo intenta de nuevo."],
 

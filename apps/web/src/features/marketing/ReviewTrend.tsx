@@ -8,11 +8,11 @@
 import { reviewTrend, type ReviewMonth } from "@crewtavo/core/reviews";
 import { TrendChart } from "../finance/Charts";
 import styles from "./Presence.module.css";
-import { t } from "@/lib/i18n";
+import { getLocale, t } from "@/lib/i18n";
 import { dateLocale } from "@/lib/format";
 
 export function ReviewTrend({ months, timeZone }: { months: ReviewMonth[]; timeZone: string }) {
-  const trend = reviewTrend(months, new Date(), timeZone, dateLocale());
+  const trend = reviewTrend(months, new Date(), timeZone, getLocale() === "en" ? "en-US" : dateLocale());
   const buckets = trend.map((m) => {
     const [year, month] = m.month.split("-").map(Number) as [number, number];
     const last = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);

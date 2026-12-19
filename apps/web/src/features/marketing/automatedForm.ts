@@ -176,12 +176,12 @@ export function emailsSentHint(s: { emails_sent_30d: number; automated_sent_30d?
   const oneOff = s.emails_sent_30d - automated;
   const parts = s.emails_sent_30d
     ? [
-        automated ? t.plural(automated, { one: "{count} automated", other: "{count} automated" }, { count: automated }) : null,
-        oneOff ? t("{count} from one-off campaigns", { count: oneOff }) : null,
+        automated ? t.plural(automated, { one: "{count} automated", other: "{count} automated" }, { count: automated.toLocaleString("en-US") }) : null,
+        oneOff ? t("{count} from one-off campaigns", { count: oneOff.toLocaleString("en-US") }) : null,
       ].filter(Boolean).join(", ")
     : t("None sent yet");
   return t("{parts} · {unsubscribed}", {
     parts,
-    unsubscribed: t.plural(s.opted_out, { one: "{count} unsubscribed", other: "{count} unsubscribed" }, { count: s.opted_out }),
+    unsubscribed: t.plural(s.opted_out, { one: "{count} unsubscribed", other: "{count} unsubscribed" }, { count: s.opted_out.toLocaleString("en-US") }),
   });
 }

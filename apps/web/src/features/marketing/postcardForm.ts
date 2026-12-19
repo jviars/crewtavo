@@ -49,7 +49,7 @@ export function audienceCsvRows(rows: readonly AudienceRow[]): { rows: Array<Rec
   ];
   const line = (r: AudienceRow) => ({
     name: r.display_name,
-    gets: r.left_out ? "No" : "Yes",
+    gets: r.left_out ? t("No") : t("Yes"),
     line1: r.address?.line1 ?? "",
     line2: r.address?.line2 ?? "",
     city: r.address?.city ?? "",

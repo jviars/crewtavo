@@ -16,8 +16,10 @@ export interface ClientShowcase {
 export function clientShowcaseWords(showcases: readonly Pick<ClientShowcase, "status">[]): string {
   if (!showcases.length) return "";
   const live = showcases.filter((s) => s.status === "published").length;
-  if (showcases.length === 1) return `1 showcase, ${live ? "published" : t("not published")}`;
-  return `${showcases.length} showcases, ${live || "none"} published`;
+  if (showcases.length === 1) return live ? t("1 showcase, published") : t("1 showcase, not published");
+  return live
+    ? t("{count} showcases, {live} published", { count: showcases.length, live })
+    : t("{count} showcases, none published", { count: showcases.length });
 }
 
 /**

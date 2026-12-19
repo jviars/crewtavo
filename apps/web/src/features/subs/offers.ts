@@ -128,7 +128,7 @@ export function offerChip(p: OfferState, payee: Payee, now: Date = new Date()): 
  */
 export function offerLine(p: OfferState, timeZone: string, now: Date = new Date()): string | null {
   const when = (at: string | null | undefined) => (at ? formatDate(dateIn(at, timeZone)) : "");
-  const reason = p.decline_reason ? ` "${p.decline_reason}"` : "";
+  const said = p.decline_reason ? ` ${t("They said: {reason}.", { reason: `"${p.decline_reason}"` })}` : "";
   if (isChangeOffer(p)) {
     const prices = `${moneyShort(p.total, moneyCurrency())} (agreed ${moneyShort(p.accepted_snapshot?.total, moneyCurrency())})`;
     if (ranOut(p, now)) return t("They didn't answer the new price of {prices} in time, so the price they agreed stands.", { prices });
@@ -136,20 +136,20 @@ export function offerLine(p: OfferState, timeZone: string, now: Date = new Date(
   }
   switch (p.status) {
     case "offered":
-      if (ranOut(p, now)) return `They didn't answer by ${formatDateTime(p.respond_by!, timeZone)}.`;
-      return p.respond_by ? `Sent ${when(p.offered_at)}. They answer by ${formatDateTime(p.respond_by, timeZone)}.` : `Sent ${when(p.offered_at)}. No deadline.`;
+      if (ranOut(p, now)) return t("They didn't answer by {when}.", { when: formatDateTime(p.respond_by!, timeZone) });
+      return p.respond_by ? t("Sent {when}. They answer by {by}.", { when: when(p.offered_at), by: formatDateTime(p.respond_by, timeZone) }) : t("Sent {when}. No deadline.", { when: when(p.offered_at) });
     case "declined":
-      return `They declined it ${when(p.answered_at)}.${reason ? ` They said:${reason}.` : ""}`;
+      return `${t("They declined it {when}.", { when: when(p.answered_at) })}${said}`;
     case "expired":
-      return p.respond_by ? `They didn't answer by ${formatDateTime(p.respond_by, timeZone)}.` : "They didn't answer in time.";
+      return p.respond_by ? t("They didn't answer by {when}.", { when: formatDateTime(p.respond_by, timeZone) }) : t("They didn't answer in time.");
     case "withdrawn":
-      return `You withdrew the offer ${when(p.answered_at)}.`;
+      return t("You withdrew the offer {when}.", { when: when(p.answered_at) });
     case "accepted":
       // A new price that wasn't taken leaves the pay agreed at the old one.
-      if (p.offer_outcome === "declined") return `They declined the new price ${when(p.answered_at)}, so the price they agreed stands.${reason ? ` They said:${reason}.` : ""}`;
-      if (p.offer_outcome === "expired") return `They didn't answer the new price in time, so the price they agreed stands.`;
-      if (p.offer_outcome === "withdrawn") return `You withdrew the new price ${when(p.answered_at)}. The price they agreed stands.`;
-      if (p.offer_outcome === "accepted" && p.answered_at) return `They accepted ${when(p.answered_at)}.`;
+      if (p.offer_outcome === "declined") return `${t("They declined the new price {when}, so the price they agreed stands.", { when: when(p.answered_at) })}${said}`;
+      if (p.offer_outcome === "expired") return t("They didn't answer the new price in time, so the price they agreed stands.");
+      if (p.offer_outcome === "withdrawn") return t("You withdrew the new price {when}. The price they agreed stands.", { when: when(p.answered_at) });
+      if (p.offer_outcome === "accepted" && p.answered_at) return t("They accepted {when}.", { when: when(p.answered_at) });
       return null;
     default:
       return null;
@@ -193,13 +193,13 @@ export function offerActions(p: OfferState, signIns: number | null | undefined, 
 export function offerActionLabel(action: "send" | "withdraw" | "change" | "other", p: OfferState): string {
   switch (action) {
     case "send":
-      return "Send offer";
+      return t("Send offer");
     case "withdraw":
-      return isChangeOffer(p) ? "Withdraw new price" : "Withdraw offer";
+      return isChangeOffer(p) ? t("Withdraw new price") : t("Withdraw offer");
     case "change":
-      return "Change price";
+      return t("Change price");
     case "other":
-      return "Offer someone else";
+      return t("Offer someone else");
   }
 }
 

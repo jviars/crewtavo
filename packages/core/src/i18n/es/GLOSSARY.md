@@ -596,7 +596,7 @@ does. PDFs of orders are business documents for the supplier and stay as they ar
 | Subcontractor / sub | Subcontratista | Already in the main table; the screen is "Subcontratistas" |
 | Paperwork | Documentación | A sub's W-9, insurance and licenses together |
 | W-9, 1099, 1099-NEC | W-9, 1099, 1099-NEC | IRS form names stay in English |
-| Workers' comp | Workers' comp | The insurance line stays in English, as US trade Spanish does |
+| Workers' comp | Compensación laboral | The catalog says it in full everywhere ("certificado de compensación laboral"); in a sentence "la compensación laboral" |
 | Liability insurance | Seguro de responsabilidad civil | |
 | Certificate (of insurance) | Certificado | "Certificado registrado" for one on file |
 | Verify (a document) | Verificar | The office marks it checked: "verificado" |

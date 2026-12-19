@@ -139,17 +139,17 @@ export function payActions(status: string, payee: Payee): PayAction[] {
 export function actionLabel(action: PayAction, payee: Payee, signIns?: number | null): string {
   switch (action) {
     case "accept":
-      return payee === "sub" && (signIns ?? 0) > 0 ? "Agree and put them on the job" : "Agree to this pay";
+      return payee === "sub" && (signIns ?? 0) > 0 ? t("Agree and put them on the job") : t("Agree to this pay");
     case "done":
-      return "Mark work done";
+      return t("Mark work done");
     case "paid":
-      return "Mark paid";
+      return t("Mark paid");
     case "unpaid":
-      return "Take back paid";
+      return t("Take back paid");
     case "cancel":
-      return "Cancel pay";
+      return t("Cancel pay");
     case "delete":
-      return "Delete";
+      return t("Delete");
   }
 }
 

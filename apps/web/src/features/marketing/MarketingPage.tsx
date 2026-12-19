@@ -136,7 +136,7 @@ export function campaignRowWhen(
   c: { status: string; sent_count: number; failed_count: number; recipients_count: number; finished_at: string | null; scheduled_at: string | null; created_at: string },
   withResults: boolean,
 ): string {
-  const failed = c.failed_count ? t.plural(c.failed_count, { one: "{count} failed", other: "{count} failed" }, { count: c.failed_count.toLocaleString(), context: "campaign emails" }) : null;
+  const failed = c.failed_count ? t.plural(c.failed_count, { one: "{count} failed", other: "{count} failed" }, { count: c.failed_count, context: "campaign emails" }) : null;
   if (c.status === "sent") {
     if (withResults) return [t("Sent {when}", { when: formatDate(c.finished_at) }), failed].filter(Boolean).join(" · ");
     return failed
@@ -220,7 +220,7 @@ function Campaigns() {
                   avatar={false}
                   subject={c.subject || t("No subject yet")}
                   // When, then what it brought in: on a phone that's a line of its own, so neither is cut short.
-                  meta={drawn ? [c.status === "sent" ? t("Sent {when}", { when: formatDate(c.finished_at) }) : campaignRowWhen(c, true), t.plural(r!.sent, { one: "{count} email", other: "{count} emails" }, { count: r!.sent.toLocaleString() }), c.failed_count ? t.plural(c.failed_count, { one: "{count} failed", other: "{count} failed" }, { count: c.failed_count.toLocaleString(), context: "campaign emails" }) : null] : [campaignRowWhen(c, Boolean(results.data)), r ? <span className="meta-break">{resultsSummary(r)}</span> : null]}
+                  meta={drawn ? [c.status === "sent" ? t("Sent {when}", { when: formatDate(c.finished_at) }) : campaignRowWhen(c, true), t.plural(r!.sent, { one: "{count} email", other: "{count} emails" }, { count: r!.sent.toLocaleString() }), c.failed_count ? t.plural(c.failed_count, { one: "{count} failed", other: "{count} failed" }, { count: c.failed_count, context: "campaign emails" }) : null] : [campaignRowWhen(c, Boolean(results.data)), r ? <span className="meta-break">{resultsSummary(r)}</span> : null]}
                   aside={
                     <>
                       {drawn && <span className={cx(styles.rowResults, styles.onWide)}><OpenBar r={r!} /><CampaignBooked r={r!} /></span>}

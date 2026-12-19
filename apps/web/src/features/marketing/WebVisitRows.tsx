@@ -1,12 +1,12 @@
 import { CHANNEL_LABELS } from "@crewtavo/core/analytics";
 import { Fact } from "@/components/ui/Section";
 import type { WebVisit } from "./website";
-import { t } from "@/lib/i18n";
+import { getLocale, t } from "@/lib/i18n";
 
 /** Where the visit came from, in words: "Google (search), campaign spring". */
 const cameFrom = (visit: WebVisit) => {
   const label = visit.channel !== "direct" && CHANNEL_LABELS[visit.channel] ? t(CHANNEL_LABELS[visit.channel]) : null;
-  const lowered = label ? label.charAt(0).toLowerCase() + label.slice(1) : null;
+  const lowered = label ? (getLocale() === "en" ? label.toLowerCase() : label.charAt(0).toLowerCase() + label.slice(1)) : null;
   const source = lowered ? t("{source} ({channel})", { source: visit.source, channel: lowered }) : visit.source;
   return visit.campaign ? t("{source}, campaign {campaign}", { source, campaign: visit.campaign }) : source;
 };
