@@ -16,6 +16,7 @@ import { NO_AUTH_MAIL, sealAuthToken } from "../src/lib/signInGuard";
 import { BIGGER_THAN_SAID, LINK_RUN_OUT, UPLOADS_PAUSED, type PublicUploads, type UploadRecord } from "../src/lib/publicUploads";
 import { COUNTED_EVERY, forgetStorageUsage, ONE_REQUEST, type StorageSnapshot } from "../src/lib/storageLimits";
 import { STORAGE_PAUSED } from "../src/services/storageBucket";
+import { eventStillStarting, NOT_ANSWERING, STILL_STARTING, stillStarting } from "@crewtavo/core/stillStarting";
 
 // Whether a storage move has uploads turned away right now (services/storageBucket.ts).
 const pause = vi.hoisted(() => ({ on: false }));
@@ -921,5 +922,35 @@ describe("what the Data API and Auth take", () => {
     expect((await send("/auth/v1/token?grant_type=refresh_token", { body: JSON.stringify({ refresh_token: "r" }) })).status).toBe(200);
     expect((await register("/auth/v1/oauth/clients/register", key("service_role"))).status).toBe(200);
     expect(reached).toEqual(["POST /oauth/clients/register", "POST /token?grant_type=refresh_token", "POST /oauth/clients/register"]);
+  });
+});
+
+describe("a service behind the gateway that doesn't answer", () => {
+  // Nothing listens on port 1, so every request to it fails at once.
+  const nobody = "http://127.0.0.1:1";
+  const down = (upFor: number) => gateway(env, { auth: nobody, rest: nobody, storage: nobody }, { upFor: () => upFor });
+  const said = async (res: Response) => ((await res.json()) as { message: string }).message;
+
+  it("is still starting just after the server starts, which isn't reported", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const path of ["/rest/v1/clients", "/auth/v1/user", "/storage/v1/object/files/co/a.pdf"]) {
+      const res = await down(20_000).request(path, {}, from);
+      expect(res.status, path).toBe(503);
+      const message = await said(res);
+      expect(message, path).toBe(STILL_STARTING);
+      expect(stillStarting(new Error(message))).toBe(true);
+    }
+  });
+
+  it("isn't answering once the server has been up an hour, which is reported like any error", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const path of ["/rest/v1/clients", "/auth/v1/user", "/storage/v1/object/files/co/a.pdf"]) {
+      const res = await down(60 * 60_000).request(path, {}, from);
+      expect(res.status, path).toBe(503);
+      const message = await said(res);
+      expect(message, path).toBe(NOT_ANSWERING);
+      expect(stillStarting(new Error(message))).toBe(false);
+      expect(eventStillStarting({ exception: { values: [{ type: "Error", value: message }] } })).toBe(false);
+    }
   });
 });

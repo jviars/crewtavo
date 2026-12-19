@@ -276,7 +276,18 @@ export function spanishLine(text: string): string {
     .replace(/\b(\d[\d,.]*) days?\b/g, (_, n: string) => `${n} ${n === "1" ? "día" : "días"}`);
 }
 
+/**
+ * The longest text tried against the shapes. A shape with several captures can take seconds to give
+ * up on a long text that is none of them (each capture tries every split), so a longer text is left
+ * as it came. What the shapes are for stays far below it: the longest, with a long name, a list of
+ * names or an address in each capture, is under 900 characters. At this length, the slowest text
+ * built from a shape's own words took under 20 ms to go through its whole table; at 4,000
+ * characters one shape alone took over a second.
+ */
+const MAX_SHAPED = 1500;
+
 function apply(locale: Locale, text: string, compiled: Compiled[], label = false): string | null {
+  if (text.length > MAX_SHAPED) return null;
   const words = tables[locale]?.words ?? {};
   for (const { re, translation } of compiled) {
     const found = text.match(re);

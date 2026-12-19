@@ -104,6 +104,7 @@ export default {
 
   // stillStarting.ts
   "This part of Crewtavo is still starting. Try again in a moment.": "Esta parte de Crewtavo todavía se está iniciando. Inténtalo de nuevo en un momento.",
+  "This part of Crewtavo isn't answering. Try again in a moment.": "Esta parte de Crewtavo no está respondiendo. Inténtalo de nuevo en un momento.",
 
   // visitExtras.ts
   "Billed once, added to the month's invoice after the visit is done.": "Se cobra una sola vez y se agrega a la factura del mes cuando termina la visita.",

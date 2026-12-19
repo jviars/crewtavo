@@ -196,6 +196,17 @@ describe("text written in English, read by its shape", () => {
     expect(translateNotice("es", { kind: "schedule", title: "Something no table knows", body: null })).toEqual({ kind: "schedule", title: "Something no table knows", body: null });
     expect(translateError("es", "A message no table knows")).toBe("A message no table knows");
   });
+
+  it("reads a long sentence by its shape, and leaves one too long to be any of them as it came", () => {
+    // Thirty people with long names: longer than anything the shapes are written for, and still read.
+    const names = Array.from({ length: 30 }, (_, i) => `Alexandra Montgomery-Fitzgerald ${i}`).join(", ");
+    expect(names.length).toBeGreaterThan(1000);
+    expect(translateError("es", `Add an email address for ${names} first.`)).toBe(`Agrega primero un correo para ${names}.`);
+    // Past the limit no shape is tried, since one with several captures can take seconds to give up
+    // on a long text: even a sentence of a known shape comes back as it came.
+    const more = `${names}, ${names}`;
+    expect(translateError("es", `Add an email address for ${more} first.`)).toBe(`Add an email address for ${more} first.`);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
