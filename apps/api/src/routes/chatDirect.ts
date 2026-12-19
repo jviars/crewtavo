@@ -6,6 +6,7 @@
  * (supabase/migrations/20261129101000_chat_direct_messages.sql).
  */
 import { ADMINS, isChatColor } from "@crewtavo/core";
+import { msg } from "@crewtavo/core/i18n";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -38,7 +39,7 @@ chatDirect.get("/chat/direct/people", requireUser, requireCompany(), async (c) =
 
 /** The conversation with these people: the one there already is, or a new one. */
 chatDirect.post("/chat/direct", requireUser, requireCompany(), async (c) => {
-  const body = await readJson(c, z.object({ people: z.array(uuid).min(1, "Pick someone to message.").max(8, "A conversation can have up to 8 people besides you.") }));
+  const body = await readJson(c, z.object({ people: z.array(uuid).min(1, msg("Pick someone to message.")).max(8, msg("A conversation can have up to 8 people besides you.")) }));
   const { db, companyId, userId } = c.var;
   await requireOn(c);
   if (!(await chatSwitches(c.env, companyId)).direct) throw new HttpError(409, OFF);

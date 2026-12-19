@@ -3,7 +3,7 @@
  * from the database (each person sees only their own); an answer streams from the API as it's
  * written, into the same cache the thread reads, so a page or panel that opens mid-answer shows it.
  */
-import { t } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 import type { AiLimit } from "@crewtavo/core/assistants";
 import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMessage, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -162,7 +162,7 @@ export function useAnswering(chatId: string | null) {
 const failures = new Map<string, string>();
 
 export function useFailure(answerId: string) {
-  return useSyncExternalStore(subscribe, () => failures.get(answerId) ?? null);
+  return useSyncExternalStore(subscribe, () => failures.get(answerId) ?? null, () => null);
 }
 
 /** What the person last picked, kept on this device for every chat. */
@@ -242,7 +242,7 @@ const previews = new Map<string, string>();
  */
 export async function attach(company: string, user: string, file: File, preview?: string): Promise<ChatFile> {
   const kind = chatFileKind(file);
-  if (kind !== "photo" && file.size > CHAT_FILE_BYTES) throw new Error(`${file.name} is larger than ${CHAT_FILE_BYTES / 1024 / 1024} MB.`);
+  if (kind !== "photo" && file.size > CHAT_FILE_BYTES) throw new Error(t("{name} is larger than {mb} MB.", { name: file.name, mb: CHAT_FILE_BYTES / 1024 / 1024 }));
   const path = await uploadFile(company, `ai-chat/${user}`, file);
   if (preview) previews.set(path, preview);
   return { path, name: file.name, type: kind === "photo" ? storedType(path, file) : file.type, size: file.size };
@@ -274,7 +274,7 @@ export const modelContext = (tokens: number | undefined) => (!tokens ? "" : toke
 
 /** The server sends something every quarter minute while it answers (routes/assistant.ts); this long with nothing is a connection that died without saying so. */
 const QUIET_MS = 50_000;
-const DROPPED = "The connection dropped. If it was still answering, the answer shows here when it's done.";
+const DROPPED = msg("The connection dropped. If it was still answering, the answer shows here when it's done.");
 
 /** POSTs to the API and hands each server-sent event to `handle` until the answer is done. */
 async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent) => void) {
@@ -289,10 +289,10 @@ async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent
   };
   let res = await post().catch(() => null);
   if (res?.status === 401 && (await refreshSignIn()) === "ok") res = await post().catch(() => null);
-  if (!res) throw new ApiError("You're offline. Check your connection and try again.", 0, "network");
+  if (!res) throw new ApiError(t("You're offline. Check your connection and try again."), 0, "network");
   if (!res.ok || !res.body) {
     const json = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new ApiError(json.error ?? "Something went wrong. Try again.", res.status);
+    throw new ApiError(json.error ?? t("Something went wrong. Try again."), res.status);
   }
   // Every chunk, the server's quiet "still here" included, puts the timer off.
   let quiet = setTimeout(() => gone.abort(), QUIET_MS);
@@ -306,7 +306,7 @@ async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent
   try {
     await readEvents(res.body.pipeThrough(heard), (event) => handle(event as unknown as ChatEvent));
   } catch (error) {
-    if (gone.signal.aborted) throw new ApiError(DROPPED, 0, "network");
+    if (gone.signal.aborted) throw new ApiError(t(DROPPED), 0, "network");
     throw error;
   } finally {
     clearTimeout(quiet);
@@ -444,25 +444,51 @@ export function useRecordContext(pathname: string): ChatContext | null {
       switch (kind) {
         case "job": {
           const row = unwrap(await db.from("jobs").select("number, title").eq("id", id!).single());
-          return `Job #${row.number}${row.title ? ` · ${row.title}` : ""}`;
+          return `Job #${row.number}${row.title ? ` · ${row.title}` : ""}`; // i18n-ignore: the model is told this label, and a chat keeps it; contextWords puts it into the screen's language
         }
         case "client":
           return unwrap(await db.from("clients").select("display_name").eq("id", id!).single()).display_name ?? "This client";
         case "quote": {
           const row = unwrap(await db.from("quotes").select("number, title").eq("id", id!).single());
-          return `Quote #${row.number}${row.title ? ` · ${row.title}` : ""}`;
+          return `Quote #${row.number}${row.title ? ` · ${row.title}` : ""}`; // i18n-ignore: the model is told this label, and a chat keeps it; contextWords puts it into the screen's language
         }
         case "invoice": {
           const row = unwrap(await db.from("invoices").select("number, subject").eq("id", id!).single());
-          return `Invoice #${row.number}${row.subject ? ` · ${row.subject}` : ""}`;
+          return `Invoice #${row.number}${row.subject ? ` · ${row.subject}` : ""}`; // i18n-ignore: the model is told this label, and a chat keeps it; contextWords puts it into the screen's language
         }
         default: {
           const row = unwrap(await db.from("requests").select("number, title").eq("id", id!).single());
-          return `Request #${row.number}${row.title ? ` · ${row.title}` : ""}`;
+          return `Request #${row.number}${row.title ? ` · ${row.title}` : ""}`; // i18n-ignore: the model is told this label, and a chat keeps it; contextWords puts it into the screen's language
         }
       }
     },
   });
   if (!kind || !id) return null;
-  return { kind, id, label: (data ?? `This ${kind}`).slice(0, 120) };
+  return { kind, id, label: (data ?? `This ${kind}`).slice(0, 120) }; // i18n-ignore: the model is told this label, and a chat keeps it; contextWords puts it into the screen's language
+}
+
+/**
+ * A context's label as the person reads it. The label itself stays English (it is what the model is told and
+ * what a chat keeps), so this puts only its fixed words into the screen's language; a title stays as typed.
+ */
+export function contextWords(context: Pick<ChatContext, "label">): string {
+  const found = /^(Job|Quote|Invoice|Request) #(\d+)([\s\S]*)$/.exec(context.label);
+  if (found) {
+    const number = found[2]!;
+    const named = found[1] === "Job" ? t("Job #{number}", { number }) : found[1] === "Quote" ? t("Quote #{number}", { number }) : found[1] === "Invoice" ? t("Invoice #{number}", { number }) : t("Request #{number}", { number });
+    return `${named}${found[3]}`;
+  }
+  switch (context.label) {
+    case "This client": return t("This client");
+    case "This job": return t("This job");
+    case "This quote": return t("This quote");
+    case "This invoice": return t("This invoice");
+    case "This request": return t("This request");
+    default: return context.label;
+  }
+}
+
+/** A model's note for the menu, in the language of the screen: a size is kept, and "On your own server" and the rest are put into Spanish piece by piece ("8B · On your own server"). */
+export function modelAbout(about: string | undefined): string {
+  return (about ?? "").split(" · ").map((part) => t(part)).join(" · ");
 }

@@ -55,4 +55,13 @@ export const API_ERRORS: PatternTable = [
   ["{file} is too large. Each file can be up to {size} MB.", "{file} es demasiado grande. Cada archivo puede pesar hasta {size} MB."],
   // The default storage limit's basis as saved (services/storageUsage.ts, core storage.ts defaultStorageLimit), read on Settings → Storage
   ["{percent}% of your {size} volume", "{percent}% de tu volumen de {size}"],
+
+  // Tavo, the AI chat: what a problem with the AI service says (services/assistantChat.ts problemWords), with the model's name
+  ["The Claude key can't use {model}. Pick another model.", "La clave de Claude no puede usar {model}. Elige otro modelo."],
+  ["Your ChatGPT plan can't use {model} anymore. Pick another model.", "Tu plan de ChatGPT ya no puede usar {model}. Elige otro modelo."],
+  ["The OpenAI key can't use {model}. Pick another model.", "La clave de OpenAI no puede usar {model}. Elige otro modelo."],
+  ["OpenRouter turned this ask down for {model}. Pick another model.", "OpenRouter rechazó esta pregunta para {model}. Elige otro modelo."],
+  ["{model} couldn't take this ask through OpenRouter. Pick another model.", "{model} no pudo recibir esta pregunta por OpenRouter. Elige otro modelo."],
+  ["{model} isn't answering through OpenRouter right now. Try again, or pick another model.", "{model} no está respondiendo por OpenRouter en este momento. Intenta de nuevo o elige otro modelo."],
+  ["You've reached your ChatGPT plan's usage limit for now (see {url}). Try again later, or pick another model.", "Llegaste al límite de uso de tu plan de ChatGPT por ahora (consulta {url}). Intenta más tarde o elige otro modelo."],
 ];

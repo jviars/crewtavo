@@ -20,6 +20,7 @@
 import { CHAT_MAX_CHARS, chatPlainText, levelLabel, TAVO_NAME, TAVO_TOKEN, toEditable, type ChatTavo } from "@crewtavo/core";
 import { type ChatEvent, type ChatMessage } from "@crewtavo/core/assistantChat";
 import { formatter } from "@crewtavo/core/format";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -103,7 +104,7 @@ async function answer(c: Context<AppEnv>, asked: ChatMessageOut, settings: TavoS
     p = inChat(await prepare(c, settings));
   } catch (error) {
     // AI off, not for their role, none set up, or past their budget: said in the chat, never silently.
-    return reply.end(error instanceof HttpError ? error.message : NO_ANSWER, error);
+    return reply.end(translateError(c.var.locale ?? "en", error instanceof HttpError ? error.message : NO_ANSWER), error);
   }
   reply.origin = p.origin;
   let chatId: string | null = null;
@@ -135,7 +136,7 @@ async function answer(c: Context<AppEnv>, asked: ChatMessageOut, settings: TavoS
     await reply.finish(a, place, userId, stopped.aborted);
   } catch (error) {
     if (chatId) letGo(chatId);
-    await reply.end(error instanceof HttpError ? error.message : NO_ANSWER, error);
+    await reply.end(translateError(c.var.locale ?? "en", error instanceof HttpError ? error.message : NO_ANSWER), error);
   }
 }
 
@@ -487,7 +488,7 @@ chatTavo.post("/chat/tavo/:id/decide", requireUser, requireCompany(), async (c) 
       try {
         await decide(turnFor(c, p, model, upTo(rows, question.id), answer, reply.emit, stopped), new Set(body.approve));
       } catch (error) {
-        return reply.end(error instanceof HttpError ? error.message : NO_ANSWER, error);
+        return reply.end(translateError(c.var.locale ?? "en", error instanceof HttpError ? error.message : NO_ANSWER), error);
       } finally {
         letGo(chatId);
       }

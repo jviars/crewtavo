@@ -7,6 +7,7 @@
  * past the limit an owner or admin set for their role (AiLimit), and an owner or admin can keep it
  * to looking things up, or turn it off, for everyone under Settings → AI assistants.
  */
+import { msg } from "./i18n";
 import { isMoneyArea, type AiLimit, type AssistantArea } from "./assistants";
 
 /**
@@ -168,9 +169,9 @@ export function chatAliases(assistants: { aliases?: unknown } | null | undefined
 
 /** The Claude models it offers, best first. ChatGPT's come from the company's key (Apps → ChatGPT). */
 export const CLAUDE_CHAT_MODELS: readonly ChatModel[] = [
-  { id: "claude-opus-5-5", service: "claude", name: "Opus 5.5", about: "Best for big jobs: quotes, reports, setting things up" },
-  { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "Quick and capable, for most asks" },
-  { id: "claude-haiku-5-5", service: "claude", name: "Haiku 5.5", about: "Fastest, for quick look-ups" },
+  { id: "claude-opus-5-5", service: "claude", name: "Opus 5.5", about: msg("Best for big jobs: quotes, reports, setting things up") },
+  { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: msg("Quick and capable, for most asks") },
+  { id: "claude-haiku-5-5", service: "claude", name: "Haiku 5.5", about: msg("Fastest, for quick look-ups") },
 ];
 export const DEFAULT_CLAUDE_CHAT_MODEL = "claude-sonnet-5-5";
 

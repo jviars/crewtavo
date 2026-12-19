@@ -5,6 +5,7 @@
  * (supabase/migrations/20261129101200_chat_notification_settings.sql).
  */
 import { isTimeZoneName } from "@crewtavo/core";
+import { msg } from "@crewtavo/core/i18n";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -47,7 +48,7 @@ chatPrefs.get("/chat/quiet", requireUser, requireCompany(), async (c) => {
   return c.json({ quiet: row, company_time_zone: company.data?.timezone ?? "UTC" });
 });
 
-const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 21:00.");
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, msg("Use a time like 21:00."));
 
 chatPrefs.put("/chat/quiet", requireUser, requireCompany(), async (c) => {
   const body = await readJson(
@@ -57,7 +58,7 @@ chatPrefs.put("/chat/quiet", requireUser, requireCompany(), async (c) => {
       starts: clock,
       ends: clock,
       days: z.array(z.number().int().min(0).max(6)).max(7),
-      time_zone: z.string().max(64).refine(isTimeZoneName, "Pick a time zone from the list.").nullable(),
+      time_zone: z.string().max(64).refine(isTimeZoneName, msg("Pick a time zone from the list.")).nullable(),
     }),
   );
   const { db, companyId, userId } = c.var;

@@ -15,6 +15,7 @@ import { isAppPath, sanitizeHtml } from "@/lib/html";
 import { useSession } from "@/lib/session";
 import { useFailure, useFileLinks } from "./data";
 import styles from "./assistant.module.css";
+import { t } from "@/lib/i18n";
 
 export interface ThreadActions {
   retry: (answer: ChatMessage) => void;
@@ -71,7 +72,7 @@ function SentFiles({ files }: { files: ChatFile[] }) {
       {photos.length > 0 && (
         <div className={styles.sentPhotos} data-many={photos.length > 1 || undefined}>
           {photos.map((f) => (
-            <button key={f.path} type="button" onClick={() => setOpen(f)} aria-label={`Open ${f.name}`}>
+            <button key={f.path} type="button" onClick={() => setOpen(f)} aria-label={t("Open {name}", { name: f.name })}>
               {links[f.path] && <img src={links[f.path]} alt={f.name} loading="lazy" />}
             </button>
           ))}
@@ -101,7 +102,7 @@ export function Asking({ text, files = [] }: { text: string; files?: ChatFile[] 
   );
 }
 
-function Working({ label = "Thinking" }: { label?: string }) {
+function Working({ label = t("Thinking") }: { label?: string }) {
   return (
     <p className={styles.working} role="status">
       {label}
@@ -129,7 +130,7 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
         <Thought answer={answer} working={working} />
         <Steps answer={answer} working={working} />
         {html && <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} />}
-        {working && !answer.text && !(answer.thought?.text && !answer.steps.length) && <Working label={answer.steps.length ? "Working" : "Thinking"} />}
+        {working && !answer.text && !(answer.thought?.text && !answer.steps.length) && <Working label={answer.steps.length ? t("Working") : t("Thinking")} />}
         {settled.length > 0 && (
           <ul className={styles.settled}>
             {settled.map((change) => (
@@ -141,24 +142,24 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
         {(answer.state === "failed" || stale) && (
           <p className={styles.failed}>
             <Icon name="alertCircle" size={16} />
-            <span>{failure ?? (answer.text ? "It stopped before it finished." : "This answer stopped before it finished. Try again.")}</span>
+            <span>{failure ?? (answer.text ? t("It stopped before it finished.") : t("This answer stopped before it finished. Try again."))}</span>
           </p>
         )}
         {!working && answer.state !== "waiting" && (
           <div className={styles.acts}>
             {answer.text && <CopyButton text={answer.text} />}
             {last && (
-              <button type="button" className={styles.iconButton} onClick={() => actions.retry(answer)} disabled={busy} aria-label="Ask again" title="Ask again">
+              <button type="button" className={styles.iconButton} onClick={() => actions.retry(answer)} disabled={busy} aria-label={t("Ask again")} title={t("Ask again")}>
                 <Icon name="refresh" size={16} />
               </button>
             )}
             {last && tries.length > 1 && (
               <span className={styles.versions}>
-                <button type="button" className={styles.iconButton} onClick={() => actions.show(tries[at - 1]!)} disabled={busy || at === 0} aria-label="Earlier try">
+                <button type="button" className={styles.iconButton} onClick={() => actions.show(tries[at - 1]!)} disabled={busy || at === 0} aria-label={t("Earlier try")}>
                   <Icon name="chevronLeft" size={14} />
                 </button>
                 <span>{at + 1} / {tries.length}</span>
-                <button type="button" className={styles.iconButton} onClick={() => actions.show(tries[at + 1]!)} disabled={busy || at === tries.length - 1} aria-label="Later try">
+                <button type="button" className={styles.iconButton} onClick={() => actions.show(tries[at + 1]!)} disabled={busy || at === tries.length - 1} aria-label={t("Later try")}>
                   <Icon name="chevronRight" size={14} />
                 </button>
               </span>
@@ -174,8 +175,10 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
 /** "Thought for 12s": 0.4s is "a moment", a minute and more "1m 5s". */
 export function thoughtFor(ms: number): string {
   const s = Math.round(ms / 1000);
-  if (s < 1) return "Thought for a moment";
-  return s < 60 ? `Thought for ${s}s` : `Thought for ${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ""}`;
+  if (s < 1) return t("Thought for a moment");
+  if (s < 60) return t("Thought for {seconds}s", { seconds: s });
+  const minutes = Math.floor(s / 60);
+  return s % 60 ? t("Thought for {minutes}m {seconds}s", { minutes, seconds: s % 60 }) : t("Thought for {minutes}m", { minutes });
 }
 
 /** What it thought before answering (the service's summary of it), folded to one line as ChatGPT does. */
@@ -189,7 +192,7 @@ function Thought({ answer, working }: { answer: ChatMessage; working: boolean })
   return (
     <>
       <button type="button" className={styles.did} aria-expanded={open} onClick={() => setOpen(!open)} disabled={!thought.text} data-working={thinking || undefined}>
-        <span>{thinking ? "Thinking…" : thoughtFor(thought.ms)}</span>
+        <span>{thinking ? t("Thinking…") : thoughtFor(thought.ms)}</span>
         {thought.text && <Icon name="chevronRight" size={14} className={styles.chevron} />}
       </button>
       {open && <div className={`prose ${styles.prose} ${styles.thought}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} />}
@@ -202,7 +205,7 @@ function Steps({ answer, working }: { answer: ChatMessage; working: boolean }) {
   const [open, setOpen] = useState(false);
   const steps = answer.steps;
   if (!steps.length) return null;
-  const summary = working ? steps.at(-1)!.label : steps.length === 1 ? steps[0]!.label : `${steps[0]!.label} and ${steps.length - 1} more`;
+  const summary = working ? steps.at(-1)!.label : steps.length === 1 ? steps[0]!.label : t("{label} and {count} more", { label: steps[0]!.label, count: steps.length - 1 });
   return (
     <>
       <button type="button" className={styles.did} aria-expanded={open} onClick={() => setOpen(!open)} data-working={working || undefined}>
@@ -235,16 +238,16 @@ function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: bo
     return next;
   });
   return (
-    <section className={styles.ask} aria-label="Needs your OK">
+    <section className={styles.ask} aria-label={t("Needs your OK")}>
       <header className={styles.askHead}>
         <Icon name="alertCircle" size={16} />
-        <span>Needs your OK</span>
-        <span className={styles.askCount}>{several ? `${changes.length} changes` : "1 change"}</span>
+        <span>{t("Needs your OK")}</span>
+        <span className={styles.askCount}>{t.plural(changes.length, { one: "{count} change", other: "{count} changes" })}</span>
       </header>
       {changes.map((change) => (
         <div key={change.id} className={styles.change}>
           {several ? (
-            <input type="checkbox" className={styles.changeCheck} checked={picked.has(change.id)} onChange={() => flip(change.id)} aria-label={`Make this change: ${change.label}`} />
+            <input type="checkbox" className={styles.changeCheck} checked={picked.has(change.id)} onChange={() => flip(change.id)} aria-label={t("Make this change: {label}", { label: change.label })} />
           ) : (
             <span className={styles.changeIcon}><Icon name={changeIcon(change.tool)} size={16} /></span>
           )}
@@ -266,9 +269,9 @@ function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: bo
         </div>
       ))}
       <footer className={styles.askFoot}>
-        <button type="button" className="btn btn-ghost" onClick={() => onDecide([])} disabled={busy}>Skip</button>
+        <button type="button" className="btn btn-ghost" onClick={() => onDecide([])} disabled={busy}>{t("Skip")}</button>
         <button type="button" className="btn btn-primary" onClick={() => onDecide([...picked])} disabled={busy || !picked.size}>
-          {several ? `Approve ${picked.size} of ${changes.length}` : "Approve"}
+          {several ? t("Approve {count} of {total}", { count: picked.size, total: changes.length }) : t("Approve")}
         </button>
       </footer>
     </section>
@@ -282,7 +285,7 @@ function Long({ text }: { text: string }) {
   return (
     <>
       {text.slice(0, 280)}…{" "}
-      <button type="button" className={styles.more} onClick={() => setAll(true)}>Show all</button>
+      <button type="button" className={styles.more} onClick={() => setAll(true)}>{t("Show all")}</button>
     </>
   );
 }
@@ -301,13 +304,13 @@ function Settled({ change }: { change: ChatChange }) {
     return (
       <li data-state="skipped">
         <Icon name="x" size={16} />
-        <span>Skipped: {what}</span>
+        <span>{t("Skipped: {what}", { what })}</span>
       </li>
     );
   return (
     <li data-state="failed">
       <Icon name="alertCircle" size={16} />
-      <span>{what}{change.note ? ` ${change.note}` : " didn't work."}</span>
+      <span>{change.note ? `${what} ${change.note}` : t("{what} didn't work.", { what })}</span>
     </li>
   );
 }
@@ -324,7 +327,7 @@ function CopyButton({ text }: { text: string }) {
     }
   };
   return (
-    <button type="button" className={styles.iconButton} onClick={copy} aria-label={copied ? "Copied" : "Copy"} title={copied ? "Copied" : "Copy"}>
+    <button type="button" className={styles.iconButton} onClick={copy} aria-label={copied ? t("Copied") : t("Copy")} title={copied ? t("Copied") : t("Copy")}>
       <Icon name={copied ? "check" : "copy"} size={16} />
     </button>
   );

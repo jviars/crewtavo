@@ -13,15 +13,16 @@ import { Off } from "./AssistantPage";
 import { Conversation } from "./Conversation";
 import { CONTEXT_ICONS } from "./Composer";
 import { useSession } from "@/lib/session";
-import { panelChatKey, useAssistantOptions, useRecordContext } from "./data";
+import { contextWords, panelChatKey, useAssistantOptions, useRecordContext } from "./data";
 import styles from "./assistant.module.css";
+import { msg, t } from "@/lib/i18n";
 
 const ASKS: Record<ChatContext["kind"], string[]> = {
-  job: ["What's left before I can invoice this?", "Sum up this job", "What's on its next visit?"],
-  client: ["Sum up this client", "What do they owe?", "What work have we done for them?"],
-  quote: ["Sum up this quote", "How could this quote win?", "Has the client looked at it?"],
-  invoice: ["Sum up this invoice", "Is this paid?", "Draft a friendly payment reminder"],
-  request: ["Sum up this request", "What should we quote for this?", "Who could go assess it?"],
+  job: [msg("What's left before I can invoice this?"), msg("Sum up this job"), msg("What's on its next visit?")],
+  client: [msg("Sum up this client"), msg("What do they owe?"), msg("What work have we done for them?")],
+  quote: [msg("Sum up this quote"), msg("How could this quote win?"), msg("Has the client looked at it?")],
+  invoice: [msg("Sum up this invoice"), msg("Is this paid?"), msg("Draft a friendly payment reminder")],
+  request: [msg("Sum up this request"), msg("What should we quote for this?"), msg("Who could go assess it?")],
 };
 
 export function AssistantPanel({ onClose }: { onClose: () => void }) {
@@ -66,14 +67,14 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
         <BrandMark size={18} />
         <h2>Tavo</h2>
         {chatId && (
-          <button type="button" className={styles.iconButton} onClick={() => setChatId(null)} aria-label="New chat" title="New chat">
+          <button type="button" className={styles.iconButton} onClick={() => setChatId(null)} aria-label={t("New chat")} title={t("New chat")}>
             <Icon name="compose" size={18} />
           </button>
         )}
-        <Link to={chatId ? `/assistant/${chatId}` : "/assistant"} className={styles.iconButton} onClick={onClose} aria-label="Open the full page" title="Open the full page">
+        <Link to={chatId ? `/assistant/${chatId}` : "/assistant"} className={styles.iconButton} onClick={onClose} aria-label={t("Open the full page")} title={t("Open the full page")}>
           <Icon name="maximize" size={16} />
         </Link>
-        <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Close Tavo" title="Close">
+        <button type="button" className={styles.iconButton} onClick={onClose} aria-label={t("Close Tavo")} title={t("Close")}>
           <Icon name="x" size={18} />
         </button>
       </header>
@@ -105,16 +106,16 @@ function PanelHello({ context, composer, send }: { context: ChatContext | null; 
         {context ? (
           <p className={styles.seen}>
             <Icon name={CONTEXT_ICONS[context.kind]} size={14} />
-            <span>Asks about {context.label}</span>
+            <span>{t("Asks about {label}", { label: contextWords(context) })}</span>
           </p>
         ) : (
-          <p className={styles.seen}>Ask about anything in Crewtavo. Open a job, client or quote to ask about it.</p>
+          <p className={styles.seen}>{t("Ask about anything in Crewtavo. Open a job, client or quote to ask about it.")}</p>
         )}
         {context && (
           <div className={styles.chips}>
             {ASKS[context.kind].map((text) => (
-              <button key={text} type="button" className={styles.chip} onClick={() => send(text)}>
-                {text}
+              <button key={text} type="button" className={styles.chip} onClick={() => send(t(text))}>
+                {t(text)}
               </button>
             ))}
           </div>

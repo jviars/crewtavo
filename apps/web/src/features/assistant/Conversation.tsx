@@ -13,6 +13,7 @@ import { Composer } from "./Composer";
 import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useMessages, type AssistantOptions } from "./data";
 import { Asking, Thread, type ThreadActions } from "./Thread";
 import styles from "./assistant.module.css";
+import { t } from "@/lib/i18n";
 
 export function Conversation({
   chatId,
@@ -95,9 +96,9 @@ export function Conversation({
       const made = messages.filter((m) => m.reply_to === answer.reply_to).flatMap((m) => m.steps.filter((s) => s.changed && s.ok));
       if (made.length) {
         const ok = await confirm({
-          title: "Ask again?",
-          body: `It already made ${made.length === 1 ? "a change" : `${made.length} changes`} for this answer (${[...new Set(made.map((s) => s.label))].slice(0, 4).join(", ")}). ${made.length === 1 ? "It stays" : "They stay"} as made. It's told not to repeat ${made.length === 1 ? "it" : "them"}, but check what it does.`,
-          confirmLabel: "Ask again",
+          title: t("Ask again?"),
+          body: t.plural(made.length, { one: "It already made a change for this answer ({what}). It stays as made. It's told not to repeat it, but check what it does.", other: "It already made {count} changes for this answer ({what}). They stay as made. It's told not to repeat them, but check what it does." }, { what: [...new Set(made.map((s) => s.label))].slice(0, 4).join(", ") }),
+          confirmLabel: t("Ask again"),
         });
         if (!ok) return;
       }
@@ -146,7 +147,7 @@ export function Conversation({
         draftFiles={givenBack.files}
         context={context}
         onDropContext={onDropContext}
-        placeholder={chatId ? "Reply to Tavo" : "Ask Tavo"}
+        placeholder={chatId ? t("Reply to Tavo") : t("Ask Tavo")}
         autoFocus={variant === "page" && window.matchMedia("(pointer: fine)").matches}
         keep={`crewtavo.assistant.draft.${company.id}.${userId}.${variant}`}
       />
@@ -163,11 +164,11 @@ export function Conversation({
       </div>
       {/* For a screen reader: that it's answering, and when the answer is there or wants an OK. The words themselves are read from the thread. */}
       <p className="sr-only" role="status">
-        {busy ? "Tavo is answering." : messages.at(-1)?.state === "waiting" ? "Tavo needs your OK to make a change." : messages.at(-1)?.state === "failed" ? "The answer stopped before it finished." : messages.length ? "Tavo answered." : ""}
+        {busy ? t("Tavo is answering.") : messages.at(-1)?.state === "waiting" ? t("Tavo needs your OK to make a change.") : messages.at(-1)?.state === "failed" ? t("The answer stopped before it finished.") : messages.length ? t("Tavo answered.") : ""}
       </p>
       <div className={styles.dock}>
         {composer}
-        {variant === "page" && <p className={styles.fine}>Tavo is an AI and can make mistakes. It sees only what your role can.</p>}
+        {variant === "page" && <p className={styles.fine}>{t("Tavo is an AI and can make mistakes. It sees only what your role can.")}</p>}
       </div>
     </div>
   );

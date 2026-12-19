@@ -12,10 +12,10 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Menu, type MenuEntry } from "@/components/ui/Menu";
 import { TEAM_LIMITS_NOTE, TeamAiLimits } from "@/features/apps/TeamAiLimits";
 import { DOCUMENT_ICONS } from "@/features/chat/ChatFiles";
-import { t } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { attach, modelPrice, unattach, useFileLinks, withRecent, type AssistantArea, type AssistantOptions, type ChatPrefs } from "./data";
+import { attach, contextWords, modelAbout, modelPrice, unattach, useFileLinks, withRecent, type AssistantArea, type AssistantOptions, type ChatPrefs } from "./data";
 import { ModelBrowser } from "./ModelBrowser";
 import styles from "./assistant.module.css";
 
@@ -32,17 +32,17 @@ export function readKept(key: string): { text: string; files: ChatFile[] } | nul
 }
 
 export const LEVELS: Record<ChatLevel, { label: string; icon: IconName; about: string }> = {
-  read: { label: "Look only", icon: "eye", about: "Reads and answers. Changes nothing." },
-  ask: { label: "Ask first", icon: "shieldCheck", about: "Drafts each change and waits for your OK." },
-  changes: { label: "Make changes", icon: "edit", about: "Adds and edits on its own. Asks before deleting, sending or anything with money." },
-  areas: { label: "Chosen areas", icon: "checklist", about: "Changes the areas you pick on its own and asks about the rest." },
-  full: { label: "Full access", icon: "bolt", about: "Anything you can do, including deleting, money and sending. Asks only before a campaign." },
+  read: { label: msg("Look only"), icon: "eye", about: msg("Reads and answers. Changes nothing.") },
+  ask: { label: msg("Ask first"), icon: "shieldCheck", about: msg("Drafts each change and waits for your OK.") },
+  changes: { label: msg("Make changes"), icon: "edit", about: msg("Adds and edits on its own. Asks before deleting, sending or anything with money.") },
+  areas: { label: msg("Chosen areas"), icon: "checklist", about: msg("Changes the areas you pick on its own and asks about the rest.") },
+  full: { label: msg("Full access"), icon: "bolt", about: msg("Anything you can do, including deleting, money and sending. Asks only before a campaign.") },
 };
 
 const THINKING: Record<ChatThinking, { label: string; about: string }> = {
-  off: { label: "Quick", about: "Answers fast, with little thinking" },
-  standard: { label: "Standard", about: "Thinks before it plans changes" },
-  extended: { label: "Extended", about: "Takes longer; for quotes, reports and setup" },
+  off: { label: msg("Quick"), about: msg("Answers fast, with little thinking") },
+  standard: { label: msg("Standard"), about: msg("Thinks before it plans changes") },
+  extended: { label: msg("Extended"), about: msg("Takes longer; for quotes, reports and setup") },
 };
 
 /** What the file picker offers: the photos, PDFs and text files the chat takes (core chatFileKind). */
@@ -72,7 +72,7 @@ export function Composer({
   draftFiles = [],
   context,
   onDropContext,
-  placeholder = "Ask Tavo",
+  placeholder = t("Ask Tavo"),
   autoFocus,
   keep,
 }: {
@@ -115,11 +115,11 @@ export function Composer({
 
   const add = (files: File[]) => {
     const room = Math.max(0, CHAT_FILES_MOST - attached.length);
-    if (files.length > room) toast.error(`Up to ${CHAT_FILES_MOST} photos and files go with a question.`);
+    if (files.length > room) toast.error(t("Up to {most} photos and files go with a question.", { most: CHAT_FILES_MOST }));
     for (const file of files.slice(0, room)) {
       const kind = chatFileKind(file);
       if (!kind) {
-        toast.error(`Tavo can't read ${file.name}. It takes photos, PDFs and text files.`);
+        toast.error(t("Tavo can't read {name}. It takes photos, PDFs and text files.", { name: file.name }));
         continue;
       }
       const key = crypto.randomUUID();
@@ -190,9 +190,9 @@ export function Composer({
         <div className={styles.composerContext}>
           <span className={styles.contextChip}>
             <Icon name={CONTEXT_ICONS[context.kind]} size={13} />
-            <span>{context.label}</span>
+            <span>{contextWords(context)}</span>
             {onDropContext && (
-              <button type="button" onClick={onDropContext} aria-label={`Don't ask about ${context.label}`}>
+              <button type="button" onClick={onDropContext} aria-label={t("Don't ask about {label}", { label: contextWords(context) })}>
                 <Icon name="x" size={12} />
               </button>
             )}
@@ -200,7 +200,7 @@ export function Composer({
         </div>
       )}
       {attached.length > 0 && (
-        <ul className={styles.attached} aria-label="Going with your question">
+        <ul className={styles.attached} aria-label={t("Going with your question")}>
           {attached.map((a) => (
             <li key={a.key} className={styles.attachedItem} data-kind={a.kind} data-storing={!a.file || undefined}>
               {a.kind === "photo" ? (
@@ -214,8 +214,8 @@ export function Composer({
                   </span>
                 </>
               )}
-              {!a.file && <span className="spinner" role="status" aria-label={`Adding ${a.name}`} />}
-              <button type="button" onClick={() => remove(a)} aria-label={`Take ${a.name} off`} title="Take off">
+              {!a.file && <span className="spinner" role="status" aria-label={t("Adding {name}", { name: a.name })} />}
+              <button type="button" onClick={() => remove(a)} aria-label={t("Take {name} off", { name: a.name })} title={t("Take off")}>
                 <Icon name="x" size={12} bold />
               </button>
             </li>
@@ -224,7 +224,7 @@ export function Composer({
       )}
       {cant && model && (
         <p className={styles.attachedCant} role="status">
-          {model.name} can't {cant.kind === "photo" ? "see photos" : "read PDFs"}. Pick another model, or take {cant.name} off.
+          {cant.kind === "photo" ? t("{model} can't see photos. Pick another model, or take {name} off.", { model: model.name, name: cant.name }) : t("{model} can't read PDFs. Pick another model, or take {name} off.", { model: model.name, name: cant.name })}
         </p>
       )}
       <textarea
@@ -240,25 +240,25 @@ export function Composer({
           add([...e.clipboardData.files]);
         }}
         placeholder={placeholder}
-        aria-label="Message to Tavo, Crewtavo's AI"
+        aria-label={t("Message to Tavo, Crewtavo's AI")}
         maxLength={20_000}
         autoFocus={autoFocus}
       />
       <div className={styles.composerBar}>
         {/* A phone's own sheet offers its camera, photos and files. */}
         <input ref={picker} type="file" hidden multiple accept={ACCEPT} onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
-        <button type="button" className={styles.attach} onClick={() => picker.current?.click()} disabled={attached.length >= CHAT_FILES_MOST} aria-label="Attach photos or files" title="Attach photos or files">
+        <button type="button" className={styles.attach} onClick={() => picker.current?.click()} disabled={attached.length >= CHAT_FILES_MOST} aria-label={t("Attach photos or files")} title={t("Attach photos or files")}>
           <Icon name="plus" size={18} />
         </button>
         <AccessPicker options={options} prefs={prefs} setPrefs={setPrefs} />
         <span className={styles.grow} />
         <ModelPicker options={options} prefs={prefs} setPrefs={setPrefs} model={model} />
         {busy && onStop ? (
-          <button type="button" className={styles.send} data-ready onClick={onStop} aria-label="Stop answering" title="Stop">
+          <button type="button" className={styles.send} data-ready onClick={onStop} aria-label={t("Stop answering")} title={t("Stop")}>
             <Icon name="stop" size={16} filled />
           </button>
         ) : (
-          <button type="button" className={styles.send} data-ready={ready || undefined} onClick={send} disabled={!ready} aria-label={busy ? "Still answering" : "Send"}>
+          <button type="button" className={styles.send} data-ready={ready || undefined} onClick={send} disabled={!ready} aria-label={busy ? t("Still answering") : t("Send")}>
             <Icon name="arrowUp" size={18} bold />
           </button>
         )}
@@ -276,7 +276,7 @@ function AccessPicker({ options, prefs, setPrefs }: { options: AssistantOptions;
   const top = allowed.at(-1) ?? "read";
   const level: ChatLevel = allowed.includes(access.level) ? access.level : top;
   const chosen = level === "areas" ? access.areas.filter((key) => options.areas.some((a) => a.key === key)) : [];
-  const lockedWhy = options.read_only ? "Your admins set the assistant to look only." : top !== "full" ? `For your role, your admins allow up to ${LEVELS[top].label}.` : undefined;
+  const lockedWhy = options.read_only ? t("Your admins set the assistant to look only.") : top !== "full" ? t("For your role, your admins allow up to {level}.", { level: t(LEVELS[top].label) }) : undefined;
 
   const toggle = (key: AssistantArea["key"]) => {
     const was = access.level === "areas" ? access.areas : [];
@@ -286,34 +286,34 @@ function AccessPicker({ options, prefs, setPrefs }: { options: AssistantOptions;
 
   const groups = [...new Set(options.areas.map((a) => a.group))];
   const areaItems: MenuEntry[] = groups.flatMap((group) => [
-    { heading: group },
-    ...options.areas.filter((a) => a.group === group).map((a) => ({ label: a.label, checkbox: true, checked: chosen.includes(a.key), onSelect: () => toggle(a.key) })),
+    { heading: t(group) },
+    ...options.areas.filter((a) => a.group === group).map((a) => ({ label: t(a.label), checkbox: true, checked: chosen.includes(a.key), onSelect: () => toggle(a.key) })),
   ]);
 
   const items: MenuEntry[] = [
-    { heading: "In this chat, Tavo can" },
+    { heading: t("In this chat, Tavo can") },
     ...(["read", "ask", "changes", "full"] as const).map((key) => ({
-      label: LEVELS[key].label,
+      label: t(LEVELS[key].label),
       icon: LEVELS[key].icon,
-      description: LEVELS[key].about,
+      description: t(LEVELS[key].about),
       checked: level === key,
       disabled: !allowed.includes(key),
       title: allowed.includes(key) ? undefined : lockedWhy,
       onSelect: () => setPrefs({ access: { level: key, areas: access.areas } }),
     })),
     { separator: true },
-    { label: "Choose what it can change", icon: "checklist", end: chosen.length ? `${chosen.length} on` : undefined, items: areaItems, disabled: !allowed.includes("areas"), hidden: !options.areas.length },
+    { label: t("Choose what it can change"), icon: "checklist", end: chosen.length ? t.plural(chosen.length, { one: "{count} on", other: "{count} on" }) : undefined, items: areaItems, disabled: !allowed.includes("areas"), hidden: !options.areas.length },
     { separator: true },
-    { label: "What your team can do", icon: "users", description: "How far AI goes for each role", onSelect: () => setTeam(true), hidden: !hasRole(session, "admin") },
+    { label: t("What your team can do"), icon: "users", description: t("How far AI goes for each role"), onSelect: () => setTeam(true), hidden: !hasRole(session, "admin") },
   ];
 
-  const label = level === "areas" ? (chosen.length === 1 ? options.areas.find((a) => a.key === chosen[0])!.label : `${chosen.length} areas`) : LEVELS[level].label;
+  const label = level === "areas" ? (chosen.length === 1 ? t(options.areas.find((a) => a.key === chosen[0])!.label) : t.plural(chosen.length, { one: "{count} area", other: "{count} areas" })) : t(LEVELS[level].label);
   return (
     <>
     <Menu
       items={items}
-      label="What Tavo can change in this chat"
-      title="In this chat, Tavo can"
+      label={t("What Tavo can change in this chat")}
+      title={t("In this chat, Tavo can")}
       align="start"
       triggerClassName={styles.pill}
       trigger={
@@ -323,9 +323,9 @@ function AccessPicker({ options, prefs, setPrefs }: { options: AssistantOptions;
           <Icon name="chevronDown" size={12} />
         </span>
       }
-      footer={{ text: lockedWhy && !options.read_only ? `Up to ${LEVELS[top].label} for your role.` : "Never more than your role allows." }}
+      footer={{ text: lockedWhy && !options.read_only ? t("Up to {level} for your role.", { level: t(LEVELS[top].label) }) : t("Never more than your role allows.") }}
     />
-    <Dialog open={team} onClose={() => setTeam(false)} title="What your team can do with AI" description="Each person picks up to this in a chat, and never past their own role.">
+    <Dialog open={team} onClose={() => setTeam(false)} title={t("What your team can do with AI")} description={t("Each person picks up to this in a chat, and never past their own role.")}>
       <div className="dialog-body">
         <TeamAiLimits />
         <p className={styles.teamNote}>{TEAM_LIMITS_NOTE}</p>
@@ -346,7 +346,7 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
     if (!models.length) return [];
     return [
       { heading },
-      ...models.map((m) => ({ label: m.name, description: m.about || undefined, checked: m.id === model?.id, onSelect: () => setPrefs({ model: m.id }) })),
+      ...models.map((m) => ({ label: m.name, description: m.about ? modelAbout(m.about) : undefined, checked: m.id === model?.id, onSelect: () => setPrefs({ model: m.id }) })),
     ];
   };
   const more = options.more_models ?? 0;
@@ -356,45 +356,45 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
   const pick = (m: ChatModel, description: string) => ({ label: m.name, description: description || undefined, checked: m.id === model?.id, onSelect: () => setPrefs({ model: m.id }) });
   // The company's own names for models are the whole list, shown as models are: no apps to group them by, nothing of what's behind them.
   const named = options.models.some((m) => m.target);
-  const items: MenuEntry[] = named ? options.models.filter((m) => m.service !== "plan").map((m) => pick(m, m.about)) : [
+  const items: MenuEntry[] = named ? options.models.filter((m) => m.service !== "plan").map((m) => pick(m, modelAbout(m.about))) : [
     ...group("claude", "Claude"),
     { separator: true },
     ...group("chatgpt", "ChatGPT"),
     { separator: true },
     { heading: "Ollama" },
-    ...few("ollama", OLLAMA_IN_MENU).map((m) => pick(m, m.about)),
+    ...few("ollama", OLLAMA_IN_MENU).map((m) => pick(m, modelAbout(m.about))),
     { separator: true },
     { heading: "OpenRouter" },
     ...routed.map((m) => pick(m, [m.maker, modelPrice(m)].filter(Boolean).join(" · "))),
   ];
   // The person's own ChatGPT plan: theirs, so after the company's, under its own heading.
-  const plan = group("plan", "Your ChatGPT plan");
+  const plan = group("plan", t("Your ChatGPT plan"));
   if (plan.length) items.push({ separator: true }, ...plan);
   items.push(
     { separator: true, hidden: !more },
-    { label: "All models", icon: "search" as const, end: String(more), onSelect: () => setBrowsing(true), hidden: !more },
+    { label: t("All models", { context: "menu" }), icon: "search" as const, end: String(more), onSelect: () => setBrowsing(true), hidden: !more },
     { separator: true },
     {
-      label: "Thinking",
+      label: t("Thinking", { context: "setting" }),
       icon: "sparkle",
-      end: THINKING[prefs.thinking].label,
-      items: CHAT_THINKING.map((key) => ({ label: THINKING[key].label, description: THINKING[key].about, checked: prefs.thinking === key, onSelect: () => setPrefs({ thinking: key }) })),
+      end: t(THINKING[prefs.thinking].label),
+      items: CHAT_THINKING.map((key) => ({ label: t(THINKING[key].label), description: t(THINKING[key].about), checked: prefs.thinking === key, onSelect: () => setPrefs({ thinking: key }) })),
     },
   );
   return (
     <>
       <Menu
         items={items}
-        label="Which AI answers"
-        title="Model"
+        label={t("Which AI answers")}
+        title={t("Model")}
         triggerClassName={styles.pill}
         trigger={
           <span className={styles.pillInner}>
-            <span className={styles.pillModel}>{model?.name ?? "No model"}</span>
+            <span className={styles.pillModel}>{model?.name ?? t("No model")}</span>
             <Icon name="chevronDown" size={12} />
           </span>
         }
-        footer={{ text: model?.service === "plan" ? "Your ChatGPT plan pays for this one." : "Each AI service bills your company." }}
+        footer={{ text: model?.service === "plan" ? t("Your ChatGPT plan pays for this one.") : t("Each AI service bills your company.") }}
       />
       {more > 0 && <ModelBrowser open={browsing} onClose={() => setBrowsing(false)} current={model?.id ?? null} recent={prefs.recent} onPick={(m) => setPrefs({ model: m.id, recent: withRecent(prefs.recent, m) })} />}
     </>

@@ -54,6 +54,7 @@ import setup from "./setup";
 import shared from "./shared";
 import snow from "./snow";
 import subs from "./subs";
+import tavo from "./tavo";
 import team from "./team";
 import timesheets from "./timesheets";
 import visit from "./visit";
@@ -64,7 +65,7 @@ import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES, SERVER_NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { ai, api, apiErrors, apps, assistants, automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, connections, core, database, dispatch, documents, drive, equipment, field, files, finance, forms, guides, hosting, hub, inbox, inventory, jobs, marketing, materials, measure, messages, metrics, notify, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, team, timesheets, visit };
+export const parts = { ai, api, apiErrors, apps, assistants, automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, connections, core, database, dispatch, documents, drive, equipment, field, files, finance, forms, guides, hosting, hub, inbox, inventory, jobs, marketing, materials, measure, messages, metrics, notify, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, tavo, team, timesheets, visit };
 
 let installed = false;
 

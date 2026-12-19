@@ -38,8 +38,8 @@ export const COVERED = [
   // The documents estimates and invoices print as, with the template builder's sample content.
   "apps/web/src/features/documents",
   ...["BookingFormPage.tsx", "PricedBooking.tsx", "BookedOnline.tsx", "embed.ts"].map((f) => `apps/web/src/features/booking/${f}`),
-  // Team chat (all of it but its settings page, an office screen: that page's voice notes and direct messages parts are files of their own, so covered), and reading guides.
-  ...fs.readdirSync(path.join(ROOT, "apps/web/src/features/chat")).filter((f) => /\.tsx?$/.test(f) && f !== "ChatSettingsPage.tsx").sort().map((f) => `apps/web/src/features/chat/${f}`),
+  // Team chat, its settings page included, and every guide screen.
+  "apps/web/src/features/chat",
   "apps/web/src/features/kb",
   // The license page's words (the license itself stays English), and the page for a screen that isn't there.
   "apps/web/src/features/legal/License.tsx",
@@ -63,6 +63,8 @@ export const COVERED = [
   ...["CustomFieldSettings.tsx", "ChecklistSettings.tsx", "WeatherSettings.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
   // The connections settings: API keys and webhooks, and the map imagery keys.
   ...["ApiSettings.tsx", "MapsSettings.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
+  // Tavo, Crewtavo's own AI chat: the Assistant page and the panel beside a record.
+  "apps/web/src/features/assistant",
   // AI assistants: the settings tab, and the pieces of features/apps it renders — the connections and access,
   // the company's limits, models and budgets, a person's own ChatGPT plan, and the panels' shared kit.
   "apps/web/src/features/settings/AssistantSettings.tsx",

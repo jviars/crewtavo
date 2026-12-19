@@ -1,3 +1,4 @@
+import { msg } from "@crewtavo/core/i18n";
 /**
  * Searching team chat (GET /chat/search), and the people a search can be narrowed to (GET
  * /chat/people). The database finds the matches as the person searching (public.chat_search,
@@ -20,7 +21,7 @@ chatSearch.get("/chat/search", requireUser, requireCompany(), async (c) => {
   const query = readQuery(
     c,
     z.object({
-      q: z.string().max(200, "Search for fewer words.").default(""),
+      q: z.string().max(200, msg("Search for fewer words.")).default(""),
       channel: uuid.optional(),
       from: uuid.optional(),
       // "photo,link": a message has to have each.

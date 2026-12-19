@@ -353,7 +353,8 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   if (first === "marketing" || first === "subs") return true;
   // The Apps list and the page for one app.
   if (first === "apps") return true;
-  if (first === "chat") return second !== "settings";
+  // Team chat, with its settings page, and Tavo, Crewtavo's own AI chat (the Assistant page).
+  if (first === "chat" || first === "assistant") return true;
   // The knowledge base: reading, writing and editing guides, the insights, and sharing.
   if (first === "kb") return true;
   // The license and terms page, open to anyone (its own text stays English, with a line in Spanish saying so).

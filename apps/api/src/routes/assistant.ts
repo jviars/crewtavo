@@ -7,6 +7,8 @@
 import { ADMINS, aiLimitFor, ASSISTANT_AREAS, type AiLimit, type Role } from "@crewtavo/core";
 import { CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKind, modelTakes, TAVO_NOTES_CHARS, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
 import { countryName } from "@crewtavo/core/countries";
+import { msg } from "@crewtavo/core/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { PRESETS } from "@crewtavo/core/presets";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -25,13 +27,15 @@ import { appsOn, browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFold
 
 export const assistant = new Hono<AppEnv>();
 
+const said = (c: Context<AppEnv>, message: string) => translateError(c.var.locale ?? "en", message);
+
 export const OFF = "AI assistants are turned off for this company. An owner or admin can turn them on under Settings → AI assistants.";
 export const ROLE_OFF = "Crewtavo's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.";
-const BUSY_HERE = "It's still answering in this chat. Wait for it to finish, or start a new chat.";
-const NOT_FOUND = "That chat isn't there anymore.";
+const BUSY_HERE = msg("It's still answering in this chat. Wait for it to finish, or start a new chat.");
+const NOT_FOUND = msg("That chat isn't there anymore.");
 const NO_CHAT_AI = "There's no AI to answer yet. An owner or admin can add Claude, ChatGPT, OpenRouter or Ollama on the Apps page.";
-const ROUTER_DOWN = "Couldn't get OpenRouter's models just now. Try again in a moment.";
-const OLLAMA_DOWN = "Couldn't reach Ollama for its models just now. Try again in a moment.";
+const ROUTER_DOWN = msg("Couldn't get OpenRouter's models just now. Try again in a moment.");
+const OLLAMA_DOWN = msg("Couldn't reach Ollama for its models just now. Try again in a moment.");
 const NONE_ALLOWED = "None of the models chosen for your team is available right now. An owner or admin can choose others under Settings → AI assistants.";
 export const NOTHING_WAITING = "Nothing here is waiting for your OK anymore.";
 
@@ -57,7 +61,7 @@ interface Company {
 export async function companyOf(admin: Db, companyId: string): Promise<Company> {
   const { data, error } = await admin.from("companies").select("name, timezone, country, currency, trade_preset, settings").eq("id", companyId).maybeSingle();
   if (error) throw dbError(error);
-  if (!data) throw new HttpError(404, "That company isn't there anymore.");
+  if (!data) throw new HttpError(404, msg("That company isn't there anymore."));
   const switches = (data.settings as { assistants?: { enabled?: boolean; read_only?: boolean; roles?: unknown } } | null)?.assistants ?? {};
   return {
     name: data.name,
@@ -83,11 +87,12 @@ assistant.get("/assistant/options", requireUser, requireCompany(), async (c) => 
   const browsable = browsableModels(services);
   const limit = company.limitFor(c.var.role);
   const theirs = chatAreasFor(c.var.role, c.var.permissions, limit);
+  const why = !company.enabled ? OFF : limit === "off" ? ROLE_OFF : models.length ? null : services.only ? NONE_ALLOWED : services.openrouter ? ROUTER_DOWN : services.ollama ? OLLAMA_DOWN : NO_CHAT_AI;
   return c.json({
     on: company.enabled && limit !== "off",
     // An AI the business has, whether or not this person may use it: Team chat offers @Tavo, which says why it can't answer.
     set_up: Boolean(services.claude || services.chatgpt || services.openrouter || services.ollama || services.plan),
-    off_reason: !company.enabled ? OFF : limit === "off" ? ROLE_OFF : models.length ? null : services.only ? NONE_ALLOWED : services.openrouter ? ROUTER_DOWN : services.ollama ? OLLAMA_DOWN : NO_CHAT_AI,
+    off_reason: why && said(c, why),
     read_only: company.readOnly,
     limit,
     models,
@@ -155,7 +160,7 @@ export async function prepare(c: Context<AppEnv>, asked: { model: string | null;
   const wanted = asked.model ?? chatModels(c.env, services).model;
   if (!wanted) throw new HttpError(501, services.only ? NONE_ALLOWED : NO_CHAT_AI);
   const model = chatModelFor(c.env, services, wanted);
-  if (!model) throw new HttpError(400, "That model isn't available here anymore. Pick another.");
+  if (!model) throw new HttpError(400, msg("That model isn't available here anymore. Pick another."));
   const access = chatAccessFor(asked.access as ChatAccess, c.var.role, c.var.permissions, company.readOnly, limit);
   // Out of budget (or asks for now), a new answer is turned away. An OK or a Skip for changes already waiting isn't:
   // they're made or dropped, and the AI isn't asked to carry on (`spent`), so the card never sits there unanswerable.
@@ -166,7 +171,7 @@ export async function prepare(c: Context<AppEnv>, asked: { model: string | null;
     if (model.service !== "plan") await holdToBudget(admin, c.var.companyId, c.var.userId);
   } catch (error) {
     if (!settling || !(error instanceof HttpError) || error.status !== 429) throw error;
-    spent = error.message;
+    spent = said(c, error.message);
   }
   const profile = await admin.from("profiles").select("full_name").eq("user_id", c.var.userId).maybeSingle();
   // Look only for this role works as the company's own: the tools that change things aren't offered.
@@ -195,6 +200,7 @@ export function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, histo
       chatFiles: history.filter((r) => r.role === "user").flatMap((r) => r.files ?? []),
     },
     access: p.access,
+    locale: c.var.locale,
     readOnly: p.readOnly,
     model,
     thinking: p.thinking,
@@ -248,7 +254,7 @@ function stream(c: Context<AppEnv>, chatId: string, work: (emit: Turn["emit"]) =
       await work(emit);
     } catch (error) {
       reportError(error, { feature: "assistant_chat" });
-      emit({ type: "error", message: error instanceof HttpError ? error.message : "Something went wrong. Try again." });
+      emit({ type: "error", message: said(c, error instanceof HttpError ? error.message : msg("Something went wrong. Try again.")) });
     } finally {
       clearInterval(beat);
       answering.delete(chatId);
@@ -302,16 +308,16 @@ async function filesOf(c: Context<AppEnv>, admin: Db, model: ChatModel, sent: Ar
   const files: ChatFile[] = [];
   for (const file of sent) {
     const stored = file.path.startsWith(folder) ? file.path.slice(folder.length) : "";
-    if (!/^[0-9a-f-]{36}\.[a-z0-9]{1,8}$/.test(stored) || files.some((f) => f.path === file.path)) throw new HttpError(400, "That attachment isn't one of yours. Attach it again.");
+    if (!/^[0-9a-f-]{36}\.[a-z0-9]{1,8}$/.test(stored) || files.some((f) => f.path === file.path)) throw new HttpError(400, msg("That attachment isn't one of yours. Attach it again."));
     const name = file.name.replace(/[\u0000-\u001f"<>]/g, "").trim().slice(0, 120) || "file";
     const kind = chatFileKind({ name, type: file.type });
-    if (!kind) throw new HttpError(400, `Crewtavo's AI can't read ${name}. It takes photos, PDFs and text files.`);
-    if (!modelTakes(model, kind)) throw new HttpError(400, `${model.name} can't ${kind === "photo" ? "see photos" : "read PDFs"}. Pick another model, or take ${name} off.`);
+    if (!kind) throw new HttpError(400, c.var.t(msg("Crewtavo's AI can't read {name}. It takes photos, PDFs and text files."), { name }));
+    if (!modelTakes(model, kind)) throw new HttpError(400, kind === "photo" ? c.var.t(msg("{model} can't see photos. Pick another model, or take {name} off."), { model: model.name, name }) : c.var.t(msg("{model} can't read PDFs. Pick another model, or take {name} off."), { model: model.name, name }));
     const { data, error } = await admin.storage.from("files").list(folder.slice(0, -1), { search: stored, limit: 1 });
     const found = data?.find((o) => o.name === stored);
     const size = Number((found?.metadata as { size?: unknown } | null)?.size);
-    if (error || !found || !Number.isFinite(size)) throw new HttpError(400, `${name} didn't finish uploading. Attach it again.`);
-    if (size > CHAT_FILE_BYTES) throw new HttpError(400, `${name} is larger than ${Math.round(CHAT_FILE_BYTES / 1024 / 1024)} MB.`);
+    if (error || !found || !Number.isFinite(size)) throw new HttpError(400, c.var.t(msg("{name} didn't finish uploading. Attach it again."), { name }));
+    if (size > CHAT_FILE_BYTES) throw new HttpError(400, c.var.t(msg("{name} is larger than {mb} MB."), { name, mb: Math.round(CHAT_FILE_BYTES / 1024 / 1024) }));
     files.push({ path: file.path, name, type: file.type, size });
   }
   return files;
@@ -322,7 +328,7 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
     c,
     z
       .object({ chat_id: uuid.optional(), text: z.string().trim().max(20_000), files: z.array(fileInput).max(CHAT_FILES_MOST).default([]), context: contextInput.nullable().optional(), ...settingsInput })
-      .refine((b) => b.text.length > 0 || b.files.length > 0, "Type a message, or attach something."),
+      .refine((b) => b.text.length > 0 || b.files.length > 0, msg("Type a message, or attach something.")),
   );
   const p = await prepare(c, body);
   const files = await filesOf(c, p.admin, p.model, body.files);
@@ -370,7 +376,7 @@ async function lastAnswer(c: Context<AppEnv>, admin: Db, answerId: string) {
   const { chat, rows } = await loadChat(c, admin, data.chat_id);
   const answer = rows.find((r) => r.id === answerId)!;
   const question = lastQuestion(rows);
-  if (answer.role !== "assistant" || !question || answer.reply_to !== question.id) throw new HttpError(409, "Only the last answer can be asked again.");
+  if (answer.role !== "assistant" || !question || answer.reply_to !== question.id) throw new HttpError(409, msg("Only the last answer can be asked again."));
   return { chat, rows, answer, question };
 }
 
@@ -413,7 +419,7 @@ assistant.post("/assistant/answers/:id/decide", requireUser, requireCompany(), a
     // It carries on with the service that asked: its record of the conversation is in that service's shape.
     const { models } = chatModels(c.env, p.services);
     const model = modelOf(models, answer.model, p.model);
-    if (!p.services[model.service]) throw new HttpError(409, "The AI that asked for this isn't connected anymore. Ask again with another model.");
+    if (!p.services[model.service]) throw new HttpError(409, msg("The AI that asked for this isn't connected anymore. Ask again with another model."));
     // Taken only while it's still waiting, so an OK sent twice (or to two servers) makes its changes once.
     const working = await p.admin.from("assistant_messages").update({ state: "working" }).eq("id", answer.id).eq("state", "waiting").select("id");
     if (working.error) throw dbError(working.error);
