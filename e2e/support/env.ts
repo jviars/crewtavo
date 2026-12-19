@@ -44,3 +44,7 @@ export const authFile = (who: Person) => fileURLToPath(new URL(`../.auth/${who}.
 
 /** Every client the tests create is named like this, so teardown can find and remove them. */
 export const TEST_PREFIX = "PW Test";
+
+/** Every Spanish crew member the Spanish runs create has an address like pw-es-<unique>@crewtavo.test, so teardown can find them. */
+export const ES_EMAIL_PREFIX = "pw-es-";
+export const ES_EMAIL_DOMAIN = "@crewtavo.test";

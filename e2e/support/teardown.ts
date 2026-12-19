@@ -3,8 +3,8 @@
  * attached to it, plus test equipment, using the service key. Same order as the cleanup in
  * scripts/e2e-lifecycle.mjs. Set CREWTAVO_KEEP_TEST_DATA=1 to leave it all in place.
  */
-import { createClient } from "@supabase/supabase-js";
-import { SUPABASE_SECRET, SUPABASE_URL, TEST_PREFIX } from "./env";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { ES_EMAIL_DOMAIN, ES_EMAIL_PREFIX, SUPABASE_SECRET, SUPABASE_URL, TEST_PREFIX } from "./env";
 
 export default async function teardown() {
   if (process.env.CREWTAVO_KEEP_TEST_DATA === "1") return;
@@ -32,26 +32,40 @@ export default async function teardown() {
   await del("equipment", "id", gear);
 
   const clients = (await admin.from("clients").select("id").like("display_name", `${TEST_PREFIX} %`)).data?.map((c) => c.id as string) ?? [];
-  if (!clients.length) return;
-  const jobs = await ids("jobs", "client_id", clients);
-  const quotes = await ids("quotes", "client_id", clients);
-  const requests = await ids("requests", "client_id", clients);
-  const invoices = await ids("invoices", "client_id", clients);
-  const visits = await ids("visits", "job_id", jobs);
-  await del("payments", "invoice_id", invoices);
-  if (invoices.length) await admin.from("visits").update({ invoice_id: null }).in("invoice_id", invoices);
-  await del("invoices", "id", invoices);
-  await del("time_entries", "job_id", jobs);
-  await del("visits", "id", visits);
-  await del("jobs", "id", jobs);
-  await del("quotes", "id", quotes);
-  await del("requests", "id", requests);
-  const subjects = [...clients, ...jobs, ...quotes, ...requests, ...invoices, ...visits];
-  await del("automation_runs", "subject_id", subjects);
-  await del("activity", "subject_id", subjects);
-  await del("messages", "client_id", clients);
-  await del("clients", "id", clients);
-  const links = [...quotes.map((id) => `/quotes/${id}`), ...invoices.map((id) => `/invoices/${id}`), ...requests.map((id) => `/requests/${id}`), ...jobs.map((id) => `/jobs/${id}`), ...clients.map((id) => `/clients/${id}`)];
-  await del("notifications", "link", links);
-  await admin.from("notifications").delete().or(`title.ilike.%${TEST_PREFIX}%,body.ilike.%${TEST_PREFIX}%`);
+  if (clients.length) await removeClients(clients);
+  await removeSpanishCrew(admin);
+
+  async function removeClients(clients: string[]) {
+    const jobs = await ids("jobs", "client_id", clients);
+    const quotes = await ids("quotes", "client_id", clients);
+    const requests = await ids("requests", "client_id", clients);
+    const invoices = await ids("invoices", "client_id", clients);
+    const visits = await ids("visits", "job_id", jobs);
+    await del("payments", "invoice_id", invoices);
+    if (invoices.length) await admin.from("visits").update({ invoice_id: null }).in("invoice_id", invoices);
+    await del("invoices", "id", invoices);
+    await del("time_entries", "job_id", jobs);
+    await del("visits", "id", visits);
+    await del("jobs", "id", jobs);
+    await del("quotes", "id", quotes);
+    await del("requests", "id", requests);
+    const subjects = [...clients, ...jobs, ...quotes, ...requests, ...invoices, ...visits];
+    await del("automation_runs", "subject_id", subjects);
+    await del("activity", "subject_id", subjects);
+    await del("messages", "client_id", clients);
+    await del("clients", "id", clients);
+    const links = [...quotes.map((id) => `/quotes/${id}`), ...invoices.map((id) => `/invoices/${id}`), ...requests.map((id) => `/requests/${id}`), ...jobs.map((id) => `/jobs/${id}`), ...clients.map((id) => `/clients/${id}`)];
+    await del("notifications", "link", links);
+    await admin.from("notifications").delete().or(`title.ilike.%${TEST_PREFIX}%,body.ilike.%${TEST_PREFIX}%`);
+  }
+}
+
+/** The Spanish runs' crew members (e2e/support/spanish.ts): their time is gone with the jobs above, so they can go. */
+async function removeSpanishCrew(admin: SupabaseClient) {
+  const { data, error } = await admin.from("profiles").select("user_id").like("email", `${ES_EMAIL_PREFIX}%${ES_EMAIL_DOMAIN}`);
+  if (error) throw new Error(`Finding the Spanish crew: ${error.message}`);
+  for (const { user_id } of data ?? []) {
+    const gone = await admin.auth.admin.deleteUser(user_id as string);
+    if (gone.error) throw new Error(`Removing a Spanish crew member: ${gone.error.message}`);
+  }
 }
