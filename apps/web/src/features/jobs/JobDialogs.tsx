@@ -76,7 +76,7 @@ function BillingQuestions({ kind, value, kept, onChange }: { kind: string; value
     return (
       <fieldset className={styles.choices}>
         {legend(t("When do you invoice?"))}
-        {ONE_OFF_CHOICES.map((c) => choice("when", value.when === c.value, c.label, c.hint, () => onChange({ ...value, when: c.value })))}
+        {ONE_OFF_CHOICES.map((c) => choice("when", value.when === c.value, t(c.label), t(c.hint), () => onChange({ ...value, when: c.value })))}
         {kept === "after_visit" && choice("when", value.when === "after_visit", t("After each visit"), t("Each finished visit is ready to invoice."), () => onChange({ ...value, when: "after_visit" }))}
       </fieldset>
     );
@@ -87,7 +87,7 @@ function BillingQuestions({ kind, value, kept, onChange }: { kind: string; value
       <fieldset className={styles.choices}>
         {legend(t("How is it priced?"))}
         {PRICING_CHOICES.map((c) =>
-          choice("pricing", SCHEDULED(value.when) && value.pricing === c.value, c.label, c.hint, () =>
+          choice("pricing", SCHEDULED(value.when) && value.pricing === c.value, t(c.label), t(c.hint), () =>
             // A fixed price covers a period, so it isn't invoiced visit by visit.
             onChange({ ...value, pricing: c.value, when: !SCHEDULED(value.when) || (c.value === "fixed" && value.when === "after_visit") ? (c.value === "fixed" ? "monthly" : "after_visit") : value.when }),
           ),
@@ -96,9 +96,9 @@ function BillingQuestions({ kind, value, kept, onChange }: { kind: string; value
       <fieldset className={styles.choices}>
         {legend(t("When do you invoice?"))}
         {SCHEDULE_CHOICES.filter((c) => !(c.value === "after_visit" && value.pricing === "fixed" && SCHEDULED(value.when))).map((c) =>
-          choice("when", value.when === c.value, c.label, c.hint, () => onChange({ ...value, when: c.value })),
+          choice("when", value.when === c.value, t(c.label), t(c.hint), () => onChange({ ...value, when: c.value })),
         )}
-        {old && choice("when", value.when === old.value, old.label, old.hint, () => onChange({ ...value, when: old.value }))}
+        {old && choice("when", value.when === old.value, t(old.label), t(old.hint), () => onChange({ ...value, when: old.value }))}
       </fieldset>
       {value.when === "monthly" && (
         <Field label={t("Invoice day")} hint={t("Each month's invoice covers the days since the last one.")}>
@@ -135,7 +135,7 @@ export function NewJobDialog({ open, onClose, onCreated }: { open: boolean; onCl
     meta: { inline: true, success: kind === "recurring" ? t("Recurring job created and visits scheduled") : t("Job created") },
     mutationFn: async () => {
       if (!title.trim()) throw new Error(t("Give the job a title."));
-      if (kind === "recurring") parseRule(recurrence.rule); // says what's wrong before anything is saved
+      if (kind === "recurring") parseRule(recurrence.rule, t); // says what's wrong before anything is saved
       const values = Object.keys(custom).length ? { custom_fields: customFieldsToSave(customFields, null, custom) } : {};
       const job = unwrap(
         await supabase()
@@ -276,7 +276,7 @@ export function JobDetailsDialog({ job, onClose, onSaved }: { job: JobRecord; on
       if (!f.title.trim()) throw new Error(t("Give the job a title."));
       if (!(retainage >= 0 && retainage <= 100)) throw new Error(t("Retainage must be between 0 and 100%."));
       const recurring = f.kind === "recurring";
-      if (recurring) parseRule(recurrence.rule); // says what's wrong before anything is saved
+      if (recurring) parseRule(recurrence.rule, t); // says what's wrong before anything is saved
       // Only when one was typed into, so saved values are never written over unseen.
       const values = Object.keys(custom).length ? { custom_fields: customFieldsToSave(customFields, job.custom_fields, custom) } : {};
       // Any whole number of minutes, like Google Calendar: a 20-minute mow stays 20 minutes.

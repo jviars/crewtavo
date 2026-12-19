@@ -1,10 +1,12 @@
+import { msg } from "./i18n";
+
 /**
  * What Crewtavo says (a 503) while the sign-in, data or storage service behind it isn't answering
  * yet. That's the minute or two after every update and restart, so a report of it, from the server
  * or from a page that had one open, only tells the owner that an update happened, and every
  * business that updates would send one. It's still logged; it's just not an error to look into.
  */
-export const STILL_STARTING = "This part of Crewtavo is still starting. Try again in a moment.";
+export const STILL_STARTING = msg("This part of Crewtavo is still starting. Try again in a moment.");
 
 /**
  * Whether an error (or the words a report carries) is that, including when a caller kept the words

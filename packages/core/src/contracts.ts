@@ -85,18 +85,18 @@ export function resolveSections(input: {
 
 /** The fill-ins a section can use, for the "Insert a fill-in" menu. The label is the name in the braces. */
 export const FILL_INS = [
-  { token: "{Customer name}", label: "Customer name", hint: "Who the estimate is for" },
-  { token: "{Customer address}", label: "Customer address", hint: "The customer's address, on one line" },
-  { token: "{Job address}", label: "Job address", hint: "Where the work is" },
-  { token: "{Business name}", label: "Business name", hint: "Your business's name" },
-  { token: "{Business phone}", label: "Business phone", hint: "Your business's phone number" },
-  { token: "{License number}", label: "License number", hint: "The license on your estimate template" },
-  { token: "{Estimate number}", label: "Estimate number", hint: "Like 1042" },
-  { token: "{Date}", label: "Date", hint: "The estimate's date, like October 25, 2026" },
-  { token: "{Total}", label: "Total", hint: "The price of the option they pick, with tax" },
-  { token: "{Deposit}", label: "Deposit", hint: "The deposit on the estimate" },
-  { token: "{Option}", label: "Option", hint: "The name of the option they pick" },
-  { token: "{Warranty}", label: "Warranty", hint: "The warranty of the option they pick" },
+  { token: "{Customer name}", label: "Customer name", hint: msg("Who the estimate is for") },
+  { token: "{Customer address}", label: "Customer address", hint: msg("The customer's address, on one line") },
+  { token: "{Job address}", label: "Job address", hint: msg("Where the work is") },
+  { token: "{Business name}", label: "Business name", hint: msg("Your business's name") },
+  { token: "{Business phone}", label: "Business phone", hint: msg("Your business's phone number") },
+  { token: "{License number}", label: "License number", hint: msg("The license on your estimate template") },
+  { token: "{Estimate number}", label: "Estimate number", hint: msg("Like 1042") },
+  { token: "{Date}", label: "Date", hint: msg("The estimate's date, like October 25, 2026") },
+  { token: "{Total}", label: "Total", hint: msg("The price of the option they pick, with tax") },
+  { token: "{Deposit}", label: "Deposit", hint: msg("The deposit on the estimate") },
+  { token: "{Option}", label: "Option", hint: msg("The name of the option they pick") },
+  { token: "{Warranty}", label: "Warranty", hint: msg("The warranty of the option they pick") },
 ] as const satisfies ReadonlyArray<{ token: `{${string}}`; label: string; hint: string }>;
 
 /** A fill-in's name, as written in its braces. */

@@ -181,8 +181,8 @@ function RateDialog({ payee, rate, onClose }: { payee: PayeeRef; rate: PayRate |
                 <label key={b.key} className="checkbox" style={{ alignItems: "flex-start" }}>
                   <input type="radio" name="squares" checked={squares === b.key} onChange={() => setSquares(b.key)} />
                   <span>
-                    {b.key === "job" ? t("The job's squares (what the client pays for)") : b.label}
-                    <span className="muted small" style={{ display: "block" }}>{b.hint}</span>
+                    {b.key === "job" ? t("The job's squares (what the client pays for)") : t(b.label)}
+                    <span className="muted small" style={{ display: "block" }}>{t(b.hint)}</span>
                   </span>
                 </label>
               ))}

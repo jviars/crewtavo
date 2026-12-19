@@ -9,7 +9,7 @@
  * in step for the SQL that reads it: per_visit is per visit after each visit, and every other
  * recurring choice is fixed_schedule.
  */
-import { intlLocaleOf, translator, type Translate } from "./i18n";
+import { intlLocaleOf, msg, translator, type Translate } from "./i18n";
 import { addDays, localDate, localTime } from "./time";
 
 const EN = translator("en");
@@ -29,17 +29,17 @@ export interface JobBilling {
 
 /** The choices, each with its one line of help, as the job details dialog lists them. */
 export const PRICING_CHOICES: ReadonlyArray<{ value: JobPricing; label: string; hint: string }> = [
-  { value: "per_visit", label: "Per visit", hint: "Each visit is billed at the job's price." },
-  { value: "fixed", label: "Fixed price", hint: "The job's price covers each invoice, however many visits." },
+  { value: "per_visit", label: msg("Per visit"), hint: msg("Each visit is billed at the job's price.") },
+  { value: "fixed", label: msg("Fixed price"), hint: msg("The job's price covers each invoice, however many visits.") },
 ];
 export const SCHEDULE_CHOICES: ReadonlyArray<{ value: InvoiceSchedule; label: string; hint: string }> = [
-  { value: "after_visit", label: "After each visit", hint: "Each finished visit is ready to invoice." },
-  { value: "monthly", label: "Monthly", hint: "On the invoice day, the month shows as needing its invoice." },
-  { value: "as_needed", label: "As needed", hint: "No reminders. Invoice whenever you like." },
+  { value: "after_visit", label: msg("After each visit"), hint: msg("Each finished visit is ready to invoice.") },
+  { value: "monthly", label: msg("Monthly"), hint: msg("On the invoice day, the month shows as needing its invoice.") },
+  { value: "as_needed", label: msg("As needed"), hint: msg("No reminders. Invoice whenever you like.") },
 ];
 export const ONE_OFF_CHOICES: ReadonlyArray<{ value: "on_completion" | "progress"; label: string; hint: string }> = [
-  { value: "on_completion", label: "When the job is done", hint: "One invoice once the work is marked complete." },
-  { value: "progress", label: "Progress billing", hint: "Bill parts of the contract as the work goes." },
+  { value: "on_completion", label: msg("When the job is done"), hint: msg("One invoice once the work is marked complete.") },
+  { value: "progress", label: msg("Progress billing"), hint: msg("Bill parts of the contract as the work goes.") },
 ];
 
 /**

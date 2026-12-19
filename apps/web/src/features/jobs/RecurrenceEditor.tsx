@@ -61,7 +61,7 @@ export function RecurrenceEditor({ value, onChange, startLabel = t("First visit"
   // A rule saved outside this editor (through the API, say) may be one jobs can't use: say why.
   const ruleError = useMemo(() => {
     try {
-      parseRule(value.rule);
+      parseRule(value.rule, t);
       return null;
     } catch (error) {
       return error instanceof Error ? error.message : t("This schedule can't be used.");

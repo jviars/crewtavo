@@ -47,9 +47,9 @@ export const AUTOPAY_DEFAULT_MAX = 500;
 
 /** The choices for when to charge, as Settings → Payments lists them. */
 export const AUTOPAY_TIMINGS: Array<{ value: AutopayTiming; label: string }> = [
-  { value: "now", label: "Right away" },
-  { value: "end_of_day", label: "At the end of the day" },
-  { value: "days", label: "Days after" },
+  { value: "now", label: msg("Right away") },
+  { value: "end_of_day", label: msg("At the end of the day") },
+  { value: "days", label: msg("Days after") },
 ];
 
 /**

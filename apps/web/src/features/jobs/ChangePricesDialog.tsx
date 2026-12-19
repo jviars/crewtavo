@@ -92,7 +92,7 @@ export function ChangePricesDialog({ picked, onClose, onChanged }: { picked: rea
     const change = priceChangeOf({
       direction, kind, amount, round, lineServiceId: lineServiceId || null,
       pick: { service_id: serviceId || null, client_tag: tag || null, crew_id: crewId || null, job_ids: scope === "picked" ? [...picked] : null },
-    });
+    }, t);
     if (typeof change === "string") return setProblem(change);
     setProblem(null);
     preview.mutate(change);

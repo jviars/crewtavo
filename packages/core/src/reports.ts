@@ -12,15 +12,15 @@ import { dateTag } from "./regional";
 import { addDays, zonedTimeToUtc } from "./time";
 
 export const REPORT_PRESETS = [
-  { key: "month", label: "This month" },
-  { key: "last_month", label: "Last month" },
-  { key: "30d", label: "Last 30 days" },
-  { key: "90d", label: "Last 90 days" },
-  { key: "quarter", label: "This quarter" },
-  { key: "last_quarter", label: "Last quarter" },
-  { key: "year", label: "This year" },
-  { key: "last_year", label: "Last year" },
-  { key: "custom", label: "Custom" },
+  { key: "month", label: msg("This month") },
+  { key: "last_month", label: msg("Last month") },
+  { key: "30d", label: msg("Last 30 days") },
+  { key: "90d", label: msg("Last 90 days") },
+  { key: "quarter", label: msg("This quarter") },
+  { key: "last_quarter", label: msg("Last quarter") },
+  { key: "year", label: msg("This year") },
+  { key: "last_year", label: msg("Last year") },
+  { key: "custom", label: msg("Custom") },
 ] as const;
 export type ReportPreset = (typeof REPORT_PRESETS)[number]["key"];
 
@@ -183,11 +183,11 @@ export interface OpenInvoiceRow { balance_due: number | string; due_on: string |
 export function agingBuckets(open: readonly OpenInvoiceRow[], today: string) {
   const late = (due: string | null) => (due ? Math.floor((Date.parse(today) - Date.parse(due)) / 86_400_000) : 0);
   return [
-    { key: "current", label: "Not yet due", test: (n: number) => n <= 0 },
-    { key: "30", label: "1–30 days late", test: (n: number) => n >= 1 && n <= 30 },
-    { key: "60", label: "31–60 days late", test: (n: number) => n >= 31 && n <= 60 },
-    { key: "90", label: "61–90 days late", test: (n: number) => n >= 61 && n <= 90 },
-    { key: "90+", label: "Over 90 days late", test: (n: number) => n > 90 },
+    { key: "current", label: msg("Not yet due"), test: (n: number) => n <= 0 },
+    { key: "30", label: msg("1–30 days late"), test: (n: number) => n >= 1 && n <= 30 },
+    { key: "60", label: msg("31–60 days late"), test: (n: number) => n >= 31 && n <= 60 },
+    { key: "90", label: msg("61–90 days late"), test: (n: number) => n >= 61 && n <= 90 },
+    { key: "90+", label: msg("Over 90 days late"), test: (n: number) => n > 90 },
   ].map((b) => {
     const rows = open.filter((i) => b.test(late(i.due_on)));
     return { key: b.key, label: b.label, count: rows.length, amount: cents(sum(rows, (i) => Number(i.balance_due))) };

@@ -6,11 +6,14 @@
  * guide's pictures its shared page may show.
  */
 import { emailKey } from "./email";
+import { msg, translator, type Translate } from "./i18n";
+
+const EN = translator("en");
 
 export const GUIDE_SHARE_ACCESS = ["restricted", "anyone"] as const;
 export type GuideShareAccess = (typeof GUIDE_SHARE_ACCESS)[number];
 /** As a shared document names them. */
-export const ACCESS_LABELS: Record<GuideShareAccess, string> = { restricted: "Restricted", anyone: "Anyone with the link" };
+export const ACCESS_LABELS: Record<GuideShareAccess, string> = { restricted: msg("Restricted"), anyone: msg("Anyone with the link") };
 
 /** The most people a guide is shared with by address (private.sop_share_person_guard). */
 export const MAX_SHARE_PEOPLE = 50;
@@ -52,28 +55,33 @@ export function readAddresses(input: string): { emails: string[]; bad: string[] 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** The email a person gets when a guide is shared with them. */
-export function guideInviteEmail(m: { companyName: string; title: string; url: string; by?: string | null; access: GuideShareAccess }): { subject: string; text: string } {
+export function guideInviteEmail(m: { companyName: string; title: string; url: string; by?: string | null; access: GuideShareAccess }, t: Translate = EN): { subject: string; text: string } {
   const by = oneLine(m.by ?? "");
   const title = oneLine(m.title);
-  const who = by ? `${by} at ${m.companyName}` : m.companyName;
+  const who = by ? t("{by} at {company}", { by, company: m.companyName }) : m.companyName;
   return {
-    subject: `${m.companyName} shared a guide with you: ${title}`,
+    subject: t("{company} shared a guide with you: {title}", { company: m.companyName, title }),
     text: [
-      `${who} shared a guide with you: ${title}.`,
+      t("{who} shared a guide with you: {title}.", { who, title }),
       m.url,
       m.access === "restricted"
-        ? "When you open it, you'll be asked for this email address and sent a code, so only the people it was shared with can read it."
+        ? t("When you open it, you'll be asked for this email address and sent a code, so only the people it was shared with can read it.")
         : null,
     ].filter(Boolean).join("\n\n"),
   };
 }
 
 /** The email with the code that proves an address. */
-export function guideCodeEmail(m: { companyName: string; title: string; code: string }): { subject: string; text: string } {
+export function guideCodeEmail(m: { companyName: string; title: string; code: string }, t: Translate = EN): { subject: string; text: string } {
   const title = oneLine(m.title);
   return {
-    subject: `Your code to open ${title}`,
-    text: `Here's your code to open "${title}" from ${m.companyName}:\n\n${m.code}\n\nIt runs out in ${GUIDE_CODE_MINUTES} minutes. If you didn't ask for it, ignore this email.\n\nThanks,\n${m.companyName}`,
+    subject: t("Your code to open {title}", { title }),
+    text: [
+      t('Here\'s your code to open "{title}" from {company}:', { title, company: m.companyName }),
+      m.code,
+      t("It runs out in {minutes} minutes. If you didn't ask for it, ignore this email.", { minutes: GUIDE_CODE_MINUTES }),
+      `${t("Thanks,")}\n${m.companyName}`,
+    ].join("\n\n"),
   };
 }
 

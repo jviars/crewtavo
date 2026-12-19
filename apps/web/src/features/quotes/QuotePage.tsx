@@ -1612,7 +1612,7 @@ function HowOftenDialog({ quote, onClose, onSaved }: { quote: QuoteSchedule; onC
   const save = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
-      if (repeats) parseRule(recurrence.rule); // says what's wrong before anything is saved
+      if (repeats) parseRule(recurrence.rule, t); // says what's wrong before anything is saved
       const patch = repeats
         ? { recurrence_rule: recurrence.rule, active_months: recurrence.months, starts_on: recurrence.starts_on, ends_on: recurrence.ends_on }
         : { recurrence_rule: null, active_months: null, starts_on: null, ends_on: null };

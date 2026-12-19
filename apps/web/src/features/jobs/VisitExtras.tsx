@@ -186,7 +186,7 @@ export function VisitExtrasEditor({ visitId, jobId, onChanged, titled = true }: 
       {titled && (
         <div className={styles.extrasHead}>
           <span className={styles.extrasTitle}>{t("Extra work on this visit")}</span>
-          <span className={styles.extrasHint}>{extraBillingHint(about.data.job)}</span>
+          <span className={styles.extrasHint}>{extraBillingHint(about.data.job, t)}</span>
         </div>
       )}
       {extras.isPending && <Skeleton height={36} radius={8} />}

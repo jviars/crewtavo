@@ -13,14 +13,14 @@ import { ROLE_LABELS, isRole, type Role } from "./roles";
 
 /** Name colors a role can have in chat. The web app maps each to a light and a dark shade. */
 export const CHAT_COLORS = [
-  { key: "amber", label: "Amber" },
-  { key: "orange", label: "Orange" },
-  { key: "ruby", label: "Ruby" },
-  { key: "purple", label: "Purple" },
-  { key: "blue", label: "Blue" },
-  { key: "teal", label: "Teal" },
-  { key: "green", label: "Green" },
-  { key: "default", label: "No color" },
+  { key: "amber", label: msg("Amber") },
+  { key: "orange", label: msg("Orange") },
+  { key: "ruby", label: msg("Ruby") },
+  { key: "purple", label: msg("Purple") },
+  { key: "blue", label: msg("Blue") },
+  { key: "teal", label: msg("Teal") },
+  { key: "green", label: msg("Green") },
+  { key: "default", label: msg("No color") },
 ] as const;
 export type ChatColor = (typeof CHAT_COLORS)[number]["key"];
 export const isChatColor = (value: unknown): value is ChatColor => CHAT_COLORS.some((c) => c.key === value);
@@ -36,10 +36,10 @@ export const isChatReaction = (value: unknown): value is ChatReaction => CHAT_RE
 
 /** Who a new channel is for, which sets its starting rules (chat_create_channel). */
 export const CHANNEL_PRESETS = [
-  { key: "everyone", label: "The whole team", hint: "Everyone can read and post." },
-  { key: "announcement", label: "Announcements", hint: "Everyone reads. Owners, admins and the office post." },
-  { key: "office", label: "The office", hint: "Owners, admins, office and estimators." },
-  { key: "crew", label: "A crew", hint: "The crew's people, its lead and the office." },
+  { key: "everyone", label: msg("The whole team"), hint: msg("Everyone can read and post.") },
+  { key: "announcement", label: msg("Announcements"), hint: msg("Everyone reads. Owners, admins and the office post.") },
+  { key: "office", label: msg("The office"), hint: msg("Owners, admins, office and estimators.") },
+  { key: "crew", label: msg("A crew"), hint: msg("The crew's people, its lead and the office.") },
 ] as const;
 export type ChannelPreset = (typeof CHANNEL_PRESETS)[number]["key"];
 

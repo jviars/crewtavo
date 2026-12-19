@@ -59,16 +59,16 @@ export function payrollMethod(periodMethod: string | null | undefined): JobPayMe
 }
 
 export const PAY_BASES = [
-  { key: "per_unit", label: "Per unit" },
-  { key: "per_job", label: "Per job" },
-  { key: "per_day", label: "Per day" },
+  { key: "per_unit", label: msg("Per unit") },
+  { key: "per_job", label: msg("Per job") },
+  { key: "per_day", label: msg("Per day") },
 ] as const;
 export type PayBasis = (typeof PAY_BASES)[number]["key"];
 
 /** Which squares a rate per square counts. */
 export const SQUARES_BASES = [
-  { key: "job", label: "The job's squares", hint: "The job line's quantity: what the client pays for, waste included." },
-  { key: "roof_no_waste", label: "Roof squares without waste", hint: "The roof measurement's waste taken back out." },
+  { key: "job", label: msg("The job's squares"), hint: msg("The job line's quantity: what the client pays for, waste included.") },
+  { key: "roof_no_waste", label: msg("Roof squares without waste"), hint: msg("The roof measurement's waste taken back out.") },
 ] as const;
 export type SquaresBasis = (typeof SQUARES_BASES)[number]["key"];
 

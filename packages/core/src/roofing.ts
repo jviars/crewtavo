@@ -108,11 +108,11 @@ export interface RoofReport {
 }
 
 const REPORT_EDGES: Record<RoofEdge, { field: keyof RoofReport; label: string }> = {
-  eave: { field: "eave_ft", label: "Eaves" },
-  rake: { field: "rake_ft", label: "Rakes" },
-  ridge: { field: "ridge_ft", label: "Ridges" },
-  hip: { field: "hip_ft", label: "Hips" },
-  valley: { field: "valley_ft", label: "Valleys" },
+  eave: { field: "eave_ft", label: msg("Eaves") },
+  rake: { field: "rake_ft", label: msg("Rakes") },
+  ridge: { field: "ridge_ft", label: msg("Ridges") },
+  hip: { field: "hip_ft", label: msg("Hips") },
+  valley: { field: "valley_ft", label: msg("Valleys") },
 };
 export const REPORT_ROOF = "Roof (from a report)";
 

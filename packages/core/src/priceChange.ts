@@ -83,11 +83,11 @@ export interface PriceChangeForm {
  * The change the form asks for, or what's wrong with it, in the database's own words
  * (private.price_change_checked): a percentage up to 500 or down by less than 100, or an amount.
  */
-export function priceChangeOf(form: PriceChangeForm): PriceChange | string {
+export function priceChangeOf(form: PriceChangeForm, t: Translate = translator("en")): PriceChange | string {
   const amount = Number(form.amount);
-  if (form.amount.trim() === "" || !Number.isFinite(amount) || amount <= 0) return "Enter how much to change prices by.";
-  if (form.kind === "percent" && (form.direction === "up" ? amount > 500 : amount >= 100)) return "Enter a percentage up to 500, or down by less than 100.";
-  if (form.kind === "amount" && amount > 100_000) return "That amount is too large.";
+  if (form.amount.trim() === "" || !Number.isFinite(amount) || amount <= 0) return t("Enter how much to change prices by.");
+  if (form.kind === "percent" && (form.direction === "up" ? amount > 500 : amount >= 100)) return t("Enter a percentage up to 500, or down by less than 100.");
+  if (form.kind === "amount" && amount > 100_000) return t("That amount is too large.");
   const pick = form.pick ?? {};
   const jobs: PriceChangePick = {
     ...(pick.service_id && { service_id: pick.service_id }),

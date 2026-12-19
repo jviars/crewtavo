@@ -4,7 +4,7 @@
  * the scheduler adds the visit's start time in that zone.
  */
 import { RRule } from "rrule";
-import { intlLocaleOf, msg, t as currentText, type Translate } from "./i18n";
+import { intlLocaleOf, msg, t as currentText, translator, type Translate } from "./i18n";
 import { isIsoDate } from "./time";
 
 export interface RecurringJob {
@@ -39,22 +39,22 @@ const utcMidnight = (date: string) => {
 };
 
 /** Throws if the rule can't be parsed or isn't one jobs can use. Returns a normalized rule string. */
-export function parseRule(rule: string): string {
+export function parseRule(rule: string, t: Translate = translator("en")): string {
   const text = rule.trim().replace(/^RRULE:/i, "").toUpperCase();
-  if (!/^FREQ=/.test(text) && !/;FREQ=/.test(text)) throw new RangeError("Recurrence rule needs a FREQ");
-  if (/DTSTART/.test(text)) throw new RangeError("Leave DTSTART out; the job's start date is used");
+  if (!/^FREQ=/.test(text) && !/;FREQ=/.test(text)) throw new RangeError(t("Recurrence rule needs a FREQ"));
+  if (/DTSTART/.test(text)) throw new RangeError(t("Leave DTSTART out; the job's start date is used"));
   const parts = new Map<string, string>();
   for (const part of text.split(";")) {
     // One line of NAME=VALUE parts; a second line would let rrule read another rule.
-    if (!/^[A-Z]+=[A-Z0-9,+-]+$/.test(part)) throw new RangeError(`Recurrence rule has "${part.slice(0, 40)}", which isn't a rule part`);
+    if (!/^[A-Z]+=[A-Z0-9,+-]+$/.test(part)) throw new RangeError(t('Recurrence rule has "{part}", which isn\'t a rule part', { part: part.slice(0, 40) }));
     const [name, value] = part.split("=");
-    if (!PARTS.has(name)) throw new RangeError(`${name} isn't supported in a job's schedule`);
+    if (!PARTS.has(name)) throw new RangeError(t("{name} isn't supported in a job's schedule", { name }));
     parts.set(name, value);
   }
-  if (!FREQUENCIES.includes(parts.get("FREQ")!)) throw new RangeError("Jobs repeat daily, weekly, monthly or yearly");
+  if (!FREQUENCIES.includes(parts.get("FREQ")!)) throw new RangeError(t("Jobs repeat daily, weekly, monthly or yearly"));
   const interval = parts.get("INTERVAL");
   if (interval !== undefined && !(/^\d+$/.test(interval) && Number(interval) >= 1 && Number(interval) <= 52)) {
-    throw new RangeError("INTERVAL must be a whole number from 1 to 52");
+    throw new RangeError(t("INTERVAL must be a whole number from 1 to 52"));
   }
   RRule.parseString(text); // throws on bad input
   return text;
