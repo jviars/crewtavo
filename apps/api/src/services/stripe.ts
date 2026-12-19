@@ -392,7 +392,7 @@ export function stripeLineItems(invoice: BillableInvoice, tipCents = 0, currency
       const name = translateLine(t.locale, line.name);
       // "ea" is English; in Spanish a count is just its number, as the printed page has it.
       const unit = t.locale === "es" && /^(ea|each)$/i.test(line.unit.trim()) ? "" : ` ${line.unit}`;
-      items.push({ description: (quantity === 1 ? name : `${name} (${format.number(quantity)}${unit} × ${each})`).slice(0, 500), amount });
+      items.push({ description: (quantity === 1 ? name : `${name} (${format.number(quantity, 3, 0)}${unit} × ${each})`).slice(0, 500), amount });
     }
   } else if (cents(invoice.subtotal)) {
     const count = t.plural(lines.length, { one: "{count} item", other: "{count} items" });

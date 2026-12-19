@@ -69,6 +69,19 @@ describe("stripe line items", () => {
     expect(total(items)).toBe(16000);
   });
 
+  it("shows a part of an hour or a fraction of a unit as it is, to three places", () => {
+    const lines = [
+      { name: "Mowing", quantity: 2.5, unit: "hr", unit_price: 40, sort: 1 },
+      { name: "Mulch", quantity: 1.125, unit: "yd", unit_price: 48, sort: 2 },
+      { name: "Edging", quantity: 2.0, unit: "hr", unit_price: 30, sort: 3 },
+    ];
+    expect(stripeLineItems(invoice({ lines, subtotal: 214, balance_due: 214 })).map((i) => i.description)).toEqual([
+      "Mowing (2.5 hr × $40.00)",
+      "Mulch (1.125 yd × $48.00)",
+      "Edging (2 hr × $30.00)",
+    ]);
+  });
+
   it("shows the discount, tax, retainage, what was paid and the tip", () => {
     const items = stripeLineItems(
       invoice({ discount_amount: 10, promo: { code: "SPRING" }, tax_rate: 0.0825, tax_amount: 12.38, retainage_pct: 10, retainage_amount: 16.24, amount_paid: 50, balance_due: 96.14 }),

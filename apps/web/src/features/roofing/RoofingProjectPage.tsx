@@ -448,7 +448,7 @@ function ProjectView({ quote, takeoff, extras, fetching, invoices, refresh }: {
           {legend.length > 0 && (
             <ul className={styles.legend} aria-label={t("The roof's edges")}>
               {legend.map((e) => (
-                <li key={e.key}><i style={{ background: e.color }} aria-hidden="true" />{t("{label} {feet} ft", { label: e.label, feet: formatNumber(e.feet) })}</li>
+                <li key={e.key}><i style={{ background: e.color }} aria-hidden="true" />{t("{label} {feet} ft", { label: e.label, feet: formatNumber(e.feet, 2, 0) })}</li>
               ))}
             </ul>
           )}

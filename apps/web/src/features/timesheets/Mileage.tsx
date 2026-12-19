@@ -198,7 +198,7 @@ export function Mileage({ header, weekNav, week, team }: { header: (actions: Rea
                     ))}
                   </div>
                   <div className={styles.xAxis} aria-hidden="true">
-                    {w.perDay.map((x, i) => <span key={days[i]}><b>{x.truck + x.own ? formatNumber(roundDistance(x.truck + x.own)) : "—"}</b>{weekday(days[i]!)}</span>)}
+                    {w.perDay.map((x, i) => <span key={days[i]}><b>{x.truck + x.own ? formatNumber(roundDistance(x.truck + x.own), 1, 0) : "—"}</b>{weekday(days[i]!)}</span>)}
                   </div>
                 </div>
                 <div className={styles.key}>
