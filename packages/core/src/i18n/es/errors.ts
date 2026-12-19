@@ -1319,5 +1319,22 @@ export const ERRORS: PatternTable = [
   ["Another Crewtavo server closed this backup while it was still being made.", "Otro servidor de Crewtavo cerró este respaldo mientras todavía se estaba haciendo."],
   ["It didn't finish.", "No terminó."],
   ["Files are moving to new storage. Try again in a few minutes.", "Los archivos se están moviendo a un nuevo almacenamiento. Inténtalo de nuevo en unos minutos."],
+  // ---------------------------------------------------------------------------------------------
+  // Chunk 7b: API keys and webhooks (routes/apiSettings.ts, services/webhooks.ts). The delivery
+  // log's own sentences translate here; the network's and the receiver's answers stay diagnostic.
+  // ---------------------------------------------------------------------------------------------
+  ["Enter your password to send events to a new address.", "Ingresa tu contraseña para enviar eventos a una dirección nueva."],
+  ["That delivery isn't in the log any more.", "Esa entrega ya no está en el registro."],
+  ["That key isn't here. It may have been revoked already.", "Esa clave ya no está. Puede que ya haya sido revocada."],
+  ["That webhook isn't here. It may have been deleted.", "Ese webhook ya no está. Puede que ya haya sido eliminado."],
+  ["Tick at least one kind of record the key may add, or make it read only.", "Marca al menos un tipo de registro que la clave pueda agregar, o hazla de solo lectura."],
+  ["Choose at least one event.", "Elige al menos un evento."],
+  ["Paste the address your tool gave you.", "Pega la dirección que te dio tu herramienta."],
+  ["Give the key a name, like the app it's for.", "Dale un nombre a la clave, como la aplicación para la que es."],
+  ["Not sent: the endpoint was turned off.", "No enviado: el webhook fue desactivado."],
+  ["Not sent: {host} is on a private network.", "No enviado: {host} está en una red privada."],
+  ["Not sent: the endpoint's secret can't be read since the server's key changed. Make a new secret for it.", "No enviado: el secreto del webhook no se puede leer desde que cambió la clave del servidor. Crea un secreto nuevo para él."],
+  ["The endpoint or the event is gone.", "El webhook o el evento ya no existe."],
+  ["The endpoint's address isn't a web address.", "La dirección del webhook no es una dirección web."],
   ...HOSTING_WARNING_SHAPES,
 ];

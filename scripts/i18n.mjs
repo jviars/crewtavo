@@ -58,6 +58,8 @@ export const COVERED = [
   ...["TeamSettings.tsx", "RolesSettings.tsx", "roles.ts", "CrewSettings.tsx", "SalesAreaSettings.tsx", "salesAreas.ts"].map((f) => `apps/web/src/features/settings/${f}`),
   // How the work runs: the business's own fields, the checklist templates and the weather rules.
   ...["CustomFieldSettings.tsx", "ChecklistSettings.tsx", "WeatherSettings.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
+  // The connections settings: API keys and webhooks, and the map imagery keys.
+  ...["ApiSettings.tsx", "MapsSettings.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
   // AI assistants: the settings tab, and the pieces of features/apps it renders — the connections and access,
   // the company's limits, models and budgets, a person's own ChatGPT plan, and the panels' shared kit.
   "apps/web/src/features/settings/AssistantSettings.tsx",

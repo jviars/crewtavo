@@ -284,7 +284,7 @@ function storageLink(usage: StoragePerson | undefined): string {
 /** The changer's own password, for anything that gives admin access (the API checks it with confirmPassword). */
 export function YourPassword({ value, onChange, autoFocus }: { value: string; onChange: (password: string) => void; autoFocus?: boolean }) {
   return (
-    <Field label={t("Your Crewtavo password")} hint={PASSWORD_HINT} requiredMessage={t("Enter your password to give someone admin access.")}>
+    <Field label={t("Your Crewtavo password")} hint={t(PASSWORD_HINT)} requiredMessage={t("Enter your password to give someone admin access.")}>
       <input className="input" type="password" value={value} onChange={(e) => onChange(e.target.value)} autoComplete="current-password" maxLength={200} required autoFocus={autoFocus} />
     </Field>
   );

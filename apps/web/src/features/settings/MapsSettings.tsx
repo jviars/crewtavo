@@ -29,6 +29,10 @@ import { SwitchRow } from "./SettingsKit";
 import { AUTO_NAME, checkEsriKey, checkGoogleKey, choiceName, DEFAULT_CHOICES, googleFirst, imageryUsable, mapKeys, teamDefault, type ImageryChoice } from "../measure/imagery";
 import { loadSettings, mergeSettings } from "@/lib/companySettings";
 import { Select } from "@/components/ui/Select";
+import { t, T } from "@/lib/i18n";
+
+const strong = (inner: ReactNode) => <strong>{inner}</strong>;
+const code = (inner: ReactNode) => <code>{inner}</code>;
 
 type Provider = "esri" | "google";
 const FIELD: Record<Provider, keyof MapKeys> = { esri: "esri_key", google: "google_key" };
@@ -64,10 +68,10 @@ export function MapsSettings() {
     },
     onSuccess: ({ provider, key, placesProblem, elevationProblem }) => {
       saved();
-      if (placesProblem) toast.error("Google imagery is ready, but address suggestions are back on OpenStreetMap", { description: placesProblem });
-      else if (elevationProblem) toast.error("Google imagery is ready, but slope from Google is off", { description: elevationProblem });
-      else if (key) toast.success(`${provider === "esri" ? "Esri" : "Google"} imagery is ready`, { description: provider === "google" ? "Auto on Measure starts with it now. You can also have address boxes suggest places from Google, below." : "Pick it from the Imagery button on Measure, or make it the team's default above." });
-      else toast.success("Key removed");
+      if (placesProblem) toast.error(t("Google imagery is ready, but address suggestions are back on OpenStreetMap"), { description: placesProblem });
+      else if (elevationProblem) toast.error(t("Google imagery is ready, but slope from Google is off"), { description: elevationProblem });
+      else if (key) toast.success(t("{provider} imagery is ready", { provider: provider === "esri" ? "Esri" : "Google" }), { description: provider === "google" ? t("Auto on Measure starts with it now. You can also have address boxes suggest places from Google, below.") : t("Pick it from the Imagery button on Measure, or make it the team's default above.") });
+      else toast.success(t("Key removed"));
     },
   });
   // Address suggestions from Google, once the key is shown to give them.
@@ -76,7 +80,7 @@ export function MapsSettings() {
     mutationFn: async (on: boolean) => {
       const key = maps.google_key;
       if (on) {
-        if (!key) throw new Error("Add a Google key first.");
+        if (!key) throw new Error(t("Add a Google key first."));
         const problem = await checkGooglePlaces(key);
         if (problem) throw new Error(problem);
       }
@@ -85,7 +89,7 @@ export function MapsSettings() {
     },
     onSuccess: (on) => {
       saved();
-      toast.success(on ? "Addresses are suggested from Google now" : "Addresses are suggested from OpenStreetMap again");
+      toast.success(on ? t("Addresses are suggested from Google now") : t("Addresses are suggested from OpenStreetMap again"));
     },
   });
   // A lawn's slope from Google outside the US, once the key is shown to give heights.
@@ -94,7 +98,7 @@ export function MapsSettings() {
     mutationFn: async (on: boolean) => {
       const key = maps.google_key;
       if (on) {
-        if (!key) throw new Error("Add a Google key first.");
+        if (!key) throw new Error(t("Add a Google key first."));
         const problem = await checkGoogleElevation(key);
         if (problem) throw new Error(problem);
       }
@@ -103,7 +107,7 @@ export function MapsSettings() {
     },
     onSuccess: (on) => {
       saved();
-      toast.success(on ? "Lawns outside the US get their slope from Google now" : "Slope comes from USGS only again, in the US");
+      toast.success(on ? t("Lawns outside the US get their slope from Google now") : t("Slope comes from USGS only again, in the US"));
     },
   });
   // The team's map saves as it's picked, and says so beside the menu.
@@ -122,21 +126,19 @@ export function MapsSettings() {
 
   return (
     <>
-      <Section level={3} title="Free imagery, nothing to set up">
+      <Section level={3} title={t("Free imagery, nothing to set up")}>
         <div className="set-stack">
         <p className="set-note">
-          <strong>{AUTO_NAME}</strong> picks the sharpest free imagery for wherever the map is: the state's own imagery where it publishes some
-          ({STATE_IMAGERY.filter((s) => s.state !== "DC").length} states and Washington, DC today, 3 in to 1 ft per pixel: {STATE_IMAGERY.map((s) => s.name).join(", ")}),
-          else US aerial imagery (NAIP, every lower-48 state, about 2 ft), else USGS. None of it needs an account.
+          <strong>{t(AUTO_NAME)}</strong>{" "}
+          {t("picks the sharpest free imagery for wherever the map is: the state's own imagery where it publishes some ({count} states and Washington, DC today, 3 in to 1 ft per pixel: {states}), else US aerial imagery (NAIP, every lower-48 state, about 2 ft), else USGS. None of it needs an account.", { count: STATE_IMAGERY.filter((s) => s.state !== "DC").length, states: STATE_IMAGERY.map((s) => s.name).join(", ") })}
         </p>
         <p className="set-note">
-          Terrain, slope and 2 ft contour lines come free from USGS lidar across most of the US. Anywhere in the world you can also draw on the street map, which
-          shows streets and building outlines.
+          {t("Terrain, slope and 2 ft contour lines come free from USGS lidar across most of the US. Anywhere in the world you can also draw on the street map, which shows streets and building outlines.")}
         </p>
         </div>
       </Section>
 
-      <Section level={3} title={<span id="team-map-title">What Measure opens on</span>} action={<SaveStatus status={choosing.status} />}>
+      <Section level={3} title={<span id="team-map-title">{t("What Measure opens on")}</span>} action={<SaveStatus status={choosing.status} />}>
         <div className="set-stack">
           <Select
             className="select set-narrow"
@@ -148,14 +150,14 @@ export function MapsSettings() {
           >
             {DEFAULT_CHOICES.map((c) => {
               const ready = c === "auto" || imageryUsable(c, usableKeys);
-              return <option key={c} value={c} disabled={!ready}>{choiceName(c)}{c === "auto" ? " (recommended)" : ready ? "" : " (add a key below)"}</option>;
+              return <option key={c} value={c} disabled={!ready}>{c === "auto" ? t("{name} (recommended)", { name: choiceName(c) }) : ready ? choiceName(c) : t("{name} (add a key below)", { name: choiceName(c) })}</option>;
             })}
           </Select>
         <p id="team-map-help" className="set-note">
-          For everyone on the team. Anyone can still switch from the Imagery button on Measure, and each person can pick their own in Settings › Profile.
+          {t("For everyone on the team. Anyone can still switch from the Imagery button on Measure, and each person can pick their own in Settings › Profile.")}{" "}
           {googleFirst(usableKeys)
-            ? ` With your Google key below, ${AUTO_NAME} starts on Google satellite (the picture saved with a drawing still uses free imagery, as Google's terms ask).`
-            : ` Add your own Google key below and ${AUTO_NAME} starts on Google satellite.`}
+            ? t("With your Google key below, {auto} starts on Google satellite (the picture saved with a drawing still uses free imagery, as Google's terms ask).", { auto: t(AUTO_NAME) })
+            : t("Add your own Google key below and {auto} starts on Google satellite.", { auto: t(AUTO_NAME) })}
         </p>
         <FormError error={saveDefault.error} />
         </div>
@@ -163,53 +165,53 @@ export function MapsSettings() {
 
       <KeyCard
         provider="esri"
-        title="Esri World Imagery"
-        badge="Recommended for work outside the US"
+        title={t("Esri World Imagery")}
+        badge={t("Recommended for work outside the US")}
         current={maps.esri_key ?? null}
         saving={save.isPending && save.variables?.provider === "esri"}
         error={save.variables?.provider === "esri" ? save.error : null}
         onSave={(key) => save.mutate({ provider: "esri", key })}
-        intro="Sharp aerial imagery almost everywhere on Earth. Esri's free plan includes 2 million map tiles a month, enough for thousands of measurements. If a month ever runs past that, Esri pauses the imagery until the next month unless you turn on pay-as-you-go, so there are no surprise bills."
+        intro={t("Sharp aerial imagery almost everywhere on Earth. Esri's free plan includes 2 million map tiles a month, enough for thousands of measurements. If a month ever runs past that, Esri pauses the imagery until the next month unless you turn on pay-as-you-go, so there are no surprise bills.")}
         steps={[
-          <>Make a free account at <a href="https://location.arcgis.com/sign-up/" target="_blank" rel="noreferrer">ArcGIS Location Platform</a>.</>,
-          <>In the dashboard, open <strong>Developer credentials</strong>, then <strong>New developer credential</strong> and choose <strong>API key credentials</strong>.</>,
-          <>Under privileges, open <strong>Location services</strong> and tick <strong>Basemaps</strong>.</>,
-          <>Under referrers, add <code>{location.origin}</code> so the key only works on your Crewtavo.</>,
-          <>Copy the API key (it starts with <code>AAPT</code> or <code>AAPK</code>) and paste it below.</>,
+          <T text="Make a free account at <link>ArcGIS Location Platform</link>." link={(inner) => <a href="https://location.arcgis.com/sign-up/" target="_blank" rel="noreferrer">{inner}</a>} />,
+          <T text="In the dashboard, open <one>Developer credentials</one>, then <two>New developer credential</two> and choose <three>API key credentials</three>." one={strong} two={strong} three={strong} />,
+          <T text="Under privileges, open <one>Location services</one> and tick <two>Basemaps</two>." one={strong} two={strong} />,
+          <T text="Under referrers, add <code>{origin}</code> so the key only works on your Crewtavo." code={code} origin={location.origin} />,
+          <T text="Copy the API key (it starts with <one>AAPT</one> or <two>AAPK</two>) and paste it below." one={code} two={code} />,
         ]}
       />
 
       <KeyCard
         provider="google"
-        title="Google satellite"
-        badge="Needs Google Cloud"
+        title={t("Google satellite")}
+        badge={t("Needs Google Cloud")}
         current={maps.google_key ?? null}
         inherited={!maps.google_key && deploymentGoogle}
         saving={save.isPending && save.variables?.provider === "google"}
         error={save.variables?.provider === "google" ? save.error : null}
         onSave={(key) => save.mutate({ provider: "google", key })}
-        intro="Google's satellite imagery, worldwide, and Auto on Measure starts with it. Google needs a billing account on the project; its Map Tiles API includes 100,000 tiles a month at no charge."
+        intro={t("Google's satellite imagery, worldwide, and Auto on Measure starts with it. Google needs a billing account on the project; its Map Tiles API includes 100,000 tiles a month at no charge.")}
         steps={[
-          <>In the <a href="https://console.cloud.google.com/" target="_blank" rel="noreferrer">Google Cloud console</a>, pick or create a project with billing turned on.</>,
-          <>Under <strong>APIs &amp; Services</strong>, enable the <strong>Map Tiles API</strong>. For address suggestions from Google too, also enable <strong>Places API (New)</strong>; for a lawn's slope outside the US, the <strong>Maps JavaScript API</strong> and the <strong>Elevation API</strong>.</>,
-          <>Create an API key. Restrict it to those APIs and to the website <code>{location.origin}/*</code>.</>,
-          <>Paste the key below.</>,
+          <T text="In the <link>Google Cloud console</link>, pick or create a project with billing turned on." link={(inner) => <a href="https://console.cloud.google.com/" target="_blank" rel="noreferrer">{inner}</a>} />,
+          <T text="Under <one>APIs & Services</one>, enable the <two>Map Tiles API</two>. For address suggestions from Google too, also enable <three>Places API (New)</three>; for a lawn's slope outside the US, the <four>Maps JavaScript API</four> and the <five>Elevation API</five>." one={strong} two={strong} three={strong} four={strong} five={strong} />,
+          <T text="Create an API key. Restrict it to those APIs and to the website <code>{origin}</code>." code={code} origin={`${location.origin}/*`} />,
+          <>{t("Paste the key below.")}</>,
         ]}
         footnote={
-          <>
-            Google Maps features and content in Crewtavo are subject to the{" "}
-            <a href={GOOGLE_MAPS_TERMS_URL} target="_blank" rel="noreferrer">Google Maps/Google Earth Additional Terms of Service</a> and the{" "}
-            <a href={GOOGLE_PRIVACY_URL} target="_blank" rel="noreferrer">Google Privacy Policy</a>.
-          </>
+          <T
+            text="Google Maps features and content in Crewtavo are subject to the <terms>Google Maps/Google Earth Additional Terms of Service</terms> and the <privacy>Google Privacy Policy</privacy>."
+            terms={(inner) => <a href={GOOGLE_MAPS_TERMS_URL} target="_blank" rel="noreferrer">{inner}</a>}
+            privacy={(inner) => <a href={GOOGLE_PRIVACY_URL} target="_blank" rel="noreferrer">{inner}</a>}
+          />
         }
       >
         {maps.google_key && (
           <div className="set-rows">
             <SwitchRow
-              label="Suggest addresses from Google"
+              label={t("Suggest addresses from Google")}
               hint={places.isPending && places.variables
-                ? "Checking the key with Google…"
-                : "As anyone types an address, in calendar entries and on Measure while it shows Google satellite, the places suggested come from Google Maps instead of OpenStreetMap. Your clients' own addresses still come first. Needs Places API (New) on this key; Google includes 10,000 lookups a month at no charge."}
+                ? t("Checking the key with Google…")
+                : t("As anyone types an address, in calendar entries and on Measure while it shows Google satellite, the places suggested come from Google Maps instead of OpenStreetMap. Your clients' own addresses still come first. Needs Places API (New) on this key; Google includes 10,000 lookups a month at no charge.")}
               checked={places.isPending ? Boolean(places.variables) : Boolean(maps.google_places)}
               disabled={places.isPending}
               onChange={(on) => places.mutate(on)}
@@ -217,10 +219,10 @@ export function MapsSettings() {
               <FormError error={places.error} />
             </SwitchRow>
             <SwitchRow
-              label="Slope from Google outside the US"
+              label={t("Slope from Google outside the US")}
               hint={elevation.isPending && elevation.variables
-                ? "Checking the key with Google…"
-                : "In the US a lawn's slope comes from USGS, free. Elsewhere, Measure asks Google for heights over each lawn while it shows Google satellite, as Google's terms ask. Needs the Maps JavaScript API and the Elevation API on this key; Google includes a free monthly allowance, then bills each request."}
+                ? t("Checking the key with Google…")
+                : t("In the US a lawn's slope comes from USGS, free. Elsewhere, Measure asks Google for heights over each lawn while it shows Google satellite, as Google's terms ask. Needs the Maps JavaScript API and the Elevation API on this key; Google includes a free monthly allowance, then bills each request.")}
               checked={elevation.isPending ? Boolean(elevation.variables) : Boolean(maps.google_elevation)}
               disabled={elevation.isPending}
               onChange={(on) => elevation.mutate(on)}
@@ -232,8 +234,7 @@ export function MapsSettings() {
       </KeyCard>
 
       <p className="set-note">
-        These keys are used in your team's browsers when they measure, the same way any website shows a map. That's why each one should be limited to your web
-        address in Esri or Google.
+        {t("These keys are used in your team's browsers when they measure, the same way any website shows a map. That's why each one should be limited to your web address in Esri or Google.")}
       </p>
     </>
   );
@@ -280,7 +281,7 @@ function KeyCard({
     <Section
       level={3}
       title={<>{title} <span className="set-tag">{badge}</span></>}
-      action={set ? <StatusPill tone="good" label={`Working · key ending ${current!.slice(-4)}`} /> : inherited ? <StatusPill tone="good" label="Set up by whoever installed Crewtavo" /> : <StatusPill tone="muted" label="Not set up" />}
+      action={set ? <StatusPill tone="good" label={t("Working · key ending {ending}", { ending: current!.slice(-4) })} /> : inherited ? <StatusPill tone="good" label={t("Set up by whoever installed Crewtavo")} /> : <StatusPill tone="muted" label={t("Not set up")} />}
     >
       <div className="set-stack">
       <p className="set-note">{intro}</p>
@@ -288,7 +289,7 @@ function KeyCard({
         <>
           <ol className="maps-steps">{steps.map((step, i) => <li key={i}>{step}</li>)}</ol>
           <form className="set-stack" onSubmit={submit}>
-            <Field label={`${title} key`}>
+            <Field label={t("{title} key", { title })}>
               <div className="row" style={{ gap: 6 }}>
                 <input
                   className="input grow"
@@ -297,34 +298,34 @@ function KeyCard({
                   spellCheck={false}
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
-                  placeholder={provider === "esri" ? "AAPT…" : "AIza…"}
+                  placeholder={provider === "esri" ? "AAPT…" : "AIza…"} // i18n-ignore: the letters a key of each kind starts with
                   required
                   minLength={20}
                   aria-describedby={`${provider}-key-help`}
                 />
-                <button type="button" className="btn btn-icon" onClick={() => setShown(!shown)} aria-label={shown ? "Hide key" : "Show key"} aria-pressed={shown}><Icon name="eye" size={16} /></button>
+                <button type="button" className="btn btn-icon" onClick={() => setShown(!shown)} aria-label={shown ? t("Hide key") : t("Show key")} aria-pressed={shown}><Icon name="eye" size={16} /></button>
               </div>
             </Field>
-            <span id={`${provider}-key-help`} className="set-note">We try the key with {provider === "esri" ? "Esri" : "Google"} before saving it, and tell you what to fix if it doesn't work.</span>
+            <span id={`${provider}-key-help`} className="set-note">{t("We try the key with {provider} before saving it, and tell you what to fix if it doesn't work.", { provider: provider === "esri" ? "Esri" : "Google" })}</span>
             <FormError error={error} />
             <div className="row" style={{ gap: 8 }}>
-              <Button type="submit" loading={saving}>{saving ? "Checking the key…" : "Check and save"}</Button>
-              {set && <Button variant="ghost" onClick={() => { setEditing(false); setValue(""); }}>Cancel</Button>}
+              <Button type="submit" loading={saving}>{saving ? t("Checking the key…") : t("Check and save")}</Button>
+              {set && <Button variant="ghost" onClick={() => { setEditing(false); setValue(""); }}>{t("Cancel")}</Button>}
             </div>
           </form>
         </>
       ) : (
         <div className="row" style={{ gap: 8 }}>
-          <Button size="sm" onClick={() => setEditing(true)}>Replace key</Button>
+          <Button size="sm" onClick={() => setEditing(true)}>{t("Replace key")}</Button>
           <Button
             size="sm"
             variant="ghost"
             icon="trash"
             onClick={async () => {
-              if (await confirm({ title: `Remove the ${title} key?`, body: provider === "google" ? "Measure goes back to the free imagery, and address boxes to OpenStreetMap's suggestions. Drawings already saved keep their pictures." : "Measure goes back to the free imagery. Drawings already saved keep their pictures.", confirmLabel: "Remove", danger: true })) onSave(null);
+              if (await confirm({ title: t("Remove the {title} key?", { title }), body: provider === "google" ? t("Measure goes back to the free imagery, and address boxes to OpenStreetMap's suggestions. Drawings already saved keep their pictures.") : t("Measure goes back to the free imagery. Drawings already saved keep their pictures."), confirmLabel: t("Remove"), danger: true })) onSave(null);
             }}
           >
-            Remove
+            {t("Remove")}
           </Button>
         </div>
       )}

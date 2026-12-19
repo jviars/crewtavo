@@ -6,6 +6,7 @@
 import { addCatalog } from "../index";
 import { addPatterns } from "../patterns";
 import ai from "./ai";
+import api from "./api";
 import assistants from "./assistants";
 import automations from "./automations";
 import beta from "./beta";
@@ -55,7 +56,7 @@ import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES, SERVER_NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { ai, assistants, automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, dispatch, documents, drive, equipment, field, files, finance, forms, hosting, hub, inbox, inventory, jobs, marketing, materials, messages, measure, metrics, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, team, timesheets, visit };
+export const parts = { ai, api, assistants, automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, dispatch, documents, drive, equipment, field, files, finance, forms, hosting, hub, inbox, inventory, jobs, marketing, materials, messages, measure, metrics, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, team, timesheets, visit };
 
 let installed = false;
 
