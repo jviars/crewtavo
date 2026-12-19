@@ -48,6 +48,8 @@ export const NOTICES: readonly NoticeGroup[] = [
       ["{name} deleted your time on {date}", "{name} eliminó tu tiempo del {date}"],
       ["Your clock was stopped for you", "Tu reloj se paró solo"],
       ["Your clock is still running", "Tu reloj sigue corriendo"],
+      // When the crew member has no name on file the database says "A crew member".
+      ["A crew member's clock is still running", "El reloj de un miembro de la cuadrilla sigue corriendo"],
       ["{name}'s clock is still running", "El reloj de {name} sigue corriendo"],
     ],
     bodies: [
@@ -108,9 +110,15 @@ export const NOTICES: readonly NoticeGroup[] = [
   {
     kind: "chat_scheduled",
     from: ["public.chat_send_due"],
-    titles: [["Your scheduled message to {where} wasn't sent", "Tu mensaje programado para {where} no se envió"]],
+    titles: [
+      // A channel with no name the database can read is "Team chat".
+      ["Your scheduled message to Team chat wasn't sent", "Tu mensaje programado para Chat del equipo no se envió"],
+      ["Your scheduled message to {where} wasn't sent", "Tu mensaje programado para {where} no se envió"],
+    ],
     bodies: [
+      ["You can't post in Team chat any more.", "Ya no puedes publicar en Chat del equipo."],
       ["You can't post in {where} any more.", "Ya no puedes publicar en {where}."],
+      ["It couldn't be sent: another message has its id.", "No se pudo enviar: otro mensaje tiene el mismo identificador."],
       ["It couldn't be sent: {reason}", "No se pudo enviar: {reason}"],
     ],
   },
@@ -211,7 +219,7 @@ export const NOTICES: readonly NoticeGroup[] = [
   // Chunk 2c: jobs, schedule. What a job tells the office as its visits finish and its payments are made, with tú
   {
     kind: "job",
-    from: ["private.job_notify", "private.job_visits_finished", "private.visit_unstarts_work", "public.make_due_installments", "private.make_installment", "private.installment_name"],
+    from: ["private.job_notify", "private.job_visits_finished", "private.visit_unstarts_work", "public.make_due_installments", "private.make_installment", "private.installment_name", "private.method_label"],
     titles: [
       ["{name} is finished. Mark work complete to charge their card", "{name} está terminado. Marca el trabajo terminado para cobrar su tarjeta"],
       ["{name} has had its last visit finished", "Se terminó la última visita de {name}"],
@@ -220,7 +228,9 @@ export const NOTICES: readonly NoticeGroup[] = [
       ["Payment {number} of {count} for job #{number2} couldn't be invoiced", "No se pudo facturar el pago {number} de {count} del trabajo #{number2}"],
     ],
     bodies: [
-      ["It's on autopay, so it wasn't marked complete for you. Pressing Mark work complete on the job charges {method}.", "Tiene pago automático, así que no se marcó terminado por ti. Si marcas el trabajo terminado, se cobra a {method}."],
+      // The method is private.method_label's words: "Visa ending 4242", "Bank account ending 1234", "Link", or "their saved card" when it can't be read.
+      ["It's on autopay, so it wasn't marked complete for you. Pressing Mark work complete on the job charges {wordMethod} ending {last4}.", "Tiene pago automático, así que no se marcó terminado por ti. Si marcas el trabajo terminado, se cobra a {wordMethod} terminada en {last4}."],
+      ["It's on autopay, so it wasn't marked complete for you. Pressing Mark work complete on the job charges {wordMethod}.", "Tiene pago automático, así que no se marcó terminado por ti. Si marcas el trabajo terminado, se cobra a {wordMethod}."],
       ["Press Mark work complete on the job when it's ready to invoice.", "Marca el trabajo terminado cuando esté listo para facturar."],
       ["Its last visit was finished, so the work was marked complete.", "Se terminó su última visita, así que el trabajo se marcó terminado."],
       ["The visit that started the work was put back, and its invoice had been changed, so it's in Drafts for you to send or delete.", "Se regresó la visita con la que empezó el trabajo y su factura ya tenía cambios, así que está en Borradores para que la envíes o la elimines."],
@@ -271,6 +281,9 @@ export const NOTICES: readonly NoticeGroup[] = [
     kind: "invoice",
     from: ["private.deposit_unpaid_notify", "public.tell_unpaid_deposits", "public.hub_deposit_invoice"],
     titles: [
+      // A client with no name on file is "The client".
+      ["The client hasn't paid the {amount} deposit on quote #{number}", "El cliente no ha pagado el anticipo de {amount} de la cotización #{number}"],
+      ["The client owes a {amount} deposit on quote #{number}", "El cliente debe un anticipo de {amount} en la cotización #{number}"],
       ["{client} hasn't paid the {amount} deposit on quote #{number}", "{client} no ha pagado el anticipo de {amount} de la cotización #{number}"],
       ["{client} owes a {amount} deposit on quote #{number}", "{client} debe un anticipo de {amount} en la cotización #{number}"],
     ],
@@ -378,14 +391,16 @@ export const NOTICES: readonly NoticeGroup[] = [
   // An invoice over the bank-account limit: the client pays it themselves
   {
     kind: "autopay",
-    from: ["private.autopay_notify", "private.autopay_to_client", "public.autopay_sent"],
+    from: ["private.autopay_notify", "private.autopay_to_client", "public.autopay_sent", "public.claim_autopay_sends"],
     titles: [
       ["Invoice #{number} went to {client} to pay", "La factura #{number} se envió a {client} para que la pague"],
       ["Send invoice #{number} to {client}", "Envía la factura #{number} a {client}"],
     ],
     bodies: [
       ["{amount} is over the {amount2} limit for their bank account, so it wasn't taken from it. They were sent the invoice to pay themselves.", "{amount} pasa del límite de {amount2} de su cuenta bancaria, así que no se cobró de ahí. Se les envió la factura para que la paguen ellos mismos."],
-      ["{amount} is over the {amount2} limit for their bank account, so it wasn't taken from it. It couldn't be sent to them ({reason}), so send it from the invoice.", "{amount} pasa del límite de {amount2} de su cuenta bancaria, así que no se cobró de ahí. No se les pudo enviar ({reason}), así que envíala desde la factura."],
+      // The one reason the database itself gives for an invoice that couldn't go out (public.claim_autopay_sends).
+      ["{amount} is over the {amount2} limit for their bank account, so it wasn't taken from it. It couldn't be sent to them (The server stopped while it was sending it, so check whether it went), so send it from the invoice.", "{amount} pasa del límite de {amount2} de su cuenta bancaria, así que no se cobró de ahí. No se les pudo enviar (el servidor se detuvo mientras lo enviaba, así que revisa si salió), así que envíala desde la factura."],
+      ["{amount} is over the {amount2} limit for their bank account, so it wasn't taken from it. It couldn't be sent to them ({nested}), so send it from the invoice.", "{amount} pasa del límite de {amount2} de su cuenta bancaria, así que no se cobró de ahí. No se les pudo enviar ({nested}), así que envíala desde la factura."],
       ["{amount} is over the {amount2} limit for their bank account, so it wasn't taken from it. Look it over before you send it: {wordLook}.", "{amount} pasa del límite de {amount2} de su cuenta bancaria, así que no se cobró de ahí. Revísala antes de enviarla: {wordLook}."],
     ],
   },
@@ -490,7 +505,11 @@ export const NOTICES: readonly NoticeGroup[] = [
   {
     kind: "snow",
     from: ["public.snow_answer"],
-    titles: [["{name} can't go out for snow on {when}", "{name} no puede salir por la nieve el {when}"]],
+    titles: [
+      // With no name on file the database says "Someone".
+      ["Someone can't go out for snow on {when}", "Alguien no puede salir por la nieve el {when}"],
+      ["{name} can't go out for snow on {when}", "{name} no puede salir por la nieve el {when}"],
+    ],
     bodies: [["They answered no on My day. Their snow customers are on the Snow page.", "Respondieron que no en Mi día. Sus clientes de nieve están en la página de Nieve."]],
   },
 
@@ -527,7 +546,151 @@ export const NOTICES: readonly NoticeGroup[] = [
     titles: [["An AI assistant changed your team", "Un asistente de IA cambió tu equipo"]],
     bodies: ASSISTANT_TEAM_BODIES,
   },
+
+  // A Google review, told to the office: the reviewer's own words are the body (their stand-in when
+  // they wrote none is "No comment, just stars."); low ratings are their own kind (they also go by email).
+  ...(["review", "review_low"] as const).map(
+    (kind): NoticeGroup => ({
+      kind,
+      from: ["public.claim_review_notices", "private.review_notice_title", "private.review_notice_body"],
+      titles: [
+        // A reviewer with no name, or an anonymous one, is "Someone".
+        ["Someone changed their review to 1 star", "Alguien cambió su reseña a 1 estrella"],
+        ["Someone changed their review to {count} stars", "Alguien cambió su reseña a {count} estrellas"],
+        ["Someone left a 1-star review", "Alguien dejó una reseña de 1 estrella"],
+        ["Someone left a {count}-star review", "Alguien dejó una reseña de {count} estrellas"],
+        ["Someone left a review", "Alguien dejó una reseña"],
+        ["{name} changed their review to 1 star", "{name} cambió su reseña a 1 estrella"],
+        ["{name} changed their review to {count} stars", "{name} cambió su reseña a {count} estrellas"],
+        ["{name} left a 1-star review", "{name} dejó una reseña de 1 estrella"],
+        ["{name} left a {count}-star review", "{name} dejó una reseña de {count} estrellas"],
+        ["{name} left a review", "{name} dejó una reseña"],
+      ],
+      bodies: [["No comment, just stars.", "Sin comentario, solo estrellas."]],
+      freeBody: true,
+    }),
+  ),
+
+  // An automatic post of a 5-star review, scheduled (private.auto_post_when says "today", "tomorrow" or the day,
+  // and the time as "9 AM" or "9:30 AM"); the networks are Facebook, Instagram and Google, in that order.
+  {
+    kind: "social_scheduled",
+    from: ["private.auto_review_post", "private.auto_post_when", "private.network_words"],
+    titles: [
+      ["A 5-star review posts today at {clock}", "Se publicará una reseña de 5 estrellas hoy a las {clock}"],
+      ["A 5-star review posts tomorrow at {clock}", "Se publicará una reseña de 5 estrellas mañana a las {clock}"],
+      ["A 5-star review posts {when} at {clock}", "Se publicará una reseña de 5 estrellas el {when} a las {clock}"],
+    ],
+    bodies: [
+      ["It goes to Facebook, Instagram and Google. Change or cancel it before then.", "Se publica en Facebook, Instagram y Google. Cámbiala o cancélala antes de esa hora."],
+      ["It goes to {wordNetworks}. Change or cancel it before then.", "Se publica en {wordNetworks}. Cámbiala o cancélala antes de esa hora."],
+    ],
+  },
+
+  // A post that didn't all go, or may have gone (the body is the post's caption, as written). The longer shapes come
+  // first, since a list of networks reads to the end. A list of three is the only one with commas.
+  {
+    kind: "social_failed",
+    from: ["private.finish_social_post", "private.network_words", "private.social_check_words"],
+    titles: [
+      ["A post went to {wordPosted} but not {wordNot} and may have gone to {wordUnknown}. {wordCheck}", "Una publicación se publicó en {wordPosted}, pero no en {wordNot}, y puede que haya salido en {wordUnknown}. {wordCheck}"],
+      ["A post went to {wordPosted} and may have gone to {wordUnknown}. {wordCheck}", "Una publicación se publicó en {wordPosted} y puede que haya salido en {wordUnknown}. {wordCheck}"],
+      ["A post went to {wordPosted} but not {wordNot}", "Una publicación se publicó en {wordPosted}, pero no en {wordNot}"],
+      ["A post went to {wordPosted}", "Una publicación se publicó en {wordPosted}"],
+      ["A post didn't go to {wordNot} and may have gone to {wordUnknown}. {wordCheck}", "Una publicación no se publicó en {wordNot}, y puede que haya salido en {wordUnknown}. {wordCheck}"],
+      ["A post may have gone to Facebook, Instagram and Google. Check them.", "Puede que una publicación haya salido en Facebook, Instagram y Google. Revísalas."],
+      ["A post may have gone to {wordUnknown}. {wordCheck}", "Puede que una publicación haya salido en {wordUnknown}. {wordCheck}"],
+      ["A post didn't go to Facebook, Instagram and Google", "Una publicación no se publicó en Facebook, Instagram y Google"],
+      ["A post didn't go to {wordNot}", "Una publicación no se publicó en {wordNot}"],
+    ],
+    bodies: [],
+    freeBody: true,
+  },
+
+  // A showcase that came down by itself: the reason it gives is one of two
+  {
+    kind: "showcase",
+    from: ["private.take_down_showcases", "private.showcases_follow_client_choice", "private.showcases_follow_job_client", "private.showcases_follow_photo_share"],
+    titles: [["A showcase was taken down: {title}", "Se quitó una muestra de trabajos: {title}"]],
+    bodies: [
+      ["It came down by itself because the client asked that photos of their property not be posted. Its link now says it isn't available.", "Se quitó sola porque el cliente pidió que no se publiquen fotos de su propiedad. Su enlace ahora dice que no está disponible."],
+      ["It came down by itself because one of its photos is no longer marked OK to share. Its link now says it isn't available.", "Se quitó sola porque una de sus fotos ya no está marcada para compartir. Su enlace ahora dice que no está disponible."],
+    ],
+  },
+
+  // A webhook Crewtavo stopped sending to, told to owners and admins (the address's host passes through)
+  {
+    kind: "webhook",
+    from: ["public.webhook_delivery_result"],
+    titles: [["A webhook was turned off", "Se desactivó un webhook"]],
+    bodies: [
+      ["{host} said it no longer wants these events (410 Gone), so Crewtavo stopped sending to it. You can turn it back on in Settings → API and webhooks.", "{host} dijo que ya no quiere estos eventos (410 Gone), así que Crewtavo dejó de enviarle. Puedes volver a activarlo en Configuración → API y webhooks."],
+      ["Crewtavo couldn't deliver to {host} for a day, so it stopped sending to it. Check the address and what it answers, then turn it back on in Settings → API and webhooks.", "Crewtavo no pudo entregar a {host} durante un día, así que dejó de enviarle. Revisa la dirección y lo que responde, y luego vuelve a activarlo en Configuración → API y webhooks."],
+    ],
+  },
+
+  // Extra work on a visit that was cancelled or removed, so it wasn't billed (what it was, where, and the day)
+  {
+    kind: "invoice",
+    from: ["private.visit_extras_lose_visit"],
+    titles: [
+      ["Extra work wasn't billed: its visit was removed", "No se facturó un trabajo extra: se eliminó su visita"],
+      ["Extra work wasn't billed: its visit was cancelled", "No se facturó un trabajo extra: se canceló su visita"],
+    ],
+    bodies: [
+      ["{extras}, on {place}, {when}. Put it on another visit from the job, or remove it.", "{extras}, en {place}, {when}. Pásalo a otra visita desde el trabajo, o quítalo."],
+      ["{extras}, on {place}. Put it on another visit from the job, or remove it.", "{extras}, en {place}. Pásalo a otra visita desde el trabajo, o quítalo."],
+    ],
+  },
 ];
+
+/**
+ * The warning that email or texts stopped going out, in every shape lib/notify.ts writes (its SENDING_WARNING,
+ * OWN_TWILIO_FIX and OWN_QUO_FIX): with or without the first sentence, and with or without the reason.
+ */
+const SENDING_WARNINGS_ES: readonly NoticeGroup[] = [
+  {
+    kind: "email_failing",
+    title: ["Emails aren't going out", "Los correos no están saliendo"],
+    lead: ["The last few emails didn't go.", "Los últimos correos no salieron."],
+    fixes: [
+      [
+        "Quotes, invoices and reminders won't reach anyone by email until it's fixed, in Settings → Email.",
+        "Las cotizaciones, facturas y recordatorios no le llegarán a nadie por correo hasta que se arregle, en Configuración → Correo.",
+      ],
+    ],
+  },
+  {
+    kind: "texts_failing",
+    title: ["Texts aren't going out", "Los textos no están saliendo"],
+    lead: ["The last few texts didn't go.", "Los últimos textos no salieron."],
+    fixes: [
+      [
+        "Reminders and other texts won't reach anyone until it's fixed. Check the Twilio account, and the Twilio keys this Crewtavo was set up with.",
+        "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa la cuenta de Twilio y las claves de Twilio con las que se configuró este Crewtavo.",
+      ],
+      [
+        "Reminders and other texts won't reach anyone until it's fixed. Check your Twilio account, then connect it again in Apps → Twilio.",
+        "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu cuenta de Twilio y luego vuélvela a conectar en Apps → Twilio.",
+      ],
+      [
+        "Reminders and other texts won't reach anyone until it's fixed. Check your Quo workspace, then connect it again in Apps → Quo if its key changed.",
+        "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu espacio de trabajo de Quo y luego vuélvelo a conectar en Apps → Quo si cambió su clave.",
+      ],
+    ],
+  },
+].map(({ kind, title, lead, fixes }): NoticeGroup => ({
+  kind,
+  from: [],
+  titles: [title as [string, string]],
+  bodies: fixes.flatMap(([fix, fixEs]) => [
+    [`${lead[0]} {nested} ${fix}`, `${lead[1]} {nested} ${fixEs}`] as const,
+    [`${lead[0]} ${fix}`, `${lead[1]} ${fixEs}`] as const,
+    // Their sign-in was refused: the first sentence is left out.
+    [`{nested} ${fix}`, `{nested} ${fixEs}`] as const,
+    [fix, fixEs] as const,
+  ]),
+}));
 
 /**
  * Notifications the server itself writes in English (unlike the database-written shapes above):
@@ -629,6 +792,51 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
     ],
   },
 
+  // The warning that email or texts have stopped going out (lib/notify.ts noteSending, which writes it in English
+  // for every owner and admin to read in their own language). The body is up to three sentences, joined by a space:
+  // what happened ("The last few emails didn't go.", left out when the sign-in was refused), the reason the provider
+  // gave (it passes through the error table, and stays as it was when no line has it) and how to fix it.
+  ...SENDING_WARNINGS_ES,
+
+  // Google reviews needing a sign-in, a location or another account, and the first sync done (services/googleReviews.ts,
+  // told to the office or to the admins of apps). What's in the way is one of problemMessage's sentences.
+  {
+    kind: "review_access",
+    from: [],
+    titles: [
+      ["Google reviews need another Google account", "Las reseñas de Google necesitan otra cuenta de Google"],
+      ["Pick the location for your Google reviews", "Elige la ubicación de tus reseñas de Google"],
+      ["Google sign-in expired for your reviews", "Venció el inicio de sesión de Google para tus reseñas"],
+      ["Google reviews can't reach your location", "Las reseñas de Google no pueden llegar a tu ubicación"],
+      ["Your Google reviews are in: 1 review, {rating} average", "Tus reseñas de Google ya están: 1 reseña, {rating} de promedio"],
+      ["Your Google reviews are in: {count} reviews, {rating} average", "Tus reseñas de Google ya están: {count} reseñas, {rating} de promedio"],
+      ["Your Google reviews are in: 1 review", "Tus reseñas de Google ya están: 1 reseña"],
+      ["Your Google reviews are in: {count} reviews", "Tus reseñas de Google ya están: {count} reseñas"],
+      ["Your Google reviews are connected", "Tus reseñas de Google ya están conectadas"],
+    ],
+    bodies: [
+      ["See them, and reply, in Marketing → Reviews.", "Míralas y respóndelas en Marketing → Reseñas."],
+      ["No reviews on Google yet. New ones show in Marketing → Reviews.", "Todavía no hay reseñas en Google. Las nuevas aparecen en Marketing → Reseñas."],
+      ["Google lets Crewtavo in now. Pick the location whose reviews come in, in Apps → Google Business Profile.", "Google ya deja entrar a Crewtavo. Elige la ubicación cuyas reseñas llegan, en Apps → Google Business Profile."],
+      ["{nested} Sign in with the one that does in Apps → Google Business Profile.", "{nested} Inicia sesión con la que sí lo hace en Apps → Google Business Profile."],
+      ["{nested}", "{nested}"],
+    ],
+  },
+
+  // Facebook & Instagram needing a sign-in again, or its access running out (services/social.ts noteMetaAccess)
+  {
+    kind: "social_failed",
+    from: [],
+    titles: [
+      ["Facebook & Instagram needs signing in again", "Facebook e Instagram necesitan que vuelvas a iniciar sesión"],
+      ["Reconnect Facebook & Instagram by {when} so posts keep going", "Vuelve a conectar Facebook e Instagram antes del {when} para que las publicaciones sigan saliendo"],
+    ],
+    bodies: [
+      ["Posts to your Page and Instagram stop until someone reconnects it in Apps.", "Las publicaciones en tu Página y en Instagram se detienen hasta que alguien lo vuelva a conectar en Apps."],
+      ["Meta asks for a new sign-in every few months. Reconnect it in Apps.", "Meta pide un inicio de sesión nuevo cada pocos meses. Vuelve a conectarlo en Apps."],
+    ],
+  },
+
   // One-off things the team is told once (services/address.ts announce, services/senderAddress.ts):
   // the address a switch moved to passes through as written.
   {
@@ -692,6 +900,34 @@ export const NOTICE_WORDS: Record<string, string> = {
   October: "octubre",
   November: "noviembre",
   December: "diciembre",
+  // What an automatic post or a post that didn't go names (private.network_words, private.social_check_words)
+  "Facebook and Instagram": "Facebook e Instagram",
+  "Facebook and Google": "Facebook y Google",
+  "Instagram and Google": "Instagram y Google",
+  "Check your Page.": "Revisa tu Página.",
+  "Check your Instagram account.": "Revisa tu cuenta de Instagram.",
+  "Check your Business Profile.": "Revisa tu Perfil de Negocio de Google.",
+  "Check them.": "Revísalas.",
+  // Why autopay called a charge off, or an invoice for a job's payment wasn't made (public.autopay_bill, claim_autopay_charges,
+  // public.autopay_account_left, private.make_installment)
+  "The invoice was voided": "La factura se anuló",
+  "The invoice was written off": "La factura se dio por incobrable",
+  "Nothing is owed on it": "No se debe nada en ella",
+  "The invoice is for another client now": "La factura ahora es de otro cliente",
+  "The invoice changed after Charge card was pressed. Charge it again": "La factura cambió después de presionar Cobrar tarjeta. Cóbrala de nuevo",
+  "Autopay is off for this job": "El pago automático está apagado para este trabajo",
+  "Autopay is turned off in Settings": "El pago automático está apagado en Configuración",
+  "Autopay is off for this client": "El pago automático está apagado para este cliente",
+  "The job isn't waiting to be billed": "El trabajo no está esperando a facturarse",
+  "The job isn't a monthly plan anymore": "El trabajo ya no es un plan mensual",
+  "Stopped after 8 tries. Check the invoice and Stripe": "Se detuvo después de 8 intentos. Revisa la factura y Stripe",
+  "The Stripe account it was in was switched away from. Check it there": "Se cambió la cuenta de Stripe en la que estaba. Revísala ahí",
+  "Not made: this job is invoiced visit by visit now": "No se hizo: este trabajo ahora se factura visita por visita",
+  // How a saved payment method is named (private.method_label): a brand or bank's own name passes through
+  Card: "la tarjeta",
+  "Bank account": "la cuenta bancaria",
+  "Payment method": "el método de pago",
+  "their saved card": "su tarjeta guardada",
   "The card was declined": "Se rechazó la tarjeta",
   "Autopay was called off": "Se canceló el pago automático",
   "Autopay was turned off": "Se desactivó el pago automático",

@@ -222,6 +222,34 @@ const ASSEMBLED: Record<string, string[]> = {
   "{name} sent their {wordDoc}": ["%s sent %s %s", "'their'"],
   "“{reason}” The price they agreed ({price}) stands.": ["'“' || p.decline_reason || '”'", "The price they agreed (%s) stands."],
   "“{reason}” You can offer it to another sub from the job.": ["'“' || p.decline_reason || '”'", "You can offer it to another sub from the job."],
+  "{amount} is over the {amount2} limit for their bank account, so it wasn't taken from it. It couldn't be sent to them (The server stopped while it was sending it, so check whether it went), so send it from the invoice.": ["couldn't be sent to them (%s)", "The server stopped while it was sending it, so check whether it went"],
+  "It's on autopay, so it wasn't marked complete for you. Pressing Mark work complete on the job charges {wordMethod} ending {last4}.": ["Pressing Mark work complete on the job charges %s.", "' ending '"],
+  // Names the database makes up when a name is missing, and a channel with no name
+  "A crew member's clock is still running": ["'A crew member'", "%s's clock is still running"],
+  "Your scheduled message to Team chat wasn't sent": ["'Team chat'", "Your scheduled message to ", " wasn't sent"],
+  "You can't post in Team chat any more.": ["'Team chat'", "You can't post in ", " any more."],
+  "The client hasn't paid the {amount} deposit on quote #{number}": ["'The client'", "hasn't paid the", "deposit on quote #"],
+  "The client owes a {amount} deposit on quote #{number}": ["'The client'", "owes a", "deposit on quote #"],
+  "Someone can't go out for snow on {when}": ["'Someone'", "can't go out for snow on"],
+  // A Google review: the reviewer's name (or "Someone"), what they did and the stars
+  "Someone changed their review to 1 star": ["'Someone'", "' changed their review to '", "' star'"],
+  "Someone changed their review to {count} stars": ["'Someone'", "' changed their review to '", "' stars'"],
+  "Someone left a 1-star review": ["'Someone'", "' left a '", "'-star review'"],
+  "{name} left a 1-star review": ["' left a '", "'-star review'"],
+  "Someone left a {count}-star review": ["'Someone'", "' left a '", "'-star review'"],
+  "Someone left a review": ["'Someone'", "' left a review'"],
+  "{name} changed their review to 1 star": ["' changed their review to '", "' star'"],
+  // An automatic post: the day private.auto_post_when words, and the networks private.network_words lists
+  "A 5-star review posts today at {clock}": ["'A 5-star review posts '", "'today'", "' at '"],
+  "A 5-star review posts tomorrow at {clock}": ["'A 5-star review posts '", "'tomorrow'", "' at '"],
+  "It goes to Facebook, Instagram and Google. Change or cancel it before then.": ["'It goes to '", "' and '", "'. Change or cancel it before then.'"],
+  "A post may have gone to Facebook, Instagram and Google. Check them.": ["'A post may have gone to '", "' and '", "'Check them.'"],
+  "A post didn't go to Facebook, Instagram and Google": ["'A post didn't go to '", "' and '"],
+  // A showcase that came down by itself, and the reason its trigger gives
+  "It came down by itself because the client asked that photos of their property not be posted. Its link now says it isn't available.": ["'It came down by itself because '", "'the client asked that photos of their property not be posted'", "'. Its link now says it isn't available.'"],
+  "It came down by itself because one of its photos is no longer marked OK to share. Its link now says it isn't available.": ["'It came down by itself because '", "'one of its photos is no longer marked OK to share'", "'. Its link now says it isn't available.'"],
+  "Extra work wasn't billed: its visit was removed": ["Extra work wasn't billed: its visit was %s", "'removed'"],
+  "Extra work wasn't billed: its visit was cancelled": ["Extra work wasn't billed: its visit was %s", "'cancelled'"],
   // What an assistant did to the team, one action (they're joined with ", ")
   ...Object.fromEntries(ASSISTANT_TEAM_BODIES.map(([english]) => [english, ["%s's AI assistant %s", english.replace("{name}'s AI assistant ", "").replace(/\{\w+\}/g, "%s")]])),
 };
@@ -266,6 +294,7 @@ function sample(name: string): string {
   if (name === "wordPaper") return "registration";
   if (name === "long") return "December 14, 2026";
   if (name === "wordMeter") return "miles";
+  if (name === "clock") return "7 AM";
   if (name === "line") return "Smith roof, Tue Nov 3 to Thu Nov 5, 24 squares, $2,040";
   if (name === "title" || name === "job" || name === "file") return "Work on deck: phase 2";
   if (/price|old|amount/.test(name)) return "$1,200";
