@@ -663,7 +663,7 @@ describe("Google Business Profile in Apps", () => {
     expect(page).toContain('const opens = !(app.id === "google_business" && app.google_business?.marketing_on === false);');
     expect(page).toContain('{ label: t("Not syncing"), tone: "warning" }');
     const panel = source("../src/features/apps/GoogleBusinessPanel.tsx");
-    expect(panel).toContain('{listable && <Button size="sm" onClick={() => setPicking(true)}>Change location</Button>}');
+    expect(panel).toContain('{listable && <Button size="sm" onClick={() => setPicking(true)}>{t("Change location")}</Button>}');
     expect(panel).toContain('{g.review_url?.suggested && g.location && app.status === "connected" && <ReviewLinkOffer');
     expect(panel).toContain("{g.marketing_on ? reviewCountWords(g.review_count, usesMarketing(session)) : \"\"}");
     expect(panel).toContain("{!waiting && <Button");
@@ -846,7 +846,7 @@ describe("Google reviews on the Reviews tab", () => {
     for (const state of ["ok", "error", "location", "pick"] as const) expect([canSync(g({ state })), canReply(g({ state }))], state).toEqual([true, true]);
     expect([tooSoon(new ApiError("Google was checked a moment ago.", 429)), tooSoon(new ApiError("Marketing is off", 409)), tooSoon(new Error("x"))]).toEqual([true, false, false]);
     const panel = source("../src/features/apps/GoogleBusinessPanel.tsx");
-    expect(panel).toContain('meta: { inline: true, success: "Checking Google for new reviews" }');
+    expect(panel).toContain('meta: { inline: true, success: t("Checking Google for new reviews") }');
     expect(panel).toContain("if (tooSoon(error)) toast.info((error as Error).message);");
     const reviews = source("../src/features/marketing/GoogleReviews.tsx");
     expect(reviews).toContain("{canSync(g) && <Button");
@@ -1193,7 +1193,7 @@ describe("Facebook & Instagram in Apps", () => {
     // Said after "uninstalled", so it sits on top of that toast and not under it, and for long enough to act on.
     expect(page).toContain("if (note) toast.warning(note, { duration: 20_000 });");
     expect(page).toContain("Meta didn't confirm that it removed Crewtavo's access, so your app may still be listed on Facebook. To remove it there, open Settings & privacy, then Settings, then Business Integrations, pick the app and click Remove.");
-    expect(source("../src/features/apps/MetaPanel.tsx")).toContain(`if {m.missing.length === 1 ? "it isn't" : "they aren't"} there`);
+    expect(source("../src/features/apps/MetaPanel.tsx")).toContain(`if they aren't there`);
     const keys = source("../src/features/apps/AppKeysCard.tsx");
     const steps = keys.slice(keys.indexOf("export function MetaSteps"));
     // Said once, by the privacy line under the first step.

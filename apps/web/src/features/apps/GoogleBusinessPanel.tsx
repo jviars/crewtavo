@@ -25,12 +25,13 @@ import { BUSINESS_SCOPE, CopyRow } from "./AppKeysCard";
 import { NAME_BASIS } from "./MetaPanel";
 import { usesMarketing, type AppRow } from "./catalog";
 import { CodeRow, CopyButton, kit, Row, RowsSkeleton, Step, Steps } from "./PanelKit";
+import { msg, t, T } from "@/lib/i18n";
 
 interface PickedLocation { name: string; title: string; address: string | null; verified: boolean }
 interface Accounts { accounts: Array<{ name: string; title: string; locations: PickedLocation[] }>; problem: string | null }
 
 /** The three APIs the reviews need, by the names Google Cloud's library gives them. */
-const APIS = "My Business Account Management API, My Business Business Information API and Google My Business API";
+const APIS = msg("My Business Account Management API, My Business Business Information API and Google My Business API");
 
 /**
  * Check again: Google is asked now whether it lets Crewtavo in (and a location is picked when there's
@@ -41,8 +42,8 @@ export function useCheckAgain(onDone: () => void) {
     meta: { inline: true },
     mutationFn: () => api.get<Accounts>("/apps/google_business/locations"),
     onSuccess: (res) => {
-      if (!res.problem) toast.success("Google lets Crewtavo in now. Your reviews are on their way.");
-      else if (res.problem === "approval" || res.problem === "not_enabled") toast.info("Google still isn't letting Crewtavo in. Crewtavo checks again every 6 hours.");
+      if (!res.problem) toast.success(t("Google lets Crewtavo in now. Your reviews are on their way."));
+      else if (res.problem === "approval" || res.problem === "not_enabled") toast.info(t("Google still isn't letting Crewtavo in. Crewtavo checks again every 6 hours."));
       onDone();
     },
   });
@@ -51,7 +52,7 @@ export function useCheckAgain(onDone: () => void) {
 /** Sync now: asks Google for new reviews. Pressed again too soon, it says so as news, not as an error. */
 export function useSyncNow(onDone: () => void) {
   return useMutation({
-    meta: { inline: true, success: "Checking Google for new reviews" },
+    meta: { inline: true, success: t("Checking Google for new reviews") },
     mutationFn: () => api.post("/reviews/google/sync"),
     onError: (error) => {
       if (tooSoon(error)) toast.info((error as Error).message);
@@ -72,34 +73,34 @@ export function ApprovalCallout({ own, projectNumber, admin, notEnabled = false,
   onCheck?: () => void;
   checking?: boolean;
 }) {
-  const project = own ? "your Google app's" : "this server's";
+  const project = own ? t("your Google app's") : t("this server's");
+  const apis = t(APIS);
   return (
     <div className="callout callout-warning" role="status">
       <Icon name="clock" size={16} />
       <div className={cx("grow", kit.calloutBody)}>
-        <div>{notEnabled ? `The Business Profile APIs aren't turned on in ${project} Google Cloud project yet.` : own ? OWN_APP_APPROVAL_MESSAGE : APPROVAL_MESSAGE}</div>
+        <div>{notEnabled ? t("The Business Profile APIs aren't turned on in {project} Google Cloud project yet.", { project }) : t(own ? OWN_APP_APPROVAL_MESSAGE : APPROVAL_MESSAGE)}</div>
         {!admin ? (
-          <span>Review asks keep working meanwhile. An owner or admin can {notEnabled ? "fix this" : "request access"} in Apps.</span>
+          <span>{notEnabled ? t("Review asks keep working meanwhile. An owner or admin can fix this in Apps.") : t("Review asks keep working meanwhile. An owner or admin can request access in Apps.")}</span>
         ) : notEnabled ? (
-          <span>Whoever owns {project} Google Cloud project turns on the {APIS}, then Check again.</span>
+          <span>{t("Whoever owns {project} Google Cloud project turns on the {apis}, then Check again.", { project, apis })}</span>
         ) : (
           <>
             <span>
-              Whoever owns {project} Google Cloud project fills in Google's access request form, using an email that manages your Business Profile. The profile needs to have
-              been verified for 60 days or more, and Google takes about 2 weeks. Review asks keep working meanwhile, and Crewtavo checks again every 6 hours.
+              {t("Whoever owns {project} Google Cloud project fills in Google's access request form, using an email that manages your Business Profile. The profile needs to have been verified for 60 days or more, and Google takes about 2 weeks. Review asks keep working meanwhile, and Crewtavo checks again every 6 hours.", { project })}
             </span>
             {projectNumber && (
               <span className={kit.inlineCopy}>
-                Project number: <code className={kit.code}>{projectNumber}</code>
-                <CopyButton value={projectNumber} what="Project number" done="Project number copied" />
+                <T text="Project number: <code>{number}</code>" code={(x) => <code className={kit.code}>{x}</code>} number={projectNumber} />
+                <CopyButton value={projectNumber} what={t("Project number")} done={t("Project number copied")} />
               </span>
             )}
           </>
         )}
         {admin && (
           <div className={kit.actions}>
-            {!notEnabled && <a className="btn btn-sm" href={GOOGLE_ACCESS_FORM} target="_blank" rel="noreferrer">Google's access request form <Icon name="external" size={12} /></a>}
-            {onCheck && <Button size="sm" variant="ghost" icon="refresh" loading={checking} onClick={onCheck}>Check again</Button>}
+            {!notEnabled && <a className="btn btn-sm" href={GOOGLE_ACCESS_FORM} target="_blank" rel="noreferrer">{t("Google's access request form")} <Icon name="external" size={12} /></a>}
+            {onCheck && <Button size="sm" variant="ghost" icon="refresh" loading={checking} onClick={onCheck}>{t("Check again")}</Button>}
           </div>
         )}
       </div>
@@ -119,7 +120,7 @@ export function ReviewLinkOffer({ link, title, onUse, onDone }: { link: string; 
     meta: { inline: true },
     mutationFn: async (use: boolean) => (use && onUse ? onUse() : api.post("/apps/google_business/review-link", { use })),
     onSuccess: async (_, use) => {
-      if (use) toast.success("Review link saved");
+      if (use) toast.success(t("Review link saved"));
       await session.refresh();
       queryClient.invalidateQueries({ queryKey: ["apps"] });
       queryClient.invalidateQueries({ queryKey: ["google-reviews", session.company.id] });
@@ -130,11 +131,11 @@ export function ReviewLinkOffer({ link, title, onUse, onDone }: { link: string; 
     <div className="callout callout-info">
       <Icon name="link" size={16} />
       <div className={cx("grow", kit.calloutBody)} style={{ minWidth: 0 }}>
-        <div>Google's review link for {title ?? "your business"}</div>
+        <div>{t("Google's review link for {title}", { title: title ?? t("your business") })}</div>
         <code className={cx(kit.code, kit.ellipsis)} title={link}>{link}</code>
         <div className={kit.actions}>
-          <Button size="sm" variant="primary" loading={decide.isPending && decide.variables === true} onClick={() => decide.mutate(true)}>Use this link</Button>
-          <Button size="sm" variant="ghost" loading={decide.isPending && decide.variables === false} onClick={() => decide.mutate(false)}>Keep mine</Button>
+          <Button size="sm" variant="primary" loading={decide.isPending && decide.variables === true} onClick={() => decide.mutate(true)}>{t("Use this link")}</Button>
+          <Button size="sm" variant="ghost" loading={decide.isPending && decide.variables === false} onClick={() => decide.mutate(false)}>{t("Keep mine")}</Button>
         </div>
         <FormError error={decide.error} />
       </div>
@@ -150,25 +151,24 @@ export function ReviewLinkOffer({ link, title, onUse, onDone }: { link: string; 
 export function GoogleBeforeSignIn({ app, onConnect, connecting }: { app: AppRow; onConnect: () => void; connecting: boolean }) {
   const project = app.google_business?.project_number ?? null;
   return (
-    <Section id="app-setup" title="Before you sign in" className={kit.panel}>
-      <p className={kit.text}>Your reviews come in through this server's Google Cloud project, the one Google Calendar sign-in uses. Google approves each project's access to reviews first.</p>
+    <Section id="app-setup" title={t("Before you sign in")} className={kit.panel}>
+      <p className={kit.text}>{t("Your reviews come in through this server's Google Cloud project, the one Google Calendar sign-in uses. Google approves each project's access to reviews first.")}</p>
       <Steps>
         <Step>
           <span>
-            Ask Google for access first: it takes about 2 weeks. Whoever owns the Google Cloud project fills in Google's form with an email that manages your Business Profile,
-            which must have been verified for 60 days or more.
+            {t("Ask Google for access first: it takes about 2 weeks. Whoever owns the Google Cloud project fills in Google's form with an email that manages your Business Profile, which must have been verified for 60 days or more.")}
           </span>
-          {project && <CodeRow label="Project number" value={project} done="Project number copied" />}
-          <a className="btn btn-sm" href={GOOGLE_ACCESS_FORM} target="_blank" rel="noreferrer">Google's access request form <Icon name="external" size={12} /></a>
+          {project && <CodeRow label={t("Project number")} value={project} done={t("Project number copied")} />}
+          <a className="btn btn-sm" href={GOOGLE_ACCESS_FORM} target="_blank" rel="noreferrer">{t("Google's access request form")} <Icon name="external" size={12} /></a>
         </Step>
         <Step>
-          <span>In that Google Cloud project, add this redirect address to its OAuth client, add the scope to its consent screen, and turn on the {APIS}.</span>
-          {app.redirect_uri && <CopyRow label="Authorized redirect URI" value={app.redirect_uri} />}
-          <CopyRow label="Scope" value={BUSINESS_SCOPE} />
+          <span>{t("In that Google Cloud project, add this redirect address to its OAuth client, add the scope to its consent screen, and turn on the {apis}.", { apis: t(APIS) })}</span>
+          {app.redirect_uri && <CopyRow label={t("Authorized redirect URI")} value={app.redirect_uri} />}
+          <CopyRow label={t("Scope")} value={BUSINESS_SCOPE} />
         </Step>
         <Step>
-          <span>Sign in with a Google account that manages your Business Profile. You can sign in before Google approves: Crewtavo checks every 6 hours and starts once it does.</span>
-          <Button variant="primary" loading={connecting} onClick={onConnect}>Sign in with Google</Button>
+          <span>{t("Sign in with a Google account that manages your Business Profile. You can sign in before Google approves: Crewtavo checks every 6 hours and starts once it does.")}</span>
+          <Button variant="primary" loading={connecting} onClick={onConnect}>{t("Sign in with Google")}</Button>
         </Step>
       </Steps>
     </Section>
@@ -195,13 +195,13 @@ export function GoogleBusinessPanel({ app, onChanged, onReconnect, reconnecting 
   const pick = listable && (picking || problem === "pick" || !g.location);
 
   return (
-    <Section id="app-setup" title="Your reviews" className={kit.panel}>
+    <Section id="app-setup" title={t("Your reviews")} className={kit.panel}>
       {!g.marketing_on && (
         <div className="callout callout-warning">
           <Icon name="pause" size={16} />
           <div className="grow">
-            Marketing is off, so reviews aren't brought in and replies can't be posted. Reviews already here are kept.{" "}
-            <Link to="/apps/marketing">Install Marketing</Link>
+            {t("Marketing is off, so reviews aren't brought in and replies can't be posted. Reviews already here are kept.")}{" "}
+            <Link to="/apps/marketing">{t("Install Marketing")}</Link>
           </div>
         </div>
       )}
@@ -209,9 +209,9 @@ export function GoogleBusinessPanel({ app, onChanged, onReconnect, reconnecting 
         <div className="callout callout-danger" role="alert">
           <Icon name="alert" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
-            <div>Google sign-in expired, so reviews aren't coming in.</div>
-            <span>Reconnect with an owner or manager of the Business Profile.</span>
-            <div className={kit.actions}><Button size="sm" variant="primary" icon="refresh" loading={reconnecting} onClick={onReconnect}>Reconnect</Button></div>
+            <div>{t("Google sign-in expired, so reviews aren't coming in.")}</div>
+            <span>{t("Reconnect with an owner or manager of the Business Profile.")}</span>
+            <div className={kit.actions}><Button size="sm" variant="primary" icon="refresh" loading={reconnecting} onClick={onReconnect}>{t("Reconnect")}</Button></div>
           </div>
         </div>
       )}
@@ -224,8 +224,8 @@ export function GoogleBusinessPanel({ app, onChanged, onReconnect, reconnecting 
           <div className={cx("grow", kit.calloutBody)}>
             <div>{g.problem_message}</div>
             <div className={kit.actions}>
-              <Button size="sm" variant="ghost" icon="refresh" loading={check.isPending} onClick={() => check.mutate()}>Check again</Button>
-              {g.problem_detail === "no_access" && <Button size="sm" variant="ghost" loading={reconnecting} onClick={onReconnect}>Reconnect</Button>}
+              <Button size="sm" variant="ghost" icon="refresh" loading={check.isPending} onClick={() => check.mutate()}>{t("Check again")}</Button>
+              {g.problem_detail === "no_access" && <Button size="sm" variant="ghost" loading={reconnecting} onClick={onReconnect}>{t("Reconnect")}</Button>}
             </div>
           </div>
         </div>
@@ -235,7 +235,7 @@ export function GoogleBusinessPanel({ app, onChanged, onReconnect, reconnecting 
           <Icon name="alert" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
             <div>{g.problem_message}</div>
-            {g.next_sync_at && <span>Crewtavo tries again at {formatTime(g.next_sync_at, session.company.timezone)}.</span>}
+            {g.next_sync_at && <span>{t("Crewtavo tries again at {time}.", { time: formatTime(g.next_sync_at, session.company.timezone) })}</span>}
           </div>
         </div>
       )}
@@ -259,8 +259,8 @@ export function GoogleBusinessPanel({ app, onChanged, onReconnect, reconnecting 
             basis={NAME_BASIS}
             lead={<span className={kit.roundIcon}><Icon name="pin" size={16} /></span>}
             title={g.location.title}
-            sub={<>{g.location.address ?? "Service area business"}{g.location.maps_uri && <> · <a href={g.location.maps_uri} target="_blank" rel="noreferrer">On Google Maps</a></>}</>}
-            end={listable && <Button size="sm" onClick={() => setPicking(true)}>Change location</Button>}
+            sub={<>{g.location.address ?? t("Service area business")}{g.location.maps_uri && <> · <a href={g.location.maps_uri} target="_blank" rel="noreferrer">{t("On Google Maps")}</a></>}</>}
+            end={listable && <Button size="sm" onClick={() => setPicking(true)}>{t("Change location")}</Button>}
           />
         </div>
       ) : null}
@@ -271,11 +271,11 @@ export function GoogleBusinessPanel({ app, onChanged, onReconnect, reconnecting 
       {g.location && app.status === "connected" && (
         <div className={kit.statusLine}>
           <span className={kit.note}>
-            {progressWords(g.progress ?? null) ?? (g.last_synced_at ? `Last synced ${timeAgo(g.last_synced_at)}` : "Not synced yet")}
+            {progressWords(g.progress ?? null) ?? (g.last_synced_at ? t("Last synced {when}", { when: timeAgo(g.last_synced_at) }) : t("Not synced yet"))}
             {/* Marketing → Reviews isn't there while Marketing is off, nor for someone without the marketing area. */}
             {g.marketing_on ? reviewCountWords(g.review_count, usesMarketing(session)) : ""}
           </span>
-          {!waiting && <Button size="sm" variant="ghost" icon="refresh" disabled={!g.marketing_on} loading={sync.isPending} onClick={() => sync.mutate()}>Sync now</Button>}
+          {!waiting && <Button size="sm" variant="ghost" icon="refresh" disabled={!g.marketing_on} loading={sync.isPending} onClick={() => sync.mutate()}>{t("Sync now")}</Button>}
         </div>
       )}
       <FormError error={tooSoon(sync.error) ? null : sync.error} />
@@ -312,9 +312,9 @@ function LocationPicker({ current, kept, reviewCount, marketingOn, onDone, onCan
     if (!chosen) return;
     if (kept && kept !== chosen.location && reviewCount > 0) {
       const ok = await confirm({
-        title: `Bring in ${chosen.title}'s reviews instead?`,
+        title: t("Bring in {title}'s reviews instead?", { title: chosen.title }),
         body: changeLocationWords(reviewCount, current?.title),
-        confirmLabel: "Change location",
+        confirmLabel: t("Change location"),
         danger: true,
       });
       if (!ok) return;
@@ -324,24 +324,24 @@ function LocationPicker({ current, kept, reviewCount, marketingOn, onDone, onCan
   if (list.isPending) return <RowsSkeleton rows={2} />;
   if (list.error) return <ErrorState compact error={list.error} onRetry={() => list.refetch()} />;
   const accounts = list.data.accounts.filter((a) => a.locations.length);
-  if (!accounts.length && list.data.problem && list.data.problem !== "pick") return <p className={kit.note}>Google isn't letting Crewtavo see your locations yet.</p>;
+  if (!accounts.length && list.data.problem && list.data.problem !== "pick") return <p className={kit.note}>{t("Google isn't letting Crewtavo see your locations yet.")}</p>;
   if (!accounts.length) {
     return (
       <div className={kit.form}>
-        <p className={kit.note}>The Google account you signed in with doesn't manage a Business Profile. Sign in with the one that does.</p>
-        <div className={kit.actions}><Button variant="primary" loading={reconnecting} onClick={onReconnect}>Sign in with another Google account</Button></div>
+        <p className={kit.note}>{t("The Google account you signed in with doesn't manage a Business Profile. Sign in with the one that does.")}</p>
+        <div className={kit.actions}><Button variant="primary" loading={reconnecting} onClick={onReconnect}>{t("Sign in with another Google account")}</Button></div>
       </div>
     );
   }
   return (
     <form className={kit.form} onSubmit={submit}>
       <div>
-        <p className={kit.label}>Pick your business's location</p>
-        <p className={kit.note}>Crewtavo brings in one location's reviews.</p>
+        <p className={kit.label}>{t("Pick your business's location")}</p>
+        <p className={kit.note}>{t("Crewtavo brings in one location's reviews.")}</p>
       </div>
       {accounts.map((account) => (
         <fieldset key={account.name} className={kit.choices}>
-          {accounts.length > 1 ? <legend>{account.title}</legend> : <legend className="sr-only">Locations</legend>}
+          {accounts.length > 1 ? <legend>{account.title}</legend> : <legend className="sr-only">{t("Locations")}</legend>}
           {account.locations.map((l) => {
             const on = chosen?.location === l.name || (!chosen && current?.id === l.name);
             return (
@@ -349,19 +349,19 @@ function LocationPicker({ current, kept, reviewCount, marketingOn, onDone, onCan
                 <input type="radio" name="google-location" checked={on} onChange={() => setChosen({ account: account.name, location: l.name, title: l.title })} />
                 <span className={kit.rowText}>
                   <span className={kit.rowTitle}><span>{l.title}</span></span>
-                  <span className={kit.rowSub}>{l.address ?? "Service area business"}{l.verified ? "" : " · Not verified on Google yet"}</span>
+                  <span className={kit.rowSub}>{l.address ?? t("Service area business")}{l.verified ? "" : t(" · Not verified on Google yet")}</span>
                 </span>
               </label>
             );
           })}
         </fieldset>
       ))}
-      {!marketingOn && <p className={kit.note}>Reviews start coming in once Marketing is installed again.</p>}
+      {!marketingOn && <p className={kit.note}>{t("Reviews start coming in once Marketing is installed again.")}</p>}
       <FormError error={save.error} />
       <div className={kit.actions}>
-        <Button type="submit" variant="primary" loading={save.isPending} disabled={!chosen || chosen.location === current?.id}>Use this location</Button>
-        {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
-        <Button variant="ghost" loading={reconnecting} onClick={onReconnect}>Sign in with another Google account</Button>
+        <Button type="submit" variant="primary" loading={save.isPending} disabled={!chosen || chosen.location === current?.id}>{t("Use this location")}</Button>
+        {onCancel && <Button variant="ghost" onClick={onCancel}>{t("Cancel")}</Button>}
+        <Button variant="ghost" loading={reconnecting} onClick={onReconnect}>{t("Sign in with another Google account")}</Button>
       </div>
     </form>
   );

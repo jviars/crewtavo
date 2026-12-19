@@ -15,6 +15,12 @@ const KEYS = [
   ["no key", "ninguna clave"],
 ] as const;
 
+/** The sentence calendars.ts adds to what a Google link got wrong, and the line Stripe's key errors end with when the old key stays. */
+const GOOGLE_SECRET = "Copy the Secret address in iCal format instead: it's under Integrate calendar in that calendar's settings, and has \"private\" in it.";
+const GOOGLE_SECRET_ES = "Copia en su lugar la Secret address in iCal format: está en Integrate calendar, en la configuración de ese calendario, y lleva \"private\" en ella.";
+const STRIPE_KEPT = " Stripe stays connected as it was.";
+const STRIPE_KEPT_ES = " Stripe sigue conectado como estaba.";
+
 export const API_ERRORS: PatternTable = [
   // Campaigns and postcards (services/campaigns.ts, services/postcards.ts)
   ["The message is too long for the back of a {size} card for {name} and {count} other client: with their name filled in, the end would be cut off. Shorten it or pick a bigger card.", "El mensaje es demasiado largo para el reverso de una tarjeta {size} para {name} y {count} cliente más: con su nombre puesto, el final se cortaría. Acórtalo o elige una tarjeta más grande."],
@@ -81,4 +87,41 @@ export const API_ERRORS: PatternTable = [
   ["Railway didn't let Crewtavo add {domain}. Add it in Railway yourself: open the crewtavo service, then Settings → Networking → Custom Domain. Crewtavo picks it up from there and does the rest.", "Railway no dejó que Crewtavo agregara {domain}. Agrégalo tú en Railway: abre el servicio crewtavo, luego Settings → Networking → Custom Domain. Crewtavo lo toma desde ahí y hace el resto."],
   ["Railway's plan for this project doesn't allow another custom domain ({said}). Remove one in Railway, or upgrade the plan, then try again.", "El plan de Railway de este proyecto no permite otro dominio personalizado ({said}). Quita uno en Railway o mejora el plan, y vuelve a intentar."],
   ["Railway can't use {domain}: {said}", "Railway no puede usar {domain}: {said}"],
+  // Connections to outside services (integrations/stripe.ts, calendars.ts, lob.ts, accounting.ts; lib/quo.ts, twilio.ts, smtp.ts; services/metaConnect.ts):
+  // Stripe's own words, and the codes and names these sentences carry, stay as they came.
+  ...(
+    [
+      [STRIPE_KEPT, STRIPE_KEPT_ES],
+      ["", ""],
+    ] as const
+  ).flatMap(([kept, keptEs]) => [
+    [`That key can't add a webhook. Make a new one with Get a key from Stripe, which gives it everything Crewtavo needs.${kept}`, `Esa clave no puede agregar un webhook. Crea una nueva con Obtener una clave de Stripe, que le da todo lo que Crewtavo necesita.${keptEs}`] as const,
+    [`Stripe wouldn't add the webhook: {error}.${kept}`, `Stripe no quiso agregar el webhook: {error}.${keptEs}`] as const,
+  ]),
+  [`That's a calendar ID or email address, not a calendar link. ${GOOGLE_SECRET}`, `Eso es un ID de calendario o un correo electrónico, no un enlace de calendario. ${GOOGLE_SECRET_ES}`],
+  [`That's a link for viewing the calendar in Google, not its calendar address. ${GOOGLE_SECRET}`, `Ese es un enlace para ver el calendario en Google, no su dirección de calendario. ${GOOGLE_SECRET_ES}`],
+  [`That's the calendar's public address, which only works when the calendar is shared with everyone. ${GOOGLE_SECRET}`, `Esa es la dirección pública del calendario, que solo funciona cuando el calendario se comparte con todos. ${GOOGLE_SECRET_ES}`],
+  ["Couldn't find {host}. Check the link and try again.", "No se encontró {host}. Revisa el enlace e intenta de nuevo."],
+  ["The calendar's server had a problem ({status}). It will try again later.", "El servidor del calendario tuvo un problema ({status}). Se intentará de nuevo más tarde."],
+  ["Enter your Twilio number in full, with its area code, like {example}.", "Escribe tu número de Twilio completo, con su código de área, como {example}."],
+  ["Twilio couldn't check these right now (error {status}). Try again in a minute.", "Twilio no pudo revisar esto en este momento (error {status}). Intenta de nuevo en un minuto."],
+  ["This Twilio account is suspended, so it can't send texts. Check it in Twilio, or ask Twilio's support why.", "Esta cuenta de Twilio está suspendida, así que no puede enviar textos. Revísala en Twilio o pregunta al soporte de Twilio por qué."],
+  ["This Twilio account is closed, so it can't send texts. Check it in Twilio, or ask Twilio's support why.", "Esta cuenta de Twilio está cerrada, así que no puede enviar textos. Revísala en Twilio o pregunta al soporte de Twilio por qué."],
+  ["{from} isn't a number in this Twilio account. Copy it from Phone Numbers → Active numbers in Twilio.", "{from} no es un número de esta cuenta de Twilio. Cópialo desde Phone Numbers → Active numbers en Twilio."],
+  ["Twilio couldn't change the number's settings (error {status}). Set it yourself in Twilio, with the address above.", "Twilio no pudo cambiar la configuración del número (error {status}). Configúralo tú en Twilio, con la dirección de arriba."],
+  ["Quo couldn't check the key right now (error {status}). Try again in a minute.", "Quo no pudo revisar la clave en este momento (error {status}). Intenta de nuevo en un minuto."],
+  ["Quo said: {said}", "Quo dijo: {said}"],
+  ["Meta said: {said}", "Meta dijo: {said}"],
+  ["Lob refused this card: {said}", "Lob rechazó esta tarjeta: {said}"],
+  ["Lob refused this card (error {status}).", "Lob rechazó esta tarjeta (error {status})."],
+  ["Lob couldn't check the key right now (error {status}). Try again in a minute.", "Lob no pudo revisar la clave en este momento (error {status}). Intenta de nuevo en un minuto."],
+  ["{nested} Lob says: {said}", "{nested} Lob dice: {said}"],
+  ["Zoho Books left the tax off invoice #{number}. Crewtavo sends it as an adjustment: turn on Adjustments in Zoho Books (Settings, Preferences, General), then press Try again.", "Zoho Books dejó los impuestos fuera de la factura #{number}. Crewtavo los envía como un ajuste: activa Adjustments en Zoho Books (Settings, Preferences, General) y luego presiona Intenta de nuevo."],
+  ["The mail server didn't accept the email address and password ({code}). Check them, and use an app password if your provider has them.", "El servidor de correo no aceptó el correo electrónico y la contraseña ({code}). Revísalos y usa una contraseña de aplicación si tu proveedor las tiene."],
+  ["The mail server wouldn't send to that address: {said}", "El servidor de correo no quiso enviar a esa dirección: {said}"],
+  ["The mail server wouldn't send from {username}: {said}. The \"from\" address usually has to be the mailbox you signed in with.", "El servidor de correo no quiso enviar desde {username}: {said}. La dirección \"from\" normalmente tiene que ser el buzón con el que iniciaste sesión."],
+  ["The mail server said: {said}", "El servidor de correo dijo: {said}"],
+  ["Couldn't connect to {host} on port {port}. Check the server name and port (the connection timed out).", "No se pudo conectar a {host} en el puerto {port}. Revisa el nombre del servidor y el puerto (se agotó el tiempo de conexión)."],
+  ["Couldn't connect to {host} on port {port}. Check the server name and port.", "No se pudo conectar a {host} en el puerto {port}. Revisa el nombre del servidor y el puerto."],
+  ["Sending through {host} failed: {said}", "Falló el envío por {host}: {said}"],
 ];

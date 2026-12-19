@@ -24,7 +24,7 @@
  *   PUT    /api/calendars/google/visits   put visits on Google Calendar, or stop
  */
 import { ADMINS, DISPATCH, looksLikeIcs, parseIcs } from "@crewtavo/core";
-import { translator } from "@crewtavo/core/i18n";
+import { translator, msg } from "@crewtavo/core/i18n";
 import { translateLine, translateLines } from "@crewtavo/core/i18n/patterns";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -112,7 +112,7 @@ calendar.get("/calendar-feed", requireUser, noAssistants, requireCompany(), asyn
 
 calendar.post("/calendar-feed", requireUser, noAssistants, requireCompany(), async (c) => {
   const { scope } = await readJson(c, z.object({ scope: z.enum(["mine", "all"]).default("mine") }));
-  if (scope === "all" && !canSeeAll(c.var.role)) throw new HttpError(403, "Your role shows your own visits only.");
+  if (scope === "all" && !canSeeAll(c.var.role)) throw new HttpError(403, msg("Your role shows your own visits only."));
   const token = randomId(32);
   const row = {
     company_id: c.var.companyId,
@@ -136,13 +136,13 @@ calendar.delete("/calendar-feed", requireUser, requireCompany(), async (c) => {
 
 calendar.get("/calendar/:file", async (c) => {
   const token = (c.req.param("file") ?? "").replace(/\.ics$/i, "");
-  if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) throw new HttpError(404, "Calendar not found.");
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) throw new HttpError(404, msg("Calendar not found."));
   const admin = adminClient(c.env);
   const feed = (await admin.from("calendar_feeds").select("id, company_id, user_id, scope, last_used_at").eq("token_hash", await sha256(token)).maybeSingle()).data;
-  if (!feed) throw new HttpError(404, "Calendar not found.");
+  if (!feed) throw new HttpError(404, msg("Calendar not found."));
   // The person must still be on the team; their current role decides what they may see.
   const member = (await admin.from("memberships").select("role").eq("company_id", feed.company_id).eq("user_id", feed.user_id).eq("active", true).maybeSingle()).data;
-  if (!member) throw new HttpError(404, "Calendar not found.");
+  if (!member) throw new HttpError(404, msg("Calendar not found."));
   const everything = feed.scope === "all" && canSeeAll(member.role);
   const { data: profile } = await admin.from("profiles").select("locale").eq("user_id", feed.user_id).maybeSingle();
   const t = translator(savedLocale(profile?.locale) ?? "en");
@@ -388,8 +388,8 @@ calendar.post("/calendars/:id/file", ...manage, async (c) => {
   const id = param(c, "id");
   const { text } = await readJson(c, z.object({ text: fileText }));
   const admin = adminClient(c.env);
-  const source = must(await admin.from("calendar_sources").select("id, kind").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), "Calendar not found.");
-  if (source.kind !== "file") throw new HttpError(400, "Only a calendar that came from a file can be uploaded again.");
+  const source = must(await admin.from("calendar_sources").select("id, kind").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), msg("Calendar not found."));
+  if (source.kind !== "file") throw new HttpError(400, msg("Only a calendar that came from a file can be uploaded again."));
   const tz = await companyZone(c);
   const file = await readable(() => readCalendarFile(text, tz));
   await readable(() => storeCalendarFile(admin, id, file.events, tz));
@@ -412,10 +412,10 @@ calendar.patch("/calendars/:id", ...manage, async (c) => {
     }),
   );
   const admin = adminClient(c.env);
-  const before = must(await admin.from("calendar_sources").select("id, kind, show_details, enabled").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), "Calendar not found.");
+  const before = must(await admin.from("calendar_sources").select("id, kind, show_details, enabled").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), msg("Calendar not found."));
   // Off takes a calendar's events away, and a file's can't be read back.
   if (before.kind === "file" && body.enabled !== undefined && body.enabled !== before.enabled) {
-    throw new HttpError(400, "A calendar from a file can't be turned off and on. Remove it, or upload the file again.");
+    throw new HttpError(400, msg("A calendar from a file can't be turned off and on. Remove it, or upload the file again."));
   }
   const { error } = await admin.from("calendar_sources").update(body.enabled === false ? { ...body, event_count: 0 } : body).eq("id", id);
   if (error) throw dbError(error);
@@ -435,7 +435,7 @@ calendar.patch("/calendars/:id", ...manage, async (c) => {
 calendar.post("/calendars/:id/refresh", ...manage, async (c) => {
   const id = param(c, "id");
   const admin = adminClient(c.env);
-  must(await admin.from("calendar_sources").select("id").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), "Calendar not found.");
+  must(await admin.from("calendar_sources").select("id").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), msg("Calendar not found."));
   await readable(() => syncSource(c.env, admin, id));
   return c.json(must(await admin.from("calendar_sources").select(SOURCE_FIELDS).eq("id", id).single()));
 });
@@ -444,7 +444,7 @@ calendar.delete("/calendars/:id", ...manage, async (c) => {
   const id = param(c, "id");
   const { data, error } = await adminClient(c.env).from("calendar_sources").delete().eq("id", id).eq("company_id", c.var.companyId).select("id");
   if (error) throw dbError(error);
-  if (!data.length) throw new HttpError(404, "Calendar not found.");
+  if (!data.length) throw new HttpError(404, msg("Calendar not found."));
   return c.json({ ok: true });
 });
 
@@ -472,7 +472,7 @@ calendar.post("/calendars/google", ...manage, async (c) => {
   const state = await requireGoogle(c);
   const admin = adminClient(c.env);
   const found = (await readable(() => listGoogleCalendars(c.env, admin, c.var.companyId, state.push_calendar_id))).find((cal) => cal.id === body.calendar_id);
-  if (!found) throw new HttpError(404, "That calendar isn't in the connected Google account anymore.");
+  if (!found) throw new HttpError(404, msg("That calendar isn't in the connected Google account anymore."));
   const { data: source, error } = await admin
     .from("calendar_sources")
     .insert({
@@ -489,7 +489,7 @@ calendar.post("/calendars/google", ...manage, async (c) => {
     })
     .select("id")
     .single();
-  if (error) throw error.code === "23505" ? new HttpError(409, "That calendar is already on the schedule.") : dbError(error);
+  if (error) throw error.code === "23505" ? new HttpError(409, msg("That calendar is already on the schedule.")) : dbError(error);
   await syncSource(c.env, admin, source.id).catch(() => null);
   return c.json(must(await admin.from("calendar_sources").select(SOURCE_FIELDS).eq("id", source.id).single()), 201);
 });

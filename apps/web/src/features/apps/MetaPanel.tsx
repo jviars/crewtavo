@@ -20,6 +20,7 @@ import { PrivacyLine } from "./AppKeysCard";
 import type { AppRow } from "./catalog";
 import { kit, Row, RowsSkeleton } from "./PanelKit";
 import { dateLocale } from "@/lib/format";
+import { msg, t, T } from "@/lib/i18n";
 
 interface MetaPageChoice {
   id: string;
@@ -47,13 +48,13 @@ export function useMetaSignIn() {
 
 /** What Check again found, in a few words: a permission missing, Instagram linked but not used yet, or not linked at all. */
 export function checkedWords(res: CheckResult): { tone: "info" | "success"; text: string; pickInstagram: boolean } {
-  if (!res.user_sign_in) return { tone: "info", text: "Your Page still posts. Sign in again to change it or its permissions.", pickInstagram: false };
-  if (res.missing.length) return { tone: "info", text: "Checked. Some permissions are still missing.", pickInstagram: false };
+  if (!res.user_sign_in) return { tone: "info", text: t("Your Page still posts. Sign in again to change it or its permissions."), pickInstagram: false };
+  if (res.missing.length) return { tone: "info", text: t("Checked. Some permissions are still missing."), pickInstagram: false };
   if (res.instagram_linked && !res.instagram_used) {
-    return { tone: "info", text: `Instagram${res.instagram_username ? ` @${res.instagram_username}` : ""} is linked to your Page now. Tick Post to Instagram too, then Use this Page.`, pickInstagram: true };
+    return { tone: "info", text: res.instagram_username ? t("Instagram @{name} is linked to your Page now. Tick Post to Instagram too, then Use this Page.", { name: res.instagram_username }) : t("Instagram is linked to your Page now. Tick Post to Instagram too, then Use this Page."), pickInstagram: true };
   }
-  if (!res.instagram_linked) return { tone: "success", text: "Checked. Your Page is in place, and no Instagram account is linked to it.", pickInstagram: false };
-  return { tone: "success", text: "Checked. Everything's in place.", pickInstagram: false };
+  if (!res.instagram_linked) return { tone: "success", text: t("Checked. Your Page is in place, and no Instagram account is linked to it."), pickInstagram: false };
+  return { tone: "success", text: t("Checked. Everything's in place."), pickInstagram: false };
 }
 
 interface CheckResult {
@@ -63,6 +64,9 @@ interface CheckResult {
   instagram_used: boolean;
   instagram_username: string | null;
 }
+
+const MISSING_ONE = msg("Meta wasn't given this permission: {permissions}.");
+const MISSING_MANY = msg("Meta wasn't given these permissions: {permissions}.");
 
 /** How wide a Page's or location's name stays beside its buttons before they wrap under it. */
 export const NAME_BASIS = "12rem";
@@ -90,7 +94,7 @@ export function MetaPanel({ app, onChanged }: { app: AppRow; onChanged: () => vo
   const live = useMutation({
     meta: { inline: true },
     mutationFn: (confirmed: boolean) => api.post("/apps/meta/live", { confirmed }),
-    onSuccess: (_, confirmed) => toast.success(confirmed ? "Thanks. Posts now show to everyone." : "Marked as not Live yet"),
+    onSuccess: (_, confirmed) => toast.success(confirmed ? t("Thanks. Posts now show to everyone.") : t("Marked as not Live yet")),
     onSettled: onChanged,
   });
   if (!m || app.status === "disconnected") return null;
@@ -99,20 +103,20 @@ export function MetaPanel({ app, onChanged }: { app: AppRow; onChanged: () => vo
   const canChange = app.status === "connected" && !m.user_token_expired;
 
   return (
-    <Section id="app-setup" title="Your Page" className={kit.panel}>
+    <Section id="app-setup" title={t("Your Page")} className={kit.panel}>
       {!m.marketing_on && (
         <div className="callout callout-warning">
           <Icon name="pause" size={16} />
-          <div className="grow">Marketing is off, so nothing posts. Posts already made stay. <Link to="/apps/marketing">Install Marketing</Link></div>
+          <div className="grow">{t("Marketing is off, so nothing posts. Posts already made stay.")} <Link to="/apps/marketing">{t("Install Marketing")}</Link></div>
         </div>
       )}
       {app.status === "error" && (
         <div className="callout callout-danger" role="alert">
           <Icon name="alert" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
-            <div>Your Page's sign-in stopped working, so posts don't go.</div>
-            <span>Reconnect as the Page's admin.</span>
-            <div className={kit.actions}><Button size="sm" variant="primary" icon="refresh" loading={signIn.isPending} onClick={() => signIn.mutate({})}>Reconnect</Button></div>
+            <div>{t("Your Page's sign-in stopped working, so posts don't go.")}</div>
+            <span>{t("Reconnect as the Page's admin.")}</span>
+            <div className={kit.actions}><Button size="sm" variant="primary" icon="refresh" loading={signIn.isPending} onClick={() => signIn.mutate({})}>{t("Reconnect")}</Button></div>
           </div>
         </div>
       )}
@@ -120,9 +124,9 @@ export function MetaPanel({ app, onChanged }: { app: AppRow; onChanged: () => vo
         <div className="callout callout-info">
           <Icon name="info" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
-            <div>Meta's sign-in ran out.</div>
-            <span>Sign in again to change the Page or its permissions. Posts keep going meanwhile.</span>
-            <div className={kit.actions}><Button size="sm" loading={signIn.isPending} onClick={() => signIn.mutate({})}>Sign in again</Button></div>
+            <div>{t("Meta's sign-in ran out.")}</div>
+            <span>{t("Sign in again to change the Page or its permissions. Posts keep going meanwhile.")}</span>
+            <div className={kit.actions}><Button size="sm" loading={signIn.isPending} onClick={() => signIn.mutate({})}>{t("Sign in again", { context: "app" })}</Button></div>
           </div>
         </div>
       )}
@@ -130,8 +134,8 @@ export function MetaPanel({ app, onChanged }: { app: AppRow; onChanged: () => vo
         <div className="callout callout-warning">
           <Icon name="clock" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
-            <div>Meta asks you to sign in again by {by}, so posts keep going.</div>
-            <div className={kit.actions}><Button size="sm" loading={signIn.isPending} onClick={() => signIn.mutate({})}>Reconnect</Button></div>
+            <div>{t("Meta asks you to sign in again by {date}, so posts keep going.", { date: by })}</div>
+            <div className={kit.actions}><Button size="sm" loading={signIn.isPending} onClick={() => signIn.mutate({})}>{t("Reconnect")}</Button></div>
           </div>
         </div>
       )}
@@ -139,9 +143,9 @@ export function MetaPanel({ app, onChanged }: { app: AppRow; onChanged: () => vo
         <div className="callout callout-warning">
           <Icon name="alert" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
-            <div>Meta wasn't given {m.missing.length === 1 ? "this permission" : "these permissions"}: {m.missing.map((p, i) => <span key={p}>{i ? ", " : ""}<code className={kit.code}>{p}</code></span>)}.</div>
-            <span>Add {m.missing.length === 1 ? "it" : "them"} to your Meta app's use case if {m.missing.length === 1 ? "it isn't" : "they aren't"} there, then reconnect and allow {m.missing.length === 1 ? "it" : "them"}.</span>
-            <div className={kit.actions}><Button size="sm" loading={signIn.isPending} onClick={() => signIn.mutate({ again: true })}>Reconnect</Button></div>
+            <div><T text={m.missing.length === 1 ? MISSING_ONE : MISSING_MANY} permissions={m.missing.map((p, i) => <span key={p}>{i ? ", " : ""}<code className={kit.code}>{p}</code></span>)} /></div>
+            <span>{t.plural(m.missing.length, { one: "Add it to your Meta app's use case if it isn't there, then reconnect and allow it.", other: "Add them to your Meta app's use case if they aren't there, then reconnect and allow them." })}</span>
+            <div className={kit.actions}><Button size="sm" loading={signIn.isPending} onClick={() => signIn.mutate({ again: true })}>{t("Reconnect")}</Button></div>
           </div>
         </div>
       )}
@@ -149,9 +153,9 @@ export function MetaPanel({ app, onChanged }: { app: AppRow; onChanged: () => vo
         <div className="callout callout-warning">
           <Icon name="alert" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
-            <div>Your Page is in a business portfolio, so Meta needs <code className={kit.code}>ads_management</code> and <code className={kit.code}>ads_read</code> too before Instagram posts go.</div>
-            <span>Add them to your Meta app, then reconnect.</span>
-            <div className={kit.actions}><Button size="sm" loading={signIn.isPending} onClick={() => signIn.mutate({ ads: true })}>Reconnect with business Page permissions</Button></div>
+            <div><T text="Your Page is in a business portfolio, so Meta needs <code>ads_management</code> and <code>ads_read</code> too before Instagram posts go." code={(x) => <code className={kit.code}>{x}</code>} /></div>
+            <span>{t("Add them to your Meta app, then reconnect.")}</span>
+            <div className={kit.actions}><Button size="sm" loading={signIn.isPending} onClick={() => signIn.mutate({ ads: true })}>{t("Reconnect with business Page permissions")}</Button></div>
           </div>
         </div>
       )}
@@ -172,12 +176,12 @@ export function MetaPanel({ app, onChanged }: { app: AppRow; onChanged: () => vo
           <Row
             basis={NAME_BASIS}
             lead={m.page.picture ? <img className={kit.thumb} src={m.page.picture} alt="" width={36} height={36} /> : <span className={kit.roundIcon}><Icon name="globe" size={16} /></span>}
-            title={m.page.name ?? "Your Page"}
-            sub={m.instagram ? `Instagram: @${m.instagram.username ?? m.instagram.id}` : m.page_instagram ? `Instagram @${m.page_instagram.username ?? ""} is linked, but posts don't go to it` : "No Instagram account linked to this Page"}
+            title={m.page.name ?? t("Your Page")}
+            sub={m.instagram ? t("Instagram: @{name}", { name: m.instagram.username ?? m.instagram.id }) : m.page_instagram ? t("Instagram @{name} is linked, but posts don't go to it", { name: m.page_instagram.username ?? "" }) : t("No Instagram account linked to this Page")}
             end={
               <>
-                {canChange && <Button size="sm" onClick={() => setPicking(true)}>Change Page</Button>}
-                <Button size="sm" variant="ghost" icon="refresh" loading={check.isPending} onClick={() => check.mutate()}>Check again</Button>
+                {canChange && <Button size="sm" onClick={() => setPicking(true)}>{t("Change Page")}</Button>}
+                <Button size="sm" variant="ghost" icon="refresh" loading={check.isPending} onClick={() => check.mutate()}>{t("Check again")}</Button>
               </>
             }
           />
@@ -190,8 +194,8 @@ export function MetaPanel({ app, onChanged }: { app: AppRow; onChanged: () => vo
             <label className={cx(kit.row, kit.tick)}>
               <input type="checkbox" checked disabled={live.isPending} onChange={() => live.mutate(false)} />
               <span className={kit.rowText}>
-                <span className={kit.rowTitle}><span>My Meta app is Live</span></span>
-                <span className={kit.rowSub}>Posts show to everyone who follows your Page.</span>
+                <span className={kit.rowTitle}><span>{t("My Meta app is Live")}</span></span>
+                <span className={kit.rowSub}>{t("Posts show to everyone who follows your Page.")}</span>
               </span>
             </label>
           </div>
@@ -199,12 +203,12 @@ export function MetaPanel({ app, onChanged }: { app: AppRow; onChanged: () => vo
           <div className="callout callout-warning">
             <Icon name="alert" size={16} />
             <div className={cx("grow", kit.calloutBody)}>
-              <div>Last step: switch your Meta app to Live, or only you can see the posts.</div>
-              <span>In your app's dashboard, fill in the privacy page under <strong>App settings → Basic</strong>, then use the <strong>App mode</strong> switch at the top. Meta's API can't tell Crewtavo when it's Live, so tick the box once you've switched it.</span>
+              <div>{t("Last step: switch your Meta app to Live, or only you can see the posts.")}</div>
+              <span><T text="In your app's dashboard, fill in the privacy page under <strong>App settings → Basic</strong>, then use the <strong>App mode</strong> switch at the top. Meta's API can't tell Crewtavo when it's Live, so tick the box once you've switched it." strong={(x) => <strong>{x}</strong>} /></span>
               <div className={kit.calloutWide}><PrivacyLine /></div>
               <label className="checkbox">
                 <input type="checkbox" checked={false} disabled={live.isPending} onChange={() => live.mutate(true)} />
-                <span>I switched my app to Live</span>
+                <span>{t("I switched my app to Live")}</span>
               </label>
             </div>
           </div>
@@ -229,8 +233,8 @@ function PagePicker({ current, instagramOn, onDone, onCancel, onBusiness, onSign
     meta: { inline: true },
     mutationFn: () => api.put<{ needs_business_permissions: boolean }>("/apps/meta/page", { page_id: chosen, instagram }),
     onSuccess: (res) => {
-      toast.success("Page saved");
-      if (res.needs_business_permissions) toast.info("Your Page is in a business portfolio: reconnect with business Page permissions so Instagram posts go.");
+      toast.success(t("Page saved"));
+      if (res.needs_business_permissions) toast.info(t("Your Page is in a business portfolio: reconnect with business Page permissions so Instagram posts go."));
       onDone();
     },
   });
@@ -241,11 +245,11 @@ function PagePicker({ current, instagramOn, onDone, onCancel, onBusiness, onSign
   if (list.isPending) return <RowsSkeleton rows={2} />;
   if (list.error) return <ErrorState compact error={list.error} onRetry={() => list.refetch()} />;
   const pages = list.data.pages;
-  const another = <Button loading={signingIn} onClick={onSignIn}>Sign in with another Facebook account</Button>;
+  const another = <Button loading={signingIn} onClick={onSignIn}>{t("Sign in with another Facebook account")}</Button>;
   if (!pages.length) {
     return (
       <div className={kit.form}>
-        <p className={kit.note}>The Facebook account you signed in with doesn't manage a Page, or its Page wasn't picked when you signed in. Sign in with the Page's admin, and pick the Page.</p>
+        <p className={kit.note}>{t("The Facebook account you signed in with doesn't manage a Page, or its Page wasn't picked when you signed in. Sign in with the Page's admin, and pick the Page.")}</p>
         <div className={kit.actions}>{another}</div>
       </div>
     );
@@ -255,7 +259,7 @@ function PagePicker({ current, instagramOn, onDone, onCancel, onBusiness, onSign
   return (
     <form className={kit.form} onSubmit={submit}>
       <fieldset className={kit.choices}>
-        <legend className={kit.label}>Pick your Page</legend>
+        <legend className={kit.label}>{t("Pick your Page")}</legend>
         {pages.map((p) => {
           const on = chosen === p.id;
           return (
@@ -264,7 +268,7 @@ function PagePicker({ current, instagramOn, onDone, onCancel, onBusiness, onSign
               {p.picture ? <img className={kit.thumb} src={p.picture} alt="" width={36} height={36} /> : <span className={kit.roundIcon}><Icon name="globe" size={16} /></span>}
               <span className={kit.rowText}>
                 <span className={kit.rowTitle}><span>{p.name}</span></span>
-                <span className={kit.rowSub}>{p.instagram ? `Instagram @${p.instagram.username ?? p.instagram.id}` : "No Instagram account linked"}{p.can_post ? "" : " · You can't post as this Page"}</span>
+                <span className={kit.rowSub}>{p.instagram ? t("Instagram @{name}", { name: p.instagram.username ?? p.instagram.id }) : t("No Instagram account linked")}{p.can_post ? "" : t(" · You can't post as this Page")}</span>
               </span>
             </label>
           );
@@ -273,25 +277,25 @@ function PagePicker({ current, instagramOn, onDone, onCancel, onBusiness, onSign
       {page?.instagram && (
         <label className="checkbox">
           <input type="checkbox" checked={instagram} onChange={(e) => setInstagram(e.target.checked)} />
-          <span>Post to Instagram too</span>
+          <span>{t("Post to Instagram too")}</span>
         </label>
       )}
       {page?.business && instagram && page.instagram && (
         <div className="callout callout-info">
           <Icon name="info" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
-            <div>This Page is in a business portfolio, so Instagram needs two more permissions, ads_management and ads_read.</div>
-            <span>Save the Page, then reconnect with them.</span>
-            <div className={kit.actions}><Button size="sm" onClick={onBusiness}>Reconnect with business Page permissions</Button></div>
+            <div>{t("This Page is in a business portfolio, so Instagram needs two more permissions, ads_management and ads_read.")}</div>
+            <span>{t("Save the Page, then reconnect with them.")}</span>
+            <div className={kit.actions}><Button size="sm" onClick={onBusiness}>{t("Reconnect with business Page permissions")}</Button></div>
           </div>
         </div>
       )}
-      {none && <p className={kit.note}>You can't post as any of these Pages. Ask the Page's admin to give you full control of it, or sign in with their Facebook account.</p>}
+      {none && <p className={kit.note}>{t("You can't post as any of these Pages. Ask the Page's admin to give you full control of it, or sign in with their Facebook account.")}</p>}
       <FormError error={save.error} />
       <div className={kit.actions}>
-        <Button type="submit" variant="primary" loading={save.isPending} disabled={!chosen || !page?.can_post}>Use this Page</Button>
+        <Button type="submit" variant="primary" loading={save.isPending} disabled={!chosen || !page?.can_post}>{t("Use this Page")}</Button>
         {none && another}
-        {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
+        {onCancel && <Button variant="ghost" onClick={onCancel}>{t("Cancel")}</Button>}
       </div>
     </form>
   );

@@ -10,6 +10,7 @@
  * the name is looked up for the connection itself, as lib/publicHttp.ts does for links.
  */
 import { PrivateAddressError, privateHost, publicLookup } from "./publicHttp";
+import { msg } from "@crewtavo/core/i18n";
 
 export interface SmtpSettings {
   host: string;
@@ -194,7 +195,7 @@ class Replies {
         }
       }
       const chunk = await this.conn.read();
-      if (chunk === null) throw new SmtpError("The mail server closed the connection.");
+      if (chunk === null) throw new SmtpError(msg("The mail server closed the connection."));
       this.buffer += chunk;
     }
   }
@@ -297,10 +298,10 @@ function explain(step: string, reply: { code: number; text: string }, settings: 
   const text = reply.text.replace(/\s+/g, " ").trim();
   if (step === "auth") {
     if (/5\.7\.30|basic authentication is (disabled|not supported)/i.test(text)) {
-      return new SmtpError("Microsoft has turned off password sign-in for sending from this mailbox. Ask your Microsoft 365 admin to turn on Authenticated SMTP for it, or connect a Gmail or Zoho mailbox instead.", reply.code);
+      return new SmtpError(msg("Microsoft has turned off password sign-in for sending from this mailbox. Ask your Microsoft 365 admin to turn on Authenticated SMTP for it, or connect a Gmail or Zoho mailbox instead."), reply.code);
     }
     if (/application-specific password|app password/i.test(text) || settings.host.includes("gmail")) {
-      return new SmtpError("Google didn't accept that sign-in. Use an app password (16 letters), not your regular password, and check the email address.", reply.code);
+      return new SmtpError(msg("Google didn't accept that sign-in. Use an app password (16 letters), not your regular password, and check the email address."), reply.code);
     }
     return new SmtpError(`The mail server didn't accept the email address and password (${reply.code}). Check them, and use an app password if your provider has them.`, reply.code);
   }

@@ -14,7 +14,7 @@
  */
 import type { IncomingMessage } from "node:http";
 import { addDays, eventDays, localDate, looksLikeIcs, parseIcs, plainText, type IcsItem } from "@crewtavo/core";
-import { languageChoice, translator, type Translate } from "@crewtavo/core/i18n";
+import { languageChoice, translator, type Translate, msg } from "@crewtavo/core/i18n";
 import { translateLine, translateLines } from "@crewtavo/core/i18n/patterns";
 import { serviceUrl, type Env } from "../env";
 import { decryptJson } from "../lib/crypto";
@@ -70,10 +70,10 @@ export function normalizeLink(input: string): URL {
   try {
     url = new URL(text);
   } catch {
-    throw new CalendarError("That doesn't look like a link. Copy the calendar's whole ICS link and paste it again.");
+    throw new CalendarError(msg("That doesn't look like a link. Copy the calendar's whole ICS link and paste it again."));
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") throw new CalendarError("Use a calendar link that starts with https:// or webcal://.");
-  if (text.length > 2000) throw new CalendarError("That link is too long to be a calendar link.");
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new CalendarError(msg("Use a calendar link that starts with https:// or webcal://."));
+  if (text.length > 2000) throw new CalendarError(msg("That link is too long to be a calendar link."));
   // Google's links for looking at a calendar (embed, share, the page itself) open a web page.
   if (/^(www\.)?calendar\.google\.com$/i.test(url.hostname) && !url.pathname.startsWith("/calendar/ical/")) {
     throw new CalendarError(`That's a link for viewing the calendar in Google, not its calendar address. ${GOOGLE_SECRET}`);
@@ -85,8 +85,8 @@ export function normalizeLink(input: string): URL {
 /** Google's public address works only for a calendar shared with everyone. */
 const googlePublic = (url: URL) => /^(www\.)?calendar\.google\.com$/i.test(url.hostname) && /\/public\/[^/]+\.ics$/i.test(url.pathname);
 
-const PRIVATE = "That link points at a private address. Use the calendar's public ICS link.";
-const UNREACHABLE = "Couldn't reach that calendar. Check the link, or try again in a few minutes.";
+const PRIVATE = msg("That link points at a private address. Use the calendar's public ICS link.");
+const UNREACHABLE = msg("Couldn't reach that calendar. Check the link, or try again in a few minutes.");
 
 /**
  * Calendars must be on the public internet: never this server, its network or its cloud's metadata
@@ -96,7 +96,7 @@ function calendarError(error: unknown): CalendarError {
   if (error instanceof CalendarError) return error;
   if (error instanceof PrivateAddressError) return new CalendarError(PRIVATE);
   if (error instanceof NameNotFoundError) return new CalendarError(`Couldn't find ${error.host}. Check the link and try again.`);
-  if (error instanceof TooLargeError) return new CalendarError("That calendar is too big to read (over 10 MB). Try a calendar with fewer past events.");
+  if (error instanceof TooLargeError) return new CalendarError(msg("That calendar is too big to read (over 10 MB). Try a calendar with fewer past events."));
   return new CalendarError(UNREACHABLE);
 }
 
@@ -130,16 +130,16 @@ export async function fetchIcs(link: string | URL): Promise<string> {
       if (url.protocol !== "https:" && url.protocol !== "http:") break;
       continue;
     }
-    if (status === 401 || status === 403) throw new CalendarError("That calendar needs a sign-in. Use its private or secret ICS link (the one with a long code in it).");
-    if (status === 404 || status === 410) throw new CalendarError("No calendar at that link. It may have been turned off or replaced; copy the link again.");
+    if (status === 401 || status === 403) throw new CalendarError(msg("That calendar needs a sign-in. Use its private or secret ICS link (the one with a long code in it)."));
+    if (status === 404 || status === 410) throw new CalendarError(msg("No calendar at that link. It may have been turned off or replaced; copy the link again."));
     if (status < 200 || status > 299) throw new CalendarError(`The calendar's server had a problem (${status}). It will try again later.`);
     const text = await readLimited(response, MAX_BYTES).catch((error: unknown) => {
       throw calendarError(error);
     });
-    if (!looksLikeIcs(text)) throw new CalendarError("That link opened a web page, not a calendar. Use the ICS link (also called the iCal, webcal, private or secret address).");
+    if (!looksLikeIcs(text)) throw new CalendarError(msg("That link opened a web page, not a calendar. Use the ICS link (also called the iCal, webcal, private or secret address)."));
     return text;
   }
-  throw new CalendarError("That link redirected too many times.");
+  throw new CalendarError(msg("That link redirected too many times."));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -173,7 +173,7 @@ async function gcal(env: Env, admin: Db, companyId: string, method: "GET" | "POS
     if (response.status === 403 && /insufficient|ACCESS_TOKEN_SCOPE/i.test(`${message} ${reasons}`)) {
       // Connected before Crewtavo asked for these permissions (or they were unticked at sign-in).
       await noteFailedWrite(
-        admin.from("integrations").update({ status: "error", last_error: "Reconnect Google Calendar to allow reading calendars and adding visits." }).eq("company_id", companyId).eq("provider", "google_calendar"),
+        admin.from("integrations").update({ status: "error", last_error: msg("Reconnect Google Calendar to allow reading calendars and adding visits.") }).eq("company_id", companyId).eq("provider", "google_calendar"),
         "ask for Google Calendar to be reconnected",
         { company_id: companyId },
       );
@@ -235,7 +235,7 @@ async function googleEvents(env: Env, admin: Db, companyId: string, calendarId: 
     try {
       json = (await gcal(env, admin, companyId, "GET", `/calendars/${encodeURIComponent(calendarId)}/events?${params}`))!;
     } catch (error) {
-      if (error instanceof GoogleError && (error.status === 404 || error.status === 410)) throw new CalendarError("This calendar is gone from the Google account, or no longer shared with it. Remove it here.");
+      if (error instanceof GoogleError && (error.status === 404 || error.status === 410)) throw new CalendarError(msg("This calendar is gone from the Google account, or no longer shared with it. Remove it here."));
       throw error;
     }
     for (const e of json.items ?? []) {
@@ -397,11 +397,11 @@ export function nameFromFile(fileName: string | undefined): string | null {
 
 /** An uploaded file's name and events from last month through the next year, in the company's zone. */
 export function readCalendarFile(text: string, tz: string) {
-  if (!looksLikeIcs(text)) throw new CalendarError("That file isn't a calendar. Choose an .ics file, or the .zip file Google Calendar's Export downloads.");
-  if (text.length > MAX_BYTES) throw new CalendarError("That calendar file is too big to read (over 10 MB). Try exporting a calendar with fewer past events.");
+  if (!looksLikeIcs(text)) throw new CalendarError(msg("That file isn't a calendar. Choose an .ics file, or the .zip file Google Calendar's Export downloads."));
+  if (text.length > MAX_BYTES) throw new CalendarError(msg("That calendar file is too big to read (over 10 MB). Try exporting a calendar with fewer past events."));
   const { from, to } = daysAround(tz, WINDOW_BACK_DAYS, FILE_AHEAD_DAYS);
   const calendar = parseIcs(text, { from, to, zone: tz, limit: MAX_EVENTS });
-  if (!calendar.events.length) throw new CalendarError("No events from the last month through the next year, so there's nothing to put on the schedule.");
+  if (!calendar.events.length) throw new CalendarError(msg("No events from the last month through the next year, so there's nothing to put on the schedule."));
   return calendar;
 }
 
@@ -409,7 +409,7 @@ export function readCalendarFile(text: string, tz: string) {
 export async function storeCalendarFile(admin: Db, sourceId: string, items: IcsItem[], tz: string): Promise<number> {
   const { data: source, error } = await admin.from("calendar_sources").select("id, company_id, kind, show_details, url_sealed, external_id").eq("id", sourceId).maybeSingle();
   if (error) throw new Error(error.message);
-  if (!source || source.kind !== "file") throw new CalendarError("Only a calendar that came from a file can be uploaded again.");
+  if (!source || source.kind !== "file") throw new CalendarError(msg("Only a calendar that came from a file can be uploaded again."));
   const details = await detailsOn(admin, source.id);
   const count = await storeEvents(admin, { ...source, show_details: details }, items, tz);
   if (details && !(await detailsOn(admin, source.id))) await hideDetails(admin, source.id);
@@ -480,7 +480,7 @@ async function pushWords(admin: Db, companyId: string): Promise<Translate> {
 const calendarRefused = (error: unknown) =>
   error instanceof GoogleError && (error.status === 404 || (error.status === 403 && /requiredAccessLevel|writer access|forbidden/i.test(`${error.message} ${error.reason}`)));
 
-const REFUSED = "The visits calendar is gone from this Google account, or the account can't add to it. Turn visits off and on again to make a new one.";
+const REFUSED = msg("The visits calendar is gone from this Google account, or the account can't add to it. Turn visits off and on again to make a new one.");
 
 /** Remove the visits calendar from the Google account (best effort: it may already be gone, or not this account's to remove). */
 export async function deleteVisitsCalendar(env: Env, admin: Db, companyId: string, calendarId: string) {
@@ -734,7 +734,7 @@ async function pushBatch(env: Env, admin: Db, companyId: string, calendarId: str
   await pushed(admin, companyId, saved);
 }
 
-const UNCHECKED = "Couldn't check what's on Google Calendar, so visits cancelled or deleted lately may still show there. Turn visits off and on again to rebuild it.";
+const UNCHECKED = msg("Couldn't check what's on Google Calendar, so visits cancelled or deleted lately may still show there. Turn visits off and on again to rebuild it.");
 
 /** Look at the visits calendar again (it couldn't be read last time), and queue the visits on it that aren't upcoming anymore so they come off or move. */
 async function recheckVisits(env: Env, admin: Db, companyId: string, calendarId: string) {

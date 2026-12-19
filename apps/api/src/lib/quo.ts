@@ -19,6 +19,7 @@ import type { Env } from "../env";
 import { decryptJson } from "./crypto";
 import { reportError } from "./monitoring";
 import { adminClient } from "./supabase";
+import { msg } from "@crewtavo/core/i18n";
 
 export const QUO_VERSION = "2026-03-30";
 const QUO_API = "https://api.quo.com";
@@ -133,7 +134,7 @@ export async function companyQuo(env: Env, companyId: string): Promise<QuoAccoun
       kept = await decryptJson<QuoSecret>(env, secret.data.ciphertext);
     } catch (error) {
       reportError(error, { feature: "quo" });
-      throw new Error("The company's Quo key can't be read (was ENCRYPTION_KEY changed?).");
+      throw new Error(msg("The company's Quo key can't be read (was ENCRYPTION_KEY changed?)."));
     }
     if (kept.api_key) value = { companyId, key: kept.api_key, webhookKey: kept.extra?.webhook_key ?? null, settings, status: row.data.status };
   }
@@ -206,7 +207,7 @@ export async function quoRequest<T>(
       await pause(Number.isFinite(wait) && wait > 0 ? Math.min(wait, 5) * 1000 : 400 * 2 ** attempt + Math.random() * 200);
       continue;
     }
-    if (!res) throw new QuoError("Couldn't reach Quo. Try again in a minute.", 0);
+    if (!res) throw new QuoError(msg("Couldn't reach Quo. Try again in a minute."), 0);
     if (res.status === 204) return undefined as T;
     const json = (await res.json().catch(() => ({}))) as T & QuoErrorBody;
     if (!res.ok) throw new QuoError(json.message || `Quo answered ${res.status}.`, res.status, json.title ?? null);
@@ -256,7 +257,7 @@ interface QuoPhoneNumber {
  */
 export async function quoNumbers(env: Pick<Env, "QUO_API_URL">, key: string, fetcher: FetchLike = fetch): Promise<QuoNumber[]> {
   const trimmed = key.trim();
-  if (!trimmed || /\s/.test(trimmed)) throw new QuoProblem("Paste the whole API key, without spaces.");
+  if (!trimmed || /\s/.test(trimmed)) throw new QuoProblem(msg("Paste the whole API key, without spaces."));
   try {
     const numbers = await quoList<QuoPhoneNumber>(env, trimmed, "/phone-numbers", {}, 200, fetcher);
     return numbers
@@ -264,8 +265,8 @@ export async function quoNumbers(env: Pick<Env, "QUO_API_URL">, key: string, fet
       .map((n) => ({ id: n.id, number: n.phoneNumber, name: (n.name ?? "").trim() || n.formattedNumber || phoneDisplay(n.phoneNumber) }));
   } catch (error) {
     if (!(error instanceof QuoError)) throw error;
-    if (error.status === 401) throw new QuoProblem("Quo didn't accept that API key. Copy it again from Quo: Workspace Settings → API.");
-    if (error.status === 403) throw new QuoProblem("That key can't read your Quo numbers. Make one as a workspace owner or admin in Quo: Workspace Settings → API.");
+    if (error.status === 401) throw new QuoProblem(msg("Quo didn't accept that API key. Copy it again from Quo: Workspace Settings → API."));
+    if (error.status === 403) throw new QuoProblem(msg("That key can't read your Quo numbers. Make one as a workspace owner or admin in Quo: Workspace Settings → API."));
     if (error.status === 0) throw new QuoProblem(error.message);
     throw new QuoProblem(`Quo couldn't check the key right now (error ${error.status}). Try again in a minute.`);
   }
@@ -340,7 +341,7 @@ export async function postQuoText(
       },
       fetcher,
     );
-    return sent?.data?.id ? { ok: true, id: sent.data.id } : { ok: false, status: 502, title: null, message: "Quo didn't say it took the text." };
+    return sent?.data?.id ? { ok: true, id: sent.data.id } : { ok: false, status: 502, title: null, message: msg("Quo didn't say it took the text.") };
   } catch (error) {
     if (error instanceof QuoError) return { ok: false, status: error.status, title: error.title, message: error.message };
     throw error;
@@ -370,7 +371,7 @@ export async function createQuoWebhook(
     fetcher,
   );
   const id = made?.data?.id;
-  if (id === undefined || id === null || !made.data?.key) throw new QuoError("Quo made the webhook but didn't return its signing key.", 502);
+  if (id === undefined || id === null || !made.data?.key) throw new QuoError(msg("Quo made the webhook but didn't return its signing key."), 502);
   return { id: String(id), key: made.data.key };
 }
 
@@ -399,7 +400,7 @@ export async function testQuoWebhook(env: Pick<Env, "QUO_API_URL">, key: string,
 /** A new signing key for the webhook (Quo's rotate), when the one Crewtavo kept was lost. */
 export async function rotateQuoWebhook(env: Pick<Env, "QUO_API_URL">, key: string, id: string, fetcher: FetchLike = fetch): Promise<string> {
   const rotated = await quoRequest<{ data?: { key?: string } }>(env, key, `/webhooks/${encodeURIComponent(id)}/rotate`, { method: "POST" }, fetcher);
-  if (!rotated?.data?.key) throw new QuoError("Quo didn't return the webhook's new signing key.", 502);
+  if (!rotated?.data?.key) throw new QuoError(msg("Quo didn't return the webhook's new signing key."), 502);
   return rotated.data.key;
 }
 

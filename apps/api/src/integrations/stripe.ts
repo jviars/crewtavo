@@ -17,7 +17,7 @@
 import { memberPermissions, OFFICE, taxName, taxNumber, taxNumberLabel, type Role } from "@crewtavo/core";
 import { methodExpiry, methodLabel, tipsAllowed } from "@crewtavo/core/autopay";
 import { formatter } from "@crewtavo/core/format";
-import { forClients, languageChoice, translator, type Locale, type Translate } from "@crewtavo/core/i18n";
+import { forClients, languageChoice, translator, type Locale, type Translate, msg } from "@crewtavo/core/i18n";
 import type { Env } from "../env";
 import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson, HttpError, pageLocale } from "../lib/http";
@@ -173,13 +173,13 @@ export async function connectStripe(env: Env, admin: Db, input: { companyId: str
   const key = input.key.trim();
   // Lookalyke's fake takes its own lk_secret_ key, only while development sends Stripe there.
   if (!/^(sk|rk)_(live|test)_\w+$/.test(key) && !(env.LOOKALYKE_URL && /^lk_secret_\w+$/.test(key))) {
-    throw new HttpError(400, "That isn't a Stripe key. Use Get a key from Stripe on this page, then copy the key Stripe shows you.");
+    throw new HttpError(400, msg("That isn't a Stripe key. Use Get a key from Stripe on this page, then copy the key Stripe shows you."));
   }
   let account: StripeAccount | null = null;
   try {
     account = await stripeApi<StripeAccount>(env, key, "GET", "/v1/account");
   } catch (error) {
-    if (error instanceof StripeError && error.status === 401) throw new HttpError(400, "Stripe didn't accept that key. Copy it again, or make a new one with Get a key from Stripe.");
+    if (error instanceof StripeError && error.status === 401) throw new HttpError(400, msg("Stripe didn't accept that key. Copy it again, or make a new one with Get a key from Stripe."));
     // A restricted key may not be allowed to read the account. Adding the webhook still tests it.
     if (!(error instanceof StripeError && error.status === 403)) throw error;
   }
@@ -686,7 +686,7 @@ async function writeOffStripeInvoice(ctx: Ctx, row: Linked): Promise<boolean> {
  */
 export async function syncStripeInvoice(env: Env, admin: Db, companyId: string, invoiceId: string): Promise<string> {
   const ctx = await context(env, admin, companyId);
-  if (!ctx) return "Stripe isn't connected";
+  if (!ctx) return msg("Stripe isn't connected");
   const invoice = await billable(ctx, invoiceId);
   if (!invoice) return "invoice deleted";
   const { linked, live } = await linkedTo(ctx, invoiceId);
@@ -708,7 +708,7 @@ export async function syncStripeInvoice(env: Env, admin: Db, companyId: string, 
   if (live?.status === "creating") {
     // Another request is making it (the Hub's Pay button, say). If the invoice changed meanwhile
     // (back to draft, a check came in), the outbox tries again once it's made, to void or replace it.
-    if (stale) throw new IntegrationError("Stripe's invoice for this was still being made. Trying again in a few minutes.");
+    if (stale) throw new IntegrationError(msg("Stripe's invoice for this was still being made. Trying again in a few minutes."));
     return "busy";
   }
   if (live && !stale) return "in step";
@@ -1551,7 +1551,7 @@ async function saveImportState(admin: Db, companyId: string, state: ImportState)
 /** An import that hasn't reported in this long died with its server. */
 export const IMPORT_STALE_MS = 30 * 60_000;
 
-export const SHARED_STRIPE_IMPORT = "The Stripe account set up for this server is shared with other companies, so its history can't come into just one. Connect your own Stripe key to bring in yours.";
+export const SHARED_STRIPE_IMPORT = msg("The Stripe account set up for this server is shared with other companies, so its history can't come into just one. Connect your own Stripe key to bring in yours.");
 
 /**
  * Whether Stripe history can come into this company: always with its own key. The server's key
@@ -1579,7 +1579,7 @@ export async function importFromStripe(env: Env, admin: Db, companyId: string, s
   const since = state.since;
   try {
     const ctx = await context(env, admin, companyId);
-    if (!ctx) throw new IntegrationError("Stripe isn't connected");
+    if (!ctx) throw new IntegrationError(msg("Stripe isn't connected"));
     if (!(await canImportStripe(env, admin, companyId, ctx))) throw new IntegrationError(SHARED_STRIPE_IMPORT);
     const created = since ? { gte: Math.floor(Date.parse(`${since}T00:00:00Z`) / 1000) } : undefined;
     const invoices: StripeInvoice[] = [];
@@ -1661,8 +1661,8 @@ export type AutopayChargeResult =
 
 const STILL_MAKING = "Stripe's invoice is still being made";
 const CHANGED = "The invoice changed while it was being charged";
-const KEY_REFUSED = "Your Stripe key can't charge saved cards anymore. Update it on the Apps page.";
-const KEY_CANT = "Your Stripe key can't do that anymore. Update it on the Apps page.";
+const KEY_REFUSED = msg("Your Stripe key can't charge saved cards anymore. Update it on the Apps page.");
+const KEY_CANT = msg("Your Stripe key can't do that anymore. Update it on the Apps page.");
 const NOT_SAVED = "Stripe couldn't save that card. Try another one.";
 const GONE = "The saved card isn't in Stripe anymore";
 
@@ -2711,13 +2711,13 @@ export async function refundStripePayment(env: Env, admin: Db, companyId: string
   if (!payment) throw new HttpError(404, "Payment not found.");
   const ref = payment.processor_ref;
   // Only a whole card or bank payment of ours (not what was owed from before, a credit, or a refund).
-  if (payment.processor !== "stripe" || !ref?.startsWith("pi_") || ref.includes(":")) throw new HttpError(409, "Refund this payment in Stripe.");
+  if (payment.processor !== "stripe" || !ref?.startsWith("pi_") || ref.includes(":")) throw new HttpError(409, msg("Refund this payment in Stripe."));
   const { data: rows, error: rowsError } = await admin.from("payments").select("amount, tip_amount, processor_ref").eq("company_id", companyId).like("processor_ref", `${ref}:%`);
   fail(rowsError);
   // What refunds and lost disputes took back of it already (see refunded).
   const back = takenBack((rows ?? []).filter((p) => p.processor_ref !== `${ref}:before`));
   const left = cents(payment.amount) + cents(payment.tip_amount) - back.amount - back.tip;
-  if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents > left) throw new HttpError(400, "That's more than is left to refund.");
+  if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents > left) throw new HttpError(400, msg("That's more than is left to refund."));
 
   const ctx = await context(env, admin, companyId);
   const can = ctx?.own ? await stripeCapabilities(env, admin, companyId, { cached: true }) : null;
@@ -2732,7 +2732,7 @@ export async function refundStripePayment(env: Env, admin: Db, companyId: string
     );
   } catch (problem) {
     if (!(problem instanceof StripeError)) throw problem;
-    if (problem.code === "resource_missing") throw new HttpError(409, "This payment was made in a Stripe account Crewtavo no longer uses. Refund it in that Stripe account.");
+    if (problem.code === "resource_missing") throw new HttpError(409, msg("This payment was made in a Stripe account Crewtavo no longer uses. Refund it in that Stripe account."));
     if (keyTurnedDown(problem)) {
       await keyRefused(ctx, "refunds", problem);
       throw new HttpError(409, KEY_CANT);
@@ -2743,7 +2743,7 @@ export async function refundStripePayment(env: Env, admin: Db, companyId: string
       // isn't known (if it did, its webhook books it), so the office looks before asking again: until
       // it's booked here, asking again is the same request, which Stripe makes once.
       console.error("Stripe didn't answer a refund", paymentId, problem);
-      throw new HttpError(502, "Stripe isn't answering right now, so the refund may not have gone through. Look at this payment again in a few minutes, and try again if the refund isn't there.");
+      throw new HttpError(502, msg("Stripe isn't answering right now, so the refund may not have gone through. Look at this payment again in a few minutes, and try again if the refund isn't there."));
     }
     throw problem;
   }

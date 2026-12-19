@@ -119,6 +119,8 @@ export const COVERED = [
   // Dispatch: zones and skills in Settings, the zone map, and what a job needs.
   ...["JobNeeds.tsx", "NeedsDialog.tsx", "ZoneMap.tsx", "ZoneSettings.tsx"].map((f) => `apps/web/src/features/dispatch/${f}`),
   "apps/web/src/features/settings/salesAreas.ts",
+  // The connections to outside services: Stripe, Twilio, Lob, ABC Supply, Facebook and Instagram, Google Business Profile and the calendars.
+  ...["StripePanel.tsx", "TwilioPanel.tsx", "LobPanel.tsx", "AbcSupplyPanel.tsx", "MetaPanel.tsx", "GoogleBusinessPanel.tsx", "CalendarPanels.tsx"].map((f) => `apps/web/src/features/apps/${f}`),
   // Equipment's own screens (the crew's card is with the field app's above).
   "apps/web/src/features/equipment",
   // Inventory's order screens: an order's page, the suppliers and order dialogs, and a job's orders.
