@@ -4,6 +4,7 @@
  * password, open the database's minute for that one change (the admin_grants migration), and tell
  * every owner. Everything else on the team page needs no password, as before.
  */
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
@@ -48,7 +49,7 @@ function supabase() {
     [SAM]: { user_id: SAM, email: "sam@greenlawn.example", full_name: "Sam Crew" },
     [ADA]: { user_id: ADA, email: "ada@greenlawn.example", full_name: "Ada Admin" },
   };
-  const s = { members, roles, log: [] as Array<{ what: string; body: unknown }>, tables: { activity: [] as Row[], notifications: [] as Row[] }, emails: [] as Array<{ to: string[]; subject: string; text: string }>, passwordChecks: 0 };
+  const s = { members, roles, profiles, log: [] as Array<{ what: string; body: unknown }>, tables: { activity: [] as Row[], notifications: [] as Row[] }, emails: [] as Array<{ to: string[]; subject: string; text: string }>, passwordChecks: 0 };
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     const method = init?.method ?? "GET";
@@ -156,6 +157,23 @@ describe("giving someone admin access", () => {
     expect(s.emails[0]!.text).toContain("What: made Sam Crew Admin");
     expect(s.emails[0]!.text).toMatch(/When: \w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M C[DS]T/);
     expect(s.emails[0]!.text).toContain("If this wasn't you");
+  });
+
+  it("emails an owner who uses Spanish in Spanish, while the record and the bell's row stay English", async () => {
+    setLanguageChoice(true);
+    try {
+      const s = supabase();
+      s.profiles[PAT]!.locale = "es";
+      expect((await send("PATCH", `/team/${SAM}/access`, { role: "field_crew", role_id: GM, current_password: "right" })).status).toBe(200);
+      await vi.waitFor(() => expect(s.emails).toHaveLength(1));
+      expect(s.tables.activity).toEqual([expect.objectContaining({ summary: "Pat Owner made Sam Crew General manager" })]);
+      expect(s.tables.notifications).toEqual([expect.objectContaining({ title: "Someone was given admin access" })]);
+      expect(s.emails[0]).toMatchObject({ subject: "Alguien recibió acceso de administrador para Green Lawn" });
+      expect(s.emails[0]!.text).toContain("Qué: hizo a Sam Crew Gerente general");
+      expect(s.emails[0]!.text).toContain("Si no fuiste tú, inicia sesión");
+    } finally {
+      setLanguageChoice(false);
+    }
   });
 
   it("goes by the custom role, which sets the level", async () => {

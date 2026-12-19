@@ -1,7 +1,8 @@
 /** Public config, the signed-in user, onboarding (company + trade preset), the license and team invites. */
 import { ADMINS, adminLevel, currencyOffered, emailKey, getPreset, isPlaceholderEmail, isSubLogin, isTimeZoneName, memberPermissions, OFFICE, PERMISSIONS, presetCustomFields, presetServiceKey, presetSummaries, presetWeatherRules, ROLE_LABELS, seesPayRates, ROLES, settingsFor, signInPhone, STAFF, subSettings, TERMS_VERSION, WITH_SUBS, type Permission, type Role, type TradePreset } from "@crewtavo/core";
 import { countryCode, countryFor } from "@crewtavo/core/countries";
-import { isLocale, languageChoice, LOCALES, translator, msg } from "@crewtavo/core/i18n";
+import { isLocale, languageChoice, LOCALES, translator, msg, type Translate } from "@crewtavo/core/i18n";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { spanishPreset, spanishText } from "@crewtavo/core/presetsEs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
@@ -568,17 +569,32 @@ account.post("/time/rates", requireUser, requireCompany(OFFICE, "job_costs"), as
 /** The person's own password, asked for before admin-level access is given (confirmAdminGrant). */
 const currentPassword = z.string().max(200).optional();
 
-const ADMIN_IF_NOT_YOU = "If this wasn't you, sign in, check Settings → People, and change your password.";
+const ADMIN_IF_NOT_YOU = msg("If this wasn't you, sign in, check Settings → People, and change your password.");
+const ADMIN_TITLE = msg("Someone was given admin access");
 
 /**
  * Admin-level access given (an invite, someone's new role, or a role's new areas): on record, on
  * every owner's bell (tellOwners) and by email, after the response, so it never holds up the change.
+ * The record and the bell are English (the bell shows each owner their own language, notices.ts);
+ * `what` says it again in each owner's language for their email.
  */
-function noteAdminGrant(c: Context<AppEnv>, who: { email: string; full_name: string | null }, what: string) {
-  const summary = `${who.full_name || who.email} ${what}`;
-  const title = "Someone was given admin access";
+function noteAdminGrant(c: Context<AppEnv>, who: { email: string; full_name: string | null }, what: (t: Translate) => string) {
+  const english = what(translator("en"));
+  const summary = `${who.full_name || who.email} ${english}`;
   const link = "/settings?tab=team";
-  runInBackground(c, tellOwners(c, { verb: "team.admin_access", summary, title, body: `${summary}. ${ADMIN_IF_NOT_YOU}`, link }).then((ownerIds) => emailOwners(c, ownerIds, { title, who, details: `What: ${what}`, ifNotYou: ADMIN_IF_NOT_YOU, link })));
+  runInBackground(
+    c,
+    tellOwners(c, { verb: "team.admin_access", summary, title: ADMIN_TITLE, body: `${summary}. ${ADMIN_IF_NOT_YOU}`, link }).then((ownerIds) =>
+      emailOwners(c, ownerIds, {
+        title: ADMIN_TITLE,
+        who,
+        details: `What: ${english}`,
+        ifNotYou: ADMIN_IF_NOT_YOU,
+        link,
+        words: (t) => ({ title: t(ADMIN_TITLE), details: t(msg("What: {what}"), { what: what(t) }), ifNotYou: t(ADMIN_IF_NOT_YOU) }),
+      }),
+    ),
+  );
 }
 
 /** A level or custom role, as people read it. */
@@ -609,7 +625,11 @@ account.post("/team/invite", requireUser, requireCompany(ADMINS, "team"), async 
   // Admin-level access asks for the password before any account is made (services/team.ts).
   const grant: { who?: { email: string; full_name: string | null } } = {};
   const invited = await invitePerson(teamScope(c), body, async () => (grant.who = await confirmAdminGrant(c, current_password)));
-  if (grant.who) noteAdminGrant(c, grant.who, `invited ${body.email.toLowerCase()} as ${await accessName(c, body.role, body.role_id)}`);
+  if (grant.who) {
+    const email = body.email.toLowerCase();
+    const level = await accessName(c, body.role, body.role_id);
+    noteAdminGrant(c, grant.who, (t) => t(msg("invited {email} as {level}"), { email, level: starterWords(level, t) }));
+  }
   // The link comes back either way, so the admin can text it too (or instead, when email isn't connected).
   return c.json(invited, 201);
 });
@@ -642,7 +662,11 @@ account.patch("/team/:userId/access", requireUser, requireCompany(ADMINS, "team"
   const { data, error } = await db.from("memberships").update({ role: level, role_id: roleId }).eq("company_id", companyId).eq("user_id", targetId).select("user_id");
   if (error) throw dbError(error);
   if (!data.length) throw new HttpError(404, "That person isn't on your team.");
-  if (who) noteAdminGrant(c, who, `made ${await personName(c, targetId)} ${custom?.name ?? ROLE_LABELS[level]}`);
+  if (who) {
+    const person = await personName(c, targetId);
+    const role = custom?.name ?? ROLE_LABELS[level];
+    noteAdminGrant(c, who, (t) => t(msg("made {person} {level}"), { person, level: starterWords(role, t) }));
+  }
   return c.json({ ok: true });
 });
 
@@ -669,7 +693,11 @@ account.post("/team/:userId/restore", requireUser, requireCompany(ADMINS, "team"
   const { data, error } = await db.from("memberships").update({ active: true }).eq("company_id", companyId).eq("user_id", targetId).select("user_id");
   if (error) throw dbError(error);
   if (!data.length) throw new HttpError(404, "That person isn't on your team.");
-  if (who) noteAdminGrant(c, who, `gave ${await personName(c, targetId)} their access back, as ${await accessName(c, member.role as Role, member.role_id)}`);
+  if (who) {
+    const person = await personName(c, targetId);
+    const level = await accessName(c, member.role as Role, member.role_id);
+    noteAdminGrant(c, who, (t) => t(msg("gave {person} their access back, as {level}"), { person, level: starterWords(level, t) }));
+  }
   return c.json({ ok: true });
 });
 
@@ -705,7 +733,7 @@ account.post("/team/roles", requireUser, requireCompany(ADMINS, "team"), async (
   const id = crypto.randomUUID();
   const who = await roleGrant(c, id, row, null, current_password);
   const made = must(await c.var.db.from("company_roles").insert({ id, company_id: c.var.companyId, ...row }).select("id").single());
-  if (who) noteAdminGrant(c, who, `made the ${row.name} role, with admin access`);
+  if (who) noteAdminGrant(c, who, (t) => t(msg("made the {role} role, with admin access"), { role: starterWords(row.name, t) }));
   return c.json(made, 201);
 });
 
@@ -720,7 +748,7 @@ account.put("/team/roles/:id", requireUser, requireCompany(ADMINS, "team"), asyn
   const { data, error } = await db.from("company_roles").update(row).eq("id", id).eq("company_id", companyId).select("id");
   if (error) throw dbError(error);
   if (!data.length) throw new HttpError(404, "That role no longer exists.");
-  if (who) noteAdminGrant(c, who, `gave the ${row.name} role admin access`);
+  if (who) noteAdminGrant(c, who, (t) => t(msg("gave the {role} role admin access"), { role: starterWords(row.name, t) }));
   return c.json({ id });
 });
 
