@@ -95,6 +95,7 @@ import stripeInvoiceDark from "@/assets/apps/screenshots/stripe-invoice-dark.web
 import stripeInvoiceLight from "@/assets/apps/screenshots/stripe-invoice-light.webp";
 import twilioMessagesDark from "@/assets/apps/screenshots/twilio-messages-dark.webp";
 import twilioMessagesLight from "@/assets/apps/screenshots/twilio-messages-light.webp";
+import { msg } from "@/lib/i18n";
 
 /** One screenshot, in the app's light and dark themes. */
 export interface Screenshot {
@@ -105,103 +106,103 @@ export interface Screenshot {
 
 export const SCREENSHOTS: Record<string, Screenshot[]> = {
   abc_supply: [
-    { light: catalogShinglesLight, dark: catalogShinglesDark, alt: "Roofing → Catalog: ABC's shingles at your branch with your price on each, narrowed by type and brand" },
-    { light: catalogItemLight, dark: catalogItemDark, alt: "One shingle: your price, every color your branch carries with its price, and its specs" },
-    { light: catalogUsualLight, dark: catalogUsualDark, alt: "What you usually buy, from ABC's record of your invoices, with the items already in your price list marked" },
+    { light: catalogShinglesLight, dark: catalogShinglesDark, alt: msg("Roofing → Catalog: ABC's shingles at your branch with your price on each, narrowed by type and brand") },
+    { light: catalogItemLight, dark: catalogItemDark, alt: msg("One shingle: your price, every color your branch carries with its price, and its specs") },
+    { light: catalogUsualLight, dark: catalogUsualDark, alt: msg("What you usually buy, from ABC's record of your invoices, with the items already in your price list marked") },
   ],
   website_analytics: [
-    { light: analyticsVisitsLight, dark: analyticsVisitsDark, alt: "Marketing's Website tab: visitors over the last 30 days against the 30 before, with page views, visits and booking requests" },
-    { light: analyticsSourcesLight, dark: analyticsSourcesDark, alt: "The pages people read and where visits came from (Google, Facebook, Yelp), with the booking requests each brought in" },
+    { light: analyticsVisitsLight, dark: analyticsVisitsDark, alt: msg("Marketing's Website tab: visitors over the last 30 days against the 30 before, with page views, visits and booking requests") },
+    { light: analyticsSourcesLight, dark: analyticsSourcesDark, alt: msg("The pages people read and where visits came from (Google, Facebook, Yelp), with the booking requests each brought in") },
   ],
   team_chat: [
-    { light: crewLight, dark: crewDark, alt: "A crew's channel: a job linked in a message, an @mention, reactions, and who's online" },
-    { light: announcementsLight, dark: announcementsDark, alt: "Announcements: a pinned message to @everyone that the whole team has seen" },
+    { light: crewLight, dark: crewDark, alt: msg("A crew's channel: a job linked in a message, an @mention, reactions, and who's online") },
+    { light: announcementsLight, dark: announcementsDark, alt: msg("Announcements: a pinned message to @everyone that the whole team has seen") },
   ],
   sveltia: [
-    { light: sveltiaPostLight, dark: sveltiaPostDark, alt: "Writing a blog post in Sveltia CMS, with a preview of the page beside it" },
-    { light: sveltiaHoursLight, dark: sveltiaHoursDark, alt: "Changing the business's phone number, service area and hours" },
-    { light: sveltiaServicesLight, dark: sveltiaServicesDark, alt: "The website's services, each with its starting price and season" },
+    { light: sveltiaPostLight, dark: sveltiaPostDark, alt: msg("Writing a blog post in Sveltia CMS, with a preview of the page beside it") },
+    { light: sveltiaHoursLight, dark: sveltiaHoursDark, alt: msg("Changing the business's phone number, service area and hours") },
+    { light: sveltiaServicesLight, dark: sveltiaServicesDark, alt: msg("The website's services, each with its starting price and season") },
   ],
   snow: [
-    { light: snowStormLight, dark: snowStormDark, alt: "The Storm tab with a storm coming: how much snow and when it falls, the official advisory, what's left to schedule, and how far along today's visits are" },
-    { light: snowTomorrowLight, dark: snowTomorrowDark, alt: "Tomorrow's storm sorted by what's left to do: customers to schedule, scheduled and not this storm, each with its forecast against its trigger" },
-    { light: snowWeatherLight, dark: snowWeatherDark, alt: "The weather popup for one customer: snow by tomorrow night against the trigger, hour by hour and for the days ahead" },
-    { light: snowSeasonLight, dark: snowSeasonDark, alt: "The Season tab: the season's storms, visits and billing by customer, and what fell in each storm" },
-    { light: snowReportLight, dark: snowReportDark, alt: "A snow service report for one visit: what fell, when the crew arrived and left, and who did the work" },
+    { light: snowStormLight, dark: snowStormDark, alt: msg("The Storm tab with a storm coming: how much snow and when it falls, the official advisory, what's left to schedule, and how far along today's visits are") },
+    { light: snowTomorrowLight, dark: snowTomorrowDark, alt: msg("Tomorrow's storm sorted by what's left to do: customers to schedule, scheduled and not this storm, each with its forecast against its trigger") },
+    { light: snowWeatherLight, dark: snowWeatherDark, alt: msg("The weather popup for one customer: snow by tomorrow night against the trigger, hour by hour and for the days ahead") },
+    { light: snowSeasonLight, dark: snowSeasonDark, alt: msg("The Season tab: the season's storms, visits and billing by customer, and what fell in each storm") },
+    { light: snowReportLight, dark: snowReportDark, alt: msg("A snow service report for one visit: what fell, when the crew arrived and left, and who did the work") },
   ],
   open_meteo: [
-    { light: openMeteoWeatherLight, dark: openMeteoWeatherDark, alt: "Open-Meteo's forecast for a snow customer: snow by tomorrow night against the trigger, hourly and for ten days" },
-    { light: openMeteoSourceLight, dark: openMeteoSourceDark, alt: "Settings → Weather rules: with the app added, Open-Meteo's paid service is a choice for where forecasts come from" },
+    { light: openMeteoWeatherLight, dark: openMeteoWeatherDark, alt: msg("Open-Meteo's forecast for a snow customer: snow by tomorrow night against the trigger, hourly and for ten days") },
+    { light: openMeteoSourceLight, dark: openMeteoSourceDark, alt: msg("Settings → Weather rules: with the app added, Open-Meteo's paid service is a choice for where forecasts come from") },
   ],
   website_forms: [
-    { light: websiteFormsRequestsLight, dark: websiteFormsRequestsDark, alt: "Requests from your website's forms: each message on the right client, from new to assessment done" },
-    { light: websiteFormsRequestLight, dark: websiteFormsRequestDark, alt: "One website message as a request: what the customer asked for, every field the form sent, and the client it landed on" },
+    { light: websiteFormsRequestsLight, dark: websiteFormsRequestsDark, alt: msg("Requests from your website's forms: each message on the right client, from new to assessment done") },
+    { light: websiteFormsRequestLight, dark: websiteFormsRequestDark, alt: msg("One website message as a request: what the customer asked for, every field the form sent, and the client it landed on") },
   ],
   careers: [
-    { light: careersApplicantsLight, dark: careersApplicantsDark, alt: "Applicants: who applied, for which position, the résumé attached and where each one stands" },
-    { light: careersApplicantLight, dark: careersApplicantDark, alt: "One applicant: the interview booked, pay, availability and experience as typed on the form, your rating, and the résumé and cover letter" },
+    { light: careersApplicantsLight, dark: careersApplicantsDark, alt: msg("Applicants: who applied, for which position, the résumé attached and where each one stands") },
+    { light: careersApplicantLight, dark: careersApplicantDark, alt: msg("One applicant: the interview booked, pay, availability and experience as typed on the form, your rating, and the résumé and cover letter") },
   ],
   drive: [
-    { light: driveCompanyFilesLight, dark: driveCompanyFilesDark, alt: "Drive's Company files: folders for forms, insurance, price sheets and safety, with the files crew leads see marked" },
-    { light: driveInsuranceViewerLight, dark: driveInsuranceViewerDark, alt: "A certificate of insurance opened in Drive's viewer, to read, edit or download" },
+    { light: driveCompanyFilesLight, dark: driveCompanyFilesDark, alt: msg("Drive's Company files: folders for forms, insurance, price sheets and safety, with the files crew leads see marked") },
+    { light: driveInsuranceViewerLight, dark: driveInsuranceViewerDark, alt: msg("A certificate of insurance opened in Drive's viewer, to read, edit or download") },
   ],
   marketing: [
-    { light: marketingOverviewLight, dark: marketingOverviewDark, alt: "Marketing: what campaign emails and referrals brought in week by week, emails sent, review requests and referrals, the automated campaigns, and where new clients came from" },
-    { light: marketingCampaignResultsLight, dark: marketingCampaignResultsDark, alt: "One campaign's results: sent, opened, clicked, bookings and revenue, and who opened and clicked" },
+    { light: marketingOverviewLight, dark: marketingOverviewDark, alt: msg("Marketing: what campaign emails and referrals brought in week by week, emails sent, review requests and referrals, the automated campaigns, and where new clients came from") },
+    { light: marketingCampaignResultsLight, dark: marketingCampaignResultsDark, alt: msg("One campaign's results: sent, opened, clicked, bookings and revenue, and who opened and clicked") },
   ],
   google_business: [
-    { light: googleBusinessReviewsLight, dark: googleBusinessReviewsDark, alt: "Your Google reviews in Marketing: the stars, the reply to each, and the ones still waiting for a reply" },
-    { light: googleBusinessOverviewLight, dark: googleBusinessOverviewDark, alt: "The Reviews tab: Google's average rating, response rate, time to reply and how many asks led to a review, above the review-ask settings" },
+    { light: googleBusinessReviewsLight, dark: googleBusinessReviewsDark, alt: msg("Your Google reviews in Marketing: the stars, the reply to each, and the ones still waiting for a reply") },
+    { light: googleBusinessOverviewLight, dark: googleBusinessOverviewDark, alt: msg("The Reviews tab: Google's average rating, response rate, time to reply and how many asks led to a review, above the review-ask settings") },
   ],
   meta: [
-    { light: metaSocialPostsLight, dark: metaSocialPostsDark, alt: "Social: the next two weeks, the Facebook, Instagram and Google pages it posts to, and the job photos already posted there" },
+    { light: metaSocialPostsLight, dark: metaSocialPostsDark, alt: msg("Social: the next two weeks, the Facebook, Instagram and Google pages it posts to, and the job photos already posted there") },
   ],
   paving: [
-    { light: pavingProjectsLight, dark: pavingProjectsDark, alt: "Paving: the money at each stage, then the open projects grouped by what they need next, each with its area, price and one button" },
+    { light: pavingProjectsLight, dark: pavingProjectsDark, alt: msg("Paving: the money at each stage, then the open projects grouped by what they need next, each with its area, price and one button") },
   ],
   roofing: [
-    { light: roofingProjectsLight, dark: roofingProjectsDark, alt: "Roofing: the money at each stage, then roof estimates grouped by what they need next, each with its squares, pitch, price or range and one button" },
-    { light: roofingPackagesLight, dark: roofingPackagesDark, alt: "One roof estimate: Good, Better and Best side by side with their ranges on one line, each amount from the measured roof, and what you keep" },
+    { light: roofingProjectsLight, dark: roofingProjectsDark, alt: msg("Roofing: the money at each stage, then roof estimates grouped by what they need next, each with its squares, pitch, price or range and one button") },
+    { light: roofingPackagesLight, dark: roofingPackagesDark, alt: msg("One roof estimate: Good, Better and Best side by side with their ranges on one line, each amount from the measured roof, and what you keep") },
   ],
   google_calendar: [
-    { light: googleCalendarScheduleLight, dark: googleCalendarScheduleDark, alt: "The schedule with Google calendars beside the visits: one that belongs to a crew, in that crew's lane, and one for the whole team" },
+    { light: googleCalendarScheduleLight, dark: googleCalendarScheduleDark, alt: msg("The schedule with Google calendars beside the visits: one that belongs to a crew, in that crew's lane, and one for the whole team") },
   ],
   zoho_calendar: [
-    { light: zohoCalendarScheduleLight, dark: zohoCalendarScheduleDark, alt: "The schedule with a Zoho calendar of estimate appointments beside the crews' visits" },
+    { light: zohoCalendarScheduleLight, dark: zohoCalendarScheduleDark, alt: msg("The schedule with a Zoho calendar of estimate appointments beside the crews' visits") },
   ],
   outlook_calendar: [
-    { light: outlookCalendarScheduleLight, dark: outlookCalendarScheduleDark, alt: "The schedule with the office's Outlook calendar beside the crews' visits, in the calendar's color" },
+    { light: outlookCalendarScheduleLight, dark: outlookCalendarScheduleDark, alt: msg("The schedule with the office's Outlook calendar beside the crews' visits, in the calendar's color") },
   ],
   apple_calendar: [
-    { light: appleCalendarScheduleLight, dark: appleCalendarScheduleDark, alt: "The schedule with the owner's iCloud calendar among the day's visits and the other calendars" },
+    { light: appleCalendarScheduleLight, dark: appleCalendarScheduleDark, alt: msg("The schedule with the owner's iCloud calendar among the day's visits and the other calendars") },
   ],
   ics_calendar: [
-    { light: icsCalendarScheduleLight, dark: icsCalendarScheduleDark, alt: "The schedule with a calendar added by its ICS link: the city's plow zones, as all-day notices and timed meetings beside the visits" },
+    { light: icsCalendarScheduleLight, dark: icsCalendarScheduleDark, alt: msg("The schedule with a calendar added by its ICS link: the city's plow zones, as all-day notices and timed meetings beside the visits") },
   ],
   anthropic: [
-    { light: anthropicConnectedLight, dark: anthropicConnectedDark, alt: "Claude connected: what it may change, the switches for the team, and every assistant the team has connected" },
-    { light: anthropicActivityLight, dark: anthropicActivityDark, alt: "Recent assistant activity: who had an assistant look something up or log a request, and a change refused because that assistant could only read" },
+    { light: anthropicConnectedLight, dark: anthropicConnectedDark, alt: msg("Claude connected: what it may change, the switches for the team, and every assistant the team has connected") },
+    { light: anthropicActivityLight, dark: anthropicActivityDark, alt: msg("Recent assistant activity: who had an assistant look something up or log a request, and a change refused because that assistant could only read") },
   ],
   chatgpt: [
-    { light: chatgptConnectedLight, dark: chatgptConnectedDark, alt: "ChatGPT connected, read only until it's allowed more, with the team's connected assistants" },
-    { light: chatgptAccessLight, dark: chatgptAccessDark, alt: "Choosing what ChatGPT can change: read only, chosen areas, or full access with or without money" },
+    { light: chatgptConnectedLight, dark: chatgptConnectedDark, alt: msg("ChatGPT connected, read only until it's allowed more, with the team's connected assistants") },
+    { light: chatgptAccessLight, dark: chatgptAccessDark, alt: msg("Choosing what ChatGPT can change: read only, chosen areas, or full access with or without money") },
   ],
   quickbooks: [
-    { light: quickbooksInvoicesLight, dark: quickbooksInvoicesDark, alt: "The invoices Crewtavo sends to QuickBooks as they're sent and paid: who owes what, what's past due and what was collected" },
+    { light: quickbooksInvoicesLight, dark: quickbooksInvoicesDark, alt: msg("The invoices Crewtavo sends to QuickBooks as they're sent and paid: who owes what, what's past due and what was collected") },
   ],
   zoho_books: [
-    { light: zohoBooksInvoiceLight, dark: zohoBooksInvoiceDark, alt: "An invoice and the check that paid it: the lines, the total and the payment that are copied to Zoho Books" },
+    { light: zohoBooksInvoiceLight, dark: zohoBooksInvoiceDark, alt: msg("An invoice and the check that paid it: the lines, the total and the payment that are copied to Zoho Books") },
   ],
   stripe: [
-    { light: stripeDepositsLight, dark: stripeDepositsDark, alt: "Deposits: what Stripe sent to the bank, the fees it kept, and the payments in each deposit" },
-    { light: stripeInvoiceLight, dark: stripeInvoiceDark, alt: "A paid invoice: the card payment with its tip, the fee Stripe kept, the deposit it arrived in, and the invoice's Stripe record" },
+    { light: stripeDepositsLight, dark: stripeDepositsDark, alt: msg("Deposits: what Stripe sent to the bank, the fees it kept, and the payments in each deposit") },
+    { light: stripeInvoiceLight, dark: stripeInvoiceDark, alt: msg("A paid invoice: the card payment with its tip, the fee Stripe kept, the deposit it arrived in, and the invoice's Stripe record") },
   ],
   twilio: [
-    { light: twilioMessagesLight, dark: twilioMessagesDark, alt: "Messages: text conversations with clients, one open with a visit reminder, an on-my-way text and the client's replies" },
+    { light: twilioMessagesLight, dark: twilioMessagesDark, alt: msg("Messages: text conversations with clients, one open with a visit reminder, an on-my-way text and the client's replies") },
   ],
   fal: [
-    { light: findLight, dark: findDark, alt: "Find everything in view: the asphalt and concrete for fal.ai to find on the aerial, stalls to count, and what it costs" },
-    { light: takeoffLight, dark: takeoffDark, alt: "A parking lot takeoff on the aerial: asphalt outlined, stall rows, ADA stalls and crack seal, each in its own color" },
-    { light: projectLight, dark: projectDark, alt: "A paving project at its schedule step: the client said yes, the next working days with the forecast and the crew's bookings, and the lot drawn from its takeoff" },
+    { light: findLight, dark: findDark, alt: msg("Find everything in view: the asphalt and concrete for fal.ai to find on the aerial, stalls to count, and what it costs") },
+    { light: takeoffLight, dark: takeoffDark, alt: msg("A parking lot takeoff on the aerial: asphalt outlined, stall rows, ADA stalls and crack seal, each in its own color") },
+    { light: projectLight, dark: projectDark, alt: msg("A paving project at its schedule step: the client said yes, the next working days with the forecast and the crew's bookings, and the lot drawn from its takeoff") },
   ],
 };

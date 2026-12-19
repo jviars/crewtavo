@@ -3,6 +3,10 @@
  * New entries are added only after the screen has been looked at in Spanish at that width.
  */
 export const LENGTH_REVIEWED = [
+  "Setup guide",
+  "Discover apps",
+  "Search apps",
+  "Last synced",
   "A blank quote",
   "A sub",
   "A weekday",

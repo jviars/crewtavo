@@ -351,6 +351,8 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   if (first === "automations" || first === "applicants" || first === "booking" || first === "website") return true;
   // Marketing, all of it, and the subcontractors' pages.
   if (first === "marketing" || first === "subs") return true;
+  // The Apps list and the page for one app.
+  if (first === "apps") return true;
   if (first === "chat") return second !== "settings";
   if (first === "kb") return second === undefined || (second !== "new" && second !== "insights" && third === undefined);
   if (first === "paperwork") return Boolean(second);

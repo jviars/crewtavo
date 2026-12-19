@@ -26,6 +26,7 @@ import twilioLogo from "@/assets/apps/twilio.svg";
 import zohoLogo from "@/assets/apps/zoho.svg";
 import { APP_INFO, categoryName, infoFor, type AppRow } from "./catalog";
 import { dateLocale } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 /** The apps built into Crewtavo, each with the icon its screen has in the menu (components/shell/nav.ts). */
 export const OWN_ICONS: Record<string, IconName> = {
@@ -110,9 +111,9 @@ export const shortName = (app: Pick<AppRow, "name">) => app.name.replace(/\s+-\s
 
 /** Installed (or how many calendars), or needs attention: said on the right of the app's row. */
 export function appState(app: AppRow, installed: boolean): { tone: "good" | "danger"; label: string } | null {
-  if (app.status === "error" || app.calendar_errors) return { tone: "danger", label: "Needs attention" };
+  if (app.status === "error" || app.calendar_errors) return { tone: "danger", label: t("Needs attention") };
   if (!installed) return null;
-  return { tone: "good", label: app.calendars ? `${app.calendars} ${app.calendars === 1 ? "calendar" : "calendars"}` : "Installed" };
+  return { tone: "good", label: app.calendars ? t.plural(app.calendars, { one: "{count} calendar", other: "{count} calendars" }, { count: app.calendars }) : t("Installed") };
 }
 
 /**
@@ -130,15 +131,15 @@ export function AppCard({ app, installed }: { app: AppRow; installed: boolean })
       <span className="app-card-head">
         <span className="app-card-name">
           {shortName(app)}
-          {beta && <span className="app-beta">Beta</span>}
+          {beta && <span className="app-beta">{t("Beta")}</span>}
         </span>
         <span className="app-card-from">{categoryName(app.category)}</span>
       </span>
       <span className="app-get" data-tone={state?.tone}>
         {state && <Icon name={state.tone === "good" ? "check" : "alert"} size={12} bold />}
-        {state ? state.label : "Get"}
+        {state ? state.label : t("Get")}
       </span>
-      <span className="app-card-tag">{infoFor(app).tagline}</span>
+      <span className="app-card-tag">{t(infoFor(app).tagline)}</span>
     </Link>
   );
 }

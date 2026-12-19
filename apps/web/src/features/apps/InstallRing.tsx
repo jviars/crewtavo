@@ -5,6 +5,7 @@
  * ("waiting"), with a square in the middle that stops installing.
  */
 import { useEffect, useState } from "react";
+import { t } from "@/lib/i18n";
 
 export type InstallPhase = "working" | "waiting" | "done";
 
@@ -37,7 +38,7 @@ export function InstallRing({ phase, name, onStop }: { phase: InstallPhase; name
   if (phase === "waiting") {
     return (
       <span className="install-ring-slot">
-        <button type="button" className="install-ring" data-phase="waiting" aria-label={`Stop installing ${name}`} title="Stop installing" onClick={onStop}>
+        <button type="button" className="install-ring" data-phase="waiting" aria-label={t("Stop installing {app}", { app: name })} title={t("Stop installing")} onClick={onStop}>
           {ring}
           <span className="install-ring-stop" aria-hidden="true" />
         </button>
@@ -46,7 +47,7 @@ export function InstallRing({ phase, name, onStop }: { phase: InstallPhase; name
   }
   return (
     <span className="install-ring-slot">
-      <span className="install-ring" data-phase={phase} role="progressbar" aria-label={`Installing ${name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+      <span className="install-ring" data-phase={phase} role="progressbar" aria-label={t("Installing {app}", { app: name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
         {ring}
       </span>
     </span>

@@ -31,7 +31,8 @@ import { StatusPill, type Tone } from "@/components/ui/StatusPill";
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { timeAgo } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
+import { getLocale, intlLocale, t, T } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { assistantKeys } from "../assistant/data";
@@ -83,30 +84,27 @@ const byLinkOnly = (app: AppRow) => app.id === "google_calendar" && !app.availab
  */
 const keysFirst = (app: AppRow) => Boolean(app.takes_app_keys && (!app.available || app.app_keys));
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-
 function statusOf(app: AppRow, installed: boolean): { label: string; tone: Tone } {
-  if (app.status === "error" || app.calendar_errors) return { label: "Needs attention", tone: "danger" };
+  if (app.status === "error" || app.calendar_errors) return { label: t("Needs attention"), tone: "danger" };
   // Google Business Profile waits on Google's approval, and on Marketing being installed.
   if (installed && app.google_business) {
-    if (!app.google_business.marketing_on) return { label: "Paused", tone: "warning" };
-    if (app.google_business.problem === "approval" || app.google_business.problem === "not_enabled") return { label: "Waiting on Google", tone: "warning" };
-    if (app.google_business.problem === "location" || app.google_business.problem === "pick") return { label: "Needs attention", tone: "warning" };
+    if (!app.google_business.marketing_on) return { label: t("Paused"), tone: "warning" };
+    if (app.google_business.problem === "approval" || app.google_business.problem === "not_enabled") return { label: t("Waiting on Google"), tone: "warning" };
+    if (app.google_business.problem === "location" || app.google_business.problem === "pick") return { label: t("Needs attention"), tone: "warning" };
     // Google erring: Crewtavo tries again by itself, but nothing is coming in meanwhile.
-    if (app.google_business.problem === "error") return { label: "Not syncing", tone: "warning" };
+    if (app.google_business.problem === "error") return { label: t("Not syncing"), tone: "warning" };
   }
   // Facebook & Instagram posts from Marketing → Social, and only to the public once the Meta app is Live.
   if (installed && app.meta) {
-    if (!app.meta.marketing_on) return { label: "Paused", tone: "warning" };
-    if (app.meta.problem === "pick" || app.meta.problem === "permissions" || app.meta.needs_business_permissions) return { label: "Needs attention", tone: "warning" };
-    if (!app.meta.live_confirmed_at) return { label: "Not Live yet", tone: "warning" };
+    if (!app.meta.marketing_on) return { label: t("Paused"), tone: "warning" };
+    if (app.meta.problem === "pick" || app.meta.problem === "permissions" || app.meta.needs_business_permissions) return { label: t("Needs attention"), tone: "warning" };
+    if (!app.meta.live_confirmed_at) return { label: t("Not Live yet"), tone: "warning" };
   }
   // Quo's texts go out either way, but replies and calls don't come in while its webhook is in trouble.
-  if (installed && app.quo && (hookState(app.quo) === "problem" || hookState(app.quo) === "moved")) return { label: "Needs attention", tone: "warning" };
-  if (installed) return app.calendars ? { label: plural(app.calendars, "calendar"), tone: "good" } : { label: "Installed", tone: "good" };
-  if (!app.available && !byLinkOnly(app) && !app.takes_app_keys) return { label: "Not available yet", tone: "muted" };
-  return { label: "Not installed", tone: "muted" };
+  if (installed && app.quo && (hookState(app.quo) === "problem" || hookState(app.quo) === "moved")) return { label: t("Needs attention"), tone: "warning" };
+  if (installed) return app.calendars ? { label: t.plural(app.calendars, { one: "{count} calendar", other: "{count} calendars" }, { count: app.calendars }), tone: "good" } : { label: t("Installed"), tone: "good" };
+  if (!app.available && !byLinkOnly(app) && !app.takes_app_keys) return { label: t("Not available yet"), tone: "muted" };
+  return { label: t("Not installed"), tone: "muted" };
 }
 
 /** Signed in or a key added: what /apps/:id/disconnect takes away. Stripe or Twilio set up for the server isn't the company's to remove. */
@@ -120,16 +118,16 @@ export function AppDetailPage() {
   const { id = "" } = useParams();
   const apps = useApps();
   const app = apps.data?.apps.find((a) => a.id === id);
-  useDocumentTitle(app ? shortName(app) : "Apps");
+  useDocumentTitle(app ? shortName(app) : t("Apps"));
 
-  if (!apps.allowed) return <NoAccess title="Apps" />;
-  if (apps.error) return <><BackLink to="/apps">Apps</BackLink><ErrorState error={apps.error} onRetry={() => apps.refetch()} /></>;
+  if (!apps.allowed) return <NoAccess title={t("Apps")} />;
+  if (apps.error) return <><BackLink to="/apps">{t("Apps")}</BackLink><ErrorState error={apps.error} onRetry={() => apps.refetch()} /></>;
   if (apps.isPending) return <DetailSkeleton />;
   if (!app) {
     return (
       <>
-        <BackLink to="/apps">Apps</BackLink>
-        <EmptyState icon="apps" title="That app isn't here" action={<Link className="btn" to="/apps">See all apps</Link>}>It may have been renamed or removed.</EmptyState>
+        <BackLink to="/apps">{t("Apps")}</BackLink>
+        <EmptyState icon="apps" title={t("That app isn't here")} action={<Link className="btn" to="/apps">{t("See all apps")}</Link>}>{t("It may have been renamed or removed.")}</EmptyState>
       </>
     );
   }
@@ -187,16 +185,16 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
   // Stripe decides where clients' payments go: uninstalling it asks for the person's password.
   const [askPassword, setAskPassword] = useState(false);
   const uninstall = useMutation({
-    meta: { success: `${app.name} uninstalled`, inline: askPassword },
+    meta: { success: t("{app} uninstalled", { app: app.name }), inline: askPassword },
     mutationFn: async (options: { remove_reviews?: boolean; password?: string } = {}) => {
       // What didn't happen at the other end, said once the uninstall is through (onSuccess).
       let note: string | null = null;
       // Google's own calendars go with its sign-in; the ones added by address are removed here.
       if (hasAccount(app)) {
         const res = await api.post<{ revoked?: boolean }>(`/apps/${app.id}/disconnect`, options);
-        if (app.id === "meta" && res?.revoked === false) note = ("Meta didn't confirm that it removed Crewtavo's access, so your app may still be listed on Facebook. To remove it there, open Settings & privacy, then Settings, then Business Integrations, pick the app and click Remove.");
+        if (app.id === "meta" && res?.revoked === false) note = (t("Meta didn't confirm that it removed Crewtavo's access, so your app may still be listed on Facebook. To remove it there, open Settings & privacy, then Settings, then Business Integrations, pick the app and click Remove."));
         // The other Google app signs in the same way, and Google would sign it out too.
-        else if (res?.revoked === false) note = (`Your Google sign-in stays, since ${app.id === "google_business" ? "Google Calendar" : "Google Business Profile"} uses it too. Remove Crewtavo in your Google account's security settings to end both.`);
+        else if (res?.revoked === false) note = t("Your Google sign-in stays, since {other} uses it too. Remove Crewtavo in your Google account's security settings to end both.", { other: app.id === "google_business" ? "Google Calendar" : "Google Business Profile" });
       }
       if (app.id === "chatgpt") {
         if (app.team_plans || plan.data?.team_plans) await api.put("/ai/team-plans", { on: false });
@@ -226,11 +224,11 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
     if (app.id === "google_business") {
       const choice = { remove: false };
       const body = <UninstallReviews count={app.google_business?.review_count ?? 0} onChange={(remove) => (choice.remove = remove)} />;
-      if (await confirm({ title: `Uninstall ${app.name}?`, body, confirmLabel: "Uninstall", danger: true })) uninstall.mutate({ remove_reviews: choice.remove });
+      if (await confirm({ title: t("Uninstall {app}?", { app: app.name }), body, confirmLabel: t("Uninstall"), danger: true })) uninstall.mutate({ remove_reviews: choice.remove });
       return;
     }
     const body = uninstallBody(app, { calendars: sources.length, teamPlans: app.team_plans || plan.data?.team_plans });
-    if (await confirm({ title: `Uninstall ${app.name}?`, body, confirmLabel: "Uninstall", danger: true })) uninstall.mutate({});
+    if (await confirm({ title: t("Uninstall {app}?", { app: app.name }), body, confirmLabel: t("Uninstall"), danger: true })) uninstall.mutate({});
   };
 
   const install = () => {
@@ -294,48 +292,48 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
   if (phase) {
     actions = <InstallRing phase={phase} name={app.name} onStop={() => setPhase(null)} />;
   } else if (removing) {
-    actions = <Button loading>Uninstalling</Button>;
+    actions = <Button loading>{t("Uninstalling")}</Button>;
   } else if (installed) {
     actions = needsReconnect ? (
-      <Button variant="primary" icon="refresh" loading={connect.isPending} onClick={() => connect.mutate()}>Reconnect</Button>
+      <Button variant="primary" icon="refresh" loading={connect.isPending} onClick={() => connect.mutate()}>{t("Reconnect")}</Button>
     ) : !opens || !metaOpens || !marketingOpens ? null : open.startsWith("/") ? (
-      <Link className="btn" to={open}><Icon name="arrowRight" size={16} />Open</Link>
+      <Link className="btn" to={open}><Icon name="arrowRight" size={16} />{t("Open")}</Link>
     ) : (
-      <a className="btn" href={open} target="_blank" rel="noreferrer"><Icon name="external" size={16} />Open</a>
+      <a className="btn" href={open} target="_blank" rel="noreferrer"><Icon name="external" size={16} />{t("Open")}</a>
     );
   } else if (unavailable || needsMarketing) {
-    actions = <Button className="app-install" disabled>Install</Button>;
+    actions = <Button className="app-install" disabled>{t("Install")}</Button>;
   } else {
-    actions = <Button className="app-install" variant="primary" icon="plus" onClick={install}>Install</Button>;
+    actions = <Button className="app-install" variant="primary" icon="plus" onClick={install}>{t("Install")}</Button>;
   }
   const more: MenuEntry[] = [
-    { label: "Setup guide", icon: "book", end: "↗", onSelect: () => window.open(app.docs, "_blank", "noopener,noreferrer") },
+    { label: t("Setup guide"), icon: "book", end: "↗", onSelect: () => window.open(app.docs, "_blank", "noopener,noreferrer") },
     { separator: true },
-    { label: "Uninstall", icon: "trash", danger: true, onSelect: askUninstall, hidden: !canUninstall },
+    { label: t("Uninstall"), icon: "trash", danger: true, onSelect: askUninstall, hidden: !canUninstall },
   ];
   const showMore = installed && !phase && !removing;
 
   const others = all.filter((a) => a.category === app.category && a.id !== app.id);
   const googleSources = sources.filter((s) => s.app === "google_calendar" && s.kind !== "google");
   const access = byLinkOnly(app) ? LINK_ACCESS : info.access;
-  const connectsWith = byLinkOnly(app) ? "Secret address (ICS)" : info.connectsWith;
+  const connectsWith = byLinkOnly(app) ? t("Secret address (ICS)") : info.connectsWith;
   const shots = SCREENSHOTS[app.id] ?? [];
   const name = shortName(app);
   const callbackGood = callback?.ok && !signedInNotReady(callback.pending, app);
 
   // Google, signed in or not: adding a calendar by its secret address instead.
   const googleByAddress = (
-    <Fold summary="Or add a calendar by its secret address" open={googleSources.length > 0 || undefined}>
-      <p className={kit.note}>Works without signing in, and only shows that calendar on your schedule. For visits in Google without signing in, use <Link to="/settings?tab=calendars">Settings → Calendars</Link>.</p>
+    <Fold summary={t("Or add a calendar by its secret address")} open={googleSources.length > 0 || undefined}>
+      <p className={kit.note}><T text="Works without signing in, and only shows that calendar on your schedule. For visits in Google without signing in, use <link>Settings → Calendars</link>." link={(s) => <Link to="/settings?tab=calendars">{s}</Link>} /></p>
       {googleSources.length > 0 && <CalendarList sources={googleSources} />}
       <span id="google_calendar-add" />
-      <AddCalendarForm app="google_calendar" appName="Google" steps={info.steps} addOnPaste />
+      <AddCalendarForm app="google_calendar" appName="Google" steps={info.steps?.map((s) => t(s))} addOnPaste />
     </Fold>
   );
   const googleSignIn = (
-    <Section className={kit.panel} title="Sign in with Google">
-      <p className={kit.note}>Pick which of your calendars show on the schedule, and put visits on a Google calendar that stays up to date.</p>
-      <Button variant="primary" loading={connect.isPending} onClick={() => connect.mutate()}>Sign in with Google</Button>
+    <Section className={kit.panel} title={t("Sign in with Google")}>
+      <p className={kit.note}>{t("Pick which of your calendars show on the schedule, and put visits on a Google calendar that stays up to date.")}</p>
+      <Button variant="primary" loading={connect.isPending} onClick={() => connect.mutate()}>{t("Sign in with Google")}</Button>
     </Section>
   );
 
@@ -355,7 +353,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
       )}
 
       <header className="page-header app-head">
-        <div className="app-head-crumb"><Crumb to="/apps">Apps</Crumb></div>
+        <div className="app-head-crumb"><Crumb to="/apps">{t("Apps")}</Crumb></div>
         <AppIcon id={app.id} name={app.name} size="xl" />
         <h1 className="page-title">{name}</h1>
         {(actions || showMore) && (
@@ -364,13 +362,13 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
             {showMore && <Menu items={more} title={name} />}
           </div>
         )}
-        <p className="page-lede">{info.tagline}</p>
+        <p className="page-lede">{t(info.tagline)}</p>
         {/* The App Store's row of facts under the name: each a quiet label over its value, between hairlines. */}
         <dl className="app-stats">
-          {!phase && <div><dt>Status</dt><dd><StatusPill label={status.label} tone={status.tone} /></dd></div>}
-          <div><dt>Made by</dt><dd>{info.developer}</dd></div>
-          {app.category !== "Team" && <div><dt>Category</dt><dd>{categoryName(app.category)}</dd></div>}
-          {installed && ((app.id === "stripe" && !app.stripe?.own) || (app.id === "twilio" && !app.twilio?.own)) && <div><dt>Account</dt><dd>Set up for this server</dd></div>}
+          {!phase && <div><dt>{t("Status")}</dt><dd><StatusPill label={status.label} tone={status.tone} /></dd></div>}
+          <div><dt>{t("Made by")}</dt><dd>{info.developer}</dd></div>
+          {app.category !== "Team" && <div><dt>{t("Category")}</dt><dd>{categoryName(app.category)}</dd></div>}
+          {installed && ((app.id === "stripe" && !app.stripe?.own) || (app.id === "twilio" && !app.twilio?.own)) && <div><dt>{t("Account")}</dt><dd>{t("Set up for this server")}</dd></div>}
         </dl>
       </header>
 
@@ -380,7 +378,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
       {info.beta && (
         <div className="callout callout-info" role="note">
           <Icon name="info" size={16} />
-          <div className="grow"><div>Beta</div>{info.beta}</div>
+          <div className="grow"><div>{t("Beta")}</div>{t(info.beta)}</div>
         </div>
       )}
 
@@ -388,15 +386,15 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
         <div className={`callout ${callbackGood ? "callout-good" : "callout-warning"}`} role={callback.ok ? "status" : "alert"}>
           <Icon name={callbackGood ? "check" : "alert"} size={16} />
           <div className="grow">
-            <div>{callback.ok ? (signedInNotReady(callback.pending, app) ? signedInWaiting(callback.pending) : `${app.name} is installed.`) : (callback.message ?? `${app.name} couldn't be installed. Try again.`)}</div>
+            <div>{callback.ok ? (signedInNotReady(callback.pending, app) ? signedInWaiting(callback.pending) : t("{app} is installed.", { app: app.name })) : (callback.message ? translateError(getLocale(), callback.message) : t("{app} couldn't be installed. Try again.", { app: app.name }))}</div>
             {callbackGood && (
-              app.id === "google_calendar" ? "Now pick the calendars to show on your schedule."
+              app.id === "google_calendar" ? t("Now pick the calendars to show on your schedule.")
                 : app.id === "google_business" ? googleBusinessNext(callback.pending, app)
                 : app.id === "meta" ? metaNext(callback.pending)
-                : app.category === "Accounting" ? "New invoices and payments will sync automatically." : null
+                : app.category === "Accounting" ? t("New invoices and payments will sync automatically.") : null
             )}
           </div>
-          <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => setParams({}, { replace: true })}><Icon name="x" size={16} /></button>
+          <button type="button" className="icon-btn" aria-label={t("Dismiss")} onClick={() => setParams({}, { replace: true })}><Icon name="x" size={16} /></button>
         </div>
       )}
 
@@ -405,14 +403,14 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
       {app.id === "drive" && driveSwitch.toggle.error && (
         <div className="callout callout-warning" role="alert">
           <Icon name="alert" size={16} />
-          <div className="grow"><div>{driveSwitch.toggle.error.message}</div><Link to="/settings?tab=hosting">Settings → Hosting</Link></div>
+          <div className="grow"><div>{driveSwitch.toggle.error.message}</div><Link to="/settings?tab=hosting">{t("Settings → Hosting")}</Link></div>
         </div>
       )}
       {!installed && unavailable && <NotAvailable app={app} />}
       {needsMarketing && !unavailable && (
         <div className="callout callout-info" role="note">
           <Icon name="info" size={16} />
-          <div className="grow">{app.id === "meta" ? "Install Marketing - Crewtavo first: your posts are made in Marketing → Social." : "Install Marketing - Crewtavo first: your Google reviews show in Marketing → Reviews."} <Link to="/apps/marketing">Marketing - Crewtavo</Link></div>
+          <div className="grow">{app.id === "meta" ? t("Install Marketing - Crewtavo first: your posts are made in Marketing → Social.") : t("Install Marketing - Crewtavo first: your Google reviews show in Marketing → Reviews.")} <Link to="/apps/marketing">{all.find((a) => a.id === "marketing")?.name ?? t("Marketing")}</Link></div>
         </div>
       )}
 
@@ -421,20 +419,20 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
         className="app-cols"
         side={
           <>
-            <Section title="Information">
+            <Section title={t("Information")}>
               <Facts>
-                <Fact label="Made by">{info.developer}</Fact>
+                <Fact label={t("Made by")}>{info.developer}</Fact>
                 {/* The built-in apps' category is Crewtavo itself, which Made by already says. */}
-                <Fact label="Category">{app.category !== "Team" && categoryName(app.category)}</Fact>
-                <Fact label="Connects with">{connectsWith}</Fact>
+                <Fact label={t("Category")}>{app.category !== "Team" && categoryName(app.category)}</Fact>
+                <Fact label={t("Connects with")}>{connectsWith ? t(connectsWith) : connectsWith}</Fact>
                 {access.length > 0 && (
-                  <Fact label="Crewtavo can" wide>
-                    <ul className="app-access">{access.map((a) => <li key={a}>{a}</li>)}</ul>
+                  <Fact label={t("Crewtavo can")} wide>
+                    <ul className="app-access">{access.map((a) => <li key={a}>{t(a)}</li>)}</ul>
                   </Fact>
                 )}
-                <Fact label="Who can change it">Owners and admins of {session.company.name}</Fact>
-                <Fact label="Website"><a href={info.website} target="_blank" rel="noreferrer">{new URL(info.website).hostname.replace(/^www\./, "")} <Icon name="external" size={12} /></a></Fact>
-                <Fact label="Help"><a href={app.docs} target="_blank" rel="noreferrer">Setup guide <Icon name="external" size={12} /></a></Fact>
+                <Fact label={t("Who can change it")}>{t("Owners and admins of {company}", { company: session.company.name })}</Fact>
+                <Fact label={t("Website")}><a href={info.website} target="_blank" rel="noreferrer">{new URL(info.website).hostname.replace(/^www\./, "")} <Icon name="external" size={12} /></a></Fact>
+                <Fact label={t("Help")}><a href={app.docs} target="_blank" rel="noreferrer">{t("Setup guide")} <Icon name="external" size={12} /></a></Fact>
               </Facts>
             </Section>
           </>
@@ -449,14 +447,14 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
             ) : app.id === "google_business" ? (
               <>
                 <GoogleBeforeSignIn app={app} onConnect={() => connect.mutate()} connecting={connect.isPending} />
-                <Fold summary="Or use your own Google app">
+                <Fold summary={t("Or use your own Google app")}>
                   <AppKeysCard app={app} onChanged={refresh} onConnect={() => connect.mutate()} connecting={connect.isPending} anchor={false} />
                 </Fold>
               </>
             ) : app.id === "google_calendar" ? (
               <>{googleSignIn}{googleByAddress}</>
             ) : app.auth === "link" ? (
-              <LinkCalendarsPanel app={app.id} appName={app.name} steps={info.steps} />
+              <LinkCalendarsPanel app={app.id} appName={app.name} steps={info.steps?.map((s) => t(s))} />
             ) : app.auth === "site" ? (
               <WebsitePanel app={app} onSaved={refresh} />
             ) : app.id === "abc_supply" ? (
@@ -492,7 +490,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
             {app.app_keys && <AppKeysCard app={app} onChanged={refresh} onConnect={() => connect.mutate()} connecting={connect.isPending} anchor={app.id !== "google_business" && app.id !== "meta"} />}
             {app.id === "google_calendar" && app.status === "connected" && <GoogleCalendarPanel />}
             {app.id === "google_calendar" && app.available && googleByAddress}
-            {app.auth === "link" && <LinkCalendarsPanel app={app.id} appName={app.name} steps={info.steps} />}
+            {app.auth === "link" && <LinkCalendarsPanel app={app.id} appName={app.name} steps={info.steps?.map((s) => t(s))} />}
             {(app.id === "anthropic" || app.id === "chatgpt") && <AiServiceChoice ai={ai} onChanged={refresh} />}
             {app.id === "stripe" && app.stripe && <StripePanel app={app} onChanged={refresh} />}
             {app.id === "ollama" && <OllamaPanel app={app} onSaved={refresh} />}
@@ -519,8 +517,8 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
           <div className="callout callout-info" role="note">
             <Icon name="info" size={16} />
             <div className="grow">
-              <div>Using Crewtavo from inside {app.name}</div>
-              Add the connector in <Link to="/settings?tab=assistants" style={{ textDecoration: "underline" }}>Settings → AI assistants</Link>.
+              <div>{t("Using Crewtavo from inside {app}", { app: app.name })}</div>
+              <T text="Add the connector in <link>Settings → AI assistants</link>." link={(s) => <Link to="/settings?tab=assistants" style={{ textDecoration: "underline" }}>{s}</Link>} />
             </div>
           </div>
         )}
@@ -529,21 +527,21 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
 
         {/* ---- What it does ---- */}
         {info.highlights.length > 0 && (
-          <Section title="What it does">
+          <Section title={t("What it does")}>
             <ul className="app-highlights">
               {info.highlights.map((h) => (
                 <li key={h.title} className="app-highlight">
                   <Icon name={h.icon} size={18} />
-                  <strong>{h.title}</strong>
-                  <span>{h.text}</span>
+                  <strong>{t(h.title)}</strong>
+                  <span>{t(h.text)}</span>
                 </li>
               ))}
             </ul>
           </Section>
         )}
 
-        <Section title="About">
-          <p className="app-about">{info.about}</p>
+        <Section title={t("About")}>
+          <p className="app-about">{t(info.about)}</p>
         </Section>
       </DetailColumns>
 
@@ -551,8 +549,8 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
       {others.length > 0 && (
         <section className="app-shelf app-more" aria-labelledby="app-more-title">
           <div className="app-shelf-head">
-            <h2 id="app-more-title">{MORE_LABELS[app.category] ?? "More apps"}</h2>
-            <Link className="link-btn" to={`/apps?cat=${encodeURIComponent(app.category)}`}>See all</Link>
+            <h2 id="app-more-title">{MORE_LABELS[app.category] ? t(MORE_LABELS[app.category]) : t("More apps")}</h2>
+            <Link className="link-btn" to={`/apps?cat=${encodeURIComponent(app.category)}`}>{t("See all")}</Link>
           </div>
           <ul className="app-grid">{others.slice(0, 6).map((a) => <li key={a.id}><AppCard app={a} installed={isInstalled(a)} /></li>)}</ul>
         </section>
@@ -564,13 +562,13 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
 /** Screenshots, side by side like an app store's, in the app's light and dark looks, scrolling sideways when there are more. */
 function Screenshots({ shots }: { shots: Screenshot[] }) {
   return (
-    <section aria-label="Screenshots" className="app-shots">
+    <section aria-label={t("Screenshots")} className="app-shots">
       {shots.map((shot) => (
         <figure key={shot.light}>
           {/* The caption says what each shows, for everyone, so the pictures themselves are left unnamed. */}
           <img className="app-shot-light" src={shot.light} alt="" loading="lazy" />
           <img className="app-shot-dark" src={shot.dark} alt="" loading="lazy" />
-          <figcaption>{shot.alt}</figcaption>
+          <figcaption>{t(shot.alt)}</figcaption>
         </figure>
       ))}
     </section>
@@ -593,17 +591,17 @@ export function googleBusinessNext(pending: string | null, app: Pick<AppRow, "go
   // Crewtavo in on Check again, moves on to what's next.
   const now = app.google_business;
   const still = (problem: string) => !now || now.problem === problem;
-  if (pending === "pick" && (still("pick") || !now?.location)) return "Now pick your business's location.";
-  if (pending === "approval" && still("approval")) return "Reviews start coming in once Google approves access.";
-  if (pending === "not_enabled" && still("not_enabled")) return "Reviews start coming in once the Business Profile APIs are turned on.";
-  return now?.marketing_on === false ? "Your reviews come in once Marketing is installed again." : "Your reviews are on their way to Marketing → Reviews.";
+  if (pending === "pick" && (still("pick") || !now?.location)) return t("Now pick your business's location.");
+  if (pending === "approval" && still("approval")) return t("Reviews start coming in once Google approves access.");
+  if (pending === "not_enabled" && still("not_enabled")) return t("Reviews start coming in once the Business Profile APIs are turned on.");
+  return now?.marketing_on === false ? t("Your reviews come in once Marketing is installed again.") : t("Your reviews are on their way to Marketing → Reviews.");
 }
 
 /** Back from signing in to Facebook & Instagram: the Page to pick next, permissions to allow, or the last step, going Live. */
 function metaNext(pending: string | null): string {
-  if (pending === "pick") return "Now pick your Page below.";
-  if (pending === "permissions") return "Some permissions weren't allowed. See below for which.";
-  return "Last step: switch your Meta app to Live, below.";
+  if (pending === "pick") return t("Now pick your Page below.");
+  if (pending === "permissions") return t("Some permissions weren't allowed. See below for which.");
+  return t("Last step: switch your Meta app to Live, below.");
 }
 
 /**
@@ -617,11 +615,11 @@ const signedInNotReady = (pending: string | null, app: AppRow) =>
   : pending === "location" || pending === "error" || (pending === "pick" && app.google_business?.problem_detail === "none");
 
 function signedInWaiting(pending: string | null): string {
-  if (pending === "no_pages") return "Signed in, but that Facebook account doesn't manage a Page. Sign in again with your Page's admin below.";
-  if (pending === "pick") return "Signed in, but that Google account doesn't manage a Business Profile. Sign in with the one that does below.";
+  if (pending === "no_pages") return t("Signed in, but that Facebook account doesn't manage a Page. Sign in again with your Page's admin below.");
+  if (pending === "pick") return t("Signed in, but that Google account doesn't manage a Business Profile. Sign in with the one that does below.");
   // The location's problem itself is said in the panel below.
-  if (pending === "location") return "Signed in, but something about the location needs looking at first.";
-  return "Signed in. Google didn't answer, so Crewtavo tries again soon.";
+  if (pending === "location") return t("Signed in, but something about the location needs looking at first.");
+  return t("Signed in. Google didn't answer, so Crewtavo tries again soon.");
 }
 
 /** Uninstalling Google Business Profile: its reviews stay (for as long as a copy that isn't syncing is kept), unless this is ticked. */
@@ -629,59 +627,59 @@ function UninstallReviews({ count, onChange }: { count: number; onChange: (remov
   const [remove, setRemove] = useState(false);
   return (
     <div className="stack-sm">
-      <p style={{ margin: 0 }}>Reviews stop coming in, and replies can't be posted from Crewtavo. Your reviews on Google aren't changed. You can install it again any time.</p>
+      <p style={{ margin: 0 }}>{t("Reviews stop coming in, and replies can't be posted from Crewtavo. Your reviews on Google aren't changed. You can install it again any time.")}</p>
       {count > 0 && (
         <label className="checkbox">
           <input type="checkbox" checked={remove} onChange={(e) => { setRemove(e.target.checked); onChange(e.target.checked); }} />
-          <span>Also remove the {count.toLocaleString("en-US")} {count === 1 ? "review" : "reviews"} brought in (asks start again for clients they matched)</span>
+          <span>{t.plural(count, { one: "Also remove the {count} review brought in (asks start again for clients they matched)", other: "Also remove the {count} reviews brought in (asks start again for clients they matched)" }, { count: count.toLocaleString(intlLocale()) })}</span>
         </label>
       )}
-      {count > 0 && !remove && <p className="muted small" style={{ margin: 0 }}>Kept, they show in Marketing → Reviews for up to 30 days more, and their clients still aren't asked again.</p>}
+      {count > 0 && !remove && <p className="muted small" style={{ margin: 0 }}>{t("Kept, they show in Marketing → Reviews for up to 30 days more, and their clients still aren't asked again.")}</p>}
     </div>
   );
 }
 
 /** What Uninstall takes away, in the words of each kind of app. */
 function uninstallBody(app: AppRow, counts: { calendars: number; teamPlans?: boolean }): string {
-  const again = "You can install it again any time.";
+  const again = t("You can install it again any time.");
   if (app.id === "google_calendar") {
-    const visits = app.status !== "disconnected" ? " The visits calendar Crewtavo made is removed from your Google account." : "";
-    return `Its calendars come off the schedule.${visits} Your own Google calendars aren't changed. ${again}`;
+    const visits = app.status !== "disconnected" ? t(" The visits calendar Crewtavo made is removed from your Google account.") : "";
+    return `${t("Its calendars come off the schedule.")}${visits} ${t("Your own Google calendars aren't changed.")} ${again}`;
   }
-  if (app.auth === "link") return `${counts.calendars === 1 ? "Its calendar comes" : `Its ${counts.calendars} calendars come`} off the schedule. The calendars themselves aren't changed. ${again}`;
+  if (app.auth === "link") return `${counts.calendars === 1 ? t("Its calendar comes off the schedule.") : t("Its {count} calendars come off the schedule.", { count: counts.calendars })} ${t("The calendars themselves aren't changed.")} ${again}`;
   if (app.id === "stripe") return stripeUninstallWords();
   if (app.category === "Accounting") {
-    const keys = app.app_keys ? ` Your ${app.id === "quickbooks" ? "Intuit" : "Zoho"} app's keys stay, so installing it again is one sign-in.` : "";
-    return `Syncing stops right away. Nothing already synced is deleted.${keys} ${again}`;
+    const keys = app.app_keys ? ` ${t("Your {company} app's keys stay, so installing it again is one sign-in.", { company: app.id === "quickbooks" ? "Intuit" : "Zoho" })}` : "";
+    return `${t("Syncing stops right away. Nothing already synced is deleted.")}${keys} ${again}`;
   }
   if (app.id === "meta") {
     const n = app.meta?.scheduled_posts ?? 0;
-    const waiting = n ? ` ${n === 1 ? "1 scheduled post won't" : `${n} scheduled posts won't`} go to Facebook or Instagram. Use Post again once you've connected again.` : "";
-    return `Posts stop going to your Page and Instagram, and Crewtavo's access to them is removed at Meta.${waiting} Posts already made stay, and your app's keys stay, so installing it again is one sign-in.`;
+    const waiting = n ? ` ${t.plural(n, { one: "1 scheduled post won't go to Facebook or Instagram. Use Post again once you've connected again.", other: "{count} scheduled posts won't go to Facebook or Instagram. Use Post again once you've connected again." }, { count: n })}` : "";
+    return `${t("Posts stop going to your Page and Instagram, and Crewtavo's access to them is removed at Meta.")}${waiting} ${t("Posts already made stay, and your app's keys stay, so installing it again is one sign-in.")}`;
   }
-  if (app.id === "abc_supply") return `Estimates stop getting prices from ABC, and your ABC app's keys are removed from Crewtavo. The materials in your price list and the prices already on estimates stay. ${again}`;
-  if (app.id === "lob") return `Postcard campaigns stop, including any being mailed now, and your Lob key is removed from Crewtavo. Cards Lob already made are still mailed. ${again}`;
-  if (app.id === "fal") return `Find everything in view stops working, and your fal.ai key is removed from Crewtavo. Shapes it already found stay on your drawings. ${again}`;
+  if (app.id === "abc_supply") return `${t("Estimates stop getting prices from ABC, and your ABC app's keys are removed from Crewtavo. The materials in your price list and the prices already on estimates stay.")} ${again}`;
+  if (app.id === "lob") return `${t("Postcard campaigns stop, including any being mailed now, and your Lob key is removed from Crewtavo. Cards Lob already made are still mailed.")} ${again}`;
+  if (app.id === "fal") return `${t("Find everything in view stops working, and your fal.ai key is removed from Crewtavo. Shapes it already found stay on your drawings.")} ${again}`;
   if (app.category === "AI") {
     const parts = [];
-    if (hasAccount(app)) parts.push(app.id === "ollama" ? "The Assistant stops offering Ollama's models, and its key, if you gave one, is removed from Crewtavo. Chats already had stay." : app.id === "openrouter" ? "Your OpenRouter key is removed, so the Assistant stops offering its models. Chats already had stay." : `Your ${app.id === "chatgpt" ? "OpenAI" : "Anthropic"} key is removed, so Crewtavo's AI stops using it.`);
-    if (app.my_plan) parts.push("Your own ChatGPT plan is signed out.");
-    if (counts.teamPlans) parts.push("Everyone else's ChatGPT plan is disconnected too.");
+    if (hasAccount(app)) parts.push(app.id === "ollama" ? t("The Assistant stops offering Ollama's models, and its key, if you gave one, is removed from Crewtavo. Chats already had stay.") : app.id === "openrouter" ? t("Your OpenRouter key is removed, so the Assistant stops offering its models. Chats already had stay.") : t("Your {company} key is removed, so Crewtavo's AI stops using it.", { company: app.id === "chatgpt" ? "OpenAI" : "Anthropic" }));
+    if (app.my_plan) parts.push(t("Your own ChatGPT plan is signed out."));
+    if (counts.teamPlans) parts.push(t("Everyone else's ChatGPT plan is disconnected too."));
     // The connector is a different thing, and stays.
-    if (AI_CHAT_APPS.has(app.id)) parts.push(`Assistants connected in Settings → AI assistants keep working.`);
+    if (AI_CHAT_APPS.has(app.id)) parts.push(t("Assistants connected in Settings → AI assistants keep working."));
     return `${parts.join(" ")} ${again}`;
   }
   if (app.id === "twilio") return twilioUninstallWords(Boolean(app.twilio?.quo));
   if (app.id === "quo") return quoUninstallWords(Boolean(app.quo?.twilio));
-  if (app.auth === "site") return `Website comes out of the menu. Your website, its editor and everything on it stay as they are. ${again}`;
-  return `Crewtavo stops using it right away. Nothing already here is deleted. ${again}`;
+  if (app.auth === "site") return `${t("Website comes out of the menu. Your website, its editor and everything on it stay as they are.")} ${again}`;
+  return `${t("Crewtavo stops using it right away. Nothing already here is deleted.")} ${again}`;
 }
 
 /** Uninstall's question for Stripe, with the person's password; it's cleared once sent, and a wrong one says so here. */
 function UninstallWithPassword({ app, busy, error, onUninstall, onClose }: { app: AppRow; busy: boolean; error: unknown; onUninstall: (password: string) => void; onClose: () => void }) {
   const [password, setPassword] = useState("");
   return (
-    <Dialog open onClose={onClose} title={`Uninstall ${app.name}?`} size="sm">
+    <Dialog open onClose={onClose} title={t("Uninstall {app}?", { app: app.name })} size="sm">
       <form
         className="stack-sm"
         onSubmit={(e: FormEvent) => {
@@ -691,13 +689,13 @@ function UninstallWithPassword({ app, busy, error, onUninstall, onClose }: { app
         }}
       >
         <div className="muted" style={{ marginTop: -6 }}>{uninstallBody(app, { calendars: 0 })}</div>
-        <Field label="Your Crewtavo password" hint={PASSWORD_HINT}>
+        <Field label={t("Your Crewtavo password")} hint={t(PASSWORD_HINT)}>
           <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" maxLength={200} required autoFocus />
         </Field>
         <FormError error={error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="danger-solid" loading={busy}>Uninstall</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="danger-solid" loading={busy}>{t("Uninstall")}</Button>
         </div>
       </form>
     </Dialog>
@@ -712,29 +710,28 @@ function UninstallWithPassword({ app, busy, error, onUninstall, onClose }: { app
 function GoogleBySecretAddress({ app, sources }: { app: AppRow; sources: CalendarSource[] }) {
   return (
     <>
-      <Section className={kit.panel} id="google-setup" title="1. Show your Google Calendar on the schedule">
-        <p className={kit.note}>About a minute, on a computer: Google's phone app doesn't show this address.</p>
+      <Section className={kit.panel} id="google-setup" title={t("1. Show your Google Calendar on the schedule")}>
+        <p className={kit.note}>{t("About a minute, on a computer: Google's phone app doesn't show this address.")}</p>
         <Steps>
           <Step>
-            <a className="btn btn-sm" href={GOOGLE_SETTINGS} target="_blank" rel="noreferrer">Open Google Calendar settings <Icon name="external" size={12} /></a>
+            <a className="btn btn-sm" href={GOOGLE_SETTINGS} target="_blank" rel="noreferrer">{t("Open Google Calendar settings")} <Icon name="external" size={12} /></a>
           </Step>
-          <Step>On the left, under <strong>Settings for my calendars</strong>, click your calendar.</Step>
-          <Step>Scroll down to <strong>Integrate calendar</strong> and copy the <strong>Secret address in iCal format</strong>.</Step>
-          <Step>Paste it here. It's added as soon as you paste.</Step>
+          <Step><T text="On the left, under <b>Settings for my calendars</b>, click your calendar." b={(s) => <strong>{s}</strong>} /></Step>
+          <Step><T text="Scroll down to <b>Integrate calendar</b> and copy the <c>Secret address in iCal format</c>." b={(s) => <strong>{s}</strong>} c={(s) => <strong>{s}</strong>} /></Step>
+          <Step>{t("Paste it here. It's added as soon as you paste.")}</Step>
         </Steps>
         {sources.length > 0 && <CalendarList sources={sources} />}
         <span id="google_calendar-add" />
         <AddCalendarForm app="google_calendar" appName="Google" addOnPaste />
-        <p className={kit.note}>Each calendar has its own address: repeat this for the others you want to see. Have a calendar file instead? <Link to="/settings?tab=calendars">Upload it in Settings</Link>.</p>
+        <p className={kit.note}><T text="Each calendar has its own address: repeat this for the others you want to see. Have a calendar file instead? <link>Upload it in Settings</link>." link={(s) => <Link to="/settings?tab=calendars">{s}</Link>} /></p>
       </Section>
-      <CalendarFeedCard title="2. Show your visits in Google Calendar" />
-      <Fold summary="Instant updates with Google sign-in">
+      <CalendarFeedCard title={t("2. Show your visits in Google Calendar")} />
+      <Fold summary={t("Instant updates with Google sign-in")}>
         <p className={kit.note}>
-          Whoever runs your Crewtavo server can turn on Google sign-in. Then you pick calendars from your account instead of pasting addresses, and visits reach Google within
-          minutes instead of whenever Google next checks. It takes a Google Cloud project, so most businesses don't need it.
+          {t("Whoever runs your Crewtavo server can turn on Google sign-in. Then you pick calendars from your account instead of pasting addresses, and visits reach Google within minutes instead of whenever Google next checks. It takes a Google Cloud project, so most businesses don't need it.")}
         </p>
-        <a href={GOOGLE_SIGNIN_GUIDE} target="_blank" rel="noreferrer">Setup guide <Icon name="external" size={12} /></a>
-        {app.redirect_uri && <span className={kit.note}>Redirect address: <button type="button" className="link-btn small" onClick={() => copyText(app.redirect_uri!, "Copied")}>{app.redirect_uri}</button></span>}
+        <a href={GOOGLE_SIGNIN_GUIDE} target="_blank" rel="noreferrer">{t("Setup guide")} <Icon name="external" size={12} /></a>
+        {app.redirect_uri && <span className={kit.note}>{t("Redirect address:")} <button type="button" className="link-btn small" onClick={() => copyText(app.redirect_uri!, "Copied")}>{app.redirect_uri}</button></span>}
       </Fold>
     </>
   );
@@ -746,30 +743,30 @@ function AccountCard({ app, onChanged }: { app: AppRow; onChanged: () => void })
   const retry = useMutation({
     mutationFn: () => api.post<{ queued: number }>(`/apps/${app.id}/retry`),
     onSuccess: (res) => {
-      if (res.queued) toast.success(res.queued === 1 ? "Trying 1 change again" : `Trying ${res.queued} changes again`);
-      else toast.info("Nothing is waiting to be tried again.");
+      if (res.queued) toast.success(t.plural(res.queued, { one: "Trying 1 change again", other: "Trying {count} changes again" }, { count: res.queued }));
+      else toast.info(t("Nothing is waiting to be tried again."));
       onChanged();
     },
   });
   if (app.status === "disconnected") return null;
   const broken = app.status === "error";
   return (
-    <Section title="Account">
+    <Section title={t("Account")}>
       {app.last_error || broken ? (
         <div className={`callout ${broken ? "callout-danger" : "callout-warning"}`} role="alert">
           <Icon name="alert" size={16} />
           <div className="grow">
-            <div>{broken ? `${app.name} needs to be reconnected` : app.last_error}</div>
+            <div>{broken ? t("{app} needs to be reconnected", { app: app.name }) : app.last_error}</div>
             {broken ? app.last_error : null}
           </div>
           {app.last_error && app.status === "connected" && app.category === "Accounting" && (
-            <Button size="sm" icon="refresh" loading={retry.isPending} onClick={() => retry.mutate()}>Try again</Button>
+            <Button size="sm" icon="refresh" loading={retry.isPending} onClick={() => retry.mutate()}>{t("Try again")}</Button>
           )}
         </div>
       ) : null}
       <Facts>
-        <Fact label="Account">{broken ? null : (app.account_label ?? "Connected")}</Fact>
-        <Fact label="Last synced">{app.last_sync_at && !broken ? timeAgo(app.last_sync_at) : null}</Fact>
+        <Fact label={t("Account")}>{broken ? null : (app.account_label ?? t("Connected"))}</Fact>
+        <Fact label={t("Last synced")}>{app.last_sync_at && !broken ? timeAgo(app.last_sync_at) : null}</Fact>
       </Facts>
     </Section>
   );
@@ -777,14 +774,14 @@ function AccountCard({ app, onChanged }: { app: AppRow; onChanged: () => void })
 
 function NotAvailable({ app }: { app: AppRow }) {
   return (
-    <section className="callout callout-info" aria-label="Not available yet">
+    <section className="callout callout-info" aria-label={t("Not available yet")}>
       <Icon name="info" size={16} />
       <div className="grow">
-        <div>Not available yet</div>
-        Ask whoever set up Crewtavo to turn on {app.name}.
-        <Fold summary="Setup details">
-          <a href={app.docs} target="_blank" rel="noreferrer">Setup guide <Icon name="external" size={12} /></a>
-          {app.redirect_uri && <span>Redirect address: <button type="button" className="link-btn small" onClick={() => copyText(app.redirect_uri!, "Copied")}>{app.redirect_uri}</button></span>}
+        <div>{t("Not available yet")}</div>
+        {t("Ask whoever set up Crewtavo to turn on {app}.", { app: app.name })}
+        <Fold summary={t("Setup details")}>
+          <a href={app.docs} target="_blank" rel="noreferrer">{t("Setup guide")} <Icon name="external" size={12} /></a>
+          {app.redirect_uri && <span>{t("Redirect address:")} <button type="button" className="link-btn small" onClick={() => copyText(app.redirect_uri!, "Copied")}>{app.redirect_uri}</button></span>}
         </Fold>
       </div>
     </section>
@@ -799,7 +796,7 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
   // Stripe decides where clients' payments go: changing its key asks for the person's password too.
   const [password, setPassword] = useState("");
   const save = useMutation({
-    meta: { inline: true, success: stripe ? "Stripe connected" : app.id === "chatgpt" ? "OpenAI key saved" : `${app.name} key saved` },
+    meta: { inline: true, success: stripe ? t("Stripe connected") : app.id === "chatgpt" ? t("OpenAI key saved") : t("{app} key saved", { app: app.name }) },
     mutationFn: () => api.put(`/apps/${app.id}/key`, stripe ? { api_key: key.trim(), password } : { api_key: key.trim() }),
     onSuccess: () => {
       setKey("");
@@ -812,7 +809,7 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
     e.preventDefault();
     if (ready) save.mutate();
   };
-  const saveButton = <Button type="submit" variant="primary" loading={save.isPending} disabled={!ready} style={stripe ? { justifySelf: "start" } : undefined}>{stripe ? "Connect" : "Save"}</Button>;
+  const saveButton = <Button type="submit" variant="primary" loading={save.isPending} disabled={!ready} style={stripe ? { justifySelf: "start" } : undefined}>{stripe ? t("Connect") : t("Save")}</Button>;
   // Until the company's own Stripe key is in: how to get one from the form Stripe fills in.
   const stripeSteps = stripe && !app.stripe?.own;
   const fal = app.id === "fal";
@@ -822,58 +819,58 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
   // What happens to the key (and, for Stripe, its webhook): above the form, or under Connect while Stripe's setup waits on one.
   const note = (
     <p className={kit.note}>
-      {app.id === "anthropic" ? "Crewtavo's writing help, answers from your guides and receipt reading use this key when you add one. " : null}
-      {app.id === "openrouter" ? <>The Assistant offers OpenRouter's models once this key is in. <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">Get a key from OpenRouter</a>, and give it a credit limit there if you'd like one. </> : null}
-      {openai && !openaiSteps ? <>Crewtavo's writing help, answers from your guides and receipt reading use this key. <a href={OPENAI_BILLING} target="_blank" rel="noreferrer">Check your OpenAI credit</a>. </> : null}
-      {fal && !falSteps ? <>Find everything in view is in Measure, in the panel beside the map. <a href={FAL_BILLING} target="_blank" rel="noreferrer">Check your fal.ai credit</a>. </> : null}
-      {stripe ? "Crewtavo adds the webhook it needs to your Stripe account. " : null}
-      {app.status === "connected" && app.account_label && (!stripe || app.stripe?.own) ? `Saved: ${app.account_label}.` : "It's stored encrypted and never shown again."}
-      {stripe && app.stripe?.own ? <> To switch keys, <a href={STRIPE_NEW_KEY} target="_blank" rel="noreferrer">get a new one from Stripe</a>.</> : null}
+      {app.id === "anthropic" ? t("Crewtavo's writing help, answers from your guides and receipt reading use this key when you add one. ") : null}
+      {app.id === "openrouter" ? <>{t("The Assistant offers OpenRouter's models once this key is in.")} <T text="<link>Get a key from OpenRouter</link>, and give it a credit limit there if you'd like one." link={(s) => <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">{s}</a>} /> </> : null}
+      {openai && !openaiSteps ? <>{t("Crewtavo's writing help, answers from your guides and receipt reading use this key.")} <a href={OPENAI_BILLING} target="_blank" rel="noreferrer">{t("Check your OpenAI credit")}</a>. </> : null}
+      {fal && !falSteps ? <>{t("Find everything in view is in Measure, in the panel beside the map.")} <a href={FAL_BILLING} target="_blank" rel="noreferrer">{t("Check your fal.ai credit")}</a>. </> : null}
+      {stripe ? t("Crewtavo adds the webhook it needs to your Stripe account. ") : null}
+      {app.status === "connected" && app.account_label && (!stripe || app.stripe?.own) ? t("Saved: {account}.", { account: app.account_label }) : t("It's stored encrypted and never shown again.")}
+      {stripe && app.stripe?.own ? <> <T text="To switch keys, <link>get a new one from Stripe</link>." link={(s) => <a href={STRIPE_NEW_KEY} target="_blank" rel="noreferrer">{s}</a>} /></> : null}
     </p>
   );
   return (
     <Section className={kit.panel}
       id="app-setup"
-      title={app.id === "anthropic" ? "Anthropic API key" : openai ? (openaiSteps ? "Use an OpenAI API key" : "OpenAI key") : stripe ? (app.stripe?.own ? "Stripe key" : app.stripe ? "Use your own Stripe account" : "Connect your Stripe account") : fal ? (falSteps ? "Connect your fal.ai account" : "fal.ai key") : `${app.name} key`}
+      title={app.id === "anthropic" ? t("Anthropic API key") : openai ? (openaiSteps ? t("Use an OpenAI API key") : t("OpenAI key")) : stripe ? (app.stripe?.own ? t("Stripe key") : app.stripe ? t("Use your own Stripe account") : t("Connect your Stripe account")) : fal ? (falSteps ? t("Connect your fal.ai account") : t("fal.ai key")) : t("{app} key", { app: app.name })}
     >
       {stripeSteps && (
         <>
           {/* The way to Stripe in the step it belongs to, quiet; Connect, which finishes it, is the green button. */}
           <Steps>
             <Step>
-              <span>Open Stripe and sign in. The key comes set up for Crewtavo, so leave its settings as they are.</span>
-              <a className="btn btn-sm" href={STRIPE_NEW_KEY} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Get a key from Stripe</a>
+              <span>{t("Open Stripe and sign in. The key comes set up for Crewtavo, so leave its settings as they are.")}</span>
+              <a className="btn btn-sm" href={STRIPE_NEW_KEY} target="_blank" rel="noreferrer"><Icon name="external" size={14} />{t("Get a key from Stripe")}</a>
             </Step>
-            <Step>At the bottom of Stripe's page, click <strong>Create key</strong> and enter the code Stripe sends.</Step>
-            <Step>Copy the key and paste it below.</Step>
+            <Step><T text="At the bottom of Stripe's page, click <b>Create key</b> and enter the code Stripe sends." b={(s) => <strong>{s}</strong>} /></Step>
+            <Step>{t("Copy the key and paste it below.")}</Step>
           </Steps>
         </>
       )}
       {falSteps && (
         <>
-          <p className={kit.note}>About two minutes. fal.ai bills you directly: Find everything in view costs about half a cent for each thing it looks for, so $5 of credit covers hundreds of lots and lawns.</p>
+          <p className={kit.note}>{t("About two minutes. fal.ai bills you directly: Find everything in view costs about half a cent for each thing it looks for, so $5 of credit covers hundreds of lots and lawns.")}</p>
           <Steps>
             <Step>
-              <span>Open fal.ai and sign in with Google or GitHub (or make an account).</span>
-              <a className="btn btn-sm" href={FAL_KEYS} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Get a key from fal.ai</a>
+              <span>{t("Open fal.ai and sign in with Google or GitHub (or make an account).")}</span>
+              <a className="btn btn-sm" href={FAL_KEYS} target="_blank" rel="noreferrer"><Icon name="external" size={14} />{t("Get a key from fal.ai")}</a>
             </Step>
-            <Step>Click <strong>Create Key</strong>, name it Crewtavo, keep the <strong>API</strong> scope, and copy the key. fal.ai only shows it once.</Step>
-            <Step>Add a few dollars of credit under <a href={FAL_BILLING} target="_blank" rel="noreferrer">Billing</a>.</Step>
-            <Step>Paste the key below. Crewtavo checks it with fal.ai before saving, at no cost.</Step>
+            <Step><T text="Click <b>Create Key</b>, name it Crewtavo, keep the <c>API</c> scope, and copy the key. fal.ai only shows it once." b={(s) => <strong>{s}</strong>} c={(s) => <strong>{s}</strong>} /></Step>
+            <Step><T text="Add a few dollars of credit under <link>Billing</link>." link={(s) => <a href={FAL_BILLING} target="_blank" rel="noreferrer">{s}</a>} /></Step>
+            <Step>{t("Paste the key below. Crewtavo checks it with fal.ai before saving, at no cost.")}</Step>
           </Steps>
         </>
       )}
       {openaiSteps && (
         <>
-          <p className={kit.note}>For the whole company: everyone's drafts, answers from your guides and receipts use this key, and so does anything Crewtavo drafts by itself. OpenAI bills you directly for what's used.</p>
+          <p className={kit.note}>{t("For the whole company: everyone's drafts, answers from your guides and receipts use this key, and so does anything Crewtavo drafts by itself. OpenAI bills you directly for what's used.")}</p>
           <Steps>
             <Step>
-              <span>Open OpenAI's API platform and sign in (it's separate from a ChatGPT plan).</span>
-              <a className="btn btn-sm" href={OPENAI_KEYS} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Get a key from OpenAI</a>
+              <span>{t("Open OpenAI's API platform and sign in (it's separate from a ChatGPT plan).")}</span>
+              <a className="btn btn-sm" href={OPENAI_KEYS} target="_blank" rel="noreferrer"><Icon name="external" size={14} />{t("Get a key from OpenAI")}</a>
             </Step>
-            <Step>Click <strong>Create new secret key</strong>, name it Crewtavo, and copy the key. OpenAI only shows it once.</Step>
-            <Step>Add credit under <a href={OPENAI_BILLING} target="_blank" rel="noreferrer">Billing</a> if the account has none.</Step>
-            <Step>Paste the key below. Crewtavo checks it with OpenAI before saving, at no cost.</Step>
+            <Step><T text="Click <b>Create new secret key</b>, name it Crewtavo, and copy the key. OpenAI only shows it once." b={(s) => <strong>{s}</strong>} /></Step>
+            <Step><T text="Add credit under <link>Billing</link> if the account has none." link={(s) => <a href={OPENAI_BILLING} target="_blank" rel="noreferrer">{s}</a>} /></Step>
+            <Step>{t("Paste the key below. Crewtavo checks it with OpenAI before saving, at no cost.")}</Step>
           </Steps>
         </>
       )}
@@ -881,22 +878,22 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
       <form className="stack-sm" onSubmit={submit}>
         <div className="row" style={{ gap: 8 }}>
           <div className="input-group grow">
-            <input className="input" type={show ? "text" : "password"} autoComplete="off" spellCheck={false} placeholder={(stripe ? app.stripe?.own : app.status === "connected") ? "Paste a new key to replace it" : stripe ? "Paste the key from Stripe" : "Paste your key"} value={key} onChange={(e) => { setKey(e.target.value); save.reset(); }} aria-label={stripe ? "Key from Stripe" : openai ? "OpenAI API key" : `${app.name} API key`} style={{ paddingLeft: 12, paddingRight: 36 }} />
-            <button type="button" className="icon-btn addon-right" style={{ position: "absolute", right: 2, pointerEvents: "auto" }} aria-label={show ? "Hide key" : "Show key"} onClick={() => setShow(!show)}><Icon name={show ? "eye" : "lock"} size={14} /></button>
+            <input className="input" type={show ? "text" : "password"} autoComplete="off" spellCheck={false} placeholder={(stripe ? app.stripe?.own : app.status === "connected") ? t("Paste a new key to replace it") : stripe ? t("Paste the key from Stripe") : t("Paste your key")} value={key} onChange={(e) => { setKey(e.target.value); save.reset(); }} aria-label={stripe ? t("Key from Stripe") : openai ? t("OpenAI API key") : t("{app} API key", { app: app.name })} style={{ paddingLeft: 12, paddingRight: 36 }} />
+            <button type="button" className="icon-btn addon-right" style={{ position: "absolute", right: 2, pointerEvents: "auto" }} aria-label={show ? t("Hide key") : t("Show key")} onClick={() => setShow(!show)}><Icon name={show ? "eye" : "lock"} size={14} /></button>
           </div>
           {!stripe && saveButton}
         </div>
         {stripe && isFullSecretKey(key) && (
-          <span className="muted small">That's your full secret key, which can do anything in your Stripe account, including payouts. A restricted key can't: <a href={STRIPE_NEW_KEY} target="_blank" rel="noreferrer">get one from Stripe</a>.</span>
+          <span className="muted small"><T text="That's your full secret key, which can do anything in your Stripe account, including payouts. A restricted key can't: <link>get one from Stripe</link>." link={(s) => <a href={STRIPE_NEW_KEY} target="_blank" rel="noreferrer">{s}</a>} /></span>
         )}
         {stripe && (
           <>
-            <Field label="Your Crewtavo password" hint={PASSWORD_HINT}>
+            <Field label={t("Your Crewtavo password")} hint={t(PASSWORD_HINT)}>
               <input className="input" type="password" value={password} onChange={(e) => { setPassword(e.target.value); save.reset(); }} autoComplete="current-password" maxLength={200} />
             </Field>
             {/* Owners hear about Stripe changes by email too, once the company's email or the server's is set up. */}
             {app.owners_emailed === false && (
-              <span className="muted small">Owners won't be emailed about Stripe key changes until <Link to="/settings?tab=email">email is set up</Link>. They still see them on the bell.</span>
+              <span className="muted small"><T text="Owners won't be emailed about Stripe key changes until <link>email is set up</link>. They still see them on the bell." link={(s) => <Link to="/settings?tab=email">{s}</Link>} /></span>
             )}
             {saveButton}
           </>
@@ -914,7 +911,7 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
  * integrations/stripe.ts), which ends autopay for those clients.
  */
 export function stripeUninstallWords(): string {
-  return "Crewtavo's webhook comes out of your Stripe account, and new invoices and payments stop showing up here. The open invoices Crewtavo made in Stripe are voided there, so clients can't pay them online; what they owe here doesn't change. Every card and bank account clients saved is removed, which ends autopay for them until they set it up again. Nothing already recorded is deleted. You can install it again any time.";
+  return t("Crewtavo's webhook comes out of your Stripe account, and new invoices and payments stop showing up here. The open invoices Crewtavo made in Stripe are voided there, so clients can't pay them online; what they owe here doesn't change. Every card and bank account clients saved is removed, which ends autopay for them until they set it up again. Nothing already recorded is deleted. You can install it again any time.");
 }
 
 /** What uninstalling Twilio does: its texts stop, unless Quo is connected and sends them already; either way its keys leave Crewtavo. */

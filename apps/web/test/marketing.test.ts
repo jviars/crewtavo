@@ -618,9 +618,9 @@ describe("Google Business Profile in Apps", () => {
     const page = source("../src/features/apps/AppDetailPage.tsx");
     expect(page).toContain("Install Marketing - Crewtavo first: your Google reviews show in Marketing → Reviews.");
     expect(page).toContain('app.id !== "google_calendar" && app.id !== "google_business" && !keysFirst(app)');
-    expect(page).toContain('{ label: "Waiting on Google", tone: "warning" }');
-    expect(page).toContain('{ label: "Paused", tone: "warning" }');
-    expect(page).toContain("Also remove the {count.toLocaleString(\"en-US\")} {count === 1 ? \"review\" : \"reviews\"} brought in (asks start again for clients they matched)");
+    expect(page).toContain('{ label: t("Waiting on Google"), tone: "warning" }');
+    expect(page).toContain('{ label: t("Paused"), tone: "warning" }');
+    expect(page).toContain('t.plural(count, { one: "Also remove the {count} review brought in (asks start again for clients they matched)", other: "Also remove the {count} reviews brought in (asks start again for clients they matched)" }, { count: count.toLocaleString(intlLocale()) })');
     const panel = source("../src/features/apps/GoogleBusinessPanel.tsx");
     const before = panel.slice(panel.indexOf("export function GoogleBeforeSignIn"));
     expect(before.indexOf("GOOGLE_ACCESS_FORM")).toBeLessThan(before.indexOf("Sign in with Google"));
@@ -654,14 +654,14 @@ describe("Google Business Profile in Apps", () => {
       expect(source(file), file).not.toMatch(/about (two weeks|14 days)/);
     }
     expect(source("../src/features/apps/GoogleBusinessPanel.tsx")).toContain("You can sign in before Google approves");
-    expect(page).toContain('if (pending === "approval" && still("approval")) return "Reviews start coming in once Google approves access.";');
+    expect(page).toContain('if (pending === "approval" && still("approval")) return t("Reviews start coming in once Google approves access.");');
     expect(page).not.toContain("Signed in. Google hasn't approved");
   });
 
   it("offers nothing that can't work yet: no Open while paused, no location or link offer while signed out, a status while Google errs", () => {
     const page = source("../src/features/apps/AppDetailPage.tsx");
     expect(page).toContain('const opens = !(app.id === "google_business" && app.google_business?.marketing_on === false);');
-    expect(page).toContain('{ label: "Not syncing", tone: "warning" }');
+    expect(page).toContain('{ label: t("Not syncing"), tone: "warning" }');
     const panel = source("../src/features/apps/GoogleBusinessPanel.tsx");
     expect(panel).toContain('{listable && <Button size="sm" onClick={() => setPicking(true)}>Change location</Button>}');
     expect(panel).toContain('{g.review_url?.suggested && g.location && app.status === "connected" && <ReviewLinkOffer');
@@ -1157,7 +1157,7 @@ describe("Facebook & Instagram in Apps", () => {
     const page = source("../src/features/apps/AppDetailPage.tsx");
     expect(page).toContain("Install Marketing - Crewtavo first: your posts are made in Marketing → Social.");
     expect(page).toContain('const metaOpens = !(app.id === "meta" && app.meta?.marketing_on === false);');
-    expect(page).toContain('{ label: "Not Live yet", tone: "warning" }');
+    expect(page).toContain('{ label: t("Not Live yet"), tone: "warning" }');
     expect(page).toContain("Use Post again once you've connected again.");
     const panel = source("../src/features/apps/MetaPanel.tsx");
     expect(panel).toContain("Last step: switch your Meta app to Live, or only you can see the posts.");

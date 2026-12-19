@@ -250,6 +250,8 @@ const GLOSSARY_ALLOW = new Set([
   // A .zip file is the download's format, not a postal code.
   "Everything {company} keeps in Crewtavo, as one .zip file. Keep it as a copy, or take it to another app. It opens on any computer, with nothing to install.",
   "Packing the .zip…",
+  "That .zip file has no calendar (.ics) files in it.",
+  "That .zip has {count} calendars, and none is called {name}. Choose the calendar's own .ics file instead.",
   // Jobber's own exports and buttons are named as Jobber's English screens read.
   "Clients not in Crewtavo yet? Add Jobber's Clients export (and its Properties export) as well, and they come in first.",
   "Recurring in Jobber, but how they repeat wasn't in the files. Open each, choose Edit details, then Recurring job, and set it.",
