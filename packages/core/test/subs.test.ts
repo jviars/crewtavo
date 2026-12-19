@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setLanguageChoice, translator } from "../src/i18n";
+import { installSpanish } from "../src/i18n/es";
 import {
   askingFor,
   documentState,
@@ -12,6 +14,7 @@ import {
   paperworkSummary,
   paperworkSummaryText,
   paperworkTone,
+  signInLinkMessages,
   subDocumentKinds,
   subDocumentLabel,
   subSettings,
@@ -21,6 +24,7 @@ import {
   type PaperworkDocument,
 } from "../src/subs";
 
+const en = translator("en");
 const TODAY = "2026-10-25";
 let n = 0;
 const doc = (kind: string, expires_on: string | null, extra: Partial<PaperworkDocument> = {}): PaperworkDocument => ({
@@ -50,9 +54,9 @@ describe("subcontractor paperwork", () => {
       { requirement: "workers_comp", state: "ok", expires_on: null, verified: true },
     ];
     expect(neededPaperwork(rows, "CA").needed.map((n) => n.requirement)).toEqual(["liability"]);
-    expect(askingFor(neededPaperwork(rows, "GB").needed)).toBe("your liability insurance");
-    expect(askingFor(neededPaperwork(rows, "US").needed)).toBe("your W-9 and liability insurance");
-    expect(askingFor(neededPaperwork(rows).needed)).toBe("your W-9 and liability insurance");
+    expect(askingFor(neededPaperwork(rows, "GB").needed, en)).toBe("your liability insurance");
+    expect(askingFor(neededPaperwork(rows, "US").needed, en)).toBe("your W-9 and liability insurance");
+    expect(askingFor(neededPaperwork(rows).needed, en)).toBe("your W-9 and liability insurance");
   });
 
   it("goes by the company's today: OK, ending within 30 days (the day it ends too), then run out", () => {
@@ -167,20 +171,63 @@ describe("subcontractor paperwork", () => {
     const ranOut = neededPaperwork([{ requirement: "liability", state: "expired", expires_on: "2026-10-01", verified: false }]);
     expect(ranOut.waiting).toEqual([]);
     expect(ranOut.needed.map((n) => [n.requirement, n.state])).toEqual([["w9", "missing"], ["liability", "expired"], ["workers_comp", "missing"]]);
-    expect(askingFor(needed)).toBe("your liability insurance and workers' comp");
-    expect(askingFor([{ label: "W-9" }, { label: "Liability insurance" }, { label: "Workers' comp" }])).toBe("your W-9, liability insurance and workers' comp");
-    expect(askingFor([])).toBe("your latest paperwork");
-    expect(paperworkLinkIntro([{ label: "W-9" }])).toBe("Please send us your W-9. You can upload it from your phone or computer here:");
-    expect(paperworkLinkIntro(needed)).toBe("Please send us your liability insurance and workers' comp. You can upload them from your phone or computer here:");
+    expect(askingFor(needed, en)).toBe("your liability insurance and workers' comp");
+    expect(askingFor([{ label: "W-9" }, { label: "Liability insurance" }, { label: "Workers' comp" }], en)).toBe("your W-9, liability insurance and workers' comp");
+    expect(askingFor([], en)).toBe("your latest paperwork");
+    expect(paperworkLinkIntro([{ label: "W-9" }], en)).toBe("Please send us your W-9. You can upload it from your phone or computer here:");
+    expect(paperworkLinkIntro(needed, en)).toBe("Please send us your liability insurance and workers' comp. You can upload them from your phone or computer here:");
     // Something sent that's waiting isn't asked for again, even when the one on file is running out.
     expect(neededPaperwork([{ requirement: "liability", state: "expiring", expires_on: "2026-11-10", verified: true, waiting: true }]).waiting).toEqual(["liability"]);
   });
 
   it("writes the email and the text that send a sub their link", () => {
-    const m = paperworkLinkMessages({ companyName: "Uniform Roofing", subName: "Apex Roofing LLC", contactName: "Al Apex", intro: "Please send us your W-9.", link: "https://x.test/paperwork/t" });
+    const m = paperworkLinkMessages({ companyName: "Uniform Roofing", subName: "Apex Roofing LLC", contactName: "Al Apex", intro: "Please send us your W-9.", link: "https://x.test/paperwork/t" }, en);
     expect(m.subject).toBe("Paperwork for Uniform Roofing");
     expect(m.text).toBe("Hi Al,\n\nPlease send us your W-9.\n\nhttps://x.test/paperwork/t\n\nThe link works for 30 days.\n\nThanks,\nUniform Roofing");
     expect(m.sms).toBe("Uniform Roofing: Please send us your W-9. https://x.test/paperwork/t");
-    expect(paperworkLinkMessages({ companyName: "U", subName: "Apex Roofing LLC", intro: "i", link: "l" }).text).toMatch(/^Hi Apex Roofing LLC,/);
+    expect(paperworkLinkMessages({ companyName: "U", subName: "Apex Roofing LLC", intro: "i", link: "l" }, en).text).toMatch(/^Hi Apex Roofing LLC,/);
+  });
+});
+
+describe("what a sub is sent, in their language", () => {
+  installSpanish();
+  afterEach(() => setLanguageChoice(true));
+  const needed = [{ label: "Liability insurance" }, { label: "Workers' comp" }];
+
+  it("keeps English as it was, and English while language choice is off whatever the sub reads", () => {
+    setLanguageChoice(false);
+    const off = translator("es");
+    expect(askingFor(needed, off)).toBe("your liability insurance and workers' comp");
+    expect(paperworkLinkIntro([{ label: "W-9" }], off)).toBe("Please send us your W-9. You can upload it from your phone or computer here:");
+    expect(signInLinkMessages({ companyName: "Oscar Roofing", subName: "Apex Roofing LLC", contactName: "Al Apex", link: "https://x.test/l" }, off)).toEqual(
+      signInLinkMessages({ companyName: "Oscar Roofing", subName: "Apex Roofing LLC", contactName: "Al Apex", link: "https://x.test/l" }, en),
+    );
+  });
+
+  it("asks for the paperwork in Spanish, with the plural and the W-9 as they read", () => {
+    const es = translator("es");
+    expect(askingFor([{ label: "W-9" }], es)).toBe("tu W-9");
+    expect(askingFor(needed, es)).toBe("tu seguro de responsabilidad civil y compensación laboral");
+    expect(askingFor([{ label: "W-9" }, ...needed], es)).toBe("tu W-9, seguro de responsabilidad civil y compensación laboral");
+    expect(askingFor([], es)).toBe("tus documentos más recientes");
+    expect(paperworkLinkIntro([{ label: "W-9" }], es)).toBe("Por favor, envíanos tu W-9. Puedes subir los archivos desde tu celular o tu computadora aquí:");
+    expect(paperworkLinkIntro(needed, es)).toBe("Por favor, envíanos tu seguro de responsabilidad civil y compensación laboral. Puedes subir los archivos desde tu celular o tu computadora aquí:");
+  });
+
+  it("writes the upload link's email and text in Spanish, and leaves the office's own words as typed", () => {
+    const es = translator("es");
+    const m = paperworkLinkMessages({ companyName: "Uniform Roofing", subName: "Apex Roofing LLC", contactName: "Al Apex", intro: "Manden el seguro, por favor.", link: "https://x.test/paperwork/t" }, es);
+    expect(m.subject).toBe("Documentos para Uniform Roofing");
+    expect(m.text).toBe("Hola, Al:\n\nManden el seguro, por favor.\n\nhttps://x.test/paperwork/t\n\nEl enlace sirve por 30 días.\n\nGracias,\nUniform Roofing");
+    expect(m.sms).toBe("Uniform Roofing: Manden el seguro, por favor. https://x.test/paperwork/t");
+  });
+
+  it("writes the sign-in link's email and text in Spanish", () => {
+    const m = signInLinkMessages({ companyName: "Oscar Roofing", subName: "Apex Roofing LLC", contactName: "Al Apex", link: "https://ops.test/l" }, translator("es"));
+    expect(m.subject).toBe("Tu acceso a Oscar Roofing");
+    expect(m.text).toMatch(/^Hola, Al:\n\nAquí está tu enlace para iniciar sesión en Oscar Roofing en Crewtavo/);
+    expect(m.text).toContain("\n\nhttps://ops.test/l\n\nSirve una sola vez, dentro de un día.");
+    expect(m.text).toMatch(/\n\nGracias,\nOscar Roofing$/);
+    expect(m.sms).toBe("Oscar Roofing: aquí está tu enlace para iniciar sesión y ver tus trabajos con nosotros. Sirve una sola vez, dentro de un día: https://ops.test/l");
   });
 });

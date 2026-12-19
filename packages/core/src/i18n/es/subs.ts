@@ -1,7 +1,8 @@
 /**
  * Subcontractors (apps/web/src/features/subs): the office reads it with tú. What the server texts or
- * emails a sub stays canonical English (subs write back in the language they got), so only the
- * office screens live here. The 1099/W-9 tax forms keep their IRS names.
+ * emails a sub (their upload link, their sign-in link, the reminders before paperwork runs out) is
+ * written in the sub's own language, so those lines are at the end, with tú. The 1099/W-9 tax forms
+ * keep their IRS names.
  */
 export default {
   // ---------------------------------------------------------------------------------------------
@@ -142,6 +143,7 @@ export default {
   "· Email isn't connected yet. Copy the link instead.": "· El correo aún no está conectado. Mejor copia el enlace.",
   "We add your company's name and their link.": "Agregamos el nombre de tu empresa y su enlace.",
   "We add a greeting, their link and your company's name.": "Agregamos un saludo, su enlace y el nombre de tu empresa.",
+  "[their link]": "[su enlace]",
   "What they'll get": "Lo que recibirán",
   "Tick text or email to send it, or copy the link.": "Marca texto o correo para enviarlo, o copia el enlace.",
   "Copy the link and send it to them yourself.": "Copia el enlace y envíaselo tú mismo.",
@@ -218,7 +220,7 @@ export default {
   "Copy sign-in link": "Copiar enlace de acceso",
   "Couldn't load their sign-in": "No se pudo cargar su acceso",
   "Turned off: they can't sign in. Turn them back on to give them a sign-in.": "Desactivado: no pueden entrar. Reactívalos para darles acceso.",
-  "They already have their own Crewtavo sign-in, so there's no link to send. They sign in as they usually do, and {company} is there.": "Ya tienen su propio acceso a Crewtavo, así que no hay enlace que enviar. Entran como siempre, y ahí está {company}.",
+  "They already have their own Crewtavo sign-in, so there's no link to send. They sign in as they usually do, and {company} is there.": "Ya tiene su propio acceso a Crewtavo, así que no hay enlace que enviar. Entra como siempre, y ahí está {company}.",
   "Sees only the visits you put them on and their own paperwork. No password: they stay signed in on their phone.": "Ve solo las visitas en las que lo pones y su propia documentación. Sin contraseña: queda conectado en su teléfono.",
   "Text them a link to see the visits you put them on and send their paperwork from their phone. No password: they tap the link once and stay signed in.": "Envíales un enlace para ver las visitas en las que los pones y enviar su documentación desde su teléfono. Sin contraseña: tocan el enlace una vez y quedan conectados.",
   "Add their mobile number under Details to text them a link.": "Agrega su número de celular en Detalles para enviarles un enlace por texto.",
@@ -593,4 +595,37 @@ export default {
   "Agree to this pay": "Acordar este pago",
   "They've sent a new one: verify it below.": "Enviaron uno nuevo: verifícalo abajo.",
   "You can still give them work, but without current certificates your insurance company may charge you for their work at your audit.": "Aún puedes darles trabajo, pero sin certificados vigentes tu compañía de seguros puede cobrarte su trabajo en tu auditoría.",
+  // ---------------------------------------------------------------------------------------------
+  // What the sub is sent, in their language (packages/core/src/subs.ts, apps/api/src/services/subs.ts, subAccess.ts)
+  // ---------------------------------------------------------------------------------------------
+  "your latest paperwork": "tus documentos más recientes",
+  "your {list}": "tu {list}",
+  "Please send us {what}. You can upload it from your phone or computer here:": "Por favor, envíanos {what}. Puedes subir los archivos desde tu celular o tu computadora aquí:",
+  "Please send us {what}. You can upload them from your phone or computer here:": "Por favor, envíanos {what}. Puedes subir los archivos desde tu celular o tu computadora aquí:",
+  "The link works for 30 days.": "El enlace sirve por 30 días.",
+  "Your sign-in for {company}": "Tu acceso a {company}",
+  "Here's your link to sign in to {company} on Crewtavo, where you'll see the jobs you're on with us and send us your paperwork:": "Aquí está tu enlace para iniciar sesión en {company} en Crewtavo, donde verás los trabajos en los que estás con nosotros y nos enviarás tus documentos:",
+  "It works once, within a day. On your phone, open it in your browser and you'll stay signed in there.": "Sirve una sola vez, dentro de un día. En tu celular, ábrelo en tu navegador y ahí te quedará la sesión abierta.",
+  "{company}: here's your link to sign in and see your jobs with us. It works once, within a day: {link}": "{company}: aquí está tu enlace para iniciar sesión y ver tus trabajos con nosotros. Sirve una sola vez, dentro de un día: {link}",
+  "{document} ended {date}": "{document} venció el {date}",
+  "{document} ends {date}": "{document} vence el {date}",
+  "The {document} we have on file for {name} has run out:": "El documento ({document}) que tenemos de {name} ya venció:",
+  "The {document} we have on file for {name} is about to run out:": "El documento ({document}) que tenemos de {name} está por vencer:",
+  "Some of the paperwork we have on file for {name} has run out:": "Algunos de los documentos que tenemos de {name} ya vencieron:",
+  "Some of the paperwork we have on file for {name} is about to run out:": "Algunos de los documentos que tenemos de {name} están por vencer:",
+  "Please send us the new one here:": "Por favor, envíanos el documento nuevo aquí:",
+  "Please send us the new ones here:": "Por favor, envíanos los documentos nuevos aquí:",
+  "{company}: {lines}. Please send us the new one: {link}": "{company}: {lines}. Por favor, envíanos el documento nuevo: {link}",
+  "{company}: {lines}. Please send us the new ones: {link}": "{company}: {lines}. Por favor, envíanos los documentos nuevos: {link}",
+  "Your {document} on file with {company} has run out": "Tu {document} que tiene {company} ya venció",
+  "Your {document} on file with {company} is running out": "Tu {document} que tiene {company} está por vencer",
+  "Your paperwork on file with {company}": "Tus documentos que tiene {company}",
+
+  // What comes back to the office after sending a sub a link (the office person's language, not the sub's)
+  "They already have their own Crewtavo sign-in. They sign in as they usually do (or with an email link from the sign-in page) and {company} is there.": "Ya tiene su propio acceso a Crewtavo. Entra como siempre (o con un enlace por correo desde la página de acceso) y ahí está {company}.",
+  "Add a phone number for this sub first, or copy the link.": "Agrega primero un número de teléfono para este subcontratista, o copia el enlace.",
+  "Add an email address for this sub first, or copy the link.": "Agrega primero un correo para este subcontratista, o copia el enlace.",
+  "Add a phone number for this sub first.": "Agrega primero un número de teléfono para este subcontratista.",
+  "Add an email address for this sub first.": "Agrega primero un correo para este subcontratista.",
+  "Texting isn't set up. Copy the link and text it yourself.": "Los textos no están configurados. Copia el enlace y mándalo tú por texto.",
 }

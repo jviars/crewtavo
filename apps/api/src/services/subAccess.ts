@@ -27,11 +27,11 @@ import { emailKey, isPlaceholderEmail, isSubLogin, signInLinkMessages, smsLink, 
 import type { Env } from "../env";
 import { emailAuthLink } from "../lib/auth";
 import { renderEmail } from "../lib/email";
-import { dbError, HttpError, must } from "../lib/http";
+import { dbError, HttpError, must, savedLocale } from "../lib/http";
 import { sendEmail, sendSms, smsReady } from "../lib/notify";
 import { adminClient, type Db } from "../lib/supabase";
 import { logoImage } from "./logo";
-import { msg } from "@crewtavo/core/i18n";
+import { languageChoice, msg, translator, type Locale, type Translate } from "@crewtavo/core/i18n";
 
 /** Who's asking: their client, company and the address links go to. */
 export interface SubAccessScope {
@@ -39,6 +39,8 @@ export interface SubAccessScope {
   env: Env;
   companyId: string;
   baseUrl: string;
+  /** The office person's own translator, for the words that come back to them (the route's c.var.t). English when missing. */
+  t?: Translate;
 }
 
 /**
@@ -79,6 +81,24 @@ async function officeSub(s: SubAccessScope, subId: string): Promise<Sub> {
 async function subLogin(admin: Db, companyId: string, subId: string): Promise<Login | null> {
   const rows = must(await admin.from("memberships").select("user_id, active").eq("company_id", companyId).eq("subcontractor_id", subId));
   return rows.find((m) => m.active) ?? rows[0] ?? null;
+}
+
+/**
+ * The language a sub is written to: what they chose themselves (the profile of their sign-in at this
+ * company, Settings → Profile), else the business's starting language for clients (settings.locale),
+ * else English; always English while people can't choose a language. `settings` is the company's, when
+ * the caller has read it already. Everything Crewtavo sends a sub, and what the office previews of it,
+ * goes through this one rule (services/subs.ts, signInCodes.ts reads the same profile).
+ */
+export async function subLanguage(admin: Db, companyId: string, subId: string, settings?: unknown): Promise<Locale> {
+  if (!languageChoice()) return "en";
+  const login = await subLogin(admin, companyId, subId);
+  if (login) {
+    const own = savedLocale(must(await admin.from("profiles").select("locale").eq("user_id", login.user_id).maybeSingle())?.locale);
+    if (own) return own;
+  }
+  const business = settings !== undefined ? settings : must(await admin.from("companies").select("settings").eq("id", companyId).maybeSingle())?.settings;
+  return savedLocale(business && typeof business === "object" ? (business as { locale?: unknown }).locale : null) ?? "en";
 }
 
 /** Whether the person has a sign-in for another business, on or off (an old one can be given back). */
@@ -301,9 +321,11 @@ export async function sendSignInLink(s: SubAccessScope, subId: string, send: Sig
   const admin = adminClient(s.env);
   const out: SignInLinkResult = { access: await accessOf(s, sub, await subLogin(admin, s.companyId, sub.id)), link: null, texted: false, emailed: false, sms_link: null, reason: null };
   const company = must(await admin.from("companies").select("id, name, email, settings").eq("id", s.companyId).maybeSingle());
+  // What comes back to the office is in the office person's language; what goes to the sub, in the sub's.
+  const t = s.t ?? translator("en");
   // Only a sign-in made here for this sub, and nobody's own account (accessOf).
   if (out.access.shared) {
-    out.reason = `They already have their own Crewtavo sign-in. They sign in as they usually do (or with an email link from the sign-in page) and ${company.name} is there.`;
+    out.reason = t("They already have their own Crewtavo sign-in. They sign in as they usually do (or with an email link from the sign-in page) and {company} is there.", { company: company.name });
     return out;
   }
 
@@ -313,29 +335,30 @@ export async function sendSignInLink(s: SubAccessScope, subId: string, send: Sig
     throw new HttpError(500, "Couldn't make the link. Try again in a moment.");
   }
   out.link = await emailAuthLink(s.env, data.properties.hashed_token, "magiclink");
-  const message = signInLinkMessages({ companyName: company.name, subName: sub.name, contactName: sub.contact_name, link: out.link });
+  const language = await subLanguage(admin, s.companyId, sub.id, company.settings);
+  const message = signInLinkMessages({ companyName: company.name, subName: sub.name, contactName: sub.contact_name, link: out.link }, translator(language));
 
   if (send === "text") {
-    if (!sub.phone) out.reason = "Add a phone number for this sub first, or copy the link.";
+    if (!sub.phone) out.reason = t("Add a phone number for this sub first, or copy the link.");
     else if (!(await smsReady(s.env, s.companyId))) out.sms_link = smsLink(sub.phone, message.sms);
     else {
       const sent = await sendSms(s.env, { to: sub.phone, body: message.sms, company: s.companyId });
       out.texted = sent.sent;
       if (!sent.sent) {
-        out.reason = sent.reason ?? msg("The text didn't go out.");
+        out.reason = sent.reason ?? t("The text didn't go out.");
         out.sms_link = smsLink(sub.phone, message.sms);
       }
     }
   } else if (send === "email") {
-    if (!sub.email || isPlaceholderEmail(sub.email)) out.reason = "Add an email address for this sub first, or copy the link.";
+    if (!sub.email || isPlaceholderEmail(sub.email)) out.reason = t("Add an email address for this sub first, or copy the link.");
     else {
       const sent = await sendEmail(
         s.env,
-        { to: sub.email, subject: message.subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, company.id, company.settings), text: message.text }), replyTo: company.email ?? undefined, fromName: company.name },
+        { to: sub.email, subject: message.subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, company.id, company.settings), text: message.text, locale: language }), replyTo: company.email ?? undefined, fromName: company.name },
         s.companyId,
       );
       out.emailed = sent.sent;
-      if (!sent.sent) out.reason = sent.reason ?? msg("The email didn't go out.");
+      if (!sent.sent) out.reason = sent.reason ?? t("The email didn't go out.");
     }
   }
   return out;

@@ -29,7 +29,7 @@ import { uploadLinks, uploadsLeftToday, UPLOADS_PAUSED } from "../lib/publicUplo
 import { adminClient } from "../lib/supabase";
 import { clientIp } from "../lib/visitor";
 import { logoImage } from "../services/logo";
-import { deleteSub, grantSubAccess, removeSubAccess, sendSignInLink, subAccess, subAccessList, subCodeEmailShared, subLogins, type SubAccessScope } from "../services/subAccess";
+import { deleteSub, grantSubAccess, removeSubAccess, sendSignInLink, subAccess, subAccessList, subCodeEmailShared, subLanguage, subLogins, type SubAccessScope } from "../services/subAccess";
 import { paperworkLink, sendPaperworkLink, subPaperwork } from "../services/subs";
 import { UPLOAD_LIMIT } from "../services/uploads";
 
@@ -66,14 +66,21 @@ subs.post("/subs/:id/send-upload-link", requireUser, noAssistants, office, async
     }),
   );
   const sub = await officeSub(c);
-  return c.json(await sendPaperworkLink({ db: c.var.db, env: c.env, companyId: c.var.companyId, baseUrl: appUrl(c) }, sub.id, body));
+  return c.json(await sendPaperworkLink({ db: c.var.db, env: c.env, companyId: c.var.companyId, baseUrl: appUrl(c), t: c.var.t }, sub.id, body));
+});
+
+// The language the sub is written to (their own choice, else the business's, else English), so the
+// office's preview of what goes out is in it. Read with the server's key: a sub's profile isn't the office's to read.
+subs.get("/subs/:id/language", requireUser, office, async (c) => {
+  const sub = await officeSub(c);
+  return c.json({ language: await subLanguage(adminClient(c.env), c.var.companyId, sub.id) });
 });
 
 // ---------------------------------------------------------------------------------------------
 // A sub's own sign-in
 // ---------------------------------------------------------------------------------------------
 
-const accessScope = (c: Context<AppEnv>): SubAccessScope => ({ db: c.var.db, env: c.env, companyId: c.var.companyId, baseUrl: appUrl(c) });
+const accessScope = (c: Context<AppEnv>): SubAccessScope => ({ db: c.var.db, env: c.env, companyId: c.var.companyId, baseUrl: appUrl(c), t: c.var.t });
 
 // Where each sub's sign-in stands (subs that never had one aren't listed).
 subs.get("/subs/access", requireUser, office, async (c) => c.json(await subAccessList(accessScope(c))));
@@ -129,7 +136,10 @@ subs.get("/public/paperwork/:token", async (c) => {
   const { admin, sub, companyId } = await linkSub(c, { kind: "page", max: 60 });
   const company = must(await admin.from("companies").select("name, settings, country").eq("id", companyId).maybeSingle(), EXPIRED);
   const paperwork = await subPaperwork(admin, companyId, sub.id);
+  // The page is in the sub's language as the server decides it (the same rule as the message that sent the link).
+  const language = await subLanguage(admin, companyId, sub.id, company.settings);
   return c.json({
+    language,
     // Its country: the page writes dates its way.
     company: { name: company.name, logo: logoImage("", companyId, company.settings)?.src ?? null, color: brandColor(company.settings), country: company.country },
     sub: { name: sub.name },

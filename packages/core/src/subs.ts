@@ -8,7 +8,7 @@ import { greetingName } from "./automations";
 import { isCallingCode } from "./phone";
 import { dateTag } from "./regional";
 import { addDays } from "./time";
-import { intlLocale, msg, t, translator, type Locale } from "./i18n";
+import { intlLocale, msg, t, translator, type Locale, type Translate } from "./i18n";
 
 export const SUB_DOCUMENT_KINDS = [
   { key: "w9", label: "W-9" },
@@ -198,25 +198,38 @@ export function neededPaperwork(
   return { needed, waiting };
 }
 
-/** "your W-9 and liability insurance": what a sub is asked for, in a sentence. */
-export function askingFor(needed: ReadonlyArray<Pick<NeededPaperwork, "label">>): string {
-  const names = needed.map((n) => (n.label === "W-9" ? n.label : n.label.toLowerCase()));
-  if (!names.length) return "your latest paperwork"; // i18n-ignore: sub-facing English, mirrors what the server sends
-  return `your ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`; // i18n-ignore
+/**
+ * "your W-9 and liability insurance": what a sub is asked for, in a sentence, in the language of
+ * `t` (the sub's, which may differ from the office person's).
+ */
+export function askingFor(needed: ReadonlyArray<Pick<NeededPaperwork, "label">>, t: Translate): string {
+  const names = needed.map((n) => (n.label === "W-9" ? n.label : t(n.label).toLowerCase()));
+  if (!names.length) return t("your latest paperwork");
+  const list = names.length === 1 ? names[0]! : t("{all} and {last}", { all: names.slice(0, -1).join(", "), last: names.at(-1) });
+  return t("your {list}", { list });
 }
 
 /** The opening of the message that sends a sub their link, unless the office writes its own. */
-export const paperworkLinkIntro = (needed: ReadonlyArray<Pick<NeededPaperwork, "label">>) =>
-  `Please send us ${askingFor(needed)}. You can upload ${needed.length > 1 ? "them" : "it"} from your phone or computer here:`; // i18n-ignore
+export const paperworkLinkIntro = (needed: ReadonlyArray<Pick<NeededPaperwork, "label">>, t: Translate) =>
+  needed.length > 1
+    ? t("Please send us {what}. You can upload them from your phone or computer here:", { what: askingFor(needed, t) })
+    : t("Please send us {what}. You can upload it from your phone or computer here:", { what: askingFor(needed, t) });
 
 /**
  * The email and the text that send a sub their link (Office → the sub → Send upload link), so the
  * dialog shows exactly what goes out. `intro` is the office's own words, or paperworkLinkIntro().
+ * `t` is the sub's translator, since it's the sub who reads it.
  */
-export function paperworkLinkMessages(m: { companyName: string; subName: string; contactName?: string | null; intro: string; link: string }) {
+export function paperworkLinkMessages(m: { companyName: string; subName: string; contactName?: string | null; intro: string; link: string }, t: Translate) {
   return {
-    subject: `Paperwork for ${m.companyName}`, // i18n-ignore
-    text: `Hi ${greetingName(m.contactName || m.subName)},\n\n${m.intro}\n\n${m.link}\n\nThe link works for 30 days.\n\nThanks,\n${m.companyName}`, // i18n-ignore
+    subject: t("Paperwork for {company}", { company: m.companyName }),
+    text: [
+      t("Hi {name},", { name: greetingName(m.contactName || m.subName) }),
+      m.intro,
+      m.link,
+      t("The link works for 30 days."),
+      `${t("Thanks,")}\n${m.companyName}`,
+    ].join("\n\n"),
     sms: `${m.companyName}: ${m.intro} ${m.link}`,
   };
 }
@@ -317,11 +330,17 @@ export function subAccessText(access: { state: SubAccessState; last_sign_in_at?:
  * and a newer one stops it working. A sub signs in in their phone's browser and stays signed in
  * there: an app added to an iPhone's Home Screen keeps its own sign-in, which a link can't reach.
  */
-export function signInLinkMessages(m: { companyName: string; subName: string; contactName?: string | null; link: string }) {
+export function signInLinkMessages(m: { companyName: string; subName: string; contactName?: string | null; link: string }, t: Translate) {
   return {
-    subject: `Your sign-in for ${m.companyName}`, // i18n-ignore: sub-facing English, mirrors what the server sends
-    text: `Hi ${greetingName(m.contactName || m.subName)},\n\nHere's your link to sign in to ${m.companyName} on Crewtavo, where you'll see the jobs you're on with us and send us your paperwork:\n\n${m.link}\n\nIt works once, within a day. On your phone, open it in your browser and you'll stay signed in there.\n\nThanks,\n${m.companyName}`, // i18n-ignore
-    sms: `${m.companyName}: here's your link to sign in and see your jobs with us. It works once, within a day: ${m.link}`, // i18n-ignore
+    subject: t("Your sign-in for {company}", { company: m.companyName }),
+    text: [
+      t("Hi {name},", { name: greetingName(m.contactName || m.subName) }),
+      t("Here's your link to sign in to {company} on Crewtavo, where you'll see the jobs you're on with us and send us your paperwork:", { company: m.companyName }),
+      m.link,
+      t("It works once, within a day. On your phone, open it in your browser and you'll stay signed in there."),
+      `${t("Thanks,")}\n${m.companyName}`,
+    ].join("\n\n"),
+    sms: t("{company}: here's your link to sign in and see your jobs with us. It works once, within a day: {link}", { company: m.companyName, link: m.link }),
   };
 }
 

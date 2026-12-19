@@ -24,7 +24,7 @@
  * Spanish everywhere (screenIntlLocale), except in a file that's downloaded (inEnglish).
  */
 import { Fragment, useEffect, useReducer, useState, type ReactNode } from "react";
-import { getLocale, intlLocaleOf, isLocale, languageChoice, setLocale, t, type Locale } from "@crewtavo/core/i18n";
+import { getLocale, intlLocaleOf, isLocale, languageChoice, setLocale, t, translator, type Locale, type Translate } from "@crewtavo/core/i18n";
 import { startSpanish } from "./spanish";
 import { toast } from "./toast";
 
@@ -366,6 +366,33 @@ export function useClientLocale(choice: Locale | null | undefined) {
       live = false;
     };
   }, [choice]);
+}
+
+/**
+ * A translator for words another person will read, in their language (what the office previews of
+ * a message to a sub, written in the sub's). It doesn't change the screen's own language: Spanish is
+ * loaded for it if the screen isn't in it (the first lines and those of the screens shown,
+ * lib/spanish.ts), and until they've arrived the translator is English, which is also what it is
+ * while language choice is off. `ready` says whether it is the language asked for.
+ */
+export function useTranslatorFor(locale: Locale | null | undefined): { t: Translate; ready: boolean } {
+  const wanted: Locale = languageChoice() && locale === "es" ? "es" : "en";
+  const [arrived, setArrived] = useState(false);
+  const ready = wanted === "en" || getLocale() === "es" || arrived;
+  useEffect(() => {
+    if (wanted === "en" || getLocale() === "es") return;
+    let live = true;
+    void startSpanish("opened")
+      .then((lines) => {
+        lines.installSpanish();
+        if (live) setArrived(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [wanted]);
+  return { t: translator(ready ? wanted : "en"), ready };
 }
 
 /**

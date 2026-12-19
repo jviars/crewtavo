@@ -4,6 +4,7 @@
  * only owners, admins and office staff with the Subcontractors area reach any of it, and a signed-in
  * sub their own paperwork. A sub's sign-in goes through the API (routes/subs.ts).
  */
+import type { Locale } from "@crewtavo/core/i18n";
 import type { SubAccessState } from "@crewtavo/core/subs";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { api, supabase, unwrap } from "@/lib/api";
@@ -129,6 +130,15 @@ export interface SignInLinkResult {
 
 export function useSubAccess(companyId: string, subId: string) {
   return useQuery({ queryKey: ["subs", companyId, "access", subId], queryFn: () => api.get<SubAccess>(`/subs/${subId}/access`) });
+}
+
+/** The language Crewtavo writes to this sub in (GET /api/subs/:id/language): their own choice, else the business's, else English. */
+export function useSubLanguage(companyId: string, subId: string) {
+  return useQuery({
+    queryKey: ["subs", companyId, "language", subId],
+    meta: { silent: true },
+    queryFn: async () => (await api.get<{ language: Locale }>(`/subs/${subId}/language`)).language,
+  });
 }
 
 /** A sub with a sign-in, to put on a visit (GET /api/subs/logins). */

@@ -17,9 +17,9 @@ import { formatPhoneTyping } from "@/lib/validate";
 import { fileSize } from "../plans/plans";
 import { asksForEndDate, documentTitle, isInsurance, needsEndDate, type PaperworkRow } from "./paperwork";
 import { SUB_PHONE_HINT, signInPhoneNote } from "./signInCountries";
-import { addSubDocument, blankToNull, refreshSubs, type Sub, type SubDocument } from "./subsData";
+import { addSubDocument, blankToNull, refreshSubs, useSubLanguage, type Sub, type SubDocument } from "./subsData";
 import styles from "./Subs.module.css";
-import { t } from "@/lib/i18n";
+import { msg, t, useTranslatorFor } from "@/lib/i18n";
 
 // ---------------------------------------------------------------------------------------------
 // The sub
@@ -282,11 +282,17 @@ interface LinkSent {
 export function SendLinkDialog({ sub, paperwork, onClose }: { sub: Sub; paperwork: readonly PaperworkRow[]; onClose: () => void }) {
   const { company, config } = useSession();
   const { needed } = neededPaperwork(paperwork, companyCountry());
-  const intro = paperworkLinkIntro(needed);
+  // What goes out is written in the sub's language (their own choice, else the business's), so it's
+  // previewed in it; the rest of this screen stays in the office person's own.
+  const language = useSubLanguage(company.id, sub.id);
+  const { t: theirs } = useTranslatorFor(language.data);
+  const intro = paperworkLinkIntro(needed, theirs);
   const canText = config.features.sms && Boolean(sub.phone);
   const canEmail = config.features.email && Boolean(sub.email);
   const [channels, setChannels] = useState({ sms: canText, email: canEmail });
-  const [message, setMessage] = useState(intro);
+  // What the office typed, or null while it's the opening the server writes itself.
+  const [edited, setEdited] = useState<string | null>(null);
+  const message = edited ?? intro;
   const chosen = (["sms", "email"] as const).filter((c) => channels[c]);
   // Send stays pressable: pressed with neither way ticked, it says what to do instead.
   const [tried, setTried] = useState(false);
@@ -342,7 +348,7 @@ export function SendLinkDialog({ sub, paperwork, onClose }: { sub: Sub; paperwor
   }
 
   // Exactly what goes out (services/subs.ts builds the same), for each way it's sent.
-  const out = paperworkLinkMessages({ companyName: company.name, subName: sub.name, contactName: sub.contact_name, intro: message.trim() || intro, link: "[their link]" });
+  const out = paperworkLinkMessages({ companyName: company.name, subName: sub.name, contactName: sub.contact_name, intro: message.trim() || intro, link: theirs(msg("[their link]")) }, theirs);
   const previews = [
     channels.sms && canText && { key: "sms", label: t("By text"), body: out.sms },
     channels.email && canEmail && { key: "email", label: t("By email · {subject}", { subject: out.subject }), body: out.text },
@@ -362,7 +368,7 @@ export function SendLinkDialog({ sub, paperwork, onClose }: { sub: Sub; paperwor
           </label>
         </fieldset>
         <Field label={t("Message")} hint={chosen.length === 1 && chosen[0] === "sms" ? t("We add your company's name and their link.") : t("We add a greeting, their link and your company's name.")}>
-          <textarea className="textarea" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={1000} rows={3} />
+          <textarea className="textarea" value={message} onChange={(e) => setEdited(e.target.value)} maxLength={1000} rows={3} />
         </Field>
         {previews.length > 0 && (
           <div className="stack-sm">
