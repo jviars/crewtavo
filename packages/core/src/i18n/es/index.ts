@@ -16,6 +16,7 @@ import careers from "./careers";
 import clientErrors from "./clientErrors";
 import clients from "./clients";
 import common from "./common";
+import database, { DATABASE_ERRORS, DATABASE_WORDS } from "./database";
 import dispatch from "./dispatch";
 import documents from "./documents";
 import drive from "./drive";
@@ -56,7 +57,7 @@ import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES, SERVER_NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { ai, api, assistants, automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, dispatch, documents, drive, equipment, field, files, finance, forms, hosting, hub, inbox, inventory, jobs, marketing, materials, messages, measure, metrics, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, team, timesheets, visit };
+export const parts = { ai, api, assistants, automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, database, dispatch, documents, drive, equipment, field, files, finance, forms, hosting, hub, inbox, inventory, jobs, marketing, materials, messages, measure, metrics, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, team, timesheets, visit };
 
 let installed = false;
 
@@ -65,5 +66,5 @@ export function installSpanish() {
   if (installed) return;
   installed = true;
   for (const lines of Object.values(parts)) addCatalog("es", lines);
-  addPatterns("es", { notices: [...NOTICES, ...SERVER_NOTICES], errors: ERRORS, lines: LINES, activity: ACTIVITY, search: SEARCH, words: NOTICE_WORDS });
+  addPatterns("es", { notices: [...NOTICES, ...SERVER_NOTICES], errors: [...ERRORS, ...DATABASE_ERRORS], lines: LINES, activity: ACTIVITY, search: SEARCH, words: { ...NOTICE_WORDS, ...DATABASE_WORDS } });
 }

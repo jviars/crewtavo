@@ -20,7 +20,7 @@ import ts from "typescript";
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const CATALOG_DIR = "packages/core/src/i18n/es";
 /** Catalog files that hold pattern tables (patterns.ts) rather than t() lines. */
-const PATTERN_FILES = new Set(["index.ts", "notices.ts", "errors.ts", "lines.ts", "activity.ts"]);
+const PATTERN_FILES = new Set(["index.ts", "notices.ts", "errors.ts", "lines.ts", "activity.ts", "database.ts"]);
 
 /**
  * The screens Español is offered for, which must have no English outside t(). An office area joins
