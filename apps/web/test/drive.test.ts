@@ -68,7 +68,7 @@ describe("Drive in the menu", () => {
 
   it("has its page and its Trash, which opens with Drive off", () => {
     const routes = readFileSync(fileURLToPath(new URL("../src/routes.tsx", import.meta.url)), "utf8");
-    expect(routes).toContain('drive: () => import("@/features/drive/DrivePage")');
+    expect(routes).toContain('drive: spanishLoad("drive", () => import("@/features/drive/DrivePage"))');
     expect(routes).toMatch(/path: "drive", \.\.\.page\(screens\.drive, "DrivePage"\)/);
     expect(routes).toMatch(/path: "drive\/trash", \.\.\.page\(screens\.drive, "DriveTrashPage"\)/);
   });

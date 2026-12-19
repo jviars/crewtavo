@@ -1,7 +1,10 @@
 /**
  * The Spanish catalog (Latin American and US Spanish, tú in the app): see GLOSSARY.md before
- * writing a line. The web app loads it as its own file, only for someone using Spanish, and the
- * service worker keeps it for when there's no signal; the API loads it at start-up.
+ * writing a line. The API loads all of it at start-up. The web app never imports this file: it
+ * downloads Spanish a part at a time, the lines each area's screens show (web.ts,
+ * apps/web/src/lib/spanish.ts, scripts/spanishParts.mjs), only for someone using Spanish, and the
+ * service worker keeps them for when there's no signal. A line goes in the file of its area; where it
+ * is makes no difference to what downloads when.
  */
 import { addCatalog } from "../index";
 import { addPatterns } from "../patterns";

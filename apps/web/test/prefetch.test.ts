@@ -3,10 +3,9 @@
  * their own navigation leads to (components/shell/reach.ts), each once, and none at all on Save-Data
  * or a 2G connection.
  */
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reachablePaths } from "../src/components/shell/reach";
-import { screensReached } from "../src/routes";
+import { SCREENS, screensReached } from "../src/routes";
 
 const person = (role: string, settings: Record<string, unknown> = {}, permissions: string[] = []) =>
   ({ role, permissions, company: { settings, country: "US" }, config: { singleCompany: true, platform: "railway", features: {} } }) as unknown as Parameters<typeof reachablePaths>[0];
@@ -34,9 +33,7 @@ describe("the screens a person's navigation leads to", () => {
   });
 
   it("take in every screen for someone, so none is left only to download when it's opened", () => {
-    const source = readFileSync(new URL("../src/routes.tsx", import.meta.url), "utf8");
-    const declared = source.slice(source.indexOf("const screens = {"), source.indexOf("\n};", source.indexOf("const screens = {")));
-    const all = [...declared.matchAll(/^ {2}(\w+): (?:loadable\()?\(\) => import\(/gm)].map((m) => m[1]);
+    const all = SCREENS;
     expect(all.length).toBeGreaterThan(50);
     const everything = on("team_chat", "drive", "paving_app", "roofing_app", "snow_app", "inventory_app", "marketing", "website", "careers");
     const someone = new Set([...reached(person("owner", everything)), ...reached(person("field_crew", everything)), ...reached(person("subcontractor", everything))]);

@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { licenses } from "./licenses";
+import { isSpanishChunk, spanishParts } from "../../scripts/spanishParts.mjs";
 
 // In development the API runs separately (`npm run dev:api` on :8787) and Vite proxies to it. In
 // production the server (apps/api/src/server.ts) serves both from one origin.
@@ -64,7 +65,9 @@ function firstStyles(): Plugin {
 
 export default defineConfig({
   // licenses.txt: the open-source packages in the build and their licenses, which the minified files don't carry.
-  plugins: [react(), licenses(), firstStyles()],
+  // spanishParts: the Spanish lines, a file for the app's first screen and files for each screen's
+  // own (scripts/spanishParts.mjs, lib/spanish.ts), named "es-…".
+  plugins: [react(), licenses(), firstStyles(), spanishParts()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
@@ -75,7 +78,12 @@ export default defineConfig({
     // The Word editor (features/files/DocxEdit.tsx) loads its text shaper with a top-level await.
     // The app already needs Safari 17+ for its popover menus, so this costs no one.
     target: ["es2022", "chrome89", "edge89", "firefox89", "safari15"],
-    rollupOptions: { output: { manualChunks: vendorChunk } },
+    rollupOptions: {
+      output: {
+        manualChunks: vendorChunk,
+        chunkFileNames: (chunk) => (isSpanishChunk(chunk.moduleIds) ? "assets/es-[hash].js" : "assets/[name]-[hash].js"),
+      },
+    },
   },
   // laz-perf (Measure's lidar pitch) is CommonJS and only loaded on demand: bundle it up front so the
   // dev server doesn't stop to do it the first time someone asks. The Word editor's fonts are files it

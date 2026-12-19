@@ -99,11 +99,18 @@ function split(text: string, context?: string): { english: string; key: string }
   return { english: text, key: context ? `${context}${CONTEXT_SEPARATOR}${text}` : text };
 }
 
+/** Told of each line asked for in another language and not in its catalog (the web app's check, in development, that a screen loaded its Spanish). */
+let missing: ((key: string) => void) | null = null;
+export const watchMissing = (watch: ((key: string) => void) | null) => {
+  missing = watch;
+};
+
 function translate(locale: Locale, text: string, params?: Params): string {
   if (text == null) return text;
   const { english, key } = split(String(text), params?.context);
   if (locale === "en") return fill(english, params);
   const line = catalogs[locale]?.[key];
+  if (line === undefined) missing?.(key);
   const filled = fill(typeof line === "string" ? line : english, params);
   return locale === "es" && params ? oneOClock(filled) : filled;
 }
@@ -114,6 +121,7 @@ function plural(locale: Locale, count: number, forms: PluralForms, params?: Para
   if (locale === "en") return fill(english, values);
   const key = params?.context ? `${params.context}${CONTEXT_SEPARATOR}${forms.other}` : forms.other;
   const line = catalogs[locale]?.[key];
+  if (line === undefined) missing?.(key);
   if (!line || typeof line === "string") return fill(english, values);
   const form = pluralRule(locale, count);
   return oneOClock(fill(line[form as keyof PluralForms] ?? line.other, values));

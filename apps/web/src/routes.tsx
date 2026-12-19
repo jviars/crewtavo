@@ -14,6 +14,7 @@ import { RouteError } from "@/components/shell/RouteError";
 import { InboxSkeleton, Loading, SectionSkeleton, ShellSkeleton, Skeleton, StatsSkeleton } from "@/components/ui/Skeleton";
 import { NotFound } from "@/features/placeholder/ScreenPlaceholder";
 import { deferred, loadable, type ComponentName } from "@/lib/deferred";
+import { fetchAhead, spanishLoad } from "@/lib/spanish";
 import { isSub, SessionProvider, useSession } from "@/lib/session";
 
 type Loader = () => Promise<Record<string, unknown>>;
@@ -23,76 +24,76 @@ type Loader = () => Promise<Record<string, unknown>>;
  * fetched in the background (prefetchScreens). Home too: the pages clients open never need it.
  */
 const screens = {
-  home: loadable(() => import("@/features/home/HomePage")),
-  schedule: () => import("@/features/schedule/SchedulePage"),
-  settings: () => import("@/features/settings/SettingsPage"),
-  booking: () => import("@/features/booking/BookingAdminPage"),
-  pipeline: () => import("@/features/pipeline/PipelinePage"),
-  messages: () => import("@/features/messages/MessagesPage"),
-  chat: () => import("@/features/chat/ChatPage"),
-  chatSettings: () => import("@/features/chat/ChatSettingsPage"),
-  assistant: () => import("@/features/assistant/AssistantPage"),
-  website: () => import("@/features/website/WebsitePage"),
-  timesheets: () => import("@/features/timesheets/TimesheetsPage"),
-  finance: () => import("@/features/finance/FinancePage"),
-  metrics: () => import("@/features/metrics/MetricsPage"),
-  field: () => import("@/features/field/FieldTodayPage"),
-  fieldVisit: () => import("@/features/field/FieldVisitPage"),
-  myPaperwork: () => import("@/features/field/MyPaperworkPage"),
-  myJobs: () => import("@/features/field/MyJobsPage"),
-  kb: () => import("@/features/kb/KnowledgeBasePage"),
-  sop: () => import("@/features/kb/SopPage"),
-  sopEditor: () => import("@/features/kb/SopEditorPage"),
-  kbInsights: () => import("@/features/kb/InsightsPage"),
-  apps: () => import("@/features/apps/AppsPage"),
-  app: () => import("@/features/apps/AppDetailPage"),
-  clients: () => import("@/features/clients/ClientsPage"),
-  clientDuplicates: () => import("@/features/clients/DuplicatesPage"),
-  client: () => import("@/features/clients/ClientPage"),
-  requests: () => import("@/features/requests/RequestsPage"),
-  request: () => import("@/features/requests/RequestPage"),
-  quotes: () => import("@/features/quotes/QuotesPage"),
-  paving: () => import("@/features/paving/PavingPage"),
-  pavingProject: () => import("@/features/paving/PavingProjectPage"),
-  pavingCalculator: () => import("@/features/paving/PavingCalculatorPage"),
-  pavingCalculatorSetup: () => import("@/features/paving/CalculatorSetupPage"),
-  pavingWorksheet: () => import("@/features/paving/WorksheetPage"),
-  roofing: () => import("@/features/roofing/RoofingPage"),
-  roofingProject: () => import("@/features/roofing/RoofingProjectPage"),
-  roofPackages: () => import("@/features/roofing/RoofPackagesPage"),
-  roofCatalog: () => import("@/features/roofing/catalog/RoofCatalogPage"),
-  snow: () => import("@/features/snow/SnowPage"),
-  snowReport: () => import("@/features/snow/SnowReportPage"),
-  inventory: () => import("@/features/inventory/InventoryPage"),
-  stockLocation: () => import("@/features/inventory/LocationPage"),
-  purchaseOrder: () => import("@/features/inventory/OrderPage"),
-  myTruck: () => import("@/features/field/MyTruckPage"),
+  home: loadable(spanishLoad("home", () => import("@/features/home/HomePage"))),
+  schedule: spanishLoad("schedule", () => import("@/features/schedule/SchedulePage")),
+  settings: spanishLoad("settings", () => import("@/features/settings/SettingsPage")),
+  booking: spanishLoad("booking", () => import("@/features/booking/BookingAdminPage")),
+  pipeline: spanishLoad("pipeline", () => import("@/features/pipeline/PipelinePage")),
+  messages: spanishLoad("messages", () => import("@/features/messages/MessagesPage")),
+  chat: spanishLoad("chat", () => import("@/features/chat/ChatPage")),
+  chatSettings: spanishLoad("chatSettings", () => import("@/features/chat/ChatSettingsPage")),
+  assistant: spanishLoad("assistant", () => import("@/features/assistant/AssistantPage")),
+  website: spanishLoad("website", () => import("@/features/website/WebsitePage")),
+  timesheets: spanishLoad("timesheets", () => import("@/features/timesheets/TimesheetsPage")),
+  finance: spanishLoad("finance", () => import("@/features/finance/FinancePage")),
+  metrics: spanishLoad("metrics", () => import("@/features/metrics/MetricsPage")),
+  field: spanishLoad("field", () => import("@/features/field/FieldTodayPage")),
+  fieldVisit: spanishLoad("fieldVisit", () => import("@/features/field/FieldVisitPage")),
+  myPaperwork: spanishLoad("myPaperwork", () => import("@/features/field/MyPaperworkPage")),
+  myJobs: spanishLoad("myJobs", () => import("@/features/field/MyJobsPage")),
+  kb: spanishLoad("kb", () => import("@/features/kb/KnowledgeBasePage")),
+  sop: spanishLoad("sop", () => import("@/features/kb/SopPage")),
+  sopEditor: spanishLoad("sopEditor", () => import("@/features/kb/SopEditorPage")),
+  kbInsights: spanishLoad("kbInsights", () => import("@/features/kb/InsightsPage")),
+  apps: spanishLoad("apps", () => import("@/features/apps/AppsPage")),
+  app: spanishLoad("app", () => import("@/features/apps/AppDetailPage")),
+  clients: spanishLoad("clients", () => import("@/features/clients/ClientsPage")),
+  clientDuplicates: spanishLoad("clientDuplicates", () => import("@/features/clients/DuplicatesPage")),
+  client: spanishLoad("client", () => import("@/features/clients/ClientPage")),
+  requests: spanishLoad("requests", () => import("@/features/requests/RequestsPage")),
+  request: spanishLoad("request", () => import("@/features/requests/RequestPage")),
+  quotes: spanishLoad("quotes", () => import("@/features/quotes/QuotesPage")),
+  paving: spanishLoad("paving", () => import("@/features/paving/PavingPage")),
+  pavingProject: spanishLoad("pavingProject", () => import("@/features/paving/PavingProjectPage")),
+  pavingCalculator: spanishLoad("pavingCalculator", () => import("@/features/paving/PavingCalculatorPage")),
+  pavingCalculatorSetup: spanishLoad("pavingCalculatorSetup", () => import("@/features/paving/CalculatorSetupPage")),
+  pavingWorksheet: spanishLoad("pavingWorksheet", () => import("@/features/paving/WorksheetPage")),
+  roofing: spanishLoad("roofing", () => import("@/features/roofing/RoofingPage")),
+  roofingProject: spanishLoad("roofingProject", () => import("@/features/roofing/RoofingProjectPage")),
+  roofPackages: spanishLoad("roofPackages", () => import("@/features/roofing/RoofPackagesPage")),
+  roofCatalog: spanishLoad("roofCatalog", () => import("@/features/roofing/catalog/RoofCatalogPage")),
+  snow: spanishLoad("snow", () => import("@/features/snow/SnowPage")),
+  snowReport: spanishLoad("snowReport", () => import("@/features/snow/SnowReportPage")),
+  inventory: spanishLoad("inventory", () => import("@/features/inventory/InventoryPage")),
+  stockLocation: spanishLoad("stockLocation", () => import("@/features/inventory/LocationPage")),
+  purchaseOrder: spanishLoad("purchaseOrder", () => import("@/features/inventory/OrderPage")),
+  myTruck: spanishLoad("myTruck", () => import("@/features/field/MyTruckPage")),
   // The salesperson's site visit on an iPad, often opened on a roof with weak signal.
-  roofVisit: () => import("@/features/roofing/visit/RoofVisitPages"),
-  quote: () => import("@/features/quotes/QuotePage"),
-  jobs: () => import("@/features/jobs/JobsPage"),
-  job: () => import("@/features/jobs/JobPage"),
-  invoices: () => import("@/features/invoices/InvoicesPage"),
-  invoice: () => import("@/features/invoices/InvoicePage"),
-  payouts: () => import("@/features/invoices/PayoutsPage"),
-  marketing: () => import("@/features/marketing/MarketingPage"),
-  campaign: () => import("@/features/marketing/CampaignPage"),
-  postcard: () => import("@/features/marketing/PostcardPage"),
-  automations: () => import("@/features/automations/AutomationsPage"),
-  rule: () => import("@/features/automations/RulePage"),
-  equipment: () => import("@/features/equipment/EquipmentPage"),
-  equipmentItem: () => import("@/features/equipment/EquipmentDetailPage"),
-  applicants: () => import("@/features/careers/ApplicantsPage"),
-  applicant: () => import("@/features/careers/ApplicantPage"),
-  subs: () => import("@/features/subs/SubsPage"),
-  sub: () => import("@/features/subs/SubPage"),
-  subReports: () => import("@/features/subs/SubReportsPage"),
+  roofVisit: spanishLoad("roofVisit", () => import("@/features/roofing/visit/RoofVisitPages")),
+  quote: spanishLoad("quote", () => import("@/features/quotes/QuotePage")),
+  jobs: spanishLoad("jobs", () => import("@/features/jobs/JobsPage")),
+  job: spanishLoad("job", () => import("@/features/jobs/JobPage")),
+  invoices: spanishLoad("invoices", () => import("@/features/invoices/InvoicesPage")),
+  invoice: spanishLoad("invoice", () => import("@/features/invoices/InvoicePage")),
+  payouts: spanishLoad("payouts", () => import("@/features/invoices/PayoutsPage")),
+  marketing: spanishLoad("marketing", () => import("@/features/marketing/MarketingPage")),
+  campaign: spanishLoad("campaign", () => import("@/features/marketing/CampaignPage")),
+  postcard: spanishLoad("postcard", () => import("@/features/marketing/PostcardPage")),
+  automations: spanishLoad("automations", () => import("@/features/automations/AutomationsPage")),
+  rule: spanishLoad("rule", () => import("@/features/automations/RulePage")),
+  equipment: spanishLoad("equipment", () => import("@/features/equipment/EquipmentPage")),
+  equipmentItem: spanishLoad("equipmentItem", () => import("@/features/equipment/EquipmentDetailPage")),
+  applicants: spanishLoad("applicants", () => import("@/features/careers/ApplicantsPage")),
+  applicant: spanishLoad("applicant", () => import("@/features/careers/ApplicantPage")),
+  subs: spanishLoad("subs", () => import("@/features/subs/SubsPage")),
+  sub: spanishLoad("sub", () => import("@/features/subs/SubPage")),
+  subReports: spanishLoad("subReports", () => import("@/features/subs/SubReportsPage")),
   // Light on its own: its viewer, editors and Google's scripts load when they're first used.
-  drive: () => import("@/features/drive/DrivePage"),
+  drive: spanishLoad("drive", () => import("@/features/drive/DrivePage")),
 } satisfies Record<string, Loader>;
 
 /** The measuring tool pulls in map libraries, so it's only fetched when opened. */
-const measure = () => import("@/features/measure/MeasurePage");
+const measure = spanishLoad("measure", () => import("@/features/measure/MeasurePage"));
 
 /**
  * The links that lead to each screen: the sidebar's and the phone's (components/shell/nav.ts), the
@@ -168,6 +169,8 @@ const reachedFrom = {
 } satisfies Record<keyof typeof screens, readonly string[]>;
 
 type Screen = keyof typeof screens;
+/** Every screen fetched ahead for someone whose navigation leads to it. */
+export const SCREENS = Object.keys(screens) as Screen[];
 
 /** The screens the links given lead to, in the order they're listed above. */
 export function screensReached(paths: Iterable<string>): Screen[] {
@@ -195,7 +198,7 @@ export function prefetchScreens(paths: Iterable<string>) {
   const next = screensReached(paths).filter((screen) => !prefetched.has(screen));
   if (!next.length) return;
   next.forEach((screen) => prefetched.add(screen));
-  const run = () => next.forEach((screen, i) => setTimeout(() => screens[screen]().catch(() => undefined), i * 60));
+  const run = () => next.forEach((screen, i) => setTimeout(() => fetchAhead(() => screens[screen]()).catch(() => undefined), i * 60));
   if ("requestIdleCallback" in window) window.requestIdleCallback(run, { timeout: 4000 });
   else setTimeout(run, 1500);
 }
@@ -228,7 +231,7 @@ const shell = loadable(() =>
 );
 const AppShell = deferred(shell, "AppShell");
 const HomePage = deferred(screens.home, "HomePage");
-const consent = loadable(() => import("@/features/auth/OAuthConsentPage"));
+const consent = loadable(spanishLoad("consent", () => import("@/features/auth/OAuthConsentPage")));
 const OAuthConsentPage = deferred(consent, "OAuthConsentPage");
 
 /**
@@ -393,20 +396,20 @@ export const routes: RouteObject[] = [
     element: <Consent />,
   },
   // Client-facing pages work without an account.
-  { path: "hub/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/hub/HubPage"), "HubPage") },
-  { path: "book/:company/:form", errorElement: <RouteError fullPage />, ...page(() => import("@/features/booking/BookingFormPage"), "BookingFormPage") },
-  { path: "u/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/UnsubscribePage"), "UnsubscribePage") },
-  { path: "refer/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/ReferralPage"), "ReferralPage") },
+  { path: "hub/:token", errorElement: <RouteError fullPage />, ...page(spanishLoad("hub", () => import("@/features/hub/HubPage")), "HubPage") },
+  { path: "book/:company/:form", errorElement: <RouteError fullPage />, ...page(spanishLoad("bookingForm", () => import("@/features/booking/BookingFormPage")), "BookingFormPage") },
+  { path: "u/:token", errorElement: <RouteError fullPage />, ...page(spanishLoad("unsubscribe", () => import("@/features/public/UnsubscribePage")), "UnsubscribePage") },
+  { path: "refer/:token", errorElement: <RouteError fullPage />, ...page(spanishLoad("referral", () => import("@/features/public/ReferralPage")), "ReferralPage") },
   // A business's invite to share calendars: theirs to add, and a place for the link to yours.
-  { path: "calendar-invite/:code", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/CalendarInvitePage"), "CalendarInvitePage") },
-  { path: "meet/:company/:link", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/MeetPages"), "MeetPage") },
-  { path: "meeting/:code", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/MeetPages"), "MeetingPage") },
-  { path: "s/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/ShowcasePage"), "ShowcasePage") },
+  { path: "calendar-invite/:code", errorElement: <RouteError fullPage />, ...page(spanishLoad("calendarInvite", () => import("@/features/public/CalendarInvitePage")), "CalendarInvitePage") },
+  { path: "meet/:company/:link", errorElement: <RouteError fullPage />, ...page(spanishLoad("meet", () => import("@/features/public/MeetPages")), "MeetPage") },
+  { path: "meeting/:code", errorElement: <RouteError fullPage />, ...page(spanishLoad("meet", () => import("@/features/public/MeetPages")), "MeetingPage") },
+  { path: "s/:token", errorElement: <RouteError fullPage />, ...page(spanishLoad("showcase", () => import("@/features/public/ShowcasePage")), "ShowcasePage") },
   // A guide shared by link with people outside the team.
-  { path: "g/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/SharedGuidePage"), "SharedGuidePage") },
+  { path: "g/:token", errorElement: <RouteError fullPage />, ...page(spanishLoad("sharedGuide", () => import("@/features/public/SharedGuidePage")), "SharedGuidePage") },
   // A subcontractor's link to send in their W-9 and insurance.
-  { path: "paperwork/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/PaperworkPage"), "PaperworkPage") },
+  { path: "paperwork/:token", errorElement: <RouteError fullPage />, ...page(spanishLoad("paperwork", () => import("@/features/public/PaperworkPage")), "PaperworkPage") },
   // A team member's link, in a saved report's email, to stop that report's emails (Metrics → Saved).
-  { path: "reports/stop/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/ReportStopPage"), "ReportStopPage") },
-  { path: "license", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/LicensePage"), "LicensePage") },
+  { path: "reports/stop/:token", errorElement: <RouteError fullPage />, ...page(spanishLoad("reportStop", () => import("@/features/public/ReportStopPage")), "ReportStopPage") },
+  { path: "license", errorElement: <RouteError fullPage />, ...page(spanishLoad("license", () => import("@/features/public/LicensePage")), "LicensePage") },
 ];

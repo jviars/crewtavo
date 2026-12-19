@@ -88,7 +88,9 @@ checkouts use, and don't take another checkout's ports.
 - **Server data goes through React Query.** Read with `supabase()` and `unwrap(...)`, or `api.get/post`
   for the API (`src/lib/api.ts`). Errors and toasts are handled once in `src/lib/queryClient.ts`.
   Query keys are also how data is kept offline (`src/lib/offline.ts`): renaming a key drops it there.
-- **Pages load when opened:** add a screen to `src/routes.tsx` with its lazy loader. Keep big
+- **Pages load when opened:** add a screen to `src/routes.tsx` with its lazy loader, written
+  `spanishLoad("key", () => import("…"))` so its area's Spanish downloads with it (`src/lib/spanish.ts`;
+  the build reads which lines each area shows from the code, `scripts/spanishParts.mjs`). Keep big
   libraries (maps, PDF, editors, ONNX) behind a dynamic `import()` where they're used.
 - **Words go through `t()`** (or `msg()` for a constant at module level) so they can be translated.
   `COVERED` (`scripts/i18n.mjs`) is the whole web app: no English outside `t()` anywhere in it, and

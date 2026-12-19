@@ -15,8 +15,9 @@
  * The phone's own language doesn't switch anyone over by itself: it only makes My day ask.
  *
  * Changing language reloads the page, so lists and labels made as the app loaded don't mix the two.
- * Spanish is its own file, downloaded only for someone using it (the service worker keeps it for
- * when there's no signal). When it can't be had in a few seconds the app opens in English and says
+ * Spanish is files of its own, downloaded only for someone using it, a screen's with the screen
+ * (lib/spanish.ts; the service worker keeps them for when there's no signal). When what every screen
+ * needs can't be had in a few seconds the app opens in English and says
  * so once, with a way to try again; choosing Español again tries again too.
  *
  * Every screen has its Spanish, so dates and times are written the Spanish way for someone using
@@ -24,6 +25,7 @@
  */
 import { Fragment, useEffect, useReducer, useState, type ReactNode } from "react";
 import { getLocale, intlLocaleOf, isLocale, languageChoice, setLocale, t, type Locale } from "@crewtavo/core/i18n";
+import { startSpanish } from "./spanish";
 import { toast } from "./toast";
 
 export { english, getLocale, isLocale, languageChoice, LOCALE_NAMES, msg, t, type Locale } from "@crewtavo/core/i18n";
@@ -118,11 +120,12 @@ export function openingLocale(device: Locale | null, signedIn: boolean, picked: 
 }
 
 /**
- * Makes Spanish the app's language, if its lines arrive in time. They're a file of their own: on
- * one bar it can take a minute, and the app must not sit on a blank screen for it. Late, it still
- * finishes downloading, so trying again finds it there.
+ * Makes Spanish the app's language, if its lines arrive in time: those every screen needs, and the
+ * screens' already shown (lib/spanish.ts). They're files of their own: on one bar they can take a
+ * minute, and the app must not sit on a blank screen for them. Late, they still finish
+ * downloading, so trying again finds them there.
  */
-export async function loadSpanish(load: () => Promise<{ installSpanish: () => void }> = () => import("@crewtavo/core/i18n/es"), waitMs = SPANISH_WAIT_MS): Promise<boolean> {
+export async function loadSpanish(load: () => Promise<{ installSpanish: () => void }> = startSpanish, waitMs = SPANISH_WAIT_MS): Promise<boolean> {
   try {
     const loading = load();
     const lines = await Promise.race([loading, new Promise<null>((resolve) => setTimeout(() => resolve(null), waitMs))]);

@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Translation upkeep (packages/core/src/i18n). Reads the code with the TypeScript compiler.
  *
@@ -20,7 +19,7 @@ import ts from "typescript";
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const CATALOG_DIR = "packages/core/src/i18n/es";
 /** Catalog files that hold pattern tables (patterns.ts) rather than t() lines. */
-const PATTERN_FILES = new Set(["index.ts", "notices.ts", "errors.ts", "lines.ts", "activity.ts", "database.ts", "apiPatterns.ts"]);
+const PATTERN_FILES = new Set(["index.ts", "web.ts", "notices.ts", "errors.ts", "lines.ts", "activity.ts", "database.ts", "apiPatterns.ts"]);
 
 /**
  * Where no English may be typed outside t(): the whole web app, since every screen has its Spanish.

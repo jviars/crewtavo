@@ -9,11 +9,10 @@ import { fileURLToPath } from "node:url";
 import { getLocale, LOCALES, setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
 import { installSpanish } from "@crewtavo/core/i18n/es";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getToasts } from "../src/lib/toast";
 
 const {
   askedHere, canReloadInto, clientLocale, deviceLocale, followProfile, forgetLanguageAtSignOut, inEnglish, intlLocale, languageAtSignIn, loadSpanish, noteAsked, openingLocale,
-  pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, showScreenLang, spanishDidntLoad, startLocale, switchLocale, tellIfSpanishDidntLoad,
+  pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, showScreenLang, startLocale, switchLocale,
 } = await import("../src/lib/i18n");
 const { formatDay } = await import("../src/lib/format");
 const { api } = await import("../src/lib/api");
@@ -303,14 +302,19 @@ describe("opening the app in Spanish", () => {
   });
 
   it("says so once, with a way to try again, and choosing Español again tries again", async () => {
-    // Signed in as someone who uses Spanish, and the file didn't load: the app is in English.
+    // Signed in as someone who uses Spanish, and its lines didn't download: the app is in English.
+    // A page opening afresh (what's downloaded is kept for the page's life, lib/spanish.ts).
     device.set(SIGNED_IN, "{}");
     device.set("crewtavo.locale", "es");
-    vi.doMock("@crewtavo/core/i18n/es", () => {
-      throw new Error("Failed to fetch dynamically imported module");
-    });
+    vi.resetModules();
+    vi.doMock("virtual:spanish-parts", () => ({ first: () => Promise.reject(new TypeError("Failed to fetch dynamically imported module")), screens: {} }));
+    const opened = { core: await import("@crewtavo/core/i18n"), app: await import("../src/lib/i18n"), toast: await import("../src/lib/toast") };
+    vi.doUnmock("virtual:spanish-parts");
+    const { getLocale, setLanguageChoice } = opened.core;
+    const { spanishDidntLoad, startLocale, switchLocale, tellIfSpanishDidntLoad } = opened.app;
+    const { getToasts } = opened.toast;
+    setLanguageChoice(true);
     await startLocale();
-    vi.doUnmock("@crewtavo/core/i18n/es");
     expect(getLocale()).toBe("en");
     expect(spanishDidntLoad()).toBe(true);
 

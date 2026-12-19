@@ -16,6 +16,7 @@ import { SetupWait } from "@/features/setup/SetupWait";
 import { registerFieldActions } from "@/features/field/fieldActions";
 import { api, ApiError, companyFeatures, loadConfig, setActiveCompany, supabase, type AppConfig } from "./api";
 import { deferred, loadable } from "./deferred";
+import { spanishLoad } from "./spanish";
 import { readEmailLink, readHashSignIn, redeemEmailLink, type Redeemed, type SwitchQuestion } from "./emailLink";
 import { setCountry, setCurrency } from "./format";
 import { followProfile, forgetLanguageAtSignOut, languageChoice, pickedAtSignIn } from "./i18n";
@@ -123,14 +124,14 @@ function storedCompany(): string | null {
  * already signed in, and the pages clients open never show them. While one downloads, the shell's
  * skeleton stays up, as it is while the session loads just before (Before).
  */
-const signIn = loadable(() => import("@/features/auth/LoginPage"));
-const setup = loadable(() => import("@/features/setup/SetupPage"));
+const signIn = loadable(spanishLoad("signIn", () => import("@/features/auth/LoginPage")));
+const setup = loadable(spanishLoad("setup", () => import("@/features/setup/SetupPage")));
 // Only ever around an error that already says what to do: with no connection to download the setup
 // steps, that error shows on its own, as it does when the steps can't be checked.
 const setupGate = loadable(() => setup().catch(() => ({ SetupGate: ({ children }: { children: ReactNode }) => <>{children}</> })));
-const onboarding = loadable(() => import("@/features/auth/OnboardingPage"));
-const terms = loadable(() => import("@/features/legal/License"));
-const railway = loadable(() => import("@/features/setup/RailwaySetupPage"));
+const onboarding = loadable(spanishLoad("onboarding", () => import("@/features/auth/OnboardingPage")));
+const terms = loadable(spanishLoad("terms", () => import("@/features/legal/License")));
+const railway = loadable(spanishLoad("railwaySetup", () => import("@/features/setup/RailwaySetupPage")));
 const LoginPage = deferred(signIn, "LoginPage");
 const SetPasswordPage = deferred(signIn, "SetPasswordPage");
 const SwitchAccountPage = deferred(signIn, "SwitchAccountPage");

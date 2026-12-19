@@ -109,7 +109,8 @@
     "./reviewCompare": "./src/reviewCompare.ts",
     "./i18n": "./src/i18n/index.ts",
     "./i18n/patterns": "./src/i18n/patterns.ts",
-    "./i18n/es": "./src/i18n/es/index.ts"
+    "./i18n/es": "./src/i18n/es/index.ts",
+    "./i18n/es/web": "./src/i18n/es/web.ts"
   },
   "scripts": {
     "test": "vitest run",
