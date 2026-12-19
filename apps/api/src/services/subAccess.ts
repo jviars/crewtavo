@@ -322,7 +322,7 @@ export async function sendSignInLink(s: SubAccessScope, subId: string, send: Sig
       const sent = await sendSms(s.env, { to: sub.phone, body: message.sms, company: s.companyId });
       out.texted = sent.sent;
       if (!sent.sent) {
-        out.reason = sent.reason ?? "The text didn't go out.";
+        out.reason = sent.reason ?? msg("The text didn't go out.");
         out.sms_link = smsLink(sub.phone, message.sms);
       }
     }
@@ -335,7 +335,7 @@ export async function sendSignInLink(s: SubAccessScope, subId: string, send: Sig
         s.companyId,
       );
       out.emailed = sent.sent;
-      if (!sent.sent) out.reason = sent.reason ?? "The email didn't go out.";
+      if (!sent.sent) out.reason = sent.reason ?? msg("The email didn't go out.");
     }
   }
   return out;

@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import { inMyLanguage } from "@/lib/errors";
 import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { newPhoneWay } from "./newPhone";
@@ -220,7 +221,7 @@ function SignInLinkDialog({ result, who, phone, email, onClose }: { result: Sign
         {result.reason && (
           <div className="callout callout-info">
             <Icon name="info" size={20} />
-            <div className="grow small">{result.reason}</div>
+            <div className="grow small">{inMyLanguage(result.reason)}</div>
           </div>
         )}
         {result.sms_link && (

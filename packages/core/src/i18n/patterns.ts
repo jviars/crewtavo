@@ -32,6 +32,8 @@
  *   long…                      a date with its month written out ("December 14, 2026", or "December 14"), in Spanish
  *   nested…                    an error sentence inside this one, translated by the error table too
  *   generated…                 canonical generated text inside this one, translated as translateLine does
+ *   where…                     a team chat channel's name as the database writes it ("#general", "Announcements"): the starter
+ *                              announcement channel's name in Spanish, any other as it is
  *   anything else              left as it is (a visit's title, a person's name, an amount)
  *
  * Notifications are read by their kind (notifications.kind): each kind's writers have their own
@@ -40,6 +42,7 @@
  * as it is: it is never matched against sentences. A notification whose title or body isn't a
  * shape its kind writes stays in English whole, rather than half translated.
  */
+import { starterWords } from "../starterWords";
 import { languageChoice, oneOClock, translator, type Locale } from "./index";
 
 export type PatternTable = ReadonlyArray<readonly [english: string, translation: string]>;
@@ -118,7 +121,8 @@ const A_DAY = `(?:${WEEKDAYS.join("|")})`;
 const A_MONTH = `(?:${MONTHS.join("|")})`;
 const A_TIME = "\\d{1,2}:\\d{2} ?(?:AM|PM)";
 const A_ISO_DATE = "\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])";
-const A_DATE = `(?:${A_DAY},? ${A_MONTH} \\d{1,2}(?:(?:,| at) ${A_TIME})?|${A_MONTH} \\d{1,2}(?:, \\d{4})?(?:(?:,| at) ${A_TIME})?|${A_TIME}(?: ${A_DAY})?|${A_ISO_DATE})`;
+// A business outside the US has them day first ("Thu 19 Dec", "19 Dec 2026": private.date_pattern), so both orders are read.
+const A_DATE = `(?:${A_DAY},? ${A_MONTH} \\d{1,2}(?:(?:,| at) ${A_TIME})?|${A_DAY},? \\d{1,2} ${A_MONTH}(?:(?:,| at) ${A_TIME})?|${A_MONTH} \\d{1,2}(?:, \\d{4})?(?:(?:,| at) ${A_TIME})?|\\d{1,2} ${A_MONTH}(?: \\d{4})?(?:(?:,| at) ${A_TIME})?|${A_TIME}(?: ${A_DAY})?|${A_ISO_DATE})`;
 const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const ES_LONG_MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const A_LONG_MONTH = `(?:${LONG_MONTHS.join("|")})`;
@@ -132,7 +136,7 @@ function captureSource(name: string): string {
   if (/^(when|was|date|time)/.test(name)) return A_DATE;
   if (/^span/.test(name)) return A_SPAN;
   if (/^month/.test(name)) return `${A_LONG_MONTH} \\d{4}`;
-  if (/^long/.test(name)) return `${A_LONG_MONTH} \\d{1,2}(?:, \\d{4})?`;
+  if (/^long/.test(name)) return `(?:${A_LONG_MONTH} \\d{1,2}(?:, \\d{4})?|\\d{1,2} ${A_LONG_MONTH}(?: \\d{4})?)`;
   if (/^ordinal/.test(name)) return "\\d+(?:st|nd|rd|th)";
   if (/^clock/.test(name)) return "(?:\\d{1,2}(?::\\d{2})? ?(?:AM|PM|am|pm|a\\.m\\.|p\\.m\\.)|\\d{1,2}:\\d{2})";
   if (/^depth/.test(name)) return "\\d[\\d,.]* in";
@@ -193,6 +197,9 @@ const DATE_SHAPES = [
   new RegExp(`^${MON} (?<d>\\d{1,2})(?:, (?<y>\\d{4}))?(?:(?:,| at) ${TIME})?$`),
   // "9:00 AM", "6:00 PM Thu"
   new RegExp(`^${TIME}(?: ${DY})?$`),
+  // Day first, for a business outside the US: "Thu 19 Dec", "19 Dec", "19 Dec 2026", "19 Dec, 9:00 AM"
+  new RegExp(`^${DY},? (?<d>\\d{1,2}) ${MON}(?:(?:,| at) ${TIME})?$`),
+  new RegExp(`^(?<d>\\d{1,2}) ${MON}(?: (?<y>\\d{4}))?(?:(?:,| at) ${TIME})?$`),
 ];
 
 /**
@@ -242,9 +249,10 @@ function spanishSpan(text: string): string | null {
   return `${day}, ${Number(g.d ?? g.d2)} de ${mon}, ${end ? `${when} a ${said(end, false)}` : when}`;
 }
 
-/** "December 2026" → "diciembre de 2026", "December 14, 2026" → "14 de diciembre de 2026", "December 14" → "14 de diciembre". */
+/** "December 2026" → "diciembre de 2026", "December 14, 2026" → "14 de diciembre de 2026", "December 14" → "14 de diciembre"; day first ("14 December 2026") reads the same. */
 function spanishLongDate(text: string): string | null {
-  const g = text.trim().match(new RegExp(`^(?<mon>${A_LONG_MONTH})(?: (?<d>\\d{1,2})(?:,)?)?(?: (?<y>\\d{4}))?$`))?.groups;
+  const first = new RegExp(`^(?<d>\\d{1,2}) (?<mon>${A_LONG_MONTH})(?: (?<y>\\d{4}))?$`);
+  const g = (text.trim().match(first) ?? text.trim().match(new RegExp(`^(?<mon>${A_LONG_MONTH})(?: (?<d>\\d{1,2})(?:,)?)?(?: (?<y>\\d{4}))?$`)))?.groups;
   if (!g || (!g.d && !g.y)) return null;
   const month = ES_LONG_MONTHS[LONG_MONTHS.indexOf(g.mon!)];
   const day = g.d ? `${Number(g.d)} de ` : "";
@@ -254,11 +262,15 @@ function spanishLongDate(text: string): string | null {
 /** "Smith roof, Tue Nov 3 to Thu Nov 5, 24 squares, $2,040" with its dates, squares and days in Spanish. */
 export function spanishLine(text: string): string {
   const day = new RegExp(`${DY} ${MON} (?<d>\\d{1,2})`, "g");
+  // Day first, as a business outside the US has it ("Tue 3 Nov to Thu 5 Nov").
+  const dayFirst = new RegExp(`${DY} (?<d>\\d{1,2}) ${MON}\\b`, "g");
+  const said = (...m: unknown[]) => {
+    const g = m.at(-1) as Record<string, string>;
+    return `${ES_WEEKDAYS[WEEKDAYS.indexOf(g.dy!)]} ${Number(g.d)} de ${ES_MONTHS[MONTHS.indexOf(g.mon!)]}`;
+  };
   return text
-    .replace(day, (...m) => {
-      const g = m.at(-1) as Record<string, string>;
-      return `${ES_WEEKDAYS[WEEKDAYS.indexOf(g.dy!)]} ${Number(g.d)} de ${ES_MONTHS[MONTHS.indexOf(g.mon!)]}`;
-    })
+    .replace(day, said)
+    .replace(dayFirst, said)
     .replace(/(de \w+) to (\p{L}{3} )/gu, "$1 a $2")
     .replace(/\b(\d[\d,.]*) squares?\b/g, (_, n: string) => `${n} ${n === "1" ? "cuadrado" : "cuadrados"}`)
     .replace(/\b(\d[\d,.]*) days?\b/g, (_, n: string) => `${n} ${n === "1" ? "día" : "días"}`);
@@ -297,6 +309,8 @@ function fillCaptures(translation: string, groups: Record<string, string>, local
     if (/^(when|was|date|time)/.test(name)) return (locale === "es" && spanishDate(value, label)) || value;
     if (/^span/.test(name)) return (locale === "es" && spanishSpan(value)) || value;
     if (/^word/.test(name)) return words[value] ?? value;
+    // A team chat channel ("#general", or an announcement channel's own name): the starter announcement channel in Spanish, any other name as it is.
+    if (/^where/.test(name)) return locale === "es" ? starterWords(value, translator(locale)) : value;
     if (/^line/.test(name)) return locale === "es" ? spanishLine(value) : value;
     if (/^nested/.test(name)) return translateError(locale, value);
     if (/^generated/.test(name)) return translateLine(locale, value);

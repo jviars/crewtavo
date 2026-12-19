@@ -635,7 +635,7 @@ export default {
   "{date} via {form}": "{date} por {form}",
   "Not applied: {reason}": "No aplicado: {reason}",
   "That code isn't valid.": "Ese código no es válido.",
-  "Asked for {when}": "Pidió {when}",
+  "Asked for {when}": "Pidió para el {when}",
   "{client} picked this time online and was told it isn't confirmed yet. Book it, or schedule the assessment for another time.": "{client} eligió este horario en línea y se le dijo que aún no está confirmado. Resérvalo, o programa la evaluación para otro momento.",
   "The client": "El cliente",
   "A draft quote is ready": "Hay una cotización en borrador lista",

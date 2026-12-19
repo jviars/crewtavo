@@ -74,7 +74,7 @@ messages.post("/messages/send", requireUser, requireCompany(SALES), async (c) =>
     .select("id")
     .single();
   if (error) throw dbError(error);
-  if (!result.sent) throw new HttpError(502, `${result.reason ?? "It wasn't sent."} The message was saved as failed on the client's timeline.`);
+  if (!result.sent) throw new HttpError(502, `${result.reason ?? msg("It wasn't sent.")} The message was saved as failed on the client's timeline.`);
   return c.json({ id: row.id, sent: true, to });
 });
 

@@ -136,7 +136,7 @@ email.put("/email", ...requireEmailOwner, async (c) => {
     try {
       await smtpSend({ host, port, security, username, password }, null, undefined, smtpReach(c.env));
     } catch (error) {
-      const message = error instanceof SmtpError ? error.message : "Couldn't sign in to the mail server.";
+      const message = error instanceof SmtpError ? error.message : msg("Couldn't sign in to the mail server.");
       throw new HttpError(400, c.env.RAILWAY_PROJECT_ID && /^Couldn't connect/.test(message) ? message + RAILWAY_SMTP : message);
     }
   }

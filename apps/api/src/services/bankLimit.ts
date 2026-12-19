@@ -8,6 +8,7 @@
  * (autopay_sent): it went to the client, or it couldn't be sent and is theirs to send, when the
  * invoice stays as it was. Nothing here ever charges anything.
  */
+import { msg } from "@crewtavo/core/i18n";
 import { AUTOPAY_YOURS_TO_PAY } from "@crewtavo/core/autopay";
 import { isPlaceholderEmail } from "@crewtavo/core/email";
 import type { Env } from "../env";
@@ -53,9 +54,9 @@ export async function sendOverLimitInvoices(env: Env, admin: Db = adminClient(en
       const channel = !(isEmail(client?.email) && !isPlaceholderEmail(client?.email)) && client?.phone ? "sms" : "email";
       const result = await sendInvoice({ db: admin, env, companyId: row.company_id, baseUrl }, row.invoice_id, { channel }, { note: AUTOPAY_YOURS_TO_PAY });
       sent = result.sent;
-      reason = result.sent ? null : (result.reason ?? "It wasn't sent");
+      reason = result.sent ? null : (result.reason ?? msg("It wasn't sent"));
     } catch (err) {
-      reason = err instanceof HttpError ? err.message : "It couldn't be sent";
+      reason = err instanceof HttpError ? err.message : msg("It couldn't be sent");
       if (!(err instanceof HttpError)) reportError(err, { task: "autopay", invoice: row.invoice_id });
     }
     const { error: settleError } = await admin.rpc("autopay_sent", { p_charge: row.id, p_sent: sent, ...(reason ? { p_error: reason } : {}) });

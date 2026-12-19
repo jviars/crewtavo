@@ -20,6 +20,7 @@ import { Face } from "@/components/ui/Avatar";
 import { Select } from "@/components/ui/Select";
 import { api, supabase, unwrap } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import { inMyLanguage } from "@/lib/errors";
 import { formatMoneyCents, timeAgo } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { can, useSession } from "@/lib/session";
@@ -505,7 +506,7 @@ function InviteResult({ sent, message, onClose }: { sent: InviteSent; message: s
             <div className="callout callout-info">
               <Icon name="info" size={20} />
               <div className="grow small">
-                {sent.reason ?? t("Email isn't connected yet.")} {t("Copy the link and text it to them. It works once and expires in a day.")}
+                {sent.reason ? inMyLanguage(sent.reason) : t("Email isn't connected yet.")} {t("Copy the link and text it to them. It works once and expires in a day.")}
                 {can(session, "apps") || session.role === "owner" ? <> {t("To send invites automatically,")} <Link to="/settings?tab=email">{t("connect your email")}</Link>.</> : null}
               </div>
             </div>

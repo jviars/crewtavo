@@ -440,7 +440,7 @@ function Conversation({ channel, state, around, thread, membersOpen, onToggleMem
             {isDirect
               ? <span className={d.headFaces} aria-hidden="true"><DirectFaces people={directPeople(channel, state.people)} size={20} /></span>
               : <span className={s.convHash} aria-hidden="true"><ChannelIcon channel={channel} size={15} /></span>}
-            <span>{channel.name}</span>
+            <span>{isDirect ? channel.name : channelName(channel)}</span>
           </h1>
           {membersCount !== undefined && (
             <span className={s.convSub}>{[t.plural(membersCount, { one: "{count} member", other: "{count} members" }), online ? t.plural(online, { one: "{count} online", other: "{count} online" }) : null].filter(Boolean).join(" · ")}</span>

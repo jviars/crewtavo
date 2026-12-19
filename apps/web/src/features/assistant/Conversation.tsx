@@ -11,6 +11,7 @@ import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
 import { Composer } from "./Composer";
 import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useMessages, type AssistantOptions } from "./data";
+import { stepWords } from "./changeWords";
 import { Asking, Thread, type ThreadActions } from "./Thread";
 import styles from "./assistant.module.css";
 import { t } from "@/lib/i18n";
@@ -97,7 +98,7 @@ export function Conversation({
       if (made.length) {
         const ok = await confirm({
           title: t("Ask again?"),
-          body: t.plural(made.length, { one: "It already made a change for this answer ({what}). It stays as made. It's told not to repeat it, but check what it does.", other: "It already made {count} changes for this answer ({what}). They stay as made. It's told not to repeat them, but check what it does." }, { what: [...new Set(made.map((s) => s.label))].slice(0, 4).join(", ") }),
+          body: t.plural(made.length, { one: "It already made a change for this answer ({what}). It stays as made. It's told not to repeat it, but check what it does.", other: "It already made {count} changes for this answer ({what}). They stay as made. It's told not to repeat them, but check what it does." }, { what: [...new Set(made.map(stepWords))].slice(0, 4).join(", ") }),
           confirmLabel: t("Ask again"),
         });
         if (!ok) return;

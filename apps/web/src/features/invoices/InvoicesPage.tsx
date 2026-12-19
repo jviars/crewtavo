@@ -18,7 +18,7 @@ import { FilterTabs, SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { api, searchTerm, supabase, unwrap } from "@/lib/api";
 import { BULK_CHUNK, inChunks, reportBulk, type BulkResult } from "@/lib/bulk";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, inMyLanguage } from "@/lib/errors";
 import { addDaysIso, dateLocale, formatMoney, timeAgo, todayIn } from "@/lib/format";
 import { useStatusCounts } from "@/lib/listing";
 import { everyRow, firstRows } from "@/lib/paging";
@@ -65,7 +65,7 @@ export async function remindInChunks(
     try {
       const r = await post(chunk.map((i) => i.id));
       const refused = new Map(r.skipped.map((x) => [x.number, x.reason]));
-      result.failed.push(...chunk.filter((i) => refused.has(i.number)).map((i) => ({ id: i.id, reason: refused.get(i.number)! })));
+      result.failed.push(...chunk.filter((i) => refused.has(i.number)).map((i) => ({ id: i.id, reason: inMyLanguage(refused.get(i.number)!) })));
       let rest = chunk.filter((i) => !refused.has(i.number));
       if (rest.length > r.sent) {
         const owed = new Set(await stillOwed(rest.map((i) => i.id)));

@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/Select";
 import { ErrorState } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import { inMyLanguage } from "@/lib/errors";
 import { formatDate, timeAgo } from "@/lib/format";
 import { msg, t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -236,7 +237,7 @@ function SharedDialog({ share, emailed, onClose }: { share: CalendarShare; email
             ? t("The invite is on its way to {email}. You can copy its link too.", { email: share.email ?? "" })
             : t("Send them this invite link. It shows them your calendar to add, and where to send theirs.")}
         </p>
-        {emailed && !emailed.sent && <FormError error={new Error(emailed.reason ? t(emailed.reason) : t("The email didn't go. Copy the invite link and send it yourself."))} />}
+        {emailed && !emailed.sent && <FormError error={new Error(emailed.reason ? inMyLanguage(emailed.reason) : t("The email didn't go. Copy the invite link and send it yourself."))} />}
         <div style={{ display: "flex", gap: 8, width: "100%" }}>
           <input className="input" value={share.invite_url} readOnly aria-label={t("Invite link")} onFocus={(e) => e.target.select()} style={{ flex: 1, minWidth: 0 }} />
           <Button icon="copy" onClick={() => copyText(share.invite_url, t("Invite link copied"))}>{t("Copy link")}</Button>
@@ -263,7 +264,7 @@ function EmailDialog({ share, onClose }: { share: CalendarShare; onClose: () => 
       }
     },
   });
-  const failed = send.data && !send.data.emailed.sent ? new Error(send.data.emailed.reason ? t(send.data.emailed.reason) : t("The email didn't go. Copy the invite link and send it yourself.")) : null;
+  const failed = send.data && !send.data.emailed.sent ? new Error(send.data.emailed.reason ? inMyLanguage(send.data.emailed.reason) : t("The email didn't go. Copy the invite link and send it yourself.")) : null;
   return (
     <Dialog open onClose={onClose} title={t("Email the invite")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); send.mutate(); }}>

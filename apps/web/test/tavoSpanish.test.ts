@@ -100,7 +100,7 @@ describe("a thread", () => {
     expect(out).toContain("Necesita tu aprobación");
     expect(out).toContain("2 cambios");
     expect(out).toContain("Aprobar 2 de 2");
-    expect(out).toContain("Omitido: Schedule a visit");
+    expect(out).toContain("Omitido: Programar una visita");
     expect(out).toContain("no funcionó.");
   });
 });

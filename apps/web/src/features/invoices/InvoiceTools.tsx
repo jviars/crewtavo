@@ -20,7 +20,7 @@ import { EmptyState } from "@/components/ui/States";
 import { statusText } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap } from "@/lib/api";
 import { formatDate, formatMoney, formatMoneyCents, formatNumber, todayIn } from "@/lib/format";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, inMyLanguage } from "@/lib/errors";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { failureText, invoiceInChunks, type BatchResult } from "./batch";
@@ -276,7 +276,7 @@ function BatchDialog({ jobs, onClose }: { jobs: ReadyJob[]; onClose: () => void 
   );
 }
 
-const notSent = (skipped: Array<{ number: number; reason: string }>) => skipped.map((s) => t("Invoice #{number}: {reason}", { number: s.number, reason: s.reason })).join(". ");
+const notSent = (skipped: Array<{ number: number; reason: string }>) => skipped.map((s) => t("Invoice #{number}: {reason}", { number: s.number, reason: inMyLanguage(s.reason) })).join(". ");
 
 /**
  * Remind the past due, all at once, by email: the action on the Past due group's heading, so it draws

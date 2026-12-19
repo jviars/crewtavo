@@ -4,6 +4,7 @@
  * and the reminders before a certificate runs out. The office reads and changes subs and their
  * documents itself, under row-level security; these are the parts with a signed link or a message.
  */
+import { msg } from "@crewtavo/core/i18n";
 import { neededPaperwork, paperworkLinkIntro, paperworkLinkMessages, subDocumentLabel, type NeededPaperwork, type PaperworkRequirement } from "@crewtavo/core";
 import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
@@ -75,7 +76,7 @@ async function sendToSub(env: Env, baseUrl: string, company: Company, sub: Sub, 
         { to: sub.email, subject: message.subject, ...renderEmail({ companyName: company.name, logo: logoImage(baseUrl, company.id, company.settings), text: message.text }), replyTo: company.email ?? undefined, fromName: company.name },
         company.id,
       );
-      out.email = { sent: result.sent, reason: result.sent ? null : result.reason ?? "The email didn't go out." };
+      out.email = { sent: result.sent, reason: result.sent ? null : result.reason ?? msg("The email didn't go out.") };
     }
   }
   if (channels.includes("sms")) {
@@ -83,7 +84,7 @@ async function sendToSub(env: Env, baseUrl: string, company: Company, sub: Sub, 
     else if (!(await smsReady(env, company.id))) out.sms = { sent: false, reason: "Texting isn't set up. Copy the link and text it yourself." };
     else {
       const result = await sendSms(env, { to: sub.phone, body: message.sms, company: company.id });
-      out.sms = { sent: result.sent, reason: result.sent ? null : result.reason ?? "The text didn't go out." };
+      out.sms = { sent: result.sent, reason: result.sent ? null : result.reason ?? msg("The text didn't go out.") };
     }
   }
   return out;

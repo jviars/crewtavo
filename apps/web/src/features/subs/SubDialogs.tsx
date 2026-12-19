@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { api, supabase, unwrap } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import { inMyLanguage } from "@/lib/errors";
 import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { formatPhoneTyping } from "@/lib/validate";
@@ -306,8 +307,8 @@ export function SendLinkDialog({ sub, paperwork, onClose }: { sub: Sub; paperwor
 
   if (done) {
     const outcomes = [
-      done.sms && { label: done.sms.sent ? t("Texted to {phone}", { phone: sub.phone }) : null, reason: done.sms.reason },
-      done.email && { label: done.email.sent ? t("Emailed to {email}", { email: sub.email }) : null, reason: done.email.reason },
+      done.sms && { label: done.sms.sent ? t("Texted to {phone}", { phone: sub.phone }) : null, reason: done.sms.reason ? inMyLanguage(done.sms.reason) : null },
+      done.email && { label: done.email.sent ? t("Emailed to {email}", { email: sub.email }) : null, reason: done.email.reason ? inMyLanguage(done.email.reason) : null },
     ].filter((o): o is { label: string | null; reason: string | null } => Boolean(o));
     const sent = outcomes.filter((o) => o.label);
     return (

@@ -656,7 +656,7 @@ export async function sendAutopayNotice(env: Env, admin: Db, chargeId: string, s
       return parts.join("\n\n");
     };
     const result = await emailFrom(env, company, client.email.trim(), subject, write("own"), undefined, undefined, t.locale);
-    if (!result.sent) throw new Error(result.reason ?? "The notice wasn't sent.");
+    if (!result.sent) throw new Error(result.reason ?? msg("The notice wasn't sent."));
     await logMessage(admin, { company_id: company.id, client_id: client.id, channel: "email", subject, body: write("kept"), related_type: "invoice", related_id: invoice.id, external_id: key });
     return "sent";
   }
@@ -666,7 +666,7 @@ export async function sendAutopayNotice(env: Env, admin: Db, chargeId: string, s
     const to = client.phone;
     const result = await textWithStopLine(admin, company.id, to, body("own"), (text) => sendSms(env, { to, body: text, company: company.id }), { stopLine: t("Reply STOP to opt out.") });
     await noteRefusedText(admin, client, client.phone, result, company.id);
-    if (!result.sent) throw new Error(result.reason ?? "The notice wasn't sent.");
+    if (!result.sent) throw new Error(result.reason ?? msg("The notice wasn't sent."));
     await logMessage(admin, { company_id: company.id, client_id: client.id, channel: "sms", subject: null, body: body("kept"), related_type: "invoice", related_id: invoice.id, external_id: key });
     return "sent";
   }
@@ -717,7 +717,7 @@ export async function sendAutopayAgreed(env: Env, admin: Db, authorizationId: st
       return parts.join("\n\n");
     };
     const result = await emailFrom(env, company, who.email.trim(), subject, write("own"), undefined, undefined, t.locale);
-    if (!result.sent) throw new Error(result.reason ?? "The copy of the agreement wasn't sent.");
+    if (!result.sent) throw new Error(result.reason ?? msg("The copy of the agreement wasn't sent."));
     await logMessage(admin, { company_id: company.id, client_id: who.id, channel: "email", subject, body: write("kept"), related_type: "autopay", related_id: who.id, external_id: key });
     return "sent";
   }
@@ -726,7 +726,7 @@ export async function sendAutopayAgreed(env: Env, admin: Db, authorizationId: st
     const to = who.phone;
     const result = await textWithStopLine(admin, company.id, to, body("own"), (text) => sendSms(env, { to, body: text, company: company.id }), { stopLine: t("Reply STOP to opt out.") });
     await noteRefusedText(admin, who, who.phone, result, company.id);
-    if (!result.sent) throw new Error(result.reason ?? "The copy of the agreement wasn't sent.");
+    if (!result.sent) throw new Error(result.reason ?? msg("The copy of the agreement wasn't sent."));
     await logMessage(admin, { company_id: company.id, client_id: who.id, channel: "sms", subject: null, body: body("kept"), related_type: "autopay", related_id: who.id, external_id: key });
     return "sent";
   }

@@ -58,4 +58,17 @@ export default {
     "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu cuenta de Twilio y luego vuélvela a conectar en Aplicaciones → Twilio.",
   "Reminders and other texts won't reach anyone until it's fixed. Check your Quo workspace, then connect it again in Apps → Quo if its key changed.":
     "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu espacio de trabajo de Quo y luego vuélvelo a conectar en Aplicaciones → Quo si cambió su clave.",
+
+  // What a send says when its provider gave no reason of its own (services/autopay.ts, delivery.ts, subs.ts, subAccess.ts, sales.ts, installments.ts, bankLimit.ts, routes/messages.ts, email.ts)
+  "It wasn't sent": "No se envió",
+  "It wasn't sent.": "No se envió.",
+  "It couldn't be sent": "No se pudo enviar",
+  "The notice wasn't sent.": "No se envió el aviso.",
+  "The copy of the agreement wasn't sent.": "No se envió la copia del acuerdo.",
+  "The copy couldn't be sent.": "No se pudo enviar la copia.",
+  "The email didn't go out.": "El correo no salió.",
+  "The text didn't go out.": "El texto no salió.",
+  "The email didn't go.": "El correo no salió.",
+  "The text didn't go.": "El texto no salió.",
+  "Couldn't sign in to the mail server.": "No se pudo iniciar sesión en el servidor de correo.",
 } satisfies Catalog;

@@ -341,7 +341,7 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
     else {
       const went = delivery.went.map((person) => person.to).join(", ");
       const result = await email(to, `Your copy of what was sent to ${went}.\n\n${message(links.copy)}`).catch((error: unknown) => ({ sent: false, reason: error instanceof Error ? error.message : undefined }));
-      copy = result.sent ? { to, sent: true } : { to, sent: false, reason: result.reason || "The copy couldn't be sent." };
+      copy = result.sent ? { to, sent: true } : { to, sent: false, reason: result.reason || msg("The copy couldn't be sent.") };
     }
   }
   const first = delivery.failed[0];

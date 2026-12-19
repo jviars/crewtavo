@@ -9,6 +9,7 @@
  * after (20261113001620_started_payments_wait_before_sending.sql). An invoice the office sent by
  * hand in the moment since is never sent again: the send is called off instead.
  */
+import { msg } from "@crewtavo/core/i18n";
 import type { Env } from "../env";
 import { HttpError } from "../lib/http";
 import { reportError } from "../lib/monitoring";
@@ -43,9 +44,9 @@ export async function sendScheduledPayments(env: Env) {
       const channel = !client?.email && client?.phone ? "sms" : "email";
       const result = await sendInvoice({ db: admin, env, companyId: row.company_id, baseUrl }, row.invoice_id, { channel });
       sent = result.sent;
-      reason = result.sent ? null : (result.reason ?? "It wasn't sent");
+      reason = result.sent ? null : (result.reason ?? msg("It wasn't sent"));
     } catch (err) {
-      reason = err instanceof HttpError ? err.message : "It couldn't be sent";
+      reason = err instanceof HttpError ? err.message : msg("It couldn't be sent");
       if (!(err instanceof HttpError)) reportError(err, { task: "installments", invoice: row.invoice_id });
     }
     const { error: settleError } = await admin.rpc("installment_sent", { p_installment: row.id, p_sent: sent, ...(reason ? { p_error: reason } : {}) });

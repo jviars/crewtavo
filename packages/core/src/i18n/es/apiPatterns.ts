@@ -111,6 +111,7 @@ export const API_ERRORS: PatternTable = [
   ["Twilio couldn't change the number's settings (error {status}). Set it yourself in Twilio, with the address above.", "Twilio no pudo cambiar la configuración del número (error {status}). Configúralo tú en Twilio, con la dirección de arriba."],
   ["Quo couldn't check the key right now (error {status}). Try again in a minute.", "Quo no pudo revisar la clave en este momento (error {status}). Intenta de nuevo en un minuto."],
   ["Quo said: {said}", "Quo dijo: {said}"],
+  ["Quo answered {status}.", "Quo respondió {status}."],
   ["Meta said: {said}", "Meta dijo: {said}"],
   ["Lob refused this card: {said}", "Lob rechazó esta tarjeta: {said}"],
   ["Lob refused this card (error {status}).", "Lob rechazó esta tarjeta (error {status})."],

@@ -14,6 +14,7 @@ import { FileViewer } from "@/features/files/FileViewer";
 import { isAppPath, sanitizeHtml } from "@/lib/html";
 import { useSession } from "@/lib/session";
 import { useFailure, useFileLinks } from "./data";
+import { changeWords, detailName, detailValue, stepWords, summaryWords } from "./changeWords";
 import styles from "./assistant.module.css";
 import { t } from "@/lib/i18n";
 
@@ -205,7 +206,7 @@ function Steps({ answer, working }: { answer: ChatMessage; working: boolean }) {
   const [open, setOpen] = useState(false);
   const steps = answer.steps;
   if (!steps.length) return null;
-  const summary = working ? steps.at(-1)!.label : steps.length === 1 ? steps[0]!.label : t("{label} and {count} more", { label: steps[0]!.label, count: steps.length - 1 });
+  const summary = working ? stepWords(steps.at(-1)!) : steps.length === 1 ? stepWords(steps[0]!) : t("{label} and {count} more", { label: stepWords(steps[0]!), count: steps.length - 1 });
   return (
     <>
       <button type="button" className={styles.did} aria-expanded={open} onClick={() => setOpen(!open)} data-working={working || undefined}>
@@ -216,7 +217,7 @@ function Steps({ answer, working }: { answer: ChatMessage; working: boolean }) {
           {steps.map((step, i) => (
             <li key={i}>
               <Icon name={step.ok ? "check" : "alert"} size={14} />
-              {step.label}
+              {stepWords(step)}
             </li>
           ))}
         </ul>
@@ -247,20 +248,20 @@ function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: bo
       {changes.map((change) => (
         <div key={change.id} className={styles.change}>
           {several ? (
-            <input type="checkbox" className={styles.changeCheck} checked={picked.has(change.id)} onChange={() => flip(change.id)} aria-label={t("Make this change: {label}", { label: change.label })} />
+            <input type="checkbox" className={styles.changeCheck} checked={picked.has(change.id)} onChange={() => flip(change.id)} aria-label={t("Make this change: {label}", { label: changeWords(change) })} />
           ) : (
             <span className={styles.changeIcon}><Icon name={changeIcon(change.tool)} size={16} /></span>
           )}
           <div className={styles.changeBody}>
-            <div className={styles.changeTitle}>{change.label}</div>
+            <div className={styles.changeTitle}>{changeWords(change)}</div>
             {/* Its own words for the change, shown as its words: what will happen is the title and the lines under it, which Crewtavo wrote. */}
-            {change.summary && <div className={styles.changeSummary}>“{change.summary}”</div>}
+            {change.summary && <div className={styles.changeSummary}>“{summaryWords(change)}”</div>}
             {change.details.length > 0 && (
               <dl className={styles.lines}>
                 {change.details.map(([key, value]) => (
                   <div key={key} className={styles.line} data-long={value.length > 80 || undefined}>
-                    <dt>{key}</dt>
-                    <dd><Long text={value} /></dd>
+                    <dt>{detailName(key)}</dt>
+                    <dd><Long text={detailValue(key, value)} /></dd>
                   </div>
                 ))}
               </dl>
@@ -292,7 +293,7 @@ function Long({ text }: { text: string }) {
 
 function Settled({ change }: { change: ChatChange }) {
   // What it was (Crewtavo's name for it), then its own words for it.
-  const what = change.summary ? `${change.label}: “${change.summary}”` : change.label;
+  const what = change.summary ? `${changeWords(change)}: “${summaryWords(change)}”` : changeWords(change);
   if (change.state === "done")
     return (
       <li data-state="done">

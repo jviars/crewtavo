@@ -4,6 +4,7 @@
  * it reads as one line, "to Ana Smith, Bo Lee and 2 others", with every address behind it.
  */
 import { recipientNames } from "@crewtavo/core/recipients";
+import { inMyLanguage } from "@/lib/errors";
 import { t } from "@/lib/i18n";
 
 interface Person {
@@ -40,7 +41,7 @@ export function messagePeople(message: { direction: string; recipients?: unknown
     toFull: went.length ? went.map(full).join("\n") : null,
     // A send that reached nobody shows as not delivered already.
     missed: went.length && failed.length ? failed.map((p) => p.to).join(", ") : null,
-    why: [...new Set(failed.map((p) => p.reason).filter((reason): reason is string => typeof reason === "string" && reason.trim() !== ""))].join(" ") || null,
+    why: [...new Set(failed.map((p) => p.reason).filter((reason): reason is string => typeof reason === "string" && reason.trim() !== "").map(inMyLanguage))].join(" ") || null,
   };
 }
 

@@ -20,6 +20,7 @@
 import { CHAT_MAX_CHARS, chatPlainText, levelLabel, TAVO_NAME, TAVO_TOKEN, toEditable, type ChatTavo } from "@crewtavo/core";
 import { type ChatEvent, type ChatMessage } from "@crewtavo/core/assistantChat";
 import { formatter } from "@crewtavo/core/format";
+import { translator } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
@@ -133,7 +134,7 @@ async function answer(c: Context<AppEnv>, asked: ChatMessageOut, settings: TavoS
     } finally {
       letGo(id);
     }
-    await reply.finish(a, place, userId, stopped.aborted);
+    await reply.finish(a, place, userId, stopped.aborted, c.var.locale);
   } catch (error) {
     if (chatId) letGo(chatId);
     await reply.end(translateError(c.var.locale ?? "en", error instanceof HttpError ? error.message : NO_ANSWER), error);
@@ -263,11 +264,11 @@ class Reply {
   }
 
   /** It has answered (or is waiting for an OK): the last of its words, and a notification for the person who asked, unless they stopped it. */
-  async finish(answer: AnswerRow, place: Place, askerId: string, stopped: boolean) {
+  async finish(answer: AnswerRow, place: Place, askerId: string, stopped: boolean, locale?: string) {
     this.from(messageOf(answer));
     await this.write();
     if (this.gone || stopped) return;
-    await tell(this.admin, this.companyId, this.row, this.words(), place, askerId, this.tavo).catch((error) => reportError(error, { feature: "chat_tavo" }));
+    await tell(this.admin, this.companyId, this.row, this.words(), place, askerId, this.tavo, locale).catch((error) => reportError(error, { feature: "chat_tavo" }));
   }
 }
 
@@ -289,7 +290,7 @@ export function forChat(text: string, origin: string): string {
 }
 
 /** The person who asked hears that Tavo has answered them, as a reply to them would tell them (private.chat_notify_mentions). */
-async function tell(admin: Db, companyId: string, row: MessageRow, said: string, place: Place, askerId: string, tavo: ChatTavo) {
+async function tell(admin: Db, companyId: string, row: MessageRow, said: string, place: Place, askerId: string, tavo: ChatTavo, locale?: string) {
   const prefs = await admin.from("chat_channel_prefs").select("notify").eq("channel_id", row.channel_id).eq("user_id", askerId).maybeSingle();
   if (prefs.data?.notify === "nothing") return;
   const link = row.thread_root && !row.also_in_channel ? `/chat/${row.channel_id}?thread=${row.thread_root}&message=${row.id}` : `/chat/${row.channel_id}?message=${row.id}`;
@@ -300,7 +301,8 @@ async function tell(admin: Db, companyId: string, row: MessageRow, said: string,
     user_id: askerId,
     kind: "chat",
     title: place.direct ? `${TAVO_NAME} messaged you` : `${TAVO_NAME} replied to you in ${place.where}`,
-    body: words || tavo.changes.map((ch) => ch.label).join(", ") || null,
+    // With no words of its own, what it asked about or did, in the language of the person it is told to.
+    body: words || tavo.changes.map((ch) => translator(locale)(ch.label)).join(", ") || null,
     link,
   });
   if (error) throw dbError(error);
@@ -493,7 +495,7 @@ chatTavo.post("/chat/tavo/:id/decide", requireUser, requireCompany(), async (c) 
         letGo(chatId);
       }
       const place = await placeOf(c.var.db, row.channel_id);
-      await reply.finish(answer, place, c.var.userId, stopped.aborted);
+      await reply.finish(answer, place, c.var.userId, stopped.aborted, c.var.locale);
     })(),
   );
   return c.json({ ok: true });
