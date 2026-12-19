@@ -4,7 +4,7 @@ CREATE OR REPLACE FUNCTION public.answer_sub_offer(p_pay uuid, p_accept boolean,
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare p public.job_pay;
+declare p public.job_pay; v_change boolean; v_offered numeric; v_was numeric;
 begin
   if p_accept is null then
     raise exception 'Accept it or decline it.' using errcode = '22023';
@@ -21,7 +21,23 @@ begin
   if not found then
     return false;
   end if;
-  perform private.sub_offer_answer(p.id, p_accept, p_reason, (select auth.uid()));
+  v_change := p.accepted_snapshot is not null;
+  v_offered := p.total;
+  v_was := (p.accepted_snapshot ->> 'total')::numeric;
+  if p_accept then
+    -- Agreed: job_pay_status_change puts their sign-ins on the visits it covers.
+    update public.job_pay
+    set status = 'accepted', offer_outcome = 'accepted', answered_at = now(), answered_by = (select auth.uid()), decline_reason = null,
+      accepted_snapshot = private.job_pay_snapshot(id)
+    where id = p.id;
+  else
+    update public.job_pay
+    set status = case when v_change then 'accepted' else 'declined' end, offer_outcome = 'declined', answered_at = now(),
+      answered_by = (select auth.uid()), decline_reason = nullif(btrim(p_reason), '')
+    where id = p.id;
+  end if;
+  select * into p from public.job_pay where id = p_pay;
+  perform private.sub_offer_told(p, case when p_accept then 'accepted' else 'declined' end, v_change, v_offered, v_was);
   return true;
 end $$;
 

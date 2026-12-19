@@ -3,7 +3,6 @@ import type { Context } from "hono";
 import type { AppEnv } from "../env";
 import { processAutomations } from "../services/automations";
 import { processCampaigns } from "../services/campaigns";
-import { deliverConnectionOutbox } from "../services/connections";
 import { processPostcards } from "../services/postcards";
 import { deliverWebhooks } from "../services/webhooks";
 import { appUrl } from "./http";
@@ -58,27 +57,4 @@ export function kickWebhooks(c: Context<AppEnv>, companyId: string) {
   if (now - (lastWebhookKick.get(companyId) ?? 0) < 1000) return;
   lastWebhookKick.set(companyId, now);
   runInBackground(c, deliverWebhooks(c.env, { companyId, limit: 20 }));
-}
-
-let connectionsSending = false;
-let connectionsAgain = false;
-
-/** Send what's waiting for connected businesses now (something was just queued), not at the next minute: one round at a time, and once more if more came meanwhile. */
-export function kickConnections(c: Context<AppEnv>) {
-  if (connectionsSending) {
-    connectionsAgain = true;
-    return;
-  }
-  connectionsSending = true;
-  const round = async () => {
-    try {
-      do {
-        connectionsAgain = false;
-        await deliverConnectionOutbox(c.env, undefined, Date.now() + 15_000);
-      } while (connectionsAgain);
-    } finally {
-      connectionsSending = false;
-    }
-  };
-  runInBackground(c, round());
 }

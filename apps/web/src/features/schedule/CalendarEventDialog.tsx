@@ -46,8 +46,8 @@ export const timedOn = (e: CalendarEvent, date: string) => !e.all_day && Boolean
 
 /**
  * An event's title as the schedule shows it. Crewtavo saves "Busy" for an event whose details aren't
- * shared (a calendar with details off, a connected business's free/busy): that one is said in the
- * reader's language, while a title someone wrote stays as written.
+ * shared (a calendar with details off): that one is said in the reader's language, while a title
+ * someone wrote stays as written.
  */
 export const eventTitle = (e: Pick<CalendarEvent, "title">) => (e.title === "Busy" ? t("Busy") : e.title);
 

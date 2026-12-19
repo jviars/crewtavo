@@ -26,7 +26,7 @@ import { translateError } from "@crewtavo/core/i18n/patterns";
 
 export interface CalendarSource {
   id: string;
-  kind: "ics" | "google" | "file" | "connection";
+  kind: "ics" | "google" | "file";
   app: string;
   name: string;
   color: string | null;

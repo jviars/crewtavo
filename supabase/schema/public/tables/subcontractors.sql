@@ -17,7 +17,6 @@ CREATE TABLE public.subcontractors (
     created_by uuid DEFAULT auth.uid(),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    connection_id uuid,
     CONSTRAINT subcontractors_address_check CHECK (((jsonb_typeof(address) = 'object'::text) AND (length((address)::text) <= 2000))),
     CONSTRAINT subcontractors_contact_name_check CHECK ((length(contact_name) <= 120)),
     CONSTRAINT subcontractors_email_check CHECK (((length(email) <= 254) AND (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'::text))),
@@ -28,8 +27,6 @@ CREATE TABLE public.subcontractors (
     CONSTRAINT subcontractors_trade_check CHECK ((length(trade) <= 80))
 );
 
-COMMENT ON COLUMN public.subcontractors.connection_id IS 'The connection with this sub''s own Crewtavo: their offers go there too, and their answers come from there. Set by the server only.';
-
 ALTER TABLE ONLY public.subcontractors
     ADD CONSTRAINT subcontractors_company_id_id_key UNIQUE (company_id, id);
 
@@ -37,8 +34,6 @@ ALTER TABLE ONLY public.subcontractors
     ADD CONSTRAINT subcontractors_pkey PRIMARY KEY (id);
 
 CREATE INDEX subcontractors_company_idx ON public.subcontractors USING btree (company_id, active, name);
-
-CREATE UNIQUE INDEX subcontractors_connection_idx ON public.subcontractors USING btree (connection_id) WHERE (connection_id IS NOT NULL);
 
 CREATE INDEX subcontractors_email_key_idx ON public.subcontractors USING btree (private.email_key(email)) WHERE active;
 
@@ -48,12 +43,7 @@ ALTER TABLE ONLY public.subcontractors
     ADD CONSTRAINT subcontractors_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.subcontractors
-    ADD CONSTRAINT subcontractors_connection_fkey FOREIGN KEY (company_id, connection_id) REFERENCES public.connections(company_id, id) ON DELETE SET NULL (connection_id);
-
-ALTER TABLE ONLY public.subcontractors
     ADD CONSTRAINT subcontractors_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;
-
-CREATE TRIGGER connection_guard BEFORE INSERT OR UPDATE OF connection_id ON public.subcontractors FOR EACH ROW EXECUTE FUNCTION private.subcontractor_connection_guard();
 
 CREATE TRIGGER pay_guard BEFORE DELETE ON public.subcontractors FOR EACH ROW EXECUTE FUNCTION private.job_pay_record_guard();
 

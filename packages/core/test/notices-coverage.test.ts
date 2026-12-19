@@ -24,15 +24,19 @@ import { NOTICE_WORDS, NOTICES, SERVER_NOTICES } from "../src/i18n/es/notices";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations", import.meta.url));
 
-/** The newest definition of every function, as written (quotes still doubled), the last one in the newest file that has it. */
+/** The newest definition of every function, as written (quotes still doubled), the last one in the newest file that has it. A function dropped since has none. */
 function newestFunctions(): Map<string, string> {
   const found = new Map<string, string>();
   for (const file of fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
     const text = fs.readFileSync(`${MIGRATIONS}/${file}`, "utf8");
-    for (const m of text.matchAll(/create (?:or replace )?function ((?:public|private)\.\w+)\(/g)) {
+    for (const m of text.matchAll(/(create (?:or replace )?|drop )function (?:if exists )?((?:public|private)\.\w+)\(/g)) {
+      if (m[1] === "drop ") {
+        found.delete(m[2]!);
+        continue;
+      }
       const open = text.indexOf("$$", m.index);
       if (open < 0) continue;
-      found.set(m[1]!, text.slice(m.index, text.indexOf("$$", open + 2)));
+      found.set(m[2]!, text.slice(m.index, text.indexOf("$$", open + 2)));
     }
   }
   return found;
@@ -170,7 +174,6 @@ describe("every notification the database writes for the team has its Spanish", 
       "public.note_sending": "its words are the server's (lib/notify.ts): SERVER_NOTICES email_failing and texts_failing",
       "public.note_review_access": "its words are the server's (services/googleReviews.ts): SERVER_NOTICES review_access",
       "public.note_meta_access": "its words are the server's (services/social.ts): SERVER_NOTICES social_failed",
-      "public.tell_connection_people": "its words are the server's (services/connections.ts, connectionWork.ts): SERVER_NOTICES connection",
     };
     const missing = direct.filter((name) => !named.has(name) && !NOT_NAMED[name]);
     expect(missing, "functions that insert into notifications and have no group in NOTICES").toEqual([]);

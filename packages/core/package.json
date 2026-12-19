@@ -106,7 +106,6 @@
     "./postcards": "./src/postcards.ts",
     "./showcases": "./src/showcases.ts",
     "./guideShares": "./src/guideShares.ts",
-    "./connections": "./src/connections.ts",
     "./reviewCompare": "./src/reviewCompare.ts",
     "./i18n": "./src/i18n/index.ts",
     "./i18n/patterns": "./src/i18n/patterns.ts",

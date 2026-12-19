@@ -617,7 +617,6 @@ describe("every place the API writes a notification is held here", () => {
       "services/address.ts": 1, // info: the new address
       "services/automations.ts": 1, // the notify action: a rule's own words
       "services/backups.ts": 1, // hosting: a failed backup
-      "services/connectionWork.ts": 1, // connection: what a connected business sent, offered, paid, took on or turned down (es/notices.ts, the connection group)
       "services/hosting.ts": 1, // hosting: Railway's warnings
       "services/inboundTexts.ts": 1, // client: tellOffice
       "services/quoteDrafts.ts": 1, // quote: a draft is ready

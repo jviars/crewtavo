@@ -109,8 +109,6 @@ ALTER TABLE ONLY public.job_pay
 
 CREATE TRIGGER agreed_back AFTER UPDATE OF status ON public.job_pay FOR EACH ROW WHEN (((old.status = 'offered'::text) AND (new.status = 'accepted'::text) AND (old.accepted_snapshot IS NOT NULL) AND (new.offer_outcome = ANY (ARRAY['declined'::text, 'expired'::text, 'withdrawn'::text])))) EXECUTE FUNCTION private.job_pay_agreed_back();
 
-CREATE TRIGGER connection_offer AFTER UPDATE ON public.job_pay FOR EACH ROW WHEN (((new.subcontractor_id IS NOT NULL) AND ((((((((old.status IS DISTINCT FROM new.status) OR (old.total IS DISTINCT FROM new.total)) OR (old.respond_by IS DISTINCT FROM new.respond_by)) OR (old.offer_round IS DISTINCT FROM new.offer_round)) OR (old.notes IS DISTINCT FROM new.notes)) OR (old.earned_on IS DISTINCT FROM new.earned_on)) OR (old.paid_at IS DISTINCT FROM new.paid_at)) OR (old.paid_amount IS DISTINCT FROM new.paid_amount)))) EXECUTE FUNCTION private.connection_offer_on_pay();
-
 CREATE TRIGGER costs_changed AFTER INSERT OR DELETE ON public.job_pay FOR EACH ROW EXECUTE FUNCTION private.note_job_costs_changed();
 
 CREATE TRIGGER costs_changed_update AFTER UPDATE OF job_id, status, total, paid_amount ON public.job_pay FOR EACH ROW EXECUTE FUNCTION private.note_job_costs_changed();

@@ -446,20 +446,6 @@ insert into public.autopay_charges (company_id, client_id, job_id, bill, invoice
 insert into public.time_entries (company_id, user_id, visit_id, job_id, category, started_at, ended_at, in_place) values
   (:'co', 'd1070000-0000-0000-0000-000000000004', :'v1', :'j1', 'visit', now() - interval '2 hours', now() - interval '1 hour', '{"lat": 37.27, "lng": -79.94}')
   returning id as cy_entry \gset
--- A connection with another business's own Crewtavo, and what passed over it: a client sent on, a
--- message, an offer of work, the queue to them and what came from them
--- (20261219000000_connected_businesses.sql and after): the server's alone, never a sub's.
-insert into public.connections (company_id, status, peer_url, peer_id, peer_company, peer_name, secret_sealed, allow, active_at)
-  values (:'co', 'active', 'https://partner.example.com', gen_random_uuid(), gen_random_uuid(), 'Partner Roofing', 'v1.sealed', '{referrals,messages}', now())
-  returning id as partner \gset
-insert into public.connection_referrals (company_id, connection_id, direction, remote_id, client, title)
-  values (:'co', :'partner', 'received', gen_random_uuid(), '{"name": "Passed-on client"}', 'New roof');
-insert into public.connection_messages (company_id, connection_id, direction, remote_id, body, author_name)
-  values (:'co', :'partner', 'in', gen_random_uuid(), 'Can you take a job Tuesday?', 'Partner office');
-insert into public.connection_offers (company_id, connection_id, remote_pay_id, as_of, status, state)
-  values (:'co', :'partner', gen_random_uuid(), now(), 'offered', '{"round": 1, "city": "Roanoke"}');
-insert into public.connection_outbox (company_id, connection_id, type, data) values (:'co', :'partner', 'message.new', '{"body": "Yes"}');
-insert into public.connection_received (connection_id, message_id) values (:'partner', gen_random_uuid());
 
 \o
 \echo 'Subcontractors shut out by default'
