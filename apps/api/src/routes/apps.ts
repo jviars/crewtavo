@@ -3,6 +3,7 @@ import { ADMINS, weatherSourceOf, type Role } from "@crewtavo/core";
 import { phoneDisplay } from "@crewtavo/core/phone";
 import { marketingOn } from "@crewtavo/core/marketing";
 import { formatter } from "@crewtavo/core/format";
+import { languageChoice, msg } from "@crewtavo/core/i18n";
 import { projectNumber } from "@crewtavo/core/reviews";
 import { websiteOf } from "@crewtavo/core/website";
 import { Hono, type Context } from "hono";
@@ -21,7 +22,7 @@ import { checkTwilio, companyTwilio, forgetTwilio, serverTwilio, setSmsWebhook, 
 import { deleteQuoWebhook, forgetQuo, type QuoSettings } from "../lib/quo";
 import { quoState } from "./quo";
 import { adminClient, type Db } from "../lib/supabase";
-import { aiChoice, askerOf, checkAnthropicKey, complete, countAiAsk, teamPlans, type OpenAiSettings } from "../services/ai";
+import { aiAvailable, aiChoice, askerOf, checkAnthropicKey, complete, countAiAsk, teamPlans, type OpenAiSettings } from "../services/ai";
 import { analyticsSettings } from "../services/analytics";
 import { AbcProblem, chooseAbcAccount, connectAbc, settingsOf as abcSettingsOf } from "../integrations/abcSupply";
 import { describeAccount, retryAccounting } from "../integrations/accounting";
@@ -980,7 +981,7 @@ apps.post("/ai/rewrite", requireUser, requireCompany(), async (c) => {
     asker: askerOf(c),
     system:
       "You edit short messages a home-services business sends to its customers. Return only the rewritten message, " +
-      "with no preamble. Never add prices, dates or promises that aren't in the original.",
+      "with no preamble. Never add prices, dates or promises that aren't in the original. Write it in the same language as the message.",
     prompt: `Instruction: ${body.instruction}\n\nMessage:\n${body.text}`,
     effort: "low",
     maxTokens: 1500,
@@ -988,15 +989,75 @@ apps.post("/ai/rewrite", requireUser, requireCompany(), async (c) => {
   return c.json({ text });
 });
 
+/** The {{placeholders}} in some text, sorted: what a translation has to keep exactly. */
+const placeholdersOf = (text: string) => (text.match(/\{\{[^{}]*\}\}/g) ?? []).sort();
+const samePlaceholders = (a: string, b: string) => JSON.stringify(placeholdersOf(a)) === JSON.stringify(placeholdersOf(b));
+
+/**
+ * A message's Spanish version, from its English: for the Spanish tab of an automation or a review
+ * request. Only while people may choose Spanish. Nothing is saved here: the person reads it over,
+ * and saves it with the page's own Save.
+ */
+apps.post("/ai/translate", requireUser, requireCompany(), async (c) => {
+  if (!languageChoice()) throw new HttpError(404, msg("Not found."));
+  const body = await readJson(c, z.object({ text: z.string().trim().min(1).max(20000), subject: z.string().trim().max(200).optional() }));
+  const subject = body.subject || undefined;
+  await countAiAsk(c.env, c.var.companyId, c.var.userId);
+  const reply = await complete(c.env, {
+    asker: askerOf(c),
+    system:
+      "You translate a message a home-services business sends to its clients from English into Spanish. " +
+      "Write plain Latin American Spanish, as a US business writes to its clients, with usted. " +
+      "Keep every {{placeholder}} exactly as written, in English, with its double braces. Keep line breaks, links, prices, dates and names. " +
+      (subject ? 'Reply with JSON only: {"subject": "...", "text": "..."}.' : 'Reply with JSON only: {"text": "..."}, with no subject.'),
+    prompt: subject ? `Subject: ${subject}\n\nMessage:\n${body.text}` : `Message:\n${body.text}`,
+    effort: "low",
+    maxTokens: 4000,
+  });
+  const match = reply.match(/\{[\s\S]*\}/);
+  let parsed: { subject?: unknown; text?: unknown };
+  try {
+    parsed = JSON.parse(match ? match[0] : reply) as { subject?: unknown; text?: unknown };
+    if (typeof parsed.text !== "string" || !parsed.text.trim() || (subject && (typeof parsed.subject !== "string" || !parsed.subject.trim()))) throw new Error("incomplete");
+  } catch {
+    throw new HttpError(502, msg("The AI's translation came back in an unexpected shape. Try again."));
+  }
+  const text = (parsed.text as string).trim();
+  const translatedSubject = subject ? (parsed.subject as string).trim() : undefined;
+  // A renamed placeholder would send a broken email or text to a client: the translation isn't used.
+  if (!samePlaceholders(body.text, text) || (subject && !samePlaceholders(subject, translatedSubject!))) {
+    throw new HttpError(502, msg("The translation changed the message's placeholders, so it wasn't used. Try again."));
+  }
+  return c.json(translatedSubject ? { text, subject: translatedSubject } : { text });
+});
+
 /** Answer a question using only the company's SOPs, with numbered citations. */
 apps.post("/kb/ask", requireUser, requireCompany(), async (c) => {
   const body = await readJson(c, z.object({ question: z.string().trim().min(3).max(500) }));
   // Guides with any of the question's words, best matches first: a whole question rarely has every word in one guide.
-  const { data, error } = await c.var.db.rpc("search_sops", { p_company: c.var.companyId, p_query: body.question, p_limit: 4, p_any: true });
-  if (error) throw dbError(error);
-  const hits = (data ?? []) as Array<{ id: string; title: string; body_text: string }>;
-  if (!hits.length) return c.json({ answer: "I couldn't find a guide that covers that. Try different words, or ask the office.", sources: [] });
-  // Counted only now: a question no guide covers never reaches the AI.
+  const search = async (query: string) => {
+    const { data, error } = await c.var.db.rpc("search_sops", { p_company: c.var.companyId, p_query: query, p_limit: 4, p_any: true });
+    if (error) throw dbError(error);
+    return (data ?? []) as Array<{ id: string; title: string; body_text: string }>;
+  };
+  const spanish = c.var.locale === "es";
+  let hits = await search(body.question);
+  // The guides are searched as English words: a Spanish question that finds nothing is asked again in English.
+  if (!hits.length && spanish && (await aiAvailable(c.env, adminClient(c.env), askerOf(c)))) {
+    await countAiAsk(c.env, c.var.companyId, c.var.userId);
+    const english = (
+      await complete(c.env, {
+        asker: askerOf(c),
+        system: "Translate this question into English for a keyword search of how-to guides. Reply with the English question only.",
+        prompt: body.question,
+        effort: "low",
+        maxTokens: 200,
+      })
+    ).trim();
+    if (english) hits = await search(english);
+  }
+  if (!hits.length) return c.json({ answer: c.var.t(msg("I couldn't find a guide that covers that. Try different words, or ask the office.")), sources: [] });
+  // Counted only now: a question no guide covers never reaches the AI. (A Spanish question asked in English first was counted for that ask too: this is the answer.)
   await countAiAsk(c.env, c.var.companyId, c.var.userId);
 
   const excerpts = hits.map((h, i) => `[${i + 1}] ${h.title}\n${h.body_text.slice(0, 6000)}`).join("\n\n");
@@ -1004,7 +1065,8 @@ apps.post("/kb/ask", requireUser, requireCompany(), async (c) => {
     asker: askerOf(c),
     system:
       "You answer questions for a field-service crew using only the SOP excerpts provided. Cite sources inline as [1], [2]. " +
-      "If the excerpts don't answer the question, say so plainly. Keep answers short and practical; safety steps come first.",
+      "If the excerpts don't answer the question, say so plainly. Keep answers short and practical; safety steps come first." +
+      (spanish ? " Answer in Spanish, with tú, even when the excerpts are in English." : ""),
     prompt: `SOP excerpts:\n${excerpts}\n\nQuestion: ${body.question}`,
     effort: "low",
     maxTokens: 1500,

@@ -343,7 +343,7 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
   try {
     await tidy(c, p, rows);
     const context = body.context ?? null;
-    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context });
+    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context, locale: c.var.locale });
     const question = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "user", text: body.text, context, note, files } as never).select("*").single();
     if (question.error) throw dbError(question.error);
     const answer = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "assistant", reply_to: question.data.id, state: "working", model: p.model.id }).select("*").single();
@@ -383,7 +383,7 @@ assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), as
   try {
     // Asked again with what's chosen now: the question's note says so, and what the earlier tries already changed.
     const already = rows.filter((r) => r.reply_to === question.id).flatMap((r) => r.steps.filter((s) => s.changed && s.ok).map((s) => s.label));
-    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: question.context, already: already.slice(0, 40) });
+    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: question.context, already: already.slice(0, 40), locale: c.var.locale });
     const updated = await p.admin.from("assistant_messages").update({ note }).eq("id", question.id);
     if (updated.error) throw dbError(updated.error);
     question.note = note;

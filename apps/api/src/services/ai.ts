@@ -17,6 +17,7 @@
  * A company that only ever added a Claude key, or none, and whose people connected no plan, gets
  * exactly what it had before OpenAI could be used at all.
  */
+import { msg } from "@crewtavo/core/i18n";
 import Anthropic from "@anthropic-ai/sdk";
 import { ADMINS, type Permission, type Role } from "@crewtavo/core";
 import { serviceUrl, type Env } from "../env";
@@ -156,15 +157,15 @@ export async function checkAnthropicKey(env: Env, apiKey: string): Promise<strin
     await client.models.retrieve(aiModel(env));
     return null;
   } catch (error) {
-    if (error instanceof Anthropic.AuthenticationError) return "Anthropic turned the Claude key down. Check that it was copied correctly on the Apps page, or make a new one in the Claude Console.";
+    if (error instanceof Anthropic.AuthenticationError) return msg("Anthropic turned the Claude key down. Check that it was copied correctly on the Apps page, or make a new one in the Claude Console.");
     if (noSuchModel(error)) return cantUseModel(env);
-    if (error instanceof Anthropic.RateLimitError) return "Anthropic is busy right now. Try again in a minute.";
-    return "Crewtavo couldn't reach Anthropic to check the Claude key. Try again in a minute.";
+    if (error instanceof Anthropic.RateLimitError) return msg("Anthropic is busy right now. Try again in a minute.");
+    return msg("Crewtavo couldn't reach Anthropic to check the Claude key. Try again in a minute.");
   }
 }
 
 /** With no key of the company's and none on the server. */
-export const NO_AI = "AI isn't turned on yet. An admin can add a Claude or OpenAI key on the Apps page.";
+export const NO_AI = msg("AI isn't turned on yet. An admin can add a Claude or OpenAI key on the Apps page.");
 
 /**
  * Whether the service that answers for the company by itself works, asked of that service before a
@@ -254,7 +255,7 @@ async function readWithClaude(env: Env, admin: Db, asker: Asker, apiKey: string,
     });
     await recordAiUse(admin, asker, response.model, claudeTokens(response.usage));
     if (response.stop_reason === "refusal") throw new HttpError(422, DECLINED_FILE);
-    if (response.stop_reason === "max_tokens") throw new HttpError(502, "The AI's answer was cut off before it finished.");
+    if (response.stop_reason === "max_tokens") throw new HttpError(502, msg("The AI's answer was cut off before it finished."));
     const text = response.content
       .filter((block): block is Anthropic.Beta.BetaTextBlock => block.type === "text")
       .map((block) => block.text)
@@ -264,8 +265,8 @@ async function readWithClaude(env: Env, admin: Db, asker: Asker, apiKey: string,
     return text;
   } catch (error) {
     if (error instanceof HttpError) throw error;
-    if (error instanceof Anthropic.APIConnectionTimeoutError) throw new HttpError(504, "Reading it took too long.");
-    if (error instanceof Anthropic.AuthenticationError) throw new HttpError(502, "The Claude key on the Apps page didn't work. Check that it was copied correctly.");
+    if (error instanceof Anthropic.APIConnectionTimeoutError) throw new HttpError(504, msg("Reading it took too long."));
+    if (error instanceof Anthropic.AuthenticationError) throw new HttpError(502, msg("The Claude key on the Apps page didn't work. Check that it was copied correctly."));
     if (noSuchModel(error)) throw new HttpError(502, cantUseModel(env));
     if (error instanceof Anthropic.RateLimitError) throw new HttpError(429, BUSY);
     if (error instanceof Anthropic.APIError) throw new HttpError(502, HAD_A_PROBLEM);
@@ -304,7 +305,7 @@ async function completeWithClaude(env: Env, admin: Db, asker: Asker, apiKey: str
     return text;
   } catch (error) {
     if (error instanceof HttpError) throw error;
-    if (error instanceof Anthropic.AuthenticationError) throw new HttpError(502, "The Claude key on the Apps page didn't work. Check that it was copied correctly.");
+    if (error instanceof Anthropic.AuthenticationError) throw new HttpError(502, msg("The Claude key on the Apps page didn't work. Check that it was copied correctly."));
     if (noSuchModel(error)) throw new HttpError(502, cantUseModel(env));
     if (error instanceof Anthropic.RateLimitError) throw new HttpError(429, BUSY);
     if (error instanceof Anthropic.APIError) throw new HttpError(502, HAD_A_PROBLEM);
@@ -313,12 +314,12 @@ async function completeWithClaude(env: Env, admin: Db, asker: Asker, apiKey: str
 }
 
 // What people are told, the same whichever service answered.
-export const DECLINED = "The AI declined that request. Try rephrasing it.";
-const DECLINED_FILE = "The AI declined to read that file.";
-export const CUT_OFF = "The AI's answer was cut off before it finished. Try again, or ask for something shorter.";
-const EMPTY = "The AI returned an empty answer. Try again.";
-export const BUSY = "The AI is busy right now. Try again in a minute.";
-export const HAD_A_PROBLEM = "The AI service had a problem. Try again.";
+export const DECLINED = msg("The AI declined that request. Try rephrasing it.");
+const DECLINED_FILE = msg("The AI declined to read that file.");
+export const CUT_OFF = msg("The AI's answer was cut off before it finished. Try again, or ask for something shorter.");
+const EMPTY = msg("The AI returned an empty answer. Try again.");
+export const BUSY = msg("The AI is busy right now. Try again in a minute.");
+export const HAD_A_PROBLEM = msg("The AI service had a problem. Try again.");
 
 // ---------------------------------------------------------------------------------------------
 // OpenAI, with the company's key
@@ -330,17 +331,17 @@ export const HAD_A_PROBLEM = "The AI service had a problem. Try again.";
  */
 export function answerProblem(problem: OpenAiProblem, ask: { file?: unknown }): HttpError | null {
   if (problem.kind === "declined") return new HttpError(422, ask.file ? DECLINED_FILE : DECLINED);
-  if (problem.kind === "cut_off") return new HttpError(502, ask.file ? "The AI's answer was cut off before it finished." : CUT_OFF);
+  if (problem.kind === "cut_off") return new HttpError(502, ask.file ? msg("The AI's answer was cut off before it finished.") : CUT_OFF);
   if (problem.kind === "empty") return new HttpError(502, EMPTY);
-  if (problem.kind === "timeout") return new HttpError(504, ask.file ? "Reading it took too long." : "The AI took too long to answer. Try again.");
+  if (problem.kind === "timeout") return new HttpError(504, ask.file ? msg("Reading it took too long.") : msg("The AI took too long to answer. Try again."));
   return null;
 }
 
 function keyProblem(problem: OpenAiProblem, ask: Ask, model: string): HttpError {
   const about = answerProblem(problem, ask);
   if (about) return about;
-  if (problem.kind === "key") return new HttpError(502, "The OpenAI key on the Apps page didn't work. Check that it was copied correctly.");
-  if (problem.kind === "usage_limit") return new HttpError(502, "The OpenAI key on the Apps page is out of credit or at its spending limit. Add credit at platform.openai.com, then try again.");
+  if (problem.kind === "key") return new HttpError(502, msg("The OpenAI key on the Apps page didn't work. Check that it was copied correctly."));
+  if (problem.kind === "usage_limit") return new HttpError(502, msg("The OpenAI key on the Apps page is out of credit or at its spending limit. Add credit at platform.openai.com, then try again."));
   if (problem.kind === "model") return new HttpError(502, `The OpenAI key can't use ${model}. Pick another model under Apps → ChatGPT.`);
   if (problem.kind === "unsupported") return new HttpError(502, `${model} can't do that. Pick another model under Apps → ChatGPT.`);
   if (problem.kind === "busy") return new HttpError(429, BUSY);
@@ -362,7 +363,7 @@ async function askOpenAiKey(env: Env, admin: Db, asker: Asker, ai: Extract<Compa
   const companyId = asker.companyId;
   let settings = ai.settings;
   const picked = pickModel(env, settings.models ?? [], settings.model) ?? settings.model;
-  if (!picked) throw new HttpError(502, "Pick a model for your OpenAI key under Apps → ChatGPT.");
+  if (!picked) throw new HttpError(502, msg("Pick a model for your OpenAI key under Apps → ChatGPT."));
   let model: string = picked;
   let effort: OpenAiAsk["effort"] = settings.no_effort?.includes(model) ? null : ask.effort;
   let strict = true;
@@ -408,10 +409,10 @@ async function askOpenAiKey(env: Env, admin: Db, asker: Asker, ai: Extract<Compa
 /** What a person is told when their own plan can't answer and the company has no key to answer instead. */
 const PLAN_SAYS = {
   usage_limit: () => new HttpError(429, `Usage limit reached. Review your plan or this app's limit in ChatGPT settings: ${USAGE_URL}`),
-  sign_in: () => new HttpError(409, "Your ChatGPT sign-in has ended. Sign in again under Settings → AI assistants."),
+  sign_in: () => new HttpError(409, msg("Your ChatGPT sign-in has ended. Sign in again under Settings → AI assistants.")),
   not_eligible: () => new HttpError(409, `Your ChatGPT plan can't be used here. ${ELIGIBLE}`),
-  unsupported: () => new HttpError(422, "Your ChatGPT plan can't do that here. An admin can add a Claude or OpenAI key on the Apps page for it."),
-  unavailable: () => new HttpError(503, "ChatGPT couldn't be reached. Try again in a minute."),
+  unsupported: () => new HttpError(422, msg("Your ChatGPT plan can't do that here. An admin can add a Claude or OpenAI key on the Apps page for it.")),
+  unavailable: () => new HttpError(503, msg("ChatGPT couldn't be reached. Try again in a minute.")),
 };
 
 /**

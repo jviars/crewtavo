@@ -112,7 +112,7 @@ async function answer(c: Context<AppEnv>, asked: ChatMessageOut, settings: TavoS
     // Read as the person who asked: what they can't see in the chat, it doesn't either.
     const thread = await threadOf(c.var.db, companyId, asked, p.company.timezone);
     const note = [
-      questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: null }),
+      questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: null, locale: c.var.locale }),
       ...chatNote(p.name || "the person", place),
     ].join("\n");
     const chat = await p.admin.from("assistant_chats").insert({ company_id: companyId, user_id: userId, title: `Team chat: ${place.title}`.slice(0, 80), chat_message: reply.id }).select("id").single();

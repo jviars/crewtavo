@@ -71,7 +71,7 @@ import { useSettingsSaver } from "./useSettingsSaver";
 import { Select } from "@/components/ui/Select";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { T, languageChoice, msg, t } from "@/lib/i18n";
-import { LanguageTabs, SpanishEditNote, SpanishNote, type MessageLanguage } from "../automations/LanguageTabs";
+import { LanguageTabs, SpanishEditNote, SpanishNote, TranslateButton, type MessageLanguage } from "../automations/LanguageTabs";
 
 /** Email, Text, Both: the same order wherever a review ask's channel is picked. */
 const CHANNELS: Array<{ value: AskChannel; label: string }> = [
@@ -451,6 +451,7 @@ function ReviewLink({ google }: { google: GoogleState | undefined }) {
           <div className="stack-sm">
             <LanguageTabs value={lang} onChange={setLang} />
             {spanish && <SpanishNote />}
+            {spanish && canSave && <TranslateButton english={{ text: message }} spanish={{ text: messageEs }} onFill={(es) => setMessageEs(es.text)} />}
             {!spanish && <SpanishEditNote show={Boolean(messageEs.trim())} />}
             <MessageField label={t("Message")} value={spanish ? messageEs : message} onChange={spanish ? setMessageEs : setMessage} tokens={REVIEW_TOKENS} maxLength={1000} minHeight={132} disabled={!canSave}
               hint={<>{t("{{link}} is replaced with your review link. Texts end with “{stop}” unless yours already says how, like “Reply STOP”.", { stop: t(STOP_LINE) })} {t(REVIEW_ASK_RULES)} <a href={REVIEW_ASK_POLICY_URL} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>{t("Google's policy")}</a></>} />

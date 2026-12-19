@@ -44,7 +44,7 @@ import { DetailColumns, DetailHeader } from "@/components/ui/DetailPage";
 import { Menu } from "@/components/ui/Menu";
 import { BackLink } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
-import { LanguageTabs, SpanishEditNote, SpanishNote, type MessageLanguage } from "./LanguageTabs";
+import { LanguageTabs, SpanishEditNote, SpanishNote, TranslateButton, type MessageLanguage } from "./LanguageTabs";
 import { languageChoice, msg, T, t } from "@/lib/i18n";
 import { DetailSkeleton } from "@/components/ui/Skeleton";
 import { NoAccess, PageError } from "@/components/ui/States";
@@ -600,6 +600,7 @@ function ActionEditor({ index, count, subject, verb, campaign = false, lang, onL
         <>
           <LanguageTabs value={lang} onChange={setLang} />
           {spanish && <SpanishNote />}
+          {spanish && value.type === "send_email" && <TranslateButton english={{ subject: value.subject, text: value.body }} spanish={{ subject: value.es?.subject, text: value.es?.body ?? "" }} onFill={(es) => onChange(setSpanish(value, { subject: es.subject ?? "", body: es.text }))} />}
           {!spanish && <SpanishEditNote show={hasSpanish} />}
           <Field label={t("Subject")}><input ref={titleRef} className="input" value={spanish ? value.es?.subject ?? "" : value.subject} maxLength={200} onFocus={() => setTarget("title")} onChange={(e) => onChange(spanish ? setSpanish(value, { subject: e.target.value }) : { ...value, subject: e.target.value })} /></Field>
           <Field label={t("Message")}><textarea ref={bodyRef} className="textarea" style={{ minHeight: 140 }} value={spanish ? value.es?.body ?? "" : value.body} maxLength={8000} onFocus={() => setTarget("body")} onChange={(e) => onChange(spanish ? setSpanish(value, { body: e.target.value }) : { ...value, body: e.target.value })} /></Field>
@@ -613,6 +614,7 @@ function ActionEditor({ index, count, subject, verb, campaign = false, lang, onL
         <>
           <LanguageTabs value={lang} onChange={setLang} />
           {spanish && <SpanishNote />}
+          {spanish && value.type === "send_sms" && <TranslateButton english={{ text: value.body }} spanish={{ text: value.es?.body ?? "" }} onFill={(es) => onChange(setSpanish(value, { body: es.text }))} />}
           {!spanish && <SpanishEditNote show={hasSpanish} />}
           {(() => {
             const text = spanish ? value.es?.body ?? "" : value.body;

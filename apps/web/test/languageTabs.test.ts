@@ -7,7 +7,7 @@ import { installSpanish } from "@crewtavo/core/i18n/es";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
-import { SpanishEditNote } from "../src/features/automations/LanguageTabs";
+import { canTranslate, SpanishEditNote } from "../src/features/automations/LanguageTabs";
 
 installSpanish();
 
@@ -31,5 +31,18 @@ describe("the note beside an English message with a Spanish version", () => {
     setLanguageChoice(true);
     setLocale("es");
     expect(renderToStaticMarkup(createElement(SpanishEditNote, { show: true }))).toContain("Cambiar el inglés no cambia la versión en español");
+  });
+});
+
+describe("the button that translates the English into the Español tab", () => {
+  it("is absent while nobody may choose a language", () => {
+    expect(canTranslate(true, { text: "Hi {{client.first_name}}" })).toBe(false);
+  });
+
+  it("needs AI connected and an English version to translate", () => {
+    setLanguageChoice(true);
+    expect(canTranslate(true, { text: "Hi {{client.first_name}}" })).toBe(true);
+    expect(canTranslate(false, { text: "Hi" })).toBe(false);
+    expect(canTranslate(true, { text: "  \n" })).toBe(false);
   });
 });

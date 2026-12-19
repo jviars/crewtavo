@@ -41,7 +41,7 @@ import { NameInput } from "./NameInput";
 import { SenderAddressNote } from "./SenderAddress";
 import { segmentWords, TestTextDialog, TEXT_TEMPLATES, TextingOffNote, TextLimitField, TextMessageField, TextPreview, WHO_IS_TEXTED } from "./TextCampaign";
 import { UsingChatGptPlan } from "@/features/apps/UsingChatGptPlan";
-import { msg, t, T } from "@/lib/i18n";
+import { languageChoice, msg, t, T } from "@/lib/i18n";
 
 interface Draft {
   name: string;
@@ -583,9 +583,12 @@ const TONE_WORDS = { friendly: msg("Friendly", "tone"), professional: msg("Profe
 function AiDialog({ channel, onClose, onDraft }: { channel: CampaignChannel; onClose: () => void; onDraft: (d: { subject: string; body: string } | { sms_body: string }) => void }) {
   const [goal, setGoal] = useState("");
   const [tone, setTone] = useState<"friendly" | "professional" | "urgent">("friendly");
+  // Which language to write it in: only while people may choose one, starting from the business's own.
+  const session = useSession();
+  const [language, setLanguage] = useState<"en" | "es">(() => ((session.company.settings as { locale?: unknown } | null)?.locale === "es" ? "es" : "en"));
   const draft = useMutation({
     meta: { inline: true },
-    mutationFn: () => api.post<{ subject: string; body: string } | { sms_body: string }>("/campaigns/draft", { goal: goal.trim(), tone, channel }),
+    mutationFn: () => api.post<{ subject: string; body: string } | { sms_body: string }>("/campaigns/draft", { goal: goal.trim(), tone, channel, ...(languageChoice() && { language }) }),
     onSuccess: (d) => {
       toast.success(t("Draft ready"), { description: t("Read it over before sending.") });
       onDraft(d);
@@ -598,6 +601,11 @@ function AiDialog({ channel, onClose, onDraft }: { channel: CampaignChannel; onC
         <div className={cx("segmented", styles.segStart)} role="group" aria-label={t("Tone")}>
           {(["friendly", "professional", "urgent"] as const).map((kind) => <button key={kind} type="button" aria-pressed={tone === kind} onClick={() => setTone(kind)}>{t(TONE_WORDS[kind])}</button>)}
         </div>
+        {languageChoice() && (
+          <div className={cx("segmented", styles.segStart)} role="group" aria-label={t("Language")}>
+            {(["en", "es"] as const).map((code) => <button key={code} type="button" aria-pressed={language === code} onClick={() => setLanguage(code)}>{code === "en" ? t("English") : t("Español")}</button>)}
+          </div>
+        )}
         <FormError error={draft.error} />
         <div className="form-actions">
           <Button onClick={onClose}>{t("Cancel")}</Button>

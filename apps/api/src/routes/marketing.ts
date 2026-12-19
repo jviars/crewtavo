@@ -39,6 +39,7 @@ import {
   type AskRuleKind,
 } from "@crewtavo/core/marketing";
 import { formatter } from "@crewtavo/core/format";
+import { translator } from "@crewtavo/core/i18n";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -309,7 +310,10 @@ marketing.post("/campaigns/automated/:key/test", requireUser, requireCompany(OFF
 
 /** Draft a campaign with AI from a short goal: its email, or with `channel: "sms"` its text. */
 marketing.post("/campaigns/draft", requireUser, requireCompany(OFFICE, "marketing"), async (c) => {
-  const body = await readJson(c, z.object({ goal: z.string().trim().min(5).max(600), tone: z.enum(["friendly", "professional", "urgent"]).default("friendly"), channel: z.enum(["email", "sms"]).default("email") }));
+  const body = await readJson(c, z.object({ goal: z.string().trim().min(5).max(600), tone: z.enum(["friendly", "professional", "urgent"]).default("friendly"), channel: z.enum(["email", "sms"]).default("email"), language: z.enum(["en", "es"]).optional() }));
+  // English whenever the switch is off, whatever was sent.
+  const inSpanish = translator(body.language).locale === "es";
+  const SPANISH = " Write it in Spanish, as a US business writes to its clients: plain Latin American Spanish, with usted. Keep the placeholders exactly as written, in English, with their double braces, and keep the JSON keys in English.";
   await countAiAsk(c.env, c.var.companyId, c.var.userId);
   const company = must(await c.var.db.from("companies").select("name, trade_preset").eq("id", c.var.companyId).maybeSingle());
   if (body.channel === "sms") {
@@ -321,7 +325,8 @@ marketing.post("/campaigns/draft", requireUser, requireCompany(OFFICE, "marketin
         "No emoji, no curly quotes, no hashtags, no ALL CAPS and no placeholders other than {{client.first_name}}, {{company.phone}} and {{link}}. " +
         "{{link}} is the client's own page, where they can ask for work; use it at most once. " +
         "Don't add the business's name at the start or how to opt out at the end: both are added when it's sent. " +
-        'Reply with JSON only: {"text": "..."}.',
+        'Reply with JSON only: {"text": "..."}.' +
+        (inSpanish ? SPANISH : ""),
       prompt: `Business: ${company.name} (${company.trade_preset.replace(/_/g, " ")}).\nTone: ${body.tone}.\nGoal of this text: ${body.goal}`,
       effort: "low",
       maxTokens: 600,
@@ -341,7 +346,8 @@ marketing.post("/campaigns/draft", requireUser, requireCompany(OFFICE, "marketin
       "You write short marketing emails for local service businesses (lawn care, paving, roofing and similar). " +
       "Write plainly, like the owner would, with no hype, no emoji and no placeholders other than {{client.first_name}}, {{company.name}}, {{company.phone}} and {{link}}. " +
       "{{link}} is the client's own page, where they can ask for work: put it alone on its own line, just before the sign-off, and it becomes a Request work button. " +
-      'Reply with JSON only: {"subject": "...", "body": "..."}. The body is plain text with blank lines between short paragraphs and ends with a clear next step, then the sign-off.',
+      'Reply with JSON only: {"subject": "...", "body": "..."}. The body is plain text with blank lines between short paragraphs and ends with a clear next step, then the sign-off.' +
+      (inSpanish ? SPANISH : ""),
     prompt: `Business: ${company.name} (${company.trade_preset.replace(/_/g, " ")}).\nTone: ${body.tone}.\nGoal of this email: ${body.goal}`,
     effort: "low",
     maxTokens: 1200,

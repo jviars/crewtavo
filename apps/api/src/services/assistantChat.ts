@@ -585,7 +585,7 @@ function areasWords(permissions: readonly Permission[]): string {
 }
 
 /** The note told with each question: when, who, what they have open, and what it may change. */
-export function questionNote(input: { now: Date; timezone: string; name: string | null; role: Role; permissions?: readonly Permission[]; company: string; business?: BusinessFacts; access: ChatAccess; context: ChatContext | null; already?: string[] }): string {
+export function questionNote(input: { now: Date; timezone: string; name: string | null; role: Role; permissions?: readonly Permission[]; company: string; business?: BusinessFacts; access: ChatAccess; context: ChatContext | null; already?: string[]; locale?: string }): string {
   const when = formatter("en").dateTime(input.now, input.timezone, { weekday: "long", month: "long", year: "numeric", hour: "numeric" });
   const level =
     input.access.level === "areas"
@@ -594,6 +594,8 @@ export function questionNote(input: { now: Date; timezone: string; name: string 
   return [
     `It's ${when} (${input.timezone}).`,
     `You're talking with ${input.name || "someone on the team"}, ${ROLE_LABELS[input.role] ?? input.role} at ${input.company}.`,
+    // Only while they use Crewtavo in Spanish (the request's gated language): English notes stay as they were.
+    input.locale === "es" ? "They use Crewtavo in Spanish: answer in Spanish, with tú, unless they write to you in another language. Keep names, numbers and anything someone typed exactly as written, and keep link paths as they are." : null,
     // Their role's name alone says little of a role the business made: what it reaches, and which of its areas it gives them.
     input.permissions ? `Their role reaches: ${LEVEL_SUMMARY[input.role] ?? "their own work"}. Its areas they have: ${areasWords(input.permissions)}.` : null,
     ...(input.business ? businessLines(input.company, input.business) : []),
