@@ -217,18 +217,35 @@ const bookBody = z.object({
   turnstile_token: z.string().max(4000).optional(),
 });
 
+/**
+ * The inbox an address reaches, for counting its bookings: ana+1@gmail.com and a.n.a@gmail.com both
+ * reach ana@gmail.com, so they share its allowance. Only the count uses it; the address is kept and
+ * emailed as typed.
+ */
+function inbox(email: string): string {
+  const at = email.lastIndexOf("@");
+  if (at < 0) return email.toLowerCase();
+  const domain = email.slice(at + 1).toLowerCase();
+  let local = email.slice(0, at).toLowerCase().split("+")[0]!;
+  if (domain === "gmail.com" || domain === "googlemail.com") local = local.replaceAll(".", "");
+  return `${local}@${domain}`;
+}
+
 /** Book a time. Answered with the page for it, which is also in the email. */
 bookingLinks.post("/public/meet/:company/:link", async (c) => {
   if (meetingsOff(c.env)) throw new HttpError(403, OFF);
   if (!(await allow(c.env, `meet-book:ip:${clientIp(c)}`, 10, 60 * 60))) throw new HttpError(429, TOO_MANY);
   const body = await readJson(c, bookBody);
   const { admin, company, link } = await findLink(c);
-  const emailKey = await sha256(body.email.toLowerCase());
+  // A try that fails the check or asks for a time the link doesn't offer is turned away before it
+  // counts against the link or the email: otherwise a few dozen empty tries would close the link to
+  // every real guest for a day.
+  await verifyTurnstile(c, body.turnstile_token);
+  if (!(await offersTime(admin, company, link, body.starts_at))) throw new HttpError(409, msg("That time was just taken. Pick another."));
+  const emailKey = await sha256(inbox(body.email));
   if (!(await allow(c.env, `meet-book:link:${link.id}`, 40, 24 * 60 * 60)) || !(await allow(c.env, `meet-book:email:${emailKey}`, 4, 24 * 60 * 60))) {
     throw new HttpError(429, TOO_MANY);
   }
-  await verifyTurnstile(c, body.turnstile_token);
-  if (!(await offersTime(admin, company, link, body.starts_at))) throw new HttpError(409, msg("That time was just taken. Pick another."));
   // The entry on their schedule is in the business's own words, as the team reads them.
   const words = entryWords(companyWords(company), link, { name: body.name, email: body.email, phone: body.phone, note: body.note });
   const { code, hash, sealed } = await newMeetingCode(c.env);

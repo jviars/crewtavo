@@ -203,9 +203,10 @@ export async function shareEvents(admin: Db, share: Pick<ShareRow, "id" | "compa
   const events: IcsEvent[] = [];
   if (work) {
     for (const v of rows) {
-      // An entry of the office's own (a meeting booked from someone's booking link, a day off) is
-      // only Busy: its title can name a person who isn't a client of either business.
-      const own = v.kind === "event";
+      // An entry of the office's own (a meeting booked from someone's booking link, a day off, a task
+      // like "Call Mrs. Smith about her invoice") is only Busy: it isn't a visit, and its title can
+      // name a person, or say what the office has to do about a client.
+      const own = v.kind === "event" || v.kind === "task";
       const town = !own && v.property ? [v.property.city, v.property.region].filter(Boolean).join(", ") : "";
       events.push({
         uid: await eventId(share.id, v.id),

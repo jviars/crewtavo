@@ -5,11 +5,19 @@
  * on the schedule carries their details for the team; and a bad key, or the demo, finds nothing.
  */
 import { translator } from "@crewtavo/core/i18n";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
 import { slugFrom } from "../src/routes/meetings";
 import { entryWords, guestEmailWords, linkOpenings, type LinkRow, type MeetingCompany } from "../src/services/meetings";
+import { memoryDb, type MemoryDb } from "./fixtures/memoryDb";
+
+// The public pages read and book through the server's own client: here, rows kept in memory.
+const world = vi.hoisted(() => ({ db: null as unknown as MemoryDb }));
+vi.mock("../src/lib/supabase", async (original) => {
+  const { memoryClient } = await import("./fixtures/memoryDb");
+  return { ...(await original<typeof import("../src/lib/supabase")>()), adminClient: () => memoryClient(() => world.db) };
+});
 
 const env: Env = {
   SUPABASE_URL: "https://example.supabase.co",
@@ -122,5 +130,62 @@ describe("the public pages", () => {
   it("keep a person's own link behind a sign-in", async () => {
     expect((await app.request("/api/booking-link", {}, env)).status).toBe(401);
     expect((await app.request("/api/booking-link", { method: "PUT", body: "{}", headers: { "Content-Type": "application/json" } }, env)).status).toBe(401);
+  });
+});
+
+describe("booking from a link", () => {
+  // Any day, all day, in UTC, so a time tomorrow at noon is always one it offers.
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const OFFERED = `${tomorrow}T12:00:00Z`;
+  const NOT_OFFERED = `${tomorrow}T12:07:00Z`;
+
+  /** A link, its person, and rate limits that count each key as Postgres does. */
+  function setUp() {
+    world.db = memoryDb({
+      companies: [{ ...COMPANY, timezone: "UTC" }],
+      booking_links: [{
+        id: "link-1", company_id: "co-1", user_id: "user-1", slug: "dana", active: true, title: "Estimate visit", minutes: 30, days: [0, 1, 2, 3, 4, 5, 6],
+        day_start: "00:00:00", day_end: "23:30:00", notice_minutes: 0, horizon_days: 7, buffer_minutes: 0, max_per_day: null, place: "On site", note: null,
+      }],
+      memberships: [{ company_id: "co-1", user_id: "user-1", role: "owner", active: true }],
+    });
+    const counts = new Map<string, number>();
+    world.db.rpc.rate_limit_hit = ({ p_key, p_max }) => {
+      counts.set(p_key, (counts.get(p_key) ?? 0) + 1);
+      return counts.get(p_key)! <= p_max;
+    };
+    world.db.rpc.person_busy_times = () => [];
+    world.db.rpc.book_meeting = (args, db) => {
+      const id = `meeting-${db.tables.meetings?.length ?? 0}`;
+      (db.tables.meetings ??= []).push({
+        id, company_id: "co-1", link_id: "link-1", host_id: "user-1", visit_id: null, title: args.p_title, place: "On site", guest_name: args.p_name, guest_email: args.p_email,
+        guest_phone: null, guest_note: null, starts_at: args.p_starts_at, ends_at: args.p_starts_at, status: "booked", cancelled_by: null, cancelled_at: null, created_at: args.p_starts_at,
+      });
+      return { meeting_id: id, starts_at: args.p_starts_at, ends_at: args.p_starts_at };
+    };
+    return counts;
+  }
+  const book = (starts_at: string, email: string, ip = "203.0.113.9") =>
+    app.request("/api/public/meet/oak-gutters/dana", { method: "POST", body: JSON.stringify({ starts_at, name: "Ana", email }), headers: { "Content-Type": "application/json", "X-Forwarded-For": ip } }, env);
+  const spent = (counts: Map<string, number>, kind: "link" | "email") => [...counts].filter(([key]) => key.startsWith(`meet-book:${kind}:`)).reduce((n, [, v]) => n + v, 0);
+
+  it("doesn't count a time the link doesn't offer against the link or the email", async () => {
+    const counts = setUp();
+    expect((await book(NOT_OFFERED, "ana@example.com")).status).toBe(409);
+    expect(spent(counts, "link")).toBe(0);
+    expect(spent(counts, "email")).toBe(0);
+    expect((await book(OFFERED, "ana@example.com")).status).toBe(200);
+    expect(spent(counts, "link")).toBe(1);
+    expect(spent(counts, "email")).toBe(1);
+  });
+
+  it("counts one inbox once, however its address is written", async () => {
+    setUp();
+    const variants = ["ana@gmail.com", "Ana+1@gmail.com", "a.n.a@gmail.com", "a.na+lawn@Gmail.com"];
+    for (const [i, email] of variants.entries()) expect((await book(OFFERED, email, `203.0.113.${i + 1}`)).status).toBe(200);
+    expect((await book(OFFERED, "ana+5@gmail.com", "203.0.113.20")).status).toBe(429);
+    // Someone else still books, and the address kept is the one typed.
+    expect((await book(OFFERED, "bo@gmail.com", "203.0.113.21")).status).toBe(200);
+    expect(world.db.tables.meetings!.map((m) => m.guest_email)).toContain("a.na+lawn@Gmail.com");
   });
 });
