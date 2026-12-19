@@ -170,6 +170,7 @@ describe("every notification the database writes for the team has its Spanish", 
       "public.note_sending": "its words are the server's (lib/notify.ts): SERVER_NOTICES email_failing and texts_failing",
       "public.note_review_access": "its words are the server's (services/googleReviews.ts): SERVER_NOTICES review_access",
       "public.note_meta_access": "its words are the server's (services/social.ts): SERVER_NOTICES social_failed",
+      "public.tell_connection_people": "its words are the server's (services/connections.ts, connectionWork.ts): SERVER_NOTICES connection",
     };
     const missing = direct.filter((name) => !named.has(name) && !NOT_NAMED[name]);
     expect(missing, "functions that insert into notifications and have no group in NOTICES").toEqual([]);

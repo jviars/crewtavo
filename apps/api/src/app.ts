@@ -66,6 +66,8 @@ import { schedule } from "./routes/schedule";
 import { recovery } from "./routes/recovery";
 import { reviewCompare } from "./routes/reviewCompare";
 import { setup } from "./routes/setup";
+import { connect } from "./routes/connect";
+import { connections } from "./routes/connections";
 import { guideShares } from "./routes/guideShares";
 import { showcases } from "./routes/showcases";
 import { signInCodes } from "./routes/signInCodes";
@@ -154,6 +156,9 @@ app.route("/api", social);
 app.route("/api", postcards);
 app.route("/api", showcases);
 app.route("/api", guideShares);
+// Other businesses' own Crewtavos (routes/connect.ts, each request signed) and connecting to them (routes/connections.ts).
+app.route("/api", connect);
+app.route("/api", connections);
 app.route("/api", reviewCompare);
 app.route("/api", messages);
 app.route("/api", quo);

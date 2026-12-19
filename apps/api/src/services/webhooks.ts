@@ -67,7 +67,7 @@ export async function signWebhook(secret: string, timestamp: number, body: strin
  * NODE_ENV unset (a server started by hand, outside the Docker image) or anything else, webhooks are
  * held to the internet, so a setting left out never opens the server's own network.
  */
-const isDevelopment = (env: Pick<Env, "NODE_ENV">) => env.NODE_ENV === "development" || env.NODE_ENV === "test";
+export const isDevelopment = (env: Pick<Env, "NODE_ENV">) => env.NODE_ENV === "development" || env.NODE_ENV === "test";
 
 /** Private hosts whoever runs Crewtavo lets webhooks reach: exact names and addresses, as CREWTAVO_SMTP_PRIVATE_HOSTS. */
 const allowedPrivate = (env: Pick<Env, "CREWTAVO_WEBHOOK_PRIVATE_HOSTS">, url: URL) =>
@@ -104,7 +104,7 @@ export interface SendResult {
 }
 
 /** A POST anywhere (a development build, or a private host that's allowed): its own connection, as publicPost's. */
-function plainPost(url: URL, headers: Record<string, string>, body: Uint8Array, signal: AbortSignal): Promise<IncomingMessage> {
+export function plainPost(url: URL, headers: Record<string, string>, body: Uint8Array, signal: AbortSignal): Promise<IncomingMessage> {
   const options = { method: "POST", headers: { ...headers, "Content-Length": String(body.byteLength) }, agent: false as const, signal };
   return new Promise((resolve, reject) => {
     const request = url.protocol === "https:" ? httpsRequest(url, options, resolve) : httpRequest(url, options, resolve);

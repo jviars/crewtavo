@@ -40,6 +40,8 @@ import { PropertyEquipment } from "./PropertyEquipment";
 import { RESET_LINKS_BODY, RESET_LINKS_LABEL, RESET_LINKS_NOTE, resetLinksPath } from "./resetLinks";
 import { askedNot, sendWay } from "./sendWays";
 import { MergeClientsDialog } from "./MergeClientsDialog";
+import { passesClients, useConnections } from "../connections/connectionsData";
+import { SendClientDialog } from "../connections/SendClientDialog";
 import { MarketingTextsSwitch } from "./MarketingTextsSwitch";
 import { TextsSwitch, useTextStops } from "./TextsSwitch";
 import { Timeline } from "./Timeline";
@@ -65,7 +67,8 @@ export function ClientPage() {
   // Null until someone picks a tab: until then it opens on the first kind of work the client has.
   const [picked, setPicked] = useState<WorkTab | null>(null);
   const workRef = useRef<HTMLDivElement>(null);
-  const [dialog, setDialog] = useState<null | "edit" | "request" | "quote" | "merge">(null);
+  const [dialog, setDialog] = useState<null | "edit" | "request" | "quote" | "merge" | "connection">(null);
+  const connections = useConnections();
   const [property, setProperty] = useState<{ row?: PropertyRow; access?: AccessRow | null } | null>(null);
   // The property whose Add equipment was picked from its menu.
   const [equipmentFor, setEquipmentFor] = useState<string | null>(null);
@@ -244,6 +247,7 @@ export function ClientPage() {
   const accessFor = (pid: string) => access.data?.find((a) => a.property_id === pid) ?? null;
   const billing = c.billing_address as { line1?: string; city?: string; region?: string; postal_code?: string } | null;
   const firstPlace = c.properties.find((p) => p.line1.trim());
+  const sendsToBusinesses = passesClients(session) && Boolean(connections.data?.some((x) => x.status === "active" && x.peer_allows.includes("referrals")));
 
   const deleteClient = async () => {
     if (hasWork) {
@@ -298,6 +302,8 @@ export function ClientPage() {
   const more: MenuEntry[] = [
     { label: t("Edit client"), icon: "edit", kbd: "E", onSelect: () => setDialog("edit") },
     { label: t("Copy Client Hub link"), icon: "link", onSelect: () => hubLink.mutate() },
+    // A business that runs its own Crewtavo and takes clients from this one (features/connections).
+    { label: t("Send to a connected business"), icon: "send", onSelect: () => setDialog("connection"), hidden: !sendsToBusinesses },
     { separator: true },
     // A client who already left a Google review isn't asked again: the one line says so.
     { label: t("Already left a Google review"), icon: "star", onSelect: () => undefined, disabled: true, hidden: !marketing || !c.reviewed_at },
@@ -615,6 +621,7 @@ export function ClientPage() {
 
       {dialog === "edit" && <EditClientDialog open onClose={() => setDialog(null)} client={c} />}
       {dialog === "merge" && <MergeClientsDialog client={c} onClose={() => setDialog(null)} />}
+      {dialog === "connection" && <SendClientDialog client={{ id: c.id, display_name: c.display_name, email: c.email, phone: c.phone, hasAddress: Boolean(firstPlace) }} onClose={() => setDialog(null)} />}
       {property && <PropertyDialog clientId={c.id} property={property.row} access={property.access} onClose={() => setProperty(null)} />}
       {dialog === "request" && <NewRequestDialog open onClose={() => setDialog(null)} initialClient={{ id: c.id, display_name: c.display_name }} onCreated={(rid) => navigate(`/requests/${rid}`)} />}
       {dialog === "quote" && <NewQuoteDialog open onClose={() => setDialog(null)} initialClient={{ id: c.id, display_name: c.display_name }} onCreated={(qid) => navigate(`/quotes/${qid}`)} />}

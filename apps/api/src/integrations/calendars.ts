@@ -22,6 +22,7 @@ import { noteFailedWrite } from "../lib/dbWrite";
 import { savedLocale } from "../lib/http";
 import { NameNotFoundError, PrivateAddressError, privateHost, publicGet, readLimited, TooLargeError } from "../lib/publicHttp";
 import type { Db } from "../lib/supabase";
+import { connectionCalendarItems } from "../services/connectionWork";
 import type { CalendarApp } from "./registry";
 import { accessToken, IntegrationError } from "./tokens";
 
@@ -338,7 +339,7 @@ function daysAround(tz: string, back: number, ahead: number) {
 export async function syncSource(env: Env, admin: Db, sourceId: string): Promise<number> {
   const { data: source, error } = await admin
     .from("calendar_sources")
-    .select("id, company_id, kind, show_details, enabled, url_sealed, external_id, event_count, company:companies(timezone)")
+    .select("id, company_id, kind, show_details, enabled, url_sealed, external_id, connection_id, event_count, company:companies(timezone)")
     .eq("id", sourceId)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -349,9 +350,16 @@ export async function syncSource(env: Env, admin: Db, sourceId: string): Promise
   const { from, to } = daysAround(tz, WINDOW_BACK_DAYS, WINDOW_AHEAD_DAYS);
   try {
     let items: IcsItem[];
+    // A connected business's calendar can come back partly read: our work for them, but not their busy times.
+    let partly: string | null = null;
     if (source.kind === "ics") {
       const { url } = await decryptJson<{ url: string }>(env, source.url_sealed!);
       items = parseIcs(await fetchIcs(url), { from, to, zone: tz, limit: MAX_EVENTS }).events;
+    } else if (source.kind === "connection") {
+      const read = await connectionCalendarItems(env, admin, source.connection_id!, from, to, tz);
+      if (read.error && !read.items.length) throw new CalendarError(read.error);
+      items = read.items;
+      partly = read.error;
     } else {
       items = await googleEvents(env, admin, source.company_id, source.external_id!, from, to);
     }
@@ -360,7 +368,7 @@ export async function syncSource(env: Env, admin: Db, sourceId: string): Promise
     const details = await detailsOn(admin, source.id);
     const count = await storeEvents(admin, { ...source, show_details: details }, items, tz);
     if (details && !(await detailsOn(admin, source.id))) await hideDetails(admin, source.id);
-    await noteFailedWrite(admin.from("calendar_sources").update({ last_synced_at: new Date().toISOString(), last_error: null, event_count: count }).eq("id", source.id), "note a calendar read", { company_id: source.company_id, source_id: source.id });
+    await noteFailedWrite(admin.from("calendar_sources").update({ last_synced_at: new Date().toISOString(), last_error: partly && clip(partly, 500), event_count: count }).eq("id", source.id), "note a calendar read", { company_id: source.company_id, source_id: source.id });
     return count;
   } catch (err) {
     const message = err instanceof CalendarError || err instanceof IntegrationError ? err.message : "Couldn't refresh this calendar. It will try again in a few minutes.";

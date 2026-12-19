@@ -39,6 +39,7 @@ import { formatRate, perUnit, yearPaid } from "./pay";
 import { usePayRates, useSubPays, type JobPay, type PayRate } from "./payData";
 import { RatesCard } from "./RatesCard";
 import { SubAccessCard } from "./SubAccessCard";
+import { SubConnectionCard } from "./SubConnectionCard";
 import { MonthBars } from "./SubCharts";
 import { DocumentDialog, SendLinkDialog, SubDialog } from "./SubDialogs";
 import { answerDay, averageJob, dayWords, docTone, jobDay, jobPill, monthYear, nextReminder, offersTaken, offersTakenNote, paidThisYear, paperTone, thisYears, type PaperTone } from "./subFigures";
@@ -261,6 +262,8 @@ function SubDetail() {
           <Rates subId={s.id} onEdit={() => setDialog("rates")} />
 
           <SubAccessCard sub={s} />
+
+          <SubConnectionCard sub={s} />
 
           <section className={styles.section} aria-labelledby="sub-details">
             <div className={styles.head}>

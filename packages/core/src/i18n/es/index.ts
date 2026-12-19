@@ -17,6 +17,7 @@ import careers from "./careers";
 import clientErrors from "./clientErrors";
 import clients from "./clients";
 import common from "./common";
+import connections from "./connections";
 import core from "./core";
 import database, { DATABASE_ERRORS, DATABASE_WORDS } from "./database";
 import dispatch from "./dispatch";
@@ -61,7 +62,7 @@ import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES, SERVER_NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { ai, api, apiErrors, assistants, automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, core, database, dispatch, documents, drive, equipment, field, files, finance, forms, hosting, hub, inbox, inventory, jobs, marketing, materials, messages, measure, metrics, notify, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, team, timesheets, visit };
+export const parts = { ai, api, apiErrors, assistants, automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, connections, core, database, dispatch, documents, drive, equipment, field, files, finance, forms, hosting, hub, inbox, inventory, jobs, marketing, materials, messages, measure, metrics, notify, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, team, timesheets, visit };
 
 let installed = false;
 

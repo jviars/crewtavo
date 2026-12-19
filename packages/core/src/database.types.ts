@@ -370,14 +370,14 @@ isOneToOne: false
                   ]
                 },"calendar_sources": {
                   Row: {
-                    "app": string,"blocks_time": boolean,"color": string | null,"company_id": string,"created_at": string,"created_by": string | null,"crew_id": string | null,"enabled": boolean,"event_count": number,"external_id": string | null,"host": string | null,"id": string,"kind": string,"last_error": string | null,"last_synced_at": string | null,"name": string,"show_details": boolean,"updated_at": string,"url_sealed": string | null,"user_id": string | null
+                    "app": string,"blocks_time": boolean,"color": string | null,"company_id": string,"connection_id": string | null,"created_at": string,"created_by": string | null,"crew_id": string | null,"enabled": boolean,"event_count": number,"external_id": string | null,"host": string | null,"id": string,"kind": string,"last_error": string | null,"last_synced_at": string | null,"name": string,"show_details": boolean,"updated_at": string,"url_sealed": string | null,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "app": string,"blocks_time"?: boolean,"color"?: string | null,"company_id": string,"created_at"?: string,"created_by"?: string | null,"crew_id"?: string | null,"enabled"?: boolean,"event_count"?: number,"external_id"?: string | null,"host"?: string | null,"id"?: string,"kind": string,"last_error"?: string | null,"last_synced_at"?: string | null,"name": string,"show_details"?: boolean,"updated_at"?: string,"url_sealed"?: string | null,"user_id"?: string | null
+                    "app": string,"blocks_time"?: boolean,"color"?: string | null,"company_id": string,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"crew_id"?: string | null,"enabled"?: boolean,"event_count"?: number,"external_id"?: string | null,"host"?: string | null,"id"?: string,"kind": string,"last_error"?: string | null,"last_synced_at"?: string | null,"name": string,"show_details"?: boolean,"updated_at"?: string,"url_sealed"?: string | null,"user_id"?: string | null
                   }
                   Update: {
-                    "app"?: string,"blocks_time"?: boolean,"color"?: string | null,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"crew_id"?: string | null,"enabled"?: boolean,"event_count"?: number,"external_id"?: string | null,"host"?: string | null,"id"?: string,"kind"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"name"?: string,"show_details"?: boolean,"updated_at"?: string,"url_sealed"?: string | null,"user_id"?: string | null
+                    "app"?: string,"blocks_time"?: boolean,"color"?: string | null,"company_id"?: string,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"crew_id"?: string | null,"enabled"?: boolean,"event_count"?: number,"external_id"?: string | null,"host"?: string | null,"id"?: string,"kind"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"name"?: string,"show_details"?: boolean,"updated_at"?: string,"url_sealed"?: string | null,"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -392,6 +392,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "companies"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "calendar_sources_connection_fkey"
+      columns: ["company_id","connection_id"]
+isOneToOne: false
+      referencedRelation: "connections"
+      referencedColumns: ["company_id","id"]
     },{
       foreignKeyName: "calendar_sources_user_fk"
       columns: ["company_id","user_id"]
@@ -1376,6 +1382,126 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "sop_pages"
       referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"connection_messages": {
+                  Row: {
+                    "author_id": string | null,"author_name": string | null,"body": string,"company_id": string,"connection_id": string,"created_at": string,"direction": string,"id": string,"remote_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_id"?: string | null,"author_name"?: string | null,"body": string,"company_id": string,"connection_id": string,"created_at"?: string,"direction": string,"id"?: string,"remote_id"?: string | null
+                  }
+                  Update: {
+                    "author_id"?: string | null,"author_name"?: string | null,"body"?: string,"company_id"?: string,"connection_id"?: string,"created_at"?: string,"direction"?: string,"id"?: string,"remote_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "connection_messages_company_id_connection_id_fkey"
+      columns: ["company_id","connection_id"]
+isOneToOne: false
+      referencedRelation: "connections"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"connection_offers": {
+                  Row: {
+                    "answer": string | null,"answer_round": number | null,"answered_at": string | null,"answered_by": string | null,"as_of": string,"company_id": string,"connection_id": string,"created_at": string,"done_at": string | null,"done_by": string | null,"id": string,"remote_pay_id": string,"state": NonNullable<Json>,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer"?: string | null,"answer_round"?: number | null,"answered_at"?: string | null,"answered_by"?: string | null,"as_of": string,"company_id": string,"connection_id": string,"created_at"?: string,"done_at"?: string | null,"done_by"?: string | null,"id"?: string,"remote_pay_id": string,"state": NonNullable<Json>,"status": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "answer"?: string | null,"answer_round"?: number | null,"answered_at"?: string | null,"answered_by"?: string | null,"as_of"?: string,"company_id"?: string,"connection_id"?: string,"created_at"?: string,"done_at"?: string | null,"done_by"?: string | null,"id"?: string,"remote_pay_id"?: string,"state"?: NonNullable<Json>,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "connection_offers_company_id_connection_id_fkey"
+      columns: ["company_id","connection_id"]
+isOneToOne: false
+      referencedRelation: "connections"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"connection_outbox": {
+                  Row: {
+                    "again": boolean,"attempts": number,"company_id": string,"connection_id": string,"created_at": string,"created_by": string | null,"data": Json | null,"id": string,"last_error": string | null,"locked_until": string | null,"run_after": string,"sent_at": string | null,"status": string,"subject_id": string | null,"type": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "again"?: boolean,"attempts"?: number,"company_id": string,"connection_id": string,"created_at"?: string,"created_by"?: string | null,"data"?: Json | null,"id"?: string,"last_error"?: string | null,"locked_until"?: string | null,"run_after"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"type": string
+                  }
+                  Update: {
+                    "again"?: boolean,"attempts"?: number,"company_id"?: string,"connection_id"?: string,"created_at"?: string,"created_by"?: string | null,"data"?: Json | null,"id"?: string,"last_error"?: string | null,"locked_until"?: string | null,"run_after"?: string,"sent_at"?: string | null,"status"?: string,"subject_id"?: string | null,"type"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "connection_outbox_company_id_connection_id_fkey"
+      columns: ["company_id","connection_id"]
+isOneToOne: false
+      referencedRelation: "connections"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"connection_received": {
+                  Row: {
+                    "connection_id": string,"message_id": string,"received_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "connection_id": string,"message_id": string,"received_at"?: string
+                  }
+                  Update: {
+                    "connection_id"?: string,"message_id"?: string,"received_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "connection_received_connection_id_fkey"
+      columns: ["connection_id"]
+isOneToOne: false
+      referencedRelation: "connections"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"connection_referrals": {
+                  Row: {
+                    "answered_at": string | null,"answered_by": string | null,"client": NonNullable<Json>,"client_id": string | null,"company_id": string,"connection_id": string,"created_at": string,"details": string | null,"direction": string,"id": string,"note": string | null,"property": Json | null,"remote_id": string | null,"request_id": string | null,"sent_by": string | null,"sent_by_name": string | null,"status": string,"title": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answered_at"?: string | null,"answered_by"?: string | null,"client": NonNullable<Json>,"client_id"?: string | null,"company_id": string,"connection_id": string,"created_at"?: string,"details"?: string | null,"direction": string,"id"?: string,"note"?: string | null,"property"?: Json | null,"remote_id"?: string | null,"request_id"?: string | null,"sent_by"?: string | null,"sent_by_name"?: string | null,"status"?: string,"title": string
+                  }
+                  Update: {
+                    "answered_at"?: string | null,"answered_by"?: string | null,"client"?: NonNullable<Json>,"client_id"?: string | null,"company_id"?: string,"connection_id"?: string,"created_at"?: string,"details"?: string | null,"direction"?: string,"id"?: string,"note"?: string | null,"property"?: Json | null,"remote_id"?: string | null,"request_id"?: string | null,"sent_by"?: string | null,"sent_by_name"?: string | null,"status"?: string,"title"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "connection_referrals_company_id_connection_id_fkey"
+      columns: ["company_id","connection_id"]
+isOneToOne: false
+      referencedRelation: "connections"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"connections": {
+                  Row: {
+                    "active_at": string | null,"allow": (string)[],"approved_by": string | null,"company_id": string,"created_at": string,"created_by": string | null,"ended_at": string | null,"ended_by": string | null,"ended_side": string | null,"id": string,"invite_expires_at": string | null,"invite_hash": string | null,"invite_note": string | null,"last_contact_at": string | null,"last_error": string | null,"peer_allows": (string)[],"peer_company": string | null,"peer_id": string | null,"peer_name": string | null,"peer_protocol": number,"peer_url": string | null,"secret_sealed": string | null,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active_at"?: string | null,"allow"?: (string)[],"approved_by"?: string | null,"company_id": string,"created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"ended_by"?: string | null,"ended_side"?: string | null,"id"?: string,"invite_expires_at"?: string | null,"invite_hash"?: string | null,"invite_note"?: string | null,"last_contact_at"?: string | null,"last_error"?: string | null,"peer_allows"?: (string)[],"peer_company"?: string | null,"peer_id"?: string | null,"peer_name"?: string | null,"peer_protocol"?: number,"peer_url"?: string | null,"secret_sealed"?: string | null,"status": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "active_at"?: string | null,"allow"?: (string)[],"approved_by"?: string | null,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"ended_by"?: string | null,"ended_side"?: string | null,"id"?: string,"invite_expires_at"?: string | null,"invite_hash"?: string | null,"invite_note"?: string | null,"last_contact_at"?: string | null,"last_error"?: string | null,"peer_allows"?: (string)[],"peer_company"?: string | null,"peer_id"?: string | null,"peer_name"?: string | null,"peer_protocol"?: number,"peer_url"?: string | null,"secret_sealed"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "connections_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
     }
                   ]
                 },"contract_sections": {
@@ -4762,14 +4888,14 @@ isOneToOne: false
                   ]
                 },"subcontractors": {
                   Row: {
-                    "active": boolean,"address": NonNullable<Json>,"can_contact_clients": boolean,"company_id": string,"contact_name": string | null,"created_at": string,"created_by": string | null,"email": string | null,"id": string,"name": string,"notes": string | null,"phone": string | null,"tax_classification": string | null,"trade": string | null,"updated_at": string,"uses_clock": boolean
+                    "active": boolean,"address": NonNullable<Json>,"can_contact_clients": boolean,"company_id": string,"connection_id": string | null,"contact_name": string | null,"created_at": string,"created_by": string | null,"email": string | null,"id": string,"name": string,"notes": string | null,"phone": string | null,"tax_classification": string | null,"trade": string | null,"updated_at": string,"uses_clock": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"address"?: NonNullable<Json>,"can_contact_clients"?: boolean,"company_id": string,"contact_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"email"?: string | null,"id"?: string,"name": string,"notes"?: string | null,"phone"?: string | null,"tax_classification"?: string | null,"trade"?: string | null,"updated_at"?: string,"uses_clock"?: boolean
+                    "active"?: boolean,"address"?: NonNullable<Json>,"can_contact_clients"?: boolean,"company_id": string,"connection_id"?: string | null,"contact_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"email"?: string | null,"id"?: string,"name": string,"notes"?: string | null,"phone"?: string | null,"tax_classification"?: string | null,"trade"?: string | null,"updated_at"?: string,"uses_clock"?: boolean
                   }
                   Update: {
-                    "active"?: boolean,"address"?: NonNullable<Json>,"can_contact_clients"?: boolean,"company_id"?: string,"contact_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"email"?: string | null,"id"?: string,"name"?: string,"notes"?: string | null,"phone"?: string | null,"tax_classification"?: string | null,"trade"?: string | null,"updated_at"?: string,"uses_clock"?: boolean
+                    "active"?: boolean,"address"?: NonNullable<Json>,"can_contact_clients"?: boolean,"company_id"?: string,"connection_id"?: string | null,"contact_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"email"?: string | null,"id"?: string,"name"?: string,"notes"?: string | null,"phone"?: string | null,"tax_classification"?: string | null,"trade"?: string | null,"updated_at"?: string,"uses_clock"?: boolean
                   }
                   Relationships: [
                     {
@@ -4778,6 +4904,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "companies"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "subcontractors_connection_fkey"
+      columns: ["company_id","connection_id"]
+isOneToOne: false
+      referencedRelation: "connections"
+      referencedColumns: ["company_id","id"]
     }
                   ]
                 },"suppliers": {
@@ -5988,6 +6120,30 @@ isOneToOne: false
 "claim_chatgpt_plan_refresh":
 { Args: { "p_company": string,"p_user": string }; Returns: string
                            },
+"claim_connection_outbox":
+{ Args: { "p_limit"?: number }; Returns: {
+              "again": boolean,
+"attempts": number,
+"company_id": string,
+"connection_id": string,
+"created_at": string,
+"created_by": string | null,
+"data": Json | null,
+"id": string,
+"last_error": string | null,
+"locked_until": string | null,
+"run_after": string,
+"sent_at": string | null,
+"status": string,
+"subject_id": string | null,
+"type": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "connection_outbox"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "claim_installment_sends":
 { Args: { "p_limit"?: number }; Returns: {
               "company_id": string,"id": string,"invoice_id": string
@@ -6198,6 +6354,33 @@ isOneToOne: false
                            },
 "confirm_form_booking":
 { Args: { "p_booking": string,"p_payment"?: Json }; Returns: Json
+                           },
+"connection_answer_offer":
+{ Args: { "p_accept": boolean,"p_company": string,"p_connection": string,"p_pay": string,"p_reason": string,"p_round": number }; Returns: boolean
+                           },
+"connection_busy_times":
+{ Args: { "p_company": string,"p_from": string,"p_to": string }; Returns: {
+              "day": string,"ends_at": string,"starts_at": string
+            }[]
+                           },
+"connection_offer_done":
+{ Args: { "p_company": string,"p_connection": string,"p_pay": string }; Returns: boolean
+                           },
+"connection_offer_keep":
+{ Args: { "p_as_of": string,"p_company": string,"p_connection": string,"p_pay": string,"p_state": Json,"p_status": string }; Returns: {
+              "kept": boolean,"was_round": number,"was_status": string
+            }[]
+                           },
+"connection_offer_state":
+{ Args: { "p_company": string,"p_connection": string,"p_pay": string }; Returns: Json
+                           },
+"connection_referral_matches":
+{ Args: { "p_company": string }; Returns: {
+              "client_id": string,"client_name": string,"referral_id": string
+            }[]
+                           },
+"connection_take_referral":
+{ Args: { "p_company": string,"p_referral": string,"p_user": string }; Returns: Json
                            },
 "convert_quote_to_job":
 { Args: { "p_quote": string }; Returns: string
@@ -7197,6 +7380,9 @@ isOneToOne: false
 { Args: { "p_company": string,"p_from": string,"p_to": string }; Returns: {
               "amount": number,"coverage": string,"covered_amount": number,"covered_dates": (string)[],"documents": Json,"job_id": string,"job_number": number,"job_pay_id": string,"job_title": string,"pay_amount": number,"status": string,"sub_name": string,"subcontractor_id": string,"uncovered_amount": number,"work_dates": (string)[]
             }[]
+                           },
+"tell_connection_people":
+{ Args: { "p_area": string,"p_body": string,"p_company": string,"p_link": string,"p_title": string }; Returns: undefined
                            },
 "tell_unpaid_deposits":
 { Args: Record<PropertyKey, never>; Returns: number

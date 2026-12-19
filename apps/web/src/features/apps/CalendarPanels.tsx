@@ -25,7 +25,7 @@ import { Select } from "@/components/ui/Select";
 
 export interface CalendarSource {
   id: string;
-  kind: "ics" | "google" | "file";
+  kind: "ics" | "google" | "file" | "connection";
   app: string;
   name: string;
   color: string | null;

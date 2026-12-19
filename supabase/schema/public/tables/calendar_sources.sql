@@ -21,11 +21,13 @@ CREATE TABLE public.calendar_sources (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     user_id uuid,
-    CONSTRAINT calendar_sources_app_check CHECK ((app = ANY (ARRAY['google_calendar'::text, 'zoho_calendar'::text, 'outlook_calendar'::text, 'apple_calendar'::text, 'ics_calendar'::text]))),
+    connection_id uuid,
+    CONSTRAINT calendar_sources_app_check CHECK ((app = ANY (ARRAY['google_calendar'::text, 'zoho_calendar'::text, 'outlook_calendar'::text, 'apple_calendar'::text, 'ics_calendar'::text, 'crewtavo'::text]))),
     CONSTRAINT calendar_sources_check CHECK (((kind <> 'ics'::text) OR ((url_sealed IS NOT NULL) AND (host IS NOT NULL)))),
     CONSTRAINT calendar_sources_check1 CHECK (((kind <> 'google'::text) OR (external_id IS NOT NULL))),
     CONSTRAINT calendar_sources_color_check CHECK ((color ~ '^#[0-9a-fA-F]{6}$'::text)),
-    CONSTRAINT calendar_sources_kind_check CHECK ((kind = ANY (ARRAY['ics'::text, 'google'::text, 'file'::text]))),
+    CONSTRAINT calendar_sources_connection_check CHECK (((kind = 'connection'::text) = (connection_id IS NOT NULL))),
+    CONSTRAINT calendar_sources_kind_check CHECK ((kind = ANY (ARRAY['ics'::text, 'google'::text, 'file'::text, 'connection'::text]))),
     CONSTRAINT calendar_sources_name_check CHECK (((length(TRIM(BOTH FROM name)) >= 1) AND (length(TRIM(BOTH FROM name)) <= 80)))
 );
 
@@ -33,11 +35,15 @@ COMMENT ON COLUMN public.calendar_sources.kind IS '''ics'': a link we fetch. ''g
 
 COMMENT ON COLUMN public.calendar_sources.user_id IS 'Whose own calendar it is (one person on the team), or null for a crew''s or the whole team''s (crew_id).';
 
+COMMENT ON COLUMN public.calendar_sources.connection_id IS 'A connected business''s busy times (kind connection), read from its Crewtavo with the connection''s secret.';
+
 ALTER TABLE ONLY public.calendar_sources
     ADD CONSTRAINT calendar_sources_company_id_id_key UNIQUE (company_id, id);
 
 ALTER TABLE ONLY public.calendar_sources
     ADD CONSTRAINT calendar_sources_pkey PRIMARY KEY (id);
+
+CREATE UNIQUE INDEX calendar_sources_connection_idx ON public.calendar_sources USING btree (connection_id) WHERE (connection_id IS NOT NULL);
 
 CREATE INDEX calendar_sources_due_idx ON public.calendar_sources USING btree (last_synced_at NULLS FIRST) WHERE enabled;
 
@@ -48,6 +54,9 @@ ALTER TABLE ONLY public.calendar_sources
 
 ALTER TABLE ONLY public.calendar_sources
     ADD CONSTRAINT calendar_sources_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.calendar_sources
+    ADD CONSTRAINT calendar_sources_connection_fkey FOREIGN KEY (company_id, connection_id) REFERENCES public.connections(company_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.calendar_sources
     ADD CONSTRAINT calendar_sources_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;

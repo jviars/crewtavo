@@ -286,6 +286,8 @@ const NOT_SIGNED_IN_ROUTES = [
   // A guide shared by link (routes/guideShares.ts): by the share's random token, for anyone or for the people added, who prove an address with an emailed code.
   "POST /api/public/guides/:token", "POST /api/public/guides/:token/code", "POST /api/public/guides/:token/code/check",
   "GET /api/public/guides/:token/pictures/:name", "HEAD /api/public/guides/:token/pictures/:name",
+  // Another business's own Crewtavo (routes/connect.ts): an invite's secret, or each message signed with the connection's.
+  "POST /api/connect/v1/hello", "POST /api/connect/v1/accept", "POST /api/connect/v1/message",
   // The instance's own documents, AI assistants (their own tokens) and website analytics.
   "GET /.well-known/crewtavo-instance", "GET /.well-known/oauth-protected-resource", "GET /.well-known/oauth-protected-resource/mcp",
   "GET /.well-known/oauth-authorization-server", "GET /.well-known/oauth-authorization-server/auth/v1", "GET /.well-known/openid-configuration/auth/v1",

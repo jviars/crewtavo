@@ -24,6 +24,8 @@ ALTER TABLE ONLY public.job_pay_visits
 
 CREATE TRIGGER assign AFTER INSERT OR DELETE ON public.job_pay_visits FOR EACH ROW EXECUTE FUNCTION private.job_pay_visit_change();
 
+CREATE TRIGGER connection_offer AFTER INSERT OR DELETE ON public.job_pay_visits FOR EACH ROW EXECUTE FUNCTION private.connection_offer_on_pay_visit();
+
 CREATE TRIGGER guard BEFORE INSERT OR DELETE ON public.job_pay_visits FOR EACH ROW EXECUTE FUNCTION private.job_pay_part_guard();
 
 CREATE TRIGGER on_job BEFORE INSERT ON public.job_pay_visits FOR EACH ROW EXECUTE FUNCTION private.job_pay_visit_check();

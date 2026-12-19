@@ -23,6 +23,8 @@ export interface SubAddress {
 
 export interface Sub {
   id: string;
+  /** Their own Crewtavo, connected to this one (features/connections): offers go there to answer. */
+  connection_id: string | null;
   name: string;
   contact_name: string | null;
   phone: string | null;
@@ -39,7 +41,7 @@ export interface Sub {
   created_at: string;
 }
 
-export const SUB_FIELDS = "id, name, contact_name, phone, email, trade, address, tax_classification, notes, active, can_contact_clients, uses_clock, created_at";
+export const SUB_FIELDS = "id, name, contact_name, phone, email, trade, address, tax_classification, notes, active, can_contact_clients, uses_clock, connection_id, created_at";
 
 export interface SubDocument {
   id: string;

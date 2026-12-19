@@ -431,7 +431,7 @@ export const NOTICES: readonly NoticeGroup[] = [
   // A subcontractor's paperwork, and their answers to offers, told to the office (the sub's own are above)
   {
     kind: "subs",
-    from: ["private.sub_document_received", "public.emit_sub_document_alerts", "private.tell_subs_office", "private.sub_offer_told"],
+    from: ["private.sub_document_received", "public.emit_sub_document_alerts", "private.tell_subs_office", "private.sub_offer_told", "public.connection_offer_done"],
     titles: [
       ["{name} sent a W-9", "{name} envió un W-9"],
       ["{name} sent a license", "{name} envió una licencia"],
@@ -447,8 +447,11 @@ export const NOTICES: readonly NoticeGroup[] = [
       ["{sub} declined {job}", "{sub} rechazó {job}"],
       ["The new price for {job} ran out", "El precio nuevo de {job} venció"],
       ["{sub} didn't answer in time: {job}", "{sub} no respondió a tiempo: {job}"],
+      // A sub on their own Crewtavo (features/connections) says the work is done there.
+      ["{sub} says the work on {job} is done", "{sub} dice que el trabajo de {job} está terminado"],
     ],
     bodies: [
+      ["They marked it done in their own Crewtavo. Finish its visits here when you've checked.", "Lo marcaron como terminado en su propio Crewtavo. Termina sus visitas aquí cuando lo hayas revisado."],
       ["Have a look and verify it.", "Échale un vistazo y verifícalo."],
       ["It ended {date}.", "Venció el {date}."],
       ["It ended {date}. They've sent a new one. Have a look and verify it.", "Venció el {date}. Ya enviaron uno nuevo. Échale un vistazo y verifícalo."],
@@ -698,6 +701,37 @@ const SENDING_WARNINGS_ES: readonly NoticeGroup[] = [
  * shape against the database function named in `from`.
  */
 export const SERVER_NOTICES: readonly NoticeGroup[] = [
+  // Connected businesses (services/connections.ts and connectionWork.ts, through public.tell_connection_people):
+  // the other business's name, a client's name and a job's title pass through as they were sent. A
+  // message's words and what a referral is for are what someone typed, and stay as written.
+  {
+    kind: "connection",
+    from: [],
+    titles: [
+      ["A connected business ended your connection", "Un negocio conectado terminó tu conexión"],
+      ["{name} ended your connection", "{name} terminó tu conexión"],
+      ["{name} wants to connect", "{name} quiere conectarse"],
+      ["You're connected to {name}", "Ya estás conectado con {name}"],
+      ["{name} sent you a client: {client}", "{name} te pasó un cliente: {client}"],
+      ["Message from {name}", "Mensaje de {name}"],
+      ["{name} sent a new price for {job}", "{name} envió un precio nuevo para {job}"],
+      ["{name} offered you work: {job}", "{name} te ofreció trabajo: {job}"],
+      ["{name} paid you for {job}", "{name} te pagó por {job}"],
+      ["{name} took back the offer for {job}", "{name} retiró la oferta de {job}"],
+      ["{name} took on {client}", "{name} aceptó a {client}"],
+      ["{name} turned down {client}", "{name} rechazó a {client}"],
+    ],
+    bodies: [
+      ["You're no longer connected to them ({host}). Nothing more comes from them or goes to them.", "Ya no estás conectado con ese negocio ({host}). Ya no llega nada de su parte ni se les envía nada."],
+      ["You're no longer connected to {name} ({host}). Nothing more comes from them or goes to them.", "Ya no estás conectado con {name} ({host}). Ya no llega nada de su parte ni se les envía nada."],
+      ["{name} ({host}) used your invite code for {note}. Approve it to connect, or turn it down.", "{name} ({host}) usó tu código de invitación para {note}. Apruébalo para conectarse, o recházalo."],
+      ["{name} ({host}) used your invite code. Approve it to connect, or turn it down.", "{name} ({host}) usó tu código de invitación. Apruébalo para conectarse, o recházalo."],
+      ["{name} ({host}) approved your connection.", "{name} ({host}) aprobó tu conexión."],
+      ["{price}. Answer before it runs out.", "{price}. Respóndela antes de que venza."],
+      ["It can't be answered any more.", "Ya no se puede responder."],
+    ],
+  },
+
   // Admin-level access given by a person (routes/account.ts noteAdminGrant, the bell side): the same
   // sentences as the activity feed's team.admin_access lines, with what to do if it wasn't you.
   {

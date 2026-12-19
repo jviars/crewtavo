@@ -85,6 +85,8 @@ export function settingsGroups(session: Session): Array<{ title: string; items: 
         // Keys and webhooks are the business's connections out, as apps are: whoever connects apps.
         connectsApps && { tab: "api", label: msg("API and webhooks"), icon: "code", keywords: "api keys key token bearer webhooks webhook zapier zap make integromat n8n pipedream integrations developers rest http json events signing secret" },
         isOffice && can(session, "automations") && { to: "/automations", label: t("Automations"), icon: "bolt", keywords: "rules reminders follow ups workflows" },
+        // Other businesses' own Crewtavos (features/connections): owners and admins connect them, the office uses them.
+        isOffice && { to: "/connections", label: msg("Connected businesses"), icon: "link", keywords: "connect other businesses partners subcontractor own crewtavo share calendar busy free referral send client pass on message invite code" },
       ],
     },
     {
