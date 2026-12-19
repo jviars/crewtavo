@@ -80,8 +80,10 @@ export function SendDialog({
   const [copyMe, setCopyMe] = useState(() => readCopy(copyAt));
   const [channel, setChannel] = useState<Channel>(email ? "email" : phone && !textsOffSince ? "sms" : "link");
   const label = (kind === "quote" ? t("Quote #{number}", { number: number ?? "" }) : t("Invoice #{number}", { number: number ?? "" })).trim();
-  // i18n-ignore: the email's subject, which the client reads (clients are written to in English for now)
-  const [subject, setSubject] = useState(`${label} from ${company.name}`);
+  // The subject as it's offered, in the sender's language. Left as it is, the server writes the same
+  // subject in the client's own language (subject_as_offered, services/sales.ts deliver); edited, it goes as typed.
+  const offeredSubject = t("{label} from {company}", { label, company: company.name });
+  const [subject, setSubject] = useState(offeredSubject);
   const [message, setMessage] = useState("");
   // The client and their contacts, from the server. Until it answers (or if it can't: offline, or
   // a server from before this), the client's own email and phone, as the dialog always offered.
@@ -111,7 +113,7 @@ export function SendDialog({
   const send = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
-      const result = await api.post<Sent>(`/${kind}s/${id}/send`, { ...sendPayload({ channel, list, subject, message }), ...(channel === "email" && copyMe ? { copy: true } : {}) });
+      const result = await api.post<Sent>(`/${kind}s/${id}/send`, { ...sendPayload({ channel, list, subject, message }), ...(channel === "email" && subject === offeredSubject ? { subject_as_offered: true } : {}), ...(channel === "email" && copyMe ? { copy: true } : {}) });
       // It reached nobody (email isn't set up, the provider is down): nothing was sent and it isn't
       // marked sent, so its link shows the client nothing yet. The form stays, to try again or to
       // take the link from "Copy link", which makes it theirs to open.

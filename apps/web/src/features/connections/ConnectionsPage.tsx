@@ -114,7 +114,7 @@ function ConnectionRow({ c, manages }: { c: ConnectionSummary; manages: boolean 
         subject={t("Not used yet. It works once, until {date}.", { date: c.invite_expires_at ? formatDate(c.invite_expires_at) : "—" })}
         meta={[theyCan(c.allow)]}
         aside={<RowAge at={c.created_at} />}
-        actions={manages && <Button size="sm" variant="ghost" loading={takeBack.isPending} onClick={async () => { if (await confirm({ title: t("Take back this invite?"), body: t("The code stops working at once."), confirmLabel: t("Take back"), danger: true })) takeBack.mutate(); }}>{t("Take back")}</Button>}
+        actions={manages && <Button size="sm" variant="ghost" loading={takeBack.isPending} onClick={async () => { if (await confirm({ title: t("Take back this invite?"), body: t("The code stops working at once."), confirmLabel: t("Take back", { context: "invite" }), danger: true })) takeBack.mutate(); }}>{t("Take back", { context: "invite" })}</Button>}
       />
     );
   }
@@ -227,6 +227,7 @@ function EnterCodeDialog({ onClose }: { onClose: () => void }) {
       {!from ? (
         <form className="stack-sm" onSubmit={(e: FormEvent) => { e.preventDefault(); preview.mutate(); }}>
           <Field label={t("Invite code")}>
+            {/* i18n-ignore: the letters every invite code starts with */}
             <textarea className="input" rows={3} value={code} onChange={(e) => setCode(e.target.value)} maxLength={2000} required spellCheck={false} autoComplete="off" placeholder="CTC1-…" />
           </Field>
           <FormError error={preview.error} />

@@ -945,8 +945,8 @@ describe("Marketing → Social", () => {
     expect(networkLine({ network: "instagram", status: "unknown", error: "x", permalink: null })).toEqual({ label: "Unconfirmed", text: "May have posted. Check your Instagram account." });
     expect(networkLine({ network: "google", status: "retry", error: "Google had a problem.", permalink: null })).toEqual({ label: "Trying again", text: "Google had a problem." });
     const pill = source("../src/components/ui/StatusPill.tsx");
-    expect(pill).toContain('post: { draft: "Draft", scheduled: "Scheduled", posting: "Posting", posted: "Posted", partly_posted: "Partly posted", check: "Unconfirmed", failed: "Failed", cancelled: "Cancelled" }');
-    expect(pill).toContain('network: { waiting: "Queued", sending: "Posting", posted: "Posted", retry: "Trying again", failed: "Failed", unknown: "Unconfirmed", skipped: "Skipped" }');
+    expect(pill).toContain('post: { draft: msg("Draft", "post"), scheduled: msg("Scheduled", "post"), posting: msg("Posting", "post"), posted: msg("Posted", "post"), partly_posted: msg("Partly posted", "post"), check: msg("Unconfirmed", "post"), failed: msg("Failed", "post"), cancelled: msg("Cancelled", "post") }');
+    expect(pill).toContain('network: { waiting: msg("Queued", "network"), sending: msg("Posting", "network"), posted: msg("Posted", "network"), retry: msg("Trying again", "network"), failed: msg("Failed", "network"), unknown: msg("Unconfirmed", "network"), skipped: msg("Skipped", "network") }');
   });
 
   it("says where to look for a post that may have gone, network by network: Google has no Page", () => {

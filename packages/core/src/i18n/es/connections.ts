@@ -22,6 +22,7 @@ export default {
   "Invite code": "Código",
   "Not used yet. It works once, until {date}.": "Sin usar aún. Funciona una vez, hasta el {date}.",
   "Take back this invite?": "¿Retirar esta invitación?",
+  "invite::Take back": "Retirar",
   "The code stops working at once.": "El código deja de funcionar de inmediato.",
   "Used your invite code. Approve it to connect.": "Usaron tu código de invitación. Apruébalo para quedar conectados.",
   "Waiting for them to approve your connection.": "Esperando a que aprueben tu conexión.",

@@ -14,6 +14,7 @@ export default {
   "Thanks for having us look at your roof. From our measurements, your new roof will cost between {low} and {high}. You can see what's included and let us know when you'd like us to come out:": "Gracias por permitirnos revisar su techo. Según nuestras mediciones, su techo nuevo costará entre {low} y {high}. Puede ver qué incluye y avisarnos cuándo quiere que vayamos:",
   "Your roof estimate from {company}": "Su estimado de techo de {company}",
   "{label} from {company}": "{label} de {company}",
+  "A note from {company}": "Una nota de {company}",
   "{amount} per visit": "{amount} por visita",
   "Here's your invoice for {amount}.": "Esta es su factura por {amount}.",
   "You can view and pay it online:": "Puede verla y pagarla en línea:",

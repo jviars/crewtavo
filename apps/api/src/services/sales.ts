@@ -67,6 +67,8 @@ export const sendSchema = z.object({
     .optional()
     .describe("Every email address (or phone number, for a text) to send it to, 10 at most. Leave out to send to the client and their contacts ticked for emails or texts."),
   subject: z.string().trim().max(200).optional(),
+  // The app's send dialog says its subject wasn't changed: it's written again in the client's language.
+  subject_as_offered: z.boolean().optional().describe("Leave out."),
   message: z.string().max(4000).optional(),
   // An email copy to the person sending: the route reads their address (SalesScope.copyTo).
   copy: z.boolean().optional(),
@@ -298,7 +300,8 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
   const attached = paper?.attachment ? `${t("The invoice is attached as a PDF.")}\n\n` : "";
   const message = (link: string) => `${greeting}\n\n${intro}\n\n${link}\n\n${attached}${t("Thanks,")}\n${company.name}`;
   await forgetEarlier();
-  const subject = body.subject || defaults.subject || t("{label} from {company}", { label, company: company.name });
+  const offered = t("{label} from {company}", { label, company: company.name });
+  const subject = body.subject_as_offered ? offered : body.subject || defaults.subject || offered;
   const footer = [company.name, companyAddress(company.address as Record<string, string>), company.phone].filter(Boolean).join(" · ");
   const email = (to: string, text: string) =>
     sendEmail(s.env, { to, subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, s.companyId, company.settings), text, footer, locale: t.locale }), replyTo: company.email ?? undefined, fromName: company.name, ...(paper?.attachment && { attachments: [paper.attachment] }) }, s.companyId);

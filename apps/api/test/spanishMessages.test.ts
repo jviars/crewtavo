@@ -211,6 +211,14 @@ describe("a quote sent to a Spanish-speaking client", () => {
     expect(sent.text).toContain("Gracias,\nRidge Paving");
   });
 
+  it("writes the send dialog's subject in the client's language when it wasn't changed", async () => {
+    const w = world({ clientLocale: "es", tables: { quotes: [] } });
+    w.tables.quotes!.push(quote(w));
+    current.db = w.db;
+    await sendQuote(scope(w), QUOTE, { channel: "email", subject: "Quote #12 from Ridge Paving", subject_as_offered: true });
+    expect(emails()[0]!.subject).toBe("Cotización n.º 12 de Ridge Paving");
+  });
+
   it("speaks the business's language when the client has none, and English when neither does", async () => {
     const send = async (clientLocale: "es" | undefined, companyLocale: "es" | undefined) => {
       const w = world({ clientLocale, companyLocale, tables: { quotes: [] } });

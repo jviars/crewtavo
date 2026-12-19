@@ -282,8 +282,7 @@ export function FieldVisitPage() {
             v.series_total && v.series_total > 1 && <span key="series" className="chip">{t("Day {day} of {days}", { day: v.series_day, days: v.series_total })}</span>,
             clocks && minutes > 0 && <span key="you" className="tabular">{t("You: {time}", { time: formatDuration(minutes) })}</span>,
             plans.length > 0 && <span key="member" className="chip chip-green" title={t("The client is on a plan with you")}><Icon name="star" size={12} />{t("Member")} · {plans.join(", ")}</span>,
-            /* i18n-ignore: test/invoices.test.ts reads this chip as written, so it stays in English */
-            <Fragment key="autopay">{!sub && autopay.data && <span className="chip" title={t("The client is charged automatically after the visit")}><Icon name="card" size={12} />Autopay</span>}</Fragment>,
+            <Fragment key="autopay">{!sub && autopay.data && <span className="chip" title={t("The client is charged automatically after the visit")}><Icon name="card" size={12} />{t("Autopay")}</span>}</Fragment>,
           ]}
         />
       </div>

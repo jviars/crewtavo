@@ -38,7 +38,7 @@ import { useListAnimation } from "@/lib/motion";
 import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { visitTitleText } from "@/lib/visitText";
-import { CalendarEventDialog, monthLabel, timedOn, type CalendarEvent } from "./CalendarEventDialog";
+import { CalendarEventDialog, eventTitle, monthLabel, timedOn, type CalendarEvent } from "./CalendarEventDialog";
 import { dayRoute } from "./dayRoute";
 import { RouteDialog } from "./RouteDialog";
 import { clock, conflictsOf, conflictText, fitBlock, lengthOf, minutesOf, shortClock, TimeGrid, TimeRange, useGridScale, useMedia, usePhoneGrid, type GridColumn, type GridExternal } from "./TimeGrid";
@@ -324,7 +324,7 @@ export function SchedulePage() {
     const fits = !e.all_day && e.starts_at && e.ends_at && e.starts_on === e.ends_on;
     return {
       id: `${e.id}:${date}`,
-      title: e.title,
+      title: eventTitle(e),
       starts_at: fits ? e.starts_at : null,
       ends_at: fits ? e.ends_at : null,
       color: e.source?.color ?? null,
@@ -1028,10 +1028,10 @@ export function SchedulePage() {
                             <>
                               <span className="month-dot" aria-hidden />
                               <span className="month-time">{shortClock(minutesOf(e.starts_at!, tz))} </span>
-                              <span className="month-name">{e.title}</span>
+                              <span className="month-name">{eventTitle(e)}</span>
                             </>
                           ) : (
-                            <span className="month-name">{e.title}</span>
+                            <span className="month-name">{eventTitle(e)}</span>
                           )}
                         </button>
                       ))}

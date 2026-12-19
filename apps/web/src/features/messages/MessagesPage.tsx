@@ -298,8 +298,8 @@ function Composer({ client, onSent }: { client: { id: string; display_name: stri
   const session = useSession();
   const { features } = session.config;
   const [channel, setChannel] = useState<"email" | "sms" | "note">(client.phone && features.sms && !textsOff(client) ? "sms" : client.email && features.email ? "email" : "note");
-  // i18n-ignore: the email's subject is one the client reads, and is written in English for now (as a quote's is).
-  const [subject, setSubject] = useState(`A note from ${session.company.name}`);
+  // In the language of the person writing, like the note they write under it.
+  const [subject, setSubject] = useState(() => t("A note from {company}", { company: session.company.name }));
   const [body, setBody] = useState("");
   const send = useMutation({
     // A note shows up in the thread right away; a sent email or text goes out to the client, so it's said.

@@ -176,7 +176,7 @@ describe("the Autopay tag on a field visit", () => {
   it("is a yes or no from visit_autopay, kept on the phone with the visit, and not for subs", () => {
     expect(field).toContain('queryKey: ["field-visit", id, "autopay"]');
     expect(field).toContain('supabase().rpc("visit_autopay", { p_visit: id })');
-    expect(field).toMatch(/\{!sub && autopay\.data && <span className="chip"[^>]*><Icon name="card" size=\{12\} \/>Autopay<\/span>\}/);
+    expect(field).toMatch(/\{!sub && autopay\.data && <span className="chip"[^>]*><Icon name="card" size=\{12\} \/>\{t\("Autopay"\)\}<\/span>\}/);
   });
 
   it("never reads a charge, a card or an amount", () => {

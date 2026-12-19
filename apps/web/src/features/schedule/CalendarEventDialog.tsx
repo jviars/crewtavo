@@ -44,7 +44,14 @@ export function eventWhen(e: CalendarEvent, tz: string): string {
 /** Whether an event starts at a time on `date` (not all day, nor carried over from the day before). */
 export const timedOn = (e: CalendarEvent, date: string) => !e.all_day && Boolean(e.starts_at) && e.starts_on === date;
 
-export const monthLabel = (e: CalendarEvent, date: string, tz: string) => `${timedOn(e, date) ? `${formatTime(e.starts_at!, tz)} ` : ""}${e.title}`;
+/**
+ * An event's title as the schedule shows it. Crewtavo saves "Busy" for an event whose details aren't
+ * shared (a calendar with details off, a connected business's free/busy): that one is said in the
+ * reader's language, while a title someone wrote stays as written.
+ */
+export const eventTitle = (e: Pick<CalendarEvent, "title">) => (e.title === "Busy" ? t("Busy") : e.title);
+
+export const monthLabel = (e: CalendarEvent, date: string, tz: string) => `${timedOn(e, date) ? `${formatTime(e.starts_at!, tz)} ` : ""}${eventTitle(e)}`;
 
 export function CalendarEventDialog({ event, tz, onClose, onAddVisit }: { event: CalendarEvent; tz: string; onClose: () => void; onAddVisit?: (visit: VisitInput) => void }) {
   const calendar = event.source?.name ?? t("Another calendar");
@@ -65,7 +72,7 @@ export function CalendarEventDialog({ event, tz, onClose, onAddVisit }: { event:
     <Dialog
       open
       onClose={onClose}
-      title={event.title}
+      title={eventTitle(event)}
       description={
         <span className="row" style={{ gap: 6 }}>
           <span className="cal-swatch" style={{ "--c": event.source?.color ?? "var(--text-4)" } as CSSProperties} aria-hidden="true" />
