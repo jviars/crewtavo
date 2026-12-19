@@ -203,7 +203,10 @@ export function SearchPanel({ state }: { state: ChatState | undefined }) {
     staleTime: 30_000,
   });
   const messages = useMemo(() => results.data?.pages.flatMap((page) => page.messages) ?? [], [results.data]);
-  useEffect(() => listTop.current?.scrollIntoView({ block: "nearest" }), [key]);
+  // In braces: browsers now return a promise from scrollIntoView, which React would take for the cleanup.
+  useEffect(() => {
+    listTop.current?.scrollIntoView({ block: "nearest" });
+  }, [key]);
 
   const channel = state?.channels.find((c) => c.id === search.in);
   const person = people.data?.find((x) => x.id === search.from);
