@@ -11,12 +11,13 @@ test("a Spanish-speaking client approves a quote in the Client Hub, then sees th
   const client = await makeClient(data, "Cliente");
   must(await data.db.from("clients").update({ locale: "es" }).eq("id", client.id).select("id"), "client language");
 
-  // A quote with one priced line, sent as a link.
+  // A quote with one priced line, sent as a link. Its amounts are ones no English test looks for: this
+  // runs beside them on the demo company, and the owner's bell gets the approval with its amount.
   const quote = must(
     await data.db.from("quotes").insert({ company_id: data.id, client_id: client.id, property_id: client.propertyId, title: "Sellado de entrada", tax_rate: 0 }).select("id").single(),
     "quote",
   );
-  must(await data.db.from("quote_line_items").insert({ company_id: data.id, quote_id: quote.id, name: "Sellado y relleno de grietas", quantity: 1, unit: "job", unit_price: 845, taxable: false, sort: 0 }).select("id"), "quote line");
+  must(await data.db.from("quote_line_items").insert({ company_id: data.id, quote_id: quote.id, name: "Sellado y relleno de grietas", quantity: 1, unit: "job", unit_price: 1375, taxable: false, sort: 0 }).select("id"), "quote line");
   const quoteToken = await clientLinkToken(data, "quote", quote.id);
 
   // The client opens it on a Spanish-language computer, with no account.
@@ -27,7 +28,7 @@ test("a Spanish-speaking client approves a quote in the Client Hub, then sees th
   await expect(hub.getByText("Sellado y relleno de grietas").first()).toBeVisible();
   await expect(hub.getByRole("heading", { name: "Revisar el acuerdo" })).toBeVisible();
   await expect(portal.locator("html")).toHaveAttribute("lang", "es");
-  await expect(hub.getByText("$845.00").first()).toBeVisible();
+  await expect(hub.getByText("$1,375.00").first()).toBeVisible();
   await expectAccessible(portal, "la cotización en el portal del cliente");
   await hub.getByRole("button", { name: "Continuar para firmar" }).click();
   await hub.getByLabel("Su nombre completo").fill("Pat Cliente");
@@ -52,7 +53,7 @@ test("a Spanish-speaking client approves a quote in the Client Hub, then sees th
     await data.db.from("jobs").insert({ company_id: data.id, client_id: client.id, property_id: client.propertyId, title: "Sellado de entrada", status: "active" }).select("id").single(),
     "job",
   );
-  must(await data.db.from("job_line_items").insert({ company_id: data.id, job_id: job.id, name: "Sellado de entrada", quantity: 1, unit: "job", unit_price: 1250, taxable: false }).select("id"), "job line");
+  must(await data.db.from("job_line_items").insert({ company_id: data.id, job_id: job.id, name: "Sellado de entrada", quantity: 1, unit: "job", unit_price: 2140, taxable: false }).select("id"), "job line");
   const made = must(await data.db.rpc("create_invoice_for_job", { p_job: job.id, p_kind: "standard" }), "invoice");
   const invoiceId = made as unknown as string;
   const invoiceToken = await clientLinkToken(data, "invoice", invoiceId);
@@ -64,7 +65,7 @@ test("a Spanish-speaking client approves a quote in the Client Hub, then sees th
 
   // The office records the client's check; the client's page shows it paid.
   must(
-    await data.db.from("payments").insert({ company_id: data.id, invoice_id: invoiceId, client_id: client.id, amount: 1250, method: "check", received_at: new Date().toISOString(), notes: "Cheque 4417" }).select("id"),
+    await data.db.from("payments").insert({ company_id: data.id, invoice_id: invoiceId, client_id: client.id, amount: 2140, method: "check", received_at: new Date().toISOString(), notes: "Cheque 4417" }).select("id"),
     "payment",
   );
   await portal.reload();
