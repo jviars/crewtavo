@@ -39,7 +39,7 @@ import { useStatuses } from "./Status";
 import { RemindersButton } from "./Reminders";
 import { SavedPanel, useSaved } from "./SavedPanel";
 import { ChatSearchField, SEARCH_FIELD_ID, SearchPanel } from "./SearchPanel";
-import { ChannelIcon, channelLabel, dayLabel, isNewDay, listTime, senderName, startsGroup, timeLabel } from "./ui";
+import { ChannelIcon, channelLabel, channelName, dayLabel, isNewDay, listTime, senderName, startsGroup, timeLabel } from "./ui";
 import s from "./chat.module.css";
 import panels from "./panels.module.css";
 import { t } from "@/lib/i18n";
@@ -244,7 +244,7 @@ function ChannelList({ state, current, threadsView }: { state: ChatState | undef
                   >
                     <span className={s.hash} aria-hidden="true"><ChannelIcon channel={c} size={14} /></span>
                     <span className={s.channelText}>
-                      <span className={s.channelName}>{c.kind === "announcement" ? starterWords(c.name, t) : c.name}</span>
+                      <span className={s.channelName}>{channelName(c)}</span>
                       {/* On a phone: what the channel is for under its name. */}
                       <span className={s.channelSub}>{[readOnly || !c.can_post ? t("Read only") : null, c.topic && starterWords(c.topic, t)].filter(Boolean).join(" · ")}</span>
                     </span>

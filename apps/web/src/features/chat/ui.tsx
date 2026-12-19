@@ -37,6 +37,9 @@ export function ChannelIcon({ channel, size = 20 }: { channel: Pick<ChatChannel,
 export const channelLabel = (channel: Pick<ChatChannel, "kind" | "name">) =>
   channel.kind === "text" ? `#${channel.name}` : channel.kind === "announcement" ? starterWords(channel.name, t) : channel.name;
 
+/** A channel's name as a list shows it, without the #: a starter announcement channel's in the reader's language (core starterWords.ts). */
+export const channelName = (channel: Pick<ChatChannel, "kind" | "name">) => (channel.kind === "announcement" ? starterWords(channel.name, t) : channel.name);
+
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 /** "Today", "Yesterday", "Monday, October 19" (with the year when it isn't this one). */

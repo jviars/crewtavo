@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CHANNEL_PRESETS, CHAT_COLORS, channelSlug, type ChannelPreset, type ChatColor } from "@crewtavo/core/chat";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { Button, useJustDone } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
@@ -22,7 +23,7 @@ import { EmptyState, ErrorState, NoAccess } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import { hasRole, useSession } from "@/lib/session";
 import { chatKeys, chatOn } from "./data";
-import { Avatar, badgeStyle, ChannelIcon, channelLabel, roleColor } from "./ui";
+import { Avatar, badgeStyle, ChannelIcon, channelLabel, channelName, roleColor } from "./ui";
 import { DirectMessagesSwitch } from "./DirectSwitch";
 import s from "./chat.module.css";
 import { Select } from "@/components/ui/Select";
@@ -282,7 +283,7 @@ function RolesTab({ data }: { data: SettingsData }) {
                         <span className="row" style={{ gap: 8 }}>
                           <span className={s.hash}><ChannelIcon channel={c} size={14} /></span>
                           <span>
-                            {c.name}
+                            {channelName(c)}
                             {(crew && setting.own_crew_only) || a.inherited ? (
                               <span className="muted small" style={{ display: "block", fontWeight: 400 }}>
                                 {[crew && setting.own_crew_only ? t("Only people on {crew}", { crew }) : null, a.inherited ? t("Same as {role}", { role: baseLabel }) : null].filter(Boolean).join(" · ")}
@@ -402,18 +403,18 @@ function ChannelsTab({ data, adding, onAdding: setAdding }: { data: SettingsData
       {categories.map((cat) => {
         const list = active.filter((c) => c.category === cat).sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
         return (
-          <Section key={cat} title={cat} count={list.length}>
+          <Section key={cat} title={starterWords(cat, t)} count={list.length}>
             <RelatedList>
               {list.map((c) => (
                 <RelatedRow
                   key={c.id}
                   lead={<span className="rel-icon"><ChannelIcon channel={c} size={15} /></span>}
-                  title={c.name}
-                  sub={[c.topic || t("No topic"), c.crew_id ? (data.crews.find((x) => x.id === c.crew_id)?.name ? t("{crew}'s channel", { crew: data.crews.find((x) => x.id === c.crew_id)!.name }) : t("a crew's channel")) : null]}
+                  title={channelName(c)}
+                  sub={[c.topic ? starterWords(c.topic, t) : t("No topic"), c.crew_id ? (data.crews.find((x) => x.id === c.crew_id)?.name ? t("{crew}'s channel", { crew: data.crews.find((x) => x.id === c.crew_id)!.name }) : t("a crew's channel")) : null]}
                   actions={
                     <Menu
-                      label={t("Actions for {name}", { name: c.name })}
-                      title={c.name}
+                      label={t("Actions for {name}", { name: channelName(c) })}
+                      title={channelName(c)}
                       align="end"
                       items={[
                         { label: t("Edit"), icon: "edit", kbd: "E", onSelect: () => setEditing(c) },
@@ -440,7 +441,7 @@ function ChannelsTab({ data, adding, onAdding: setAdding }: { data: SettingsData
               <RelatedRow
                 key={c.id}
                 lead={<span className="rel-icon"><ChannelIcon channel={c} size={15} /></span>}
-                title={c.name}
+                title={channelName(c)}
                 actions={<Button size="sm" icon="restore" loading={update.isPending && update.variables?.id === c.id} onClick={() => update.mutate({ id: c.id, archived: false })}>{t("Restore")}</Button>}
               />
             ))}
