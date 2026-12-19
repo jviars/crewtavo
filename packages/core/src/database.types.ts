@@ -368,6 +368,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"calendar_shares": {
+                  Row: {
+                    "ask_theirs": boolean,"company_id": string,"created_at": string,"created_by": string | null,"crew_id": string | null,"email": string | null,"emailed_at": string | null,"feed_token_hash": string,"feed_token_sealed": string,"id": string,"invite_token_hash": string,"invite_token_sealed": string,"invite_until": string,"last_used_at": string | null,"name": string,"shows": string,"source_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ask_theirs"?: boolean,"company_id": string,"created_at"?: string,"created_by"?: string | null,"crew_id"?: string | null,"email"?: string | null,"emailed_at"?: string | null,"feed_token_hash": string,"feed_token_sealed": string,"id"?: string,"invite_token_hash": string,"invite_token_sealed": string,"invite_until": string,"last_used_at"?: string | null,"name": string,"shows"?: string,"source_id"?: string | null
+                  }
+                  Update: {
+                    "ask_theirs"?: boolean,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"crew_id"?: string | null,"email"?: string | null,"emailed_at"?: string | null,"feed_token_hash"?: string,"feed_token_sealed"?: string,"id"?: string,"invite_token_hash"?: string,"invite_token_sealed"?: string,"invite_until"?: string,"last_used_at"?: string | null,"name"?: string,"shows"?: string,"source_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "calendar_shares_company_id_crew_id_fkey"
+      columns: ["company_id","crew_id"]
+isOneToOne: false
+      referencedRelation: "crews"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "calendar_shares_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "calendar_shares_company_id_source_id_fkey"
+      columns: ["company_id","source_id"]
+isOneToOne: false
+      referencedRelation: "calendar_sources"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
                 },"calendar_sources": {
                   Row: {
                     "app": string,"blocks_time": boolean,"color": string | null,"company_id": string,"created_at": string,"created_by": string | null,"crew_id": string | null,"enabled": boolean,"event_count": number,"external_id": string | null,"host": string | null,"id": string,"kind": string,"last_error": string | null,"last_synced_at": string | null,"name": string,"show_details": boolean,"updated_at": string,"url_sealed": string | null,"user_id": string | null

@@ -279,9 +279,15 @@ async function googleState(c: Ctx) {
 /** What the Apps page sees: never the visits calendar's ID. */
 const publicGoogle = ({ push_calendar_id: _, ...rest }: Awaited<ReturnType<typeof googleState>>) => rest;
 
+/** The calendars another business sent from our invite (calendar_shares): shown as busy times only, which they were promised. */
+async function fromBusinesses(c: Ctx): Promise<Set<string>> {
+  const rows = must(await adminClient(c.env).from("calendar_shares").select("source_id").eq("company_id", c.var.companyId).not("source_id", "is", null));
+  return new Set(rows.map((r) => r.source_id!));
+}
+
 calendar.get("/calendars", ...manage, async (c) => {
-  const sources = must(await adminClient(c.env).from("calendar_sources").select(SOURCE_FIELDS).eq("company_id", c.var.companyId).order("created_at"));
-  return c.json({ calendars: sources, google: publicGoogle(await googleState(c)) });
+  const [read, shared] = await Promise.all([adminClient(c.env).from("calendar_sources").select(SOURCE_FIELDS).eq("company_id", c.var.companyId).order("created_at"), fromBusinesses(c)]);
+  return c.json({ calendars: must(read).map((s) => ({ ...s, from_business: shared.has(s.id) })), google: publicGoogle(await googleState(c)) });
 });
 
 calendar.post("/calendars", ...manage, async (c) => {
@@ -413,6 +419,7 @@ calendar.patch("/calendars/:id", ...manage, async (c) => {
   );
   const admin = adminClient(c.env);
   const before = must(await admin.from("calendar_sources").select("id, kind, show_details, enabled").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), msg("Calendar not found."));
+  if (body.show_details && (await fromBusinesses(c)).has(id)) throw new HttpError(400, msg("This business shared only when they're busy, so their calendar's details stay off."));
   // Off takes a calendar's events away, and a file's can't be read back.
   if (before.kind === "file" && body.enabled !== undefined && body.enabled !== before.enabled) {
     throw new HttpError(400, msg("A calendar from a file can't be turned off and on. Remove it, or upload the file again."));

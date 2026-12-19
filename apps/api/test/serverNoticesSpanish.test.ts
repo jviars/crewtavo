@@ -190,6 +190,16 @@ const CASES: Case[] = [
     spanishTitle: "Tu clave de Stripe ya no puede cobrar las tarjetas guardadas",
     spanishBody: "Actualízala en la página de Aplicaciones. Mientras tanto, las facturas salen con el enlace de pago.",
   },
+  // services/calendarShares.ts addTheirCalendar
+  {
+    file: "services/calendarShares.ts",
+    fragments: ["} shared their calendar with you`", "Their busy times are on your schedule now. Only when they're busy shows, never what's on their calendar."],
+    kind: "calendar",
+    title: "Birch Lawn Care shared their calendar with you",
+    body: "Their busy times are on your schedule now. Only when they're busy shows, never what's on their calendar.",
+    spanishTitle: "Birch Lawn Care compartió su calendario contigo",
+    spanishBody: "Sus horas ocupadas ya están en tu agenda. Solo se ve cuándo están ocupados, nunca lo que hay en su calendario.",
+  },
   // services/quoteDrafts.ts
   {
     file: "services/quoteDrafts.ts",
@@ -617,6 +627,7 @@ describe("every place the API writes a notification is held here", () => {
       "services/address.ts": 1, // info: the new address
       "services/automations.ts": 1, // the notify action: a rule's own words
       "services/backups.ts": 1, // hosting: a failed backup
+      "services/calendarShares.ts": 1, // calendar: a business sent its calendar from an invite
       "services/hosting.ts": 1, // hosting: Railway's warnings
       "services/inboundTexts.ts": 1, // client: tellOffice
       "services/quoteDrafts.ts": 1, // quote: a draft is ready

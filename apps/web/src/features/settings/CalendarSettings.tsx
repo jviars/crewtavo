@@ -1,7 +1,7 @@
 /**
- * Settings → Calendars: every other calendar on the schedule in one place, a calendar file
- * uploaded from a computer (an export from Google, Apple or Outlook), and your visits in your own
- * calendar. Calendars that stay up to date are added on their app's page.
+ * Settings → Calendars: every other calendar on the schedule in one place, sharing calendars with
+ * other businesses, a calendar file uploaded from a computer (an export from Google, Apple or
+ * Outlook), and your visits in your own calendar. Calendars that stay up to date are added on their app's page.
  */
 import { Icon } from "@/components/ui/Icon";
 import { RelatedRow, Section } from "@/components/ui/Section";
@@ -10,6 +10,7 @@ import { AppIcon } from "../apps/AppIcon";
 import { CalendarList, UploadCalendarForm, useCalendars } from "../apps/CalendarPanels";
 import { RowsSkeleton } from "../apps/PanelKit";
 import { CalendarFeedCard } from "./CalendarFeedCard";
+import { CalendarSharesSection } from "./CalendarShares";
 import styles from "./settings.module.css";
 import { msg, t } from "@/lib/i18n";
 
@@ -38,6 +39,8 @@ export function CalendarSettings() {
           <EmptyState inline title={t("None yet")}>{t("Upload a calendar file below, or add one that stays up to date.")}</EmptyState>
         )}
       </Section>
+
+      <CalendarSharesSection />
 
       <Section level={3} title={t("Upload a calendar file")}>
         <UploadCalendarForm />

@@ -40,6 +40,8 @@ export interface CalendarSource {
   event_count: number;
   last_synced_at: string | null;
   last_error: string | null;
+  /** Sent by another business from your invite (Settings → Calendars → Shared with other businesses): busy times only. */
+  from_business?: boolean;
 }
 
 interface GoogleState {
@@ -74,7 +76,7 @@ export function useCalendars(enabled = true) {
   return useQuery({ queryKey: ["calendars", session.company.id], enabled, queryFn: () => api.get<{ calendars: CalendarSource[]; google: GoogleState }>("/calendars") });
 }
 
-function useCrews() {
+export function useCrews() {
   const session = useSession();
   return useQuery({
     queryKey: ["crews", session.company.id, "calendar-picker"],
@@ -279,7 +281,7 @@ function EditCalendarDialog({ source, crews, team, onClose }: { source: Calendar
           <OwnerSelect value={userId} onChange={setUserId} team={team} />
         </Field>
         <div className={kit.lines}>
-          <CalendarSwitches details={details} setDetails={setDetails} blocks={blocks} setBlocks={setBlocks} />
+          <CalendarSwitches details={details} setDetails={setDetails} blocks={blocks} setBlocks={setBlocks} busyOnly={source.from_business} />
           {source.kind !== "file" && <SwitchLine label={t("Show on the schedule")} checked={enabled} onChange={setEnabled} />}
         </div>
         {source.kind === "file" && details && !source.show_details && <p className={kit.note}>{t("The names were never kept, so they come back when you upload the file again.")}</p>}
@@ -295,13 +297,15 @@ function EditCalendarDialog({ source, crews, team, onClose }: { source: Calendar
   );
 }
 
-function CalendarSwitches({ details, setDetails, blocks, setBlocks }: { details: boolean; setDetails: (v: boolean) => void; blocks: boolean; setBlocks: (v: boolean) => void }) {
+/** `busyOnly`: a business shared only when they're busy, so the details stay off. */
+function CalendarSwitches({ details, setDetails, blocks, setBlocks, busyOnly }: { details: boolean; setDetails: (v: boolean) => void; blocks: boolean; setBlocks: (v: boolean) => void; busyOnly?: boolean }) {
   return (
     <>
       <SwitchLine
         label={t("Show event names and details")}
-        hint={t("Off shows events as Busy and keeps no names, places or notes. Good for someone's personal calendar.")}
-        checked={details}
+        hint={busyOnly ? t("This business shared only when they're busy, so their calendar's details stay off.") : t("Off shows events as Busy and keeps no names, places or notes. Good for someone's personal calendar.")}
+        checked={busyOnly ? false : details}
+        disabled={busyOnly}
         onChange={setDetails}
       />
       <SwitchLine label={t("Count as busy in Find a time")} hint={t("Events marked free in the calendar never count.")} checked={blocks} onChange={setBlocks} />

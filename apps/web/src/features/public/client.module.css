@@ -297,3 +297,10 @@
   .card { padding: 0; }
   .bar { position: static; }
 }
+
+/* ---- A business's calendar invite (CalendarInvitePage) ---- */
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 20px 0 16px; }
+.where { font-size: var(--fs-14); color: var(--text-2); }
+.where summary { cursor: pointer; width: fit-content; font-weight: 600; color: var(--brand-text, var(--green-dark)); }
+.whereApp { margin: 12px 0 0; text-wrap: pretty; }
+.whereApp strong { color: var(--ink); }

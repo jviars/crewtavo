@@ -1027,6 +1027,15 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
     bodies: BOOKED_LINES,
     freeBody: true,
   },
+
+  // Another business sent its calendar from your invite (services/calendarShares.ts addTheirCalendar): {name} is the name the
+  // office gave that business when it shared.
+  {
+    kind: "calendar",
+    from: [],
+    titles: [["{name} shared their calendar with you", "{name} compartió su calendario contigo"]],
+    bodies: [["Their busy times are on your schedule now. Only when they're busy shows, never what's on their calendar.", "Sus horas ocupadas ya están en tu agenda. Solo se ve cuándo están ocupados, nunca lo que hay en su calendario."]],
+  },
 ];
 
 

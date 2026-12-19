@@ -291,6 +291,7 @@ insert into public.ai_usage (company_id, user_id, model, cost_usd) values (:'co'
 insert into public.calendar_sources (company_id, kind, app, name) values (:'co', 'file', 'ics_calendar', 'Holidays') returning id as cal_source \gset
 insert into public.calendar_events (company_id, source_id, key, title, starts_on, ends_on, all_day) values (:'co', :'cal_source', 'k1', 'Closed', current_date, current_date, true);
 insert into public.calendar_feeds (company_id, user_id, token_hash, token_sealed) values (:'co', 'd1070000-0000-0000-0000-000000000002', repeat('a', 64), 'sealed');
+insert into public.calendar_shares (company_id, name, shows, feed_token_hash, feed_token_sealed, invite_token_hash, invite_token_sealed, invite_until) values (:'co', 'Birch Lawn Care', 'busy', repeat('b', 64), 'sealed', repeat('c', 64), 'sealed', now() + interval '30 days');
 insert into public.campaigns (company_id, name) values (:'co', 'Spring tune-up') returning id as campaign \gset
 insert into public.campaign_recipients (company_id, campaign_id, email) values (:'co', :'campaign', 'ann@client.test');
 insert into public.chat_reads (company_id, channel_id, user_id) values (:'co', :'general', 'd1070000-0000-0000-0000-000000000001');
