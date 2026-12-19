@@ -8,10 +8,12 @@ import { CHAT_COLORS, CHANNEL_PRESETS } from "../src/chat";
 import { guideCodeEmail, guideInviteEmail } from "../src/guideShares";
 import { forClients, msg, setLanguageChoice, translator } from "../src/i18n";
 import { installSpanish } from "../src/i18n/es";
+import { translateError } from "../src/i18n/patterns";
 import { PRICING_CHOICES } from "../src/jobBilling";
 import { priceChangeOf } from "../src/priceChange";
 import { parseRule } from "../src/recurrence";
 import { REPORT_PRESETS } from "../src/reports";
+import { defaultStorageLimit } from "../src/storage";
 import { extraBillingHint } from "../src/visitExtras";
 
 const es = translator("es");
@@ -77,5 +79,18 @@ describe("with Spanish turned on", () => {
       text: "Este es su código para abrir «Mowing» de Acme:\n\n123456\n\nEl código vence en 15 minutos. Si usted no lo pidió, ignore este correo.\n\nGracias,\nAcme",
     });
     expect(guideInviteEmail({ companyName: "Acme", title: "Mowing", url: "https://x.test/g/1", by: "Ana", access: "anyone" }, forClients(es)).subject).toBe("Acme compartió una guía con usted: Mowing");
+  });
+});
+
+describe("the default storage limit's basis, saved in English and read on Settings → Storage", () => {
+  it("reads in Spanish there, and saves as it always has", () => {
+    setLanguageChoice(true);
+    const volume = defaultStorageLimit({ backend: "volume", volumeBytes: 5 * 1024 ** 3, plan: null }).basis!;
+    const bucket = defaultStorageLimit({ backend: "bucket", volumeBytes: null, plan: "hobby" }).basis!;
+    expect(volume).toMatch(/^\d+% of your .+ volume$/);
+    expect(bucket).toBe("Railway Hobby bucket");
+    expect(translateError("es", volume)).toMatch(/^\d+% de tu volumen de .+$/);
+    expect(translateError("es", bucket)).not.toBe(bucket);
+    expect(translateError("en", volume)).toBe(volume);
   });
 });

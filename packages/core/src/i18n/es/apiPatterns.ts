@@ -53,4 +53,6 @@ export const API_ERRORS: PatternTable = [
   ["{file} can't be sent. Attach a PDF, a Word document or a photo of it.", "{file} no se puede enviar. Adjunte un PDF, un documento de Word o una foto del archivo."],
   ["That file is too large. Each file can be up to {size} MB.", "Ese archivo es demasiado grande. Cada archivo puede pesar hasta {size} MB."],
   ["{file} is too large. Each file can be up to {size} MB.", "{file} es demasiado grande. Cada archivo puede pesar hasta {size} MB."],
+  // The default storage limit's basis as saved (services/storageUsage.ts, core storage.ts defaultStorageLimit), read on Settings → Storage
+  ["{percent}% of your {size} volume", "{percent}% de tu volumen de {size}"],
 ];
