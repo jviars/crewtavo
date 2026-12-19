@@ -42,7 +42,7 @@ import { SaveStatus, useSaveStatus } from "@/components/ui/SaveStatus";
 import { DetailSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { Section } from "@/components/ui/Section";
 import { PageError } from "@/components/ui/States";
-import { EntityStatus } from "@/components/ui/StatusPill";
+import { EntityStatus, statusText } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { ApiError, errorMessage, isAuthError, isNetworkError, isRestarting } from "@/lib/errors";
 import { addressLine, companyCountry, currencySymbol, formatDate, formatMoney, formatMoneyCents, formatTaxRate, timeAgo, todayIn } from "@/lib/format";
@@ -701,12 +701,15 @@ export function QuotePage() {
         // An approved quote for a plan (docs/memberships.md): the client joins it, and the plan's job does the billing.
         { label: t("Add the client to a plan"), icon: "star", hidden: q.status !== "approved" || !sellsPlans.length, onSelect: () => setDialog("plan") },
         {
+          // Where it stands now, at the row's end and checked in the flyout, so it's read without opening it.
           label: t("Mark as"),
           icon: "circle",
+          end: statusText("quote", q.status),
           hidden: !markable,
           items: [
-            { label: t("Approved", { context: "quote" }), icon: "thumbsUp", disabled: approve.isPending || settling, onSelect: startApprove },
-            { label: t("Lost", { context: "quote" }), icon: "x", onSelect: () => setDialog("lost") },
+            { label: statusText("quote", q.status), icon: "circle", checked: true, onSelect: () => undefined },
+            { label: t("Approved", { context: "quote" }), icon: "thumbsUp", checked: false, disabled: approve.isPending || settling, onSelect: startApprove },
+            { label: t("Lost", { context: "quote" }), icon: "x", checked: false, onSelect: () => setDialog("lost") },
           ],
         },
         { separator: true },

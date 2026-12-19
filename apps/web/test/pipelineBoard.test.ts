@@ -47,13 +47,13 @@ describe("sales board look", () => {
     expect(rule(".deal-more")).toContain("width: 26px");
   });
 
-  it("orders a card's menu as the Menus board's row menu: open first, lost or archived last after a separator", () => {
+  it("orders a card's menu as the Menus board's row menu: open first, lost or archived last after a separator, not red since it can be undone", () => {
     const menu = page.slice(page.indexOf("const actions = (c: Card)"), page.indexOf("const cards = data.data"));
     const labels = [...menu.matchAll(/label: (?:quote \? )?t\("([^"]+)"\)/g)].map((m) => m[1]);
     expect(labels[0]).toBe("Open quote");
     expect(labels.at(-1)).toBe("Mark lost");
-    expect(menu.slice(menu.lastIndexOf("{ separator: true }"))).toContain("danger: true");
-    expect(menu.match(/danger: true/g)).toHaveLength(1);
+    expect(menu.slice(menu.lastIndexOf("{ separator: true }"))).toContain('t("Mark lost")');
+    expect(menu).not.toContain("danger: true");
   });
 
   it("shows no amount on a draft with nothing priced yet, rather than $0", () => {

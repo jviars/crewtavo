@@ -718,6 +718,46 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); }
   @starting-style { .dialog[open] { transform: none; } }
 }
 
+/* ---------- A question (components/ui/Confirm.tsx) ---------- */
+/*
+ * No close button, so the title runs to the edge. The cost as short lists, a cross or a check on
+ * each line; "Can't be undone" at the start of the foot; Escape's key beside Cancel on a desktop. A
+ * type-to-confirm button waits in grey rather than a washed-out red. A choose()'s two answers are
+ * equal rows, the first lightly green as the one Enter picks. On a phone the buttons stack full
+ * width: the action first, Cancel under it, where they're easy to tell apart.
+ */
+.confirm .dialog-head { padding-right: 20px; }
+.confirm-lists { display: grid; gap: 12px; }
+.confirm-list-head { margin: 0 0 4px; font-size: var(--fs-12); font-weight: 600; color: var(--text-3); }
+.confirm-list ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.confirm-list li { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); color: var(--ink); }
+.confirm-list li svg { flex: none; color: var(--danger); }
+.confirm-list[data-kept] li svg { color: var(--green); }
+.confirm-note { margin-right: auto; font-size: var(--fs-12); color: var(--text-3); }
+.confirm .form-actions .kbd { margin-left: 2px; }
+.confirm .form-actions .btn:disabled { opacity: 1; background: var(--fill-2); border: 1px dashed var(--border-strong); color: var(--text-3); }
+.confirm-word { padding: 1px 6px; border-radius: 4px; background: var(--fill-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
+.confirm-answers { display: grid; gap: 8px; }
+.confirm-answer {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-control);
+  background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-14); font-weight: 600; text-align: left; -webkit-tap-highlight-color: transparent;
+  transition: background var(--dur-fast), border-color var(--dur-fast);
+}
+.confirm-answer > span { flex: 1; min-width: 0; }
+.confirm-answer:hover { background: var(--fill-2); }
+.confirm-answer[data-first] { border-color: color-mix(in srgb, var(--green) 45%, var(--border)); background: var(--green-tint); }
+.confirm-answer[data-first]:hover { background: var(--green-tint-2); }
+.confirm-answer:focus-visible { box-shadow: var(--ring); }
+@media (pointer: coarse), (max-width: 900px) { .confirm .kbd { display: none; } }
+@media (max-width: 900px) {
+  .confirm .form-actions { flex-direction: column; align-items: stretch; gap: 10px; }
+  .confirm .form-actions .btn { flex: none; height: 48px; font-size: var(--fs-16); }
+  .confirm .form-actions > [type="submit"] { order: 1; }
+  .confirm .form-actions > .btn:not([type="submit"]) { order: 2; border: 0; background: var(--fill-2); }
+  .confirm-note { margin: 0; text-align: center; }
+  .confirm-answer { min-height: 52px; font-size: var(--fs-16); }
+}
+
 /* ---------- Toasts ---------- */
 /*
  * components/ui/Toaster.tsx (Base UI's Toast) places each toast with translate and scale (kept apart

@@ -20,7 +20,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LazyMotion, MotionConfig, domMax, m } from "motion/react";
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { confirm } from "@/components/ui/Confirm";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { InboxGroup, InboxList, InboxRow, ListFoot, MetaLine, RowAge, shortAge, type GroupTone } from "@/components/ui/InboxList";
 import { Menu, type MenuEntry } from "@/components/ui/Menu";
@@ -35,6 +34,7 @@ import { copyText } from "@/lib/clipboard";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast, type ToastTone } from "@/lib/toast";
+import { undoable } from "@/lib/undo";
 import { ALREADY_ANSWERED, listPrice, withOptionLines } from "../quotes/options";
 import { optionsNote } from "../quotes/QuotesPage";
 import { SendDialog } from "../quotes/SendDialog";
@@ -164,11 +164,6 @@ export function PipelinePage() {
   };
   const move = useMutation({
     mutationFn: async ({ card, to }: { card: Card; to: ColumnKey | "lost" }): Promise<{ message: string; open?: string; refused?: boolean; tone?: ToastTone }> => {
-      if (to === "lost") {
-        if (card.kind === "quote") unwrap(await supabase().from("quotes").update({ status: "lost", lost_reason: t("Marked lost from the pipeline") }).eq("id", card.id));
-        else unwrap(await supabase().from("requests").update({ status: "archived" }).eq("id", card.id));
-        return { message: card.kind === "quote" ? t("Quote #{number} marked lost", { number: card.number }) : t("Request archived"), tone: card.kind };
-      }
       if (card.kind === "request" && to === "draft") {
         const quote = await api.post<{ id: string }>(`/requests/${card.id}/quote`);
         return { message: t("Quote started"), open: `/quotes/${quote.id}`, tone: "quote" };
@@ -207,8 +202,30 @@ export function PipelinePage() {
     const refusal = moveRefusal(card, to);
     if (refusal) return void toast.error(t(refusal), { action: { label: t("Open"), onClick: () => navigate(`/quotes/${card.id}`) } });
     if (card.kind === "quote" && card.status === "draft" && to === "sent") return setSending(card);
-    if (to === "lost" && !(await confirm({ title: card.kind === "quote" ? t("Mark quote #{number} lost?", { number: card.number }) : t("Archive this request?"), body: card.kind === "quote" ? t("You can reopen it later from the quote.") : t("It leaves the pipeline. You can reopen it from the request."), confirmLabel: card.kind === "quote" ? t("Mark lost") : t("Archive"), danger: true }))) return;
+    if (to === "lost") return markLost(card);
     move.mutate({ card, to });
+  };
+  /**
+   * Lost (a quote) or archived (a request) without asking: either can be reopened, so the card leaves
+   * the board at once with Undo, and it's saved once the toast goes.
+   */
+  const markLost = (card: Card) => {
+    const gone = cardKey(card);
+    type Board = NonNullable<typeof data.data>;
+    undoable({
+      title: card.kind === "quote" ? t("Quote #{number} marked lost", { number: card.number }) : t("Request archived"),
+      tone: card.kind,
+      hide: () => {
+        void queryClient.cancelQueries({ queryKey: key });
+        queryClient.setQueryData<Board>(key, (d) => (d ? { ...d, cards: d.cards.filter((c) => cardKey(c) !== gone) } : d));
+      },
+      restore: () => queryClient.setQueryData<Board>(key, (d) => (d && !d.cards.some((c) => cardKey(c) === gone) ? { ...d, cards: [...d.cards, card] } : d)),
+      commit: async () => {
+        if (card.kind === "quote") unwrap(await supabase().from("quotes").update({ status: "lost", lost_reason: t("Marked lost from the pipeline") }).eq("id", card.id));
+        else unwrap(await supabase().from("requests").update({ status: "archived" }).eq("id", card.id));
+        refresh();
+      },
+    });
   };
   const drop = (to: ColumnKey | "lost") => {
     const card = dragging;
@@ -246,7 +263,8 @@ export function PipelinePage() {
       { separator: true },
       { label: t("Copy link"), icon: "link", onSelect: () => void copyText(new URL(cardLink(c), window.location.origin).href, t("Link copied")) },
       { separator: true },
-      { label: quote ? t("Mark lost") : t("Archive request"), icon: quote ? "x" : "archive", danger: true, onSelect: () => void moveTo(c, "lost") },
+      // Not red: either can be reopened, and Undo follows.
+      { label: quote ? t("Mark lost") : t("Archive request"), icon: quote ? "x" : "archive", onSelect: () => void moveTo(c, "lost") },
     ];
   };
 

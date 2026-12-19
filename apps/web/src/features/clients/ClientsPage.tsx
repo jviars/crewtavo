@@ -281,9 +281,9 @@ export function ClientsPage() {
     return { verb, one: "client", many: "clients", name: (id: string) => names.get(id) ?? t("A client"), sentences: CLIENT_SENTENCES[verb] };
   };
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["clients", session.company.id] });
-  const archive = async () => {
+  // No question first: they leave the list at once with Undo, and their records are kept either way.
+  const archive = () => {
     const ids = selection.ids;
-    if (!(await confirm({ title: t.plural(ids.length, { one: "Archive {count} client?", other: "Archive {count} clients?" }), body: t("Archiving hides them from lists and keeps their records."), confirmLabel: t("Archive") }))) return;
     selection.clear();
     archiveWithUndo<{ rows: typeof rows; total: number }>({
       key: listKey,
@@ -400,15 +400,13 @@ export function ClientsPage() {
                     size="sm"
                     icon="restore"
                     loading={restore.isPending}
-                    onClick={async () => {
-                      const ids = selection.ids;
-                      if (await confirm({ title: t.plural(ids.length, { one: "Restore {count} client?", other: "Restore {count} clients?" }), body: t("They show in your lists again, as active clients."), confirmLabel: t("Restore") })) restore.mutate(ids);
-                    }}
+                    // Restoring is itself the undo of archiving, so it doesn't ask first.
+                    onClick={() => restore.mutate(selection.ids)}
                   >
                     {t("Restore")}
                   </Button>
                 )}
-                {isOffice && filter !== "archived" && <Button size="sm" icon="archive" onClick={() => void archive()}>{t("Archive")}</Button>}
+                {isOffice && filter !== "archived" && <Button size="sm" icon="archive" onClick={archive}>{t("Archive")}</Button>}
               </SelectionBar>
             )}
             <InboxList

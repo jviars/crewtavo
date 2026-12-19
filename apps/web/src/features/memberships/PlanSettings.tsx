@@ -99,7 +99,7 @@ export function PlanSettings() {
                     items={[
                       { label: t("Edit plan"), icon: "edit", onSelect: () => setEditing(p) },
                       { separator: true },
-                      { label: t("Archive plan"), icon: "archive", danger: true, onSelect: () => archive.mutate({ id: p.id, archived: true }) },
+                      { label: t("Archive plan"), icon: "archive", onSelect: () => archive.mutate({ id: p.id, archived: true }) },
                     ]}
                   />
                 )}

@@ -539,12 +539,12 @@ describe("the line items on a touch screen", () => {
 describe("the quotes list and the contract section, as the boards draw them", () => {
   const src = (path: string) => readFileSync(join(__dirname, "../src/features", path), "utf8");
 
-  it("ends a row's menu with archiving in red after a separator, the Menus board's row menu", () => {
+  it("ends a row's menu with archiving after a separator, not red since it can be undone, the Menus board's row menu", () => {
     const list = src("quotes/QuotesPage.tsx");
     const items = list.slice(list.indexOf('{ label: t("Open quote")'), list.indexOf("]}", list.indexOf('{ label: t("Open quote")')));
     expect(items.indexOf('t("Open quote")')).toBeLessThan(items.indexOf('t("Copy link")'));
-    expect(items).toMatch(/\{ separator: true \},\s*\{ label: t\("Archive"\), icon: "archive", kbd: "E", danger: true,/);
-    expect(items.match(/danger: true/g)).toHaveLength(1);
+    expect(items).toMatch(/\{ separator: true \},\s*\{ label: t\("Archive"\), icon: "archive", kbd: "E", hidden:/);
+    expect(items).not.toContain("danger: true");
   });
 
   it("lets the Contract heading be an h3 inside a roofing step, and an h2 on the quote page", () => {

@@ -98,7 +98,7 @@ export function CustomFieldSettings() {
                       items={[
                         { label: "Edit field", icon: "edit", kbd: "E", onSelect: () => setEditing(f) },
                         { separator: true },
-                        { label: "Archive field", icon: "archive", danger: true, onSelect: () => archive.mutate({ id: f.id, archived: true }) },
+                        { label: "Archive field", icon: "archive", onSelect: () => archive.mutate({ id: f.id, archived: true }) },
                       ]}
                     />
                   </>

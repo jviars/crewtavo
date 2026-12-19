@@ -2,7 +2,6 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useDeferredValue, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
-import { confirm } from "@/components/ui/Confirm";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { InboxGroup, InboxList, InboxRow, ListFoot, type GroupTone } from "@/components/ui/InboxList";
 import { Menu } from "@/components/ui/Menu";
@@ -173,8 +172,9 @@ export function QuotesPage() {
   const count = quotes.data?.total ?? 0;
   const startQuote = (template?: string) => setParams(template ? { new: "1", template } : { new: "1" }, { replace: true });
 
-  // No Send for many at once: each quote is read over before it goes. `ask`: a confirm first (picked in bulk).
-  const archive = async (chosen: QuoteRow[], ask = true) => {
+  // No Send for many at once: each quote is read over before it goes. Archive doesn't ask first: the
+  // quotes leave at once with Undo, and any picked that can't be archived are said once it's saved.
+  const archive = (chosen: QuoteRow[]) => {
     // As on a quote's page: a converted quote is its job's, and isn't archived.
     const archivable = chosen.filter((q) => q.status !== "archived" && q.status !== "converted");
     const skipped: BulkResult = { done: [], failed: chosen.filter((q) => !archivable.includes(q)).map((q) => ({ id: q.id, reason: q.status === "converted" ? t("It became a job") : t("Already archived") })) };
@@ -192,14 +192,6 @@ export function QuotesPage() {
       },
     };
     if (!archivable.length) return reportBulk(skipped, words, { tone: "quote" });
-    const ok =
-      !ask ||
-      (await confirm({
-        title: t.plural(archivable.length, { one: "Archive {count} quote?", other: "Archive {count} quotes?" }),
-        body: `${t("They move to Converted or lost, where each can be reopened as a draft.")}${skipped.failed.length ? ` ${t.plural(skipped.failed.length, { one: "{count} other picked can't be archived and stays as it is.", other: "{count} others picked can't be archived and stay as they are." })}` : ""}`,
-        confirmLabel: t("Archive"),
-      }));
-    if (!ok) return;
     selection.clear();
     archiveWithUndo<{ rows: typeof rows; total: number }>({
       key: listKey,
@@ -303,7 +295,7 @@ export function QuotesPage() {
         <>
           {selectable && (
             <SelectionBar selection={selection} noun={t("quotes", { context: "list" })} always>
-              <Button size="sm" icon="archive" onClick={() => void archive(rows.filter((q) => selection.has(q.id)))}>{t("Archive")}</Button>
+              <Button size="sm" icon="archive" onClick={() => archive(rows.filter((q) => selection.has(q.id)))}>{t("Archive")}</Button>
             </SelectionBar>
           )}
           <InboxList
@@ -361,7 +353,7 @@ export function QuotesPage() {
                                 { separator: true },
                                 { label: t("Copy link"), icon: "link", onSelect: () => void copyText(new URL(`/quotes/${q.id}`, window.location.origin).href, t("Link copied")) },
                                 { separator: true },
-                                { label: t("Archive"), icon: "archive", kbd: "E", danger: true, hidden: q.status === "archived" || q.status === "converted", onSelect: () => void archive([q], false) },
+                                { label: t("Archive"), icon: "archive", kbd: "E", hidden: q.status === "archived" || q.status === "converted", onSelect: () => archive([q]) },
                               ]}
                             />
                           </>

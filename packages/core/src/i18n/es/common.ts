@@ -145,6 +145,7 @@ export default {
   "Search and commands": "Búsqueda y comandos",
   "Search anything: clients, jobs, files, apps, settings… or type a command": "Busca lo que sea: clientes, trabajos, archivos, aplicaciones, configuración… o escribe un comando",
   "Esc": "Esc",
+  "Can't be undone": "No se puede deshacer",
   "Keep typing…": "Sigue escribiendo…",
   "Searching…": "Buscando…",
   "No results for “{query}”": "No hay resultados para “{query}”",

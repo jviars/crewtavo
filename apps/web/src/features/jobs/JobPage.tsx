@@ -413,7 +413,10 @@ export function JobPage() {
       danger: true,
       hidden: !isOffice || hasInvoices,
       onSelect: async () => {
-        if (await confirm({ title: t("Delete job #{number}?", { number: j.number }), body: t("Its visits, line items and checklists are deleted too. Logged time and expenses are kept. This can't be undone."), confirmLabel: t("Delete job"), danger: true, typeToConfirm: visits.length > 5 ? TYPE_DELETE : undefined })) remove.mutate();
+        // What goes with it, counted, and what stays, so the cost is read at a glance rather than in a paragraph.
+        const lines = j.lines.length ? [contract > 0 ? t.plural(j.lines.length, { one: "{count} line item, {total}", other: "{count} line items, {total}" }, { total: formatMoney(contract) }) : t.plural(j.lines.length, { one: "{count} line item", other: "{count} line items" })] : [];
+        const gone = [...(visits.length ? [t.plural(visits.length, { one: "{count} visit", other: "{count} visits" })] : []), ...lines, t("Its checklists")];
+        if (await confirm({ title: t("Delete job #{number}?", { number: j.number }), body: [j.title, j.client?.display_name].filter(Boolean).join(" · "), lists: [{ heading: t("Deleted with it"), items: gone }, { heading: t("Kept"), items: [t("Logged time and expenses")], kept: true }], permanent: true, confirmLabel: t("Delete job"), danger: true, typeToConfirm: visits.length > 5 ? TYPE_DELETE : undefined })) remove.mutate();
       },
     },
   ];

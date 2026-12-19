@@ -285,15 +285,17 @@ export function JobsPage() {
     reportBulk(result, { verb: "resumed", one: "job", many: "jobs", name: (id) => `#${numbers.get(id) ?? "?"}`, sentences: JOB_SENTENCES.resumed }, { tone: "job" });
     void refresh();
   };
-  const archive = async () => {
+  const archive = () => {
     const ids = selection.ids;
     const numbers = new Map(rows.map((j) => [j.id, j.number]));
-    if (!(await confirm({ title: t.plural(ids.length, { one: "Archive {count} job?", other: "Archive {count} jobs?" }), body: t("They move to Archived, and a recurring job's upcoming visits come off the schedule. Each can be reopened from its page."), confirmLabel: t("Archive") }))) return;
+    // No question first: they go at once with Undo. What it does to the schedule is said on the toast.
+    const repeating = picked.filter((j) => j.kind === "recurring").length;
     selection.clear();
     archiveWithUndo<{ rows: typeof rows; total: number }>({
       key: listKey,
       ids,
       title: t.plural(ids.length, { one: "{count} job archived", other: "{count} jobs archived" }),
+      description: repeating ? t.plural(repeating, { one: "A repeating job's upcoming visits come off the schedule.", other: "{count} repeating jobs' upcoming visits come off the schedule." }) : undefined,
       tone: "job",
       // Only the Archived tab shows archived jobs, and Archive isn't offered there.
       hide: (d, gone) => ({ rows: d.rows.filter((j) => !gone.has(j.id)), total: d.total - d.rows.filter((j) => gone.has(j.id)).length }),
@@ -367,7 +369,7 @@ export function JobsPage() {
               <Button size="sm" icon="users" onClick={() => setAssigning(true)}>{t("Assign crew")}</Button>
               {canPause.length > 0 && <Button size="sm" icon="pause" onClick={() => setPausing(true)}>{t("Pause")}</Button>}
               {paused.length > 0 && <Button size="sm" icon="play" onClick={() => void resume()}>{t("Resume")}</Button>}
-              {filter !== "archived" && <Button size="sm" icon="archive" onClick={() => void archive()}>{t("Archive")}</Button>}
+              {filter !== "archived" && <Button size="sm" icon="archive" onClick={archive}>{t("Archive")}</Button>}
             </SelectionBar>
           )}
           <InboxList
