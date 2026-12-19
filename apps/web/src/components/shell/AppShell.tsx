@@ -187,7 +187,7 @@ export function AppShell() {
   // The page says which language this screen is in, for screen readers: Spanish on the crew's
   // screens for someone using Spanish, English on the office's (lib/i18n.tsx screenLang).
   useEffect(() => {
-    showScreenLang(location.pathname, location.search);
+    showScreenLang(location.pathname);
   }, [location.pathname, location.search]);
   // The navigation is in the person's language on every screen: on an English one it says so itself.
   const shellLang = getLocale() === "es" ? "es" : undefined;

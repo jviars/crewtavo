@@ -16,7 +16,6 @@ import { addedNote } from "../src/features/kb/shareWords";
 import { guideTemplates, templateFor } from "../src/features/kb/templates";
 import { VersionCompare } from "../src/features/kb/VersionCompare";
 import { t } from "../src/lib/i18n";
-import { onSpanishScreen } from "../src/lib/i18n";
 import { keyFileText, readKeyFile } from "../src/lib/keyFile";
 import { TooManyRows } from "../src/lib/paging";
 import { messageParts } from "../src/lib/trackedLinks";
@@ -228,12 +227,5 @@ describe("the helpers behind the screens", () => {
     expect((error as Error).message).toBe("That .zip file looks damaged. Download it again.");
     inSpanish();
     expect(t((error as Error).message)).toBe("Ese archivo .zip parece dañado. Descárgalo de nuevo.");
-  });
-});
-
-describe("which screens are in Spanish", () => {
-  it("includes writing, editing and insights in the knowledge base, and the license page", () => {
-    for (const path of ["/kb", "/kb/p1", "/kb/new", "/kb/insights", "/kb/p1/edit", "/license"]) expect(onSpanishScreen(path), path).toBe(true);
-    expect(onSpanishScreen("/settings", "?tab=license")).toBe(true);
   });
 });

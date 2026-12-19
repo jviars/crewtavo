@@ -18,7 +18,7 @@ import { api, ApiError, companyFeatures, loadConfig, setActiveCompany, supabase,
 import { deferred, loadable } from "./deferred";
 import { readEmailLink, readHashSignIn, redeemEmailLink, type Redeemed, type SwitchQuestion } from "./emailLink";
 import { setCountry, setCurrency } from "./format";
-import { BeforeApp, followProfile, forgetLanguageAtSignOut } from "./i18n";
+import { followProfile, forgetLanguageAtSignOut } from "./i18n";
 import { forgetOfflineCache, keepQueuedFieldActions, keepsDayOffline, pendingFieldActions, signOutWarning, startOfflineCache } from "./offline";
 import { photosNotSent } from "./offlinePhotos";
 import { setRecentsPerson } from "./recent";
@@ -140,7 +140,7 @@ const OnboardingPage = deferred(onboarding, "OnboardingPage");
 const TermsPage = deferred(terms, "TermsPage");
 const RailwaySetupPage = deferred(railway, "RailwaySetupPage");
 
-const Before = ({ children, fallback = <Waiting /> }: { children: ReactNode; fallback?: ReactNode }) => <Suspense fallback={fallback}><BeforeApp />{children}</Suspense>;
+const Before = ({ children, fallback = <Waiting /> }: { children: ReactNode; fallback?: ReactNode }) => <Suspense fallback={fallback}>{children}</Suspense>;
 
 /**
  * Setting up a one-business Crewtavo goes from the owner's account to Home through screens this

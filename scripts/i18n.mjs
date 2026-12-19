@@ -3,7 +3,7 @@
  * Translation upkeep (packages/core/src/i18n). Reads the code with the TypeScript compiler.
  *
  *   node scripts/i18n.mjs report [paths...]   English still typed straight into the screens, by file
- *                                             (default: the screens a crew uses, COVERED below)
+ *                                             (default: the whole web app, COVERED below)
  *   node scripts/i18n.mjs missing             t()/msg()/<T> text with no Spanish line, as catalog lines to fill in
  *   node scripts/i18n.mjs wrap <files...>     wraps the plain cases in t() and lists the rest
  *                                             (sentences built around {values} or <links>) for a person
@@ -23,128 +23,11 @@ export const CATALOG_DIR = "packages/core/src/i18n/es";
 const PATTERN_FILES = new Set(["index.ts", "notices.ts", "errors.ts", "lines.ts", "activity.ts", "database.ts", "apiPatterns.ts"]);
 
 /**
- * The screens Español is offered for, which must have no English outside t(). An office area joins
- * when its Spanish is done.
+ * Where no English may be typed outside t(): the whole web app, since every screen has its Spanish.
+ * A line that must stay English (a GitHub issue for the developer, another company's own button
+ * name, text a model is told) says why with i18n-ignore.
  */
-export const COVERED = [
-  // The shell: navigation, header, account menu, dialogs, empty states, toasts, sign-in and sign-out.
-  "apps/web/src/components",
-  // Sign-in, onboarding and the setup screens before the app (the language picked on the sign-in page).
-  "apps/web/src/features/auth",
-  "apps/web/src/features/setup",
-  "apps/web/src/features/settings/Language.tsx",
-  // The Client Hub, and the client's side of booking. BookingAdminPage and EmbedDialog are the office's.
-  "apps/web/src/features/hub",
-  // The documents estimates and invoices print as, with the template builder's sample content.
-  "apps/web/src/features/documents",
-  ...["BookingFormPage.tsx", "PricedBooking.tsx", "BookedOnline.tsx", "embed.ts"].map((f) => `apps/web/src/features/booking/${f}`),
-  // Team chat, its settings page included, and every guide screen.
-  "apps/web/src/features/chat",
-  "apps/web/src/features/kb",
-  // The license page's words (the license itself stays English), and the page for a screen that isn't there.
-  "apps/web/src/features/legal/License.tsx",
-  "apps/web/src/features/placeholder/ScreenPlaceholder.tsx",
-  // The schedule, the crew's and the office's, and the jobs list and a job's page.
-  "apps/web/src/features/schedule",
-  "apps/web/src/features/jobs",
-  // Their own profile and notifications, and timesheets.
-  ...["NotificationSettings.tsx", "ProfileSettings.tsx", "SpareKeysCard.tsx", "CalendarFeedCard.tsx", "ProfilePhoto.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
-  ...["TimesheetsPage.tsx", "TimeHistory.tsx", "timeChanges.ts", "clockPlace.ts", "weekData.ts", "WeekGrid.tsx", "weekHours.ts", "Mileage.tsx", "mileageWeek.ts", "TripDialog.tsx", "mileageData.ts"].map((f) => `apps/web/src/features/timesheets/${f}`),
-  // The settings a one-person business opens (company, payments, price list, document style, contract terms, schedule,
-  // client notifications, email, calendars), with their frame. The rest of Settings is the office's, for later.
-  ...["CompanySettings.tsx", "CompanyLogo.tsx", "OwnLetterhead.tsx", "TemplateSettings.tsx", "ContractSettings.tsx", "SignatureCard.tsx", "PriceList.tsx", "ImportPriceList.tsx", "QuoteSettings.tsx", "NextNumberSettings.tsx", "nextNumbers.ts", "EmailSettings.tsx", "ConnectEmailHint.tsx", "PaymentSettings.tsx", "StripeCards.tsx", "ClientNotificationSettings.tsx", "clientNotifications.ts", "JobCostSettings.tsx", "VisitNotices.tsx", "ScheduleSettings.tsx", "CalendarSettings.tsx", "SettingsPage.tsx", "SettingsKit.tsx", "sections.ts"].map((f) => `apps/web/src/features/settings/${f}`),
-  // The server-ward settings: the web address, hosting with the files move, storage limits, and the
-  // data tab (backups, the export, the Jobber import, usage reports). RailwayConnect is also what
-  // the setup screens show.
-  ...["WebAddressSettings.tsx", "HostingSettings.tsx", "RailwayConnect.tsx", "StorageSettings.tsx", "storage.ts", "DataSettings.tsx", "exportData.ts", "BackupsCard.tsx", "ImportJobberDialog.tsx", "importJobber.ts", "UsageReports.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
-  // The people settings: the team list with invites and access, roles, crews and sales areas.
-  ...["TeamSettings.tsx", "RolesSettings.tsx", "roles.ts", "CrewSettings.tsx", "SalesAreaSettings.tsx", "salesAreas.ts"].map((f) => `apps/web/src/features/settings/${f}`),
-  // How the work runs: the business's own fields, the checklist templates and the weather rules.
-  ...["CustomFieldSettings.tsx", "ChecklistSettings.tsx", "WeatherSettings.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
-  // The connections settings: API keys and webhooks, and the map imagery keys.
-  ...["ApiSettings.tsx", "MapsSettings.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
-  // Tavo, Crewtavo's own AI chat: the Assistant page and the panel beside a record.
-  "apps/web/src/features/assistant",
-  // AI assistants: the settings tab, and the pieces of features/apps it renders — the connections and access,
-  // the company's limits, models and budgets, a person's own ChatGPT plan, and the panels' shared kit.
-  "apps/web/src/features/settings/AssistantSettings.tsx",
-  ...["AssistantAccess.tsx", "assistantConnections.ts", "ChatGptPlan.tsx", "TeamAiLimits.tsx", "TeamAiModels.tsx", "AiBudgets.tsx", "PanelKit.tsx"].map((f) => `apps/web/src/features/apps/${f}`),
-  // The Apps screens: the list of apps and the page for one app (the panels each app shows are others' files).
-  ...["catalog.ts", "AppDetailPage.tsx", "AppsPage.tsx", "screenshots.ts", "tradeApps.ts", "AppIcon.tsx", "InstallRing.tsx", "calendarFiles.ts"].map((f) => `apps/web/src/features/apps/${f}`),
-  // The settings panels on an app's page: website forms and analytics, the website editor, app keys, Ollama, Drive, Marketing, team chat, the AI choice.
-  ...["WebsiteFormsPanel.tsx", "AppKeysCard.tsx", "AnalyticsPanel.tsx", "WebsitePanel.tsx", "OllamaPanel.tsx", "MarketingPanel.tsx", "DrivePanel.tsx", "AiPanels.tsx", "TeamChatPanel.tsx"].map((f) => `apps/web/src/features/apps/${f}`),
-  // The Plans and files, Drawings and Photos cards on a client, request, quote, job and invoice page.
-  ...["plans/PlansCard.tsx", "plans/planUploads.ts", "measure/drawings.tsx", "files/PhotosCard.tsx"].map((f) => `apps/web/src/features/${f}`),
-  // The field app.
-  "apps/web/src/features/field",
-  // The office's Messages screen: conversations, the thread, unknown numbers.
-  "apps/web/src/features/messages",
-  // What the field app opens: receipts, materials, equipment hours, truck stock (My truck's dialogs, and Inventory's own
-  // screens, which "See every truck" and a scanned shelf label open; its order screens are the office's), plans, paperwork,
-  // sending an invoice.
-  ...["plans/FieldPlans.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "public/PaperworkPage.tsx"].map((f) => `apps/web/src/features/${f}`),
-  ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "publicApi.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts", "units.ts"].map((f) => `apps/web/src/lib/${f}`),
-  // The helpers behind them: zip errors, the key file, tracked links, bulk results, trend labels, map apps, report scrubbing, paging, the language.
-  ...["unzip.ts", "keyFile.ts", "trackedLinks.ts", "bulk.ts", "trends.ts", "maps.ts", "reportSafe.ts", "paging.ts", "i18n.tsx"].map((f) => `apps/web/src/lib/${f}`),
-  // Roofing: the office's projects, packages, catalog and materials, and the iPad visit (pricing with the homeowner,
-  // signing together, and the signed copy), with the shared estimate pieces under the same folder.
-  "apps/web/src/features/roofing",
-  "apps/web/src/features/materials",
-  // Paving's office screens: projects, the calculator and its setup, worksheets and the printout.
-  "apps/web/src/features/paving",
-  // Snow's office screens: the storm board, customers, weather, season log and service report.
-  "apps/web/src/features/snow",
-  // The shared dispatch piece the trade pages build their scheduling from.
-  "apps/web/src/features/dispatch/CrewFit.tsx",
-  // The office's front screens: Home, requests, clients (with a client's page, the import and duplicates) and the sales board.
-  "apps/web/src/features/home",
-  "apps/web/src/features/requests",
-  "apps/web/src/features/clients",
-  "apps/web/src/features/pipeline",
-  // The pages a link opens with no account: referral, unsubscribe, report stop, a shared guide, a showcase, the license page.
-  ...["LicensePage.tsx", "ReferralPage.tsx", "ReportStopPage.tsx", "SharedGuidePage.tsx", "ShowcasePage.tsx", "UnsubscribePage.tsx"].map((f) => `apps/web/src/features/public/${f}`),
-  // The office's quotes and invoices (sending a quote, its options bar and records are also what the iPad visit renders).
-  "apps/web/src/features/quotes",
-  "apps/web/src/features/invoices",
-  // Measure: the map, drawing tools, imagery, roofs, lawns, paving and site plans.
-  "apps/web/src/features/measure",
-  // Finance and Metrics (with the saved reports), the membership cards on a client's page and the
-  // plans in Settings, and the rest of the plans card and a sub's name with them.
-  "apps/web/src/features/finance",
-  "apps/web/src/features/metrics",
-  "apps/web/src/features/memberships",
-  ...["plans/plans.ts", "plans/pasteFiles.ts"].map((f) => `apps/web/src/features/${f}`),
-  // Timesheets' pay: the periods, commission rates and statements, and the download.
-  ...["PayPeriods.tsx", "Commissions.tsx", "payCsv.ts"].map((f) => `apps/web/src/features/timesheets/${f}`),
-  // Dispatch: zones and skills in Settings, the zone map, and what a job needs.
-  ...["JobNeeds.tsx", "NeedsDialog.tsx", "ZoneMap.tsx", "ZoneSettings.tsx"].map((f) => `apps/web/src/features/dispatch/${f}`),
-  "apps/web/src/features/settings/salesAreas.ts",
-  // The connections to outside services: Stripe, Twilio, Lob, ABC Supply, Facebook and Instagram, Google Business Profile and the calendars.
-  ...["StripePanel.tsx", "TwilioPanel.tsx", "LobPanel.tsx", "AbcSupplyPanel.tsx", "MetaPanel.tsx", "GoogleBusinessPanel.tsx", "CalendarPanels.tsx"].map((f) => `apps/web/src/features/apps/${f}`),
-  // Equipment's own screens (the crew's card is with the field app's above).
-  "apps/web/src/features/equipment",
-  // Inventory's order screens: an order's page, the suppliers and order dialogs, and a job's orders.
-  ...["OrderPage.tsx", "OrderDialogs.tsx", "JobOrders.tsx", "ordersData.ts"].map((f) => `apps/web/src/features/inventory/${f}`),
-  // The file viewer: PDFs, pictures and Word documents, their editing and versions.
-  ...["FileViewer.tsx", "FileViewerBody.tsx", "PdfView.tsx", "pdfViewer.ts", "ImageView.tsx", "DocxView.tsx", "DocxEdit.tsx", "ViewerParts.tsx", "files.ts"].map((f) => `apps/web/src/features/files/${f}`),
-  // Drive: company folders, files on clients and jobs, versions, the Trash and the Google import.
-  "apps/web/src/features/drive",
-  // The office's automations: the rules list, a rule's editor and the activity runs.
-  "apps/web/src/features/automations",
-  // Hiring: the applicants list and a person's application.
-  "apps/web/src/features/careers",
-  // The office's side of online booking: the forms list, a form's editor and the embed instructions.
-  // (The client's side, the public form itself, is covered above with the Hub.)
-  ...["BookingAdminPage.tsx", "EmbedDialog.tsx"].map((f) => `apps/web/src/features/booking/${f}`),
-  // The website editor's frame inside Crewtavo.
-  "apps/web/src/features/website",
-  // Marketing, all of it: the reputation loop (review asks, referrals and their credits, the Google
-  // reviews list, reviews on quotes, comparing with competitors), campaigns and their audiences,
-  // postcards, social posts, showcases, promo codes, lead sources and the website-visits analytics.
-  "apps/web/src/features/marketing",
-  // Subcontractors: their paperwork, sign-in access, offers, rates, pay and the year-end reports.
-  "apps/web/src/features/subs",
-];
+export const COVERED = ["apps/web/src"];
 
 /** Where t()/msg()/<T> text is read from. */
 const SOURCES = ["apps/web/src", "apps/api/src", "packages/core/src"];

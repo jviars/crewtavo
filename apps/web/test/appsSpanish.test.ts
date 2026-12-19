@@ -8,7 +8,6 @@ import { installSpanish } from "@crewtavo/core/i18n/es";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { APP_INFO, categoryName } from "../src/features/apps/catalog";
-import { onSpanishScreen } from "../src/lib/i18n";
 
 beforeAll(() => installSpanish());
 afterEach(() => {
@@ -22,11 +21,6 @@ const spanish = () => {
 };
 
 describe("the Apps screens in Spanish", () => {
-  it("are Spanish screens", () => {
-    expect(onSpanishScreen("/apps")).toBe(true);
-    expect(onSpanishScreen("/apps/stripe")).toBe(true);
-  });
-
   it("read an app's tagline and a line of its page in Spanish, and in English with the switch off", () => {
     const stripe = APP_INFO.stripe!;
     expect(t(stripe.tagline)).toBe("Invoices, payments and deposits, in step with Stripe");

@@ -240,7 +240,7 @@ function useSignInWhenConfirmed(pending: { email: string; password: string } | n
 
 export function LoginPage({ notice = null }: { notice?: string | null } = {}) {
   // The sign-in page is in the language picked on it, and the page says so (it may follow an English office screen).
-  useEffect(() => showScreenLang(window.location.pathname, window.location.search, false), []);
+  useEffect(() => showScreenLang(window.location.pathname), []);
   const settings = useAuthSettings();
   // Already loaded by SessionProvider: whether this Crewtavo can text or email a sub a code on a new phone.
   const config = useQuery({ queryKey: ["config"], queryFn: loadConfig, staleTime: Infinity, meta: { silent: true } });

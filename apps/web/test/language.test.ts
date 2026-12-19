@@ -12,8 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToasts } from "../src/lib/toast";
 
 const {
-  askedHere, canReloadInto, clientLocale, deviceLocale, followProfile, forgetLanguageAtSignOut, inEnglish, intlLocale, languageAtSignIn, loadSpanish, noteAsked, onSpanishScreen, openingLocale,
-  pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, setBeforeTheApp, showScreenLang, spanishDidntLoad, startLocale, switchLocale, tellIfSpanishDidntLoad,
+  askedHere, canReloadInto, clientLocale, deviceLocale, followProfile, forgetLanguageAtSignOut, inEnglish, intlLocale, languageAtSignIn, loadSpanish, noteAsked, openingLocale,
+  pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, showScreenLang, spanishDidntLoad, startLocale, switchLocale, tellIfSpanishDidntLoad,
 } = await import("../src/lib/i18n");
 const { formatDay } = await import("../src/lib/format");
 const { api } = await import("../src/lib/api");
@@ -359,48 +359,29 @@ describe("a language the device can't keep", () => {
 });
 
 describe("the language the page says it's in (<html lang>)", () => {
-  it("is Spanish on the crew's screens for someone using Spanish, and English on the office's, which still are", () => {
-    for (const path of ["/field", "/field/visits/v1", "/chat", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/inventory/orders/o1", "/", "/requests", "/requests/r1", "/clients", "/clients/c1", "/clients/duplicates", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts", "/measure", "/paving", "/paving/p1", "/paving/calculator", "/paving/calculator/setup", "/paving/worksheets/w1", "/roofing", "/roofing/r1", "/roofing/packages", "/roofing/catalog", "/packages", "/snow", "/snow/report/v1", "/finance", "/metrics", "/equipment", "/equipment/e1", "/drive", "/drive/trash", "/automations", "/automations/r1", "/applicants", "/applicants/a1", "/booking", "/website", "/marketing", "/marketing/campaigns/c1", "/subs", "/subs/s1", "/subs/1099", "/apps", "/apps/stripe", "/kb", "/kb/new", "/kb/insights", "/kb/p1/edit", "/license", "/chat/settings", "/assistant", "/assistant/a1"]) {
+  it("is the person's own on every screen, since every screen has its Spanish", () => {
+    for (const path of ["/", "/field", "/field/visits/v1", "/chat", "/chat/settings", "/assistant", "/kb", "/kb/new", "/kb/insights", "/apps", "/apps/stripe", "/license", "/settings", "/inventory/orders", "/roofing/r1/visit", "/nothing-here"]) {
       expect(screenLang("es", path), path).toBe("es");
       expect(screenLang("en", path), path).toBe("en");
     }
-    // The iPad site visit is the homeowner's screen, so it says their language too.
-    for (const path of ["/roofing/r1/visit", "/roofing/r1/sign", "/roofing/r1/signed"]) expect(screenLang("es", path), path).toBe("es");
-    expect(screenLang("es", "/settings", "?tab=profile")).toBe("es");
-    expect(screenLang("es", "/settings", "?tab=company")).toBe("es");
-    expect(screenLang("es", "/settings", "?tab=team")).toBe("es");
-    expect(screenLang("es", "/settings", "?tab=custom-fields")).toBe("es");
-    expect(screenLang("es", "/settings", "?tab=api")).toBe("es");
-    expect(screenLang("es", "/settings", "?tab=maps")).toBe("es");
-    expect(screenLang("es", "/settings", "?tab=license")).toBe("es");
-  });
-
-  it("is Spanish on the sign-in page for someone who picked Spanish there, whatever the address", () => {
-    expect(screenLang("es", "/", "", false)).toBe("es");
-    expect(screenLang("es", "/invoices/i1", "", false)).toBe("es");
-    expect(screenLang("en", "/", "", false)).toBe("en");
   });
 
   it("follows the client on the pages clients open once they can choose a language, and stays English while they can't", () => {
     for (const path of ["/hub/tok", "/book/acme/estimate", "/u/tok", "/refer/tok", "/s/tok"]) {
       expect(screenLang("es", path), path).toBe("es");
-      expect(screenLang("es", path, "", false), path).toBe("es");
-      expect(screenIntlLocale("es", path), path).toBe("es-US");
+      expect(screenIntlLocale("es"), path).toBe("es-US");
       setLanguageChoice(false);
       expect(screenLang("es", path), path).toBe("en");
-      expect(screenIntlLocale("es", path), path).toBe("en-US");
+      expect(screenIntlLocale("es"), path).toBe("en-US");
       setLanguageChoice(true);
     }
   });
 
-  it("follows the screen as someone moves between them, and is right as the app opens", async () => {
+  it("is right as the app opens and at every move", async () => {
     setLocale("es");
     showScreenLang("/field");
     expect(document.documentElement.lang).toBe("es");
-    // Into the office: the words are English, and so is what a screen reader is told.
     showScreenLang("/kb/new");
-    expect(document.documentElement.lang).toBe("en");
-    showScreenLang("/timesheets");
     expect(document.documentElement.lang).toBe("es");
     // Opening straight onto an office screen, signed in with Spanish on the device.
     device.set(SIGNED_IN, "{}");
@@ -408,21 +389,17 @@ describe("the language the page says it's in (<html lang>)", () => {
     page.pathname = "/kb/new";
     await startLocale();
     expect(getLocale()).toBe("es");
-    expect(document.documentElement.lang).toBe("en");
-    page.pathname = "/field";
-    await startLocale();
     expect(document.documentElement.lang).toBe("es");
   });
 
-  it("is set by the app's shell at every move, and the navigation says it's in Spanish on an English screen", async () => {
+  it("is set by the app's shell at every move, with the navigation marked as the person's language", async () => {
     const { readFileSync } = await import("node:fs");
     const shell = readFileSync(new URL("../src/components/shell/AppShell.tsx", import.meta.url), "utf8");
-    expect(shell).toContain("showScreenLang(location.pathname, location.search);");
-    expect(shell).toContain("}, [location.pathname, location.search]);");
+    expect(shell).toContain("showScreenLang(location.pathname);");
     expect(shell).toContain('const shellLang = getLocale() === "es" ? "es" : undefined;');
     for (const part of ['<aside className="sidebar" id="sidebar" aria-label={t("Primary")} lang={shellLang} data-tip={icons ? "right" : undefined}>', '<header className="topbar" data-scrolled={scrolled || undefined} lang={shellLang}>', 'lang={shellLang} data-typing']) expect(shell).toContain(part);
     // And the sign-in page says its own.
-    expect(readFileSync(new URL("../src/features/auth/LoginPage.tsx", import.meta.url), "utf8")).toContain("useEffect(() => showScreenLang(window.location.pathname, window.location.search, false), []);");
+    expect(readFileSync(new URL("../src/features/auth/LoginPage.tsx", import.meta.url), "utf8")).toContain("useEffect(() => showScreenLang(window.location.pathname), []);");
   });
 });
 
@@ -443,48 +420,18 @@ describe("a client page's language", () => {
 });
 
 describe("dates and times", () => {
-  it("are Spanish on the screens that are in Spanish, and English on the office's, for someone using Spanish", () => {
-    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/messages", "/paperwork/tok", "/inventory", "/inventory/locations/l1", "/inventory/orders/o1", "/oauth/consent", "/", "/requests/r1", "/clients", "/clients/c1", "/pipeline", "/jobs", "/jobs/j1", "/quotes", "/quotes/q1", "/invoices", "/invoices/i1", "/payouts", "/measure", "/paving", "/paving/p1", "/paving/calculator", "/paving/calculator/setup", "/paving/worksheets/w1", "/roofing", "/roofing/r1", "/roofing/packages", "/roofing/catalog", "/packages", "/snow", "/snow/report/v1", "/finance", "/metrics", "/equipment", "/equipment/e1", "/drive", "/drive/trash", "/automations", "/automations/r1", "/applicants", "/applicants/a1", "/booking", "/website", "/marketing", "/marketing/postcards/p1", "/marketing/showcases/s1", "/subs", "/subs/s1", "/subs/1099", "/apps", "/apps/stripe", "/kb/new", "/kb/insights", "/kb/p1/edit", "/license", "/chat/settings", "/assistant", "/assistant/a1"]) {
-      expect(screenIntlLocale("es", path), path).toBe("es-US");
-      expect(screenIntlLocale("en", path), path).toBe("en-US");
-    }
-    expect(onSpanishScreen("/messages")).toBe(true);
-    // Settings: the tabs a one-person business opens are in Spanish, the rest of the office's aren't.
-    for (const tab of ["profile", "company", "payments", "schedule", "prices", "memberships", "templates", "contracts", "client-notifications", "email", "calendars", "zones", "address", "hosting", "storage", "data", "team", "roles", "crews", "sales-areas", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "license"]) {
-      expect(onSpanishScreen("/settings", `?tab=${tab}`), tab).toBe(true);
-    }
-    expect(onSpanishScreen("/settings", "")).toBe(true);
-    // An unknown tab opens Company or Profile.
-    expect(onSpanishScreen("/settings", "?tab=nothing")).toBe(true);
-  });
-
-  it("are Spanish on the screens before the app (setup, onboarding), which have no route of their own, only while one shows", () => {
-    // Without BeforeApp an office path that is still English stays English; with it, the setup screen shown there is Spanish.
-    expect(screenIntlLocale("es", "/chat/settings")).toBe("en-US");
-    setBeforeTheApp(true);
-    try {
-      expect(screenIntlLocale("es", "/chat/settings")).toBe("es-US");
-      expect(screenLang("es", "/chat/settings", "", true)).toBe("es");
-      expect(screenLang("en", "/chat/settings")).toBe("en");
-      expect(screenIntlLocale("en", "/chat/settings")).toBe("en-US");
-    } finally {
-      setBeforeTheApp(false);
-    }
-    expect(screenIntlLocale("es", "/chat/settings")).toBe("en-US");
-    // session.tsx puts it under every screen it shows before the app.
-    expect(readFileSync(new URL("../src/lib/session.tsx", import.meta.url), "utf8")).toContain("<Suspense fallback={fallback}><BeforeApp />{children}</Suspense>");
-  });
-
-  it("follow the screen as it's drawn", () => {
+  it("are Spanish for someone using Spanish, on every screen", () => {
+    expect(screenIntlLocale("es")).toBe("es-US");
+    expect(screenIntlLocale("en")).toBe("en-US");
     setLocale("es");
-    page.pathname = "/field";
-    expect(intlLocale()).toBe("es-US");
+    for (const path of ["/field", "/chat/settings", "/finance", "/kb/new"]) {
+      page.pathname = path;
+      expect(intlLocale(), path).toBe("es-US");
+    }
     expect(formatDay("2026-10-15T12:00:00")).toBe("jue, 15 de oct");
-    page.pathname = "/chat/settings";
-    expect(intlLocale()).toBe("en-US");
-    expect(formatDay("2026-10-15T12:00:00")).toBe("Thu, Oct 15");
-    page.pathname = "/finance";
-    expect(intlLocale()).toBe("es-US");
+    setLanguageChoice(false);
+    expect(screenIntlLocale("es")).toBe("en-US");
+    setLanguageChoice(true);
   });
 
   it("are always English in a file that's downloaded, whatever screen it's made on", () => {

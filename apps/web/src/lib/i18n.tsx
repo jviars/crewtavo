@@ -19,8 +19,8 @@
  * when there's no signal). When it can't be had in a few seconds the app opens in English and says
  * so once, with a way to try again; choosing Español again tries again too.
  *
- * Dates and times are written the Spanish way only on screens that are in Spanish. Office screens
- * are still in English, and keep English dates for someone who uses Spanish (screenIntlLocale).
+ * Every screen has its Spanish, so dates and times are written the Spanish way for someone using
+ * Spanish everywhere (screenIntlLocale), except in a file that's downloaded (inEnglish).
  */
 import { Fragment, useEffect, useReducer, useState, type ReactNode } from "react";
 import { getLocale, intlLocaleOf, isLocale, languageChoice, setLocale, t, type Locale } from "@crewtavo/core/i18n";
@@ -152,7 +152,7 @@ export async function startLocale() {
   // never in a language a staff member signed in on this browser chose.
   wanted = !languageChoice() || CLIENT_FACING.test(window.location.pathname) ? "en" : openingLocale(deviceLocale(), signedIn, picked);
   if (wanted === "es") await loadSpanish();
-  showScreenLang(window.location.pathname, window.location.search, signedIn);
+  showScreenLang(window.location.pathname);
 }
 
 /** Spanish was wanted and couldn't be loaded: the app is in English for now. */
@@ -293,95 +293,20 @@ export function forgetLanguageAtSignOut() {
   if (typeof document !== "undefined") document.documentElement.lang = "en";
 }
 
-/** True while a screen before the app shows (BeforeApp): they have no route of their own, so the path can't say. */
-let beforeTheApp = false;
-export const setBeforeTheApp = (on: boolean) => {
-  beforeTheApp = on;
-};
-
-/**
- * Put under a screen that shows before the app (onboarding, setup, Railway's steps): while it's
- * there, dates and the page's language follow the person's language, as the sign-in page's do.
- */
-export function BeforeApp() {
-  setBeforeTheApp(true);
-  useEffect(() => {
-    setBeforeTheApp(true);
-    return () => setBeforeTheApp(false);
-  }, []);
-  return null;
-}
-
-/** The Settings tabs (`?tab=`) still in English: the rest of the office's. Every other tab, the unknown ones too (they open Company or Profile), is in Spanish. */
-const ENGLISH_SETTINGS = new Set<string>();
-
-/**
- * Whether a screen is in Spanish for someone using it: their day and visits, chat, reading guides,
- * the schedule, the jobs list and a job's page, timesheets, their own profile, the settings a
- * one-person business opens (company, payments, price list, document style, contract terms,
- * schedule, client notifications, email, calendars), Inventory's part and truck screens, a sub's
- * paperwork link, and the office's Home, requests, clients, messages, sales board, quotes,
- * invoices, payouts, Measure, Paving, Snow and Roofing's office screens (projects, packages and the catalog), timesheets'
- * pay, zones and skills, equipment, the inventory orders, and Drive. Everything
- * else (the rest of the office's screens, and the ones for setting up chat) is still in English.
- */
-export function onSpanishScreen(pathname: string, search = ""): boolean {
-  // Sign-in, setting up a business and the setup steps: the screens before the app, in the language picked at sign-in.
-  if (beforeTheApp) return true;
-  const [, first = "", second, third] = pathname.split("/");
-  // Letting an AI assistant connect (a page of its own, signed in).
-  if (first === "oauth") return true;
-  if (first === "field" || first === "schedule" || first === "timesheets" || first === "jobs") return true;
-  // The office's Messages screen (routes.tsx's /messages).
-  if (first === "messages") return true;
-  // The office's front screens: Home ("/"), requests, clients (and a client's page) and the sales board.
-  if (first === "" || first === "requests" || first === "clients" || first === "pipeline") return true;
-  // The office's quotes and invoices, and the payouts page (it lives with the invoices).
-  if (first === "quotes" || first === "invoices" || first === "payouts" || first === "measure") return true;
-  // The office's money and figures: Finance and Metrics (with the saved reports).
-  if (first === "finance" || first === "metrics") return true;
-  // Roofing's office screens (projects, packages and the catalog), and the iPad site visit, which is the
-  // homeowner's screen and wears their language (useVisitLocale). /packages is the same editor for other trades,
-  // and /snow includes its printable service report.
-  if (first === "paving" || first === "roofing" || first === "packages" || first === "snow") return true;
-  if (first === "inventory") return second === undefined || (second === "locations" && third !== undefined) || (second === "orders" && third !== undefined);
-  // Equipment, and Drive with its Trash (its files viewer opens from these and the records around them).
-  if (first === "equipment" || first === "drive") return true;
-  // Automations, hiring, the office's side of online booking, and the website editor's frame.
-  if (first === "automations" || first === "applicants" || first === "booking" || first === "website") return true;
-  // Marketing, all of it, and the subcontractors' pages.
-  if (first === "marketing" || first === "subs") return true;
-  // The Apps list and the page for one app.
-  if (first === "apps") return true;
-  // Team chat, with its settings page, and Tavo, Crewtavo's own AI chat (the Assistant page).
-  if (first === "chat" || first === "assistant") return true;
-  // The knowledge base: reading, writing and editing guides, the insights, and sharing.
-  if (first === "kb") return true;
-  // The license and terms page, open to anyone (its own text stays English, with a line in Spanish saying so).
-  if (first === "license") return true;
-  if (first === "paperwork") return Boolean(second);
-  // Settings opens on the business's details for an admin and on the person's own profile for everyone else: both are in Spanish,
-  // with the tabs a one-person business uses. The tabs in ENGLISH_SETTINGS are the rest of the office's, until their turn.
-  if (first === "settings") return !ENGLISH_SETTINGS.has(new URLSearchParams(search).get("tab") ?? "profile");
-  return false;
-}
-
 /**
  * The language a page says it's in (<html lang>), which is what a screen reader pronounces it in
- * (WCAG 3.1.1): Spanish only on a screen that's in Spanish for someone using Spanish. Not signed
- * in, that's the sign-in page, which is in the language picked on it. An office screen is still in
- * English, and says so, with the app's own navigation around it marked as Spanish (the shell).
+ * (WCAG 3.1.1): the person's own on every screen, since every screen has its Spanish
+ * (scripts/i18n.mjs COVERED is the whole web app). A client page says the language its client got.
  */
-export function screenLang(locale: Locale, pathname: string, search = "", signedIn = true): Locale {
+export function screenLang(locale: Locale, pathname: string): Locale {
   if (locale !== "es") return "en";
-  // A client page says the language its client got, once people may choose one.
   if (CLIENT_FACING.test(pathname)) return languageChoice() ? "es" : "en";
-  return !signedIn || onSpanishScreen(pathname, search) ? "es" : "en";
+  return "es";
 }
 
 /** Sets <html lang> for the screen showing: as the app opens, and at every move between screens (the app's shell). */
-export function showScreenLang(pathname: string, search = "", signedIn = true) {
-  if (typeof document !== "undefined") document.documentElement.lang = screenLang(getLocale(), pathname, search, signedIn);
+export function showScreenLang(pathname: string) {
+  if (typeof document !== "undefined") document.documentElement.lang = screenLang(getLocale(), pathname);
 }
 
 /**
@@ -405,11 +330,11 @@ export function useClientLocale(choice: Locale | null | undefined) {
   useEffect(() => {
     const wanted = languageChoice() && choice === "es" ? "es" : "en";
     const show = () => {
-      showScreenLang(window.location.pathname, window.location.search, false);
+      showScreenLang(window.location.pathname);
       redraw();
     };
     if (wanted === getLocale()) {
-      showScreenLang(window.location.pathname, window.location.search, false);
+      showScreenLang(window.location.pathname);
       return;
     }
     if (wanted === "en") {
@@ -455,11 +380,11 @@ export function useVisitLocale(quoteId: string, client: unknown, business: unkno
     let live = true;
     const apply = () => {
       applied = true;
-      showScreenLang(window.location.pathname, window.location.search);
+      showScreenLang(window.location.pathname);
       redraw();
     };
     if (language === before) {
-      showScreenLang(window.location.pathname, window.location.search);
+      showScreenLang(window.location.pathname);
     } else if (language === "en") {
       setLocale("en");
       apply();
@@ -476,7 +401,7 @@ export function useVisitLocale(quoteId: string, client: unknown, business: unkno
       // The language the app was in goes back on, so the office's screens don't follow the homeowner's.
       if (applied && getLocale() !== before) {
         setLocale(before);
-        showScreenLang(window.location.pathname, window.location.search);
+        showScreenLang(window.location.pathname);
       }
     };
   }, [language]);
@@ -496,13 +421,9 @@ export function useVisitLocale(quoteId: string, client: unknown, business: unkno
 /** How many inEnglish runs are under way: formats are English while any is. */
 let forcedEnglish = 0;
 
-/**
- * How dates, times and numbers are written on the screen showing: "es-US" on a screen that's in
- * Spanish for someone using Spanish, "en-US" everywhere else, so an English office screen never
- * shows "jue, 15 de oct" in the middle of English.
- */
-export function screenIntlLocale(locale: Locale, pathname: string, search = ""): "en-US" | "es-US" {
-  return locale === "es" && languageChoice() && (onSpanishScreen(pathname, search) || CLIENT_FACING.test(pathname)) ? "es-US" : "en-US";
+/** How dates, times and numbers are written: "es-US" for someone using Spanish, "en-US" otherwise. */
+export function screenIntlLocale(locale: Locale): "en-US" | "es-US" {
+  return locale === "es" && languageChoice() ? "es-US" : "en-US";
 }
 
 /** The Intl tag for what's being drawn now: the screen's (screenIntlLocale), or en-US inside inEnglish. */
@@ -510,7 +431,7 @@ export const intlLocale = () => {
   if (forcedEnglish > 0) return "en-US";
   // With no page (the tests), the language alone decides.
   if (typeof window === "undefined" || !window.location) return intlLocaleOf(getLocale());
-  return screenIntlLocale(getLocale(), window.location.pathname, window.location.search);
+  return screenIntlLocale(getLocale());
 };
 
 /**
