@@ -75,18 +75,21 @@ recovery.post("/team/:userId/password-link", requireUser, requireCompany(ADMINS,
   const t = translator(languageChoice() && isLocale(target.data?.locale) ? target.data.locale : "en");
   const requesterName = requester.data?.full_name || t("An admin");
   const companyName = company.data?.name ?? t("your company");
+  // The record and the bell's row stay English (the bell shows each person their own language, notices.ts).
+  const rowRequester = requester.data?.full_name || "An admin";
+  const rowCompany = company.data?.name ?? "your company";
 
   const link = await resetLink(c.env, appUrl(c), email, targetId);
 
   // On record for the team, and the person hears about it, so a link nobody asked for gets noticed:
   // without both, the link isn't handed over.
-  await mustWrite(admin.from("activity").insert({ company_id: companyId, actor_id: userId, verb: "member.password_link", subject_type: "member", subject_id: targetId, summary: `${requesterName} made a password reset link for ${targetName}` }));
+  await mustWrite(admin.from("activity").insert({ company_id: companyId, actor_id: userId, verb: "member.password_link", subject_type: "member", subject_id: targetId, summary: `${rowRequester} made a password reset link for ${targetName}` }));
   await mustWrite(admin.from("notifications").insert({
     company_id: companyId,
     user_id: targetId,
     kind: "security",
     title: "A password reset link was made for your account",
-    body: `${requesterName} made it. If you didn't ask for one, tell ${companyName}'s owner.`,
+    body: `${rowRequester} made it. If you didn't ask for one, tell ${rowCompany}'s owner.`,
   }));
 
   if (await emailReady(c.env, companyId)) {
