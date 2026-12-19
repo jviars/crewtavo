@@ -19,7 +19,7 @@ describe("equipment in Spanish", () => {
     expect(kindLabel("mower")).toBe("Mower");
     setLanguageChoice(true);
     setLocale("es");
-    expect(kindLabel("truck")).toBe("Camión o vehículo");
+    expect(kindLabel("truck")).toBe("Camioneta o vehículo");
     expect(kindLabel("mower")).toBe("Podadora");
   });
 

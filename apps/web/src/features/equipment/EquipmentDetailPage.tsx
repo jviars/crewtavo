@@ -54,6 +54,9 @@ import { meterDueDate, meterWeeks, upkeepByYear, upkeepChange, upkeepTotal, usag
 import styles from "./Equipment.module.css";
 import { msg, t } from "@/lib/i18n";
 
+/** A plan's interval inside a line ("every 250 hours · …"), but "No schedule" kept as it reads on its own. */
+const intervalPhrase = (words: string) => (words === t("No schedule") ? words : lowerFirst(words));
+
 /** A history entry with who logged it. */
 type Logged = EquipmentLog & { by: string | null };
 const KIND_WORDS: Record<EquipmentLog["kind"], string> = { service: msg("Service"), repair: msg("Repair"), reading: msg("Reading"), note: msg("Note") };
@@ -441,7 +444,7 @@ export function EquipmentDetailPage() {
                     <div key={p.plan_id} className={styles.plan}>
                       <span className={styles.planName}>
                         <b>{p.name}</b>
-                        <span>{[lowerFirst(describeInterval(p, e.meter)), last, p.notes].filter(Boolean).join(" · ")}</span>
+                        <span>{[intervalPhrase(describeInterval(p, e.meter)), last, p.notes].filter(Boolean).join(" · ")}</span>
                       </span>
                       <span className={styles.prog} data-tone={tone}>
                         <span className={styles.progBar} role="img" aria-label={t("{pct}% of the interval used", { pct: Math.round(used * 100) })}><i style={{ width: `${used * 100}%` }} /></span>

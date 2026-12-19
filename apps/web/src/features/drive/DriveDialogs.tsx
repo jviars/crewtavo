@@ -204,7 +204,9 @@ const foundLabel = (f: Found) => {
       ? t("Job #{number}", { number: f.number })
       : f.number && f.kind === "quote"
         ? t("Quote #{number}", { number: f.number })
-        : t(NOUN[f.kind]);
+        : f.number && f.kind === "request"
+          ? t("Request #{number}", { number: f.number })
+          : t(NOUN[f.kind]);
   return [head, f.title].filter(Boolean).join(" · ");
 };
 
@@ -455,7 +457,7 @@ export function VersionsDialog({ file, onOpen, onDownload, onClose }: { file: Dr
                     {i === 0 && <StatusPill label={t("Current")} tone="good" />}
                   </span>
                   <span className={styles.versionMeta}>
-                    {[v.revision?.trim(), fileSize(v.size_bytes), v.created_by_name ? t("added {date} by {name}", { date: formatDate(v.created_at), name: v.created_by_name }) : t("added {date}", { date: formatDate(v.created_at) })].filter(Boolean).join(" · ")}
+                    {[v.revision?.trim(), fileSize(v.size_bytes), t("added {date}", { date: formatDate(v.created_at) }), v.created_by_name && t("by {name}", { name: v.created_by_name })].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 <span className={styles.versionButtons}>
