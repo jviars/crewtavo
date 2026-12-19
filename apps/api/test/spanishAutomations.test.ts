@@ -404,7 +404,7 @@ describe("testing a rule from the Español tab", () => {
   const rule = { name: "Remind", trigger: "visit.rescheduled", conditions: [], actions: [reminder, { type: "send_sms", body: "Hi {{client.first_name}}, see you {{date}}." }] };
 
   /** The office previewing, with the latest rescheduled visit to test on; the client reads English. */
-  async function test(lang?: "en" | "es") {
+  async function test(lang?: "en" | "es", reader?: "es", shape: object = rule) {
     world({ activity: [{ id: 5, company_id: CO, verb: "visit.rescheduled", subject_type: "visit", subject_id: VISIT, data: {} }] }, { current_role: () => "owner", role_in: () => "owner" });
     const tables = globalThis.fetch;
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -415,24 +415,41 @@ describe("testing a rule from the Español tab", () => {
     });
     const res = await app.request(
       "/api/automations/preview",
-      { method: "POST", headers: { Authorization: `Bearer ${token}`, "x-company-id": CO, "Content-Type": "application/json" }, body: JSON.stringify({ ...rule, ...(lang && { lang }) }) },
+      { method: "POST", headers: { Authorization: `Bearer ${token}`, "x-company-id": CO, "Content-Type": "application/json", ...(reader && { "x-crewtavo-locale": reader }) }, body: JSON.stringify({ ...shape, ...(lang && { lang }) }) },
       env,
     );
     expect(res.status).toBe(200);
-    return ((await res.json()) as { previews: Array<{ type: string; title?: string; body?: string }> }).previews;
+    return (await res.json()) as { previews: Array<{ type: string; title?: string; body?: string }>; failed: string | null; warnings: string[] };
   }
 
   it("shows the Spanish version with its day and time in Spanish, and a message without one in English", async () => {
-    const [email, text] = await test("es");
+    const [email, text] = (await test("es")).previews;
     expect(email).toMatchObject({ title: "Recordatorio: Acme Lawn irá el jueves, 29 de octubre", body: "Hola Ana, vamos a las 9:00 a.m." });
     expect(text!.body).toBe("Hi Ana, see you Thursday, October 29.");
   });
 
   it("shows the English from the English tab, and from either while language choice is off", async () => {
-    const english = await test();
+    const english = (await test()).previews;
     expect(english[0]).toMatchObject({ title: "Reminder: Acme Lawn is coming Thursday, October 29", body: "Hi Ana, we are coming at 9:00 AM. Total ." });
     setLanguageChoice(false);
-    expect(await test("es")).toEqual(english);
+    expect((await test("es")).previews).toEqual(english);
+  });
+
+  it("tells someone who reads Spanish what it found in Spanish, and leaves the messages in the client's language", async () => {
+    const shape = { ...rule, conditions: [{ field: "client.tags", op: "includes", value: "vip" }], actions: [...rule.actions, { type: "create_task", title: "Call Ana", days_from_now: 3 }, { type: "invite_autopay", channel: "email" }] };
+    const english = await test(undefined, undefined, shape);
+    const spanish = await test(undefined, "es", shape);
+    expect(english.failed).toMatch(/vip/);
+    expect(spanish.failed).not.toBe(english.failed);
+    expect(spanish.failed).toMatch(/vip/);
+    expect(english.warnings.length).toBeGreaterThan(0);
+    expect(spanish.warnings).toHaveLength(english.warnings.length);
+    for (const [i, warning] of spanish.warnings.entries()) expect(warning, english.warnings[i]).not.toBe(english.warnings[i]);
+    expect(english.previews[2]!.body).toBe("Due in 3 days");
+    expect(spanish.previews[2]!.body).toBe("Toca en 3 días");
+    expect(spanish.previews[1]!.body).toBe(english.previews[1]!.body);
+    expect(english.previews[3]!.body).toContain("[autopay link]");
+    expect(spanish.previews[3]!.body).toContain("[enlace de pago automático]");
   });
 });
 

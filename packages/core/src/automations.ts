@@ -377,10 +377,10 @@ export function checkCondition(condition: Condition, facts: Facts): boolean {
   }
 }
 
-/** All conditions must hold. Returns the first one that failed, described in words. */
-export function evaluateConditions(conditions: Condition[], facts: Facts, subject: SubjectKind): { pass: boolean; failed?: string } {
-  for (const condition of conditions) {
-    if (!checkCondition(condition, facts)) return { pass: false, failed: describeCondition(condition, subject) };
+/** All conditions must hold. Returns the first one that failed, described in words (English), and where it is in the list. */
+export function evaluateConditions(conditions: Condition[], facts: Facts, subject: SubjectKind): { pass: boolean; failed?: string; failedAt?: number } {
+  for (const [at, condition] of conditions.entries()) {
+    if (!checkCondition(condition, facts)) return { pass: false, failed: describeCondition(condition, subject), failedAt: at };
   }
   return { pass: true };
 }

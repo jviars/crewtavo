@@ -925,7 +925,7 @@ describe("automations", () => {
 
   it("reports the first failed condition in words", () => {
     const result = evaluateConditions([{ field: "amount", op: "gte", value: 500 }, { field: "status", op: "equals", value: "approved" }], facts, "quote");
-    expect(result).toEqual({ pass: false, failed: "Its status is Approved" });
+    expect(result).toEqual({ pass: false, failed: "Its status is Approved", failedAt: 1 });
   });
 
   it("validates rules", () => {

@@ -31,6 +31,11 @@ export default {
   "We couldn't find that run.": "No pudimos encontrar esa ejecución.",
   "Run not found.": "No se encontró la ejecución.",
   "Only failed runs can be retried.": "Solo se pueden reintentar las ejecuciones que fallaron.",
+  // What a rule's Test warns of, and what stands for the client's autopay link in its preview
+  "[autopay link]": "[enlace de pago automático]",
+  "Email isn't connected yet (Settings → Email), so email actions will fail until it is.": "El correo aún no está conectado (Configuración → Correo), así que las acciones de correo fallarán hasta que lo esté.",
+  "Texting isn't set up yet (Apps → Quo or Twilio), so text actions will fail until it is.": "Los mensajes de texto aún no están configurados (Aplicaciones → Quo o Twilio), así que las acciones de texto fallarán hasta que lo estén.",
+  "Autopay isn't on (Settings → Payments, and a Stripe key that can save cards), so invites won't go out until it is.": "El pago automático no está activado (Configuración → Pagos, y una clave de Stripe que pueda guardar tarjetas), así que las invitaciones no saldrán hasta que lo esté.",
   "Only waiting runs can be cancelled.": "Solo se pueden cancelar las ejecuciones en espera.",
   "Charge not found.": "No se encontró el cobro.",
   "Payment not found.": "No se encontró el pago.",

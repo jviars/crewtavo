@@ -700,6 +700,7 @@ export const ERRORS: PatternTable = [
   ["{name} is archived. Restore them to ask for a referral.", "{name} está archivado. Restáuralo para pedirle un referido."],
   ["{name} has no email address.", "{name} no tiene dirección de correo."],
   ["{name} has no email address or phone number.", "{name} no tiene correo ni número de teléfono."],
+  ["{name} has no mobile number.", "{name} no tiene número de celular."],
   ["{name} asked not to be texted, so texts to them are off.", "{name} pidió no recibir mensajes de texto, así que están desactivados."],
   ["{name} asked not to be texted, so texts to them are off. Ask by email instead.", "{name} pidió no recibir mensajes de texto, así que están desactivados. Pídelo por correo."],
   ["Email isn't connected yet, so review asks can't go by email. An admin can connect it in Settings → Email.", "El correo aún no está conectado, así que las solicitudes de reseña no pueden ir por correo. Un administrador puede conectarlo en Configuración → Correo."],

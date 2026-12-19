@@ -2,8 +2,9 @@
  * Automations: rules are edited straight from the browser (row-level security limits that to the
  * office). These routes run the engine, preview a rule against a real record, and retry or cancel runs.
  */
-import { ADMINS, evaluateConditions, messageFor, OFFICE, renderTemplate, taskVars, triggerAllowed, triggerDef, validateRule, type Action, type Condition, type RuleShape } from "@crewtavo/core";
-import { languageChoice, msg } from "@crewtavo/core/i18n";
+import { ADMINS, describeCondition, evaluateConditions, messageFor, OFFICE, renderTemplate, taskVars, triggerAllowed, triggerDef, validateRule, type Action, type Condition, type RuleShape } from "@crewtavo/core";
+import { languageChoice, msg, translator } from "@crewtavo/core/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -85,6 +86,9 @@ automations.post("/automations/preview", requireUser, requireCompany(OFFICE, "au
   const ctx = await withAutopayLink(c.env, await withEvent(admin, loaded, rule.trigger, eventId), rule.trigger, appUrl(c));
   const vars = keptVars(ctx);
   const check = evaluateConditions(rule.conditions as Condition[], ctx.facts, ctx.subject);
+  // What the test says about the rule (not what it would send) is in the language of whoever runs it.
+  const reader = translator(c.var.locale ?? "en");
+  const failed = check.failedAt === undefined ? null : describeCondition((rule.conditions as Condition[])[check.failedAt], ctx.subject, reader);
   const r = (t?: string) => renderTemplate(t ?? "", vars).trim();
   const spanishCtx = inSpanish ? await buildContext(c.env, admin, companyId, ctx.subject, ctx.id, appUrl(c), undefined, "es") : null;
   const spanishVars = spanishCtx ? keptVars(await withAutopayLink(c.env, await withEvent(admin, spanishCtx, rule.trigger, eventId), rule.trigger, appUrl(c))) : vars;
@@ -106,34 +110,34 @@ automations.post("/automations/preview", requireUser, requireCompany(OFFICE, "au
       case "notify":
         return { type: a.type, title: r(a.title), body: r(a.body) };
       case "send_email":
-        if (!canEmail) warnings.push("Email isn't connected yet (Settings → Email), so email actions will fail until it is.");
+        if (!canEmail) warnings.push(msg("Email isn't connected yet (Settings → Email), so email actions will fail until it is."));
         if (!emailTo.length) warnings.push(`${ctx.client?.display_name ?? "This client"} has no email address.`);
         return { type: a.type, to: emailTo.join(", ") || null, ...written(a) };
       case "send_sms":
-        if (!canText) warnings.push("Texting isn't set up yet (Apps → Quo or Twilio), so text actions will fail until it is.");
+        if (!canText) warnings.push(msg("Texting isn't set up yet (Apps → Quo or Twilio), so text actions will fail until it is."));
         return { type: a.type, to: textTo.join(", ") || null, body: written(a).body };
       case "add_note":
         return { type: a.type, body: r(a.body) };
       case "create_task":
         // As the crew would see it on the schedule: without the event's office-only values.
-        return { type: a.type, title: renderTemplate(a.title ?? "", taskVars(rule.trigger, vars)).trim(), body: `Due in ${a.days_from_now} days` };
+        return { type: a.type, title: renderTemplate(a.title ?? "", taskVars(rule.trigger, vars)).trim(), body: reader.plural(a.days_from_now, { one: "Due in {count} day", other: "Due in {count} days" }) };
       case "add_tag":
       case "remove_tag":
         return { type: a.type, title: a.tag };
       case "invite_autopay": {
-        if (!takesAutopay) warnings.push("Autopay isn't on (Settings → Payments, and a Stripe key that can save cards), so invites won't go out until it is.");
+        if (!takesAutopay) warnings.push(msg("Autopay isn't on (Settings → Payments, and a Stripe key that can save cards), so invites won't go out until it is."));
         const to = a.channel === "sms" ? (ctx.client?.phone ?? null) : (ctx.client?.email ?? null);
-        if (a.channel === "sms" && !canText) warnings.push("Texting isn't set up yet (Apps → Quo or Twilio), so text actions will fail until it is.");
-        if (a.channel !== "sms" && !canEmail) warnings.push("Email isn't connected yet (Settings → Email), so email actions will fail until it is.");
+        if (a.channel === "sms" && !canText) warnings.push(msg("Texting isn't set up yet (Apps → Quo or Twilio), so text actions will fail until it is."));
+        if (a.channel !== "sms" && !canEmail) warnings.push(msg("Email isn't connected yet (Settings → Email), so email actions will fail until it is."));
         if (!to) warnings.push(`${ctx.client?.display_name ?? "This client"} has no ${a.channel === "sms" ? "mobile number" : "email address"}.`);
         // The set-up invite as it goes (a client with a card from Stripe is asked to confirm it instead).
-        return { type: a.type, to, body: autopayInviteText(ctx.company, firstName(ctx.client?.display_name), "[autopay link]")[a.channel === "sms" ? "sms" : "email"] };
+        return { type: a.type, to, body: autopayInviteText(ctx.company, firstName(ctx.client?.display_name), reader(msg("[autopay link]")))[a.channel === "sms" ? "sms" : "email"] };
       }
       default:
         return { type: a.type };
     }
   });
-  return c.json({ record: { type: ctx.subject, id: ctx.id, label: ctx.label, path: ctx.appPath }, pass: check.pass, failed: check.failed ?? null, previews, warnings: [...new Set(warnings)] });
+  return c.json({ record: { type: ctx.subject, id: ctx.id, label: ctx.label, path: ctx.appPath }, pass: check.pass, failed, previews, warnings: [...new Set(warnings)].map((warning) => translateError(c.var.locale, warning)) });
 });
 
 /**
