@@ -98,8 +98,8 @@ describe("the company's AI setup in Spanish", () => {
 describe("the ChatGPT plan in Spanish", () => {
   it("translates the sign-in's refusals as the server composes them", () => {
     spanish();
-    expect(translateError("es", "ChatGPT didn't finish the sign-in. Press Continue with ChatGPT and try again.")).toBe("ChatGPT no terminó el acceso. Oprime Continuar con ChatGPT e intenta de nuevo.");
-    expect(translateError("es", "That sign-in code was used already or has run out. Press Continue with ChatGPT and try again.")).toBe("Ese código de acceso ya se usó o venció. Oprime Continuar con ChatGPT e intenta de nuevo.");
+    expect(translateError("es", "ChatGPT didn't finish the sign-in. Press Continue with ChatGPT and try again.")).toBe("ChatGPT no terminó el inicio de sesión. Presiona Continuar con ChatGPT e intenta de nuevo.");
+    expect(translateError("es", "That sign-in code was used already or has run out. Press Continue with ChatGPT and try again.")).toBe("Ese código de acceso ya se usó o venció. Presiona Continuar con ChatGPT e intenta de nuevo.");
     expect(translateError("es", "This server is set to use gpt-5.2 (OPENAI_MODEL), so the model can't be changed here.")).toBe("Este servidor está puesto para usar gpt-5.2 (OPENAI_MODEL), así que el modelo no se puede cambiar aquí.");
     expect(translateError("es", "Connect your ChatGPT plan first.")).toBe("Primero conecta tu plan de ChatGPT.");
     expect(translateError("en", "Connect your ChatGPT plan first.")).toBe("Connect your ChatGPT plan first.");

@@ -124,7 +124,7 @@ export default {
   "Google imagery is ready, but slope from Google is off": "Las imágenes de Google están listas, pero la pendiente de Google quedó apagada",
   "{provider} imagery is ready": "Las imágenes de {provider} están listas",
   "Auto on Measure starts with it now. You can also have address boxes suggest places from Google, below.": "Automático en Medir empieza con ellas ahora. Abajo también puedes hacer que los cuadros de dirección sugieran lugares de Google.",
-  "Pick it from the Imagery button on Measure, or make it the team's default above.": "Elígelas desde el botón Imágenes en Medir, o hazlas la predeterminada del equipo arriba.",
+  "Pick it from the Imagery button on Measure, or make it the team's default above.": "Elígelas desde el botón Imágenes en Medir, o hazlas las predeterminadas del equipo arriba.",
   "Key removed": "Clave quitada",
   "Add a Google key first.": "Agrega una clave de Google primero.",
   "Addresses are suggested from Google now": "Las direcciones se sugieren desde Google ahora",

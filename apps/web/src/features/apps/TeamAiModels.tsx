@@ -129,7 +129,7 @@ export function TeamAiModels() {
             <div className={styles.aliases}>
               {names.map((a, i) => (
                 <div key={a.key} className={styles.alias} role="group" aria-label={a.name.trim() || t("Name {number}", { number: i + 1 })}>
-                  <input className="input" value={a.name} maxLength={40} placeholder={i ? "Tavo Quick" : "Tavo"} aria-label={t("Name")} autoComplete="off" onChange={(e) => change(a.key, { name: e.target.value })} /> {/* i18n-ignore: the placeholders are the product's own name, as the company is told to use its own and not another company's */}
+                  <input className="input" value={a.name} maxLength={40} placeholder={i ? "Tavo Quick" : "Tavo"} aria-label={t("Name")} autoComplete="off" onChange={(e) => change(a.key, { name: e.target.value })} />{/* i18n-ignore: the placeholders are the product's own name, as the company is told to use its own and not another company's */}
                   <Select className="input" value={a.model} aria-label={t("Model")} onChange={(e) => change(a.key, { model: e.target.value })} disabled={models.isLoading}>
                     <option value="" disabled>{models.isLoading ? t("Getting the models…") : t("Choose a model")}</option>
                     {a.model && !all.some((m) => m.id === a.model) && <option value={a.model}>{t("{model} (not offered now)", { model: a.model })}</option>}

@@ -882,7 +882,7 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
     ],
     bodies: [
       ["Links in emails, quotes and invoices use {url} from now on.", "Los enlaces en correos, cotizaciones y facturas usan {url} de ahora en adelante."],
-      ["Campaigns, review asks and referral asks by email have to show your postal address, and yours isn't filled in, so they aren't going out. Add it in Settings → Company (a PO box is fine) and they'll go again by themselves.", "Las campañas y las peticiones de reseñas y referidos por correo tienen que mostrar tu dirección postal, y la tuya no está llenada, así que no están saliendo. Agrégala en Configuración → Empresa (un apartado postal sirve) y volverán a salir solas."],
+      ["Campaigns, review asks and referral asks by email have to show your postal address, and yours isn't filled in, so they aren't going out. Add it in Settings → Company (a PO box is fine) and they'll go again by themselves.", "Las campañas y las peticiones de reseñas y referidos por correo tienen que mostrar tu dirección postal, y aún no la has puesto, así que no están saliendo. Agrégala en Configuración → Empresa (un apartado postal sirve) y volverán a salir solas."],
     ],
   },
 

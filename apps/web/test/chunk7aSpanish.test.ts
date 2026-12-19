@@ -132,7 +132,7 @@ describe("the server's 7a sentences in Spanish", () => {
   });
 
   it("translates the video refusals and the move errors by shape", () => {
-    expect(translateError("es", "Only the office can add videos to Drive and plan files here. Add photos instead, or ask the office to add the video.")).toBe("Solo la oficina puede agregar videos a Drive y a los archivos de planes aquí. Agrega fotos en su lugar, o pídele a la oficina que agregue el video.");
+    expect(translateError("es", "Only the office can add videos to Drive and plan files here. Add photos instead, or ask the office to add the video.")).toBe("Solo la oficina puede agregar videos a Drive y a los archivos de planos aquí. Agrega fotos en su lugar, o pídele a la oficina que agregue el video.");
     expect(translateError("es", "Files are already moving. Settings → Hosting shows how far along it is.")).toBe("Los archivos ya se están moviendo. Configuración → Alojamiento muestra el avance.");
   });
 
