@@ -173,7 +173,7 @@ function Numbers({ stats }: { stats: UseQueryResult<Stats> }) {
                 ? t.plural(leads, { one: "came from {won} of the {count} person referred so far.", other: "came from {won} of the {count} people referred so far." }, { won: won.toLocaleString(), count: leads.toLocaleString() })
                 : t("Nobody has been referred yet. Ask a client, or share their link.")}
               {best && " "}
-              {best && t.plural(best.referrals, { one: "{name}'s {count} referral brought in {revenue} of it.", other: "{name}'s {count} referrals brought in {revenue} of it." }, { name: best.name, count: best.referrals.toLocaleString(), revenue: formatMoneyCents(best.revenue) })}
+              {best && t.plural(best.referrals, { one: "{name}'s one referral brought in {revenue} of it.", other: "{name}'s {count} referrals brought in {revenue} of it." }, { name: best.name, count: best.referrals.toLocaleString(), revenue: formatMoneyCents(best.revenue) })}
             </p>
           </>
         ) : (

@@ -553,7 +553,7 @@ does. PDFs of orders are business documents for the supplier and stay as they ar
 | Review link | Enlace de reseñas | The link to the business's reviews profile, so plural |
 | Referral link | Enlace de referidos | |
 | Google review | Reseña de Google | |
-| Match (a review to a client) | Coincidencia | Undoing one: "deshacer la coincidencia" |
+| Match (a review to a client) | Vincular / vinculación | "Vinculada a un cliente", "Sin vincular"; undoing one: "deshacer la vinculación" |
 | Star (a rating's) | Estrella | "Any stars" in a filter is neutral: "Cualquier estrella" |
 | Reply (to a review) | Respuesta | The button is "Responder" |
 | Credit (a referral's) | Crédito | "Crédito de $50 en la factura #1042" |

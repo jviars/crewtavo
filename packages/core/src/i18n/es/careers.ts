@@ -14,9 +14,9 @@ export default {
   "applicant::Offer made": "Oferta hecha",
   "applicant::Hired": "Contratado",
   "applicant::Not hired": "No contratado",
-  "applicant::Open": "Abiertas",
+  "applicant::Open": "Abiertos",
   "applicant::Interviews": "Entrevistas",
-  "applicant::All": "Todas",
+  "applicant::All": "Todos",
 
   // The application's facts, as the form asked them.
   "Position": "Puesto",

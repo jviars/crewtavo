@@ -331,7 +331,7 @@ function AskAutomatically({ rules, google }: { rules: AskRuleRow[]; google: Goog
         <p className={styles.fine}>
           {timing} {t("At most once every 6 months per client. Between 9pm and 9am the first ask goes by email.")}
           {/* Underlined: in grey text a link told apart by colour alone can't be seen by everyone. */}
-          {(afterRule || recurringRule) && t("In Automations:")}{" "}
+          {(afterRule || recurringRule) && ` ${t("In Automations:")} `}
           {afterRule && <Link to={`/automations/${afterRule.id}`} style={{ textDecoration: "underline" }}>{afterRule.name}</Link>}
           {afterRule && recurringRule && " · "}
           {recurringRule && <Link to={`/automations/${recurringRule.id}`} style={{ textDecoration: "underline" }}>{recurringRule.name}</Link>}

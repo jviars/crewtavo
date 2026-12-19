@@ -711,7 +711,7 @@ export const ERRORS: PatternTable = [
   ["APP_URL isn't set, so a review link can't be built.", "APP_URL no está definido, así que no se puede crear un enlace de reseñas."],
   ["APP_URL isn't set, so a referral link can't be built.", "APP_URL no está definido, así que no se puede crear un enlace de referidos."],
   ["The review request wasn't sent.", "No se envió la solicitud de reseña."],
-  ["The referral ask wasn't sent.", "No se envió el solicitud de referidos."],
+  ["The referral ask wasn't sent.", "No se envió la solicitud de referidos."],
   ["The text wasn't sent.", "No se envió el mensaje de texto."],
   ["Add a credit or an offer in Marketing → Referrals first, so there's something to tell them.", "Primero agrega un crédito o una oferta en Marketing → Referidos, para que haya algo que decirles."],
   ["Add a credit or an offer first.", "Primero agrega un crédito o una oferta."],
