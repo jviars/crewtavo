@@ -59,6 +59,23 @@ export const HOSTING_WARNING_BODIES: PatternTable = [
 export const HOSTING_WARNING_SHAPES: PatternTable = [...HOSTING_WARNING_TITLES, ...HOSTING_WARNING_BODIES];
 
 export const ERRORS: PatternTable = [
+  // Settings → Custom fields, checklists and weather rules: the database's own refusals
+  // (set_weather_rules, set_weather_source, set_checklist_services) and what a value that doesn't
+  // fit its custom field is told wherever fields are filled in (core/customFields.ts — a record's
+  // page, the import, an assistant). A field's label is the business's own and stays as typed.
+  ["That checklist wasn't found.", "No se encontró esa lista."],
+  ["Your role can't change weather rules.", "Tu rol no puede cambiar las reglas del clima."],
+  ["Weather rules are a list of up to 50.", "Las reglas del clima son una lista de hasta 50."],
+  ["Each weather rule is a set of limits.", "Cada regla del clima es un juego de límites."],
+  ["{label} can't be that.", "{label} no puede ser eso."],
+  ["{label} needs a number.", "{label} necesita un número."],
+  ["{label} needs a date.", "{label} necesita una fecha."],
+  ["{label} is one of: {choices}.", "{label} es una de estas: {choices}."],
+  ["{label} is yes or no.", "{label} es sí o no."],
+  ["{label} is {max} characters at most.", "{label} puede tener máximo {max} caracteres."],
+  ["There's no custom field \"{key}\".", "No hay un campo personalizado \"{key}\"."],
+
+
   // Visits, from the field (private.visit_crew_guard, private.visit_sub_guard, routes/schedule.ts)
   ["You can change a visit's status and notes. Ask the office about anything else.", "Puedes cambiar el estado y las notas de una visita. Pregúntale a la oficina por lo demás."],
   ["You can change your own crew's visits. Ask the office to change this one.", "Puedes cambiar las visitas de tu cuadrilla. Pídele a la oficina que cambie esta."],

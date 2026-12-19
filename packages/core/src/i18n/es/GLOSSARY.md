@@ -50,6 +50,12 @@ Read the line in its screen before writing it: the same English can need differe
 | My day | Mi día | |
 | Schedule | Agenda | |
 | Checklist | Lista de verificación | Short: "Lista" |
+| Checklist item | Elemento | Not "artículo" (a price list's) or "partida" (a document's) |
+| Checkbox (an item type) | Casilla | |
+| Weather rule | Regla de clima | |
+| Dry hours (a rule's) | Horas sin lluvia | "24 horas sin lluvia después" |
+| Forecast source | Fuente de los pronósticos | |
+| Custom field | Campo personalizado | Already the tab's name |
 | Photo | Foto | |
 | Materials | Materiales | |
 | Receipt | Recibo | |

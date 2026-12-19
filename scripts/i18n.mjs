@@ -56,6 +56,8 @@ export const COVERED = [
   ...["WebAddressSettings.tsx", "HostingSettings.tsx", "RailwayConnect.tsx", "StorageSettings.tsx", "storage.ts", "DataSettings.tsx", "exportData.ts", "BackupsCard.tsx", "ImportJobberDialog.tsx", "importJobber.ts", "UsageReports.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
   // The people settings: the team list with invites and access, roles, crews and sales areas.
   ...["TeamSettings.tsx", "RolesSettings.tsx", "roles.ts", "CrewSettings.tsx", "SalesAreaSettings.tsx", "salesAreas.ts"].map((f) => `apps/web/src/features/settings/${f}`),
+  // How the work runs: the business's own fields, the checklist templates and the weather rules.
+  ...["CustomFieldSettings.tsx", "ChecklistSettings.tsx", "WeatherSettings.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
   // The Plans and files, Drawings and Photos cards on a client, request, quote, job and invoice page.
   ...["plans/PlansCard.tsx", "plans/planUploads.ts", "measure/drawings.tsx", "files/PhotosCard.tsx"].map((f) => `apps/web/src/features/${f}`),
   // The field app.
