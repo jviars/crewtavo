@@ -851,6 +851,36 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
       ["Campaigns, review asks and referral asks by email have to show your postal address, and yours isn't filled in, so they aren't going out. Add it in Settings → Company (a PO box is fine) and they'll go again by themselves.", "Las campañas y las peticiones de reseñas y referidos por correo tienen que mostrar tu dirección postal, y la tuya no está llenada, así que no están saliendo. Agrégala en Configuración → Empresa (un apartado postal sirve) y volverán a salir solas."],
     ],
   },
+
+  // The office's notices from the starter automation rules (private.install_default_automations; written by
+  // apps/api/src/services/automations.ts, the notify action, with the record's kind). A rule's words are the
+  // business's own: only a rule still saying exactly what it started with reads in Spanish, and one whose words
+  // were changed stays as written. A request's body is its title as the client typed it. ("{name} wants a visit" reads as the database's own, above.)
+  {
+    kind: "quote",
+    from: [],
+    titles: [
+      ["Quote #{number} approved", "Cotización #{number} aprobada"],
+      ["Changes requested on quote #{number}", "Cambios solicitados en la cotización #{number}"],
+    ],
+    bodies: [
+      ["{name} approved “{title}” ({amount}).", "{name} aprobó “{title}” ({amount})."],
+      ["{name} wants changes to “{title}”.", "{name} quiere cambios en “{title}”."],
+    ],
+  },
+  {
+    kind: "request",
+    from: [],
+    titles: [["New request from {name}", "Nueva solicitud de {name}"]],
+    bodies: [],
+    freeBody: true,
+  },
+  {
+    kind: "invoice",
+    from: [],
+    titles: [["Invoice #{number} paid", "Factura #{number} pagada"]],
+    bodies: [["{name} paid {amount}.", "{name} pagó {amount}."]],
+  },
 ];
 
 
