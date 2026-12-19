@@ -11,6 +11,7 @@ import { signedUrls, uploadBody, uploadRefused } from "@/lib/files";
 import { everyRow } from "@/lib/paging";
 import { can, hasRole, type Session } from "@/lib/session";
 import type { PaperworkRow } from "./paperwork";
+import { t } from "@/lib/i18n";
 
 export interface SubAddress {
   line1?: string;
@@ -178,7 +179,7 @@ export async function addSubDocument(
   const path = `${companyId}/subs/${subId}/${crypto.randomUUID()}.${ext}`;
   const contentType = body.type || file.type || "application/octet-stream";
   const uploaded = await supabase().storage.from("files").upload(path, body, { contentType, upsert: false });
-  if (uploaded.error) throw uploadRefused(uploaded.error, "You don't have permission to add paperwork.");
+  if (uploaded.error) throw uploadRefused(uploaded.error, t("You don't have permission to add paperwork."));
   const fileName = shrunk ? file.name.replace(/\.[a-z0-9]{1,8}$/i, "") + ".jpg" : file.name;
   const inserted = await supabase()
     .from("sub_documents")

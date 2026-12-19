@@ -4,6 +4,7 @@
  */
 import { audienceKeys, type CampaignAudience } from "@crewtavo/core/campaigns";
 import { addressBlock, addressLine, BLEED_IN, LEFT_OUT_WORDS, LOB_PROOF_DAYS, POSTCARD_KEEP_DAYS, type LeftOut, type PostcardSize } from "@crewtavo/core/postcards";
+import { msg, t } from "@/lib/i18n";
 
 /**
  * The photos offered for a card's front: those the database says may be shown (`shared`, from
@@ -29,7 +30,7 @@ export const audienceAddress = (row: Pick<AudienceRow, "address">) =>
   row.address?.line1 ? addressLine({ line1: row.address.line1, line2: row.address.line2, city: row.address.city ?? "", region: row.address.region ?? "", postal_code: row.address.postal_code ?? "" }) : "";
 
 /** Why a client is left out, in words: "Left out: no complete mailing address". */
-export const leftOutWords = (reason: string) => LEFT_OUT_WORDS[reason as LeftOut] ?? "not mailed";
+export const leftOutWords = (reason: string) => (LEFT_OUT_WORDS[reason as LeftOut] ? t(LEFT_OUT_WORDS[reason as LeftOut]) : t("not mailed"));
 
 /**
  * The whole audience as a spreadsheet, to check before spending: everyone who gets a card with the
@@ -37,14 +38,14 @@ export const leftOutWords = (reason: string) => LEFT_OUT_WORDS[reason as LeftOut
  */
 export function audienceCsvRows(rows: readonly AudienceRow[]): { rows: Array<Record<string, string>>; columns: Array<{ key: string; label: string }> } {
   const columns = [
-    { key: "name", label: "Client" },
-    { key: "gets", label: "Gets a card" },
-    { key: "line1", label: "Address" },
-    { key: "line2", label: "Address line 2" },
-    { key: "city", label: "City" },
-    { key: "state", label: "State" },
-    { key: "zip", label: "ZIP" },
-    { key: "why", label: "Why not" },
+    { key: "name", label: t("Client") },
+    { key: "gets", label: t("Gets a card") },
+    { key: "line1", label: t("Address") },
+    { key: "line2", label: t("Address line 2") },
+    { key: "city", label: t("City") },
+    { key: "state", label: t("State") },
+    { key: "zip", label: t("ZIP") },
+    { key: "why", label: t("Why not") },
   ];
   const line = (r: AudienceRow) => ({
     name: r.display_name,
@@ -66,7 +67,7 @@ export function audienceCsvRows(rows: readonly AudienceRow[]): { rows: Array<Rec
  */
 export const needsAdmin = (mode: "test" | "live" | null | undefined, canSendLive: boolean | undefined) => mode === "live" && canSendLive === false;
 
-export const ASK_ADMIN_WORDS = "The Lob key is a live one, so sending mails real cards and Lob charges for each. You can get the campaign ready and see who it goes to; an owner or admin presses Send.";
+export const ASK_ADMIN_WORDS = msg("The Lob key is a live one, so sending mails real cards and Lob charges for each. You can get the campaign ready and see who it goes to; an owner or admin presses Send.");
 
 /**
  * What to ask before copying a campaign, or null when there's nothing to ask (a draft's copy is
@@ -75,10 +76,15 @@ export const ASK_ADMIN_WORDS = "The Lob key is a live one, so sending mails real
  */
 export function duplicateQuestion(c: { status: string; mode: string | null; made: number }): { title: string; body: string } | null {
   if (c.status === "draft") return null;
-  const mailed = c.mode === "live" && c.made > 0 ? `${c.made.toLocaleString("en-US")} ${c.made === 1 ? "client has" : "clients have"} already been mailed this card. ` : "";
+  if (c.mode === "live" && c.made > 0) {
+    return {
+      title: t("Copy this campaign?"),
+      body: t("The copy is a new draft with the same card and the same audience. {mailed} Sending the copy mails everyone in the audience again, those already mailed too: narrow who it goes to first if that isn't what you want. Nothing is mailed until the copy is sent.", { mailed: t.plural(c.made, { one: "{count} client has already been mailed this card.", other: "{count} clients have already been mailed this card." }, { count: c.made.toLocaleString("en-US") }) }),
+    };
+  }
   return {
-    title: "Copy this campaign?",
-    body: `The copy is a new draft with the same card and the same audience. ${mailed}Sending the copy mails everyone in the audience again, those already mailed too: narrow who it goes to first if that isn't what you want. Nothing is mailed until the copy is sent.`,
+    title: t("Copy this campaign?"),
+    body: t("The copy is a new draft with the same card and the same audience. Sending the copy mails everyone in the audience again, those already mailed too: narrow who it goes to first if that isn't what you want. Nothing is mailed until the copy is sent."),
   };
 }
 
@@ -89,7 +95,7 @@ export function duplicateQuestion(c: { status: string; mode: string | null; made
  * only pending, Send just waits.
  */
 export function waitForSave(status: "idle" | "edited" | "saving" | "saved" | "error"): { blocked: boolean; problem: string | null } {
-  if (status === "error") return { blocked: true, problem: "Your last changes couldn't be saved, so sending now would mail the card as it was before them. Check your connection, then change something to save again." };
+  if (status === "error") return { blocked: true, problem: t("Your last changes couldn't be saved, so sending now would mail the card as it was before them. Check your connection, then change something to save again.") };
   return { blocked: status === "edited" || status === "saving", problem: null };
 }
 
@@ -108,14 +114,14 @@ export function draftAsSaved(d: { message: string; size: string; front_attachmen
 export function proofQuestion(mode: "test" | "live", address: string): { title: string; body: string; confirmLabel: string } {
   return mode === "live"
     ? {
-        title: "Mail one card to your own address?",
-        body: `Lob prints one card and mails it to ${address}, and charges your Lob account for that one card. It's the card a client would get, with your name in place of theirs, so you can hold it before the campaign goes out. No client is mailed.`,
-        confirmLabel: "Mail one card",
+        title: t("Mail one card to your own address?"),
+        body: t("Lob prints one card and mails it to {address}, and charges your Lob account for that one card. It's the card a client would get, with your name in place of theirs, so you can hold it before the campaign goes out. No client is mailed.", { address }),
+        confirmLabel: t("Mail one card"),
       }
     : {
-        title: "Make one test card?",
-        body: `Lob makes one test card addressed to ${address}, so you can see exactly how Lob draws it. Nothing is printed or mailed, and nothing is charged.`,
-        confirmLabel: "Make one test card",
+        title: t("Make one test card?"),
+        body: t("Lob makes one test card addressed to {address}, so you can see exactly how Lob draws it. Nothing is printed or mailed, and nothing is charged.", { address }),
+        confirmLabel: t("Make one test card"),
       };
 }
 

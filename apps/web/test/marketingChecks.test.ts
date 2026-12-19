@@ -226,7 +226,7 @@ describe("social posts", () => {
   it("check a post before the public-post confirm, and bring a refusal into view", () => {
     const composer = source("../src/features/marketing/SocialComposer.tsx");
     expect(composer).toContain('api.post<{ ok: true; warnings: string[] }>("/social/posts/check", body("now"))');
-    expect(composer.indexOf("await dryRun.mutateAsync();")).toBeLessThan(composer.indexOf('confirm({ title: "Post this now?"'));
+    expect(composer.indexOf("await dryRun.mutateAsync();")).toBeLessThan(composer.indexOf('confirm({ title: t("Post this now?")'));
     expect(composer).toContain('errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" })');
     expect(source("../../api/src/routes/social.ts")).toContain('social.post("/social/posts/check"');
   });
@@ -265,7 +265,7 @@ describe("social posts", () => {
     expect(INSTAGRAM_CAROUSEL_PADDED).toBe("Instagram shows a carousel's photos square, so they're padded to fit, never cropped.");
     expect(GOOGLE_FIRST_PHOTO).toBe("Google Business Profile shows only the first photo.");
     const composer = source("../src/features/marketing/SocialComposer.tsx");
-    expect(composer).toContain('{networks.includes("google") && pickedPhotos.length > 1 && <span className="muted small">{GOOGLE_FIRST_PHOTO}</span>}');
+    expect(composer).toContain('{networks.includes("google") && pickedPhotos.length > 1 && <span className="muted small">{t(GOOGLE_FIRST_PHOTO)}</span>}');
     expect(composer).toContain('pickedReviewRef.current.scrollIntoView({ block: "nearest" });');
   });
 

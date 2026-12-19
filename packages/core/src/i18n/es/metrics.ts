@@ -280,6 +280,7 @@ export default {
   "labor cost": "costo laboral",
   "awaiting approval": "esperando aprobación",
   "new clients": "clientes nuevos",
+  "lead-sources::new clients": { one: "cliente nuevo", other: "clientes nuevos" },
   "active clients": "clientes activos",
   "leads": "prospectos",
   "visits done": "visitas hechas",

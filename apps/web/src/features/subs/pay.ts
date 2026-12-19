@@ -26,9 +26,9 @@ export function formatRate(rate: number | string): string {
 /** "per square", "per day", "per job", "each", "per lf". */
 export function perUnit(unit: string | null | undefined): string {
   const u = (unit ?? "").trim();
-  if (isSquareUnit(u)) return "per square";
-  if (!u || ["ea", "each"].includes(u.toLowerCase())) return "each";
-  return `per ${u}`;
+  if (isSquareUnit(u)) return t("per square");
+  if (!u || ["ea", "each"].includes(u.toLowerCase())) return t("each", { context: "rate unit" });
+  return t("per {unit}", { unit: u });
 }
 
 /** "24 squares", "3 days", "120 lf", "1 job". */
@@ -54,17 +54,20 @@ export interface RateLike {
 /** "$75.00 per square of Architectural shingles", "$8.00 per lf of Gutters", "$400.00 per job", "$250.00 per day". */
 export function rateText(r: RateLike): string {
   const money = formatRate(r.rate);
-  if (r.basis === "per_job") return `${money} per job`;
-  if (r.basis === "per_day") return `${money} per day`;
-  const name = r.service?.name ?? "a service that's been deleted";
-  const per = perUnit(r.unit ?? r.service?.unit);
-  return per === "each" ? `${money} each for ${name}` : `${money} ${per} of ${name}`;
+  if (r.basis === "per_job") return t("{money} per job", { money });
+  if (r.basis === "per_day") return t("{money} per day", { money });
+  const name = r.service?.name ?? t("a service that's been deleted");
+  const u = (r.unit ?? r.service?.unit ?? "").trim();
+  const each = !u || ["ea", "each"].includes(u.toLowerCase());
+  return each
+    ? t("{money} each for {name}", { money, name })
+    : t("{money} {per} of {name}", { money, per: perUnit(r.unit ?? r.service?.unit), name });
 }
 
 /** Under a rate per square: which squares it counts. Nothing for any other rate. */
 export function squaresText(r: Pick<RateLike, "basis" | "unit" | "squares_basis">): string | null {
   if (r.basis !== "per_unit" || !isSquareUnit(r.unit)) return null;
-  return r.squares_basis === "roof_no_waste" ? "Roof squares without waste" : "The job's squares (what the client pays for)";
+  return r.squares_basis === "roof_no_waste" ? t("Roof squares without waste") : t("The job's squares (what the client pays for)");
 }
 
 /** A rate as typed: up to 4 places, 0 to $1,000,000. Null when it won't do. */
@@ -163,14 +166,14 @@ export interface PayState {
 
 /** Under the visits it covers: what they're for, by whose pay it is and whether a sub signs in (null: not known). */
 export function visitsHint(payee: Payee, signIns: number | null | undefined, agreed = false): string {
-  if (payee === "team" || signIns == null) return "Day rates count the days among these. Once they're all complete, the work is marked done by itself.";
-  if (signIns === 0) return "They don't sign in, so they aren't put on these visits: the visits count their days and say when the work is done.";
-  return agreed ? "Ticking a visit puts them on it; unticking takes them off unless it's done." : "When they take the offer, or you agree the pay, they go on these visits.";
+  if (payee === "team" || signIns == null) return t("Day rates count the days among these. Once they're all complete, the work is marked done by itself.");
+  if (signIns === 0) return t("They don't sign in, so they aren't put on these visits: the visits count their days and say when the work is done.");
+  return agreed ? t("Ticking a visit puts them on it; unticking takes them off unless it's done.") : t("When they take the offer, or you agree the pay, they go on these visits.");
 }
 
 /** The note when it's agreed: a sub who signs in is on the job now. */
 export const agreedToast = (payee: Payee, name: string, signIns: number | null | undefined) =>
-  payee === "sub" && (signIns ?? 0) > 0 ? `Agreed. ${name} is on the job.` : "Pay agreed";
+  payee === "sub" && (signIns ?? 0) > 0 ? t("Agreed. {name} is on the job.", { name }) : t("Pay agreed");
 
 /**
  * Whether to warn about a sub's paperwork on this pay: before and during the work (draft, offered or
@@ -283,7 +286,7 @@ export function linesTotal(lines: readonly PayLine[], drafts: Readonly<Record<st
 
 /** A new line at the end, for anything the rates don't cover. */
 export const newLine = (lines: readonly Pick<PayLine, "sort">[]) => ({
-  description: "Other work",
+  description: t("Other work"),
   basis: "per_job",
   unit: "job",
   quantity: 1,
@@ -310,7 +313,7 @@ export function lineNote(line: Pick<PayLine, "pay_rate_id" | "quantity" | "unit"
   const changed = Number(s.quantity) !== Number(line.quantity);
   // Changing a quantity is normal (a crew member's share of the squares), so only the database's own
   // flag reads as a warning.
-  return { text: changed ? `${s.note} Suggested: ${quantityWords(s.quantity, s.unit ?? line.unit)}.` : s.note, check: s.check_it };
+  return { text: changed ? t("{note} Suggested: {quantity}.", { note: s.note, quantity: quantityWords(s.quantity, s.unit ?? line.unit) }) : s.note, check: s.check_it };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -344,8 +347,6 @@ export function lastWorkDay(visits: readonly PayVisit[], covered: readonly strin
 // The paperwork warning on a job
 // ---------------------------------------------------------------------------------------------
 
-const REQUIREMENT_WORDS: Record<string, string> = { w9: "W-9", liability: "liability insurance", workers_comp: "workers' comp" };
-
 /**
  * Before or while a sub works a job: anything missing, run out, or ending before their last day on
  * it, in a sentence. Only ever a warning: the office can still give them the work (the owner's
@@ -354,23 +355,29 @@ const REQUIREMENT_WORDS: Record<string, string> = { w9: "W-9", liability: "liabi
 export function payPaperworkWarning(statuses: ReadonlyArray<Pick<PaperworkRow, "requirement" | "state" | "expires_on">>, lastDay: string | null, today: string, country = companyCountry()): string | null {
   const gaps: string[] = [];
   let insurance = false;
+  let w9FirstGap = false;
   for (const req of paperworkRequirements(country)) {
     const s = statuses.find((x) => x.requirement === req.key);
-    const words = REQUIREMENT_WORDS[req.key] ?? req.label;
+    const words = { w9: "W-9", liability: t("liability insurance", { context: "in sentence" }), workers_comp: t("workers' comp", { context: "in sentence" }) }[req.key];
     const state = s?.state ?? "missing";
     const isInsurance = req.key !== "w9";
-    if (state === "missing") gaps.push(req.key === "w9" ? "there's no W-9 on file (you'll need it for their 1099)" : `${words} isn't on file`);
-    else if (state === "expired" || (s?.expires_on && s.expires_on < today)) gaps.push(`${words} has run out`);
-    else if (isInsurance && s?.expires_on && lastDay && s.expires_on < lastDay) gaps.push(`${words} ends ${formatDate(s.expires_on)}, before their last day on this job (${formatDate(lastDay)})`);
+    if (state === "missing" && req.key === "w9") {
+      if (!gaps.length) w9FirstGap = true;
+      gaps.push(t("there's no W-9 on file (you'll need it for their 1099)"));
+    } else if (state === "missing") gaps.push(t("{words} isn't on file", { words }));
+    else if (state === "expired" || (s?.expires_on && s.expires_on < today)) gaps.push(t("{words} has run out", { words }));
+    else if (isInsurance && s?.expires_on && lastDay && s.expires_on < lastDay) gaps.push(t("{words} ends {when}, before their last day on this job ({lastDay})", { words, when: formatDate(s.expires_on), lastDay: formatDate(lastDay) }));
     else continue;
     if (isInsurance) insurance = true;
   }
   if (!gaps.length) return null;
-  const list = gaps.length === 1 ? gaps[0]! : `${gaps.slice(0, -1).join(", ")} and ${gaps.at(-1)}`;
-  const sentence = list.startsWith("there's") ? `For this sub, ${list}.` : `Their ${list}.`;
+  const list = gaps.length === 1 ? gaps[0]! : t("{all} and {last}", { all: gaps.slice(0, -1).join(", "), last: gaps.at(-1)! });
+  const sentence = w9FirstGap
+    ? t("For this sub, {list}.", { list })
+    : t("Their {list}.", { list });
   return insurance
-    ? `${sentence} You can still give them the work, but without current certificates your insurance company may charge you for it at your audit.`
-    : `${sentence} You can still give them the work.`;
+    ? t("{sentence} You can still give them the work, but without current certificates your insurance company may charge you for it at your audit.", { sentence })
+    : t("{sentence} You can still give them the work.", { sentence });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -418,14 +425,14 @@ export function defaultYear(today: string): number {
 
 /** "For 2026, a 1099-NEC goes to each sub you paid $2,000 or more, unless they're a corporation." */
 export function thresholdText(year: number, threshold: number): string {
-  return `For ${year}, a 1099-NEC goes to each sub you paid ${threshold.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })} or more, unless they're a corporation.`;
+  return t("For {year}, a 1099-NEC goes to each sub you paid {threshold} or more, unless they're a corporation.", { year, threshold: threshold.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }) });
 }
 
 /** The policy periods to pick from for the audit: the last 12 months, this year and last year. */
 export function auditPresets(today: string) {
   const y = Number(today.slice(0, 4));
   return [
-    { key: "12m", label: "Last 12 months", from: addDaysIso(today, -364), to: today },
+    { key: "12m", label: t("Last 12 months"), from: addDaysIso(today, -364), to: today },
     { key: "this", label: String(y), from: `${y}-01-01`, to: `${y}-12-31` },
     { key: "last", label: String(y - 1), from: `${y - 1}-01-01`, to: `${y - 1}-12-31` },
   ] as const;
@@ -436,7 +443,9 @@ export function workDays(dates: readonly string[]): string {
   if (!dates.length) return "";
   const oneYear = new Set(dates.map((d) => d.slice(0, 4))).size === 1;
   const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", year: oneYear ? undefined : "numeric", timeZone: "UTC" });
-  return dates.length > 6 ? `${fmt(dates[0]!)} to ${fmt(dates.at(-1)!)} (${dates.length} days)` : dates.map(fmt).join(", ");
+  return dates.length > 6
+    ? t("{from} to {to} ({days})", { from: fmt(dates[0]!), to: fmt(dates.at(-1)!), days: t.plural(dates.length, { one: "{count} day", other: "{count} days" }) })
+    : dates.map(fmt).join(", ");
 }
 
 export const coverageTone = (c: string): Tone => (c === "yes" ? "good" : c === "partly" ? "warning" : "danger");
@@ -454,7 +463,7 @@ export function cutShortNote(pay: { status: string; visits: ReadonlyArray<{ visi
   if (pay.status !== "accepted" || !pay.visits.some((v) => v.cancelled_while_agreed)) return null;
   const covered = visits.filter((v) => pay.visits.some((x) => x.visit_id === v.id));
   if (covered.some((v) => v.status !== "completed" && v.status !== "cancelled")) return null;
-  return "Some visits it covers were cancelled after the price was agreed, so it wasn't marked done by itself. Check the lines, then mark the work done.";
+  return t("Some visits it covers were cancelled after the price was agreed, so it wasn't marked done by itself. Check the lines, then mark the work done.");
 }
 
 /**
@@ -484,7 +493,7 @@ export function overCounted(
     const onJob = lines.reduce((s, l) => s + Number(l.quantity), 0);
     if (counted.quantity > onJob + 0.005) {
       const unit = counted.unit ?? lines[0]!.unit ?? null;
-      out.push(`Pay on this job counts ${quantityWords(counted.quantity, unit)} of ${lines[0]!.name}, and the job has ${quantityWords(onJob, unit)}. Each person's line should be their share.`);
+      out.push(t("Pay on this job counts {counted} of {name}, and the job has {onJob}. Each person's line should be their share.", { counted: quantityWords(counted.quantity, unit), name: lines[0]!.name, onJob: quantityWords(onJob, unit) }));
     }
   }
   return out;

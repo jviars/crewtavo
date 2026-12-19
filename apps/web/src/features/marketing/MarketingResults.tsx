@@ -50,22 +50,22 @@ export function MarketingResults({ summary, onOpen }: { summary: MarketingSummar
   const figures = <Figures history={h} summary={summary} onOpen={onOpen} row={!money} />;
   if (!money) {
     return (
-      <section className={styles.results} aria-label="What marketing did">
-        <p className={styles.since}>Since {shortDate(h.since)}</p>
+      <section className={styles.results} aria-label={t("What marketing did")}>
+        <p className={styles.since}>{t("Since {when}", { when: shortDate(h.since) })}</p>
         {figures}
       </section>
     );
   }
   const total = h.totals.campaign + h.totals.referral;
   return (
-    <section className={cx(styles.results, styles.resultsHero)} aria-label="What marketing brought in">
+    <section className={cx(styles.results, styles.resultsHero)} aria-label={t("What marketing brought in")}>
       <div className={styles.hero}>
-        <p className={styles.since}>Since {shortDate(h.since)} · paid work, before tax</p>
+        <p className={styles.since}>{t("Since {when} · paid work, before tax", { when: shortDate(h.since) })}</p>
         <p className={styles.heroValue}>{formatMoneyCents(total)}</p>
         <p className={styles.heroLead}>{heroWords(h.totals)}</p>
         <div className={styles.keys}>
-          <span><i style={{ background: "var(--mk-email)" }} />Campaign emails <b>{formatMoneyCents(h.totals.campaign)}</b></span>
-          <span><i style={{ background: "var(--mk-referral)" }} />Referrals <b>{formatMoneyCents(h.totals.referral)}</b></span>
+          <span><i style={{ background: "var(--mk-email)" }} />{t("Campaign emails")} <b>{formatMoneyCents(h.totals.campaign)}</b></span>
+          <span><i style={{ background: "var(--mk-referral)" }} />{t("Referrals")} <b>{formatMoneyCents(h.totals.referral)}</b></span>
         </div>
         <MoneyWeeks weeks={h.weeks} />
       </div>
@@ -75,11 +75,13 @@ export function MarketingResults({ summary, onOpen }: { summary: MarketingSummar
 }
 
 /** Under the total: where most of it came from, or what will show here once something's paid. */
-export function heroWords(t: Pick<MarketingHistory["totals"], "campaign" | "referral">): string {
-  if (t.campaign <= 0 && t.referral <= 0) return "Nothing yet. Work booked after a click in a campaign email, or by a client someone referred, shows here once it's paid.";
-  if (t.referral <= 0) return "came in from work booked after a click in a campaign email.";
-  if (t.campaign <= 0) return "came in from clients your clients referred.";
-  return `came in from people your marketing reached, most of it from ${t.referral >= t.campaign ? "referrals" : "campaign emails"}.`;
+export function heroWords(totals: Pick<MarketingHistory["totals"], "campaign" | "referral">): string {
+  if (totals.campaign <= 0 && totals.referral <= 0) return t("Nothing yet. Work booked after a click in a campaign email, or by a client someone referred, shows here once it's paid.");
+  if (totals.referral <= 0) return t("came in from work booked after a click in a campaign email.");
+  if (totals.campaign <= 0) return t("came in from clients your clients referred.");
+  return totals.referral >= totals.campaign
+    ? t("came in from people your marketing reached, most of it from referrals.")
+    : t("came in from people your marketing reached, most of it from campaign emails.");
 }
 
 /**
@@ -89,15 +91,15 @@ export function heroWords(t: Pick<MarketingHistory["totals"], "campaign" | "refe
 function MoneyWeeks({ weeks }: { weeks: MarketingWeek[] }) {
   const { step, top } = moneyTicks(Math.max(0, ...weeks.map((w) => w.campaign + w.referral)));
   const ticks = Array.from({ length: Math.round(top / step) }, (_, i) => (i + 1) * step);
-  const said = weeks.map((w) => `week of ${w.label} ${formatMoney(w.campaign)} from campaign emails and ${formatMoney(w.referral)} from referrals`).join(", ");
+  const said = weeks.map((w) => t("week of {label} {campaign} from campaign emails and {referral} from referrals", { label: w.label, campaign: formatMoney(w.campaign), referral: formatMoney(w.referral) })).join(", ");
   return (
-    <figure className={styles.weeks} role="img" aria-label={`Paid each week: ${said}`}>
+    <figure className={styles.weeks} role="img" aria-label={t("Paid each week: {weeks}", { weeks: said })}>
       <div className={styles.plot} aria-hidden="true" style={{ ["--lines" as string]: ticks.length }}>
         {ticks.map((t) => (
           <span key={t} className={styles.tick} style={{ ["--at" as string]: t / top }}><b>{formatMoneyCompact(t)}</b></span>
         ))}
         {weeks.map((w) => (
-          <span key={w.from} className={styles.week} title={`Week of ${w.label}: ${formatMoney(w.campaign)} from campaign emails, ${formatMoney(w.referral)} from referrals`}>
+          <span key={w.from} className={styles.week} title={t("Week of {label}: {campaign} from campaign emails, {referral} from referrals", { label: w.label, campaign: formatMoney(w.campaign), referral: formatMoney(w.referral) })}>
             {/* One bar, its two parts in proportion: rounded once at the top, whichever part is on top. */}
             <span className={styles.weekBar} style={{ ["--h" as string]: Math.max(0, w.campaign + w.referral) / top }}>
               <i className={styles.weekReferral} style={{ flexGrow: Math.max(0, w.referral) }} />
@@ -118,26 +120,26 @@ function Figures({ history, summary, onOpen, row }: { history: MarketingHistory;
   const { totals, lines } = history;
   const fmt = (n: number) => n.toLocaleString("en-US");
   return (
-    <ul className={cx(styles.figs, row && styles.figsRow)} aria-label="Marketing figures">
-      <Figure label="Emails sent" value={fmt(totals.emails)} line={lines.emails} color="email" noun="Emails sent"
+    <ul className={cx(styles.figs, row && styles.figsRow)} aria-label={t("Marketing figures")}>
+      <Figure label={t("Emails sent")} value={fmt(totals.emails)} line={lines.emails} color="email"
         note={emailsSentHint({ emails_sent_30d: totals.emails, automated_sent_30d: totals.automated, opted_out: summary.opted_out })} />
-      {totals.texts > 0 && <Figure label="Texts sent" value={fmt(totals.texts)} line={lines.texts} color="texts" noun="Texts sent" note="Campaign texts" />}
-      <Figure label="Review requests" value={fmt(totals.asks)} line={lines.asks} color="review" noun="Review requests"
-        note={totals.asks ? `${share(totals.askOpens, totals.asks)}% opened the link` : "None sent yet"} onClick={() => onOpen("reviews")} />
-      <Figure label="Referrals" value={fmt(totals.referrals)} line={lines.referrals} color="referral" noun="Referrals"
-        note={`${fmt(totals.won)} became ${totals.won === 1 ? "a job" : "jobs"}`} onClick={() => onOpen("referrals")} />
+      {totals.texts > 0 && <Figure label={t("Texts sent")} value={fmt(totals.texts)} line={lines.texts} color="texts" note={t("Campaign texts")} />}
+      <Figure label={t("Review requests")} value={fmt(totals.asks)} line={lines.asks} color="review"
+        note={totals.asks ? t("{percent}% opened the link", { percent: share(totals.askOpens, totals.asks) }) : t("None sent yet")} onClick={() => onOpen("reviews")} />
+      <Figure label={t("Referrals")} value={fmt(totals.referrals)} line={lines.referrals} color="referral"
+        note={t.plural(totals.won, { one: "{count} became a job", other: "{count} became jobs" }, { count: fmt(totals.won) })} onClick={() => onOpen("referrals")} />
       <Figure label={t("Referral credits earned")} value={formatMoneyCents(summary.credits_owed)} note={t(EARNED_HINT)} />
     </ul>
   );
 }
 
-function Figure({ label, value, note, line, color, noun, onClick }: { label: string; value: ReactNode; note: ReactNode; line?: number[]; color?: "email" | "texts" | "review" | "referral"; noun?: string; onClick?: () => void }) {
+function Figure({ label, value, note, line, color, onClick }: { label: string; value: ReactNode; note: ReactNode; line?: number[]; color?: "email" | "texts" | "review" | "referral"; onClick?: () => void }) {
   const body = (
     <>
       <span className={styles.figLabel}>{label}</span>
       <span className={styles.figValue}>{value}</span>
       <span className={styles.figNote}>{note}</span>
-      {line && color && <WeekLine weeks={line} color={color} label={`${noun} each week, the last ${line.length} weeks: ${line.join(", ")}`} />}
+      {line && color && <WeekLine weeks={line} color={color} label={t("{noun} each week, the last {count} weeks: {values}", { noun: label, count: line.length, values: line.join(", ") })} />}
     </>
   );
   return <li className={styles.fig}>{onClick ? <button type="button" className={styles.figButton} onClick={onClick}>{body}</button> : <div className={styles.figBody}>{body}</div>}</li>;

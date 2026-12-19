@@ -77,6 +77,8 @@ export function periodTotals(days: WebDay[], range: { from: string; to: string; 
 export function leadSource(source: string | null | undefined, requests?: Array<{ web_visit: unknown }> | null): string {
   const named = source?.trim();
   if (!named) return t("Not recorded");
+  // The system's own canonical values translate; anything the office typed is its own text.
+  if (named === "Referral") return t("Referral");
   if (named !== "Website form") return named;
   const visit = requests?.map((r) => r.web_visit as WebVisit | null).find((v) => v?.source);
   return visit ? t("Website form · {source}", { source: visit.source }) : t("Website form");

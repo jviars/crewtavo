@@ -189,7 +189,7 @@ export interface TrendMonth {
 }
 
 /** The 12 months up to and including this one in the company's time zone, each filled in. */
-export function reviewTrend(months: readonly ReviewMonth[], now: Date, timeZone: string): TrendMonth[] {
+export function reviewTrend(months: readonly ReviewMonth[], now: Date, timeZone: string, localeTag = "en-US"): TrendMonth[] {
   const [year, month] = localDate(now, timeZone).split("-").map(Number) as [number, number];
   const byMonth = new Map(months.map((m) => [m.month, m]));
   const out: TrendMonth[] = [];
@@ -200,8 +200,8 @@ export function reviewTrend(months: readonly ReviewMonth[], now: Date, timeZone:
     const rated = Number(row?.rated ?? 0);
     out.push({
       month: key,
-      label: date.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }),
-      title: date.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }),
+      label: date.toLocaleDateString(localeTag, { month: "short", timeZone: "UTC" }),
+      title: date.toLocaleDateString(localeTag, { month: "long", year: "numeric", timeZone: "UTC" }),
       count: Number(row?.count ?? 0),
       average: rated ? Math.round((Number(row!.rating_sum) / rated) * 10) / 10 : null,
     });

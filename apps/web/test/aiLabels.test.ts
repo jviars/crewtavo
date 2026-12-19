@@ -34,7 +34,7 @@ describe("AI answers and drafts say they're AI's, and to check them", () => {
   it("under a showcase write-up, once AI wrote it", () => {
     const dialog = source("marketing/ShowcaseDialog.tsx");
     expect(dialog).toContain("setAiWrote(true);");
-    expect(dialog).toContain(`{aiWrote && <span className="muted small" role="status">Written by AI from the job's services. It can be wrong: check it says what you did before you publish.</span>}`);
+    expect(dialog).toContain(`{aiWrote && <span className="muted small" role="status">{t("Written by AI from the job's services. It can be wrong: check it says what you did before you publish.")}</span>}`);
   });
 
   it("under a review reply, once AI suggested it", () => {

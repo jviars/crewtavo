@@ -562,3 +562,44 @@ does. PDFs of orders are business documents for the supplier and stay as they ar
 | Postcard | Postal | |
 | Campaign | Campaña | |
 
+## Chunk 6c: campaigns, postcards, social, showcases and subcontractors
+
+| English | Spanish | Note |
+| --- | --- | --- |
+| Audience (a campaign's) | Audiencia | |
+| Recipient | Destinatario | Already in the main table; campaign emails and texts |
+| Segment (a text's) | Segmento | What the phone company bills: "cada segmento" |
+| Test (of a campaign) | Prueba | "Enviarme una prueba por correo" |
+| Automated campaign | Campaña automática | |
+| Re-engage past clients (the campaign) | Reconectar con clientes anteriores | Its own name, capitalized as a name |
+| Win back lost quotes (the campaign) | Recuperar cotizaciones perdidas | |
+| Close pending quotes (the campaign) | Cerrar cotizaciones pendientes | |
+| Postcard front / back | Frente / reverso de la tarjeta | The printed card is "tarjeta" when its sides are named, "postal" as a thing sent |
+| Proof (a postcard's) | Prueba | The one card Lob mails to the office first |
+| Live key / test key (Lob's) | Clave real / clave de prueba | |
+| Post (a social post) | Publicación | Feminine: "la publicación salió", "programada" |
+| Network (Facebook, Instagram) | Red | "Redes sociales" for the channel |
+| Caption | Texto | A post's words; "el texto de la publicación" when it must distinguish |
+| Share elsewhere | Compartir en otras partes | The download-and-copy path for X, LinkedIn, Nextdoor |
+| Automatic post | Publicación automática | The 5-star-review posts |
+| Tagged link | Enlace etiquetado | A utm_campaign link |
+| Visitor / page view | Visitante / vista de página | A website "visit" is "visita" like anywhere else |
+| Promo code | Código promocional | |
+| Use (of a promo code) | Uso | "3 de 10 usos" |
+| Comes off (a discount) | Se descuenta | "Se descuenta de cada visita", "se descuenta solo de la primera factura" |
+| Subcontractor / sub | Subcontratista | Already in the main table; the screen is "Subcontratistas" |
+| Paperwork | Documentación | A sub's W-9, insurance and licenses together |
+| W-9, 1099, 1099-NEC | W-9, 1099, 1099-NEC | IRS form names stay in English |
+| Workers' comp | Workers' comp | The insurance line stays in English, as US trade Spanish does |
+| Liability insurance | Seguro de responsabilidad civil | |
+| Certificate (of insurance) | Certificado | "Certificado registrado" for one on file |
+| Verify (a document) | Verificar | The office marks it checked: "verificado" |
+| Sign-in (a sub's access) | Acceso | The noun; the verb is "entrar". Avoids "inicio de sesión" |
+| Sign-in link | Enlace de acceso | |
+| Offer (a job offer to a sub) | Oferta | "Ofrecer un trabajo", the offer is "aceptada" or "rechazada" |
+| Withdraw (an offer) | Retirar | |
+| Rate (a sub's) | Tarifa | Per square, per job or per day |
+| Per square | Por square | The roofing square keeps its English trade word, as the glossary's roofing section has it |
+| Owed (to a sub) | Por pagar | "Nada pendiente" for nothing owed |
+| Mark paid | Marcar como pagado | Crewtavo records the payment; it never sends money |
+| Exempt (from workers' comp) | Exento | |

@@ -13,7 +13,7 @@ import { canShareType, CLIENT_OPT_OUT } from "@crewtavo/core/social";
 import { onlineManager, useMutation } from "@tanstack/react-query";
 import { featureOn } from "@/components/shell/nav";
 import { Icon } from "@/components/ui/Icon";
-import { msg } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 import { FIELD_SCOPE } from "@/lib/offline";
 import { isSub, useSession, type Session } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -46,7 +46,7 @@ export function ShareToggle({ photo, clientOptOut = false, onShown }: { photo: S
     scope: FIELD_SCOPE,
     meta: { inline: true },
     onMutate: (change: PhotoShareChange) => {
-      if (!onlineManager.isOnline()) toast.info("Saved on this phone", { description: "It sends when you have signal." });
+      if (!onlineManager.isOnline()) toast.info(t("Saved on this phone"), { description: t("It sends when you have signal.") });
       onShown(change.shareable);
     },
     onError: (error, change) => {
@@ -55,15 +55,15 @@ export function ShareToggle({ photo, clientOptOut = false, onShown }: { photo: S
     },
   });
   const state = shareToggleState(session, photo, clientOptOut);
-  if (state === "unsupported") return <span className="thumb-noshare" title={SHARE_NOTES.unsupported}>Can't share</span>;
+  if (state === "unsupported") return <span className="thumb-noshare" title={SHARE_NOTES.unsupported}>{t("Can't share")}</span>;
   if (state !== "ready") return null;
   return (
     <button
       type="button"
       className="thumb-share"
-      aria-label="OK to share"
+      aria-label={t("OK to share")}
       aria-pressed={photo.shareable}
-      title={photo.shareable ? "OK to share: the office can post it" : "Mark OK to share"}
+      title={photo.shareable ? t("OK to share: the office can post it") : t("Mark OK to share")}
       onClick={() => toggle.mutate({ attachmentId: photo.id, shareable: !photo.shareable, companyId: session.company.id })}
     >
       <span className="thumb-share-badge">{photo.shareable ? <Icon name="check" size={12} bold /> : <Icon name="share" size={11} />}</span>

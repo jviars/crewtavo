@@ -4,7 +4,7 @@
  * The money is worked out in Postgres (supabase/migrations/20261025003001_job_pay.sql and after);
  * these are its words, the rules the screens need to agree with it, and the downloads.
  */
-import { msg, translator, type Translate } from "./i18n";
+import { getLocale, msg, t as currentText, translator, type Translate } from "./i18n";
 import { toUnits } from "./money";
 
 const EN = translator("en");
@@ -99,11 +99,11 @@ export const NEC_THRESHOLDS: ReadonlyArray<{ through: number; amount: number }> 
   { through: 2026, amount: 2000 },
 ];
 
-export function necThreshold(year: number): { amount: number; note: string | null } {
-  const known = NEC_THRESHOLDS.find((t) => year <= t.through);
+export function necThreshold(year: number, t: Translate = EN): { amount: number; note: string | null } {
+  const known = NEC_THRESHOLDS.find((x) => year <= x.through);
   if (known) return { amount: known.amount, note: null };
   const last = NEC_THRESHOLDS[NEC_THRESHOLDS.length - 1]!;
-  return { amount: last.amount, note: `From 2027 the IRS adjusts this for inflation. Check the 1099-NEC instructions for ${year}: we've used $${last.amount.toLocaleString("en-US")}.` };
+  return { amount: last.amount, note: t("From 2027 the IRS adjusts this for inflation. Check the 1099-NEC instructions for {year}: we've used {amount}.", { year, amount: `$${last.amount.toLocaleString("en-US")}` }) };
 }
 
 /** A row of public.sub_1099_totals(). */
@@ -142,19 +142,19 @@ const dollars = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDi
  * threshold, card and payment-app payments left out (the processor reports those on a 1099-K).
  * Payments through a payroll service count, with a note: the service may file that 1099 already.
  */
-export function yearTotals(rows: readonly SubYearTotalRow[], year: number) {
-  const threshold = necThreshold(year);
+export function yearTotals(rows: readonly SubYearTotalRow[], year: number, t: Translate = EN) {
+  const threshold = necThreshold(year, t);
   const subs: SubYearTotal[] = rows.map((r) => {
     const total = Number(r.total);
     const card = Number(r.card_or_app_total);
     const payroll = Number(r.payroll_total ?? 0);
     const corporation = r.corporation || isCorporation(r.tax_classification);
     const notes: string[] = [];
-    if (corporation) notes.push("A corporation usually doesn't get a 1099.");
-    else if (!r.tax_classification) notes.push("No W-9 on file: get one to check.");
-    if (!corporation && total < threshold.amount) notes.push(`Under the ${dollars(threshold.amount)} threshold for ${year}.`);
-    if (card > 0) notes.push(`${dollars(card)} paid by card or payment app is left out: that's reported on a 1099-K.`);
-    if (payroll > 0) notes.push(`${dollars(payroll)} was paid through payroll: check whether your payroll service already files their 1099.`);
+    if (corporation) notes.push(t("A corporation usually doesn't get a 1099."));
+    else if (!r.tax_classification) notes.push(t("No W-9 on file: get one to check."));
+    if (!corporation && total < threshold.amount) notes.push(t("Under the {amount} threshold for {year}.", { amount: dollars(threshold.amount), year }));
+    if (card > 0) notes.push(t("{amount} paid by card or payment app is left out: that's reported on a 1099-K.", { amount: dollars(card) }));
+    if (payroll > 0) notes.push(t("{amount} was paid through payroll: check whether your payroll service already files their 1099.", { amount: dollars(payroll) }));
     return { ...r, total, card_or_app_total: card, payroll_total: payroll, corporation, needs_1099: !corporation && total >= threshold.amount, note: notes.join(" ") };
   });
   return {
@@ -212,7 +212,7 @@ export interface WcAuditRow {
   documents: WcCertificate[] | unknown;
 }
 
-export const coverageLabel = (c: string) => (c === "yes" ? "Covered" : c === "partly" ? "Partly covered" : "Not covered");
+export const coverageLabel = (c: string) => (c === "yes" ? msg("Covered") : c === "partly" ? msg("Partly covered") : msg("Not covered"));
 
 /**
  * The report's totals: the sub work in it (paid, and agreed or done but not paid yet), and what was
@@ -232,17 +232,17 @@ export function wcAuditTotals(rows: readonly WcAuditRow[]) {
 }
 
 /** "Oct 12, 2026", the way the business's country writes it ("12 Oct 2026" in the UK). */
-const shortDate = (d: string | null, country?: string | null) => (d ? new Intl.DateTimeFormat(dateTag(country), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(Date.parse(`${d}T12:00:00Z`)) : "");
+const shortDate = (d: string | null, country?: string | null, language = "en") => (d ? new Intl.DateTimeFormat(dateTag(country, language), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(Date.parse(`${d}T12:00:00Z`)) : "");
 
 /** What the audit assumed for a document missing a date (private.wc_doc_term), so the office adds it. */
-function assumedText(c: WcCertificate): string {
+function assumedText(c: WcCertificate, tr: Translate): string {
   if (!c.dates_assumed) return "";
   if (c.kind === "wc_exemption") {
-    if (!c.starts_on && !c.expires_on) return "no dates on file, so it's counted from the day it was added";
-    if (!c.starts_on) return "no start date on file, so a year up to its end date is assumed";
-    return "no end date on file, so it's counted as still in force";
+    if (!c.starts_on && !c.expires_on) return tr("no dates on file, so it's counted from the day it was added");
+    if (!c.starts_on) return tr("no start date on file, so a year up to its end date is assumed");
+    return tr("no end date on file, so it's counted as still in force");
   }
-  return `${c.starts_on ? "no end date" : "no start date"} on file, so a one-year policy is assumed`;
+  return tr("{which} on file, so a one-year policy is assumed", { which: c.starts_on ? tr("no end date") : tr("no start date") });
 }
 
 /**
@@ -250,16 +250,16 @@ function assumedText(c: WcCertificate): string {
  * written the way the business's `country` writes them. A document missing a date says what the
  * audit assumed, so the office adds it.
  */
-export function certificateText(c: WcCertificate, country?: string | null): string {
-  const kind = c.kind === "wc_exemption" ? "Workers' comp exemption" : "Workers' comp certificate";
+export function certificateText(c: WcCertificate, country?: string | null, tr: Translate = currentText): string {
+  const kind = c.kind === "wc_exemption" ? tr("Workers' comp exemption") : tr("Workers' comp certificate");
   const policy = [c.carrier, c.policy_number].filter(Boolean).join(" ");
-  const dates = c.starts_on || c.expires_on ? `${c.starts_on ? shortDate(c.starts_on, country) : "no start date"} to ${c.expires_on ? shortDate(c.expires_on, country) : "no end date"}` : "";
-  return [kind, policy, dates, assumedText(c)].filter(Boolean).join(", ") + (c.replaced ? " (replaced)" : "");
+  const dates = c.starts_on || c.expires_on ? tr("{start} to {end}", { start: c.starts_on ? shortDate(c.starts_on, country, getLocale()) : tr("no start date"), end: c.expires_on ? shortDate(c.expires_on, country, getLocale()) : tr("no end date") }) : "";
+  return [kind, policy, dates, assumedText(c, tr)].filter(Boolean).join(", ") + (c.replaced ? tr(" (replaced)") : "");
 }
 
 /** Beside a row whose pay was split by days: "Part of $4,000.00 pay: some of the work is outside these dates." */
 export function wcPartNote(r: Pick<WcAuditRow, "amount" | "pay_amount">): string | null {
-  return r.pay_amount != null && Number(r.pay_amount) !== Number(r.amount) ? `Part of ${dollars(Number(r.pay_amount))} pay: some of the work is outside these dates.` : null;
+  return r.pay_amount != null && Number(r.pay_amount) !== Number(r.amount) ? currentText("Part of {amount} pay: some of the work is outside these dates.", { amount: dollars(Number(r.pay_amount)) }) : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -307,7 +307,7 @@ export function wcAuditCsv(rows: readonly WcAuditRow[], country?: string | null)
   return csv(
     ["Subcontractor", "Job", "Status", "Days worked", "Amount (paid, or agreed if not paid yet)", "Workers' comp", "Covered", "Not covered", "Certificates", "Note"],
     rows.map((r) => [
-      r.sub_name, `${r.job_number ? `#${r.job_number} ` : ""}${r.job_title}`, jobPayStatusLabel(r.status), r.work_dates.join("; "), money(r.amount), coverageLabel(r.coverage),
+      r.sub_name, `${r.job_number ? `#${r.job_number} ` : ""}${r.job_title}`, jobPayStatusLabel(r.status), r.work_dates.join("; "), money(r.amount), EN(coverageLabel(r.coverage)),
       money(r.covered_amount), money(r.uncovered_amount), (Array.isArray(r.documents) ? (r.documents as WcCertificate[]) : []).map((c) => certificateText(c, country)).join("; "), wcPartNote(r) ?? "",
     ]),
   );

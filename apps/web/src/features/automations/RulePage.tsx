@@ -291,7 +291,7 @@ function RulePageScreen() {
           <div className="grow">
             {campaign.marketing && !marketingOn(session.company.settings) && <div>{t("Marketing is off, so this rule is skipped.")}</div>}
             <span style={{ fontWeight: 400 }}>
-              <T text={rule.data?.template_key === campaign.templateKey ? "This is {campaign} in <link>Marketing → Campaigns</link>." : "Rules on this trigger are part of {campaign} in <link>Marketing → Campaigns</link>."} campaign={campaign.name} link={(s) => <Link to="/marketing?tab=campaigns">{s}</Link>} />{" "}
+              <T text={rule.data?.template_key === campaign.templateKey ? "This is {campaign} in <link>Marketing → Campaigns</link>." : "Rules on this trigger are part of {campaign} in <link>Marketing → Campaigns</link>."} campaign={t(campaign.name)} link={(s) => <Link to="/marketing?tab=campaigns">{s}</Link>} />{" "}
               {emailsClient
                 ? campaign.marketing
                   ? t("Its email to the client goes as a marketing email with an unsubscribe link, and opens and clicks are counted.")

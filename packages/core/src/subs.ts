@@ -8,7 +8,7 @@ import { greetingName } from "./automations";
 import { isCallingCode } from "./phone";
 import { dateTag } from "./regional";
 import { addDays } from "./time";
-import { msg, translator, type Locale } from "./i18n";
+import { intlLocale, msg, t, translator, type Locale } from "./i18n";
 
 export const SUB_DOCUMENT_KINDS = [
   { key: "w9", label: "W-9" },
@@ -30,14 +30,14 @@ export const SUB_DOCUMENT_EXPIRES: Record<SubDocumentKind, boolean> = {
 
 /** Box 3 of the W-9. */
 export const TAX_CLASSIFICATIONS = [
-  { key: "individual", label: "Individual or sole proprietor" },
-  { key: "c_corp", label: "C corporation" },
-  { key: "s_corp", label: "S corporation" },
-  { key: "partnership", label: "Partnership" },
-  { key: "llc_c_corp", label: "LLC taxed as a C corporation" },
-  { key: "llc_s_corp", label: "LLC taxed as an S corporation" },
-  { key: "llc_partnership", label: "LLC taxed as a partnership" },
-  { key: "other", label: "Other" },
+  { key: "individual", label: msg("Individual or sole proprietor") },
+  { key: "c_corp", label: msg("C corporation") },
+  { key: "s_corp", label: msg("S corporation") },
+  { key: "partnership", label: msg("Partnership") },
+  { key: "llc_c_corp", label: msg("LLC taxed as a C corporation") },
+  { key: "llc_s_corp", label: msg("LLC taxed as an S corporation") },
+  { key: "llc_partnership", label: msg("LLC taxed as a partnership") },
+  { key: "other", label: msg("Other") },
 ] as const;
 export type TaxClassification = (typeof TAX_CLASSIFICATIONS)[number]["key"];
 export const taxClassificationLabel = (key: string | null | undefined) => TAX_CLASSIFICATIONS.find((t) => t.key === key)?.label ?? null;
@@ -158,12 +158,12 @@ export function uninsured(statuses: ReadonlyArray<Pick<PaperworkStatus, "require
 
 /** "Ends in 12 days", "Ends tomorrow", "Ends today", "Ran out 3 days ago", "Missing", "On file". */
 export function paperworkSummaryText(s: Pick<PaperworkStatus, "state" | "days_left">): string {
-  if (s.state === "missing") return "Missing";
-  if (s.days_left === null) return "On file";
-  if (s.days_left < 0) return s.days_left === -1 ? "Ran out yesterday" : `Ran out ${-s.days_left} days ago`;
-  if (s.days_left === 0) return "Ends today";
-  if (s.days_left === 1) return "Ends tomorrow";
-  return `Ends in ${s.days_left} days`;
+  if (s.state === "missing") return t("Missing");
+  if (s.days_left === null) return t("On file");
+  if (s.days_left < 0) return s.days_left === -1 ? t("Ran out yesterday") : t.plural(-s.days_left, { one: "Ran out {count} day ago", other: "Ran out {count} days ago" });
+  if (s.days_left === 0) return t("Ends today");
+  if (s.days_left === 1) return t("Ends tomorrow");
+  return t.plural(s.days_left, { one: "Ends in {count} day", other: "Ends in {count} days" });
 }
 
 /** Status pill tone for a paperwork state. */
@@ -201,13 +201,13 @@ export function neededPaperwork(
 /** "your W-9 and liability insurance": what a sub is asked for, in a sentence. */
 export function askingFor(needed: ReadonlyArray<Pick<NeededPaperwork, "label">>): string {
   const names = needed.map((n) => (n.label === "W-9" ? n.label : n.label.toLowerCase()));
-  if (!names.length) return "your latest paperwork";
-  return `your ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
+  if (!names.length) return "your latest paperwork"; // i18n-ignore: sub-facing English, mirrors what the server sends
+  return `your ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`; // i18n-ignore
 }
 
 /** The opening of the message that sends a sub their link, unless the office writes its own. */
 export const paperworkLinkIntro = (needed: ReadonlyArray<Pick<NeededPaperwork, "label">>) =>
-  `Please send us ${askingFor(needed)}. You can upload ${needed.length > 1 ? "them" : "it"} from your phone or computer here:`;
+  `Please send us ${askingFor(needed)}. You can upload ${needed.length > 1 ? "them" : "it"} from your phone or computer here:`; // i18n-ignore
 
 /**
  * The email and the text that send a sub their link (Office → the sub → Send upload link), so the
@@ -215,8 +215,8 @@ export const paperworkLinkIntro = (needed: ReadonlyArray<Pick<NeededPaperwork, "
  */
 export function paperworkLinkMessages(m: { companyName: string; subName: string; contactName?: string | null; intro: string; link: string }) {
   return {
-    subject: `Paperwork for ${m.companyName}`,
-    text: `Hi ${greetingName(m.contactName || m.subName)},\n\n${m.intro}\n\n${m.link}\n\nThe link works for 30 days.\n\nThanks,\n${m.companyName}`,
+    subject: `Paperwork for ${m.companyName}`, // i18n-ignore
+    text: `Hi ${greetingName(m.contactName || m.subName)},\n\n${m.intro}\n\n${m.link}\n\nThe link works for 30 days.\n\nThanks,\n${m.companyName}`, // i18n-ignore
     sms: `${m.companyName}: ${m.intro} ${m.link}`,
   };
 }
@@ -231,10 +231,10 @@ export const PAPERWORK_MAX_YEARS = 5;
  */
 export function endDateProblem(kind: string, expiresOn: string | null | undefined, today: string): string | null {
   if (!SUB_DOCUMENT_EXPIRES[kind as SubDocumentKind]) return null;
-  if (!expiresOn) return kind === "liability" || kind === "workers_comp" ? "Enter the date it ends. It's on the certificate." : null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresOn)) return "Enter the date it ends.";
-  if (expiresOn < today) return "That date has already passed. Check it, or send the newer one.";
-  if (kind !== "license" && kind !== "other" && expiresOn > addDays(today, PAPERWORK_MAX_YEARS * 366)) return "Check the date it ends. It's more than five years away.";
+  if (!expiresOn) return kind === "liability" || kind === "workers_comp" ? t("Enter the date it ends. It's on the certificate.") : null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresOn)) return t("Enter the date it ends.");
+  if (expiresOn < today) return t("That date has already passed. Check it, or send the newer one.");
+  if (kind !== "license" && kind !== "other" && expiresOn > addDays(today, PAPERWORK_MAX_YEARS * 366)) return t("Check the date it ends. It's more than five years away.");
   return null;
 }
 
@@ -303,11 +303,12 @@ export type SubAccessState = "none" | "invited" | "active";
  * to see. The day is written the way the business's `country` writes it ("Signed in 12 Oct" in the UK).
  */
 export function subAccessText(access: { state: SubAccessState; last_sign_in_at?: string | null; shared?: boolean }, timeZone = "UTC", country?: string | null): string {
-  if (access.state === "none") return "Can't sign in";
-  if (access.shared) return "Own sign-in";
-  if (access.state === "invited" || !access.last_sign_in_at) return "Hasn't signed in yet";
-  const day = new Intl.DateTimeFormat(dateTag(country), { month: "short", day: "numeric", timeZone }).format(Date.parse(access.last_sign_in_at));
-  return `Signed in ${day}`;
+  if (access.state === "none") return t("Can't sign in");
+  if (access.shared) return t("Own sign-in");
+  if (access.state === "invited" || !access.last_sign_in_at) return t("Hasn't signed in yet");
+  const tag = intlLocale().startsWith("en") ? dateTag(country) : intlLocale();
+  const day = new Intl.DateTimeFormat(tag, { month: "short", day: "numeric", timeZone }).format(Date.parse(access.last_sign_in_at));
+  return t("Signed in {day}", { day });
 }
 
 /**
@@ -318,9 +319,9 @@ export function subAccessText(access: { state: SubAccessState; last_sign_in_at?:
  */
 export function signInLinkMessages(m: { companyName: string; subName: string; contactName?: string | null; link: string }) {
   return {
-    subject: `Your sign-in for ${m.companyName}`,
-    text: `Hi ${greetingName(m.contactName || m.subName)},\n\nHere's your link to sign in to ${m.companyName} on Crewtavo, where you'll see the jobs you're on with us and send us your paperwork:\n\n${m.link}\n\nIt works once, within a day. On your phone, open it in your browser and you'll stay signed in there.\n\nThanks,\n${m.companyName}`,
-    sms: `${m.companyName}: here's your link to sign in and see your jobs with us. It works once, within a day: ${m.link}`,
+    subject: `Your sign-in for ${m.companyName}`, // i18n-ignore: sub-facing English, mirrors what the server sends
+    text: `Hi ${greetingName(m.contactName || m.subName)},\n\nHere's your link to sign in to ${m.companyName} on Crewtavo, where you'll see the jobs you're on with us and send us your paperwork:\n\n${m.link}\n\nIt works once, within a day. On your phone, open it in your browser and you'll stay signed in there.\n\nThanks,\n${m.companyName}`, // i18n-ignore
+    sms: `${m.companyName}: here's your link to sign in and see your jobs with us. It works once, within a day: ${m.link}`, // i18n-ignore
   };
 }
 
@@ -344,7 +345,7 @@ export const SIGN_IN_CODE_TRIES = 5;
  * where the phone's notification shows it and offers to fill it in.
  */
 export const signInCodeText = (code: string, companyName: string) =>
-  `${code} is your sign-in code for ${companyName} on Crewtavo. It runs out in ${SIGN_IN_CODE_MINUTES} minutes. If you didn't ask for it, ignore this text.`;
+  `${code} is your sign-in code for ${companyName} on Crewtavo. It runs out in ${SIGN_IN_CODE_MINUTES} minutes. If you didn't ask for it, ignore this text.`; // i18n-ignore: sub-facing English, as the server texts it
 
 /**
  * The email with a code for signing in (Get a sign-in code by email on the sign-in page, for when

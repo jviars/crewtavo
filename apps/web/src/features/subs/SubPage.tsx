@@ -44,12 +44,13 @@ import { DocumentDialog, SendLinkDialog, SubDialog } from "./SubDialogs";
 import { answerDay, averageJob, dayWords, docTone, jobDay, jobPill, monthYear, nextReminder, offersTaken, offersTakenNote, paidThisYear, paperTone, thisYears, type PaperTone } from "./subFigures";
 import { deleteSubDocument, managesSubs, refreshSubs, SUB_FIELDS, useSubAccess, useSubDocuments, useSubPaperwork, type Sub, type SubDocument, type SubDocumentWithLink } from "./subsData";
 import styles from "./Subs.module.css";
+import { t } from "@/lib/i18n";
 
 type DialogState = null | "edit" | "send" | "offer" | "rates" | { kinds: readonly string[]; replacing?: SubDocument | null } | { doc: SubDocument };
 
 export function SubPage() {
   const session = useSession();
-  if (!managesSubs(session)) return <NoAccess title="Subcontractors" />;
+  if (!managesSubs(session)) return <NoAccess title={t("Subcontractors")} />;
   return <SubDetail />;
 }
 
@@ -65,18 +66,18 @@ function SubDetail() {
 
   const item = useQuery({
     queryKey: ["subs", session.company.id, "item", id],
-    queryFn: async () => unwrapOne(await supabase().from("subcontractors").select(SUB_FIELDS).eq("company_id", session.company.id).eq("id", id).maybeSingle(), "This sub") as unknown as Sub,
+    queryFn: async () => unwrapOne(await supabase().from("subcontractors").select(SUB_FIELDS).eq("company_id", session.company.id).eq("id", id).maybeSingle(), t("This sub")) as unknown as Sub,
   });
   const paperwork = useSubPaperwork(session.company.id, id);
   const documents = useSubDocuments(session.company.id, id);
   const pays = useSubPays(session.company.id, id);
 
   const s = item.data;
-  useDocumentTitle(s?.name ?? "Subcontractor");
+  useDocumentTitle(s?.name ?? t("Subcontractor"));
   useRememberRecent(session.company.id, s ? { kind: "sub", id: s.id, title: s.name, subtitle: s.trade ?? "Subcontractor", path: `/subs/${s.id}` } : null);
 
   const setActive = useMutation({
-    meta: { success: (_: unknown, active: boolean) => (active ? "Turned back on" : "Turned off") },
+    meta: { success: (_: unknown, active: boolean) => (active ? t("Turned back on") : t("Turned off")) },
     mutationFn: async (active: boolean) => unwrap(await supabase().from("subcontractors").update({ active }).eq("id", id)),
     onSuccess: () => refreshSubs(queryClient),
   });
@@ -89,13 +90,13 @@ function SubDetail() {
       return (documents.data ?? []).length > 0;
     },
     onSuccess: (hadPaperwork) => {
-      toast.success("Sub deleted", hadPaperwork ? { description: `Their paperwork is in the Trash for ${TRASH_DAYS} days.`, action: { label: "Open the Trash", onClick: () => navigate(TRASH_PATH) } } : undefined);
+      toast.success(t("Sub deleted"), hadPaperwork ? { description: t("Their paperwork is in the Trash for {days} days.", { days: TRASH_DAYS }), action: { label: t("Open the Trash"), onClick: () => navigate(TRASH_PATH) } } : undefined);
       refreshSubs(queryClient);
       navigate("/subs", { replace: true });
     },
   });
   const verify = useMutation({
-    meta: { success: (_: unknown, v: { on: boolean }) => (v.on ? "Verified" : "Marked as not verified") },
+    meta: { success: (_: unknown, v: { on: boolean }) => (v.on ? t("Verified") : t("Marked as not verified")) },
     mutationFn: async ({ docId, on }: { docId: string; on: boolean }) =>
       // The database stamps who checked it and when; any value turns it on.
       unwrap(await supabase().from("sub_documents").update({ verified_at: on ? new Date().toISOString() : null }).eq("id", docId)),
@@ -105,12 +106,12 @@ function SubDetail() {
     mutationFn: deleteSubDocument,
     onSuccess: (_, doc) => {
       refreshSubs(queryClient);
-      storedUndoToast("Document deleted", session.company.id, doc.path, () => refreshSubs(queryClient));
+      storedUndoToast(t("Document deleted"), session.company.id, doc.path, () => refreshSubs(queryClient));
     },
   });
 
   if (item.isPending) return <DetailSkeleton />;
-  if (item.error || !s) return <PageError error={item.error} onRetry={() => item.refetch()} back={<BackLink to="/subs">Subcontractors</BackLink>} />;
+  if (item.error || !s) return <PageError error={item.error} onRetry={() => item.refetch()} back={<BackLink to="/subs">{t("Subcontractors")}</BackLink>} />;
 
   const docs = documents.data ?? [];
   const current = docs.filter((d) => !d.superseded_at);
@@ -122,22 +123,24 @@ function SubDetail() {
   const warning = s.active && paperwork.data ? insuranceWarning(statuses) : null;
 
   const askDelete = async (d: SubDocument) => {
-    const body = d.superseded_at ? `Its file goes to the Trash for ${TRASH_DAYS} days.` : `Its file goes to the Trash for ${TRASH_DAYS} days. If it replaced an older one, the older one counts again.`;
-    if (await confirm({ title: d.kind === "w9" ? "Delete this W-9?" : "Delete this document?", body, confirmLabel: "Delete", danger: true })) removeDoc.mutate(d);
+    const body = d.superseded_at
+      ? t("Its file goes to the Trash for {days} days.", { days: TRASH_DAYS })
+      : t("Its file goes to the Trash for {days} days. If it replaced an older one, the older one counts again.", { days: TRASH_DAYS });
+    if (await confirm({ title: d.kind === "w9" ? t("Delete this W-9?") : t("Delete this document?"), body, confirmLabel: t("Delete"), danger: true })) removeDoc.mutate(d);
   };
   const docMenu = (d: SubDocumentWithLink, replace?: () => void): MenuEntry[] => [
-    { label: "Open the file", icon: "external", hidden: !d.url, onSelect: () => window.open(d.url!, "_blank", "noreferrer") },
-    { label: "Replace it", icon: "upload", hidden: !replace, onSelect: () => replace?.() },
-    { label: "Edit dates and details", icon: "edit", onSelect: () => setDialog({ doc: d }) },
-    { label: "Mark as not verified", icon: "undo", hidden: !d.verified_at, onSelect: () => verify.mutate({ docId: d.id, on: false }) },
+    { label: t("Open the file"), icon: "external", hidden: !d.url, onSelect: () => window.open(d.url!, "_blank", "noreferrer") },
+    { label: t("Replace it"), icon: "upload", hidden: !replace, onSelect: () => replace?.() },
+    { label: t("Edit dates and details"), icon: "edit", onSelect: () => setDialog({ doc: d }) },
+    { label: t("Mark as not verified"), icon: "undo", hidden: !d.verified_at, onSelect: () => verify.mutate({ docId: d.id, on: false }) },
     { separator: true },
-    { label: "Delete", icon: "trash", danger: true, onSelect: () => askDelete(d) },
+    { label: t("Delete"), icon: "trash", danger: true, onSelect: () => askDelete(d) },
   ];
-  const askTurnOff = async () => (await confirm({ title: `Turn off ${s.name}?`, body: "They leave the list, stop getting reminders and can't sign in. Their paperwork stays, and you can turn them back on any time.", confirmLabel: "Turn off" })) && setActive.mutate(false);
+  const askTurnOff = async () => (await confirm({ title: t("Turn off {name}?", { name: s.name }), body: t("They leave the list, stop getting reminders and can't sign in. Their paperwork stays, and you can turn them back on any time."), confirmLabel: t("Turn off") })) && setActive.mutate(false);
   const askRemove = async () => {
-    const signIn = access.data && access.data.state !== "none" ? " Their sign-in is removed too, and they're signed out." : "";
-    const body = (docs.length ? `Their paperwork is deleted too (its files stay in the Trash for ${TRASH_DAYS} days). To keep it for your records, turn them off instead.` : "This can't be undone.") + signIn;
-    if (await confirm({ title: `Delete ${s.name}?`, body, confirmLabel: "Delete", danger: true, typeToConfirm: docs.length ? TYPE_DELETE : undefined })) remove.mutate();
+    const signIn = access.data && access.data.state !== "none" ? t(" Their sign-in is removed too, and they're signed out.") : "";
+    const body = (docs.length ? t("Their paperwork is deleted too (its files stay in the Trash for {days} days). To keep it for your records, turn them off instead.", { days: TRASH_DAYS }) : t("This can't be undone.")) + signIn;
+    if (await confirm({ title: t("Delete {name}?", { name: s.name }), body, confirmLabel: t("Delete"), danger: true, typeToConfirm: docs.length ? TYPE_DELETE : undefined })) remove.mutate();
   };
   const address = addressLine({ ...s.address, line1: [s.address.line1, s.address.line2].filter(Boolean).join(", ") }) || null;
   const remindSubs = subSettings(session.company.settings).remind_subs && Boolean(s.email || s.phone);
@@ -146,40 +149,40 @@ function SubDetail() {
   return (
     <>
       <DetailHeader
-        crumb={{ to: "/subs", label: "Subcontractors" }}
+        crumb={{ to: "/subs", label: t("Subcontractors") }}
         title={s.name}
-        status={!s.active ? <StatusPill label="Turned off" tone="muted" /> : null}
+        status={!s.active ? <StatusPill label={t("Turned off")} tone="muted" /> : null}
         meta={[
           s.trade,
           s.contact_name,
           s.phone && <a key="tel" className={styles.metaLink} href={`tel:${s.phone}`}>{s.phone}</a>,
-          `Working with you since ${monthYear(s.created_at, tz)}`,
+          t("Working with you since {when}", { when: monthYear(s.created_at, tz) }),
         ]}
-        actions={s.active && <Button variant="primary" icon="send" onClick={() => setDialog("offer")}>Offer a job</Button>}
+        actions={s.active && <Button variant="primary" icon="send" onClick={() => setDialog("offer")}>{t("Offer a job")}</Button>}
         more={[
-          { label: "Edit details", icon: "edit", kbd: "E", onSelect: () => setDialog("edit") },
-          { label: "Add a document", icon: "upload", kbd: "D", onSelect: () => setDialog({ kinds: [] }) },
-          { label: "Send upload link", icon: "link", hidden: !s.active, onSelect: () => setDialog("send") },
+          { label: t("Edit details"), icon: "edit", kbd: "E", onSelect: () => setDialog("edit") },
+          { label: t("Add a document"), icon: "upload", kbd: "D", onSelect: () => setDialog({ kinds: [] }) },
+          { label: t("Send upload link"), icon: "link", hidden: !s.active, onSelect: () => setDialog("send") },
           { separator: true },
-          { label: "Turn off", icon: "archive", hidden: !s.active, onSelect: () => void askTurnOff() },
-          { label: "Turn back on", icon: "restore", hidden: s.active, onSelect: () => setActive.mutate(true) },
+          { label: t("Turn off"), icon: "archive", hidden: !s.active, onSelect: () => void askTurnOff() },
+          { label: t("Turn back on"), icon: "restore", hidden: s.active, onSelect: () => setActive.mutate(true) },
           { separator: true },
-          { label: "Delete", icon: "trash", danger: true, onSelect: () => void askRemove() },
+          { label: t("Delete"), icon: "trash", danger: true, onSelect: () => void askRemove() },
         ]}
       />
 
       {!s.active && (
         <div className="callout">
           <Icon name="archive" size={16} />
-          <div className="grow">Turned off. They're not on the list, don't get reminders and can't sign in.</div>
-          <button type="button" className="link-btn" disabled={setActive.isPending} onClick={() => setActive.mutate(true)}>Turn back on</button>
+          <div className="grow">{t("Turned off. They're not on the list, don't get reminders and can't sign in.")}</div>
+          <button type="button" className="link-btn" disabled={setActive.isPending} onClick={() => setActive.mutate(true)}>{t("Turn back on")}</button>
         </div>
       )}
       {warning && (
         <div className="callout callout-warning">
           <Icon name="alert" size={16} />
           <div className="grow">{warning}</div>
-          <button type="button" className="link-btn" onClick={() => setDialog("send")}>Ask for it</button>
+          <button type="button" className="link-btn" onClick={() => setDialog("send")}>{t("Ask for it")}</button>
         </div>
       )}
 
@@ -191,10 +194,10 @@ function SubDetail() {
         <aside className={styles.side}>
           <section className={styles.section} aria-labelledby="sub-papers">
             <div className={styles.head}>
-              <h2 className={styles.h2} id="sub-papers">Paperwork</h2>
-              <button type="button" className={cx(styles.headAction, styles.headLink)} onClick={() => setDialog({ kinds: [] })}>Add a document</button>
+              <h2 className={styles.h2} id="sub-papers">{t("Paperwork")}</h2>
+              <button type="button" className={cx(styles.headAction, styles.headLink)} onClick={() => setDialog({ kinds: [] })}>{t("Add a document")}</button>
             </div>
-            {paperwork.error && !paperwork.data && s.active && <ErrorState compact title="Couldn't load their paperwork's status" error={paperwork.error} onRetry={() => paperwork.refetch()} />}
+            {paperwork.error && !paperwork.data && s.active && <ErrorState compact title={t("Couldn't load their paperwork's status")} error={paperwork.error} onRetry={() => paperwork.refetch()} />}
             {documents.isPending ? (
               <Skeleton width="70%" />
             ) : (
@@ -209,16 +212,16 @@ function SubDetail() {
                   return (
                     <PaperRow
                       key={req.key}
-                      name={req.key === "w9" ? "W-9" : req.label}
+                      name={req.key === "w9" ? "W-9" : t(req.label)}
                       tone={tone ?? (counting ? docTone(counting, today) : "bad")}
                       doc={counting}
                       status={s.active && paperwork.data ? status : null}
                       today={today}
                       notes={[
-                        req.key === "w9" && taxClassificationLabel(s.tax_classification) ? `${taxClassificationLabel(s.tax_classification)}: ${isCorporation(s.tax_classification) ? "no 1099 for a corporation" : "gets a 1099"}` : null,
+                        req.key === "w9" && taxClassificationLabel(s.tax_classification) ? t("{classification}: {note}", { classification: t(taxClassificationLabel(s.tax_classification)!), note: isCorporation(s.tax_classification) ? t("no 1099 for a corporation") : t("gets a 1099") }) : null,
                         ...(counting ? docNotes(counting, today, tz) : []),
-                        counting?.kind === "wc_exemption" ? "Exempt: no workers’ comp needed" : null,
-                        tone === "soon" && remindSubs && counting?.expires_on && nextReminder(counting.expires_on, today) ? `Next reminder to them goes ${dayWords(nextReminder(counting.expires_on, today)!, today)}` : null,
+                        counting?.kind === "wc_exemption" ? t("Exempt: no workers’ comp needed") : null,
+                        tone === "soon" && remindSubs && counting?.expires_on && nextReminder(counting.expires_on, today) ? t("Next reminder to them goes {when}", { when: dayWords(nextReminder(counting.expires_on, today)!, today) }) : null,
                       ]}
                       menu={counting ? docMenu(counting, replace) : []}
                       verifying={counting ? verifying(counting) : false}
@@ -227,8 +230,8 @@ function SubDetail() {
                       upload={!counting ? replace : undefined}
                       extra={extra.map((d) => (
                         <div key={d.id} className={styles.docExtra}>
-                          <span>{d.file_name || subDocumentLabel(d.kind)}</span>
-                          <Menu triggerClassName="btn btn-sm btn-ghost btn-icon" label={`${documentTitle(d)} actions`} title={documentTitle(d)} items={docMenu(d)} />
+                          <span>{d.file_name || t(subDocumentLabel(d.kind))}</span>
+                          <Menu triggerClassName="btn btn-sm btn-ghost btn-icon" label={t("{title} actions", { title: documentTitle(d) })} title={documentTitle(d)} items={docMenu(d)} />
                         </div>
                       ))}
                     />
@@ -261,21 +264,21 @@ function SubDetail() {
 
           <section className={styles.section} aria-labelledby="sub-details">
             <div className={styles.head}>
-              <h2 className={styles.h2} id="sub-details">Details</h2>
-              <button type="button" className={cx(styles.headAction, styles.headLink)} onClick={() => setDialog("edit")}>Edit</button>
+              <h2 className={styles.h2} id="sub-details">{t("Details")}</h2>
+              <button type="button" className={cx(styles.headAction, styles.headLink)} onClick={() => setDialog("edit")}>{t("Edit")}</button>
             </div>
             {s.contact_name || s.phone || s.email || s.trade || address || s.tax_classification || s.notes ? (
               <Facts className={styles.detailFacts}>
-                <Fact label="Contact">{s.contact_name}</Fact>
-                <Fact label="Phone">{s.phone && <a href={`tel:${s.phone}`}>{s.phone}</a>}</Fact>
-                <Fact label="Email">{s.email && <a href={`mailto:${s.email}`}>{s.email}</a>}</Fact>
-                <Fact label="Trade">{s.trade}</Fact>
-                <Fact label="Address">{address}</Fact>
-                <Fact label="Tax classification">{taxClassificationLabel(s.tax_classification)}</Fact>
-                <Fact label="Notes" wide>{s.notes && <span className="pre-wrap">{s.notes}</span>}</Fact>
+                <Fact label={t("Contact")}>{s.contact_name}</Fact>
+                <Fact label={t("Phone")}>{s.phone && <a href={`tel:${s.phone}`}>{s.phone}</a>}</Fact>
+                <Fact label={t("Email")}>{s.email && <a href={`mailto:${s.email}`}>{s.email}</a>}</Fact>
+                <Fact label={t("Trade")}>{s.trade}</Fact>
+                <Fact label={t("Address")}>{address}</Fact>
+                <Fact label={t("Tax classification")}>{taxClassificationLabel(s.tax_classification) ? t(taxClassificationLabel(s.tax_classification)!) : null}</Fact>
+                <Fact label={t("Notes")} wide>{s.notes && <span className="pre-wrap">{s.notes}</span>}</Fact>
               </Facts>
             ) : (
-              <p className={styles.none}>Add their phone and email so you can send them their link.</p>
+              <p className={styles.none}>{t("Add their phone and email so you can send them their link.")}</p>
             )}
           </section>
         </aside>
@@ -285,10 +288,10 @@ function SubDetail() {
       {dialog === "send" && <SendLinkDialog sub={s} paperwork={statuses} onClose={() => setDialog(null)} />}
       {dialog === "offer" && <OfferJobDialog sub={s} pays={pays.data ?? []} paperwork={statuses} onClose={() => setDialog(null)} />}
       {dialog === "rates" && (
-        <Dialog open onClose={() => setDialog(null)} title={`${s.name}'s rates`} description="What you pay them per square, per job or per day. Pay on a job is filled in from these, and you can still change it there." size="md" focusField={false}>
+        <Dialog open onClose={() => setDialog(null)} title={t("{name}'s rates", { name: s.name })} description={t("What you pay them per square, per job or per day. Pay on a job is filled in from these, and you can still change it there.")} size="md" focusField={false}>
           <div className="dialog-body">
             <RatesCard payee={{ subcontractor_id: s.id }} bare />
-            <div className="form-actions"><Button variant="primary" onClick={() => setDialog(null)}>Done</Button></div>
+            <div className="form-actions"><Button variant="primary" onClick={() => setDialog(null)}>{t("Done")}</Button></div>
           </div>
         </Dialog>
       )}
@@ -300,20 +303,20 @@ function SubDetail() {
 
 /** Under a paper's name: the policy and carrier, who sent it, and when it was checked. */
 function docNotes(d: SubDocument, today: string, tz: string): string[] {
-  const policy = isInsurance(d.kind) || d.kind === "license" || d.kind === "other" ? [d.carrier, d.policy_number && `Policy ${d.policy_number}`] : [];
-  const checked = d.verified_at ? `checked ${dayWords(dateIn(d.verified_at, tz), today)}` : null;
-  const sent = d.uploaded_via === "office" ? null : `sent by them ${dayWords(dateIn(d.created_at, tz), today)}`;
+  const policy = isInsurance(d.kind) || d.kind === "license" || d.kind === "other" ? [d.carrier, d.policy_number && t("Policy {number}", { number: d.policy_number })] : [];
+  const checked = d.verified_at ? t("checked {when}", { when: dayWords(dateIn(d.verified_at, tz), today) }) : null;
+  const sent = d.uploaded_via === "office" ? null : t("sent by them {when}", { when: dayWords(dateIn(d.created_at, tz), today) });
   const line = [...policy, sent, checked].filter(Boolean).join(" · ");
   return line ? [line.charAt(0).toUpperCase() + line.slice(1)] : [];
 }
 
 /** When a paper runs out, in words: "Runs out Mar 14", "Ran out Dec 2", "Signed Mar 2", "Missing". */
 function paperWhen(doc: SubDocument | null, status: PaperworkRow | null, today: string, tz: string): string {
-  if (!doc) return "Missing";
-  if (status?.waiting || (doc.verified_at === null && status)) return "Not checked yet";
-  if (doc.kind === "w9") return doc.starts_on ? `Signed ${dayWords(doc.starts_on, today)}` : `Received ${dayWords(dateIn(doc.created_at, tz), today)}`;
-  if (!doc.expires_on) return "No end date";
-  return doc.expires_on < today ? `Ran out ${dayWords(doc.expires_on, today)}` : `Runs out ${dayWords(doc.expires_on, today)}`;
+  if (!doc) return t("Missing");
+  if (status?.waiting || (doc.verified_at === null && status)) return t("Not checked yet");
+  if (doc.kind === "w9") return doc.starts_on ? t("Signed {when}", { when: dayWords(doc.starts_on, today) }) : t("Received {when}", { when: dayWords(dateIn(doc.created_at, tz), today) });
+  if (!doc.expires_on) return t("No end date");
+  return doc.expires_on < today ? t("Ran out {when}", { when: dayWords(doc.expires_on, today) }) : t("Runs out {when}", { when: dayWords(doc.expires_on, today) });
 }
 
 /** One paper in the side column: its dot, name, when it runs out, the notes under it, and what to do. */
@@ -340,12 +343,12 @@ function PaperRow({ name, tone, doc, status, today, notes, menu, verifying, onVe
         <div className={styles.docHead}>
           <b>{doc?.url ? <a href={doc.url} target="_blank" rel="noreferrer">{name}</a> : name}</b>
           <span className={styles.docWhen}>{paperWhen(doc, status, today, tz)}</span>
-          {menu.length > 0 && <Menu triggerClassName={cx("btn btn-sm btn-ghost btn-icon", styles.docMenu)} label={`${name} actions`} title={name} items={menu} />}
+          {menu.length > 0 && <Menu triggerClassName={cx("btn btn-sm btn-ghost btn-icon", styles.docMenu)} label={t("{name} actions", { name })} title={name} items={menu} />}
         </div>
         {doc && (
           <small className={styles.docFile}>
             <Icon name={doc.content_type?.startsWith("image/") ? "image" : "file"} size={12} />
-            {doc.file_name || subDocumentLabel(doc.kind)}
+            {doc.file_name || t(subDocumentLabel(doc.kind))}
             {doc.size_bytes ? ` · ${fileSize(doc.size_bytes)}` : ""}
           </small>
         )}
@@ -353,14 +356,14 @@ function PaperRow({ name, tone, doc, status, today, notes, menu, verifying, onVe
         {extra}
         {doc && !doc.verified_at && onVerify && (
           <div className={styles.verify}>
-            <span>Check that it's the right document and the dates match.</span>
-            <Button size="sm" icon="check" loading={verifying} onClick={onVerify}>Verify</Button>
+            <span>{t("Check that it's the right document and the dates match.")}</span>
+            <Button size="sm" icon="check" loading={verifying} onClick={onVerify}>{t("Verify")}</Button>
           </div>
         )}
         {(ask || upload) && (
           <div className={styles.docActions}>
-            {ask && <Button size="sm" icon="send" onClick={ask}>{doc ? "Ask for the new one" : "Ask for it"}</Button>}
-            {upload && <Button size="sm" variant="ghost" icon="upload" onClick={upload}>Upload</Button>}
+            {ask && <Button size="sm" icon="send" onClick={ask}>{doc ? t("Ask for the new one") : t("Ask for it")}</Button>}
+            {upload && <Button size="sm" variant="ghost" icon="upload" onClick={upload}>{t("Upload")}</Button>}
           </div>
         )}
       </div>
@@ -375,7 +378,7 @@ function Replaced({ docs, today, onDelete }: { docs: readonly SubDocumentWithLin
     <div className={styles.replaced}>
       <button type="button" className={styles.fold} aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name={open ? "chevronDown" : "chevronRight"} size={15} />
-        Replaced, {docs.length} kept for your records
+        {t.plural(docs.length, { one: "Replaced, {count} kept for your records", other: "Replaced, {count} kept for your records" }, { count: docs.length })}
       </button>
       {open && (
         <ul className={styles.replacedList} role="list">
@@ -385,15 +388,17 @@ function Replaced({ docs, today, onDelete }: { docs: readonly SubDocumentWithLin
                 {d.url ? <a href={d.url} target="_blank" rel="noreferrer">{documentTitle(d)}</a> : documentTitle(d)}
                 <small>
                   {[
-                    d.starts_on && `${formatDate(d.starts_on)} to ${d.expires_on ? formatDate(d.expires_on) : "no end date"}`,
+                    d.starts_on && (d.expires_on
+                      ? t("{from} to {to}", { from: formatDate(d.starts_on), to: formatDate(d.expires_on) })
+                      : t("{from} to no end date", { from: formatDate(d.starts_on) })),
                     !d.starts_on && d.expires_on && endsText(d.expires_on, today),
                     d.carrier,
-                    d.uploaded_via !== "office" && `Sent by them ${formatDate(d.created_at)}`,
-                    `Replaced ${formatDate(d.superseded_at)}`,
+                    d.uploaded_via !== "office" && t("Sent by them {when}", { when: formatDate(d.created_at) }),
+                    t("Replaced {when}", { when: formatDate(d.superseded_at) }),
                   ].filter(Boolean).join(" · ")}
                 </small>
               </span>
-              <Menu triggerClassName="btn btn-sm btn-ghost btn-icon" label={`${documentTitle(d)} actions`} title={documentTitle(d)} items={[{ label: "Delete", icon: "trash", danger: true, onSelect: () => onDelete(d) }]} />
+              <Menu triggerClassName="btn btn-sm btn-ghost btn-icon" label={t("{title} actions", { title: documentTitle(d) })} title={documentTitle(d)} items={[{ label: t("Delete"), icon: "trash", danger: true, onSelect: () => onDelete(d) }]} />
             </li>
           ))}
         </ul>
@@ -403,8 +408,8 @@ function Replaced({ docs, today, onDelete }: { docs: readonly SubDocumentWithLin
 }
 
 /** "Line striping, 4-inch  $0.28 per lf": what each rate's for, the rate and what it's per. */
-const rateName = (r: PayRate) => r.description || (r.basis === "per_job" ? "Per job" : r.basis === "per_day" ? "Day rate" : r.service?.name ?? "A service that's been deleted");
-const ratePer = (r: PayRate) => (r.basis === "per_job" ? "a job" : r.basis === "per_day" ? "a day" : perUnit(r.unit ?? r.service?.unit));
+const rateName = (r: PayRate) => r.description || (r.basis === "per_job" ? t("Per job") : r.basis === "per_day" ? t("Day rate") : r.service?.name ?? t("A service that's been deleted"));
+const ratePer = (r: PayRate) => (r.basis === "per_job" ? t("a job", { context: "rate unit" }) : r.basis === "per_day" ? t("a day", { context: "rate unit" }) : perUnit(r.unit ?? r.service?.unit));
 
 function Rates({ subId, onEdit }: { subId: string; onEdit: () => void }) {
   const session = useSession();
@@ -414,15 +419,15 @@ function Rates({ subId, onEdit }: { subId: string; onEdit: () => void }) {
   return (
     <section className={styles.section} aria-labelledby="sub-rates">
       <div className={styles.head}>
-        <h2 className={styles.h2} id="sub-rates">Their rates</h2>
-        <button type="button" className={cx(styles.headAction, styles.headLink)} onClick={onEdit}>{rates.data?.length ? "Edit" : "Add a rate"}</button>
+        <h2 className={styles.h2} id="sub-rates">{t("Their rates")}</h2>
+        <button type="button" className={cx(styles.headAction, styles.headLink)} onClick={onEdit}>{rates.data?.length ? t("Edit") : t("Add a rate")}</button>
       </div>
       {rates.isPending ? (
         <Skeleton width="60%" />
       ) : rates.error ? (
         <ErrorState compact error={rates.error} onRetry={() => rates.refetch()} />
       ) : !list.length ? (
-        <p className={styles.none}>{off ? `${off} turned off.` : "No rates yet."} What you pay them per square, per job or per day; pay on a job is filled in from these.</p>
+        <p className={styles.none}>{off ? t.plural(off, { one: "{count} turned off.", other: "{count} turned off." }, { count: off }) : t("No rates yet.")} {t("What you pay them per square, per job or per day; pay on a job is filled in from these.")}</p>
       ) : (
         <>
           <ul className={styles.rates} role="list">
@@ -434,7 +439,7 @@ function Rates({ subId, onEdit }: { subId: string; onEdit: () => void }) {
               </li>
             ))}
           </ul>
-          {off > 0 && <p className={styles.note}>{off} more turned off.</p>}
+          {off > 0 && <p className={styles.note}>{t.plural(off, { one: "{count} more turned off.", other: "{count} more turned off." }, { count: off })}</p>}
         </>
       )}
     </section>
@@ -468,52 +473,56 @@ function PayFigures({ sub, pays, irs }: { sub: Sub; pays: ReturnType<typeof useS
   const before = sorted.filter((p) => !thisYears(p, year, tz));
   const kindOf = (p: JobPay): JobChip | null => (p.status === "offered" ? "offered" : p.status === "accepted" ? "agreed" : p.status === "done" ? "done" : p.status === "paid" ? "paid" : null);
   const chips: ReadonlyArray<{ key: JobChip; label: string; count: number }> = [
-    { key: "all" as const, label: "All", count: mine.length },
-    { key: "offered" as const, label: "Offered", count: mine.filter((p) => kindOf(p) === "offered").length },
-    { key: "agreed" as const, label: "Agreed", count: mine.filter((p) => kindOf(p) === "agreed").length },
-    { key: "done" as const, label: "Done, not paid", count: mine.filter((p) => kindOf(p) === "done").length },
-    { key: "paid" as const, label: "Paid", count: mine.filter((p) => kindOf(p) === "paid").length },
+    { key: "all" as const, label: t("All"), count: mine.length },
+    { key: "offered" as const, label: t("Offered"), count: mine.filter((p) => kindOf(p) === "offered").length },
+    { key: "agreed" as const, label: t("Agreed"), count: mine.filter((p) => kindOf(p) === "agreed").length },
+    { key: "done" as const, label: t("Done, not paid"), count: mine.filter((p) => kindOf(p) === "done").length },
+    { key: "paid" as const, label: t("Paid"), count: mine.filter((p) => kindOf(p) === "paid").length },
   ].filter((c) => c.key === "all" || c.count > 0);
   const picked = chip === "all" || chips.some((c) => c.key === chip) ? chip : "all";
   const listed = picked === "all" ? mine : mine.filter((p) => kindOf(p) === picked);
   const shown = all ? listed : listed.slice(0, 8);
 
   if (pays.isPending) return <Skeleton height={90} />;
-  if (pays.error) return <ErrorState compact title="Couldn't load their pay" error={pays.error} onRetry={() => pays.refetch()} />;
+  if (pays.error) return <ErrorState compact title={t("Couldn't load their pay")} error={pays.error} onRetry={() => pays.refetch()} />;
 
   return (
     <>
-      <StatStrip label={`${sub.name} in ${year}`}>
+      <StatStrip label={t("{name} in {year}", { name: sub.name, year })}>
         <Stat
-          label="Paid this year"
+          label={t("Paid this year")}
           value={formatMoney(fig.amount)}
-          note={fig.jobs ? `${fig.jobs} ${fig.jobs === 1 ? "job" : "jobs"}${irs && totals.for1099 !== totals.paid ? ` · ${formatMoney(totals.for1099)} toward their 1099` : ""}` : "nothing yet"}
+          note={fig.jobs
+            ? irs && totals.for1099 !== totals.paid
+              ? t("{jobs} · {amount} toward their 1099", { jobs: t.plural(fig.jobs, { one: "{count} job", other: "{count} jobs" }), amount: formatMoney(totals.for1099) })
+              : t.plural(fig.jobs, { one: "{count} job", other: "{count} jobs" })
+            : t("nothing yet")}
           to={irs ? `/subs/1099?year=${year}` : undefined}
-          title={irs ? "Year-end totals" : undefined}
+          title={irs ? t("Year-end totals") : undefined}
         />
-        <Stat label="Owed" value={money(totals.owed)} note={owed.length ? `${owed.length} ${owed.length === 1 ? "job" : "jobs"} done, not paid` : "nothing owed"} onClick={owed.length ? () => setChip("done") : undefined} title={owed.length ? "Show what's owed" : undefined} />
-        <Stat label="Average job" value={avg.now != null ? formatMoney(avg.now) : "—"} note={avg.before != null ? `${formatMoney(avg.before)} in ${year - 1}` : `none paid in ${year - 1}`} />
-        {offers.answered > 0 && <Stat label="Offers taken" value={`${offers.taken} of ${offers.answered}`} note={offersTakenNote(offers)} />}
+        <Stat label={t("Owed")} value={money(totals.owed)} note={owed.length ? t.plural(owed.length, { one: "{count} job done, not paid", other: "{count} jobs done, not paid" }, { count: owed.length }) : t("nothing owed")} onClick={owed.length ? () => setChip("done") : undefined} title={owed.length ? t("Show what's owed") : undefined} />
+        <Stat label={t("Average job")} value={avg.now != null ? formatMoney(avg.now) : "—"} note={avg.before != null ? t("{amount} in {year}", { amount: formatMoney(avg.before), year: year - 1 }) : t("none paid in {year}", { year: year - 1 })} />
+        {offers.answered > 0 && <Stat label={t("Offers taken")} value={t("{taken} of {answered}", { taken: offers.taken, answered: offers.answered })} note={offersTakenNote(offers)} />}
       </StatStrip>
 
       <section className={styles.section} aria-labelledby="sub-months">
         <div className={styles.head}>
-          <h2 className={styles.h2} id="sub-months">Paid by month</h2>
+          <h2 className={styles.h2} id="sub-months">{t("Paid by month")}</h2>
           <span className={styles.headNote}>{year}</span>
         </div>
         {fig.jobs ? (
-          <MonthBars tall jobs months={fig.months.map((m, i) => (i > thisMonth ? { amount: 0, jobs: 0 } : m))} now={thisMonth} label={`Paid to ${sub.name} each month of ${year}`} />
+          <MonthBars tall jobs months={fig.months.map((m, i) => (i > thisMonth ? { amount: 0, jobs: 0 } : m))} now={thisMonth} label={t("Paid to {name} each month of {year}", { name: sub.name, year })} />
         ) : (
-          <p className={styles.none}>Nothing paid to them yet this year.</p>
+          <p className={styles.none}>{t("Nothing paid to them yet this year.")}</p>
         )}
       </section>
 
       <section className={styles.section} aria-labelledby="sub-jobs">
         <div className={styles.head}>
-          <h2 className={styles.h2} id="sub-jobs">Jobs this year</h2>
+          <h2 className={styles.h2} id="sub-jobs">{t("Jobs this year")}</h2>
           <span className={styles.count}>{mine.length}</span>
           {mine.length > 0 && (
-            <div className={cx(styles.chips, styles.headAction)} role="group" aria-label="Show">
+            <div className={cx(styles.chips, styles.headAction)} role="group" aria-label={t("Show")}>
               {chips.map((c) => (
                 <button key={c.key} type="button" className={styles.chip} data-size="sm" aria-pressed={picked === c.key} onClick={() => { setChip(c.key); setAll(false); }}>
                   {c.label}{c.key !== "all" && <span>{c.count}</span>}
@@ -524,14 +533,14 @@ function PayFigures({ sub, pays, irs }: { sub: Sub; pays: ReturnType<typeof useS
         </div>
         {owed.length > 1 && (
           <div className={styles.owedBar}>
-            <span>{owed.length} jobs done, not paid: {money(totals.owed)}</span>
-            <Button size="sm" icon="check" onClick={() => setPaying(owed.map(toPay))}>Mark all {owed.length} paid</Button>
+            <span>{t.plural(owed.length, { one: "{count} job done, not paid: {owed}", other: "{count} jobs done, not paid: {owed}" }, { count: owed.length, owed: money(totals.owed) })}</span>
+            <Button size="sm" icon="check" onClick={() => setPaying(owed.map(toPay))}>{t("Mark all {count} paid", { count: owed.length })}</Button>
           </div>
         )}
         {!rows.length ? (
-          <p className={styles.none}>{sub.active ? "No jobs with them yet. Offer them one with Offer a job, or add their pay on a job's page." : "No jobs with them."}</p>
+          <p className={styles.none}>{sub.active ? t("No jobs with them yet. Offer them one with Offer a job, or add their pay on a job's page.") : t("No jobs with them.")}</p>
         ) : !mine.length ? (
-          <p className={styles.none}>No jobs with them this year.</p>
+          <p className={styles.none}>{t("No jobs with them this year.")}</p>
         ) : (
           <JobTable rows={shown} sub={sub} today={today} now={now} onPay={(p) => setPaying([toPay(p)])} />
         )}
@@ -539,17 +548,17 @@ function PayFigures({ sub, pays, irs }: { sub: Sub; pays: ReturnType<typeof useS
           {listed.length > 8 && (
             <button type="button" className={styles.fold} aria-expanded={all} onClick={() => setAll(!all)}>
               <Icon name={all ? "chevronUp" : "chevronRight"} size={15} />
-              {all ? "Show fewer" : picked === "all" ? `All ${listed.length} jobs this year` : `All ${listed.length}`}
+              {all ? t("Show fewer") : picked === "all" ? t("All {count} jobs this year", { count: listed.length }) : t("All {count}", { count: listed.length })}
             </button>
           )}
           {before.length > 0 && (
             <button type="button" className={styles.fold} aria-expanded={earlier} onClick={() => setEarlier(!earlier)}>
               <Icon name={earlier ? "chevronUp" : "chevronRight"} size={15} />
-              {earlier ? "Hide earlier years" : `Earlier years, ${before.length} ${before.length === 1 ? "job" : "jobs"}`}
+              {earlier ? t("Hide earlier years") : t.plural(before.length, { one: "Earlier years, {count} job", other: "Earlier years, {count} jobs" }, { count: before.length })}
             </button>
           )}
         </div>
-        {earlier && before.length > 0 && <JobTable rows={before} sub={sub} today={today} now={now} onPay={(p) => setPaying([toPay(p)])} label="Earlier years" />}
+        {earlier && before.length > 0 && <JobTable rows={before} sub={sub} today={today} now={now} onPay={(p) => setPaying([toPay(p)])} label={t("Earlier years")} />}
       </section>
       {paying && <MarkPaidDialog pays={paying} onClose={() => setPaying(null)} />}
     </>
@@ -561,21 +570,21 @@ function JobTable({ rows, sub, today, now, onPay, label }: { rows: readonly JobP
   const session = useSession();
   const tz = session.company.timezone;
   return (
-    <table className={cx(styles.table, styles.jobTable)} aria-label={label ?? `${sub.name}'s jobs`}>
+    <table className={cx(styles.table, styles.jobTable)} aria-label={label ?? t("{name}'s jobs", { name: sub.name })}>
       <thead>
         <tr>
-          <th scope="col">Job</th>
-          <th scope="col" className={styles.dayCol}>Day</th>
-          <th scope="col">Status</th>
-          <th scope="col" className={styles.num}>Pay</th>
-          <th scope="col" className={styles.num}><span className="sr-only">Action</span></th>
+          <th scope="col">{t("Job")}</th>
+          <th scope="col" className={styles.dayCol}>{t("Day")}</th>
+          <th scope="col">{t("Status")}</th>
+          <th scope="col" className={styles.num}>{t("Pay")}</th>
+          <th scope="col" className={styles.num}><span className="sr-only">{t("Action")}</span></th>
         </tr>
       </thead>
       <tbody>
         {rows.map((p) => {
           const pill = jobPill(p, now);
           const waiting = p.status === "offered" && pill.label !== "No answer" && pill.label !== "Agreed";
-          const inline = waiting ? (p.respond_by ? `Answer by ${answerDay(p.respond_by, tz, today)}` : "No deadline") : p.status === "declined" && p.decline_reason ? `“${p.decline_reason}”` : null;
+          const inline = waiting ? (p.respond_by ? t("Answer by {when}", { when: answerDay(p.respond_by, tz, today) }) : t("No deadline")) : p.status === "declined" && p.decline_reason ? `“${p.decline_reason}”` : null;
           return (
             <tr key={p.id} className={styles.row}>
               <td>
@@ -584,7 +593,7 @@ function JobTable({ rows, sub, today, now, onPay, label }: { rows: readonly JobP
                     {p.job.number ? <b>#{p.job.number} </b> : null}{p.job.title}
                   </Link>
                 ) : (
-                  "A job"
+                  t("A job")
                 )}
               </td>
               <td className={cx(styles.quiet, styles.dayCol)}>{dayWords(jobDay(p, tz), today)}</td>
@@ -595,7 +604,7 @@ function JobTable({ rows, sub, today, now, onPay, label }: { rows: readonly JobP
                 </span>
               </td>
               <td className={styles.num}><b>{money(Number(p.status === "paid" ? p.paid_amount : p.total))}</b></td>
-              <td className={styles.num}>{p.status === "done" && <Button size="sm" className={styles.rowButton} onClick={() => onPay(p)}>Mark paid</Button>}</td>
+              <td className={styles.num}>{p.status === "done" && <Button size="sm" className={styles.rowButton} onClick={() => onPay(p)}>{t("Mark paid")}</Button>}</td>
             </tr>
           );
         })}

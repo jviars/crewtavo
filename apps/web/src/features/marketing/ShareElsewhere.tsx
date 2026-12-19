@@ -15,6 +15,7 @@ import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
 import styles from "./Presence.module.css";
 import { canShareFiles, downloadFile, shareFiles, shareWithSheet, type ShareSource } from "./socialShare";
+import { t } from "@/lib/i18n";
 
 export function ShareElsewhere({ post, caption, open, onClose }: { post: ShareSource | null; caption: string; open: boolean; onClose: () => void }) {
   const files = useQuery({
@@ -31,11 +32,11 @@ export function ShareElsewhere({ post, caption, open, onClose }: { post: ShareSo
       await shareWithSheet(files.data ?? [], caption);
     } catch (error) {
       // Closing the share sheet isn't a problem.
-      if ((error as Error).name !== "AbortError") toast.error("Couldn't open sharing here. Download the pictures and copy the caption instead.");
+      if ((error as Error).name !== "AbortError") toast.error(t("Couldn't open sharing here. Download the pictures and copy the caption instead."));
     }
   };
   return (
-    <Dialog open={open} onClose={onClose} title="Share elsewhere" description="For X, LinkedIn, Nextdoor or anywhere else: the pictures without their location, and the caption.">
+    <Dialog open={open} onClose={onClose} title={t("Share elsewhere")} description={t("For X, LinkedIn, Nextdoor or anywhere else: the pictures without their location, and the caption.")}>
       <div className="dialog-body stack">
         {files.isPending && post?.source !== "text" ? (
           <div className="thumbs"><Skeleton height={96} radius={8} /><Skeleton height={96} radius={8} /></div>
@@ -45,17 +46,17 @@ export function ShareElsewhere({ post, caption, open, onClose }: { post: ShareSo
           <div className="thumbs">
             {files.data!.map((file, i) => (
               <div key={file.name} className={styles.thumbCell}>
-                <div className="thumb"><img src={urls[i]} alt={`Picture ${i + 1}`} /></div>
-                <Button size="sm" icon="download" onClick={() => downloadFile(file)}>Download</Button>
+                <div className="thumb"><img src={urls[i]} alt={t("Picture {number}", { number: i + 1 })} /></div>
+                <Button size="sm" icon="download" onClick={() => downloadFile(file)}>{t("Download")}</Button>
               </div>
             ))}
           </div>
         ) : null}
-        {caption.trim() ? <blockquote className={`pre-wrap ${styles.quote}`}>{caption.trim()}</blockquote> : <span className="muted small">No caption yet.</span>}
+        {caption.trim() ? <blockquote className={`pre-wrap ${styles.quote}`}>{caption.trim()}</blockquote> : <span className="muted small">{t("No caption yet.")}</span>}
         <div className="form-actions">
-          {caption.trim() && <Button icon="copy" onClick={() => copyText(caption.trim(), "Caption copied. Paste it on X, LinkedIn or Nextdoor.")}>Copy caption</Button>}
-          {sheet && <Button variant="primary" icon="share" onClick={share}>Share</Button>}
-          {!sheet && <Button variant="ghost" onClick={onClose}><Icon name="check" size={16} />Done</Button>}
+          {caption.trim() && <Button icon="copy" onClick={() => copyText(caption.trim(), t("Caption copied. Paste it on X, LinkedIn or Nextdoor."))}>{t("Copy caption")}</Button>}
+          {sheet && <Button variant="primary" icon="share" onClick={share}>{t("Share")}</Button>}
+          {!sheet && <Button variant="ghost" onClick={onClose}><Icon name="check" size={16} />{t("Done")}</Button>}
         </div>
       </div>
     </Dialog>

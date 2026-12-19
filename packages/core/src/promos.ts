@@ -4,7 +4,7 @@
  * the screens use for it: Marketing → Promo codes, a quote's discount line, and the job page.
  */
 import { andList } from "./andList";
-import { translator, type Translate } from "./i18n";
+import { t, translator, type Translate } from "./i18n";
 import { lineTotal, toCents } from "./money";
 
 const EN = translator("en");
@@ -68,16 +68,16 @@ function valueWords(kind: string, value: number | string | null | undefined, cur
 export function repeatChoices(kind: string, value: number | string | null | undefined, currency = "USD"): { once: string; everyVisit: string } {
   const v = valueWords(kind, value, currency);
   return {
-    once: `Comes off once per job. On weekly mowing, a ${v} code takes ${v} off the first mowing's invoice, and later mowings are full price.`,
-    everyVisit: `Comes off every visit's invoice. On weekly mowing, a ${v} code takes ${v} off every mowing.`,
+    once: t("Comes off once per job. On weekly mowing, a {value} code takes {value} off the first mowing's invoice, and later mowings are full price.", { value: v }),
+    everyVisit: t("Comes off every visit's invoice. On weekly mowing, a {value} code takes {value} off every mowing.", { value: v }),
   };
 }
 
 /** "#3", "#3 and #4", "#3, #4 and #5", each a link. */
 function invoiceList(invoices: ReadonlyArray<{ id: string; number: number | null }>): Words {
-  const out: Words = [invoices.length === 1 ? "invoice " : "invoices "];
+  const out: Words = [invoices.length === 1 ? t("invoice") : t("invoices"), " "];
   invoices.forEach((inv, i) => {
-    if (i > 0) out.push(i === invoices.length - 1 ? " and " : ", ");
+    if (i > 0) out.push(i === invoices.length - 1 ? t(" and ") : ", ");
     out.push({ invoice: { id: inv.id, number: inv.number } });
   });
   return out;
@@ -92,20 +92,23 @@ function invoiceList(invoices: ReadonlyArray<{ id: string; number: number | null
  */
 export function jobDiscountWords(d: JobDiscount, currency = "USD"): { rule: string; where: Words | null } {
   if (d.billing === "every_visit") return { rule: "comes off every visit.", where: null };
-  const rule = "comes off the first invoice only.";
+  const rule = t("comes off the first invoice only.");
   if (d.placed === null || d.invoices === null) return { rule, where: null };
   const invoices = d.invoices.filter((inv) => cents(inv.amount) > 0);
   const left = cents(d.left);
-  if (!invoices.length) return { rule, where: ["It goes on the next invoice you make."] };
-  const end = cents(d.placed) > cents(d.amount) ? ", made while it came off every visit. Later invoices don't take it." : ".";
+  if (!invoices.length) return { rule, where: [t("It goes on the next invoice you make.")] };
+  const end: Words = cents(d.placed) > cents(d.amount) ? [", ", t("made while it came off every visit. Later invoices don't take it.")] : ["."];
   const whole = invoices.every((inv) => cents(inv.amount) >= cents(d.amount));
-  if (left <= 0 && whole) return { rule, where: ["It's on ", ...invoiceList(invoices), end] };
+  if (left <= 0 && whole) return { rule, where: [t("It's on"), " ", ...invoiceList(invoices), ...end] };
   const where: Words = [];
   invoices.forEach((inv, i) => {
-    if (i > 0) where.push(i === invoices.length - 1 && left <= 0 ? " and " : ", ");
-    where.push(`${money(cents(inv.amount) / 100, currency)} ${i === 0 ? "is " : ""}on invoice `, { invoice: { id: inv.id, number: inv.number } });
+    if (i > 0) where.push(i === invoices.length - 1 && left <= 0 ? t(" and ") : ", ");
+    where.push(money(cents(inv.amount) / 100, currency), " ");
+    if (i === 0) where.push(t("is"), " ");
+    where.push(t("on invoice"), " ", { invoice: { id: inv.id, number: inv.number } });
   });
-  where.push(left > 0 ? `, and ${money(left / 100, currency)} goes on the next invoice.` : end);
+  if (left > 0) where.push(", ", t("and {amount} goes on the next invoice.", { amount: money(left / 100, currency) }));
+  else where.push(...end);
   return { rule, where };
 }
 

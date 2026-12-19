@@ -16,6 +16,7 @@ import type { JobPay } from "./payData";
 import { Tile } from "./SubCharts";
 import { dayWords, shortName, type OwedGroup } from "./subFigures";
 import styles from "./Subs.module.css";
+import { t } from "@/lib/i18n";
 
 /** Whole dollars when there are no cents, as the figures above read. */
 export const money = (n: number) => (Math.round(n * 100) % 100 === 0 ? formatMoney(n) : formatMoneyCents(n));
@@ -24,7 +25,7 @@ const jobName = (job: JobPay["job"]) => (job?.number ? `#${job.number}` : job?.t
 /** "#4131, #4122, #4118", and how many more past three. */
 const jobList = (pays: readonly JobPay[]) => {
   const shown = pays.slice(-3).reverse().map((p) => jobName(p.job));
-  return pays.length > 3 ? `${shown.join(", ")} and ${pays.length - 3} more` : shown.join(", ");
+  return pays.length > 3 ? t("{shown} and {count} more", { shown: shown.join(", "), count: pays.length - 3 }) : shown.join(", ");
 };
 
 /** A box that shows a dash while only some of what it stands for are picked. */
@@ -68,32 +69,32 @@ export function OwedCard({ groups, total, noW9, today, error, onRetry }: {
   return (
     <section className={styles.section} aria-labelledby="subs-owed">
       <div className={styles.head}>
-        <h2 className={styles.h2} id="subs-owed">Owed</h2>
+        <h2 className={styles.h2} id="subs-owed">{t("Owed")}</h2>
         <span className={styles.headFigure}>{money(total)}</span>
         {rows.length > 0 && (
           <span className={styles.headAction}>
             <Button size="sm" icon="check" disabled={!sel.count} onClick={() => setPaying(true)}>
-              {sel.count ? `Mark ${sel.count} ${sel.count === 1 ? "job" : "jobs"} paid` : "Mark paid"}
+              {sel.count ? t.plural(sel.count, { one: "Mark {count} job paid", other: "Mark {count} jobs paid" }, { count: sel.count }) : t("Mark paid")}
             </Button>
           </span>
         )}
       </div>
       {error && !rows.length ? (
-        <ErrorState compact title="Couldn't load what's owed" error={error} onRetry={onRetry} />
+        <ErrorState compact title={t("Couldn't load what's owed")} error={error} onRetry={onRetry} />
       ) : !rows.length ? (
-        <p className={styles.none}>Nothing owed. Work marked done shows here until you mark it paid.</p>
+        <p className={styles.none}>{t("Nothing owed. Work marked done shows here until you mark it paid.")}</p>
       ) : (
         <>
           <table className={styles.owed}>
             <thead>
               <tr>
                 <th scope="col" className={styles.pickCol}>
-                  <PickBox label="Pick all" checked={selected.size === rows.length} some={selected.size > 0} onChange={(on) => setPicked(on ? new Set(rows.map((r) => r.id)) : new Set())} />
+                  <PickBox label={t("Pick all")} checked={selected.size === rows.length} some={selected.size > 0} onChange={(on) => setPicked(on ? new Set(rows.map((r) => r.id)) : new Set())} />
                 </th>
-                <th scope="col">Subcontractor</th>
-                <th scope="col">Jobs done, not paid</th>
-                <th scope="col" className={styles.sinceCol}>Since</th>
-                <th scope="col" className={styles.num}>Pay</th>
+                <th scope="col">{t("Subcontractor")}</th>
+                <th scope="col">{t("Jobs done, not paid")}</th>
+                <th scope="col" className={styles.sinceCol}>{t("Since")}</th>
+                <th scope="col" className={styles.num}>{t("Pay")}</th>
               </tr>
             </thead>
             <tbody>
@@ -103,7 +104,7 @@ export function OwedCard({ groups, total, noW9, today, error, onRetry }: {
                 const isOpen = open.has(g.subId);
                 return [
                   <tr key={g.subId} className={styles.owedSub} data-picked={ids.some((id) => selected.has(id)) || undefined}>
-                    <td className={styles.oPick}><PickBox label={`Pick all of ${g.name}'s jobs`} checked={all} some={ids.some((id) => selected.has(id))} onChange={(on) => pick(ids, on)} /></td>
+                    <td className={styles.oPick}><PickBox label={t("Pick all of {name}'s jobs", { name: g.name })} checked={all} some={ids.some((id) => selected.has(id))} onChange={(on) => pick(ids, on)} /></td>
                     <td className={styles.oName}>
                       <span className={styles.owedName}>
                         <Tile id={g.subId} name={g.name} small />
@@ -111,7 +112,7 @@ export function OwedCard({ groups, total, noW9, today, error, onRetry }: {
                       </span>
                     </td>
                     <td className={styles.oJobs}>
-                      <button type="button" className={styles.owedJobs} aria-expanded={isOpen} onClick={() => toggle(g.subId)} title={isOpen ? "Hide the jobs" : "See the jobs"}>
+                      <button type="button" className={styles.owedJobs} aria-expanded={isOpen} onClick={() => toggle(g.subId)} title={isOpen ? t("Hide the jobs") : t("See the jobs")}>
                         <span>{jobList(g.pays)}</span>
                         <Icon name={isOpen ? "chevronUp" : "chevronDown"} size={14} />
                       </button>
@@ -119,7 +120,7 @@ export function OwedCard({ groups, total, noW9, today, error, onRetry }: {
                     <td className={cx(styles.quiet, styles.oSince)}>{g.since ? dayWords(g.since, today) : ""}</td>
                     <td className={cx(styles.num, styles.oPay)}>
                       <span className={styles.owedPay}>
-                        {noW9.has(g.subId) && <span className={styles.pill} data-tone="warning" title="Get their W-9 before you pay them">No W-9</span>}
+                        {noW9.has(g.subId) && <span className={styles.pill} data-tone="warning" title={t("Get their W-9 before you pay them")}>{t("No W-9")}</span>}
                         <b>{money(g.total)}</b>
                       </span>
                     </td>
@@ -127,8 +128,10 @@ export function OwedCard({ groups, total, noW9, today, error, onRetry }: {
                   ...(isOpen
                     ? [...g.pays].reverse().map((p) => (
                         <tr key={p.id} className={styles.owedLine} data-picked={selected.has(p.id) || undefined}>
-                          <td className={styles.oPick}><PickBox label={`Pick ${g.name} on ${p.job?.number ? `job #${p.job.number}` : p.job?.title ?? "this job"}`} checked={selected.has(p.id)} onChange={(on) => pick([p.id], on)} /></td>
-                          <td colSpan={2} className={styles.oName}>{p.job ? <Link to={`/jobs/${p.job.id}`}>{p.job.number ? <b>#{p.job.number}</b> : null} {p.job.title}</Link> : "A job"}</td>
+                          <td className={styles.oPick}><PickBox label={p.job?.number
+                            ? t("Pick {name} on job #{number}", { name: g.name, number: p.job.number })
+                            : t("Pick {name} on {job}", { name: g.name, job: p.job?.title ?? t("this job") })} checked={selected.has(p.id)} onChange={(on) => pick([p.id], on)} /></td>
+                          <td colSpan={2} className={styles.oName}>{p.job ? <Link to={`/jobs/${p.job.id}`}>{p.job.number ? <b>#{p.job.number}</b> : null} {p.job.title}</Link> : t("A job")}</td>
                           <td className={cx(styles.quiet, styles.oSince)}>{p.earned_on ? dayWords(p.earned_on, today) : ""}</td>
                           <td className={cx(styles.num, styles.oPay)}>{formatMoneyCents(p.total)}</td>
                         </tr>
@@ -139,7 +142,7 @@ export function OwedCard({ groups, total, noW9, today, error, onRetry }: {
             </tbody>
           </table>
           <p className={styles.note} aria-live="polite">
-            {sel.count ? `${sel.count} picked, ${formatMoneyCents(sel.total)}.` : "Open a row to see its jobs. Tick a sub to pay all of theirs, or one job to pay just it."}
+            {sel.count ? t("{count} picked, {total}.", { count: sel.count, total: formatMoneyCents(sel.total) }) : t("Open a row to see its jobs. Tick a sub to pay all of theirs, or one job to pay just it.")}
           </p>
         </>
       )}

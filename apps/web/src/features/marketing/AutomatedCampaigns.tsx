@@ -44,30 +44,31 @@ import { CampaignSteps, resultsSummary } from "./CampaignResults";
 import { companyAddressLine, EmailPreview, MessageField, SubjectField, TestEmailDialog } from "./EmailEditor";
 import styles from "./Marketing.module.css";
 import { Select } from "@/components/ui/Select";
+import { msg, t, T } from "@/lib/i18n";
 
 const TEMPLATE_KEYS = ["reengage_past_clients", "win_back_lost_quotes", "quote_followup"];
 
 /** Who each one leaves out, and how it paces itself: folded away under "Who gets it". */
 const NOTES: Record<AutomatedKey, string> = {
   reengage:
-    "Not sent to clients you're working with (recurring work, a job or visit still to do, an open request, or a quote approved or waiting on them), or anyone sent a quote in the last 6 months, which Win back looks after. Nor to anyone emailed this in the last 6 months, or whose last visit was over 3 years ago. Up to 100 a day, those who passed it most recently first.",
-  win_back: "Not if the quote isn't lost anymore, or they've since approved another quote, had a job, sent a request or been sent a newer quote. Once for each quote.",
+    msg("Not sent to clients you're working with (recurring work, a job or visit still to do, an open request, or a quote approved or waiting on them), or anyone sent a quote in the last 6 months, which Win back looks after. Nor to anyone emailed this in the last 6 months, or whose last visit was over 3 years ago. Up to 100 a day, those who passed it most recently first."),
+  win_back: msg("Not if the quote isn't lost anymore, or they've since approved another quote, had a job, sent a request or been sent a newer quote. Once for each quote."),
   close_quotes:
-    "It follows up a quote they asked for, so it keeps going while Marketing is uninstalled. It has an unsubscribe link like every campaign email, and isn't sent to clients who unsubscribed from marketing.",
+    msg("It follows up a quote they asked for, so it keeps going while Marketing is uninstalled. It has an unsubscribe link like every campaign email, and isn't sent to clients who unsubscribed from marketing."),
 };
 /** Beside the days in Edit email. */
 const DAYS_HINTS: Record<AutomatedKey, string> = {
-  reengage: "A year by default, so it reaches them at the same time of year as their last visit, when that work comes round again.",
-  win_back: "Quotes already waiting move to the new wait.",
-  close_quotes: "Quotes already waiting move to the new wait.",
+  reengage: msg("A year by default, so it reaches them at the same time of year as their last visit, when that work comes round again."),
+  win_back: msg("Quotes already waiting move to the new wait."),
+  close_quotes: msg("Quotes already waiting move to the new wait."),
 };
 /** What turning it on covers: the quotes from then on, not the ones before. */
 const FROM_NOW: Partial<Record<AutomatedKey, string>> = {
-  win_back: "Turning it on starts with quotes marked lost from now on.",
-  close_quotes: "Turning it on starts with quotes sent from now on.",
+  win_back: msg("Turning it on starts with quotes marked lost from now on."),
+  close_quotes: msg("Turning it on starts with quotes sent from now on."),
 };
 
-const NO_LINK = <p className={styles.autoNote} data-tone="warning">Add a link so clicks and bookings can be counted.</p>;
+const noLinkNote = () => <p className={styles.autoNote} data-tone="warning">{t("Add a link so clicks and bookings can be counted.")}</p>;
 
 /** Each automated campaign as its rule has it, with emails waiting, for every card (MarketingPage's off screen too). */
 export function useAutomatedStates(enabled = true) {
@@ -103,13 +104,13 @@ export function AutomatedCampaigns({ results }: { results: UseQueryResult<Campai
   const on = loading.isSuccess && cards ? AUTOMATED_KEYS.filter((key) => (allowed ? cards[key].form.enabled : stateOf(key)?.enabled)).length : null;
 
   return (
-    <Section title="Automated campaigns" count={on === null ? undefined : `${on} on`}>
+    <Section title={t("Automated campaigns")} count={on === null ? undefined : t.plural(on, { one: "{count} on", other: "{count} on" }, { count: on })}>
       {loading.isPending ? (
         <SectionSkeleton rows={3} />
       ) : loading.error ? (
         <ErrorState compact error={loading.error} onRetry={() => loading.refetch()} />
       ) : (
-        <ul className="rel" aria-label="Automated campaigns">
+        <ul className="rel" aria-label={t("Automated campaigns")}>
           {AUTOMATED_KEYS.map((key) =>
             allowed ? (
               <CampaignCard key={key} card={cards![key]} state={stateOf(key)} results={results} />
@@ -129,8 +130,7 @@ function ResultsLine({ templateKey, results }: { templateKey: string; results: U
   if (results.error) {
     return (
       <p className={styles.autoNote}>
-        Couldn't load its results.{" "}
-        <button type="button" className="link-btn" disabled={results.isFetching} onClick={() => void results.refetch()}>Try again</button>
+        <T text="Couldn't load its results. <retry>Try again</retry>" retry={<button type="button" className="link-btn" disabled={results.isFetching} onClick={() => void results.refetch()} />} />
       </p>
     );
   }
@@ -140,7 +140,7 @@ function ResultsLine({ templateKey, results }: { templateKey: string; results: U
     return (
       <>
         <CampaignSteps r={mine} />
-        <p className={styles.autoNote}><Link to={`/marketing/campaigns/${mine.campaign_id}`}>See who got it</Link></p>
+        <p className={styles.autoNote}><Link to={`/marketing/campaigns/${mine.campaign_id}`}>{t("See who got it")}</Link></p>
       </>
     );
   }
@@ -150,8 +150,8 @@ function ResultsLine({ templateKey, results }: { templateKey: string; results: U
 /** Who it leaves out, folded away so the row leads with when it goes and what it brought in. */
 const WhoGetsIt = ({ campaignKey }: { campaignKey: AutomatedKey }) => (
   <details className={styles.who}>
-    <summary>Who gets it</summary>
-    <p>{NOTES[campaignKey]}</p>
+    <summary>{t("Who gets it")}</summary>
+    <p>{t(NOTES[campaignKey])}</p>
   </details>
 );
 
@@ -161,15 +161,15 @@ function ReadOnlyCard({ card, state, results }: { card: AutomatedCard; state: Au
   return (
     <li className={cx(styles.auto, styles.autoRead)}>
       <div className={styles.autoBody}>
-        <span className={styles.autoName}>{card.campaign.name}</span>
-        <p className={styles.autoLine}>{state?.days != null ? timingLine(card.key, state.days) : state ? "Its timing was changed in Automations." : "It isn't set up."}</p>
+        <span className={styles.autoName}>{t(card.campaign.name)}</span>
+        <p className={styles.autoLine}>{state?.days != null ? timingLine(card.key, state.days) : state ? t("Its timing was changed in Automations.") : t("It isn't set up.")}</p>
         {Boolean(state?.waiting) && <p className={styles.autoNote}>{waitingLine(state!.waiting)}</p>}
         <ResultsLine templateKey={card.campaign.templateKey} results={results} />
         <WhoGetsIt campaignKey={card.key} />
-        <p className={styles.autoNote}>Owners and admins with the Automations area choose these.</p>
+        <p className={styles.autoNote}>{t("Owners and admins with the Automations area choose these.")}</p>
       </div>
       <div className={styles.autoEnd}>
-        <StatusPill label={on ? "On" : "Off"} tone={on ? "good" : "muted"} />
+        <StatusPill label={on ? t("On") : t("Off")} tone={on ? "good" : "muted"} />
       </div>
     </li>
   );
@@ -198,7 +198,7 @@ function CampaignCard({ card, state, results }: { card: AutomatedCard; state: Au
     queryFn: async () => unwrap(await supabase().rpc("inactive_client_count", { p_company: session.company.id, p_days: days })) as number,
   });
   const save = useMutation({
-    meta: { inline: true, success: (r: { enabled: boolean }) => `${campaign.name} turned ${r.enabled ? "on" : "off"}` },
+    meta: { inline: true, success: (r: { enabled: boolean }) => (r.enabled ? t("{name} turned on", { name: t(campaign.name) }) : t("{name} turned off", { name: t(campaign.name) })) },
     mutationFn: (body: { enabled: boolean; backlog?: "send" | "skip" }) => api.put<{ kept: Array<{ id: string; name: string }> }>(`/campaigns/automated/${key}`, body).then((r) => ({ ...r, enabled: body.enabled })),
     onSettled: () => {
       for (const k of ["automation-rules", "automated-states", "campaign-results", "inactive-count"]) queryClient.invalidateQueries({ queryKey: [k, session.company.id] });
@@ -221,7 +221,7 @@ function CampaignCard({ card, state, results }: { card: AutomatedCard; state: Au
     if (!next && key !== "reengage" && rule) {
       const { data, error } = await supabase().rpc("automated_campaign_states", { p_company: session.company.id });
       const count = error ? null : ((data as unknown as AutomatedState[] | null)?.find((x) => x.template_key === campaign.templateKey)?.waiting ?? 0);
-      if ((count === null || count > 0) && !(await confirm({ title: `Turn off ${campaign.name}?`, body: turnOffWords(key, count), confirmLabel: "Turn off", cancelLabel: "Leave it on", danger: true }))) return;
+      if ((count === null || count > 0) && !(await confirm({ title: t("Turn off {name}?", { name: t(campaign.name) }), body: turnOffWords(key, count), confirmLabel: t("Turn off"), cancelLabel: t("Leave it on"), danger: true }))) return;
     }
     save.mutate({ enabled: next });
   };
@@ -229,47 +229,46 @@ function CampaignCard({ card, state, results }: { card: AutomatedCard; state: Au
   return (
     <li className={styles.auto}>
       <span className={styles.autoSwitch}>
-        <input type="checkbox" className="switch" aria-label={campaign.name} checked={on} disabled={!canSave || save.isPending || counting || (!on && !emailReady)} onChange={(e) => void toggle(e.target.checked)} />
+        <input type="checkbox" className="switch" aria-label={t(campaign.name)} checked={on} disabled={!canSave || save.isPending || counting || (!on && !emailReady)} onChange={(e) => void toggle(e.target.checked)} />
       </span>
       <div className={styles.autoBody}>
-        <span className={styles.autoName}>{campaign.name}</span>
+        <span className={styles.autoName}>{t(campaign.name)}</span>
         {custom ? (
-          <p className={styles.autoLine}>You changed “{rule!.name}” in Automations, so only its switch turns it on and off here. <Link to={`/automations/${rule!.id}`}>Open the rule</Link></p>
+          <p className={styles.autoLine}><T text="You changed “{name}” in Automations, so only its switch turns it on and off here. <link>Open the rule</link>" name={rule!.name} link={(inner) => <Link to={`/automations/${rule!.id}`}>{inner}</Link>} /></p>
         ) : (
           <p className={styles.autoLine}>{timingLine(key, form.days)}</p>
         )}
-        {canSave && !on && !emailReady && <p className={styles.autoNote}>Email isn't connected yet.<ConnectEmailHint /></p>}
+        {canSave && !on && !emailReady && <p className={styles.autoNote}>{t("Email isn't connected yet.")}<ConnectEmailHint /></p>}
         {key === "reengage" && !on && backlog.error && (
           <p className={styles.autoNote} data-tone="warning">
-            Couldn't count the past clients who already qualify, so it can't be turned on yet.{" "}
-            <button type="button" className="link-btn" disabled={backlog.isFetching} onClick={() => void backlog.refetch()}>Try again</button>
+            <T text="Couldn't count the past clients who already qualify, so it can't be turned on yet. <retry>Try again</retry>" retry={<button type="button" className="link-btn" disabled={backlog.isFetching} onClick={() => void backlog.refetch()} />} />
           </p>
         )}
         {key === "reengage" && on && waiting > 0 && <BacklogLine count={waiting} />}
         {key === "reengage" && !on && canSave && waiting > 0 && (
-          <p className={styles.autoReach}><Icon name="users" size={15} />{qualifyWords(waiting)}. Turning it on asks whether to email them too.</p>
+          <p className={styles.autoReach}><Icon name="users" size={15} />{t("{qualify}. Turning it on asks whether to email them too.", { qualify: qualifyWords(waiting) })}</p>
         )}
         {queued > 0 && <p className={styles.autoNote}>{waitingLine(queued)}</p>}
-        {!on && FROM_NOW[key] && <p className={styles.autoNote}>{FROM_NOW[key]}</p>}
-        {!custom && !hasTrackableLink(form.body) && NO_LINK}
+        {!on && FROM_NOW[key] && <p className={styles.autoNote}>{t(FROM_NOW[key])}</p>}
+        {!custom && !hasTrackableLink(form.body) && noLinkNote()}
         <ResultsLine templateKey={campaign.templateKey} results={results} />
         <WhoGetsIt campaignKey={key} />
-        {canSave && missing && <p className={styles.autoNote}>Turning it on puts the rule back in Automations.</p>}
-        {!canSave && <p className={styles.autoNote}>Only owners and admins can change these.</p>}
+        {canSave && missing && <p className={styles.autoNote}>{t("Turning it on puts the rule back in Automations.")}</p>}
+        {!canSave && <p className={styles.autoNote}>{t("Only owners and admins can change these.")}</p>}
         <FormError error={save.error} />
       </div>
       <div className={styles.autoEnd}>
         {canSave && !custom && (
-          <Button size="sm" icon="edit" onClick={() => setEditing(true)}>Edit email</Button>
+          <Button size="sm" icon="edit" onClick={() => setEditing(true)}>{t("Edit email")}</Button>
         )}
         {(rule || sent?.sent) && (
           <Menu
             triggerClassName="btn btn-sm btn-ghost btn-icon"
-            label={`More for ${campaign.name}`}
-            title={campaign.name}
+            label={t("More for {name}", { name: t(campaign.name) })}
+            title={t(campaign.name)}
             items={[
-              { label: "See who got it", icon: "users", hidden: !sent?.sent, onSelect: () => navigate(`/marketing/campaigns/${sent!.campaign_id}`) },
-              { label: "See it in Automations", icon: "bolt", hidden: !rule, onSelect: () => navigate(`/automations/${rule!.id}`) },
+              { label: t("See who got it"), icon: "users", hidden: !sent?.sent, onSelect: () => navigate(`/marketing/campaigns/${sent!.campaign_id}`) },
+              { label: t("See it in Automations"), icon: "bolt", hidden: !rule, onSelect: () => navigate(`/automations/${rule!.id}`) },
             ]}
           />
         )}
@@ -290,23 +289,25 @@ function CampaignCard({ card, state, results }: { card: AutomatedCard; state: Au
 }
 
 const BacklogLine = ({ count }: { count: number }) => (
-  <p className={styles.autoNote}>{qualifyWords(count)}: they get it {backlogWords(count)}.</p>
+  <p className={styles.autoNote}>{t("{qualify}: they get it {backlog}.", { qualify: qualifyWords(count), backlog: backlogWords(count) })}</p>
 );
 
 /** Turning Re-engage on with past clients who already qualify: email them too, 100 a day, or only those who reach it from now on. */
 function BacklogDialog({ count, onChoose, onClose }: { count: number; onChoose: (choice: "send" | "skip") => void; onClose: () => void }) {
   const paced = count > REENGAGE_DAILY_CAP;
   return (
-    <Dialog open onClose={onClose} title="Turn on Re-engage past clients?" size="sm">
+    <Dialog open onClose={onClose} title={t("Turn on Re-engage past clients?")} size="sm">
       <div className="stack">
         <p className="muted" style={{ margin: 0 }}>
-          {qualifyWords(count)}. They'd get it {backlogWords(count)}{paced ? ", those who passed it most recently first" : ""}.
+          {paced
+            ? t("{qualify}. They'd get it {backlog}, those who passed it most recently first.", { qualify: qualifyWords(count), backlog: backlogWords(count) })
+            : t("{qualify}. They'd get it {backlog}.", { qualify: qualifyWords(count), backlog: backlogWords(count) })}
         </p>
-        <p className="muted small" style={{ margin: 0 }}>Only new ones for now? Turning it off and on again later asks again, so these can still be emailed.</p>
+        <p className="muted small" style={{ margin: 0 }}>{t("Only new ones for now? Turning it off and on again later asks again, so these can still be emailed.")}</p>
         <div className="stack-sm">
-          <Button variant="primary" onClick={() => onChoose("send")}>{paced ? `Email them too, ${REENGAGE_DAILY_CAP} a day` : "Email them too"}</Button>
-          <Button onClick={() => onChoose("skip")}>Only clients who reach it from now on</Button>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={() => onChoose("send")}>{paced ? t("Email them too, {cap} a day", { cap: REENGAGE_DAILY_CAP }) : t("Email them too")}</Button>
+          <Button onClick={() => onChoose("skip")}>{t("Only clients who reach it from now on")}</Button>
+          <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
         </div>
       </div>
     </Dialog>
@@ -327,7 +328,7 @@ function EditEmailDialog({ card, backlog, onClose }: { card: AutomatedCard; back
   const emailReady = session.config.features.email;
   const tokens = campaignTokens(key, variablesForTrigger(campaign.trigger));
   const vars = sampleVars(key, { name: session.profile.full_name, email: session.profile.email, company: session.company.name, phone: session.company.phone }, draft.days, window.location.origin);
-  const problem = daysError(key, draft.days) ?? (!draft.subject.trim() ? "Add a subject line." : draft.body.trim().length < 10 ? "Write the email." : null);
+  const problem = daysError(key, draft.days) ?? (!draft.subject.trim() ? t("Add a subject line.") : draft.body.trim().length < 10 ? t("Write the email.") : null);
   const save = useMutation({
     meta: { inline: true },
     mutationFn: () => api.put(`/campaigns/automated/${key}`, automatedBody(draft)),
@@ -348,15 +349,15 @@ function EditEmailDialog({ card, backlog, onClose }: { card: AutomatedCard; back
       } catch (error) {
         return setCounted(error);
       }
-      if (more > backlog && !(await confirm({ title: `Lower it to ${daysWords(key, draft.days)}?`, body: lowerWords(draft.days, more - backlog, more), confirmLabel: "Lower it" }))) return;
+      if (more > backlog && !(await confirm({ title: t("Lower it to {days}?", { days: daysWords(key, draft.days) }), body: lowerWords(draft.days, more - backlog, more), confirmLabel: t("Lower it") }))) return;
     }
     save.mutate();
   };
 
   return (
-    <Dialog open onClose={onClose} title={campaign.name} size="lg">
+    <Dialog open onClose={onClose} title={t(campaign.name)} size="lg">
       <form className="stack" onSubmit={submit}>
-        <Field label={key === "reengage" ? "No visit in" : key === "win_back" ? "After a quote is marked lost" : "After a quote is sent"} hint={DAYS_HINTS[key]} error={daysError(key, draft.days)}>
+        <Field label={key === "reengage" ? t("No visit in") : key === "win_back" ? t("After a quote is marked lost") : t("After a quote is sent")} hint={t(DAYS_HINTS[key])} error={daysError(key, draft.days)}>
           <Select className="select" style={{ maxWidth: 220 }} value={draft.days} onChange={(e) => set({ days: Number(e.target.value) })}>
             {dayChoices(key, draft.days).map((c) => <option key={c.days} value={c.days}>{c.label}</option>)}
           </Select>
@@ -366,17 +367,25 @@ function EditEmailDialog({ card, backlog, onClose }: { card: AutomatedCard; back
           value={draft.body}
           onChange={(body) => set({ body })}
           tokens={tokens}
-          hint={campaign.marketing ? `${hasAddress ? "Your address and an unsubscribe link are added at the bottom." : "An unsubscribe link is added at the bottom. Your address goes there too, once it's filled in: until then this isn't sent."} Client Hub link is theirs, where they can ask for work.` : hasAddress ? "Your address and an unsubscribe link are added at the bottom." : "An unsubscribe link is added at the bottom, and your address once it's filled in (Settings → Company)."}
+          hint={
+            campaign.marketing
+              ? hasAddress
+                ? t("Your address and an unsubscribe link are added at the bottom. The Client Hub link is theirs, where they can ask for work.")
+                : t("An unsubscribe link is added at the bottom. Your address goes there too, once it's filled in: until then this isn't sent. The Client Hub link is theirs, where they can ask for work.")
+              : hasAddress
+                ? t("Your address and an unsubscribe link are added at the bottom.")
+                : t("An unsubscribe link is added at the bottom, and your address once it's filled in (Settings → Company).")
+          }
         />
-        {!hasTrackableLink(draft.body) && NO_LINK}
+        {!hasTrackableLink(draft.body) && noLinkNote()}
         <EmailPreview companyName={session.company.name} address={companyAddressLine(session.company.address)} subject={draft.subject} body={draft.body} vars={vars} unsubscribe linkLabel={linkButton(key)} />
         <FormError error={save.error ?? counted} />
-        {!emailReady && <p className="muted small" style={{ margin: 0 }}>Email isn't connected yet, so a test can't be sent.<ConnectEmailHint then="to send one" /></p>}
-        {testedTo && <p className="small" role="status" style={{ margin: 0 }}><Icon name="check" size={14} /> Test sent to {testedTo}.</p>}
+        {!emailReady && <p className="muted small" style={{ margin: 0 }}>{t("Email isn't connected yet, so a test can't be sent.")}<ConnectEmailHint then="to send one" /></p>}
+        {testedTo && <p className="small" role="status" style={{ margin: 0 }}><Icon name="check" size={14} /> {t("Test sent to {email}.", { email: testedTo })}</p>}
         <div className="form-actions">
-          <Button icon="mail" onClick={() => setTesting(true)} disabled={Boolean(problem) || !emailReady}>Send a test</Button>
-          <Button onClick={onClose}>Close</Button>
-          <Button type="submit" variant="primary" loading={save.isPending} done={saved} disabled={Boolean(problem)}>Save</Button>
+          <Button icon="mail" onClick={() => setTesting(true)} disabled={Boolean(problem) || !emailReady}>{t("Send a test")}</Button>
+          <Button onClick={onClose}>{t("Close")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending} done={saved} disabled={Boolean(problem)}>{t("Save")}</Button>
         </div>
       </form>
       {testing && (

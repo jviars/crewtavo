@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/Select";
 import { companyCountry, currencySymbol, formatMoneyCents, todayIn } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { markPaid, refreshPay } from "./payData";
+import { t } from "@/lib/i18n";
 
 export interface ToPay { id: string; total: number | string; label: string }
 
@@ -30,10 +31,10 @@ export function MarkPaidDialog({ pays, onClose, onPaid }: { pays: readonly ToPay
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState(String(total));
   const save = useMutation({
-    meta: { inline: true, success: (r: { paid: unknown[] }) => (r.paid.length === 1 ? "Marked paid" : `Marked ${r.paid.length} paid`) },
+    meta: { inline: true, success: (r: { paid: unknown[] }) => (r.paid.length === 1 ? t("Marked paid") : t("Marked {count} paid", { count: r.paid.length })) },
     mutationFn: () => {
       const value = one ? readAmount(amount, { max: 10_000_000 }) : null;
-      if (one && value === null) throw new Error("Enter the amount you paid.");
+      if (one && value === null) throw new Error(t("Enter the amount you paid."));
       return markPaid({ ids: pays.map((p) => p.id), method, paid_on: paidOn, reference: reference.trim() || null, amount: one && value !== total ? value : null });
     },
     onSuccess: () => {
@@ -43,33 +44,33 @@ export function MarkPaidDialog({ pays, onClose, onPaid }: { pays: readonly ToPay
     },
   });
   const description = one
-    ? `${pays[0]!.label}, ${formatMoneyCents(total)}. Record this after you've paid them: Crewtavo doesn't send money.`
-    : `${pays.length} jobs, ${formatMoneyCents(total)}. Record this after you've paid them: Crewtavo doesn't send money.`;
+    ? t("{label}, {amount}. Record this after you've paid them: Crewtavo doesn't send money.", { label: pays[0]!.label, amount: formatMoneyCents(total) })
+    : t("{count} jobs, {amount}. Record this after you've paid them: Crewtavo doesn't send money.", { count: pays.length, amount: formatMoneyCents(total) });
   return (
-    <Dialog open onClose={onClose} title="Mark paid" description={description}>
+    <Dialog open onClose={onClose} title={t("Mark paid")} description={description}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <div className="form-grid">
-          <Field label="Paid on"><input className="input" type="date" value={paidOn} max={today} onChange={(e) => e.target.value && setPaidOn(e.target.value)} required /></Field>
+          <Field label={t("Paid on")}><input className="input" type="date" value={paidOn} max={today} onChange={(e) => e.target.value && setPaidOn(e.target.value)} required /></Field>
           {one ? (
-            <Field label="Amount" requiredMessage="Enter the amount you paid." hint={Number(amount) !== total ? `Their pay comes to ${formatMoneyCents(total)}.` : undefined}>
+            <Field label={t("Amount")} requiredMessage={t("Enter the amount you paid.")} hint={Number(amount) !== total ? t("Their pay comes to {amount}.", { amount: formatMoneyCents(total) }) : undefined}>
               <span className="input-group">
                 <span className="addon">{currencySymbol()}</span>
                 <DecimalInput className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} style={{ paddingLeft: 24, textAlign: "right" }} required />
               </span>
             </Field>
           ) : (
-            <Field label="Amount" hint="Each job's total. To pay a different amount, mark them one at a time.">
+            <Field label={t("Amount")} hint={t("Each job's total. To pay a different amount, mark them one at a time.")}>
               <input className="input" value={formatMoneyCents(total)} readOnly disabled />
             </Field>
           )}
         </div>
         <Field
-          label="How you paid"
+          label={t("How you paid")}
           hint={
             // What a 1099 counts: a US business's (core usesIrsForms).
             !usesIrsForms(companyCountry()) ? undefined
-            : method === "card_or_app" ? "Card and payment-app payments are left out of their 1099 total: the card company or app reports those."
-              : method === "payroll" ? "Counted in their 1099 total. If your payroll service paid them, it may file their 1099 itself: check before you send one."
+            : method === "card_or_app" ? t("Card and payment-app payments are left out of their 1099 total: the card company or app reports those.")
+              : method === "payroll" ? t("Counted in their 1099 total. If your payroll service paid them, it may file their 1099 itself: check before you send one.")
                 : undefined
           }
         >
@@ -77,12 +78,12 @@ export function MarkPaidDialog({ pays, onClose, onPaid }: { pays: readonly ToPay
             {SUB_PAY_METHODS.map((m) => <option key={m} value={m}>{jobPayMethodLabel(m)}</option>)}
           </Select>
         </Field>
-        <Field label="Reference" optional hint="A check number or the transfer's confirmation."><input className="input" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={200} /></Field>
+        <Field label={t("Reference")} optional hint={t("A check number or the transfer's confirmation.")}><input className="input" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={200} /></Field>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="check" loading={save.isPending}>Mark paid</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="check" loading={save.isPending}>{t("Mark paid")}</Button>
         </div>
       </form>
     </Dialog>

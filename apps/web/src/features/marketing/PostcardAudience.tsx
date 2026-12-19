@@ -20,6 +20,7 @@ import { everyRow, type PagedQuery } from "@/lib/paging";
 import { useSession } from "@/lib/session";
 import styles from "./Marketing.module.css";
 import { audienceAddress, audienceCsvRows, leftOutWords, type AudienceRow } from "./postcardForm";
+import { t } from "@/lib/i18n";
 
 export function PostcardAudienceDialog({ name, audience, onClose }: { name: string; audience: CampaignAudience; onClose: () => void }) {
   const session = useSession();
@@ -35,10 +36,10 @@ export function PostcardAudienceDialog({ name, audience, onClose }: { name: stri
   const shown = show === "in" ? getting : left;
   const download = () => {
     const sheet = audienceCsvRows(rows);
-    downloadCsv(`${name.replace(/[^\w -]+/g, "").trim() || "postcards"} - who gets a card.csv`, toCsv(sheet.rows, sheet.columns));
+    downloadCsv(`${name.replace(/[^\w -]+/g, "").trim() || t("postcards")}${t(" - who gets a card.csv")}`, toCsv(sheet.rows, sheet.columns));
   };
   return (
-    <Dialog open onClose={onClose} title="Who gets a card" size="lg">
+    <Dialog open onClose={onClose} title={t("Who gets a card")} size="lg">
       {list.isPending ? (
         <SectionSkeleton rows={5} />
       ) : list.error ? (
@@ -47,32 +48,32 @@ export function PostcardAudienceDialog({ name, audience, onClose }: { name: stri
         <div className="stack">
           <div className={styles.filters}>
             <FilterTabs
-              label="Show"
+              label={t("Show")}
               value={show}
               onChange={setShow}
               options={[
-                { value: "in", label: "Getting a card", count: getting.length },
-                { value: "out", label: "Left out", count: left.length },
+                { value: "in", label: t("Getting a card"), count: getting.length },
+                { value: "out", label: t("Left out"), count: left.length },
               ]}
             />
-            <Button size="sm" icon="download" onClick={download} disabled={!rows.length}>Download the list</Button>
+            <Button size="sm" icon="download" onClick={download} disabled={!rows.length}>{t("Download the list")}</Button>
           </div>
           {!shown.length ? (
-            <EmptyState inline title={show === "in" ? "No one gets a card yet" : "No one is left out"} />
+            <EmptyState inline title={show === "in" ? t("No one gets a card yet") : t("No one is left out")} />
           ) : (
-            <ul className={`rel ${styles.scroll}`} aria-label={show === "in" ? "Clients getting a card" : "Clients left out"}>
+            <ul className={`rel ${styles.scroll}`} aria-label={show === "in" ? t("Clients getting a card") : t("Clients left out")}>
               {shown.map((r) => (
                 <li key={r.client_id} className={styles.recipient}>
                   <div className={styles.recipientBody}>
                     <Link to={`/clients/${r.client_id}`} target="_blank" rel="noreferrer" className={styles.recipientName}>{r.display_name}</Link>
-                    <div className={styles.recipientMeta}>{audienceAddress(r) || "No address"}</div>
+                    <div className={styles.recipientMeta}>{audienceAddress(r) || t("No address")}</div>
                   </div>
                   {r.left_out && <span className={styles.recipientEnd}>{leftOutWords(r.left_out)}</span>}
                 </li>
               ))}
             </ul>
           )}
-          <p className={styles.fine}>Each card goes to the client's billing address, or their first property's when that one can't be mailed to. {ONE_PER_ADDRESS} A wrong address is fixed on the client's page.</p>
+          <p className={styles.fine}>{t("Each card goes to the client's billing address, or their first property's when that one can't be mailed to.")} {t(ONE_PER_ADDRESS)} {t("A wrong address is fixed on the client's page.")}</p>
         </div>
       )}
     </Dialog>

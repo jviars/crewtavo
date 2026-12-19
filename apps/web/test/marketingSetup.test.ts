@@ -99,7 +99,7 @@ describe("logos for networks and lead sources", () => {
     expect(mark("Website form · Google")).toBe(googleLogo);
     // Posts to "google" go on the Business Profile: Social passes its name, so its storefront shows.
     expect(mark("Google Business Profile")).toBe(googleBusinessLogo);
-    expect(source("../src/features/marketing/Social.tsx")).toContain('network === "google" ? "Google Business Profile" : network');
+    expect(source("../src/features/marketing/Social.tsx")).toContain('network === "google" ? t("Google Business Profile") : network');
     expect(mark("instagram.com")).toBe(instagramLogo);
     expect(mark("Nextdoor")).toBe(nextdoorLogo);
     expect(mark("YouTube")).toBe(youtubeLogo);

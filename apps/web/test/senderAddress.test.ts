@@ -14,7 +14,8 @@ describe("a campaign's composer", () => {
   const composer = source("../src/features/marketing/CampaignPage.tsx");
 
   it("only says the address is added at the bottom when the company has one", () => {
-    expect(composer).toContain('hasAddress ? "Your address and an unsubscribe link are added at the bottom." : "An unsubscribe link is added at the bottom. Your address goes there too, once it\'s filled in."');
+    expect(composer).toContain('t("Your address and an unsubscribe link are added at the bottom. Client Hub link is each client\'s own, where they can ask for work.")');
+    expect(composer).toContain('t("An unsubscribe link is added at the bottom. Your address goes there too, once it\'s filled in. Client Hub link is each client\'s own, where they can ask for work.")');
     expect(composer).toContain("const hasAddress = hasPostalAddress(session.company.address, businessCountry(session.company));");
     // As the session has a company that skipped it, and one that didn't.
     expect(hasPostalAddress(null)).toBe(false);
@@ -30,9 +31,9 @@ describe("a campaign's composer", () => {
     expect(composer).toContain("const canEmail = session.config.features.email && hasAddress;");
     expect(composer).toContain("const emailTestOff = !canEmail || emailProblems.length > 0;");
     expect(composer).toContain("const sendOff = problems.length > 0 || (emailing && !canEmail) || (texting && !canText) || recipients.isFetching || textRecipients.isFetching;");
-    expect(composer).toContain('disabled={emailTestOff}>Send test</Button>');
-    expect(composer).toContain('{ label: "Email me a test", icon: "mail", disabled: emailTestOff, onSelect: () => setDialog("test") }');
-    expect(composer).toContain('disabled={sendOff}>Send</Button>');
+    expect(composer).toContain('disabled={emailTestOff}>{t("Send test")}</Button>');
+    expect(composer).toContain('{ label: t("Email me a test"), icon: "mail", disabled: emailTestOff, onSelect: () => setDialog("test") }');
+    expect(composer).toContain('disabled={sendOff}>{t("Send")}</Button>');
     expect(composer).toContain('{editable && emailing && <SenderAddressNote what="this can\'t be sent or tested" />}');
   });
 });

@@ -316,7 +316,7 @@ describe("the automated campaign cards", () => {
   it("show office staff without Automations whether each is on and when it goes, from its rule", () => {
     const cards = source("../src/features/marketing/AutomatedCampaigns.tsx");
     expect(cards).toContain('rpc("automated_campaign_states"');
-    expect(cards).toContain('<StatusPill label={on ? "On" : "Off"}');
+    expect(cards).toContain('<StatusPill label={on ? t("On") : t("Off")}');
     expect(cards).toContain("timingLine(card.key, state.days)");
     expect(cards).not.toContain("card.campaign.starter.description");
   });
@@ -352,23 +352,23 @@ describe("the automated campaign cards' words", () => {
     expect(waitingLine(12)).toBe("12 emails waiting");
     const cards = source("../src/features/marketing/AutomatedCampaigns.tsx");
     expect(cards).not.toContain("over the next {backlogWords");
-    expect(cards).toContain("{qualifyWords(count)}: they get it {backlogWords(count)}.");
-    expect(cards).toContain('paced ? `Email them too, ${REENGAGE_DAILY_CAP} a day` : "Email them too"');
+    expect(cards).toContain('t("{qualify}: they get it {backlog}.", { qualify: qualifyWords(count), backlog: backlogWords(count) })');
+    expect(cards).toContain('paced ? t("Email them too, {cap} a day", { cap: REENGAGE_DAILY_CAP }) : t("Email them too")');
   });
 
   it("keep the card short: who it leaves out folded away, the wait's note in Edit email, one link to a changed rule", () => {
     const cards = source("../src/features/marketing/AutomatedCampaigns.tsx");
-    expect(cards).toContain('<summary>Who gets it</summary>');
+    expect(cards).toContain('<summary>{t("Who gets it")}</summary>');
     expect(cards).not.toContain('" Quotes already waiting move to the new wait."');
-    expect(cards).toContain('win_back: "Quotes already waiting move to the new wait."');
-    expect(cards).toContain("hint={DAYS_HINTS[key]}");
+    expect(cards).toContain('win_back: msg("Quotes already waiting move to the new wait.")');
+    expect(cards).toContain("hint={t(DAYS_HINTS[key])}");
     expect(cards).toContain("{canSave && !custom && (");
     expect(cards).toContain("{queued > 0 && <p className={styles.autoNote}>{waitingLine(queued)}</p>}");
   });
 
   it("say why the switch and Send a test are off without email, and say a test went inside the dialog", () => {
     const cards = source("../src/features/marketing/AutomatedCampaigns.tsx");
-    expect(cards).toContain("{canSave && !on && !emailReady && <p className={styles.autoNote}>Email isn't connected yet.<ConnectEmailHint /></p>}");
+    expect(cards).toContain('{t("Email isn\'t connected yet.")}<ConnectEmailHint />');
     expect(cards).toContain("Email isn't connected yet, so a test can't be sent.");
     expect(cards).toContain("onSent={setTestedTo}");
     expect(source("../src/features/marketing/EmailEditor.tsx")).toContain("if (onSent) onSent(r.to);");
@@ -396,7 +396,7 @@ describe("the automated campaign cards' words", () => {
 
   it("say on uninstalling that following up on quotes keeps going only while it's on, in short lists", () => {
     const uninstall = source("../src/features/marketing/useMarketingSwitch.tsx");
-    expect(uninstall).toContain('followUp ? "Following up on sent quotes, which isn\'t marketing"');
+    expect(uninstall).toContain('followUp ? t("Following up on sent quotes, which isn\'t marketing")');
     expect(uninstall).toContain('<ul className="app-steps">');
     expect(uninstall).not.toContain("Following up on sent quotes keeps going.");
   });
@@ -410,7 +410,7 @@ describe("the automated campaign cards' words", () => {
   it("list who got a campaign narrowed to those who opened, clicked or booked, each a stronger pill", () => {
     const results = source("../src/features/marketing/CampaignResults.tsx");
     expect(results).toContain("p_filter: filter");
-    expect(results).toContain('{ value: "booked", label: "Booked", empty: "No bookings yet" }');
+    expect(results).toContain('{ value: "booked", label: msg("Booked"), empty: msg("No bookings yet") }');
     expect(source("../src/components/ui/StatusPill.tsx")).toContain('recipient: { pending: "muted", sending: "info", sent: "muted", failed: "danger", skipped: "muted", opened: "info", clicked: "good", delivered: "muted", undelivered: "danger", replied: "good", opted_out: "warning" }');
   });
 
@@ -456,7 +456,7 @@ describe("the Campaigns tab and a campaign's page", () => {
     const results = source("../src/features/marketing/CampaignResults.tsx");
     expect(results).toContain("Approximate: Apple Mail and some others load images to protect privacy");
     // On the figure it explains, not a paragraph under the numbers.
-    expect(results).toContain("<InfoTip text={OPENS_TIP} />");
+    expect(results).toContain("<InfoTip text={t(OPENS_TIP)} />");
   });
 
   it("writes both kinds of email with the same editor", () => {
@@ -970,14 +970,14 @@ describe("Marketing → Social", () => {
     expect(pickedNote(["gone", "format"])).toBe("2 photos were taken out: they can't be posted anymore.");
     const composer = source("../src/features/marketing/SocialComposer.tsx");
     expect(composer).toContain("/social/photos/picked?ids=");
-    expect(composer).toContain("aria-label={`Take photo ${i + 1} off this post`}");
+    expect(composer).toContain("aria-label={t(\"Take photo {number} off this post\", { number: i + 1 })}");
   });
 
   it("keeps an automatic post's review, shown but not changeable, and takes off networks that can't post, saying so", () => {
     const composer = source("../src/features/marketing/SocialComposer.tsx");
     expect(composer).toContain("An automatic post keeps its review. To share another one, make a new post.");
     expect(composer).toContain("{!automatic && <input type=\"radio\"");
-    expect(composer).toContain("taken off this post: {dropped[0]!.reason}");
+    expect(composer).toContain("was taken off this post: {reason}");
     expect(composer).not.toContain("editing && post?.networks.includes(n)");
   });
 
@@ -985,13 +985,13 @@ describe("Marketing → Social", () => {
     const composer = source("../src/features/marketing/SocialComposer.tsx");
     expect(composer).toContain("const noCaption = source !== \"text\" && needsCaption(caption, networks);");
     expect(composer).toContain("&& !noCaption && !unreachable;");
-    expect(composer).toContain("{GOOGLE_NEEDS_CAPTION} Write one, or leave Google off.");
+    expect(composer).toContain("{t(GOOGLE_NEEDS_CAPTION)}");
   });
 
   it("shows the next two weeks with what's planned apart from posts, and says when nothing is", () => {
     const social = source("../src/features/marketing/Social.tsx");
-    expect(social).toContain('title="The next two weeks"');
-    expect(social).toContain('title="Posted"');
+    expect(social).toContain('title={t("The next two weeks")}');
+    expect(social).toContain('title={t("Posted")}');
     expect(social).toContain('"Nothing planned. Post job photos, a 4 or 5-star review or an update, now or later."');
   });
 
@@ -1001,15 +1001,15 @@ describe("Marketing → Social", () => {
     expect(social).toContain("}, [highlight]);");
     expect(social).not.toContain("const ref = (el: HTMLDivElement | null)");
     // A post is a card (a button over it for a draft or scheduled one); the linked post is tinted by its class.
-    expect(social).toContain('className={cx(t.post, highlight && "post-highlight")}');
+    expect(social).toContain('className={cx(tabs.post, highlight && "post-highlight")}');
     expect(social).not.toContain('className={cx("il-row"');
   });
 
   it("names its confirms' buttons apart, and its switch", () => {
     const social = source("../src/features/marketing/Social.tsx");
-    expect(social).toContain('confirmLabel: "Cancel post", cancelLabel: "Keep it"');
-    expect(social).toContain('confirmLabel: "Turn off", cancelLabel: "Leave it on"');
-    expect(social).toContain('aria-label="Post 5-star reviews automatically"');
+    expect(social).toContain('confirmLabel: t("Cancel post"), cancelLabel: t("Keep it")');
+    expect(social).toContain('confirmLabel: t("Turn off"), cancelLabel: t("Leave it on")');
+    expect(social).toContain('aria-label={t("Post 5-star reviews automatically")}');
   });
 
   it("keeps automatic posts somewhere to go while they're on, and says the same-day rule", () => {
@@ -1017,14 +1017,14 @@ describe("Marketing → Social", () => {
     expect(social).toContain("const last = state.auto.enabled && live.length === 1;");
     expect(social).toContain("(last && live.includes(c.network))");
     expect(social).toContain("if (savedKey) setNetworks(");
-    expect(social).toContain("post the next day, at most {AUTO_POSTS_PER_DAY} a day");
-    expect(social).toContain("the same day for a review in before ${clockText(8)}");
+    expect(social).toContain("post the next day, at most {count} a day");
+    expect(social).toContain("the same day for a review in before {eight}.");
     expect(social).not.toContain("starting the next day");
   });
 
   it("says Paused, not On, when nowhere automatic posts go can post, and shows a place that can't unticked, with why", () => {
     const social = source("../src/features/marketing/Social.tsx");
-    expect(social).toContain('{paused ? "Paused" : state.auto.enabled ? "On" : "Off"}');
+    expect(social).toContain('{paused ? t("Paused") : state.auto.enabled ? t("On") : t("Off")}');
     expect(social).toContain("const paused = state.auto.enabled && !live.length;");
     expect(social).toContain("checked={networks.includes(c.network) && c.enabled}");
     expect(social).toContain("so new 5-star reviews aren't scheduled");
@@ -1092,7 +1092,7 @@ describe("Marketing → Social", () => {
     expect(shareToggleState({ role: "subcontractor", company: { settings: ON } }, { content_type: "image/jpeg" })).toBe("hidden");
     expect(shareToggleState({ role: "field_crew", company: { settings: {} } }, { content_type: "image/jpeg" })).toBe("hidden");
     const toggle = source("../src/features/marketing/ShareToggle.tsx");
-    expect(toggle).toContain('aria-label="OK to share"');
+    expect(toggle).toContain('aria-label={t("OK to share")}');
     expect(toggle).toContain("aria-pressed={photo.shareable}");
     expect(source("../src/features/field/FieldVisitPage.tsx")).toContain("Check the photo doesn't show a house number, a car plate or people's faces.");
   });
@@ -1101,7 +1101,7 @@ describe("Marketing → Social", () => {
     const field = source("../src/features/field/FieldVisitPage.tsx");
     expect(field).toContain("can't be marked OK to share: only JPEG and PNG photos can be posted.");
     // On the photo itself, where its toggle would be.
-    expect(source("../src/features/marketing/ShareToggle.tsx")).toContain('<span className="thumb-noshare" title={SHARE_NOTES.unsupported}>Can\'t share</span>');
+    expect(source("../src/features/marketing/ShareToggle.tsx")).toContain('<span className="thumb-noshare" title={SHARE_NOTES.unsupported}>{t("Can\'t share")}</span>');
     // A visit's photos go up from the phone's own queue now (lib/offlinePhotos.ts), which says what each one is the same way.
     const queue = source("../src/lib/offlinePhotos.ts");
     expect(queue).toContain("contentType: storedType(path, file)");
@@ -1132,8 +1132,8 @@ describe("Marketing → Social", () => {
 
   it("uses one button for Suggest a caption and Rewrite, as Suggest a reply does", () => {
     const composer = source("../src/features/marketing/SocialComposer.tsx");
-    expect(composer).toContain('{caption.trim() ? "Rewrite" : "Suggest a caption"}');
-    expect(composer).toContain('<Link to="/apps">Add a Claude or OpenAI key in Apps</Link>');
+    expect(composer).toContain('{caption.trim() ? t("Rewrite") : t("Suggest a caption")}');
+    expect(composer).toContain('<T text="<link>Add a Claude or OpenAI key in Apps</link> to draft captions."');
     expect(composer).toContain("Posts stay hidden from the public until your Meta app is Live.");
   });
 });
@@ -1199,7 +1199,7 @@ describe("Facebook & Instagram in Apps", () => {
     // Said once, by the privacy line under the first step.
     expect(steps.slice(0, steps.indexOf("<PrivacyLine />"))).not.toContain("loads");
     const social = source("../src/features/marketing/Social.tsx");
-    expect(social).toContain('{GOOGLE_FIX[google.reason ?? ""] ?? "Open it in Apps"}');
+    expect(social).toContain('{t(GOOGLE_FIX[google.reason ?? ""] ?? msg("Open it in Apps"))}');
     expect(social).not.toContain('<Link to="/apps/google_business">Google Business Profile</Link>');
   });
 

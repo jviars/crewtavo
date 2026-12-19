@@ -14,17 +14,18 @@ import type { Tone } from "@/components/ui/StatusPill";
 import { companyCountry, dateIn, formatDate, formatDateTime, moneyCurrency } from "@/lib/format";
 import { paperworkChip, type PaperworkRow } from "./paperwork";
 import { draftAmount, draftOf, payStatusLabel, payTone, readQuantity, readRate, type LineDraft, type PayAction, type Payee, type PayLine } from "./pay";
+import { msg, t } from "@/lib/i18n";
 
 // ---------------------------------------------------------------------------------------------
 // The time to answer by
 // ---------------------------------------------------------------------------------------------
 
 export const REPLY_BY_CHOICES = [
-  { key: "none", label: "No deadline" },
-  { key: "2h", label: "In 2 hours" },
-  { key: "today", label: "End of today" },
-  { key: "noon", label: "Tomorrow at noon" },
-  { key: "pick", label: "Pick a time" },
+  { key: "none", label: msg("No deadline") },
+  { key: "2h", label: msg("In 2 hours") },
+  { key: "today", label: msg("End of today") },
+  { key: "noon", label: msg("Tomorrow at noon") },
+  { key: "pick", label: msg("Pick a time") },
 ] as const;
 export type ReplyBy = (typeof REPLY_BY_CHOICES)[number]["key"];
 
@@ -54,13 +55,13 @@ export function replyByAt(choice: ReplyBy, timeZone: string, now: Date = new Dat
 
 /** What's wrong with the choice, or null: a picked time has to be filled in, still to come and within 90 days. */
 export function replyByProblem(choice: ReplyBy, at: string | null, now: Date = new Date()): string | null {
-  if (choice === "pick" && !at) return "Pick a day and a time.";
+  if (choice === "pick" && !at) return t("Pick a day and a time.");
   return respondByProblem(at, now);
 }
 
 /** Under the choice: "They answer by Tue, Nov 3, 12:00 PM." or that it waits for them. */
 export const replyByWords = (at: string | null, timeZone: string) =>
-  at ? `They answer by ${formatDateTime(at, timeZone)}. If they don't, it runs out and you'll hear.` : "It waits until they answer, or you withdraw it.";
+  at ? t("They answer by {when}. If they don't, it runs out and you'll hear.", { when: formatDateTime(at, timeZone) }) : t("It waits until they answer, or you withdraw it.");
 
 /**
  * Telling the office how an offer reaches the sub: in the app always, and by email or text as the
@@ -68,7 +69,9 @@ export const replyByWords = (at: string | null, timeZone: string) =>
  * promised.
  */
 export const reachWords = (sms: boolean) =>
-  `They get it in Crewtavo, and by email${sms ? " or text" : ""} as their notification settings allow. They accept or decline it in one tap.`;
+  sms
+    ? t("They get it in Crewtavo, and by email or text as their notification settings allow. They accept or decline it in one tap.")
+    : t("They get it in Crewtavo, and by email as their notification settings allow. They accept or decline it in one tap.");
 
 // ---------------------------------------------------------------------------------------------
 // A sub's pay on the job: its chip, its line, and what's next
@@ -101,17 +104,17 @@ export function agreedAmount(p: OfferState & { paid_amount?: number | string | n
 export const countsAsAgreed = (p: OfferState) => ["accepted", "done", "paid"].includes(p.status) || isChangeOffer(p);
 
 const OFFER_CHIPS: Record<string, { label: string; tone: Tone }> = {
-  offered: { label: "Offered, waiting for an answer", tone: "info" },
-  accepted: { label: "Accepted", tone: "info" },
-  declined: { label: "Declined", tone: "danger" },
-  expired: { label: "No answer in time", tone: "muted" },
-  withdrawn: { label: "Withdrawn", tone: "muted" },
+  offered: { label: msg("Offered, waiting for an answer"), tone: "info" },
+  accepted: { label: msg("Accepted"), tone: "info" },
+  declined: { label: msg("Declined"), tone: "danger" },
+  expired: { label: msg("No answer in time"), tone: "muted" },
+  withdrawn: { label: msg("Withdrawn"), tone: "muted" },
 };
 
 /** The chip for a pay: a sub's offer in its words; anything else (and a team member's) as before. */
 export function offerChip(p: OfferState, payee: Payee, now: Date = new Date()): { label: string; tone: Tone } {
   if (payee === "sub") {
-    if (isChangeOffer(p)) return ranOut(p, now) ? { label: "Accepted", tone: "info" } : { label: "New price waiting", tone: "info" };
+    if (isChangeOffer(p)) return ranOut(p, now) ? { label: t("Accepted"), tone: "info" } : { label: t("New price waiting"), tone: "info" };
     if (ranOut(p, now)) return OFFER_CHIPS.expired!;
     const chip = OFFER_CHIPS[p.status];
     if (chip) return chip;
@@ -128,8 +131,8 @@ export function offerLine(p: OfferState, timeZone: string, now: Date = new Date(
   const reason = p.decline_reason ? ` "${p.decline_reason}"` : "";
   if (isChangeOffer(p)) {
     const prices = `${moneyShort(p.total, moneyCurrency())} (agreed ${moneyShort(p.accepted_snapshot?.total, moneyCurrency())})`;
-    if (ranOut(p, now)) return `They didn't answer the new price of ${prices} in time, so the price they agreed stands.`;
-    return `New price waiting: ${prices}. ${p.respond_by ? `They answer by ${formatDateTime(p.respond_by, timeZone)}.` : "No deadline."} If they say no, the agreed price stays.`;
+    if (ranOut(p, now)) return t("They didn't answer the new price of {prices} in time, so the price they agreed stands.", { prices });
+    return t("New price waiting: {prices}. {deadline} If they say no, the agreed price stays.", { prices, deadline: p.respond_by ? t("They answer by {when}.", { when: formatDateTime(p.respond_by, timeZone) }) : t("No deadline.") });
   }
   switch (p.status) {
     case "offered":
@@ -201,15 +204,15 @@ export function offerActionLabel(action: "send" | "withdraw" | "change" | "other
 }
 
 /** Agree, on a new price waiting for their answer: it sets their price without waiting for them (the confirm says so). */
-export const AGREE_CHANGE_LABEL = "Agree new price";
+export const AGREE_CHANGE_LABEL = msg("Agree new price");
 
 /** What's asked before the office agrees a new price for the sub (they said yes on the phone). */
 export function agreeChangeConfirm(p: OfferState, name: string) {
   return {
-    title: "Agree the new price for them?",
-    body: `This sets ${name}'s price to ${moneyShort(p.total, moneyCurrency())} (was ${moneyShort(p.accepted_snapshot?.total, moneyCurrency())}) without waiting for their answer. They're told.`,
-    confirmLabel: "Agree new price",
-    cancelLabel: "Wait for them",
+    title: t("Agree the new price for them?"),
+    body: t("This sets {name}'s price to {price} (was {was}) without waiting for their answer. They're told.", { name, price: moneyShort(p.total, moneyCurrency()), was: moneyShort(p.accepted_snapshot?.total, moneyCurrency()) }),
+    confirmLabel: t("Agree new price"),
+    cancelLabel: t("Wait for them"),
   };
 }
 
@@ -217,16 +220,16 @@ export function agreeChangeConfirm(p: OfferState, name: string) {
 export function withdrawConfirm(p: OfferState & { paid_amount?: number | string | null }, name: string) {
   const change = isChangeOffer(p);
   return {
-    title: change ? "Withdraw the new price?" : "Withdraw the offer?",
+    title: change ? t("Withdraw the new price?") : t("Withdraw the offer?"),
     body: change
-      ? `The price they agreed (${moneyShort(agreedAmount(p), moneyCurrency())}) stays, and ${name} is told.`
-      : `${name} is told it was withdrawn. To offer the job again, to them or someone else, add new pay.`,
-    confirmLabel: "Withdraw",
-    cancelLabel: "Keep it",
+      ? t("The price they agreed ({price}) stays, and {name} is told.", { price: moneyShort(agreedAmount(p), moneyCurrency()), name })
+      : t("{name} is told it was withdrawn. To offer the job again, to them or someone else, add new pay.", { name }),
+    confirmLabel: t("Withdraw"),
+    cancelLabel: t("Keep it"),
     danger: !change,
   };
 }
-export const withdrawnToast = (name: string) => `Withdrawn. ${name} has been told.`;
+export const withdrawnToast = (name: string) => t("Withdrawn. {name} has been told.", { name });
 
 /**
  * The visits an offer to someone else starts with: those the offer that ended covered, less any
@@ -243,7 +246,7 @@ export function paperworkWords(statuses: readonly PaperworkRow[], country = comp
   const words = paperworkRequirements(country).flatMap((req) => {
     const s = statuses.find((x) => x.requirement === req.key) ?? { requirement: req.key, state: "missing", expires_on: null, days_left: null, verified: null };
     const chip = paperworkChip(s);
-    return chip.tone === "good" ? [] : [`${req.label} ${chip.label.charAt(0).toLowerCase()}${chip.label.slice(1)}`];
+    return chip.tone === "good" ? [] : [`${t(req.label)} ${chip.label.charAt(0).toLowerCase()}${chip.label.slice(1)}`];
   });
   return words.length ? words.join(", ") : null;
 }
@@ -298,21 +301,21 @@ export const priceDrafts = (lines: readonly PayLine[]): PriceDraft[] =>
   lines.map((l) => ({ key: l.id, ...draftOf(l), basis: l.basis, unit: l.unit, service_id: l.service_id ?? null, pay_rate_id: l.pay_rate_id }));
 
 /** A line for anything else, at the end. */
-export const otherWork = (key: string): PriceDraft => ({ key, description: "Other work", quantity: "1", rate: "0", basis: "per_job", unit: "job", service_id: null, pay_rate_id: null });
+export const otherWork = (key: string): PriceDraft => ({ key, description: t("Other work"), quantity: "1", rate: "0", basis: "per_job", unit: "job", service_id: null, pay_rate_id: null });
 
 /** The new price's lines as change_sub_offer takes them, or why they won't do. */
 export function priceLines(drafts: readonly PriceDraft[]):
   | { lines: Array<{ description: string; basis: string; unit: string | null; quantity: number; rate: number; service_id: string | null; pay_rate_id: string | null }>; problem: null }
   | { lines: null; problem: string } {
-  if (!drafts.length) return { lines: null, problem: "Add what you'll pay them." };
-  if (drafts.length > 50) return { lines: null, problem: "Keep it to 50 lines." };
+  if (!drafts.length) return { lines: null, problem: t("Add what you'll pay them.") };
+  if (drafts.length > 50) return { lines: null, problem: t("Keep it to 50 lines.") };
   const lines = [];
   for (const d of drafts) {
     const description = d.description.trim();
-    if (!description || description.length > 200) return { lines: null, problem: "Give each line a description (200 characters at most)." };
+    if (!description || description.length > 200) return { lines: null, problem: t("Give each line a description (200 characters at most).") };
     const quantity = readQuantity(d.quantity);
     const rate = readRate(d.rate);
-    if (quantity === null || rate === null) return { lines: null, problem: `Check the quantity and rate on "${description}".` };
+    if (quantity === null || rate === null) return { lines: null, problem: t("Check the quantity and rate on \"{description}\".", { description }) };
     lines.push({ description, basis: d.basis, unit: d.unit, quantity, rate, service_id: d.service_id, pay_rate_id: d.pay_rate_id });
   }
   return { lines, problem: null };

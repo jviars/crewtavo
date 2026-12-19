@@ -349,9 +349,8 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   if (first === "equipment" || first === "drive") return true;
   // Automations, hiring, the office's side of online booking, and the website editor's frame.
   if (first === "automations" || first === "applicants" || first === "booking" || first === "website") return true;
-  // Marketing's reputation loop: the reviews and referrals tabs. Campaigns, social, showcases, promo
-  // codes and the website-visits tab are their own chunks, so the page is still English on them.
-  if (first === "marketing") return ["reviews", "referrals"].includes(new URLSearchParams(search).get("tab") ?? "");
+  // Marketing, all of it, and the subcontractors' pages.
+  if (first === "marketing" || first === "subs") return true;
   if (first === "chat") return second !== "settings";
   if (first === "kb") return second === undefined || (second !== "new" && second !== "insights" && third === undefined);
   if (first === "paperwork") return Boolean(second);

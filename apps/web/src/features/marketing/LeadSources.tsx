@@ -15,6 +15,7 @@ import { can, useSession } from "@/lib/session";
 import styles from "./Marketing.module.css";
 import { SourceMark } from "./SourceMark";
 import { leadSource } from "./website";
+import { t } from "@/lib/i18n";
 
 const DAYS = 90;
 const SHOWN = 6;
@@ -52,7 +53,7 @@ export function sourceCounts(clients: Array<{ lead_source: string | null; reques
   const sorted = [...counts].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count || a.source.localeCompare(b.source));
   if (sorted.length <= shown) return sorted;
   const rest = sorted.slice(shown - 1).reduce((sum, s) => sum + s.count, 0);
-  return [...sorted.slice(0, shown - 1), { source: "Everything else", count: rest }];
+  return [...sorted.slice(0, shown - 1), { source: t("Everything else"), count: rest }];
 }
 
 export function LeadSources() {
@@ -68,13 +69,13 @@ export function LeadSources() {
   });
   return (
     <Section
-      title="Where new clients came from"
-      action={can(session, "reports") && <Link to="/metrics?tab=sales">Metrics</Link>}
+      title={t("Where new clients came from")}
+      action={can(session, "reports") && <Link to="/metrics?tab=sales">{t("Metrics")}</Link>}
     >
-      <p className={styles.fine}>Past {DAYS} days</p>
+      <p className={styles.fine}>{t("Past {days} days", { days: DAYS })}</p>
       {sources.isPending && <SectionSkeleton rows={4} />}
       {sources.error && <ErrorState compact error={sources.error} onRetry={() => sources.refetch()} />}
-      {sources.data?.total === 0 && <EmptyState inline title="No new clients in the past 90 days" />}
+      {sources.data?.total === 0 && <EmptyState inline title={t("No new clients in the past 90 days")} />}
       {Boolean(sources.data?.total) && (
         <SourceRing total={sources.data!.total} sources={sources.data!.sources} />
       )}
@@ -100,9 +101,9 @@ function SourceRing({ total, sources }: { total: number; sources: Array<{ source
         <svg viewBox="0 0 42 42" aria-hidden="true">
           {arcs.map((a) => <circle key={a.key} cx="21" cy="21" r="15.915" fill="none" stroke={a.color} strokeWidth="5.4" strokeDasharray={a.dash} strokeDashoffset={a.offset} />)}
         </svg>
-        <span className={styles.ringMiddle}><b>{total.toLocaleString()}</b><span>new {total === 1 ? "client" : "clients"}</span></span>
+        <span className={styles.ringMiddle}><b>{total.toLocaleString()}</b><span>{t.plural(total, { one: "new client", other: "new clients" }, { context: "lead-sources" })}</span></span>
       </div>
-      <ul className={styles.ringKey} aria-label="New clients by where they came from">
+      <ul className={styles.ringKey} aria-label={t("New clients by where they came from")}>
         {sources.map((s, i) => (
           <li key={s.source}>
             <i aria-hidden="true" style={{ background: colors[i] }} />

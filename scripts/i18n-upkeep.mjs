@@ -180,7 +180,7 @@ export function glossaryRows(glossaryPath = path.join(ROOT, CATALOG_DIR, "GLOSSA
 const GLOSSARY_POSITIVE = [
   { row: "Visit", match: /\bvisits?\b/iu, expect: /\bvisitas?\b/iu, unless: [] },
   { row: "Job", match: /\bjobs?\b/iu, expect: /\btrabajos?\b/iu, unless: [/\bjob (applications?|description|posting|title)\b/iu] },
-  { row: "Quote", match: /\bquotes?\b/iu, expect: /\bcotizaci(?:o|ó)n(?:es)?\b/iu, unless: [/^text::Quote$/, /\b(?:ready|able|asked|use|use Change price|time|chose|choose|wanted) to quote\b/iu, /\/quote\?promo/iu] },
+  { row: "Quote", match: /\bquotes?\b/iu, expect: /\bcotizaci(?:o|ó)n(?:es)?\b/iu, unless: [/^text::Quote$/, /\b(?:ready|able|asked|use|use Change price|time|chose|choose|wanted) to quote\b/iu, /\/quote\?promo/iu, /\bcurly quotes?\b/iu] },
   { row: "Estimate", match: /\bestimates?\b/iu, expect: /\bestimad[ao]s?\b/iu, unless: [/\bestimated\b/iu] },
   { row: "Invoice", match: /\binvoices?\b/iu, expect: /\bfactur/iu, unless: [/\bto invoice\b/iu] },
   { row: "Client", match: /\bclients?\b/iu, expect: /\bclientes?\b|\bcliente\b/iu, unless: [/\bclient (side|facing|language)\b/iu] },
@@ -244,6 +244,9 @@ const GLOSSARY_ALLOW = new Set([
   "advice::Tips",
   // The booking form's visit-length field is just "Duración": the screen is about nothing else.
   "Visit length",
+  // The finished-job card's compact button is just "Hacer muestra": at 375px the grid gives it about
+  // 160px, and the card's own title says which job the muestra is of.
+  "Make a showcase",
 ]);
 
 const analysisEnglish = (key) => visibleText(key.includes("::") ? key.slice(key.indexOf("::") + 2) : key);

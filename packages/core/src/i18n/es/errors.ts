@@ -1046,4 +1046,101 @@ export const ERRORS: PatternTable = [
   ["Connect your email first, so referral asks can go out. An admin can connect it in Settings → Email.", "Conecta primero tu correo, para que las solicitudes de referidos puedan salir. Un administrador puede conectarlo en Configuración → Correo."],
   ["There's no client on this record.", "No hay cliente en este registro."],
   ["Waits for their review reminders to go out first", "Espera a que salgan primero sus recordatorios de reseña"],
+  // ---------------------------------------------------------------------------------------------
+  // Chunk 6c: campaigns, postcards, social posts, showcases and promo codes (routes/marketing.ts,
+  // services/campaigns.ts, services/postcards.ts, services/social.ts, routes/showcases.ts), and the
+  // subcontractors' routes (routes/subs.ts, services/subAccess.ts, services/subOffers.ts).
+  // ---------------------------------------------------------------------------------------------
+  // Campaigns and their tests
+  ["Add an email address to send the test to.", "Agrega un correo al que enviar la prueba."],
+  ["Add your mobile number to text the test to.", "Agrega tu número de celular para enviar la prueba por texto."],
+  ["There's no automated campaign by that name.", "No hay ninguna campaña automática con ese nombre."],
+  ["Changing automated campaigns needs the Automations area.", "Cambiar las campañas automáticas necesita el área de Automatizaciones."],
+  ["Marketing is off, so automated campaigns can't be sent. An owner or admin can install it again in Apps.", "Marketing está desactivado, así que las campañas automáticas no se pueden enviar. Un dueño o administrador puede instalarlo de nuevo en Apps."],
+  ["Connect your email first, so campaign emails can go out. An admin can connect it in Settings → Email.", "Conecta primero tu correo, para que los correos de campaña puedan salir. Un administrador puede conectarlo en Configuración → Correo."],
+  ["Marketing is off, so campaigns can't be sent. An owner or admin can install it again in Apps.", "Marketing está desactivado, así que las campañas no se pueden enviar. Un dueño o administrador puede instalarlo de nuevo en Apps."],
+  ["Email isn't connected yet, so campaigns can't be sent. An admin can connect it in Settings → Email.", "El correo aún no está conectado, así que las campañas no se pueden enviar. Un administrador puede conectarlo en Configuración → Correo."],
+  ["Texting isn't set up yet, so campaigns can't be texted. An admin can connect Twilio or Quo in Apps.", "Los textos aún no están configurados, así que las campañas no se pueden enviar por texto. Un administrador puede conectar Twilio o Quo en Apps."],
+  ["This campaign sends by itself. Change it in Marketing → Campaigns.", "Esta campaña se envía sola. Cámbiala en Marketing → Campañas."],
+  ["An AI assistant doesn't send text campaigns. Send it from Crewtavo.", "Un asistente de IA no envía campañas de texto. Envíala desde Crewtavo."],
+  ["This campaign has already been sent or scheduled.", "Esta campaña ya se envió o programó."],
+  ["This campaign has already been sent.", "Esta campaña ya se envió."],
+  ["Add a subject line first.", "Agrega primero un asunto."],
+  ["Write the email before sending it.", "Escribe el correo antes de enviarlo."],
+  ["Pick a time in the future.", "Elige una hora en el futuro."],
+  ["Campaigns are limited to 5,000 recipients. Narrow the audience.", "Las campañas están limitadas a 5,000 destinatarios. Acota la audiencia."],
+  ["Only scheduled or sending campaigns can be stopped.", "Solo las campañas programadas o enviándose se pueden detener."],
+  ["That's {count} test texts in an hour, which is the most Crewtavo sends. Try again in a little while.", "Eso son {count} textos de prueba en una hora, lo máximo que Crewtavo envía. Intenta dentro de un rato."],
+  ["{count} past client qualifies already. Turn it on again to choose whether to email them too or only clients who reach it from now on.", "{count} cliente anterior ya califica. Actívala de nuevo para elegir si escribirles también o solo a los clientes que lleguen de ahora en adelante."],
+  ["{count} past clients qualify already. Turn it on again to choose whether to email them too or only clients who reach it from now on.", "{count} clientes anteriores ya califican. Actívala de nuevo para elegir si escribirles también o solo a los clientes que lleguen de ahora en adelante."],
+  ["This would text {count} clients, over this campaign's limit of {limit}. Raise the limit or narrow the audience.", "Esto enviaría texto a {count} clientes, más del límite de {limit} de esta campaña. Sube el límite o acota la audiencia."],
+  ["The audience changed: this would now text {count} client (about {segments} segments). Check the numbers and send again.", "La audiencia cambió: esto ahora enviaría texto a {count} cliente (unos {segments} segmentos). Revisa los números y vuelve a enviar."],
+  ["The audience changed: this would now text {count} clients (about {segments} segments). Check the numbers and send again.", "La audiencia cambió: esto ahora enviaría texto a {count} clientes (unos {segments} segmentos). Revisa los números y vuelve a enviar."],
+  // Postcards
+  ["The photo for the front isn't there anymore, or isn't one you can open. Pick another.", "La foto del frente ya no está, o no es una que se pueda abrir. Elige otra."],
+  ["Pick a picture for the front of the card.", "Elige una imagen para el frente de la tarjeta."],
+  ["The picture for the front couldn't be read. Pick it again.", "No se pudo leer la imagen del frente. Elígela de nuevo."],
+  ["The front has to be a JPEG or PNG picture. Pick another.", "El frente tiene que ser una imagen JPEG o PNG. Elige otra."],
+  ["No one in this audience has a complete mailing address.", "Nadie en esta audiencia tiene una dirección postal completa."],
+  ["This mails one postcard to your own address, and Lob charges for it. Confirm to send it.", "Esto manda una postal a tu propia dirección, y Lob cobra por ella. Confirma para enviarla."],
+  ["That's five cards mailed to yourself this hour. Try again later.", "Eso son cinco tarjetas mandadas a ti mismo esta hora. Intenta más tarde."],
+  ["Only a campaign being mailed can be stopped.", "Solo una campaña que se está mandando se puede detener."],
+  ["Postcard campaigns are limited to {count} cards. Narrow the audience.", "Las campañas de postales están limitadas a {count} tarjetas. Acota la audiencia."],
+  ["This mails {count} postcard and Lob charges for each. Confirm that number to send.", "Esto manda {count} postal y Lob cobra por cada una. Confirma ese número para enviar."],
+  ["This mails {count} postcards and Lob charges for each. Confirm that number to send.", "Esto manda {count} postales y Lob cobra por cada una. Confirma ese número para enviar."],
+  ["The message is too long for the back of a {size} card with your name filled in. Shorten it or pick a bigger card.", "El mensaje es demasiado largo para el reverso de una tarjeta de {size} con tu nombre rellenado. Acórtalo o elige una tarjeta más grande."],
+  ["This page said a live key, but the Lob key on file is a test key, so nothing was sent. Reload the page and check before sending.", "Esta página decía una clave real, pero la clave de Lob registrada es de prueba, así que no se envió nada. Recarga la página y revisa antes de enviar."],
+  ["This page said a test key, but the Lob key on file is a live key, so nothing was sent. Reload the page and check before sending.", "Esta página decía una clave de prueba, pero la clave de Lob registrada es real, así que no se envió nada. Recarga la página y revisa antes de enviar."],
+  ["This page said a live key, but the Lob key on file is no key, so nothing was sent. Reload the page and check before sending.", "Esta página decía una clave real, pero no hay clave de Lob registrada, así que no se envió nada. Recarga la página y revisa antes de enviar."],
+  ["This page said a test key, but the Lob key on file is no key, so nothing was sent. Reload the page and check before sending.", "Esta página decía una clave de prueba, pero no hay clave de Lob registrada, así que no se envió nada. Recarga la página y revisa antes de enviar."],
+  ["This page said no key, but the Lob key on file is a live key, so nothing was sent. Reload the page and check before sending.", "Esta página decía que no había clave, pero la clave de Lob registrada es real, así que no se envió nada. Recarga la página y revisa antes de enviar."],
+  ["This page said no key, but the Lob key on file is a test key, so nothing was sent. Reload the page and check before sending.", "Esta página decía que no había clave, pero la clave de Lob registrada es de prueba, así que no se envió nada. Recarga la página y revisa antes de enviar."],
+  // Social posts and review cards
+  ["That photo isn't OK to share.", "Esa foto no está OK para compartir."],
+  ["That photo couldn't be read.", "No se pudo leer esa foto."],
+  ["That post isn't here.", "Esa publicación no está aquí."],
+  ["This post can't be cancelled now.", "Esta publicación no se puede cancelar ahora."],
+  ["Only drafts can be deleted.", "Solo los borradores se pueden eliminar."],
+  ["There's nothing to post again.", "No hay nada que publicar de nuevo."],
+  ["That isn't a network.", "Esa no es una red."],
+  ["That isn't waiting to be checked.", "Eso no está esperando revisión."],
+  ["Suggest a caption needs AI turned on. An owner or admin can add a Claude or OpenAI key on the Apps page.", "Sugerir un texto necesita la IA activada. Un dueño o administrador puede agregar una clave de Claude u OpenAI en la página de Apps."],
+  ["That review isn't here. It may have been removed from Google.", "Esa reseña no está aquí. Puede que se haya quitado de Google."],
+  ["Only 4 and 5-star reviews can be posted.", "Solo las reseñas de 4 y 5 estrellas se pueden publicar."],
+  ["This review has no words to put on a card.", "Esta reseña no tiene texto para poner en una tarjeta."],
+  ["This review has characters the card can't show yet.", "Esta reseña tiene caracteres que la tarjeta aún no puede mostrar."],
+  ["This review names the client or their street, so it can't be posted.", "Esta reseña nombra al cliente o su calle, así que no se puede publicar."],
+  ["One of the photos isn't here anymore.", "Una de las fotos ya no está aquí."],
+  ["One of the photos isn't marked OK to share.", "Una de las fotos no está marcada como OK para compartir."],
+  ["Pick a review.", "Elige una reseña."],
+  ["Instagram needs a photo.", "Instagram necesita una foto."],
+  ["Write what to post.", "Escribe qué publicar."],
+  ["Pick a time at least 5 minutes from now.", "Elige una hora al menos 5 minutos en el futuro."],
+  ["Pick a time within 90 days.", "Elige una hora dentro de 90 días."],
+  // Showcases
+  // Subcontractors: sign-in links, uploads and offers
+  ["This sub is turned off. Turn them back on to send them a link.", "Este subcontratista está desactivado. Reactívalo para enviarle un enlace."],
+  ["This sub is turned off. Turn them back on to give them a sign-in.", "Este subcontratista está desactivado. Reactívalo para darle acceso."],
+  ["Couldn't look up their sign-in. Try again in a moment.", "No se pudo consultar su acceso. Intenta en un momento."],
+  ["Couldn't give them a sign-in. Ask your Crewtavo host to look into it.", "No se pudo darles acceso. Pídele a tu anfitrión de Crewtavo que lo revise."],
+  ["Couldn't make their sign-in. Try again in a moment.", "No se pudo crear su acceso. Intenta en un momento."],
+  ["That email belongs to someone on your team. A sub needs their own email, or none.", "Ese correo pertenece a alguien de tu equipo. Un subcontratista necesita su propio correo, o ninguno."],
+  ["Subcontractor not found.", "No se encontró el subcontratista."],
+  ["These are a sub's own job offers. Open the job to see the offers you've sent.", "Estas son las ofertas de trabajo de un subcontratista. Abre el trabajo para ver las ofertas que enviaste."],
+  ["That's a lot of offers in an hour. Wait a while and try again.", "Son muchas ofertas en una hora. Espera un rato e intenta de nuevo."],
+  // ---------------------------------------------------------------------------------------------
+  // Chunk 6c: campaigns, postcards, social posts, showcases and promo codes (routes/marketing.ts,
+  // services/campaigns.ts, services/postcards.ts, services/social.ts, routes/showcases.ts), and the
+  // subcontractors' routes (routes/subs.ts, services/subAccess.ts, services/subOffers.ts).
+  // ---------------------------------------------------------------------------------------------
+  // Campaigns and their tests
+  // Postcards
+  // Social posts and review cards
+  // Showcases
+  // Subcontractors: sign-in links, uploads and offers
+  ["Google Business Profile isn't connected.", "El Perfil de Negocio de Google no está conectado."],
+  ["Google Business Profile isn't approved by Google yet.", "Google aún no aprueba el Perfil de Negocio de Google."],
+  ["Reconnect Google Business Profile in Apps.", "Reconecta el Perfil de Negocio de Google en Apps."],
+  ["Pick your location in Apps.", "Elige tu ubicación en Apps."],
+  ["Google isn't answering just now. Crewtavo tries again.", "Google no responde por ahora. Crewtavo lo intenta de nuevo."],
 ];

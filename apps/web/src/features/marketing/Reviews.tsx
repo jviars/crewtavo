@@ -275,7 +275,7 @@ function AskAutomatically({ rules, google }: { rules: AskRuleRow[]; google: Goog
           {afterCustom ? (
             <div className={styles.full}><CustomRule rule={afterRule!} /></div>
           ) : (
-            <Field label={t("Ask when")} hint={WHEN_HINTS[form.when]}>
+            <Field label={t("Ask when")} hint={t(WHEN_HINTS[form.when])}>
               <Select className="select" value={form.when} disabled={disabled} onChange={(e) => set({ when: e.target.value as AskWhen })}>
                 {ASK_WHEN.map((w) => <option key={w.verb} value={w.verb}>{t(w.label)}</option>)}
               </Select>

@@ -21,14 +21,15 @@ import { supabase, unwrap } from "@/lib/api";
 import { formatDateTime, formatMoneyCents, formatMoneyCompact } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import styles from "./Marketing.module.css";
+import { msg, t } from "@/lib/i18n";
 
 /** Every campaign's numbers, drafts left out: the one-off list and the automated cards read them. */
-const OPENS_TIP = "Approximate: Apple Mail and some others load images to protect privacy, so some emails show as opened when they weren't.";
-const BOOKINGS_TIP = "Requests and approved quotes from people who clicked a link, within 30 days. A request and the quote made from it count once.";
-const TEXT_BOOKINGS_TIP = "Requests and approved quotes from people who tapped the link or replied to the text, within 30 days. A request and the quote made from it count once.";
-const DELIVERED_TIP = "As the phone company reports back to Twilio or Quo. A landline or a number that's out of service shows as not delivered.";
-const REPLIES_TIP = "Clients who texted back within 30 days. Their replies are in Messages, as any text is.";
-const REVENUE_TIP = "What that work has been paid so far, before tax. Work booked another way counts when it was set up after the click and paid within 30 days of it, so invoices for work they already had, like recurring visits, don't.";
+const OPENS_TIP = msg("Approximate: Apple Mail and some others load images to protect privacy, so some emails show as opened when they weren't.");
+const BOOKINGS_TIP = msg("Requests and approved quotes from people who clicked a link, within 30 days. A request and the quote made from it count once.");
+const TEXT_BOOKINGS_TIP = msg("Requests and approved quotes from people who tapped the link or replied to the text, within 30 days. A request and the quote made from it count once.");
+const DELIVERED_TIP = msg("As the phone company reports back to Twilio or Quo. A landline or a number that's out of service shows as not delivered.");
+const REPLIES_TIP = msg("Clients who texted back within 30 days. Their replies are in Messages, as any text is.");
+const REVENUE_TIP = msg("What that work has been paid so far, before tax. Work booked another way counts when it was set up after the click and paid within 30 days of it, so invoices for work they already had, like recurring visits, don't.");
 
 export function useCampaignResults() {
   const session = useSession();
@@ -48,13 +49,13 @@ export function CampaignSteps({ r }: { r: Results }) {
   const rates = campaignRates(r);
   const paid = r.revenue != null && r.revenue > 0;
   const steps = [
-    { n: r.sent.toLocaleString(), label: "Sent", of: r.sent },
-    { n: r.opened.toLocaleString(), label: `Opened · ${rates.opened}%`, of: r.opened },
-    { n: r.clicked.toLocaleString(), label: `Clicked · ${rates.clicked}%`, of: r.clicked },
-    { n: paid ? formatMoneyCompact(r.revenue) : r.bookings.toLocaleString(), label: paid ? `${r.bookings.toLocaleString()} booked` : "Booked", of: r.bookings },
+    { n: r.sent.toLocaleString(), label: t("Sent", { context: "campaign steps" }), of: r.sent },
+    { n: r.opened.toLocaleString(), label: t("Opened · {rate}%", { rate: rates.opened, context: "campaign steps" }), of: r.opened },
+    { n: r.clicked.toLocaleString(), label: t("Clicked · {rate}%", { rate: rates.clicked, context: "campaign steps" }), of: r.clicked },
+    { n: paid ? formatMoneyCompact(r.revenue) : r.bookings.toLocaleString(), label: paid ? t.plural(r.bookings, { one: "{count} booked", other: "{count} booked" }, { count: r.bookings.toLocaleString(), context: "campaign steps" }) : t("Booked", { context: "campaign steps" }), of: r.bookings },
   ];
   return (
-    <ol className={styles.steps} aria-label="What it brought in">
+    <ol className={styles.steps} aria-label={t("What it brought in")}>
       {steps.map((step) => (
         <li key={step.label} className={styles.step}>
           <b>{step.n}</b>
@@ -79,7 +80,7 @@ export function OpenBar({ r }: { r: Results }) {
         <i style={{ width: `${rates.opened}%` }} />
         <i style={{ width: `${rates.clicked}%` }} />
       </span>
-      <span>{rates.opened}% opened · {rates.clicked}% clicked{texted ? ` · ${texted}` : ""}</span>
+      <span>{t("{opened}% opened · {clicked}% clicked", { opened: rates.opened, clicked: rates.clicked })}{texted ? ` · ${texted}` : ""}</span>
     </span>
   );
 }
@@ -89,7 +90,7 @@ export function CampaignBooked({ r }: { r: Results }) {
   return (
     <span className={styles.booked}>
       {r.revenue != null && r.revenue > 0 && <b>{formatMoneyCents(r.revenue)}</b>}
-      <span>{r.bookings ? `${r.bookings.toLocaleString()} booked` : "Nothing booked yet"}</span>
+      <span>{r.bookings ? t.plural(r.bookings, { one: "{count} booked", other: "{count} booked" }, { count: r.bookings.toLocaleString() }) : t("Nothing booked yet")}</span>
     </span>
   );
 }
@@ -132,11 +133,11 @@ interface RecipientPage {
 
 /** Who to list: everyone, or those who opened, clicked, replied or booked (public.campaign_recipient_results' p_filter). */
 export const RECIPIENT_FILTERS = [
-  { value: "all", label: "Everyone", empty: "No one yet" },
-  { value: "opened", label: "Opened", empty: "No one has opened it yet" },
-  { value: "clicked", label: "Clicked", empty: "No one has clicked a link yet" },
-  { value: "replied", label: "Replied", empty: "No one has replied yet" },
-  { value: "booked", label: "Booked", empty: "No bookings yet" },
+  { value: "all", label: msg("Everyone"), empty: msg("No one yet") },
+  { value: "opened", label: msg("Opened"), empty: msg("No one has opened it yet") },
+  { value: "clicked", label: msg("Clicked"), empty: msg("No one has clicked a link yet") },
+  { value: "replied", label: msg("Replied"), empty: msg("No one has replied yet") },
+  { value: "booked", label: msg("Booked"), empty: msg("No bookings yet") },
 ] as const;
 type RecipientFilter = (typeof RECIPIENT_FILTERS)[number]["value"];
 /** The filters a campaign that went these ways has: Opened for email, Replied for texts. */
@@ -160,7 +161,7 @@ export function CampaignStats({ campaignId, live = false }: { campaignId: string
   });
   const r = results.data;
   const rates = r ? campaignRates(r) : null;
-  const emails = (n: number | undefined) => `${(n ?? 0).toLocaleString()} ${n === 1 ? "email" : "emails"}`;
+  const emails = (n: number | undefined) => t.plural(n ?? 0, { one: "{count} email", other: "{count} emails" }, { count: (n ?? 0).toLocaleString() });
   const channels = (r?.channels ?? ["email"]) as CampaignChannel[];
   const texted = r?.texted ?? 0;
   const percent = (n: number | undefined) => (texted ? Math.round(((n ?? 0) / texted) * 100) : 0);
@@ -170,32 +171,32 @@ export function CampaignStats({ campaignId, live = false }: { campaignId: string
         <ErrorState compact error={results.error} onRetry={() => results.refetch()} />
       ) : !channels.includes("email") ? (
         // Text only: what it brought in reads from the texts.
-        <StatStrip label="What it brought in">
-          <Stat label="Texted" value={texted.toLocaleString()} note={r?.text_failed ? `${r.text_failed.toLocaleString()} not delivered` : "One to each number"} />
-          <Stat label={<>Delivered<InfoTip text={DELIVERED_TIP} /></>} value={`${percent(r?.delivered)}%`} note={`${(r?.delivered ?? 0).toLocaleString()} ${r?.delivered === 1 ? "text" : "texts"}`} />
-          <Stat label={<>Replies<InfoTip text={REPLIES_TIP} /></>} value={(r?.replies ?? 0).toLocaleString()} note={`${(r?.text_clicked ?? 0).toLocaleString()} tapped the link · ${(r?.opt_outs ?? 0).toLocaleString()} opted out`} />
-          <Stat label={<>Bookings<InfoTip text={TEXT_BOOKINGS_TIP} /></>} value={(r?.bookings ?? 0).toLocaleString()} note="Requests and approved quotes" />
-          {r?.revenue != null && <Stat label={<>Revenue<InfoTip text={REVENUE_TIP} /></>} value={formatMoneyCents(r.revenue)} note="Paid so far, before tax" />}
+        <StatStrip label={t("What it brought in")}>
+          <Stat label={t("Texted")} value={texted.toLocaleString()} note={r?.text_failed ? t("{count} not delivered", { count: r.text_failed.toLocaleString() }) : t("One to each number")} />
+          <Stat label={<>{t("Delivered")}<InfoTip text={t(DELIVERED_TIP)} /></>} value={`${percent(r?.delivered)}%`} note={t.plural(r?.delivered ?? 0, { one: "{count} text", other: "{count} texts" }, { count: (r?.delivered ?? 0).toLocaleString() })} />
+          <Stat label={<>{t("Replies")}<InfoTip text={t(REPLIES_TIP)} /></>} value={(r?.replies ?? 0).toLocaleString()} note={t("{tapped} tapped the link · {opted} opted out", { tapped: (r?.text_clicked ?? 0).toLocaleString(), opted: (r?.opt_outs ?? 0).toLocaleString() })} />
+          <Stat label={<>{t("Bookings")}<InfoTip text={t(TEXT_BOOKINGS_TIP)} /></>} value={(r?.bookings ?? 0).toLocaleString()} note={t("Requests and approved quotes")} />
+          {r?.revenue != null && <Stat label={<>{t("Revenue")}<InfoTip text={t(REVENUE_TIP)} /></>} value={formatMoneyCents(r.revenue)} note={t("Paid so far, before tax")} />}
         </StatStrip>
       ) : (
-        <StatStrip label="What it brought in">
-          <Stat label="Sent" value={(r?.sent ?? 0).toLocaleString()} />
+        <StatStrip label={t("What it brought in")}>
+          <Stat label={t("Sent", { context: "campaign stats" })} value={(r?.sent ?? 0).toLocaleString()} />
           {/* How each figure is counted is an (i) on its label, so the page isn't paragraphs under the numbers. */}
-          <Stat label={<>Opened<InfoTip text={OPENS_TIP} /></>} value={`${rates?.opened ?? 0}%`} note={emails(r?.opened)} />
-          <Stat label="Clicked" value={`${rates?.clicked ?? 0}%`} note={emails(r?.clicked)} />
-          <Stat label={<>Bookings<InfoTip text={BOOKINGS_TIP} /></>} value={(r?.bookings ?? 0).toLocaleString()} note="Requests and approved quotes" />
+          <Stat label={<>{t("Opened", { context: "campaign stats" })}<InfoTip text={t(OPENS_TIP)} /></>} value={`${rates?.opened ?? 0}%`} note={emails(r?.opened)} />
+          <Stat label={t("Clicked", { context: "campaign stats" })} value={`${rates?.clicked ?? 0}%`} note={emails(r?.clicked)} />
+          <Stat label={<>{t("Bookings")}<InfoTip text={t(BOOKINGS_TIP)} /></>} value={(r?.bookings ?? 0).toLocaleString()} note={t("Requests and approved quotes")} />
           {/* Someone without the Invoices area has no revenue to see. */}
-          {r?.revenue != null && <Stat label={<>Revenue<InfoTip text={REVENUE_TIP} /></>} value={formatMoneyCents(r.revenue)} note="Paid so far, before tax" />}
+          {r?.revenue != null && <Stat label={<>{t("Revenue")}<InfoTip text={t(REVENUE_TIP)} /></>} value={formatMoneyCents(r.revenue)} note={t("Paid so far, before tax")} />}
         </StatStrip>
       )}
       {/* Email and text: the texts' own figures in a second row, the bookings counted once above. */}
       {r && channels.includes("email") && channels.includes("sms") && (
-        <StatStrip label="The texts">
-          <Stat label="Texted" value={texted.toLocaleString()} note={r.text_failed ? `${r.text_failed.toLocaleString()} not delivered` : "One to each number"} />
-          <Stat label={<>Delivered<InfoTip text={DELIVERED_TIP} /></>} value={`${percent(r.delivered)}%`} note={`${(r.delivered ?? 0).toLocaleString()} ${r.delivered === 1 ? "text" : "texts"}`} />
-          <Stat label={<>Replies<InfoTip text={REPLIES_TIP} /></>} value={(r.replies ?? 0).toLocaleString()} note="Within 30 days" />
-          <Stat label="Tapped the link" value={(r.text_clicked ?? 0).toLocaleString()} note={`${percent(r.text_clicked)}% of texts`} />
-          <Stat label="Opted out" value={(r.opt_outs ?? 0).toLocaleString()} note="Texted STOP" />
+        <StatStrip label={t("The texts")}>
+          <Stat label={t("Texted")} value={texted.toLocaleString()} note={r.text_failed ? t("{count} not delivered", { count: r.text_failed.toLocaleString() }) : t("One to each number")} />
+          <Stat label={<>{t("Delivered")}<InfoTip text={t(DELIVERED_TIP)} /></>} value={`${percent(r.delivered)}%`} note={t.plural(r.delivered ?? 0, { one: "{count} text", other: "{count} texts" }, { count: (r.delivered ?? 0).toLocaleString() })} />
+          <Stat label={<>{t("Replies")}<InfoTip text={t(REPLIES_TIP)} /></>} value={(r.replies ?? 0).toLocaleString()} note={t("Within 30 days")} />
+          <Stat label={t("Tapped the link")} value={(r.text_clicked ?? 0).toLocaleString()} note={t("{percent}% of texts", { percent: percent(r.text_clicked) })} />
+          <Stat label={t("Opted out")} value={(r.opt_outs ?? 0).toLocaleString()} note={t("Texted STOP")} />
         </StatStrip>
       )}
     </>
@@ -219,33 +220,35 @@ export function CampaignRecipients({ campaignId, live = false, channels = ["emai
   const recipients = [...new Map((people.data?.pages ?? []).flatMap((p) => p.recipients).map((p) => [p.id, p])).values()];
 
   return (
-    <Section title="Recipients" count={people.data ? total.toLocaleString() : undefined} flush>
+    <Section title={t("Recipients")} count={people.data ? total.toLocaleString() : undefined} flush>
       <div className={styles.filters}>
-        <FilterTabs label="Show" value={filter} onChange={setFilter} options={filtersFor(channels).map((f) => ({ value: f.value, label: f.label }))} />
+        <FilterTabs label={t("Show")} value={filter} onChange={setFilter} options={filtersFor(channels).map((f) => ({ value: f.value, label: t(f.label) }))} />
       </div>
       {people.isPending && <SectionSkeleton rows={3} />}
       {people.error && <ErrorState compact error={people.error} onRetry={() => people.refetch()} />}
-      {people.data && recipients.length === 0 && <EmptyState inline title={RECIPIENT_FILTERS.find((f) => f.value === filter)!.empty} />}
+      {people.data && recipients.length === 0 && <EmptyState inline title={t(RECIPIENT_FILTERS.find((f) => f.value === filter)!.empty)} />}
       {recipients.length > 0 && (
-        <ul className="rel" aria-label="Recipients">
+        <ul className="rel" aria-label={t("Recipients")}>
           {recipients.map((p) => {
             const text = p.channel === "sms";
             const notes = text
               ? [
-                  channels.includes("email") ? `Text to ${p.phone}` : p.phone,
-                  p.quote_number != null ? `Quote #${p.quote_number}` : null,
-                  p.sent_at ? `Sent ${formatDateTime(p.sent_at)}` : null,
-                  p.delivery === "failed" ? `Not delivered${p.delivery_error ? `: ${p.delivery_error}` : ""}` : null,
-                  p.replied_at ? `Replied ${formatDateTime(p.replied_at)}` : null,
-                  p.clicked_at ? `Tapped the link ${formatDateTime(p.clicked_at)}` : null,
-                  p.opted_out_at ? `Texted STOP ${formatDateTime(p.opted_out_at)}` : null,
+                  channels.includes("email") ? t("Text to {phone}", { phone: p.phone }) : p.phone,
+                  p.quote_number != null ? t("Quote #{number}", { number: p.quote_number }) : null,
+                  p.sent_at ? t("Sent {when}", { when: formatDateTime(p.sent_at) }) : null,
+                  p.delivery === "failed" ? (p.delivery_error ? t("Not delivered: {error}", { error: p.delivery_error }) : t("Not delivered")) : null,
+                  p.replied_at ? t("Replied {when}", { when: formatDateTime(p.replied_at) }) : null,
+                  p.clicked_at ? t("Tapped the link {when}", { when: formatDateTime(p.clicked_at) }) : null,
+                  p.opted_out_at ? t("Texted STOP {when}", { when: formatDateTime(p.opted_out_at) }) : null,
                   p.error,
                 ]
               : [
                   p.email,
-                  p.quote_number != null ? `Quote #${p.quote_number}` : null,
-                  p.sent_at ? `Sent ${formatDateTime(p.sent_at)}` : null,
-                  p.clicked_at ? `Clicked ${formatDateTime(p.clicked_at)}${p.click_count > 1 ? ` (${p.click_count} times)` : ""}` : p.opened_at ? `Opened ${formatDateTime(p.opened_at)}` : null,
+                  p.quote_number != null ? t("Quote #{number}", { number: p.quote_number }) : null,
+                  p.sent_at ? t("Sent {when}", { when: formatDateTime(p.sent_at) }) : null,
+                  p.clicked_at
+                    ? (p.click_count > 1 ? t("Clicked {when} ({count} times)", { when: formatDateTime(p.clicked_at), count: p.click_count }) : t("Clicked {when}", { when: formatDateTime(p.clicked_at) }))
+                    : p.opened_at ? t("Opened {when}", { when: formatDateTime(p.opened_at) }) : null,
                   p.error,
                 ];
             const booked = [p.bookings ? bookingWords(p.bookings) : null, p.revenue ? formatMoneyCents(p.revenue) : null].filter(Boolean).join(" · ");
@@ -264,8 +267,8 @@ export function CampaignRecipients({ campaignId, live = false, channels = ["emai
         </ul>
       )}
       {people.hasNextPage && (
-        <ListFoot more={{ onClick: () => void people.fetchNextPage(), loading: people.isFetchingNextPage, label: "Show more" }}>
-          {recipients.length.toLocaleString()} of {total.toLocaleString()}
+        <ListFoot more={{ onClick: () => void people.fetchNextPage(), loading: people.isFetchingNextPage, label: t("Show more") }}>
+          {t("{shown} of {total}", { shown: recipients.length.toLocaleString(), total: total.toLocaleString() })}
         </ListFoot>
       )}
     </Section>

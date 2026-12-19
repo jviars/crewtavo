@@ -7,7 +7,7 @@
  * database decides the same way where it has to (supabase/migrations/20261031000410_social_posts.sql
  * and 20261031000420_automatic_review_posts.sql).
  */
-import { msg } from "./i18n";
+import { msg, t } from "./i18n";
 import { writtenDate } from "./regional";
 import { NAME_FOLDS, nameKey } from "./reviews";
 import { addDays, localDate, localTime, zonedTimeToUtc } from "./time";
@@ -24,7 +24,7 @@ export const isNetwork = (value: unknown): value is Network => typeof value === 
 /** "Facebook", "Facebook and Instagram", "Facebook, Instagram and Google", in this order. */
 export function networkWords(networks: readonly string[]): string {
   const names = NETWORKS.filter((n) => networks.includes(n)).map((n) => NETWORK_NAMES[n]);
-  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")}${t(" and ")}${names.at(-1)}`;
 }
 
 /**
@@ -37,8 +37,9 @@ export const INSTAGRAM_POST_SCOPES = ["pages_show_list", "pages_read_engagement"
 /** Permissions Meta wasn't given, for a network, in words: "Facebook is missing the pages_manage_posts permission. …" */
 export function missingPermissionWords(network: Network, missing: readonly string[]): string {
   const one = missing.length === 1;
-  const list = one ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`;
-  return `${NETWORK_NAMES[network]} is missing the ${list} permission${one ? "" : "s"}. Reconnect Facebook & Instagram in Apps and allow ${one ? "it" : "them"}.`;
+  const list = one ? missing[0] : `${missing.slice(0, -1).join(", ")}${t(" and ")}${missing.at(-1)}`;
+  if (one) return t("{network} is missing the {list} permission. Reconnect Facebook & Instagram in Apps and allow it.", { network: NETWORK_NAMES[network], list });
+  return t("{network} is missing the {list} permissions. Reconnect Facebook & Instagram in Apps and allow them.", { network: NETWORK_NAMES[network], list });
 }
 
 /** The longest caption each network takes. Google's is from its own help, not the API's reference. */
@@ -87,15 +88,15 @@ export function captionProblems(caption: string, networks: readonly string[]): C
 }
 
 /** Google posts words with every picture: a post to Google without a caption is refused. */
-export const GOOGLE_NEEDS_CAPTION = "Google needs a caption.";
+export const GOOGLE_NEEDS_CAPTION = msg("Google needs a caption.");
 export const needsCaption = (caption: string, networks: readonly string[]) => networks.includes("google") && !caption.trim();
 
 /** A caption problem in the composer's words. */
 export function captionProblemWords(problem: CaptionProblem): string {
   const name = NETWORK_NAMES[problem.network];
-  if (problem.kind === "too_long") return `${name} takes up to ${problem.limit.toLocaleString("en-US")} characters.`;
-  if (problem.kind === "hashtags") return `Instagram takes up to ${IG_MAX_HASHTAGS} hashtags.`;
-  return "Google takes down posts with a phone number in them. Take it out, or leave Google off.";
+  if (problem.kind === "too_long") return t("{name} takes up to {limit} characters.", { name, limit: problem.limit.toLocaleString("en-US") });
+  if (problem.kind === "hashtags") return t("Instagram takes up to {limit} hashtags.", { limit: IG_MAX_HASHTAGS });
+  return t("Google takes down posts with a phone number in them. Take it out, or leave Google off.");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -205,7 +206,7 @@ export function mentionsClient(text: string, clients: { names: readonly string[]
 }
 
 /** The refusal when a caption names a client. */
-export const NAMES_CLIENT = "Take out the client's name or address before posting.";
+export const NAMES_CLIENT = msg("Take out the client's name or address before posting.");
 
 // ---------------------------------------------------------------------------------------------
 // The review card
@@ -397,7 +398,7 @@ export function brandColor(settings: unknown): string | null {
 // ---------------------------------------------------------------------------------------------
 
 /** What an automatic post says until a person changes it, the same words as private.default_review_caption. */
-export const DEFAULT_REVIEW_CAPTION = "Another 5-star review from a happy client. Thank you!";
+export const DEFAULT_REVIEW_CAPTION = msg("Another 5-star review from a happy client. Thank you!");
 /** The times of day automatic posts go, in the company's time zone. */
 export const AUTO_SLOTS = ["10:00", "13:00", "16:00"] as const;
 export const AUTO_POSTS_PER_DAY = 3;
@@ -445,7 +446,7 @@ export function nextAutoSlot(now: Date, timeZone: string, taken: readonly Date[]
  * Canada, "10:00" in the UK): to_char's 'FMHH12:MI AM' (core regional) without a whole hour's ":00".
  */
 export function clockWords(at: Date, timeZone: string, country?: string | null): string {
-  return writtenDate(at, "FMHH12:MI AM", country, timeZone).replace(":00 ", " ");
+  return writtenDate(at, "FMHH12:MI AM", country, timeZone).replace(":00 ", " "); // i18n-ignore: a to_char token
 }
 
 /**
@@ -456,8 +457,8 @@ export function clockWords(at: Date, timeZone: string, country?: string | null):
 export function autoPostWhen(at: Date, timeZone: string, now: Date = new Date(), country?: string | null): string {
   const day = localDate(at, timeZone);
   const today = localDate(now, timeZone);
-  const words = day === today ? "today" : day === addDays(today, 1) ? "tomorrow" : writtenDate(at, "Mon FMDD", country, timeZone);
-  return `${words} at ${clockWords(at, timeZone, country)}`;
+  const words = day === today ? t("today") : day === addDays(today, 1) ? t("tomorrow") : writtenDate(at, "Mon FMDD", country, timeZone); // i18n-ignore: a to_char token
+  return t("{day} at {time}", { day: words, time: clockWords(at, timeZone, country) });
 }
 
 /** A time zone as people say it: "Eastern Time". The zone's own name when Intl has no words for it. */

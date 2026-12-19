@@ -101,7 +101,7 @@ export const needsEndDate = (kind: string) => kind === "liability" || kind === "
 export const isInsurance = (kind: string) => kind === "liability" || kind === "workers_comp" || kind === "wc_exemption";
 
 /** "Liability insurance" for a document with no title of its own. */
-export const documentTitle = (d: { kind: string; title: string | null }) => (d.kind === "other" || d.kind === "license" ? d.title || subDocumentLabel(d.kind) : subDocumentLabel(d.kind));
+export const documentTitle = (d: { kind: string; title: string | null }) => (d.kind === "other" || d.kind === "license" ? d.title || t(subDocumentLabel(d.kind)) : t(subDocumentLabel(d.kind)));
 
 /** "Ends Nov 10, 2026", "Ended Oct 1, 2026", "No end date". */
 export function endsText(expiresOn: string | null, today: string): string {
@@ -205,7 +205,7 @@ export function myPaperwork(rows: readonly PaperworkRow[], country = companyCoun
     if (state === "expired") return { ...base, state: "needed", status: t("Expired"), tone: "danger", detail: `${neededWhy({ state, expires_on: r.expires_on })} ${t("Send the new one.")}${unchecked}` };
     if (state === "expiring") {
       const days = r.days_left ?? 0;
-      const status = days <= 0 ? t("Ends today") : days === 1 ? t("Ends tomorrow") : t("Ends in {count} days", { count: days });
+      const status = days <= 0 ? t("Ends today") : days === 1 ? t("Ends tomorrow") : t.plural(days, { one: "Ends in {count} day", other: "Ends in {count} days" });
       return { ...base, state: "needed", status, tone: "warning", detail: `${neededWhy({ state, expires_on: r.expires_on })} ${t("Send the new one when you get it.")}${unchecked}` };
     }
     if (r.verified === false) return { ...base, state: "waiting", status: t("Waiting to be checked"), tone: "info", detail: t("On file. The office will check it.") };

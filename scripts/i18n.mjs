@@ -59,7 +59,7 @@ export const COVERED = [
   // What the field app opens: receipts, materials, equipment hours, truck stock (My truck's dialogs, and Inventory's own
   // screens, which "See every truck" and a scanned shelf label open; its order screens are the office's), plans, paperwork,
   // sending an invoice.
-  ...["plans/FieldPlans.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "subs/paperwork.ts", "public/PaperworkPage.tsx"].map((f) => `apps/web/src/features/${f}`),
+  ...["plans/FieldPlans.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "public/PaperworkPage.tsx"].map((f) => `apps/web/src/features/${f}`),
   ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "publicApi.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts", "units.ts"].map((f) => `apps/web/src/lib/${f}`),
   // Roofing: the office's projects, packages, catalog and materials, and the iPad visit (pricing with the homeowner,
   // signing together, and the signed copy), with the shared estimate pieces under the same folder.
@@ -88,7 +88,7 @@ export const COVERED = [
   "apps/web/src/features/finance",
   "apps/web/src/features/metrics",
   "apps/web/src/features/memberships",
-  ...["plans/plans.ts", "plans/pasteFiles.ts", "subs/memberName.ts"].map((f) => `apps/web/src/features/${f}`),
+  ...["plans/plans.ts", "plans/pasteFiles.ts"].map((f) => `apps/web/src/features/${f}`),
   // Timesheets' pay: the periods, commission rates and statements, and the download.
   ...["PayPeriods.tsx", "Commissions.tsx", "payCsv.ts"].map((f) => `apps/web/src/features/timesheets/${f}`),
   // Dispatch: zones and skills in Settings, the zone map, and what a job needs.
@@ -111,11 +111,12 @@ export const COVERED = [
   ...["BookingAdminPage.tsx", "EmbedDialog.tsx"].map((f) => `apps/web/src/features/booking/${f}`),
   // The website editor's frame inside Crewtavo.
   "apps/web/src/features/website",
-  // Marketing's reputation loop: review asks and their messages, referrals and their credits, the Google
-  // reviews list with its replies and matching, reviews on quotes, and comparing with competitors.
-  // (Campaigns, postcards, social, showcases and promo codes are their own chunks; the files they share
-  // with these are covered where they're written.)
-  ...["Reviews.tsx", "Referrals.tsx", "GoogleReviews.tsx", "QuoteReviews.tsx", "ReviewCompare.tsx", "ReviewTrend.tsx", "EmailEditor.tsx", "askForm.ts", "googleReviewData.ts", "referralForm.ts", "reviewPlaces.ts", "reviewCompareState.ts", "website.ts", "Bars.tsx", "useStacked.ts"].map((f) => `apps/web/src/features/marketing/${f}`),
+  // Marketing, all of it: the reputation loop (review asks, referrals and their credits, the Google
+  // reviews list, reviews on quotes, comparing with competitors), campaigns and their audiences,
+  // postcards, social posts, showcases, promo codes, lead sources and the website-visits analytics.
+  "apps/web/src/features/marketing",
+  // Subcontractors: their paperwork, sign-in access, offers, rates, pay and the year-end reports.
+  "apps/web/src/features/subs",
 ];
 
 /** Where t()/msg()/<T> text is read from. */

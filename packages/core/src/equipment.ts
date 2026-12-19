@@ -270,7 +270,7 @@ export function renewalChoices(kind: string, expiresOn: string | null, today: st
 /** "Ran out 3 days ago", "Runs out today", "Runs out tomorrow", "Runs out in 12 days", "Current", "Doesn't expire". */
 export function expirySummary(daysLeft: number | null, expiresOn: string | null): string {
   if (!expiresOn || daysLeft == null) return t("Doesn't expire");
-  if (daysLeft < 0) return daysLeft === -1 ? t("Ran out yesterday") : t("Ran out {count} days ago", { count: -daysLeft });
+  if (daysLeft < 0) return daysLeft === -1 ? t("Ran out yesterday") : t.plural(-daysLeft, { one: "Ran out {count} day ago", other: "Ran out {count} days ago" });
   if (daysLeft === 0) return t("Runs out today");
   if (daysLeft === 1) return t("Runs out tomorrow");
   return daysLeft <= 30 ? t("Runs out in {count} days", { count: daysLeft }) : t("Current");

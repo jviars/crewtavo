@@ -47,6 +47,7 @@ import {
 } from "./socialData";
 import { UsingChatGptPlan } from "@/features/apps/UsingChatGptPlan";
 import styles from "./Presence.module.css";
+import { msg, t, T } from "@/lib/i18n";
 
 export interface ComposerStart {
   source?: Source;
@@ -65,7 +66,7 @@ function zonedParts(at: Date, timeZone: string) {
 }
 
 function Stars({ n }: { n: number }) {
-  return <span className={styles.stars} role="img" aria-label={`${n} out of 5 stars`}><span className={styles.starsOn}>{"★".repeat(n)}</span><span className={styles.starsOff}>{"★".repeat(5 - n)}</span></span>;
+  return <span className={styles.stars} role="img" aria-label={t("{count} out of 5 stars", { count: n })}><span className={styles.starsOn}>{"★".repeat(n)}</span><span className={styles.starsOff}>{"★".repeat(5 - n)}</span></span>;
 }
 
 export function SocialComposer({ open, onClose, state, post, start }: { open: boolean; onClose: () => void; state: SocialState; post?: SocialPost | null; start?: ComposerStart | null }) {
@@ -180,8 +181,8 @@ export function SocialComposer({ open, onClose, state, post, start }: { open: bo
       rememberNetworks(wanted);
       // A last name on its own may be an everyday word, so it's saved, and said here as the composer closes.
       const warnings = res.warnings ?? [];
-      const check = warnings.length ? { description: `Check the caption: "${warnings.join('", "')}" may be a client's name. Captions never name clients.`, duration: 10_000 } : undefined;
-      toast.success(how === "draft" ? "Draft saved" : how === "now" ? `Posting to ${networkWords(networks)}` : "Post scheduled", check);
+      const check = warnings.length ? { description: t("Check the caption: \"{words}\" may be a client's name. Captions never name clients.", { words: warnings.join('", "') }), duration: 10_000 } : undefined;
+      toast.success(how === "draft" ? t("Draft saved") : how === "now" ? t("Posting to {networks}", { networks: networkWords(networks) }) : t("Post scheduled"), check);
       queryClient.invalidateQueries({ queryKey: socialKey(session.company.id) });
       onClose();
     },
@@ -217,12 +218,12 @@ export function SocialComposer({ open, onClose, state, post, start }: { open: bo
       } catch {
         return;
       }
-      const ok = await confirm({ title: "Post this now?", body: postNowWords(networks, notLive), confirmLabel: "Post now" });
+      const ok = await confirm({ title: t("Post this now?"), body: postNowWords(networks, notLive), confirmLabel: t("Post now") });
       if (ok) save.mutate("now");
       return;
     }
     const at = parseZonedTime(day, time, tz);
-    if (!at) return toast.error("Pick a date and time.");
+    if (!at) return toast.error(t("Pick a date and time."));
     save.mutate({ at: at.toISOString() });
   };
 
@@ -244,25 +245,25 @@ export function SocialComposer({ open, onClose, state, post, start }: { open: bo
     <>
       {/* Photos come first, so it doesn't open in the caption. */}
       {/* Share elsewhere opens over it and comes back to it: the composer stays open, with what's written. */}
-      <Dialog open={open} onClose={() => { if (!sharing) onClose(); }} size="lg" focusField={false} title={editing ? "Edit post" : "New post"} description={automatic ? "An automatic post of a 5-star review. Change its caption, where it goes or when." : undefined}>
+      <Dialog open={open} onClose={() => { if (!sharing) onClose(); }} size="lg" focusField={false} title={editing ? t("Edit post") : t("New post")} description={automatic ? t("An automatic post of a 5-star review. Change its caption, where it goes or when.") : undefined}>
         <form className="dialog-body stack" onSubmit={submit}>
           {!automatic && (
-            <div className="segmented" role="group" aria-label="What to post" style={{ justifySelf: "start" }}>
-              <button type="button" aria-pressed={source === "photos"} onClick={() => setSource("photos")}><Icon name="camera" size={14} />Photos</button>
-              <button type="button" aria-pressed={source === "review"} onClick={() => setSource("review")}><Icon name="star" size={14} />A review</button>
-              <button type="button" aria-pressed={source === "text"} onClick={() => setSource("text")}><Icon name="edit" size={14} />Just text</button>
+            <div className="segmented" role="group" aria-label={t("What to post")} style={{ justifySelf: "start" }}>
+              <button type="button" aria-pressed={source === "photos"} onClick={() => setSource("photos")}><Icon name="camera" size={14} />{t("Photos")}</button>
+              <button type="button" aria-pressed={source === "review"} onClick={() => setSource("review")}><Icon name="star" size={14} />{t("A review")}</button>
+              <button type="button" aria-pressed={source === "text"} onClick={() => setSource("text")}><Icon name="edit" size={14} />{t("Just text")}</button>
             </div>
           )}
 
           {source === "photos" && (
-            <section className={styles.dialogPart} aria-label="Photos">
+            <section className={styles.dialogPart} aria-label={t("Photos")}>
               <div className={styles.dialogHead}>
-                <span className="muted small">{picked.length} of {MAX_PHOTOS} at most. Check the photo doesn't show a house number, a car plate or people's faces.</span>
+                <span className="muted small">{t("{count} of {max} at most. Check the photo doesn't show a house number, a car plate or people's faces.", { count: picked.length, max: MAX_PHOTOS })}</span>
                 {takenOut && <span className="muted small" role="status">{takenOut}</span>}
                 {(jobs.length > 1 || job) && (
-                  <Select className="select" style={{ maxWidth: 260 }} aria-label="Job" value={job} onChange={(e) => setJob(e.target.value)}>
-                    <option value="">All jobs</option>
-                    {job && !jobs.some(([id]) => id === job) && <option value={job}>This job</option>}
+                  <Select className="select" style={{ maxWidth: 260 }} aria-label={t("Job")} value={job} onChange={(e) => setJob(e.target.value)}>
+                    <option value="">{t("All jobs")}</option>
+                    {job && !jobs.some(([id]) => id === job) && <option value={job}>{t("This job")}</option>}
                     {jobs.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                   </Select>
                 )}
@@ -272,7 +273,7 @@ export function SocialComposer({ open, onClose, state, post, start }: { open: bo
               ) : photos.error ? (
                 <ErrorState compact error={photos.error} onRetry={() => photos.refetch()} />
               ) : !allPhotos.length ? (
-                <EmptyState inline icon="camera" title="No photos are OK to share yet">Mark them on a job's or visit's photos.</EmptyState>
+                <EmptyState inline icon="camera" title={t("No photos are OK to share yet")}>{t("Mark them on a job's or visit's photos.")}</EmptyState>
               ) : (
                 <>
                   <div className="thumbs" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))" }}>
@@ -282,49 +283,49 @@ export function SocialComposer({ open, onClose, state, post, start }: { open: bo
                         <div key={p.id} className={styles.thumbCell}>
                           <div className="thumb">
                             {p.url && <img src={p.url} alt="" loading="lazy" />}
-                            <button type="button" className="thumb-pick" aria-pressed={on} disabled={!on && picked.length >= MAX_PHOTOS} aria-label={`Photo from ${p.job_number != null ? `job #${p.job_number}` : "a client"}, ${formatDate(p.visit_on ?? p.created_at)}`} onClick={() => toggle(p.id)}>
+                            <button type="button" className="thumb-pick" aria-pressed={on} disabled={!on && picked.length >= MAX_PHOTOS} aria-label={p.job_number != null ? t("Photo from job #{number}, {when}", { number: p.job_number, when: formatDate(p.visit_on ?? p.created_at) }) : t("Photo from a client, {when}", { when: formatDate(p.visit_on ?? p.created_at) })} onClick={() => toggle(p.id)}>
                               <span className="thumb-pick-badge"><Icon name="check" size={13} bold /></span>
                             </button>
                           </div>
-                          <span className={styles.thumbNote}>{p.job_number != null ? `Job #${p.job_number} · ` : ""}{photoDay(p, tz)}</span>
+                          <span className={styles.thumbNote}>{p.job_number != null ? t("Job #{number} · ", { number: p.job_number }) : ""}{photoDay(p, tz)}</span>
                         </div>
                       );
                     })}
                   </div>
-                  {photos.hasNextPage && <Button size="sm" variant="ghost" style={{ justifySelf: "start" }} loading={photos.isFetchingNextPage} onClick={() => photos.fetchNextPage()}>Load more</Button>}
+                  {photos.hasNextPage && <Button size="sm" variant="ghost" style={{ justifySelf: "start" }} loading={photos.isFetchingNextPage} onClick={() => photos.fetchNextPage()}>{t("Load more")}</Button>}
                 </>
               )}
             </section>
           )}
 
           {source === "review" && (
-            <section className={styles.dialogPart} aria-label="Reviews">
+            <section className={styles.dialogPart} aria-label={t("Reviews")}>
               {reviews.isPending ? (
                 <Skeleton height={64} />
               ) : reviews.error ? (
                 <ErrorState compact error={reviews.error} onRetry={() => reviews.refetch()} />
               ) : !allReviews.length && !automatic ? (
-                <EmptyState inline icon="star" title="No 4 or 5-star reviews with words yet">They come in from Google Business Profile.</EmptyState>
+                <EmptyState inline icon="star" title={t("No 4 or 5-star reviews with words yet")}>{t("They come in from Google Business Profile.")}</EmptyState>
               ) : (
                 <div className={styles.choices}>
-                  {automatic && <span className="muted small">An automatic post keeps its review. To share another one, make a new post.</span>}
-                  {pickedOutOfList && <span className="muted small">The review you picked is chosen: its card is in the preview below.</span>}
+                  {automatic && <span className="muted small">{t("An automatic post keeps its review. To share another one, make a new post.")}</span>}
+                  {pickedOutOfList && <span className="muted small">{t("The review you picked is chosen: its card is in the preview below.")}</span>}
                   {shownReviews.map((r) => {
                     const blocked = !r.card_ok || r.mentions_client || automatic;
                     return (
                       <label key={r.id} ref={review === r.id ? pickedReviewRef : undefined} className={`card-row choice-row${review === r.id ? " picked" : ""}`} style={{ cursor: automatic ? "default" : blocked ? "not-allowed" : "pointer", alignItems: "flex-start" }}>
                         {!automatic && <input type="radio" name="social-review" checked={review === r.id} disabled={blocked} onChange={() => setReview(r.id)} />}
                         <span className="grow stack-sm" style={{ gap: 2, minWidth: 0 }}>
-                          <span className={styles.choiceHead}><strong>{r.name ?? "A Google user"}</strong><Stars n={r.rating} /><span className="muted small">{formatDate(r.posted_at)}</span>{r.posted_on && <span className="chip">Posted {formatDate(r.posted_on)}</span>}</span>
+                          <span className={styles.choiceHead}><strong>{r.name ?? t("A Google user")}</strong><Stars n={r.rating} /><span className="muted small">{formatDate(r.posted_at)}</span>{r.posted_on && <span className="chip">{t("Posted {when}", { when: formatDate(r.posted_on) })}</span>}</span>
                           <ReviewWords text={r.comment ?? ""} />
-                          {!r.card_ok && <span className="muted small">This review has characters the card can't show yet.</span>}
-                          {r.card_ok && r.card_drops_emoji && <span className="muted small">The card leaves out its emoji.</span>}
-                          {r.card_ok && r.mentions_client && <span className="muted small">This review names the client or their street, so it isn't offered as a card.</span>}
+                          {!r.card_ok && <span className="muted small">{t("This review has characters the card can't show yet.")}</span>}
+                          {r.card_ok && r.card_drops_emoji && <span className="muted small">{t("The card leaves out its emoji.")}</span>}
+                          {r.card_ok && r.mentions_client && <span className="muted small">{t("This review names the client or their street, so it isn't offered as a card.")}</span>}
                         </span>
                       </label>
                     );
                   })}
-                  {reviews.hasNextPage && !automatic && <Button size="sm" variant="ghost" style={{ justifySelf: "start" }} loading={reviews.isFetchingNextPage} onClick={() => reviews.fetchNextPage()}>Load more</Button>}
+                  {reviews.hasNextPage && !automatic && <Button size="sm" variant="ghost" style={{ justifySelf: "start" }} loading={reviews.isFetchingNextPage} onClick={() => reviews.fetchNextPage()}>{t("Load more")}</Button>}
                 </div>
               )}
             </section>
@@ -332,46 +333,48 @@ export function SocialComposer({ open, onClose, state, post, start }: { open: bo
 
           {(source === "review" ? Boolean(review) : pickedPhotos.length > 0) && (
             <section className={styles.dialogPart} aria-labelledby="post-preview">
-              <h3 id="post-preview" className={styles.dialogLabel}>Preview</h3>
+              <h3 id="post-preview" className={styles.dialogLabel}>{t("Preview")}</h3>
               {source === "review" ? (
                 <>
-                  {card.isPending ? <Skeleton width={220} height={220} radius={8} /> : card.data ? <img className={styles.cardPreview} src={card.data} alt="The review's card, as it posts" /> : <ErrorState compact error={card.error} onRetry={() => card.refetch()} />}
-                  {allReviews.find((r) => r.id === review)?.card_drops_emoji && <span className="muted small">The card leaves out the review's emoji: its font can't draw them.</span>}
+                  {card.isPending ? <Skeleton width={220} height={220} radius={8} /> : card.data ? <img className={styles.cardPreview} src={card.data} alt={t("The review's card, as it posts")} /> : <ErrorState compact error={card.error} onRetry={() => card.refetch()} />}
+                  {allReviews.find((r) => r.id === review)?.card_drops_emoji && <span className="muted small">{t("The card leaves out the review's emoji: its font can't draw them.")}</span>}
                 </>
               ) : (
                 <>
                   <PhotoPreview photos={pickedPhotos} instagram={networks.includes("instagram")} onRemove={(id) => setPicked((now) => now.filter((x) => x !== id))} />
-                  {networks.includes("google") && pickedPhotos.length > 1 && <span className="muted small">{GOOGLE_FIRST_PHOTO}</span>}
+                  {networks.includes("google") && pickedPhotos.length > 1 && <span className="muted small">{t(GOOGLE_FIRST_PHOTO)}</span>}
                 </>
               )}
             </section>
           )}
 
-          <section className={styles.dialogPart} aria-label="Caption">
+          <section className={styles.dialogPart} aria-label={t("Caption")}>
             <label className="field">
-              <span>{source === "text" ? "What to post" : "Caption"}</span>
-              <textarea className="textarea" style={{ minHeight: 110 }} value={caption} maxLength={2200} onChange={(e) => { setCaption(e.target.value); setCaptionBy("person"); }} placeholder={source === "text" ? "Booking spring cleanups now. Reply to get on the list." : "A few friendly words about the work."} />
+              <span>{source === "text" ? t("What to post") : t("Caption")}</span>
+              <textarea className="textarea" style={{ minHeight: 110 }} value={caption} maxLength={2200} onChange={(e) => { setCaption(e.target.value); setCaptionBy("person"); }} placeholder={source === "text" ? t("Booking spring cleanups now. Reply to get on the list.") : t("A few friendly words about the work.")} />
             </label>
             <div className={styles.inline}>
-              <Button size="sm" icon="sparkle" loading={suggest.isPending} disabled={!aiOn || (source === "photos" && !picked.length) || (source === "review" && !review)} onClick={() => suggest.mutate()}>{caption.trim() ? "Rewrite" : "Suggest a caption"}</Button>
+              <Button size="sm" icon="sparkle" loading={suggest.isPending} disabled={!aiOn || (source === "photos" && !picked.length) || (source === "review" && !review)} onClick={() => suggest.mutate()}>{caption.trim() ? t("Rewrite") : t("Suggest a caption")}</Button>
               <span className="muted small grow" style={{ textAlign: "right", whiteSpace: "nowrap" }}>{caption.length.toLocaleString("en-US")} / {limit.toLocaleString("en-US")}</span>
             </div>
             <UsingChatGptPlan />
             {!aiOn && (
               <span className="muted small">
-                {canAddKey ? <><Link to="/apps">Add a Claude or OpenAI key in Apps</Link> to draft captions.</> : "An admin can add a Claude or OpenAI key on the Apps page to draft captions."}
+                {canAddKey ? <T text="<link>Add a Claude or OpenAI key in Apps</link> to draft captions." link={(inner) => <Link to="/apps">{inner}</Link>} /> : t("An admin can add a Claude or OpenAI key on the Apps page to draft captions.")}
               </span>
             )}
             {problems.map((p) => <span key={`${p.network}-${p.kind}`} className="field-error">{captionProblemWords(p)}</span>)}
-            {noCaption && <span className="muted small">{GOOGLE_NEEDS_CAPTION} Write one, or leave Google off.</span>}
-            <span className="muted small">Captions never name clients or addresses.</span>
+            {noCaption && <span className="muted small">{t(GOOGLE_NEEDS_CAPTION)} {t("Write one, or leave Google off.")}</span>}
+            <span className="muted small">{t("Captions never name clients or addresses.")}</span>
           </section>
 
           <fieldset className={styles.dialogFieldset}>
-            <legend>Where it posts</legend>
+            <legend>{t("Where it posts")}</legend>
             {dropped.length > 0 && (
               <span className="muted small" role="status">
-                {networkWords(dropped.map((d) => d.network))} {dropped.length === 1 ? "was" : "were"} taken off this post: {dropped[0]!.reason}
+                {dropped.length === 1
+                  ? t("{networks} was taken off this post: {reason}", { networks: networkWords(dropped.map((d) => d.network)), reason: dropped[0]!.reason })
+                  : t("{networks} were taken off this post: {reason}", { networks: networkWords(dropped.map((d) => d.network)), reason: dropped[0]!.reason })}
               </span>
             )}
             {choices.map((c) => (
@@ -386,19 +389,19 @@ export function SocialComposer({ open, onClose, state, post, start }: { open: bo
               </label>
             ))}
             {notLive && (
-              <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">Posts stay hidden from the public until your Meta app is Live.</div></div>
+              <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{t("Posts stay hidden from the public until your Meta app is Live.")}</div></div>
             )}
           </fieldset>
 
-          <section className={styles.dialogPart} aria-label="When">
-            <div className="segmented" role="group" aria-label="When it posts" style={{ justifySelf: "start" }}>
-              <button type="button" aria-pressed={when === "now"} onClick={() => setWhen("now")}>Post now</button>
-              <button type="button" aria-pressed={when === "schedule"} onClick={() => setWhen("schedule")}>Schedule</button>
+          <section className={styles.dialogPart} aria-label={t("When")}>
+            <div className="segmented" role="group" aria-label={t("When it posts")} style={{ justifySelf: "start" }}>
+              <button type="button" aria-pressed={when === "now"} onClick={() => setWhen("now")}>{t("Post now")}</button>
+              <button type="button" aria-pressed={when === "schedule"} onClick={() => setWhen("schedule")}>{t("Schedule")}</button>
             </div>
             {when === "schedule" && (
               <div className={styles.when}>
-                <label className="field"><span>Date</span><input className="input" type="date" value={day} onChange={(e) => setDay(e.target.value)} required /></label>
-                <label className="field"><span>Time</span><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} required /></label>
+                <label className="field"><span>{t("Date")}</span><input className="input" type="date" value={day} onChange={(e) => setDay(e.target.value)} required /></label>
+                <label className="field"><span>{t("Time")}</span><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} required /></label>
                 <span className={styles.whenZone}>{timeZoneWords(tz)}</span>
               </div>
             )}
@@ -407,17 +410,17 @@ export function SocialComposer({ open, onClose, state, post, start }: { open: bo
           {unreachable && (
             <div className="callout callout-warning">
               <Icon name="alert" size={16} />
-              <div className="grow">Crewtavo's address isn't public, so Meta and Google can't fetch the pictures. Save it as a draft, or use Share elsewhere. Words alone can still post.</div>
+              <div className="grow">{t("Crewtavo's address isn't public, so Meta and Google can't fetch the pictures. Save it as a draft, or use Share elsewhere. Words alone can still post.")}</div>
             </div>
           )}
           <div ref={errorRef} style={{ scrollMarginBottom: 96 }}>
             <FormError error={shownError} />
           </div>
           <div className="form-actions">
-            <Button variant="ghost" icon="share" disabled={source === "photos" ? !picked.length : source === "review" ? !review : !caption.trim()} onClick={() => setSharing(true)}>Share elsewhere</Button>
+            <Button variant="ghost" icon="share" disabled={source === "photos" ? !picked.length : source === "review" ? !review : !caption.trim()} onClick={() => setSharing(true)}>{t("Share elsewhere")}</Button>
             <span className="grow" />
-            <Button loading={save.isPending && save.variables === "draft"} disabled={source === "photos" ? !picked.length : source === "review" ? !review : !caption.trim()} onClick={() => save.mutate("draft")}>Save draft</Button>
-            <Button type="submit" variant="primary" loading={dryRun.isPending || (save.isPending && save.variables !== "draft")} disabled={!ready}>{when === "now" ? "Post now" : "Schedule post"}</Button>
+            <Button loading={save.isPending && save.variables === "draft"} disabled={source === "photos" ? !picked.length : source === "review" ? !review : !caption.trim()} onClick={() => save.mutate("draft")}>{t("Save draft")}</Button>
+            <Button type="submit" variant="primary" loading={dryRun.isPending || (save.isPending && save.variables !== "draft")} disabled={!ready}>{when === "now" ? t("Post now") : t("Schedule post")}</Button>
           </div>
         </form>
       </Dialog>
@@ -438,16 +441,16 @@ function ReviewWords({ text }: { text: string }) {
   return (
     <span className="small pre-wrap">
       {long && !all ? `${text.slice(0, 200).trimEnd()}…` : text}
-      {long && <>{" "}<button type="button" className="link-btn small" onClick={(e) => { e.preventDefault(); setAll(!all); }}>{all ? "Less" : "More"}</button></>}
+      {long && <>{" "}<button type="button" className="link-btn small" onClick={(e) => { e.preventDefault(); setAll(!all); }}>{all ? t("Less") : t("More")}</button></>}
     </span>
   );
 }
 
 /** Under the preview of a photo Instagram pads, and of a carousel's. */
-export const INSTAGRAM_PHOTO_PADDED = "Instagram gets this photo padded to fit, never cropped.";
-export const INSTAGRAM_CAROUSEL_PADDED = "Instagram shows a carousel's photos square, so they're padded to fit, never cropped.";
+export const INSTAGRAM_PHOTO_PADDED = msg("Instagram gets this photo padded to fit, never cropped.");
+export const INSTAGRAM_CAROUSEL_PADDED = msg("Instagram shows a carousel's photos square, so they're padded to fit, never cropped.");
 /** Under several photos with Google ticked: a Business Profile post carries one photo. */
-export const GOOGLE_FIRST_PHOTO = "Google Business Profile shows only the first photo.";
+export const GOOGLE_FIRST_PHOTO = msg("Google Business Profile shows only the first photo.");
 
 /**
  * The photos as they post. With Instagram, as Instagram gets them: one photo outside its shapes (4:5
@@ -474,11 +477,11 @@ function PhotoPreview({ photos, instagram, onRemove }: { photos: Array<Pick<Shar
         {photos.map((p, i) => (
           <div key={p.id} className="thumb" style={{ height: 150, aspectRatio: frame(p) ?? ratios[p.id] ?? 1, background: instagram ? pad : "var(--fill-2)", borderRadius: 8, flex: "none", display: "grid", placeItems: "center" }}>
             {p.url && <img src={p.url} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain" }} onLoad={(e) => { const img = e.currentTarget; setRatios((now) => ({ ...now, [p.id]: img.naturalWidth / img.naturalHeight })); }} />}
-            <button type="button" className="thumb-x" aria-label={`Take photo ${i + 1} off this post`} onClick={() => onRemove(p.id)}><Icon name="x" size={12} bold /></button>
+            <button type="button" className="thumb-x" aria-label={t("Take photo {number} off this post", { number: i + 1 })} onClick={() => onRemove(p.id)}><Icon name="x" size={12} bold /></button>
           </div>
         ))}
       </div>
-      {padded && <span className="muted small">{photos.length > 1 ? INSTAGRAM_CAROUSEL_PADDED : INSTAGRAM_PHOTO_PADDED}</span>}
+      {padded && <span className="muted small">{photos.length > 1 ? t(INSTAGRAM_CAROUSEL_PADDED) : t(INSTAGRAM_PHOTO_PADDED)}</span>}
     </div>
   );
 }

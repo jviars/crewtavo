@@ -10,6 +10,7 @@ import { formatMoney } from "@/lib/format";
 import { paperworkChip, type PaperworkRow } from "./paperwork";
 import { barMoney, initials, monthLabel, monthName, PAPER_SHORT, paperTone, tileColor, type MonthFigure } from "./subFigures";
 import styles from "./Subs.module.css";
+import { t } from "@/lib/i18n";
 
 /** Where the list's table turns into the app's inbox rows and the sub's page stacks (base.css .two-col). */
 const NARROW = "(max-width: 900px)";
@@ -38,8 +39,8 @@ export function PaperDots({ statuses }: { statuses: readonly PaperworkRow[] }) {
         return (
           <span key={p.requirement} className={styles.paper} data-tone={tone}>
             <i aria-hidden="true" />
-            {PAPER_SHORT[p.requirement ?? ""] ?? p.requirement}
-            {p.kind === "wc_exemption" && tone === "ok" && <small>Exempt</small>}
+            {PAPER_SHORT[p.requirement ?? ""] ? t(PAPER_SHORT[p.requirement ?? ""]) : p.requirement}
+            {p.kind === "wc_exemption" && tone === "ok" && <small>{t("Exempt")}</small>}
             <span className="sr-only">: {paperworkChip(p).label}</span>
           </span>
         );
@@ -55,9 +56,15 @@ export function PaperDots({ statuses }: { statuses: readonly PaperworkRow[] }) {
 export function MonthBars({ months, now, label, jobs, tall }: { months: readonly MonthFigure[]; now: number | null; label: string; jobs?: boolean; tall?: boolean }) {
   const max = Math.max(0, ...months.map((m) => m.amount));
   const top = months.findIndex((m) => m.amount === max && max > 0);
-  const said = months.map((m, i) => (m.amount > 0 ? `${monthName(i)} ${formatMoney(m.amount)}${jobs ? `, ${m.jobs} ${m.jobs === 1 ? "job" : "jobs"}` : ""}` : null)).filter(Boolean);
+  const said = months.map((m, i) => (m.amount > 0
+    ? jobs
+      ? t("{month} {amount}, {jobs}", { month: monthName(i), amount: formatMoney(m.amount), jobs: t.plural(m.jobs, { one: "{count} job", other: "{count} jobs" }) })
+      : t("{month} {amount}", { month: monthName(i), amount: formatMoney(m.amount) })
+    : null)).filter(Boolean);
   return (
-    <div className={styles.months} data-tall={tall || undefined} role="img" aria-label={`${label}: ${said.length ? said.join("; ") : "nothing paid yet"}${now != null ? `. ${monthName(now)} so far.` : ""}`}>
+    <div className={styles.months} data-tall={tall || undefined} role="img" aria-label={now != null
+        ? t("{label}: {amounts}. {month} so far.", { label, amounts: said.length ? said.join("; ") : t("nothing paid yet"), month: monthName(now) })
+        : t("{label}: {amounts}", { label, amounts: said.length ? said.join("; ") : t("nothing paid yet") })}>
       {months.map((m, i) => (
         <div key={i} className={styles.month} aria-hidden="true">
           <span className={styles.monthBar}>
