@@ -30,6 +30,7 @@
     "./formulas": "./src/formulas.ts",
     "./roles": "./src/roles.ts",
     "./chat": "./src/chat.ts",
+    "./starterWords": "./src/starterWords.ts",
     "./chatField": "./src/chatField.ts",
     "./chatContent": "./src/chatContent.ts",
     "./chatEmoji": "./src/chatEmoji.ts",

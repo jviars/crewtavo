@@ -9,6 +9,7 @@
  * only messages they can read. Tapping one opens it in its channel (?message=).
  */
 import { formatDate } from "@/lib/format";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -229,7 +230,7 @@ export function SearchPanel({ state }: { state: ChatState | undefined }) {
       .map((x): MenuEntry => ({
         label: x.name,
         lead: <Avatar name={x.name} color={x.avatar_color} photo={x.avatar_url} size={20} />,
-        end: x.role_label,
+        end: starterWords(x.role_label, t),
         checked: search.from === x.id,
         onSelect: () => setSearch({ from: x.id }, { replace: false }),
       })),

@@ -7,6 +7,20 @@
 import type { Catalog } from "../index";
 
 export default {
+  // starterWords.ts: a new business's starter roles and team chat's starter topics, shown in the
+  // reader's language while still as the database wrote them. "Capataz" for the Foreman role, since
+  // the Crew lead level ("Jefe de cuadrilla") sits beside it in the same role picker.
+  "General manager": "Gerente general",
+  "Office manager": "Gerente de oficina",
+  "Operations manager": "Gerente de operaciones",
+  "Foreman": "Capataz",
+  "Employee": "Empleado",
+  "News from the office for the whole team.": "Noticias de la oficina para todo el equipo.",
+  "Anything for the whole team.": "Lo que sea para todo el equipo.",
+  "Scheduling, quotes and billing.": "Agenda, cotizaciones y facturación.",
+  "Everything for {name}.": "Todo lo de {name}.",
+  // The chat channel list's spoken label (ChatPage.tsx): "#general, 2 mentions", "#office, unread".
+  "channel::unread": "sin leer",
   // chat.ts: name colors and who a new channel is for
   "Amber": "Ámbar",
   "Orange": "Naranja",

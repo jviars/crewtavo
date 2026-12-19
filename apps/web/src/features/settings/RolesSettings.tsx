@@ -5,6 +5,7 @@
  */
 import { adminLevel, LEVEL_PERMISSIONS, LEVEL_SUMMARY, PERMISSIONS, ROLE_LABELS, STAFF, type Permission, type Role } from "@crewtavo/core/roles";
 import { formatBytes } from "@crewtavo/core/storage";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -64,7 +65,7 @@ export function RolesSettings() {
   const rows = useListAnimation<HTMLUListElement>();
   const askDelete = async (r: CompanyRole) => {
     const n = count(r.id);
-    if (await confirm({ title: t("Delete “{name}”?", { name: r.name }), body: n ? t.plural(n, { one: "{count} person has this role.", other: "{count} people have this role." }) + " " + t("They keep {role} access.", { role: t(ROLE_LABELS[r.base_role]) }) : undefined, confirmLabel: t("Delete role"), danger: true })) remove.mutate(r.id);
+    if (await confirm({ title: t("Delete “{name}”?", { name: starterWords(r.name, t) }), body: n ? t.plural(n, { one: "{count} person has this role.", other: "{count} people have this role." }) + " " + t("They keep {role} access.", { role: t(ROLE_LABELS[r.base_role]) }) : undefined, confirmLabel: t("Delete role"), danger: true })) remove.mutate(r.id);
   };
 
   return (
@@ -86,7 +87,7 @@ export function RolesSettings() {
                 <RelatedRow
                   key={r.id}
                   onClick={() => setEditing(r)}
-                  title={r.name}
+                  title={starterWords(r.name, t)}
                   detail={t("{role} access", { role: t(ROLE_LABELS[r.base_role]) })}
                   sub={[
                     // Who has it and what it includes as one run of words, so a long line wraps as words, not around a dot.
@@ -96,8 +97,8 @@ export function RolesSettings() {
                   ]}
                   actions={
                     <Menu
-                      label={t("More for {name}", { name: r.name })}
-                      title={r.name}
+                      label={t("More for {name}", { name: starterWords(r.name, t) })}
+                      title={starterWords(r.name, t)}
                       triggerClassName="btn btn-sm btn-ghost btn-icon"
                       items={[
                         { label: t("Edit role"), icon: "edit", kbd: "E", onSelect: () => setEditing(r) },
@@ -201,7 +202,7 @@ export function RoleDialog({ role, existing, storage, onClose }: { role: Company
   };
 
   return (
-    <Dialog open onClose={onClose} title={role ? t("Edit {name}", { name: role.name }) : t("New role")} size="lg">
+    <Dialog open onClose={onClose} title={role ? t("Edit {name}", { name: starterWords(role.name, t) }) : t("New role")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(grants ? password : ""); setPassword(""); }}>
         <div className="role-edit">
           <div className="role-edit-side">

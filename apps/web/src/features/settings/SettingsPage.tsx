@@ -8,6 +8,7 @@
  * Phone (Mobile-Business.dc.html, Settings): a grouped list with your profile at the top and a search,
  * each section a screen of its own with a back button to the list.
  */
+import { starterWords } from "@crewtavo/core/starterWords";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -251,7 +252,7 @@ function SettingsIndex({ session, groups }: { session: Session; groups: ReturnTy
             <span className="avatar" style={{ background: profile.color || "var(--avatar)" }}><Face name={profile.full_name || profile.email} photo={profile.avatar_url} /></span>
             <span className="settings-me-text">
               <span className="settings-me-name">{profile.full_name || profile.email}</span>
-              <span className="settings-me-sub">{session.roleName} · {t("Your profile")}</span>
+              <span className="settings-me-sub">{starterWords(session.roleName, t)} · {t("Your profile")}</span>
             </span>
             <Icon name="chevronRight" size={16} />
           </Link>

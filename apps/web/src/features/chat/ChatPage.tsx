@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link, NavLink, useMatch, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { EVERYONE_TOKEN, roleToken, TAVO_NAME, TAVO_TOKEN, userToken } from "@crewtavo/core/chat";
 import { chatFileKind } from "@crewtavo/core/chatContent";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { hasRole, can, useSession } from "@/lib/session";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -180,7 +181,7 @@ function ChannelList({ state, current, threadsView }: { state: ChatState | undef
     const map = new Map<string, { name: string; order: number; channels: ChatChannel[] }>();
     for (const c of channels) {
       if (c.kind === "direct") continue;
-      const name = c.archived ? t("Archived") : c.category;
+      const name = c.archived ? t("Archived") : starterWords(c.category, t);
       const g = map.get(name) ?? { name, order: c.archived ? Number.MAX_SAFE_INTEGER : c.position, channels: [] };
       g.order = Math.min(g.order, c.archived ? Number.MAX_SAFE_INTEGER : c.position);
       g.channels.push(c);
@@ -239,13 +240,13 @@ function ChannelList({ state, current, threadsView }: { state: ChatState | undef
                     to={`/chat/${c.id}`}
                     className={muted ? `${s.channel} ${n.muted}` : s.channel}
                     data-unread={unread || undefined}
-                    aria-label={`${channelLabel(c)}${c.mentions ? `, ${c.mentions} ${c.mentions === 1 ? "mention" : "mentions"}` : c.unread ? ", unread" : ""}${waiting.get(c.id) ? `, ${t.plural(waiting.get(c.id)!, { one: "{count} message waiting for signal", other: "{count} messages waiting for signal" })}` : ""}`}
+                    aria-label={`${channelLabel(c)}${c.mentions ? `, ${t.plural(c.mentions, { one: "{count} mention", other: "{count} mentions" })}` : c.unread ? `, ${t("unread", { context: "channel" })}` : ""}${waiting.get(c.id) ? `, ${t.plural(waiting.get(c.id)!, { one: "{count} message waiting for signal", other: "{count} messages waiting for signal" })}` : ""}`}
                   >
                     <span className={s.hash} aria-hidden="true"><ChannelIcon channel={c} size={14} /></span>
                     <span className={s.channelText}>
-                      <span className={s.channelName}>{c.name}</span>
+                      <span className={s.channelName}>{c.kind === "announcement" ? starterWords(c.name, t) : c.name}</span>
                       {/* On a phone: what the channel is for under its name. */}
-                      <span className={s.channelSub}>{[readOnly || !c.can_post ? t("Read only") : null, c.topic].filter(Boolean).join(" · ")}</span>
+                      <span className={s.channelSub}>{[readOnly || !c.can_post ? t("Read only") : null, c.topic && starterWords(c.topic, t)].filter(Boolean).join(" · ")}</span>
                     </span>
                     <span className={s.channelEnd}>
                       {c.last_message_at && <time className={s.channelTime} dateTime={c.last_message_at}>{listTime(c.last_message_at)}</time>}
@@ -369,7 +370,7 @@ function Conversation({ channel, state, around, thread, membersOpen, onToggleMem
     const tavo = tavoOn ? [{ kind: "tavo" as const, label: TAVO_NAME, token: TAVO_TOKEN, hint: t("AI assistant") }] : [];
     const people = (members.data ?? [])
       .filter((m) => m.id !== me)
-      .map((m) => ({ kind: "user" as const, label: m.name, token: userToken(m.id), avatar: m.avatar_color, photo: m.avatar_url, hint: m.role_label, status: statuses.get(m.id) }));
+      .map((m) => ({ kind: "user" as const, label: m.name, token: userToken(m.id), avatar: m.avatar_color, photo: m.avatar_url, hint: starterWords(m.role_label, t), status: statuses.get(m.id) }));
     // A direct conversation's mentions are of its people only, and Tavo.
     if (isDirect) return [...people, ...tavo];
     const roles = state.roles
@@ -446,9 +447,9 @@ function Conversation({ channel, state, around, thread, membersOpen, onToggleMem
           )}
         </div>
         {channel.can_manage ? (
-          <button type="button" className={s.convTopic} onClick={() => setTopicOpen(true)} title={t("Change the topic")}>{channel.topic || t("Add a topic")}</button>
+          <button type="button" className={s.convTopic} onClick={() => setTopicOpen(true)} title={t("Change the topic")}>{channel.topic ? starterWords(channel.topic, t) : t("Add a topic")}</button>
         ) : (
-          channel.topic && <p className={s.convTopic}>{channel.topic}</p>
+          channel.topic && <p className={s.convTopic}>{starterWords(channel.topic, t)}</p>
         )}
         <div className={s.convTools}>
           <button
@@ -504,7 +505,7 @@ function Conversation({ channel, state, around, thread, membersOpen, onToggleMem
               ) : (
                 <>
                   <h2>{t("Welcome to {channel}", { channel: channelLabel(channel) })}</h2>
-                  <p>{t("This is the start of {channel}.", { channel: channelLabel(channel) })}{channel.topic ? ` ${channel.topic}` : ""}</p>
+                  <p>{t("This is the start of {channel}.", { channel: channelLabel(channel) })}{channel.topic ? ` ${starterWords(channel.topic, t)}` : ""}</p>
                 </>
               )}
             </div>

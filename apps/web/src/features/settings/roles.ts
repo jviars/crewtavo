@@ -1,5 +1,6 @@
 /** Company roles (custom + built-in) for pickers: one value per choice, "role:<id>" or "level:<access level>". */
 import { adminLevel, ROLE_LABELS, STAFF, type Permission, type Role } from "@crewtavo/core/roles";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { useQuery } from "@tanstack/react-query";
 import { supabase, unwrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -23,7 +24,7 @@ export interface RoleChoice { value: string; label: string; group: "custom" | "b
  */
 export function roleChoices(roles: CompanyRole[] | undefined, viewerIsOwner: boolean): RoleChoice[] {
   return [
-    ...(roles ?? []).map((r) => ({ value: `role:${r.id}`, label: r.name, group: "custom" as const })),
+    ...(roles ?? []).map((r) => ({ value: `role:${r.id}`, label: starterWords(r.name, t), group: "custom" as const })),
     ...STAFF.filter((r) => r !== "owner" || viewerIsOwner).map((r) => ({ value: `level:${r}`, label: t(ROLE_LABELS[r]), group: "builtin" as const })),
   ];
 }
@@ -49,5 +50,6 @@ export function givesAdmin(choice: string, roles: CompanyRole[] | undefined): bo
 }
 
 export function roleName(member: { role: Role; role_id?: string | null }, roles: CompanyRole[] | undefined): string {
-  return (member.role_id && roles?.find((r) => r.id === member.role_id)?.name) || t(ROLE_LABELS[member.role]);
+  const custom = member.role_id && roles?.find((r) => r.id === member.role_id)?.name;
+  return custom ? starterWords(custom, t) : t(ROLE_LABELS[member.role]);
 }

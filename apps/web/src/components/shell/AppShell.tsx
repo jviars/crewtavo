@@ -1,4 +1,5 @@
 import { isPlaceholderEmail } from "@crewtavo/core/email";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useNavigation, useNavigationType, useViewTransitionState } from "react-router-dom";
@@ -365,7 +366,7 @@ export function AppShell() {
     {
       label: myName,
       lead: <span className="avatar account-face" style={{ background: session.profile.color || "var(--avatar)" }}><Face name={session.profile.full_name || shownEmail} photo={session.profile.avatar_url} /></span>,
-      description: [session.roleName, session.company.name].filter(Boolean).join(" · "),
+      description: [starterWords(session.roleName, t), session.company.name].filter(Boolean).join(" · "),
       title: t("Your profile"),
       onSelect: () => navigate("/settings?tab=profile"),
     },

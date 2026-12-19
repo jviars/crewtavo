@@ -6,6 +6,7 @@ import { browserOrSpanish, t } from "@/lib/i18n";
 const chatLocale = () => browserOrSpanish() ?? dateLocale();
 import type { CSSProperties } from "react";
 import { TAVO_NAME, type ChatColor, type ChatTavo } from "@crewtavo/core/chat";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { Icon } from "@/components/ui/Icon";
 import { Face } from "@/components/ui/Avatar";
 import type { ChatChannel } from "./data";
@@ -33,7 +34,8 @@ export function ChannelIcon({ channel, size = 20 }: { channel: Pick<ChatChannel,
 }
 
 /** "#north-crew", "Announcements", or a direct conversation's people ("Marcus, Tyler and Sam"). */
-export const channelLabel = (channel: Pick<ChatChannel, "kind" | "name">) => (channel.kind === "text" ? `#${channel.name}` : channel.name);
+export const channelLabel = (channel: Pick<ChatChannel, "kind" | "name">) =>
+  channel.kind === "text" ? `#${channel.name}` : channel.kind === "announcement" ? starterWords(channel.name, t) : channel.name;
 
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 

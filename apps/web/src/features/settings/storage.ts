@@ -13,7 +13,8 @@
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { fileSettings, formatBytes, GB, isVideoRefusal, MOST_DOLLARS, STORAGE_WARN_AT, storageMonthlyCost, type FileSettings, type StorageLimitMode } from "@crewtavo/core/storage";
 import type { RailwayPlan, StorageBackend } from "@crewtavo/core/hosting";
-import { ROLE_LABELS, type Role } from "@crewtavo/core/roles";
+import type { Role } from "@crewtavo/core/roles";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, supabase, unwrap } from "@/lib/api";
@@ -305,13 +306,11 @@ export function dbPersonName(userId: string | null, name: string): string {
 
 /**
  * A role's name in the people list: a custom role's is as the company typed it, but a built-in
- * level's is the database's English label (storage_level_label), which translates. A custom role
- * typed exactly as a level's label reads as that label, as a typed document line does (es/lines.ts).
+ * level's is the database's English label (storage_level_label), which translates, and so does a
+ * starter role's while still as the database named it (core starterWords.ts). A custom role typed
+ * exactly as a level's label reads as that label, as a typed document line does (es/lines.ts).
  */
-const LEVEL_LABELS = new Set(Object.values(ROLE_LABELS));
-export function dbRoleName(roleName: string): string {
-  return LEVEL_LABELS.has(roleName) ? t(roleName) : roleName;
-}
+export const dbRoleName = (roleName: string): string => starterWords(roleName, t);
 
 /** Someone an owner can give a limit of their own: on the team now, and not an owner or a sub (whose uploads are never refused). */
 export const limitable = (p: Pick<StoragePerson, "user_id" | "role">) => Boolean(p.user_id && p.role && p.role !== "owner" && p.role !== "subcontractor");

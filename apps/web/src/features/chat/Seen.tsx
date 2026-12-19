@@ -5,6 +5,7 @@
  * group). From how far each person has read (routes/chatSeen.ts), kept current by `seen` events.
  */
 import { useQuery } from "@tanstack/react-query";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { useMemo, useState, type ReactNode } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
@@ -105,7 +106,7 @@ function SeenDialog({ message, onClose }: { message: ChatMessage; onClose: () =>
                 <li key={person.id} className={sn.person} data-not-yet="">
                   <Avatar name={person.name} color={person.avatar_color} photo={person.avatar_url} size={28} />
                   <span className={sn.name}>{person.name}</span>
-                  <span className={sn.when}>{person.role_label}</span>
+                  <span className={sn.when}>{starterWords(person.role_label, t)}</span>
                 </li>
               ))}
             </ul>
