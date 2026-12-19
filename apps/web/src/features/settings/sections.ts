@@ -9,7 +9,7 @@ import type { IconName } from "@/components/ui/Icon";
 import { msg, t } from "@/lib/i18n";
 import { can, hasRole, isSub, type Session } from "@/lib/session";
 
-export type SettingsTab = "profile" | "company" | "payments" | "schedule" | "address" | "hosting" | "storage" | "team" | "roles" | "crews" | "zones" | "sales-areas" | "prices" | "memberships" | "templates" | "contracts" | "checklists" | "custom-fields" | "client-notifications" | "email" | "calendars" | "assistants" | "api" | "maps" | "data" | "license" | "weather";
+export type SettingsTab = "profile" | "booking-link" | "company" | "payments" | "schedule" | "address" | "hosting" | "storage" | "team" | "roles" | "crews" | "zones" | "sales-areas" | "prices" | "memberships" | "templates" | "contracts" | "checklists" | "custom-fields" | "client-notifications" | "email" | "calendars" | "assistants" | "api" | "maps" | "data" | "license" | "weather";
 export type SettingsItem = { label: string; icon: IconName; keywords: string } & ({ tab: SettingsTab } | { to: string });
 
 export function settingsGroups(session: Session): Array<{ title: string; items: SettingsItem[] }> {
@@ -26,7 +26,14 @@ export function settingsGroups(session: Session): Array<{ title: string; items: 
   if (isSub(session)) return [{ title: msg("You"), items: [profile] }];
 
   const groups: Array<{ title: string; items: Array<SettingsItem | false | undefined> }> = [
-    { title: msg("You"), items: [profile] },
+    {
+      title: msg("You"),
+      items: [
+        profile,
+        // Your own link for anyone to book time with you (routes/meetings.ts LINK_ROLES): not field crew.
+        hasRole(session, "admin", "office", "estimator", "crew_lead") && { tab: "booking-link", label: t("Booking link"), icon: "link", keywords: "booking link book a time with me my calendar appointments meeting scheduling link calendly appointment page share my availability free times" },
+      ],
+    },
     {
       title: t("Business"),
       items: [

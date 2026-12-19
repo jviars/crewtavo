@@ -246,7 +246,7 @@ async function limitSubmissions(c: Parameters<typeof appUrl>[0], kind: "form" | 
 }
 
 /** This server's own Turnstile check: unlike a website form's, a check that can't be made doesn't let the request through. */
-async function verifyTurnstile(c: Parameters<typeof appUrl>[0], token: string | undefined) {
+export async function verifyTurnstile(c: Parameters<typeof appUrl>[0], token: string | undefined) {
   if (!c.env.TURNSTILE_SECRET_KEY) return;
   const result = await siteverify(c.env.TURNSTILE_SECRET_KEY, token ?? "");
   if (!result?.success) throw new HttpError(400, "Please complete the verification and try again.");

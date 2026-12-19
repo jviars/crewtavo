@@ -292,6 +292,8 @@ insert into public.calendar_sources (company_id, kind, app, name) values (:'co',
 insert into public.calendar_events (company_id, source_id, key, title, starts_on, ends_on, all_day) values (:'co', :'cal_source', 'k1', 'Closed', current_date, current_date, true);
 insert into public.calendar_feeds (company_id, user_id, token_hash, token_sealed) values (:'co', 'd1070000-0000-0000-0000-000000000002', repeat('a', 64), 'sealed');
 insert into public.calendar_shares (company_id, name, shows, feed_token_hash, feed_token_sealed, invite_token_hash, invite_token_sealed, invite_until) values (:'co', 'Birch Lawn Care', 'busy', repeat('b', 64), 'sealed', repeat('c', 64), 'sealed', now() + interval '30 days');
+insert into public.booking_links (company_id, user_id, slug) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'owner-time') returning id as meet_link \gset
+insert into public.meetings (company_id, link_id, host_id, title, guest_name, guest_email, starts_at, ends_at, cancel_token_hash, cancel_token_sealed) values (:'co', :'meet_link', 'd1070000-0000-0000-0000-000000000001', 'Meeting', 'Ann Client', 'ann@client.test', now() + interval '1 day', now() + interval '1 day 30 minutes', repeat('d', 64), 'sealed');
 insert into public.campaigns (company_id, name) values (:'co', 'Spring tune-up') returning id as campaign \gset
 insert into public.campaign_recipients (company_id, campaign_id, email) values (:'co', :'campaign', 'ann@client.test');
 insert into public.chat_reads (company_id, channel_id, user_id) values (:'co', :'general', 'd1070000-0000-0000-0000-000000000001');

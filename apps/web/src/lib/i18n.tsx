@@ -106,7 +106,7 @@ export const noteAsked = (userId: string) => {
 let wanted: Locale = "en";
 
 /** Pages for people outside a signed-in session (their hub, booking forms, referral and unsubscribe links, a job showcase, a team member's report-stop link). */
-const CLIENT_FACING = /^\/(hub|book|u|refer|s|g|reports\/stop|calendar-invite)\//;
+const CLIENT_FACING = /^\/(hub|book|u|refer|s|g|reports\/stop|calendar-invite|meet|meeting)\//;
 
 /**
  * Which language to open in, from what the device holds. What's kept is somebody's own only while

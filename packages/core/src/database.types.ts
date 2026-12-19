@@ -328,6 +328,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"booking_links": {
+                  Row: {
+                    "active": boolean,"buffer_minutes": number,"company_id": string,"created_at": string,"day_end": string,"day_start": string,"days": (number)[],"horizon_days": number,"id": string,"max_per_day": number | null,"minutes": number,"note": string | null,"notice_minutes": number,"place": string | null,"slug": string,"title": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean,"buffer_minutes"?: number,"company_id": string,"created_at"?: string,"day_end"?: string,"day_start"?: string,"days"?: (number)[],"horizon_days"?: number,"id"?: string,"max_per_day"?: number | null,"minutes"?: number,"note"?: string | null,"notice_minutes"?: number,"place"?: string | null,"slug": string,"title"?: string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "active"?: boolean,"buffer_minutes"?: number,"company_id"?: string,"created_at"?: string,"day_end"?: string,"day_start"?: string,"days"?: (number)[],"horizon_days"?: number,"id"?: string,"max_per_day"?: number | null,"minutes"?: number,"note"?: string | null,"notice_minutes"?: number,"place"?: string | null,"slug"?: string,"title"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "booking_links_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "booking_links_company_id_user_id_fkey"
+      columns: ["company_id","user_id"]
+isOneToOne: true
+      referencedRelation: "memberships"
+      referencedColumns: ["company_id","user_id"]
+    }
+                  ]
                 },"calendar_events": {
                   Row: {
                     "all_day": boolean,"busy": boolean,"company_id": string,"description": string | null,"ends_at": string | null,"ends_on": string,"id": string,"key": string,"location": string | null,"source_id": string,"starts_at": string | null,"starts_on": string,"synced_at": string,"title": string,"url": string | null
@@ -2523,6 +2549,38 @@ isOneToOne: false
       columns: ["company_id","invoice_id"]
 isOneToOne: false
       referencedRelation: "invoices"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
+                },"meetings": {
+                  Row: {
+                    "cancel_token_hash": string,"cancel_token_sealed": string,"cancelled_at": string | null,"cancelled_by": string | null,"company_id": string,"created_at": string,"ends_at": string,"guest_email": string,"guest_name": string,"guest_note": string | null,"guest_phone": string | null,"host_id": string | null,"id": string,"link_id": string | null,"place": string | null,"starts_at": string,"status": string,"title": string,"visit_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cancel_token_hash": string,"cancel_token_sealed": string,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"company_id": string,"created_at"?: string,"ends_at": string,"guest_email": string,"guest_name": string,"guest_note"?: string | null,"guest_phone"?: string | null,"host_id"?: string | null,"id"?: string,"link_id"?: string | null,"place"?: string | null,"starts_at": string,"status"?: string,"title": string,"visit_id"?: string | null
+                  }
+                  Update: {
+                    "cancel_token_hash"?: string,"cancel_token_sealed"?: string,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"company_id"?: string,"created_at"?: string,"ends_at"?: string,"guest_email"?: string,"guest_name"?: string,"guest_note"?: string | null,"guest_phone"?: string | null,"host_id"?: string | null,"id"?: string,"link_id"?: string | null,"place"?: string | null,"starts_at"?: string,"status"?: string,"title"?: string,"visit_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "meetings_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meetings_company_id_link_id_fkey"
+      columns: ["company_id","link_id"]
+isOneToOne: false
+      referencedRelation: "booking_links"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "meetings_company_id_visit_id_fkey"
+      columns: ["company_id","visit_id"]
+isOneToOne: false
+      referencedRelation: "visits"
       referencedColumns: ["company_id","id"]
     }
                   ]
@@ -5700,6 +5758,9 @@ isOneToOne: false
 "book_form_time":
 { Args: { "p_address": Json,"p_answers": Json,"p_company": string,"p_email": string,"p_form": string,"p_name": string,"p_phone": string,"p_promo"?: string,"p_starts_at": string,"p_web_visit"?: Json }; Returns: Json
                            },
+"book_meeting":
+{ Args: { "p_cancel_hash": string,"p_cancel_sealed": string,"p_email": string,"p_link": string,"p_name": string,"p_note": string,"p_notes": string,"p_phone": string,"p_starts_at": string,"p_title": string }; Returns: Json
+                           },
 "booking_busy_times":
 { Args: { "p_company": string,"p_crew": string,"p_except_request"?: string,"p_except_visit"?: string,"p_from": string,"p_to": string }; Returns: {
               "ends_at": string,"starts_at": string
@@ -5737,6 +5798,9 @@ isOneToOne: false
 { Args: { "p_audience": Json,"p_company_id": string }; Returns: {
               "client_id": string,"display_name": string,"phone": string
             }[]
+                           },
+"cancel_meeting":
+{ Args: { "p_by": string,"p_meeting": string,"p_quiet"?: boolean }; Returns: boolean
                            },
 "cancel_social_post":
 { Args: { "p_by": string,"p_company": string,"p_post": string }; Returns: string
@@ -6808,6 +6872,11 @@ isOneToOne: false
                            },
 "note_sending":
 { Args: { "p_body"?: string,"p_channel": string,"p_company": string,"p_error"?: string,"p_ok": boolean,"p_refused"?: boolean,"p_title"?: string }; Returns: string
+                           },
+"person_busy_times":
+{ Args: { "p_company": string,"p_from": string,"p_to": string,"p_user": string }; Returns: {
+              "ends_at": string,"starts_at": string
+            }[]
                            },
 "postcard_audience":
 { Args: { "p_audience": Json,"p_company": string }; Returns: {

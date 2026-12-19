@@ -27,6 +27,8 @@ const VISITS = [
   { id: "visit-secret-1", title: "Gutter cleaning", scheduled_on: day(2), starts_at: at(day(2), "14:05"), ends_at: at(day(2), "15:10"), crew_id: "crew-a", client: "Ana Ortiz", notes: "Gate code 4411", total: 845, property: { street: "12 Elm St", city: "Tulsa", region: "OK" } },
   { id: "visit-secret-2", title: "Downspout repair", scheduled_on: day(2), starts_at: at(day(2), "15:00"), ends_at: at(day(2), "16:00"), crew_id: "crew-b", client: "Bo Bell", notes: null, total: 120, property: { street: "9 Oak Ave", city: "Broken Arrow", region: "OK" } },
   { id: "visit-secret-3", title: "Estimate", scheduled_on: day(5), starts_at: null, ends_at: null, crew_id: "crew-a", client: "Cy Cole", notes: null, total: 0, property: null },
+  // A time someone booked from a person's booking link: its title names whoever booked.
+  { id: "visit-secret-4", kind: "event", title: "Meeting with Jane Doe", scheduled_on: day(3), starts_at: at(day(3), "10:00"), ends_at: at(day(3), "10:30"), crew_id: null, client: null, notes: "jane@example.com", total: 0, property: null },
 ];
 
 /** A stand-in for the admin client: records what's asked of visits and answers with what was asked for. */
@@ -69,7 +71,7 @@ describe("a shared calendar", () => {
     const { name, events } = await shareEvents(db, { id: "share-1", company_id: "co-1", shows: "busy", crew_id: null }, company);
     expect(name).toBe("Oak Gutters schedule");
     for (const call of asked) expect(call.fields).not.toMatch(/title|propert|client|notes|total/);
-    expect(events.map((e) => e.title)).toEqual(["Busy", "Busy"]);
+    expect(events.map((e) => e.title)).toEqual(["Busy", "Busy", "Busy"]);
     // The two visits that overlap are one block, rounded out to the half hour.
     expect(events.find((e) => e.start)).toMatchObject({ start: new Date(at(day(2), "14:00")), end: new Date(at(day(2), "16:00")) });
     expect(events.find((e) => e.date)).toMatchObject({ date: day(5) });
@@ -81,9 +83,10 @@ describe("a shared calendar", () => {
     const { db, asked } = fakeDb();
     const { events } = await shareEvents(db, { id: "share-1", company_id: "co-1", shows: "work", crew_id: null }, company);
     for (const call of asked) expect(call.fields).not.toMatch(/client|notes|total|street|address/);
-    expect(events.map((e) => [e.title, e.location])).toEqual([["Gutter cleaning", "Tulsa, OK"], ["Downspout repair", "Broken Arrow, OK"], ["Estimate", null]]);
+    // The office's own entry (a booked meeting) is only Busy: its title names someone who booked.
+    expect(events.map((e) => [e.title, e.location])).toEqual([["Gutter cleaning", "Tulsa, OK"], ["Downspout repair", "Broken Arrow, OK"], ["Estimate", null], ["Busy", null]]);
     const text = JSON.stringify(events);
-    for (const secret of ["visit-secret", "Ana", "Gate", "Elm St", "Oak Ave", "845"]) expect(text).not.toContain(secret);
+    for (const secret of ["visit-secret", "Ana", "Gate", "Elm St", "Oak Ave", "845", "Jane", "Meeting"]) expect(text).not.toContain(secret);
   });
 
   it("reads only the crew it was shared for", async () => {

@@ -137,6 +137,7 @@ export async function newCodes(env: Env) {
 
 interface VisitRow {
   id: string;
+  kind?: string;
   title?: string;
   scheduled_on: string;
   starts_at: string | null;
@@ -175,7 +176,7 @@ export async function shareEvents(admin: Db, share: Pick<ShareRow, "id" | "compa
   const today = localDate(new Date(), tz);
   const work = share.shows === "work";
   // Busy needs only when; the work adds its title and town.
-  const fields = work ? "id, title, scheduled_on, starts_at, ends_at, property:properties(city, region)" : "id, scheduled_on, starts_at, ends_at";
+  const fields = work ? "id, kind, title, scheduled_on, starts_at, ends_at, property:properties(city, region)" : "id, scheduled_on, starts_at, ends_at";
   const visits = (first: string, last: string, ascending: boolean, max: number) => async () => {
     const rows: VisitRow[] = [];
     while (rows.length < max) {
@@ -202,10 +203,13 @@ export async function shareEvents(admin: Db, share: Pick<ShareRow, "id" | "compa
   const events: IcsEvent[] = [];
   if (work) {
     for (const v of rows) {
-      const town = v.property ? [v.property.city, v.property.region].filter(Boolean).join(", ") : "";
+      // An entry of the office's own (a meeting booked from someone's booking link, a day off) is
+      // only Busy: its title can name a person who isn't a client of either business.
+      const own = v.kind === "event";
+      const town = !own && v.property ? [v.property.city, v.property.region].filter(Boolean).join(", ") : "";
       events.push({
         uid: await eventId(share.id, v.id),
-        title: translateLine(t.locale, v.title ?? "") || t("Busy"),
+        title: (!own && translateLine(t.locale, v.title ?? "")) || t("Busy"),
         ...(v.starts_at && v.ends_at ? { start: new Date(v.starts_at), end: new Date(v.ends_at) } : { date: v.scheduled_on }),
         location: town || null,
       });

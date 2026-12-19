@@ -275,6 +275,7 @@ const NOT_SIGNED_IN_ROUTES = [
   "GET /api/public/report-stop/:token", "POST /api/public/report-stop/:token",
   // A campaign email's tracking image and tracked links (routes/public.ts): a random token each.
   "GET /api/public/o/:token", "GET /api/public/c/:token/:n", "GET /api/calendar/:file", "GET /api/shared-calendar/:file", "GET /api/public/calendar-invites/:code", "POST /api/public/calendar-invites/:code",
+  "GET /api/public/meet/:company/:link", "GET /api/public/meet/:company/:link/openings", "POST /api/public/meet/:company/:link", "GET /api/public/meetings/:code", "GET /api/public/meetings/:code/calendar", "POST /api/public/meetings/:code/cancel",
   // A campaign text's short link (routes/public.ts): 12 random letters and digits each.
   "GET /api/public/t/:token",
   // A social post's picture, fetched by Meta and Google (routes/public.ts): a random token each, for 7 days.

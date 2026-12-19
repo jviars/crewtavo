@@ -14,7 +14,7 @@ import { useLocation } from "react-router-dom";
 export type ThemeChoice = "light" | "dark" | "system";
 
 const KEY = "crewtavo.theme"; // also read by the script in index.html
-const CLIENT_FACING = /^\/(hub|book|u|refer|s|g)\//;
+const CLIENT_FACING = /^\/(hub|book|u|refer|s|g|calendar-invite|meet|meeting)\//;
 const HOMEOWNER = /^\/roofing\/[^/]+\/(visit|sign|signed)$/;
 // Optional so the session (which imports this) still loads in the unit tests, where there's no window.
 const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");

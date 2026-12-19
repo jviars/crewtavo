@@ -36,6 +36,7 @@ import { MapsSettings } from "./MapsSettings";
 import { PaymentSettings } from "./PaymentSettings";
 import { PriceList } from "./PriceList";
 import { ProfileSettings } from "./ProfileSettings";
+import { BookingLinkSettings } from "./BookingLinkSettings";
 import { RolesSettings } from "./RolesSettings";
 import { SalesAreaSettings } from "./SalesAreaSettings";
 import { ZoneSettings } from "../dispatch/ZoneSettings";
@@ -70,6 +71,7 @@ const LEDES: Partial<Record<SettingsTab, string>> = {
   "sales-areas": msg("New requests go to the salesperson who covers the property's zip code, from your forms, the phone or anywhere else, and a quote made from one goes to the same person. They get a notification."),
   checklists: msg("What crews fill in on a visit: inspections, safety steps and sign-offs, each step able to open the guide for how it's done."),
   calendars: msg("Other calendars on your schedule, and your visits in your own calendar."),
+  "booking-link": msg("Your own link for anyone to pick a time with you."),
   assistants: msg("Add Crewtavo to Claude or ChatGPT, and choose what each assistant may change."),
   api: msg("Connect Zapier, Make, n8n or your own tools: keys that read and add records, and webhooks that tell them when something happens."),
   license: msg("The Crewtavo Terms, the license, and who agreed to them."),
@@ -82,6 +84,7 @@ const FILL = new Set<SettingsTab>(["prices", "team"]);
 function SettingsBody({ tab }: { tab: SettingsTab }) {
   switch (tab) {
     case "profile": return <ProfileSettings />;
+    case "booking-link": return <BookingLinkSettings />;
     case "company": return <CompanySettings />;
     case "payments": return <PaymentSettings />;
     case "schedule": return <ScheduleSettings />;

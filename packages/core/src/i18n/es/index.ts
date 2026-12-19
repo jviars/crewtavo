@@ -14,6 +14,7 @@ import assistants from "./assistants";
 import automations from "./automations";
 import beta from "./beta";
 import booking from "./booking";
+import bookingLinks from "./bookingLinks";
 import calendarShares from "./calendarShares";
 import bookingAdmin from "./bookingAdmin";
 import careers from "./careers";
@@ -67,7 +68,7 @@ import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES, SERVER_NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { ai, api, apiErrors, appPanels, apps, assistants, automations, beta, booking, bookingAdmin, calendarShares, careers, clientErrors, clients, common, core, database, dispatch, documents, drive, equipment, field, files, finance, forms, guides, hosting, hub, inbox, integrations, inventory, jobs, marketing, materials, measure, messages, metrics, notify, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, tavo, team, timesheets, visit };
+export const parts = { ai, api, apiErrors, appPanels, apps, assistants, automations, beta, booking, bookingAdmin, bookingLinks, calendarShares, careers, clientErrors, clients, common, core, database, dispatch, documents, drive, equipment, field, files, finance, forms, guides, hosting, hub, inbox, integrations, inventory, jobs, marketing, materials, measure, messages, metrics, notify, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, tavo, team, timesheets, visit };
 
 let installed = false;
 

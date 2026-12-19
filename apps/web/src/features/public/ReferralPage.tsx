@@ -43,6 +43,8 @@ export function ReferralPage() {
         details: f.details.trim() || undefined,
         turnstile_token: turnstile.token || undefined,
       }),
+    // Its Turnstile answer was used up on this send: the next one needs a new one.
+    onError: () => turnstile.reset(),
   });
   useEffect(() => {
     if (view.data) document.title = t("{referrer} recommends {company}", { referrer: view.data.referrer, company: view.data.company.name });

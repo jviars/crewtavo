@@ -16,7 +16,7 @@ Owners and admins share from **Settings → Calendars → Shared with other busi
 2. Under **Business**, type their name. It's only for you: it names their calendar on your schedule.
 3. Under **What they see of yours**, pick one:
    - **When you're busy**: "Only the times. Never what the work is or who it's for." Visits that overlap show as one busy stretch, rounded out to the half hour.
-   - **When you're busy, and the work**: "Each visit's title, as you wrote it, and its town. Never the address, notes or prices." A title is sent as you typed it, so leave a client's name out of titles if you share the work.
+   - **When you're busy, and the work**: "Each visit's title, as you wrote it, and its town. Never the address, notes or prices." A title is sent as you typed it, so leave a client's name out of titles if you share the work. Times someone booked from a booking link show only as Busy.
    - **Nothing of yours**: "Only ask to see when they're busy."
 4. Under **Whose schedule**, keep **The whole schedule** or pick one crew.
 5. Leave **Ask to see when they're busy** on to ask for their calendar too.

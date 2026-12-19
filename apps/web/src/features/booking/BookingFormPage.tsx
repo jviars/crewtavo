@@ -193,6 +193,8 @@ export function BookingFormPage() {
     onSettled: () => setSending(null),
     // The time went to someone else meanwhile (or they have a booking already): they pick again from what's open now.
     onError: (error) => {
+      // Its Turnstile answer was used up on this send: the next one needs a new one.
+      turnstile.reset();
       if (!booking || (error as { status?: number }).status !== 409) return;
       setTime(null);
       setTurnedAway((n) => n + 1);

@@ -399,6 +399,8 @@ export const routes: RouteObject[] = [
   { path: "refer/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/ReferralPage"), "ReferralPage") },
   // A business's invite to share calendars: theirs to add, and a place for the link to yours.
   { path: "calendar-invite/:code", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/CalendarInvitePage"), "CalendarInvitePage") },
+  { path: "meet/:company/:link", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/MeetPages"), "MeetPage") },
+  { path: "meeting/:code", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/MeetPages"), "MeetingPage") },
   { path: "s/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/ShowcasePage"), "ShowcasePage") },
   // A guide shared by link with people outside the team.
   { path: "g/:token", errorElement: <RouteError fullPage />, ...page(() => import("@/features/public/SharedGuidePage"), "SharedGuidePage") },

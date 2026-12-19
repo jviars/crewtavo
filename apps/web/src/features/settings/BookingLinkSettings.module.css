@@ -1,0 +1,8 @@
+/* The link's address: the business's part stays in front, quiet, and they type their own name after it (as on Web address). */
+.prefixed { display: flex; align-items: center; cursor: text; }
+.prefixed:focus-within { border-color: var(--green); box-shadow: var(--ring); }
+.prefixed:has([aria-invalid="true"]) { border-color: var(--danger); }
+.prefixed:has([aria-invalid="true"]):focus-within { box-shadow: var(--ring-danger); }
+.prefix { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
+.prefixed > input { flex: 1 0 8ch; min-width: 8ch; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; outline: none; font: inherit; color: inherit; }
+.prefixed > input:focus { box-shadow: none; }
