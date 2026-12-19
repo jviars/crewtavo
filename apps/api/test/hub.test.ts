@@ -263,6 +263,7 @@ afterEach(() => {
 
 describe("the client page's language", () => {
   it("stays out of the Hub's answers and can't be saved while nobody may choose one", async () => {
+    setLanguageChoice(false);
     const res = await hub({ t: "quote", id: QUOTE });
     expect(res.status).toBe(200);
     expect(await res.json()).not.toHaveProperty("locale");

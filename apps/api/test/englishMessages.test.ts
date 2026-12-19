@@ -1,11 +1,11 @@
 /**
  * The English of everything Crewtavo sends clients, pinned word for word, with language choice off
- * (it is, here). Adding Spanish to these messages must not change one byte of them: this file is
+ * (these tests turn it off; it's on in the app since 2026-12-19). Adding Spanish to these messages must not change one byte of them: this file is
  * written before that work and never edited with it. If a line here fails, the change is wrong.
  * Spanish is in spanishMessages.test.ts.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { languageChoice } from "@crewtavo/core/i18n";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { languageChoice, setLanguageChoice } from "@crewtavo/core/i18n";
 import { BASE, card, CARD, CHARGE, CO, env, id, INVOICE, JOB, PAT, QUOTE, REQUEST, VISIT, world, type Row } from "./messageWorld";
 
 const current = vi.hoisted(() => ({ db: null as unknown }));
@@ -74,6 +74,10 @@ beforeEach(() => {
   m.stripeCapabilities.mockResolvedValue({ connected: true, own: true, livemode: true, autopay: true, refunds: true, webhook_current: true });
 });
 afterEach(() => vi.useRealTimers());
+
+// Written for the language choice off, and kept that way here: it's on in the app since 2026-12-19.
+beforeAll(() => setLanguageChoice(false));
+afterAll(() => setLanguageChoice(true));
 
 it("is checked with language choice off", () => expect(languageChoice()).toBe(false));
 

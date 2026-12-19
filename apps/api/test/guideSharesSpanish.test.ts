@@ -107,11 +107,13 @@ async function askCode(email: string) {
   return res;
 }
 
+// Each test starts with the choice off and turns it on where it's about Spanish (it's on in the app since 2026-12-19).
 beforeEach(() => {
   current.emails.length = 0;
   current.background.length = 0;
+  setLanguageChoice(false);
 });
-afterEach(() => setLanguageChoice(false));
+afterEach(() => setLanguageChoice(true));
 
 describe("the invitation to a shared guide", () => {
   it("is in English while nobody may choose a language, whatever the client and the business hold", async () => {

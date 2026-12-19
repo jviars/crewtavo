@@ -119,10 +119,11 @@ function plural(locale: Locale, count: number, forms: PluralForms, params?: Para
   return oneOClock(fill(line[form as keyof PluralForms] ?? line.other, values));
 }
 
-let choosing = false;
+let choosing = true;
 /**
- * Whether people choose their own language (Settings → Profile, My day's question, the sign-in
- * page). While it's false, everyone has English, whatever their profile holds.
+ * Whether people choose their own language (setup's first question, Settings → Profile, My day's
+ * question, the sign-in page). On since 2026-12-19, by the owner's decision, with Spanish in beta.
+ * While it's false, everyone has English, whatever their profile holds.
  */
 export const languageChoice = () => choosing;
 /** Turns the choice on or off (the tests of the Spanish turn it on). */

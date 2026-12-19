@@ -18,6 +18,7 @@ afterEach(() => {
 
 describe("the note beside an English message with a Spanish version", () => {
   it("stays hidden while nobody may choose a language", () => {
+    setLanguageChoice(false);
     expect(renderToStaticMarkup(createElement(SpanishEditNote, { show: true }))).toBe("");
   });
 

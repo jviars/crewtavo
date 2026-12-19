@@ -51,7 +51,7 @@ describe("the test-only switch for Spanish", () => {
     expect(lines).toEqual(['if (process.env.CREWTAVO_TEST_SPANISH === "1") setLanguageChoice(true);']);
   });
 
-  it("leaves the language choice itself off in the source", () => {
-    expect(read("packages/core/src/i18n/index.ts")).toMatch(/^let choosing = false;$/m);
+  it("is no longer needed for the choice itself, which is on in the source since 2026-12-19", () => {
+    expect(read("packages/core/src/i18n/index.ts")).toMatch(/^let choosing = true;$/m);
   });
 });

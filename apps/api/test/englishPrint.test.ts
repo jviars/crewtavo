@@ -2,13 +2,14 @@
  * What the server prints and sends to Stripe in English, pinned word for word: the data the PDF's
  * template is given, the words the PDF comes out with, the print-error pages, the payload that makes a
  * Stripe customer, and the labels on a Stripe invoice and a booking's checkout page. With the language
- * choice off (as it is) every one of them is exactly this, whatever language a client or a business has
+ * choice off (as these tests set it) every one of them is exactly this, whatever language a client or a business has
  * saved. Never edit what's expected here: if a line fails, the change that broke it is wrong.
  */
 import { createHash } from "node:crypto";
 import { DEFAULT_TEMPLATE, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocumentCompany, DocumentData } from "../../web/src/features/documents/types";
 import type { Env } from "../src/env";
 import { memoryDb, type MemoryDb } from "./fixtures/memoryDb";
@@ -37,6 +38,10 @@ const { documentPdfRoutes } = await import("../src/routes/documentPdf");
 const { stripeLineItems } = await import("../src/services/stripe");
 const { Busy, TookTooLong } = await import("../src/pdf/threads");
 const { bookingCheckout, chargeTip, syncStripeInvoice } = await import("../src/integrations/stripe");
+
+// Written for the language choice off, and kept that way here: it's on in the app since 2026-12-19.
+beforeAll(() => setLanguageChoice(false));
+afterAll(() => setLanguageChoice(true));
 
 const COMPANY_ID = world.company;
 const CLIENT_ID = "00000000-0000-4000-8000-0000000000c1";

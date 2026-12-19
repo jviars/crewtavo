@@ -99,9 +99,9 @@ checkouts use, and don't take another checkout's ports.
   usted toward clients, tú toward the team, the words in `es/GLOSSARY.md`. A line that must stay
   English (another company's own button name, text a model is told, a GitHub issue) says why with
   `i18n-ignore`. English stays exactly as it was: translating never changes the English,
-  and an English test expectation is never edited to make Spanish fit. Spanish stays hidden:
-  `languageChoice()` in `packages/core/src/i18n` stays off, and turning it on is the owner's
-  decision.
+  and an English test expectation is never edited to make Spanish fit. Spanish is in beta:
+  `languageChoice()` in `packages/core/src/i18n` is on since 2026-12-19, by the owner's decision,
+  and turning it off again is theirs too. Tests written for the choice off turn it off themselves.
 - **Use the kit** in `src/components/ui` and the colour and spacing tokens (`var(--…)`) rather than new
   one-off buttons, dialogs or colours.
 - **Company settings** are saved with the `merge_company_settings` database function, never by

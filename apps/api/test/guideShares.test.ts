@@ -286,6 +286,7 @@ describe("sharing a guide, for the office", () => {
 
   it("says why nobody was emailed in the team's Spanish (tú) once choosing a language is on, and in English while it is off", async () => {
     const add = () => app.request(`/api/guides/${GUIDE}/share/people`, { method: "POST", headers: { Authorization: "Bearer t", "X-Company-Id": CO, "Content-Type": "application/json", "x-crewtavo-locale": "es" }, body: JSON.stringify({ emails: ["sam@example.com"] }) }, env);
+    setLanguageChoice(false);
     fakeDb(world({ guide: { id: GUIDE, title: "Caring for new sod", status: "draft" } }));
     expect(((await (await add()).json()) as { problem: string }).problem).toContain("It's a draft");
 
@@ -297,7 +298,7 @@ describe("sharing a guide, for the office", () => {
       fakeDb(world());
       expect(((await (await add()).json()) as { problem: string }).problem).toBe("El correo no está configurado en Crewtavo, así que no se envió ningún correo. Conéctalo en Configuración y luego mándales el enlace.");
     } finally {
-      setLanguageChoice(false);
+      setLanguageChoice(true);
     }
   });
 
