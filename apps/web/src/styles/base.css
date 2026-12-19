@@ -17,10 +17,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
  * it's tapped, and leaves it zoomed. 1em is what the field would inherit, so one in a larger title
  * keeps its size. Weighted to beat a screen's own smaller size (.input-sm, a table's 15px select); a
  * field bigger on purpose says so with more (a roofing visit's price) or is left out here (the code
- * boxes).
+ * boxes, and a guide's title in its editor, .own-size: far above 16px, and set by its own screen).
  */
 @media (pointer: coarse), (max-width: 900px) {
-  :root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"], .code-slot), select, textarea) { font-size: max(16px, 1em); }
+  :root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"], .code-slot), select, textarea:not(.own-size)) { font-size: max(16px, 1em); }
 }
 /*
  * iPhone and iPad Safari draw a date or time field's padding and border outside its width whatever

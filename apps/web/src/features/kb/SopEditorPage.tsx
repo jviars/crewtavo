@@ -664,7 +664,7 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
                   />
                   <textarea
                     ref={titleRef}
-                    className={s.title}
+                    className={cx(s.title, "own-size")}
                     rows={1}
                     value={draft.title}
                     onChange={(ev) => { set("title", ev.target.value.replace(/\s*\n\s*/g, " ")); save.reset(); }}

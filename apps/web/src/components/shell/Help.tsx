@@ -55,7 +55,7 @@ const SETTINGS: Record<string, string> = {
   company: "getting-started/company-settings",
   hosting: "hosting/settings",
   storage: "hosting/storage",
-  team: "team/invite-your-team",
+  team: "getting-started/invite-your-team",
   roles: "team/roles-and-permissions",
   crews: "jobs/crews-and-checklists",
   checklists: "jobs/crews-and-checklists",

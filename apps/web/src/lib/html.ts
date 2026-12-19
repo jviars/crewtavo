@@ -6,8 +6,11 @@ import DOMPurify from "dompurify";
 const ALLOWED_TAGS = ["p", "br", "h2", "h3", "h4", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li", "blockquote", "a", "hr", "code", "pre", "img", "iframe", "table", "thead", "tbody", "tr", "th", "td", "div"];
 const ALLOWED_ATTR = ["href", "src", "alt", "title", "target", "rel", "colspan", "rowspan", "width", "height"];
 
-/** A link to a screen in Crewtavo, like /kb/…; not //other.site, which is a link out. */
-export const isAppPath = (href: string) => /^\/(?![/\\])/.test(href);
+/**
+ * A link to a screen in Crewtavo, like /kb/…; not //other.site, which is a link out. Browsers drop
+ * tabs and line breaks from a link before reading it, so "/<tab>/other.site" is a link out too.
+ */
+export const isAppPath = (href: string) => !/[\t\r\n]/.test(href) && /^\/(?![/\\])/.test(href);
 
 let hooked = false;
 function ensureHooks() {

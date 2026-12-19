@@ -207,7 +207,8 @@ export function PipelinePage() {
   };
   /**
    * Lost (a quote) or archived (a request) without asking: either can be reopened, so the card leaves
-   * the board at once with Undo, and it's saved once the toast goes.
+   * the board at once with Undo, and it's saved once the toast goes. Only while it's still where the
+   * card showed it: a client who approved or answered in those seconds keeps their answer.
    */
   const markLost = (card: Card) => {
     const gone = cardKey(card);
@@ -221,8 +222,10 @@ export function PipelinePage() {
       },
       restore: () => queryClient.setQueryData<Board>(key, (d) => (d && !d.cards.some((c) => cardKey(c) === gone) ? { ...d, cards: [...d.cards, card] } : d)),
       commit: async () => {
-        if (card.kind === "quote") unwrap(await supabase().from("quotes").update({ status: "lost", lost_reason: t("Marked lost from the pipeline") }).eq("id", card.id));
-        else unwrap(await supabase().from("requests").update({ status: "archived" }).eq("id", card.id));
+        const saved = card.kind === "quote"
+          ? unwrap(await supabase().from("quotes").update({ status: "lost", lost_reason: t("Marked lost from the pipeline") }).eq("id", card.id).eq("status", card.status).select("id"))
+          : unwrap(await supabase().from("requests").update({ status: "archived" }).eq("id", card.id).eq("status", card.status).select("id"));
+        if (!saved.length && card.kind === "quote" && waiting(card.status)) toast.error(t(ALREADY_ANSWERED), { action: { label: t("Open"), onClick: () => navigate(`/quotes/${card.id}`) } });
         refresh();
       },
     });
