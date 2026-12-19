@@ -40,21 +40,21 @@ export const isStaff = (role: unknown): role is Role => typeof role === "string"
  * supabase/migrations, which enforces the same rules in the database.
  */
 export const PERMISSIONS = [
-  { key: "sales", group: "Sales and money", label: "Quotes and sales", hint: "Requests, quotes and the prices on them" },
-  { key: "invoices", group: "Sales and money", label: "Invoices and payments", hint: "Send invoices, take payments and give refunds" },
-  { key: "job_costs", group: "Sales and money", label: "Job costs and profit", hint: "What each job costs and makes, including people's pay rates" },
-  { key: "reports", group: "Sales and money", label: "Finance and metrics", hint: "The Finance and Metrics pages: revenue, what's owed, how the business is doing" },
-  { key: "schedule", group: "Jobs and crews", label: "Schedule the whole team", hint: "Put anyone on any visit. Without it, a crew lead plans only their own crew" },
-  { key: "timesheets", group: "Jobs and crews", label: "Approve timesheets", hint: "Check and approve hours. A crew lead approves only their own crew's" },
-  { key: "equipment", group: "Jobs and crews", label: "Manage equipment and maintenance", hint: "Add equipment, log maintenance and hand it out to crews. With Inventory, set up trucks' stock and restock levels" },
-  { key: "subs", group: "Jobs and crews", label: "Subcontractors, their paperwork and pay", hint: "Offer subs jobs, keep their insurance on file and pay them" },
-  { key: "marketing", group: "Growing the business", label: "Marketing", hint: "Campaigns, reviews, postcards, the website and social posts" },
-  { key: "automations", group: "Growing the business", label: "Automations", hint: "Rules that run on their own, like follow-up texts and review requests" },
-  { key: "hiring", group: "Growing the business", label: "Job applicants and hiring", hint: "The careers page and the people who apply" },
-  { key: "settings", group: "Running the business", label: "Business setup", hint: "Price list, packages, checklists, crews and booking forms" },
-  { key: "kb_edit", group: "Running the business", label: "Write and edit guides", hint: "The team's how-to guides and job descriptions" },
-  { key: "team", group: "Running the business", label: "Manage people and roles", hint: "Invite people, change their roles and pay, and reset their passwords" },
-  { key: "apps", group: "Running the business", label: "Connect apps", hint: "Stripe, email, texting, Google and the other connections" },
+  { key: "sales", group: msg("Sales and money"), label: msg("Quotes and sales"), hint: msg("Requests, quotes and the prices on them") },
+  { key: "invoices", group: msg("Sales and money"), label: msg("Invoices and payments"), hint: msg("Send invoices, take payments and give refunds") },
+  { key: "job_costs", group: msg("Sales and money"), label: msg("Job costs and profit"), hint: msg("What each job costs and makes, including people's pay rates") },
+  { key: "reports", group: msg("Sales and money"), label: msg("Finance and metrics"), hint: msg("The Finance and Metrics pages: revenue, what's owed, how the business is doing") },
+  { key: "schedule", group: msg("Jobs and crews"), label: msg("Schedule the whole team"), hint: msg("Put anyone on any visit. Without it, a crew lead plans only their own crew") },
+  { key: "timesheets", group: msg("Jobs and crews"), label: msg("Approve timesheets"), hint: msg("Check and approve hours. A crew lead approves only their own crew's") },
+  { key: "equipment", group: msg("Jobs and crews"), label: msg("Manage equipment and maintenance"), hint: msg("Add equipment, log maintenance and hand it out to crews. With Inventory, set up trucks' stock and restock levels") },
+  { key: "subs", group: msg("Jobs and crews"), label: msg("Subcontractors, their paperwork and pay"), hint: msg("Offer subs jobs, keep their insurance on file and pay them") },
+  { key: "marketing", group: msg("Growing the business"), label: msg("Marketing"), hint: msg("Campaigns, reviews, postcards, the website and social posts") },
+  { key: "automations", group: msg("Growing the business"), label: msg("Automations"), hint: msg("Rules that run on their own, like follow-up texts and review requests") },
+  { key: "hiring", group: msg("Growing the business"), label: msg("Job applicants and hiring"), hint: msg("The careers page and the people who apply") },
+  { key: "settings", group: msg("Running the business"), label: msg("Business setup"), hint: msg("Price list, packages, checklists, crews and booking forms") },
+  { key: "kb_edit", group: msg("Running the business"), label: msg("Write and edit guides"), hint: msg("The team's how-to guides and job descriptions") },
+  { key: "team", group: msg("Running the business"), label: msg("Manage people and roles"), hint: msg("Invite people, change their roles and pay, and reset their passwords") },
+  { key: "apps", group: msg("Running the business"), label: msg("Connect apps"), hint: msg("Stripe, email, texting, Google and the other connections") },
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number]["key"];
 
@@ -73,13 +73,13 @@ export const LEVEL_PERMISSIONS: Record<Role, readonly Permission[]> = {
 
 /** What each access level can reach, in a few words, for picking a level. */
 export const LEVEL_SUMMARY: Record<Role, string> = {
-  owner: "Everything, including billing and ownership",
-  admin: "Everything",
-  office: "All clients, jobs and money",
-  estimator: "Clients, requests, quotes and the schedule. No invoices",
-  crew_lead: "Schedules and staffs their own crew, sees its time. Sees the whole schedule. No prices",
-  field_crew: "Only their own visits and time. No prices",
-  subcontractor: "Only their own jobs, their price on each, and their paperwork. A client's phone and email only if you allow it",
+  owner: msg("Everything, including billing and ownership"),
+  admin: msg("Everything"),
+  office: msg("All clients, jobs and money"),
+  estimator: msg("Clients, requests, quotes and the schedule. No invoices"),
+  crew_lead: msg("Schedules and staffs their own crew, sees its time. Sees the whole schedule. No prices"),
+  field_crew: msg("Only their own visits and time. No prices"),
+  subcontractor: msg("Only their own jobs, their price on each, and their paperwork. A client's phone and email only if you allow it"),
 };
 
 export const isPermission = (value: unknown): value is Permission => typeof value === "string" && (ALL as string[]).includes(value);

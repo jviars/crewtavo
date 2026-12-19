@@ -95,6 +95,9 @@ describe("the activity feed, in Spanish", () => {
   it("knows every summary as the database writes it today: a change of wording in a migration fails here", () => {
     const stale: string[] = [];
     for (const group of ACTIVITY) {
+      // A group with no `from` is the server's own composition (routes/account.ts noteAdminGrant),
+      // pinned word for word in apps/web/test/chunk7bPeople.test.ts instead.
+      if (!group.from.length) continue;
       const sql = group.from.map((name) => sqlFunction(name)).join("\n");
       for (const verb of group.verbs) {
         // The verb itself, as a literal or built from a case.

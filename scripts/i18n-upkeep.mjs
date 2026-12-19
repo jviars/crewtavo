@@ -179,7 +179,7 @@ export function glossaryRows(glossaryPath = path.join(ROOT, CATALOG_DIR, "GLOSSA
  */
 const GLOSSARY_POSITIVE = [
   { row: "Visit", match: /\bvisits?\b/iu, expect: /\bvisitas?\b/iu, unless: [] },
-  { row: "Job", match: /\bjobs?\b/iu, expect: /\btrabajos?\b/iu, unless: [/\bjob (applications?|description|posting|title)\b/iu] },
+  { row: "Job", match: /\bjobs?\b/iu, expect: /\btrabajos?\b/iu, unless: [/\bjob (applicants?|applications?|descriptions?|postings?|titles?)\b/iu] },
   { row: "Quote", match: /\bquotes?\b/iu, expect: /\bcotizaci(?:o|ó)n(?:es)?\b/iu, unless: [/^text::Quote$/, /\b(?:ready|able|asked|use|use Change price|time|chose|choose|wanted) to quote\b/iu, /\/quote\?promo/iu, /\bcurly quotes?\b/iu] },
   { row: "Estimate", match: /\bestimates?\b/iu, expect: /\bestimad[ao]s?\b/iu, unless: [/\bestimated\b/iu] },
   { row: "Invoice", match: /\binvoices?\b/iu, expect: /\bfactur/iu, unless: [/\bto invoice\b/iu] },

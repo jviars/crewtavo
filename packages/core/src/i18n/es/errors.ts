@@ -78,6 +78,27 @@ export const ERRORS: PatternTable = [
   ["Job not found.", "No se encontró el trabajo."],
   ["This visit isn't for a job.", "Esta visita no es de un trabajo."],
 
+  // The team, roles and access (routes/account.ts, routes/recovery.ts): invites, access given and taken away,
+  // roles saved with the giver's password, reset links and photos. The office is spoken to with tú.
+  ["That person isn't on your team.", "Esa persona no está en tu equipo."],
+  ["That role no longer exists.", "Ese rol ya no existe."],
+  ["A sub's sign-in is given and taken away on their page, under Subs.", "El acceso de un sub se da y se quita en su página, en Subs."],
+  ["A sub signs in with a link from their page under Subs.", "Un sub entra con un enlace de su página en Subs."],
+  ["Ask an owner to change your own role or access.", "Pídele a un dueño que cambie tu propio rol o acceso."],
+  ["Only an owner can make someone an owner.", "Solo un dueño puede hacer a alguien dueño."],
+  ["Only an owner can do that for another owner.", "Solo un dueño puede hacer eso por otro dueño."],
+  ["They've already set up their account. If they can't get in, use Reset password.", "Ya configuraron su cuenta. Si no pueden entrar, usa Restablecer contraseña."],
+  ["Too many invites. Wait a while and try again.", "Demasiadas invitaciones. Espera un rato e intenta de nuevo."],
+  ["This person also uses Crewtavo with another business, so they change their own photo.", "Esta persona también usa Crewtavo con otro negocio, así que cambia su foto ella misma."],
+  ["This person also uses Crewtavo with another business, so they need to use Forgot password on the sign-in screen.", "Esta persona también usa Crewtavo con otro negocio, así que debe usar Olvidé mi contraseña en la pantalla de inicio de sesión."],
+  ["This person also uses Crewtavo with another business, so they need to reset their password themselves.", "Esta persona también usa Crewtavo con otro negocio, así que debe restablecer su contraseña ella misma."],
+  ["Change your own password under Settings → Profile.", "Cambia tu propia contraseña en Configuración → Perfil."],
+  ["This person has no email address on their account.", "Esta persona no tiene correo en su cuenta."],
+  ["Too many reset links. Wait a while and try again.", "Demasiados enlaces de restablecimiento. Espera un rato e intenta de nuevo."],
+  ["Another owner has to reset their own password.", "Otro dueño tiene que restablecer su propia contraseña."],
+  ["Only the owner can make a reset link for an admin or the owner.", "Solo el dueño puede crear un enlace de restablecimiento para un administrador o el dueño."],
+  ["Enter your password to give someone admin access.", "Ingresa tu contraseña para dar acceso de administrador a alguien."],
+
   // Codes on parts (public.set_part_code)
   ["That part wasn't found.", "No se encontró esa parte."],
   ["Ask the office to put a code on a part.", "Pídele a la oficina que le ponga un código a una parte."],

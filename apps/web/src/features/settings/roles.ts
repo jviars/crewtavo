@@ -3,6 +3,7 @@ import { adminLevel, ROLE_LABELS, STAFF, type Permission, type Role } from "@cre
 import { useQuery } from "@tanstack/react-query";
 import { supabase, unwrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { t } from "@/lib/i18n";
 
 export interface CompanyRole { id: string; name: string; base_role: Role; permissions: Permission[]; guide_id: string | null }
 
@@ -14,7 +15,7 @@ export function useCompanyRoles() {
   });
 }
 
-export interface RoleChoice { value: string; label: string; group: "Your roles" | "Built-in" }
+export interface RoleChoice { value: string; label: string; group: "custom" | "builtin" }
 
 /**
  * Choices for a role picker. Only owners can make someone an owner. Never Subcontractor: a sub's
@@ -22,8 +23,8 @@ export interface RoleChoice { value: string; label: string; group: "Your roles" 
  */
 export function roleChoices(roles: CompanyRole[] | undefined, viewerIsOwner: boolean): RoleChoice[] {
   return [
-    ...(roles ?? []).map((r) => ({ value: `role:${r.id}`, label: r.name, group: "Your roles" as const })),
-    ...STAFF.filter((r) => r !== "owner" || viewerIsOwner).map((r) => ({ value: `level:${r}`, label: ROLE_LABELS[r], group: "Built-in" as const })),
+    ...(roles ?? []).map((r) => ({ value: `role:${r.id}`, label: r.name, group: "custom" as const })),
+    ...STAFF.filter((r) => r !== "owner" || viewerIsOwner).map((r) => ({ value: `level:${r}`, label: t(ROLE_LABELS[r]), group: "builtin" as const })),
   ];
 }
 
@@ -48,5 +49,5 @@ export function givesAdmin(choice: string, roles: CompanyRole[] | undefined): bo
 }
 
 export function roleName(member: { role: Role; role_id?: string | null }, roles: CompanyRole[] | undefined): string {
-  return (member.role_id && roles?.find((r) => r.id === member.role_id)?.name) || ROLE_LABELS[member.role];
+  return (member.role_id && roles?.find((r) => r.id === member.role_id)?.name) || t(ROLE_LABELS[member.role]);
 }

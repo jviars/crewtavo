@@ -369,7 +369,8 @@ describe("the language the page says it's in (<html lang>)", () => {
     for (const path of ["/chat/settings", "/kb/new"]) expect(screenLang("es", path), path).toBe("en");
     expect(screenLang("es", "/settings", "?tab=profile")).toBe("es");
     expect(screenLang("es", "/settings", "?tab=company")).toBe("es");
-    expect(screenLang("es", "/settings", "?tab=team")).toBe("en");
+    expect(screenLang("es", "/settings", "?tab=team")).toBe("es");
+    expect(screenLang("es", "/settings", "?tab=custom-fields")).toBe("en");
   });
 
   it("is Spanish on the sign-in page for someone who picked Spanish there, whatever the address", () => {
@@ -450,13 +451,13 @@ describe("dates and times", () => {
     }
     expect(onSpanishScreen("/messages")).toBe(true);
     // Settings: the tabs a one-person business opens are in Spanish, the rest of the office's aren't.
-    for (const tab of ["profile", "company", "payments", "schedule", "prices", "memberships", "templates", "contracts", "client-notifications", "email", "calendars", "zones", "address", "hosting", "storage", "data"]) {
+    for (const tab of ["profile", "company", "payments", "schedule", "prices", "memberships", "templates", "contracts", "client-notifications", "email", "calendars", "zones", "address", "hosting", "storage", "data", "team", "roles", "crews", "sales-areas"]) {
       expect(onSpanishScreen("/settings", `?tab=${tab}`), tab).toBe(true);
     }
     expect(onSpanishScreen("/settings", "")).toBe(true);
     // An unknown tab opens Company or Profile.
     expect(onSpanishScreen("/settings", "?tab=nothing")).toBe(true);
-    for (const tab of ["team", "roles", "crews", "sales-areas", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "license"]) {
+    for (const tab of ["custom-fields", "checklists", "weather", "assistants", "api", "maps", "license"]) {
       expect(onSpanishScreen("/settings", `?tab=${tab}`), tab).toBe(false);
     }
   });

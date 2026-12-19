@@ -535,6 +535,27 @@ export const NOTICES: readonly NoticeGroup[] = [
  * shape against the database function named in `from`.
  */
 export const SERVER_NOTICES: readonly NoticeGroup[] = [
+  // Admin-level access given by a person (routes/account.ts noteAdminGrant, the bell side): the same
+  // sentences as the activity feed's team.admin_access lines, with what to do if it wasn't you.
+  {
+    kind: "security",
+    from: [],
+    titles: [["Someone was given admin access", "Alguien recibió acceso de administrador"]],
+    bodies: [
+      ["{name} invited {email} as {wordLevel}. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} invitó a {email} como {wordLevel}. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+      ["{name} made {person} Owner. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} hizo a {person} Dueño. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+      ["{name} made {person} Admin. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} hizo a {person} Administrador. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+      ["{name} made {person} Office. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} hizo a {person} Oficina. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+      ["{name} made {person} Estimator. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} hizo a {person} Estimador. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+      ["{name} made {person} Crew lead. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} hizo a {person} Jefe de cuadrilla. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+      ["{name} made {person} Field crew. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} hizo a {person} Cuadrilla de campo. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+      ["{name} gave {person} their access back, as {wordLevel}. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} le devolvió el acceso a {person}, como {wordLevel}. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+      ["{name} made the {role} role, with admin access. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} creó el rol {role}, con acceso de administrador. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+      ["{name} gave the {role} role admin access. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} le dio acceso de administrador al rol {role}. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+      ["{name} made {person} {wordLevel}. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} hizo a {person} {wordLevel}. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
+    ],
+  },
+
   // A storm or ice the snow task tells the crew and the office about (core snow.ts snowNotices and iceNotices).
   // The place's own name passes through as written; its depths and clock times are rewritten by their captures.
   {

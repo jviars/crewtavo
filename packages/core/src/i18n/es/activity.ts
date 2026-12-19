@@ -383,6 +383,25 @@ export const ACTIVITY: readonly ActivityGroup[] = [
       ["{name}'s AI assistant saved the {role} role", "El asistente de IA de {name} guardó el rol {role}"],
     ],
   },
+  {
+    // Admin-level access given by a person (routes/account.ts noteAdminGrant): an invite, someone's new
+    // role or access back, or a role made admin-level. A custom role's name passes through as written.
+    verbs: ["team.admin_access"],
+    from: [],
+    shapes: [
+      ["{name} invited {email} as {wordLevel}", "{name} invitó a {email} como {wordLevel}"],
+      ["{name} made {person} Owner", "{name} hizo a {person} Dueño"],
+      ["{name} made {person} Admin", "{name} hizo a {person} Administrador"],
+      ["{name} made {person} Office", "{name} hizo a {person} Oficina"],
+      ["{name} made {person} Estimator", "{name} hizo a {person} Estimador"],
+      ["{name} made {person} Crew lead", "{name} hizo a {person} Jefe de cuadrilla"],
+      ["{name} made {person} Field crew", "{name} hizo a {person} Cuadrilla de campo"],
+      ["{name} gave {person} their access back, as {wordLevel}", "{name} le devolvió el acceso a {person}, como {wordLevel}"],
+      ["{name} made the {role} role, with admin access", "{name} creó el rol {role}, con acceso de administrador"],
+      ["{name} gave the {role} role admin access", "{name} le dio acceso de administrador al rol {role}"],
+      ["{name} made {person} {wordLevel}", "{name} hizo a {person} {wordLevel}"],
+    ],
+  },
 ];
 
 /** The same sentences, as the database puts them in an owner's notification when an assistant changed the team. */
