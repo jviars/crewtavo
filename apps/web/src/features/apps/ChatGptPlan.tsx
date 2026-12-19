@@ -28,6 +28,7 @@ import { toast } from "@/lib/toast";
 import { assistantKeys } from "../assistant/data";
 import { kit, Row, Step, Steps, SwitchLine } from "./PanelKit";
 import { Select } from "@/components/ui/Select";
+import { msg, t, T } from "@/lib/i18n";
 
 export interface PlanStatus {
   status: "connected" | "disconnected";
@@ -56,7 +57,7 @@ export interface PlanData {
 
 /** Where OpenAI's own page for a plan's usage is, until the server says. */
 const USAGE_URL = "https://chatgpt.com/settings/usage";
-const ELIGIBLE = "ChatGPT Plus and Pro plans can be used; an OpenAI API key is the other way.";
+const ELIGIBLE = msg("ChatGPT Plus and Pro plans can be used; an OpenAI API key is the other way.");
 
 /** The address ChatGPT's sign-in ends on: the person's own computer, carrying the sign-in's one-time values. */
 const isCallback = (text: string) => /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback\?\S*state=/.test(text);
@@ -71,7 +72,7 @@ export function useChatGptPlan(enabled = true) {
 
 /** "Using ChatGPT plan · Manage usage", as OpenAI asks it be said wherever a person's plan is in use. */
 export function ManageUsage({ href = USAGE_URL }: { href?: string }) {
-  return <a href={href} target="_blank" rel="noreferrer">Manage usage <Icon name="external" size={12} /></a>;
+  return <a href={href} target="_blank" rel="noreferrer">{t("Manage usage")} <Icon name="external" size={12} /></a>;
 }
 
 /**
@@ -122,7 +123,7 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
     start.mutate({ fresh, tab });
   };
   const finish = useMutation({
-    meta: { inline: true, success: "Your ChatGPT plan is connected" },
+    meta: { inline: true, success: t("Your ChatGPT plan is connected") },
     mutationFn: (pasted: string) => api.post<{ plan: PlanStatus }>("/ai/chatgpt/sign-in/finish", { address: pasted.trim() }),
     onSuccess: (res) => {
       setSignIn(null);
@@ -154,9 +155,9 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
     try {
       text = await navigator.clipboard.readText();
     } catch {
-      return setClipNote("Your browser didn't let Crewtavo read what you copied. Paste the address into the box instead.");
+      return setClipNote(t("Your browser didn't let Crewtavo read what you copied. Paste the address into the box instead."));
     }
-    if (!take(text)) setClipNote("What you copied isn't that address. Copy the whole address from the tab that couldn't be reached. It starts with http://127.0.0.1.");
+    if (!take(text)) setClipNote(t("What you copied isn't that address. Copy the whole address from the tab that couldn't be reached. It starts with http://127.0.0.1."));
   };
   // While a sign-in is under way, the copied address is taken wherever it turns up.
   useEffect(() => {
@@ -183,32 +184,32 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
   const disconnect = useMutation({
     mutationFn: () => api.post<{ plan: PlanStatus; revoked: boolean }>("/ai/chatgpt/disconnect", {}),
     onSuccess: (res) => {
-      if (res.revoked) toast.success("Your ChatGPT plan is disconnected");
-      else toast.info("Disconnected here, but ChatGPT didn't confirm it. To be sure, remove Crewtavo under Apps in your ChatGPT settings.");
+      if (res.revoked) toast.success(t("Your ChatGPT plan is disconnected"));
+      else toast.info(t("Disconnected here, but ChatGPT didn't confirm it. To be sure, remove Crewtavo under Apps in your ChatGPT settings."));
       setSignIn(null);
       changed(res.plan);
     },
   });
   const model = useMutation({
-    meta: { success: "Model saved" },
+    meta: { success: t("Model saved") },
     mutationFn: (slug: string) => api.put<{ plan: PlanStatus }>("/ai/chatgpt/model", { model: slug }),
     onSuccess: (res) => changed(res.plan),
   });
   const models = useMutation({
     mutationFn: () => api.post<{ plan: PlanStatus }>("/ai/chatgpt/models", {}),
     onSuccess: (res) => {
-      toast.info("The list is up to date.");
+      toast.info(t("The list is up to date."));
       changed(res.plan);
     },
   });
   const retry = useMutation({
-    meta: { success: "Your next ask tries your plan again" },
+    meta: { success: t("Your next ask tries your plan again") },
     mutationFn: () => api.post<{ plan: PlanStatus }>("/ai/chatgpt/retry", {}),
     onSuccess: (res) => changed(res.plan),
   });
   const gotIt = useMutation({ mutationFn: () => api.post("/ai/chatgpt/notice", {}), onSettled: () => queryClient.invalidateQueries({ queryKey: key }) });
 
-  if (query.isPending) return where === "app" ? <div aria-busy="true" aria-label="Loading"><SectionSkeleton rows={2} /></div> : null;
+  if (query.isPending) return where === "app" ? <div aria-busy="true" aria-label={t("Loading")}><SectionSkeleton rows={2} /></div> : null;
   // A server from before this (the page can be newer than the server for a moment during an update).
   if (!query.data) return null;
   const { plan, allowed, fallback } = query.data;
@@ -217,8 +218,9 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
   if (where === "settings" && !allowed && !connected && plan.problem !== "sign_in") return null;
 
   const askDisconnect = async () => {
-    const body = `Crewtavo signs out of your ChatGPT account, and what you ask the AI ${fallback ? `uses ${session.company.name}'s own key again` : "stops working until you connect again or an admin adds a key"}. You can connect again any time.`;
-    if (await confirm({ title: "Disconnect your ChatGPT plan?", body, confirmLabel: "Disconnect", danger: true })) disconnect.mutate();
+    const tail = fallback ? t("uses {company}'s own key again", { company: session.company.name }) : t("stops working until you connect again or an admin adds a key");
+    const body = t("Crewtavo signs out of your ChatGPT account, and what you ask the AI {tail}. You can connect again any time.", { tail });
+    if (await confirm({ title: t("Disconnect your ChatGPT plan?"), body, confirmLabel: t("Disconnect"), danger: true })) disconnect.mutate();
   };
   const paste = (e: FormEvent) => {
     e.preventDefault();
@@ -226,23 +228,23 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
   };
   const picked = model.isPending ? model.variables : plan.model;
   // What answers this person's asks while their plan can't.
-  const meanwhile = fallback ? `Meanwhile, what you ask uses ${session.company.name}'s own key.` : "Nothing else is set up to answer instead, so AI is paused for you until then.";
+  const meanwhile = fallback ? t("Meanwhile, what you ask uses {company}'s own key.", { company: session.company.name }) : t("Nothing else is set up to answer instead, so AI is paused for you until then.");
   const working = connected && plan.problem !== "sign_in";
   const more: MenuEntry[] = [
-    { label: "Check for new models", icon: "refresh", hidden: !working || plan.model_locked, disabled: models.isPending, onSelect: () => models.mutate() },
+    { label: t("Check for new models"), icon: "refresh", hidden: !working || plan.model_locked, disabled: models.isPending, onSelect: () => models.mutate() },
     { separator: true },
-    { label: connected ? "Disconnect" : "Forget this sign-in", icon: connected ? "logout" : "x", danger: true, disabled: disconnect.isPending, onSelect: askDisconnect },
+    { label: connected ? t("Disconnect") : t("Forget this sign-in"), icon: connected ? "logout" : "x", danger: true, disabled: disconnect.isPending, onSelect: askDisconnect },
   ];
 
   return (
     <Section
       id="chatgpt-plan"
-      title="Use your ChatGPT plan"
+      title={t("Use your ChatGPT plan")}
       level={level}
       className={kit.panel}
-      action={(connected || plan.problem === "sign_in") && <Menu items={more} label="More for your ChatGPT plan" title="Your ChatGPT plan" />}
+      action={(connected || plan.problem === "sign_in") && <Menu items={more} label={t("More for your ChatGPT plan")} title={t("Your ChatGPT plan")} />}
     >
-      <p className={where === "settings" ? note : kit.text}>Complete eligible AI requests in this app with usage included in your ChatGPT plan or credits balance.</p>
+      <p className={where === "settings" ? note : kit.text}>{t("Complete eligible AI requests in this app with usage included in your ChatGPT plan or credits balance.")}</p>
 
       {working && (
         <>
@@ -250,14 +252,14 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
             <Row
               // Green only while the plan answers; at its limit (or not eligible) the callout below says why, and this stays quiet.
               lead={<span className={cx(kit.roundIcon, !plan.problem && kit.good)}><Icon name={plan.problem ? "pause" : "check"} size={16} /></span>}
-              title={<strong>Using ChatGPT plan</strong>}
+              title={<strong>{t("Using ChatGPT plan")}</strong>}
               sub={plan.email}
               end={<ManageUsage href={usage} />}
             />
           </div>
           <p className={note}>
-            Yours alone: what you ask Crewtavo's AI yourself (a rewrite, a caption, a reply, an answer from your guides, a receipt you add) is answered on your ChatGPT account, and so is Tavo when you pick one of your plan's models.
-            Other people's asks, and anything Crewtavo drafts by itself, {fallback ? "use the company's own key" : "need a key of the company's"}.
+            {t("Yours alone: what you ask Crewtavo's AI yourself (a rewrite, a caption, a reply, an answer from your guides, a receipt you add) is answered on your ChatGPT account, and so is Tavo when you pick one of your plan's models.")}{" "}
+            {t("Other people's asks, and anything Crewtavo drafts by itself, {tail}.", { tail: fallback ? t("use the company's own key") : t("need a key of the company's") })}
           </p>
         </>
       )}
@@ -266,11 +268,11 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
         <div className="callout callout-warning" role="status">
           <Icon name="alert" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
-            <div>ChatGPT · Usage limit reached</div>
-            <span>Review your plan or this app's limit in ChatGPT settings. {meanwhile}</span>
+            <div>{t("ChatGPT · Usage limit reached")}</div>
+            <span>{t("Review your plan or this app's limit in ChatGPT settings.")} {meanwhile}</span>
             <div className={kit.actions}>
-              <a className="btn btn-primary btn-sm" href={usage} target="_blank" rel="noreferrer">Manage usage <Icon name="external" size={12} /></a>
-              <Button size="sm" loading={retry.isPending} onClick={() => retry.mutate()}>Try again</Button>
+              <a className="btn btn-primary btn-sm" href={usage} target="_blank" rel="noreferrer">{t("Manage usage")} <Icon name="external" size={12} /></a>
+              <Button size="sm" loading={retry.isPending} onClick={() => retry.mutate()}>{t("Try again")}</Button>
             </div>
           </div>
         </div>
@@ -279,10 +281,10 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
         <div className="callout callout-warning" role="status">
           <Icon name="alert" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
-            <div>ChatGPT says your plan can't be used here</div>
-            <span>{ELIGIBLE} {meanwhile}</span>
+            <div>{t("ChatGPT says your plan can't be used here")}</div>
+            <span>{t(ELIGIBLE)} {meanwhile}</span>
             <div className={kit.actions}>
-              <Button size="sm" loading={retry.isPending} onClick={() => retry.mutate()}>Try again</Button>
+              <Button size="sm" loading={retry.isPending} onClick={() => retry.mutate()}>{t("Try again")}</Button>
             </div>
           </div>
         </div>
@@ -291,19 +293,19 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
         <div className="callout callout-warning" role="status">
           <Icon name="alert" size={16} />
           <div className={cx("grow", kit.calloutBody)}>
-            <div>Sign in again</div>
-            <span>Your ChatGPT sign-in has ended, so your plan isn't being used. {meanwhile}</span>
+            <div>{t("Sign in again")}</div>
+            <span>{t("Your ChatGPT sign-in has ended, so your plan isn't being used.")} {meanwhile}</span>
           </div>
         </div>
       )}
 
       {working && (
         plan.model_locked ? (
-          <p className={note}>Whoever runs this Crewtavo server set the model to <strong>{plan.model}</strong> (OPENAI_MODEL), so it isn't picked here.</p>
+          <p className={note}><T text="Whoever runs this Crewtavo server set the model to <strong>{model}</strong> (OPENAI_MODEL), so it isn't picked here." strong={(x) => <strong>{x}</strong>} model={plan.model} /></p>
         ) : (
-          <Field label="Model">
-            <Select className="select" style={{ maxWidth: 320 }} value={picked ?? ""} disabled={model.isPending || models.isPending} onChange={(e) => model.mutate(e.target.value)} aria-label="Model your ChatGPT plan uses">
-              {picked && !plan.models.some((m) => m.slug === picked) && <option value={picked}>{picked} (not listed anymore)</option>}
+          <Field label={t("Model")}>
+            <Select className="select" style={{ maxWidth: 320 }} value={picked ?? ""} disabled={model.isPending || models.isPending} onChange={(e) => model.mutate(e.target.value)} aria-label={t("Model your ChatGPT plan uses")}>
+              {picked && !plan.models.some((m) => m.slug === picked) && <option value={picked}>{t("{model} (not listed anymore)", { model: picked })}</option>}
               {plan.models.map((m) => <option key={m.slug} value={m.slug}>{m.display_name}</option>)}
             </Select>
           </Field>
@@ -314,38 +316,36 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
         <>
           {plan.problem !== "sign_in" && (
             <p className={note}>
-              For you alone: what you ask Crewtavo's AI yourself is answered on your own ChatGPT account, and your plan pays for it. Other people's asks, and anything Crewtavo drafts by itself,
-              use the company's key. {ELIGIBLE}
+              {t("For you alone: what you ask Crewtavo's AI yourself is answered on your own ChatGPT account, and your plan pays for it. Other people's asks, and anything Crewtavo drafts by itself, use the company's key.")} {t(ELIGIBLE)}
             </p>
           )}
           {allowed ? (
             <div className={kit.actions}>
               {/* Once it's under way, the step to press is Paste and connect below. */}
-              <Button variant={signIn ? undefined : "primary"} loading={start.isPending} onClick={() => begin()}>Continue with ChatGPT</Button>
+              <Button variant={signIn ? undefined : "primary"} loading={start.isPending} onClick={() => begin()}>{t("Continue with ChatGPT")}</Button>
               {/* Also the way out of a registration that never finished signing in, which has no email yet. */}
               {plan.registered && !signIn && (
-                <button type="button" className="link-btn small" disabled={start.isPending} onClick={() => begin(true)}>{plan.email ? `Use a different account than ${plan.email}` : "Start over with a new sign-in"}</button>
+                <button type="button" className="link-btn small" disabled={start.isPending} onClick={() => begin(true)}>{plan.email ? t("Use a different account than {email}", { email: plan.email }) : t("Start over with a new sign-in")}</button>
               )}
             </div>
           ) : (
-            <p className={note}>{session.company.name} has turned off using your own ChatGPT plan, so it can't be connected again for now.</p>
+            <p className={note}>{t("{company} has turned off using your own ChatGPT plan, so it can't be connected again for now.", { company: session.company.name })}</p>
           )}
           {signIn && (
             <form className={kit.form} onSubmit={paste}>
               <Steps>
                 <Step>
                   <span>
-                    ChatGPT's sign-in opened in a new tab. Sign in there and allow Crewtavo.{" "}
-                    <a href={signIn.url} target="_blank" rel="noreferrer">Open it again <Icon name="external" size={12} /></a>
+                    <T text="ChatGPT's sign-in opened in a new tab. Sign in there and allow Crewtavo. <link>Open it again</link>" link={(x) => <a href={signIn.url} target="_blank" rel="noreferrer">{x} <Icon name="external" size={12} /></a>} />
                   </span>
                 </Step>
                 <Step>
                   <span>
-                    That tab then goes to an address that starts with <code className={kit.code}>http://127.0.0.1:1455</code> and says the page can't be reached. That's expected: ChatGPT only sends you back to your own computer. Copy that whole address from the address bar.
+                    <T text="That tab then goes to an address that starts with <code>http://127.0.0.1:1455</code> and says the page can't be reached. That's expected: ChatGPT only sends you back to your own computer. Copy that whole address from the address bar." code={(x) => <code className={kit.code}>{x}</code>} />
                   </span>
                 </Step>
                 <Step>
-                  <span>Come back to this tab and press Paste and connect. It works once, within ten minutes.</span>
+                  <span>{t("Come back to this tab and press Paste and connect. It works once, within ten minutes.")}</span>
                   <div className={kit.pasteRow}>
                     <input
                       className="input"
@@ -354,12 +354,12 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
                       placeholder="http://127.0.0.1:1455/auth/callback?code=…"
                       value={address}
                       onChange={(e) => { setAddress(e.target.value); setClipNote(null); finish.reset(); }}
-                      aria-label="The address your browser ended up on"
+                      aria-label={t("The address your browser ended up on")}
                     />
                     {/* Empty, the button reads what's copied; with something typed in, it sends that. */}
                     {address.trim()
-                      ? <Button type="submit" loading={finish.isPending}>Connect</Button>
-                      : <Button type="button" variant="primary" onClick={fromClipboard}>Paste and connect</Button>}
+                      ? <Button type="submit" loading={finish.isPending}>{t("Connect")}</Button>
+                      : <Button type="button" variant="primary" onClick={fromClipboard}>{t("Paste and connect")}</Button>}
                   </div>
                   {(finish.error || clipNote) && <span className="field-error" role="alert">{finish.error ? (finish.error as Error).message : clipNote}</span>}
                 </Step>
@@ -370,15 +370,15 @@ export function ChatGptPlanCard({ where, level = where === "settings" ? 3 : 2 }:
         </>
       )}
 
-      {where === "settings" && (connected || plan.problem === "sign_in") && <p className={cx(kit.note, kit.small)}>An OpenAI API key for the whole company is added by an owner or admin under Apps → ChatGPT.</p>}
-      {(disconnect.isPending || models.isPending) && <p className={cx(kit.note, kit.small)} role="status">{disconnect.isPending ? "Disconnecting…" : "Checking for new models…"}</p>}
+      {where === "settings" && (connected || plan.problem === "sign_in") && <p className={cx(kit.note, kit.small)}>{t("An OpenAI API key for the whole company is added by an owner or admin under Apps → ChatGPT.")}</p>}
+      {(disconnect.isPending || models.isPending) && <p className={cx(kit.note, kit.small)} role="status">{disconnect.isPending ? t("Disconnecting…") : t("Checking for new models…")}</p>}
 
       {/* Shown once, the first time someone connects, as OpenAI asks. */}
-      <Dialog open={welcome} onClose={() => { setWelcome(false); gotIt.mutate(); }} title="You're using your ChatGPT plan" size="sm">
+      <Dialog open={welcome} onClose={() => { setWelcome(false); gotIt.mutate(); }} title={t("You're using your ChatGPT plan")} size="sm">
         <div className="stack-sm">
-          <p style={{ margin: 0 }}>Eligible usage in this app uses your ChatGPT plan. Manage usage in your ChatGPT settings.</p>
+          <p style={{ margin: 0 }}>{t("Eligible usage in this app uses your ChatGPT plan. Manage usage in your ChatGPT settings.")}</p>
           <div className="form-actions">
-            <Button variant="primary" onClick={() => { setWelcome(false); gotIt.mutate(); }}>Got it</Button>
+            <Button variant="primary" onClick={() => { setWelcome(false); gotIt.mutate(); }}>{t("Got it")}</Button>
           </div>
         </div>
       </Dialog>
@@ -405,20 +405,20 @@ export function TeamPlansSwitch() {
   if (!query.data) return null;
   const on = save.isPending ? Boolean(save.variables) : query.data.team_plans;
   const change = async (next: boolean) => {
-    if (!next && !(await confirm({ title: "Keep ChatGPT plans to owners and admins?", body: "Everyone else's ChatGPT plan is disconnected now, and what they ask the AI uses the company's own key again.", confirmLabel: "Turn off", danger: true }))) return;
+    if (!next && !(await confirm({ title: t("Keep ChatGPT plans to owners and admins?"), body: t("Everyone else's ChatGPT plan is disconnected now, and what they ask the AI uses the company's own key again."), confirmLabel: t("Turn off"), danger: true }))) return;
     save.mutate(next);
   };
   return (
-    <Section title="ChatGPT plans for the team" className={kit.panel}>
+    <Section title={t("ChatGPT plans for the team")} className={kit.panel}>
       <SwitchLine
-        label="Let everyone on my team use their own ChatGPT plan"
+        label={t("Let everyone on my team use their own ChatGPT plan")}
         checked={on}
         disabled={save.isPending}
         onChange={change}
-        hint={<>
-          Each person connects theirs under <Link to="/settings?tab=assistants" style={{ textDecoration: "underline" }}>Settings → AI assistants</Link>. What they ask Crewtavo's AI themselves then goes to OpenAI on their own ChatGPT account, and their plan pays for it.
-          Off, only owners and admins can connect one. Subcontractors never can.
-        </>}
+        hint={<T
+          text="Each person connects theirs under <link>Settings → AI assistants</link>. What they ask Crewtavo's AI themselves then goes to OpenAI on their own ChatGPT account, and their plan pays for it. Off, only owners and admins can connect one. Subcontractors never can."
+          link={(x) => <Link to="/settings?tab=assistants" style={{ textDecoration: "underline" }}>{x}</Link>}
+        />}
       />
     </Section>
   );

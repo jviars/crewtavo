@@ -3,6 +3,7 @@
  * from the database (each person sees only their own); an answer streams from the API as it's
  * written, into the same cache the thread reads, so a page or panel that opens mid-answer shows it.
  */
+import { t } from "@/lib/i18n";
 import type { AiLimit } from "@crewtavo/core/assistants";
 import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMessage, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -260,12 +261,12 @@ export function useFileLinks(files: ChatFile[]): Record<string, string> {
 /** "$3 in · $15 out", "Free", or that OpenRouter picks: a model's price per million tokens. */
 export function modelPrice(model: Pick<ChatModel, "price">): string {
   if (model.price === undefined) return "";
-  if (model.price === null) return "Price varies";
-  if (!model.price.in && !model.price.out) return "Free";
+  if (model.price === null) return t("Price varies");
+  if (!model.price.in && !model.price.out) return t("Free");
   // Money to the cent ("$0.30", "$2.50"), whole dollars bare ("$3"), and a third place only where cents can't say it ("$0.075").
   const amount = (n: number) => (n >= 100 || Number.isInteger(n) ? String(Math.round(n)) : Number.isInteger(Math.round(n * 1000) / 10) ? n.toFixed(2) : n.toFixed(3));
   const usd = (n: number) => "$" + amount(n);
-  return `${usd(model.price.in)} in · ${usd(model.price.out)} out`;
+  return t("{priceIn} in · {priceOut} out", { priceIn: usd(model.price.in), priceOut: usd(model.price.out) });
 }
 
 /** "1M", "200K": how much conversation a model takes, in tokens. */

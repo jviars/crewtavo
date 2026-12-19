@@ -196,6 +196,26 @@ export const ERRORS: PatternTable = [
   // A person's monthly AI budget (apps/api/src/services/aiSpend.ts)
   ["You've used your {amount} of AI for this month. An owner or admin can raise it under Settings → AI assistants.", "Ya usaste tus {amount} de IA de este mes. El dueño o un administrador puede aumentarlo en Configuración → Asistentes de IA."],
   ["There's no AI budget for you this month. An owner or admin can give you one under Settings → AI assistants.", "No tienes presupuesto de IA este mes. El dueño o un administrador te puede dar uno en Configuración → Asistentes de IA."],
+
+  // Connecting a ChatGPT plan (routes/chatgpt.ts, integrations/chatgptPlan.ts): the two-step
+  // sign-in's refusals, and what saving a model or listing them answers. "Press Continue with
+  // ChatGPT and try again" ends most of them, as ChatGPT's own button reads in English there.
+  ["ChatGPT didn't complete the sign-in. Press Continue with ChatGPT and try again.", "ChatGPT no completó el acceso. Oprime Continuar con ChatGPT e intenta de nuevo."],
+  ["ChatGPT didn't finish registering Crewtavo for your account. Press Continue with ChatGPT and try again.", "ChatGPT no terminó de registrar Crewtavo para tu cuenta. Oprime Continuar con ChatGPT e intenta de nuevo."],
+  ["ChatGPT didn't finish the sign-in. Press Continue with ChatGPT and try again.", "ChatGPT no terminó el acceso. Oprime Continuar con ChatGPT e intenta de nuevo."],
+  ["That address has no sign-in code in it. Press Continue with ChatGPT and try again.", "Esa dirección no tiene código de acceso. Oprime Continuar con ChatGPT e intenta de nuevo."],
+  ["That address isn't from the sign-in you just started, or it's more than ten minutes old or was used already. Press Continue with ChatGPT and try again.", "Esa dirección no es del acceso que acabas de empezar, o tiene más de diez minutos o ya se usó. Oprime Continuar con ChatGPT e intenta de nuevo."],
+  ["That sign-in came back for a different registration than the one saved for you, so it wasn't used. Press Continue with ChatGPT and try again.", "Ese acceso volvió para un registro diferente al que se guardó para ti, así que no se usó. Oprime Continuar con ChatGPT e intenta de nuevo."],
+  ["That sign-in code was used already or has run out. Press Continue with ChatGPT and try again.", "Ese código de acceso ya se usó o venció. Oprime Continuar con ChatGPT e intenta de nuevo."],
+  ["ChatGPT set Crewtavo up for your account but didn't finish signing you in. Press Continue with ChatGPT once more to finish.", "ChatGPT preparó Crewtavo para tu cuenta pero no terminó de iniciar tu sesión. Oprime Continuar con ChatGPT una vez más para terminar."],
+  ["Connect your ChatGPT plan first.", "Primero conecta tu plan de ChatGPT."],
+  ["That isn't the address from ChatGPT's sign-in. Copy the whole address from the address bar of the page that couldn't be reached. It starts with http://127.0.0.1.", "Esa no es la dirección del acceso de ChatGPT. Copia toda la dirección de la barra de direcciones de la página a la que no se pudo llegar. Empieza con http://127.0.0.1."],
+  ["This server is set to use {model} (OPENAI_MODEL), so the model can't be changed here.", "Este servidor está puesto para usar {model} (OPENAI_MODEL), así que el modelo no se puede cambiar aquí."],
+  ["Add an OpenAI key first.", "Primero agrega una clave de OpenAI."],
+  ["OpenAI doesn't list that model for your key. Check for new models, then pick one.", "OpenAI no lista ese modelo para tu clave. Busca modelos nuevos y luego elige uno."],
+  ["ChatGPT doesn't list that model for your plan. Check for new models, then pick one.", "ChatGPT no lista ese modelo para tu plan. Busca modelos nuevos y luego elige uno."],
+  ["Your ChatGPT sign-in has ended. Sign in again.", "Tu sesión de ChatGPT terminó. Vuelve a iniciar sesión."],
+  ["ChatGPT didn't list your plan's models. Try again in a minute.", "ChatGPT no listó los modelos de tu plan. Intenta en un minuto."],
   ["The file couldn't be opened. Fill it in by hand.", "No se pudo abrir el archivo. Llénalo a mano."],
   ["This draft is gone: someone may have saved or discarded it already.", "Este borrador ya no está: puede que alguien ya lo haya guardado o descartado."],
 

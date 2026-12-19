@@ -26,6 +26,7 @@ import { TEAM_LIMITS_NOTE, TeamAiLimits } from "./TeamAiLimits";
 import { TeamAiModels } from "./TeamAiModels";
 import { AiBudgets } from "./AiBudgets";
 import { assistantKeys } from "../assistant/data";
+import { msg, t } from "@/lib/i18n";
 
 /** The assistants the signed-in person has connected; `poll` checks again every so many milliseconds. */
 export function useAssistantConnections(poll: number | false = false) {
@@ -59,38 +60,38 @@ export function AssistantAccess() {
       const ids = [...new Set(rows.map((r) => r.user_id).filter(Boolean))] as string[];
       const people = ids.length ? unwrap(await supabase().from("profiles").select("user_id, full_name").in("user_id", ids)) : [];
       const names = new Map(people.map((p) => [p.user_id, p.full_name]));
-      return rows.map((r) => ({ ...r, who: (r.user_id && names.get(r.user_id)) || "Someone" }));
+      return rows.map((r) => ({ ...r, who: (r.user_id && names.get(r.user_id)) || t("Someone") }));
     },
   });
 
   return (
     <div className={cx(kit.form, kit.flushTop)}>
       <div className={kit.rows}>
-        <SwitchLine label="Let my team use AI assistants with Crewtavo" checked={enabled} disabled={save.isPending} onChange={(on) => save.mutate({ enabled: on })} />
-        <SwitchLine label="Look things up only, whatever each person allows" checked={readOnly} disabled={!enabled || save.isPending} onChange={(on) => save.mutate({ read_only: on })} />
+        <SwitchLine label={t("Let my team use AI assistants with Crewtavo")} checked={enabled} disabled={save.isPending} onChange={(on) => save.mutate({ enabled: on })} />
+        <SwitchLine label={t("Look things up only, whatever each person allows")} checked={readOnly} disabled={!enabled || save.isPending} onChange={(on) => save.mutate({ read_only: on })} />
       </div>
-      <p className={kit.note}>Each person signs in with their own Crewtavo account, and an assistant can only see and do what that person's role allows.</p>
-      <p className={kit.label}>What each role can do with AI</p>
+      <p className={kit.note}>{t("Each person signs in with their own Crewtavo account, and an assistant can only see and do what that person's role allows.")}</p>
+      <p className={kit.label}>{t("What each role can do with AI")}</p>
       <TeamAiLimits />
-      <p className={kit.note}>{TEAM_LIMITS_NOTE}</p>
-      <p className={kit.label}>Which models your team can pick</p>
+      <p className={kit.note}>{t(TEAM_LIMITS_NOTE)}</p>
+      <p className={kit.label}>{t("Which models your team can pick")}</p>
       <TeamAiModels />
-      <p className={kit.label}>What each role can spend on AI a month</p>
+      <p className={kit.label}>{t("What each role can spend on AI a month")}</p>
       <AiBudgets />
-      <p className={kit.label}>What Tavo should know about your business</p>
+      <p className={kit.label}>{t("What Tavo should know about your business")}</p>
       <TavoNotes />
-      <Fold summary="Recent assistant activity">
+      <Fold summary={t("Recent assistant activity")}>
         {calls.isPending ? (
           <RowsSkeleton rows={2} />
         ) : !calls.data?.length ? (
-          <p className={kit.note}>Nothing yet.</p>
+          <p className={kit.note}>{t("Nothing yet.")}</p>
         ) : (
           <div className={cx(kit.rows, kit.compact)}>
             {calls.data.map((c) => (
               <Row
                 key={c.id}
-                title={<>{c.who}<span className={kit.quiet}> · {ASSISTANT_TOOL_LABELS[c.tool] ?? c.tool}</span></>}
-                problem={c.ok ? null : `Didn't work${c.detail ? `: ${c.detail}` : ""}`}
+                title={<>{c.who}<span className={kit.quiet}> · {t(ASSISTANT_TOOL_LABELS[c.tool] ?? c.tool)}</span></>}
+                problem={c.ok ? null : c.detail ? t("Didn't work: {detail}", { detail: c.detail }) : t("Didn't work")}
                 end={<span className={kit.rowTime}>{timeAgo(c.created_at)}</span>}
               />
             ))}
@@ -121,16 +122,16 @@ function TavoNotes() {
     <>
       <textarea
         className="textarea"
-        aria-label="What Tavo should know about your business"
+        aria-label={t("What Tavo should know about your business")}
         rows={4}
         maxLength={TAVO_NOTES_CHARS}
         value={text}
-        placeholder="We call estimates bids. Never schedule on Sundays. A mowing visit is 30 minutes unless the job says otherwise."
+        placeholder={t("We call estimates bids. Never schedule on Sundays. A mowing visit is 30 minutes unless the job says otherwise.")}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => text.trim() !== saved.trim() && save.mutate(text.trim())}
       />
       <FormError error={save.error} />
-      <p className={kit.note}>Tavo reads this with every question and follows it, for everyone on your team.{left < 200 ? ` ${left} characters left.` : ""}</p>
+      <p className={kit.note}>{t("Tavo reads this with every question and follows it, for everyone on your team.")}{left < 200 ? " " + t("{count} characters left.", { count: left }) : ""}</p>
     </>
   );
 }
@@ -151,7 +152,7 @@ export function TeamAssistants() {
   const key = ["team-assistant-connections", session.company.id];
   const team = useQuery({ queryKey: key, queryFn: loadTeamConnections });
   const end = useMutation({
-    meta: { success: "Disconnected" },
+    meta: { success: t("Disconnected") },
     mutationFn: (c: TeamConnection) => endTeamConnection(c),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: key });
@@ -161,20 +162,22 @@ export function TeamAssistants() {
   });
   const askEnd = async (c: TeamConnection) => {
     const mine = c.userId === session.userId;
-    const title = `Disconnect ${c.name} from ${mine ? "your" : `${c.person}'s`} sign-in?`;
-    const body = `It stops working with Crewtavo for ${mine ? "you" : c.person}. ${mine ? "You" : "They"} can connect it again, and it starts out only reading.`;
-    if (await confirm({ title, body, confirmLabel: "Disconnect", danger: true })) end.mutate(c);
+    const title = mine ? t("Disconnect {name} from your sign-in?", { name: c.name }) : t("Disconnect {name} from {person}'s sign-in?", { name: c.name, person: c.person });
+    const body = mine
+      ? t("It stops working with Crewtavo for you. You can connect it again, and it starts out only reading.")
+      : t("It stops working with Crewtavo for {person}. They can connect it again, and it starts out only reading.", { person: c.person });
+    if (await confirm({ title, body, confirmLabel: t("Disconnect"), danger: true })) end.mutate(c);
   };
 
   return (
-    <Section level={3} title="Your team's connected assistants" count={team.data?.length || undefined} className={kit.panel}>
-      <p className={kit.note}>Everyone who has connected an assistant, and what they let it change. Only you, as an owner, see this list.</p>
+    <Section level={3} title={t("Your team's connected assistants")} count={team.data?.length || undefined} className={kit.panel}>
+      <p className={kit.note}>{t("Everyone who has connected an assistant, and what they let it change. Only you, as an owner, see this list.")}</p>
       {team.isPending ? (
         <RowsSkeleton rows={1} />
       ) : team.error ? (
         <p className={kit.note}>{(team.error as Error).message}</p>
       ) : !team.data.length ? (
-        <EmptyState inline title="Nobody has connected one yet." />
+        <EmptyState inline title={t("Nobody has connected one yet.")} />
       ) : (
         <div className={kit.rows}>
           {team.data.map((c) => (
@@ -182,10 +185,10 @@ export function TeamAssistants() {
               key={`${c.userId} ${c.clientId}`}
               lead={<Logo src={c.logo} name={c.name} />}
               title={<>{c.person}<span className={kit.quiet}> · {c.name}</span></>}
-              sub={`Connected ${timeAgo(c.connectedAt)} · ${describeAssistantAccess(c.access)}`}
+              sub={t("Connected {when} · {access}", { when: timeAgo(c.connectedAt), access: describeAssistantAccess(c.access) })}
               end={
-                <Button size="sm" variant="ghost" loading={end.isPending && end.variables === c} disabled={end.isPending} onClick={() => askEnd(c)} aria-label={`Disconnect ${c.name} from ${c.person}'s sign-in`}>
-                  Disconnect
+                <Button size="sm" variant="ghost" loading={end.isPending && end.variables === c} disabled={end.isPending} onClick={() => askEnd(c)} aria-label={t("Disconnect {name} from {person}'s sign-in", { name: c.name, person: c.person })}>
+                  {t("Disconnect")}
                 </Button>
               }
             />
@@ -208,34 +211,34 @@ export function ConnectedAssistants({ card = false }: { card?: boolean }) {
   // The company's own setting comes first (AssistantAccess above).
   const companyNote =
     settings.assistants?.enabled === false
-      ? `AI assistants are turned off for ${session.company.name} for now.`
+      ? t("AI assistants are turned off for {company} for now.", { company: session.company.name })
       : settings.assistants?.read_only === true
-        ? `For now ${session.company.name} only lets assistants look things up, whatever you choose here.`
+        ? t("For now {company} only lets assistants look things up, whatever you choose here.", { company: session.company.name })
         : null;
   const connections = useAssistantConnections();
   const shown = connections.data ?? [];
   const [editing, setEditing] = useState<AssistantConnection | null>(null);
   const remove = useMutation({
-    meta: { success: "Disconnected" },
+    meta: { success: t("Disconnected") },
     mutationFn: (clientId: string) => disconnect(supabase(), clientId),
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   });
   const askDisconnect = async (c: AssistantConnection) => {
-    const body = "It stops working with Crewtavo. You can connect it again any time, and it starts out only reading.";
-    if (await confirm({ title: `Disconnect ${c.name}?`, body, confirmLabel: "Disconnect", danger: true })) remove.mutate(c.clientId);
+    const body = t("It stops working with Crewtavo. You can connect it again any time, and it starts out only reading.");
+    if (await confirm({ title: t("Disconnect {name}?", { name: c.name }), body, confirmLabel: t("Disconnect"), danger: true })) remove.mutate(c.clientId);
   };
 
   return (
-    <Section level={card ? 2 : 3} title="Your connected assistants" count={shown.length || undefined} className={kit.panel}>
+    <Section level={card ? 2 : 3} title={t("Your connected assistants")} count={shown.length || undefined} className={kit.panel}>
       <p className={kit.note}>
-        An assistant you connect can look things up, but can't add or change anything until you choose what it can change. Only one with full access can delete.
+        {t("An assistant you connect can look things up, but can't add or change anything until you choose what it can change. Only one with full access can delete.")}
       </p>
       {connections.isPending ? (
         <RowsSkeleton rows={1} />
       ) : connections.error ? (
         <p className={kit.note}>{(connections.error as Error).message}</p>
       ) : !shown.length ? (
-        <EmptyState inline title="None yet. Once you connect one with the link above, it shows up here." />
+        <EmptyState inline title={t("None yet. Once you connect one with the link above, it shows up here.")} />
       ) : (
         <div className={kit.rows}>
           {shown.map((c) => (
@@ -243,14 +246,14 @@ export function ConnectedAssistants({ card = false }: { card?: boolean }) {
               key={c.clientId}
               lead={<Logo src={c.logo} name={c.name} />}
               title={c.name}
-              sub={`Connected ${timeAgo(c.connectedAt)} · ${describeAssistantAccess(c.access)}`}
+              sub={t("Connected {when} · {access}", { when: timeAgo(c.connectedAt), access: describeAssistantAccess(c.access) })}
               end={
                 <>
-                  <Button size="sm" icon="lock" disabled={remove.isPending} onClick={() => setEditing(c)} aria-label={`What ${c.name} can change`}>
-                    Access
+                  <Button size="sm" icon="lock" disabled={remove.isPending} onClick={() => setEditing(c)} aria-label={t("What {name} can change", { name: c.name })}>
+                    {t("Access")}
                   </Button>
                   <Button size="sm" variant="ghost" loading={remove.isPending && remove.variables === c.clientId} disabled={remove.isPending} onClick={() => askDisconnect(c)}>
-                    Disconnect
+                    {t("Disconnect")}
                   </Button>
                 </>
               }
@@ -270,31 +273,34 @@ export function ConnectedAssistants({ card = false }: { card?: boolean }) {
 }
 
 const LEVELS: Array<{ level: Access["level"]; label: string; hint: string }> = [
-  { level: "read", label: "Read only", hint: "Looks things up. Can't add or change anything." },
-  { level: "areas", label: "Choose what it can change", hint: "Adds and changes things in the areas you tick, but doesn't delete." },
-  { level: "full", label: "Full access", hint: "Everything you can change, including deleting, people and money." },
-  { level: "full_no_money", label: "Full access, no money", hint: "Everything you can change, including deleting, except prices, quotes, invoices, payments, pay and promo codes." },
+  { level: "read", label: msg("Read only"), hint: msg("Looks things up. Can't add or change anything.") },
+  { level: "areas", label: msg("Choose what it can change"), hint: msg("Adds and changes things in the areas you tick, but doesn't delete.") },
+  { level: "full", label: msg("Full access"), hint: msg("Everything you can change, including deleting, people and money.") },
+  { level: "full_no_money", label: msg("Full access, no money"), hint: msg("Everything you can change, including deleting, except prices, quotes, invoices, payments, pay and promo codes.") },
 ];
 
 /** What each full level lets it do, for the warning before giving it. */
 const FULL_WARNING: Record<"full" | "full_no_money", (name: string) => { title: string; body: string; confirmLabel: string }> = {
   full: (name) => ({
-    title: `Give ${name} full access?`,
-    body: `${name} will be able to add, change and delete anything you can in Crewtavo: clients, jobs and the schedule, prices, quotes, invoices and payments, people and roles, time and pay, marketing and promo codes, and the business's setup. It still can't change anyone's sign-in or password, connected apps and keys, or its own access, and it can't refund or delete payments. It sends quotes and invoices only to the client and their contacts on file, and invites only crew leads and field crew. Everything it does shows in Recent assistant activity, and you can switch it back to Read only any time.`,
-    confirmLabel: "Give full access",
+    title: t("Give {name} full access?", { name }),
+    body: t("{name} will be able to add, change and delete anything you can in Crewtavo: clients, jobs and the schedule, prices, quotes, invoices and payments, people and roles, time and pay, marketing and promo codes, and the business's setup. It still can't change anyone's sign-in or password, connected apps and keys, or its own access, and it can't refund or delete payments. It sends quotes and invoices only to the client and their contacts on file, and invites only crew leads and field crew. Everything it does shows in Recent assistant activity, and you can switch it back to Read only any time.", { name }),
+    confirmLabel: t("Give full access"),
   }),
   full_no_money: (name) => ({
-    title: `Give ${name} full access, without money?`,
-    body: `${name} will be able to add, change and delete anything you can in Crewtavo except money: clients, jobs and the schedule, people and roles (it invites only crew leads and field crew), time, marketing, and the business's setup. It can't change what clients pay (the price list, job prices and billing, extra work, tax, payment terms, the minimum charge, late fees and tips), quotes, invoices, payments, pay, promo codes or parts orders, anyone's sign-in or password, connected apps and keys, or its own access. Everything it does shows in Recent assistant activity, and you can switch it back to Read only any time.`,
-    confirmLabel: "Give full access",
+    title: t("Give {name} full access, without money?", { name }),
+    body: t("{name} will be able to add, change and delete anything you can in Crewtavo except money: clients, jobs and the schedule, people and roles (it invites only crew leads and field crew), time, marketing, and the business's setup. It can't change what clients pay (the price list, job prices and billing, extra work, tax, payment terms, the minimum charge, late fees and tips), quotes, invoices, payments, pay, promo codes or parts orders, anyone's sign-in or password, connected apps and keys, or its own access. Everything it does shows in Recent assistant activity, and you can switch it back to Read only any time.", { name }),
+    confirmLabel: t("Give full access"),
   }),
 };
 
 function savedMessage(name: string, access: Access) {
-  if (access.level === "full") return `${name} has full access now`;
-  if (access.level === "full_no_money") return `${name} has full access, without money, now`;
-  if (access.level === "areas") return `${name} can change ${access.areas.map((a) => ASSISTANT_AREAS.find((x) => x.key === a)?.label.toLowerCase() ?? a).join(", ")} now`;
-  return `${name} can only read now`;
+  if (access.level === "full") return t("{name} has full access now", { name });
+  if (access.level === "full_no_money") return t("{name} has full access, without money, now", { name });
+  if (access.level === "areas") {
+    const areas = access.areas.map((a) => ASSISTANT_AREAS.find((x) => x.key === a)?.label ?? a);
+    return t("{name} can change {areas} now", { name, areas: areas.map((l) => t(l).toLowerCase()).join(", ") });
+  }
+  return t("{name} can only read now", { name });
 }
 
 /** Read only, chosen areas, or full access with or without money, which asks first. Areas the person's role can't change aren't offered. */
@@ -323,47 +329,47 @@ function AccessDialog({ connection, onClose }: { connection: AssistantConnection
   });
 
   return (
-    <Dialog open onClose={onClose} title={`What ${connection.name} can change`} description="It always sees only what your role lets you see.">
+    <Dialog open onClose={onClose} title={t("What {name} can change", { name: connection.name })} description={t("It always sees only what your role lets you see.")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <fieldset className={kit.choices}>
-          <legend className="sr-only">Access</legend>
+          <legend className="sr-only">{t("Access")}</legend>
           {LEVELS.map((l) => (
             <label key={l.level} className={kit.choice}>
               <input type="radio" name="access" checked={level === l.level} onChange={() => setLevel(l.level)} />
               <span className={kit.rowText}>
-                <span className={kit.rowTitle}><span>{l.label}</span></span>
-                <span className={kit.rowSub}>{l.hint}</span>
+                <span className={kit.rowTitle}><span>{t(l.label)}</span></span>
+                <span className={kit.rowSub}>{t(l.hint)}</span>
               </span>
             </label>
           ))}
         </fieldset>
         {level === "areas" && (
           <fieldset className={kit.areas}>
-            <legend className={kit.label}>It can change</legend>
+            <legend className={kit.label}>{t("It can change")}</legend>
             {ASSISTANT_AREA_GROUPS.map((group) => (
               <div key={group} className={kit.areaGroup}>
-                <span className={kit.groupLabel}>{group}</span>
+                <span className={kit.groupLabel}>{t(group)}</span>
                 {ASSISTANT_AREAS.filter((a) => a.group === group).map((a) => {
                   const allowed = offered.includes(a.key);
                   return (
                     <label key={a.key} className="checkbox" data-off={allowed ? undefined : true}>
                       <input type="checkbox" checked={allowed && areas.includes(a.key)} disabled={!allowed} onChange={(e) => toggle(a.key, e.target.checked)} />
                       <span>
-                        {a.label}
-                        {!allowed && <span className={kit.hint} style={{ display: "block" }}>Your role can't change this</span>}
+                        {t(a.label)}
+                        {!allowed && <span className={kit.hint} style={{ display: "block" }}>{t("Your role can't change this")}</span>}
                       </span>
                     </label>
                   );
                 })}
               </div>
             ))}
-            {!areas.length && <p className={kit.note}>Tick at least one, or it stays read only.</p>}
+            {!areas.length && <p className={kit.note}>{t("Tick at least one, or it stays read only.")}</p>}
           </fieldset>
         )}
         <FormError error={save.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>

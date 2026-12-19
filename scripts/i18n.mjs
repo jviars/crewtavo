@@ -58,6 +58,10 @@ export const COVERED = [
   ...["TeamSettings.tsx", "RolesSettings.tsx", "roles.ts", "CrewSettings.tsx", "SalesAreaSettings.tsx", "salesAreas.ts"].map((f) => `apps/web/src/features/settings/${f}`),
   // How the work runs: the business's own fields, the checklist templates and the weather rules.
   ...["CustomFieldSettings.tsx", "ChecklistSettings.tsx", "WeatherSettings.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
+  // AI assistants: the settings tab, and the pieces of features/apps it renders — the connections and access,
+  // the company's limits, models and budgets, a person's own ChatGPT plan, and the panels' shared kit.
+  "apps/web/src/features/settings/AssistantSettings.tsx",
+  ...["AssistantAccess.tsx", "assistantConnections.ts", "ChatGptPlan.tsx", "TeamAiLimits.tsx", "TeamAiModels.tsx", "AiBudgets.tsx", "PanelKit.tsx"].map((f) => `apps/web/src/features/apps/${f}`),
   // The Plans and files, Drawings and Photos cards on a client, request, quote, job and invoice page.
   ...["plans/PlansCard.tsx", "plans/planUploads.ts", "measure/drawings.tsx", "files/PhotosCard.tsx"].map((f) => `apps/web/src/features/${f}`),
   // The field app.
@@ -141,7 +145,7 @@ const TEXT_KEYS = new Set(["success", "error", "title", "body", "message", "labe
 /** Calls whose string arguments people read. */
 const TEXT_CALLS = /^(toast(\.\w+)?|alert|window\.alert|window\.confirm|window\.prompt|new Error|set(Problem|Error|Note|Message|Failed|Warning)|useDocumentTitle|done)$/;
 /** Text that reads the same in every language. */
-const SAME_EVERYWHERE = new Set(["Crewtavo", "Google", "Apple", "Android", "iPhone", "iPad", "Stripe", "Railway", "Claude", "PDF", "PNG", "SMS", "GPS", "OK", "Windows", "Mac", "Edge", "Chrome", "Firefox", "Safari"]);
+const SAME_EVERYWHERE = new Set(["Crewtavo", "Google", "Apple", "Android", "iPhone", "iPad", "Stripe", "Railway", "Claude", "ChatGPT", "OpenAI", "OpenRouter", "Ollama", "Codex", "Tavo", "PDF", "PNG", "SMS", "GPS", "OK", "Windows", "Mac", "Edge", "Chrome", "Firefox", "Safari"]);
 
 // The translator's names: t in the app, currentText where t is taken (core's marketing), tr where
 // the caller passes one in. msg marks a constant for t() where it's shown.

@@ -18,6 +18,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { copyText } from "@/lib/clipboard";
 import styles from "./PanelKit.module.css";
+import { t } from "@/lib/i18n";
 
 export const kit = styles;
 
@@ -32,10 +33,10 @@ export function Step({ children }: { children: ReactNode }) {
 }
 
 /** Copy, quietly: a small button whose words stay "Copy" and whose name says what it copies. */
-export function CopyButton({ value, what, done = "Copied" }: { value: string; what?: string; done?: string }) {
+export function CopyButton({ value, what, done }: { value: string; what?: string; done?: string }) {
   return (
-    <button type="button" className={styles.copy} aria-label={what ? `Copy ${what}` : undefined} onClick={() => copyText(value, done)}>
-      <Icon name="copy" size={13} />Copy
+    <button type="button" className={styles.copy} aria-label={what ? t("Copy {what}", { what }) : undefined} onClick={() => copyText(value, done ?? t("Copied"))}>
+      <Icon name="copy" size={13} />{t("Copy")}
     </button>
   );
 }
@@ -49,13 +50,13 @@ export function CodeRow({ label, value, done, name }: { label?: string; value: s
     <div className={cx(styles.codeRow, !label && styles.bare)}>
       {label && <span className={styles.codeLabel}>{label}</span>}
       <code className={styles.codeValue} aria-label={name}>{value}</code>
-      <CopyButton value={value} what={label ?? name} done={done ?? (label ? `${label} copied` : "Copied")} />
+      <CopyButton value={value} what={label ?? name} done={done ?? (label ? t("{label} copied", { label }) : t("Copied"))} />
     </div>
   );
 }
 
 /** A block of code to paste somewhere else, on the faintest fill, with Copy in its corner. */
-export function CodeBlock({ code, what, done = "Copied" }: { code: string; what?: string; done?: string }) {
+export function CodeBlock({ code, what, done }: { code: string; what?: string; done?: string }) {
   return (
     <div className={styles.codeBlock}>
       <pre aria-label={what}>{code}</pre>
@@ -135,7 +136,7 @@ export function Row({ lead, title, badge, sub, problem, end, off, basis, childre
 /** Rows standing in for a list while it loads. */
 export function RowsSkeleton({ rows = 2 }: { rows?: number }) {
   return (
-    <div className={styles.rows} aria-busy="true" aria-label="Loading">
+    <div className={styles.rows} aria-busy="true" aria-label={t("Loading")}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className={styles.row}>
           <Skeleton width={28} height={28} radius={8} />

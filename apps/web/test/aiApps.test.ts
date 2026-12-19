@@ -5,11 +5,22 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
 import { companyFeatures } from "../src/lib/api";
 import { APP_INFO, type AppRow } from "../src/features/apps/catalog";
+import { ChatGptPlanCard, planKey, type PlanData } from "../src/features/apps/ChatGptPlan";
 import { isInstalled } from "../src/features/apps/installed";
 import { parts } from "@crewtavo/core/i18n/es";
+
+const session = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("../src/lib/session", () => ({
+  useSession: () => session.current,
+  hasRole: (s: { role: string }, ...roles: string[]) => s.role === "owner" || roles.includes(s.role),
+  can: (s: { role: string; permissions: string[] }, p: string) => s.role === "owner" || s.permissions.includes(p),
+}));
 
 const source = (path: string) => readFileSync(fileURLToPath(new URL(`../src/${path}`, import.meta.url)), "utf8");
 const app = (more: Partial<AppRow>) => ({ id: "chatgpt", auth: "api_key", status: "disconnected", ...more }) as AppRow;
@@ -120,26 +131,59 @@ describe("words that name the AI", () => {
     expect((parts.team as Record<string, unknown>)["Manage usage"]).toBe("Administrar uso");
   });
 
-  it("keep OpenAI's own words on the plan's card", () => {
-    const card = source("features/apps/ChatGptPlan.tsx");
+  it("keep OpenAI's own words on the plan's card, as it renders", () => {
+    const plan = (more: Partial<PlanData["plan"]>): PlanData => ({
+      allowed: true,
+      team_plans: false,
+      fallback: true,
+      redirect_uri: "http://127.0.0.1:1455/auth/callback",
+      usage_url: "https://chatgpt.com/settings/usage",
+      plan: { status: "disconnected", email: null, model: null, models: [], model_locked: false, problem: null, notice_seen: true, registered: false, connected_at: null, ...more },
+    });
+    const card = (data: PlanData) => {
+      session.current = {
+        userId: "user-1",
+        role: "owner",
+        permissions: [],
+        company: { id: "company-1", name: "Kilo Gardens", settings: {} },
+        profile: { full_name: "Fran Field", email: "fran@kilo.test", phone: null, color: null },
+        config: { singleCompany: true },
+        refresh: async () => undefined,
+      };
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
+      client.setQueryData(planKey("user-1", "company-1"), data);
+      return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(ChatGptPlanCard, { where: "settings" })));
+    };
+
+    // Offered, before connecting: the words OpenAI asks for, as they render.
+    const offered = card(plan({}));
     for (const said of [
-      ">Continue with ChatGPT</Button>",
       "Use your ChatGPT plan",
       "Complete eligible AI requests in this app with usage included in your ChatGPT plan or credits balance.",
-      'title="You\'re using your ChatGPT plan"',
-      "Eligible usage in this app uses your ChatGPT plan. Manage usage in your ChatGPT settings.",
-      ">Got it</Button>",
-      "<strong>Using ChatGPT plan</strong>",
-      "Usage limit reached",
-      "Review your plan or this app's limit in ChatGPT settings.",
+      "Continue with ChatGPT",
       "ChatGPT Plus and Pro plans can be used; an OpenAI API key is the other way.",
-    ]) expect([said, card.includes(said)]).toEqual([said, true]);
-    // Manage usage is the main action at the limit.
-    expect(card).toContain('<a className="btn btn-primary btn-sm" href={usage} target="_blank" rel="noreferrer">Manage usage');
-    // The two steps say what they'll see and what to copy.
-    expect(card).toContain("says the page can't be reached. That's expected");
-    expect(card).toContain("Copy that whole address from the address bar.");
-    // The address is taken from what's copied: no box to find, no second button.
-    expect(card).toContain(">Paste and connect</Button>");
+    ]) expect([said, offered.includes(said)]).toEqual([said, true]);
+
+    // Connected: Using ChatGPT plan, with Manage usage beside it.
+    const working = card(plan({ status: "connected", email: "fran@kilo.test", model: "gpt-5.2", models: [{ slug: "gpt-5.2", display_name: "GPT-5.2" }], connected_at: "2026-12-01T10:00:00Z" }));
+    expect(working).toContain("<strong>Using ChatGPT plan</strong>");
+    expect(working).toContain("Manage usage");
+    expect(working).toContain('href="https://chatgpt.com/settings/usage"');
+
+    // At the plan's limit: the warning says so, and Manage usage is the main action.
+    const limited = card(plan({ status: "connected", email: "fran@kilo.test", model: "gpt-5.2", models: [], problem: "usage_limit" }));
+    expect(limited).toContain("Usage limit reached");
+    expect(limited).toContain("Review your plan or this app&#x27;s limit in ChatGPT settings.");
+    const actions = limited.slice(limited.indexOf("Usage limit reached"));
+    expect(actions.indexOf("Manage usage")).toBeLessThan(actions.indexOf("Try again"));
+    expect(actions).toContain("btn btn-primary btn-sm");
+
+    // The welcome dialog and the sign-in steps only render mid-sign-in, which a static render can't
+    // reach; their words are the t() keys in the same file, kept honest by the catalog's unused-key check.
+    const catalog = parts.assistants as Record<string, unknown>;
+    expect(catalog["You're using your ChatGPT plan"]).toBeTruthy();
+    expect(catalog["Eligible usage in this app uses your ChatGPT plan. Manage usage in your ChatGPT settings."]).toBeTruthy();
+    expect(catalog["Paste and connect"]).toBeTruthy();
+    expect(typeof catalog["That tab then goes to an address that starts with <code>http://127.0.0.1:1455</code> and says the page can't be reached. That's expected: ChatGPT only sends you back to your own computer. Copy that whole address from the address bar."]).toBe("string");
   });
 });

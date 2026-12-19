@@ -11,6 +11,7 @@ import chatgptLogo from "@/assets/apps/chatgpt.svg";
 import claudeLogo from "@/assets/apps/claude.svg";
 import codexLogo from "@/assets/apps/codex.svg";
 import { api, ApiError, unwrap } from "@/lib/api";
+import { msg, t } from "@/lib/i18n";
 
 type Db = SupabaseClient<Database>;
 
@@ -27,8 +28,8 @@ export function assistantLogo(name: string): string | null {
 
 /** Where each assistant keeps its connector settings, after copying the link. */
 export const CONNECTOR_STEPS: Record<string, string[]> = {
-  anthropic: ["In Claude, open Settings, then Connectors.", "Choose Add custom connector and paste the link above.", "Sign in with your Crewtavo account when Claude asks."],
-  chatgpt: ["In ChatGPT, open Settings, then Apps and connectors.", "With developer mode on, add a connector and paste the link above.", "Sign in with your Crewtavo account when ChatGPT asks."],
+  anthropic: [msg("In Claude, open Settings, then Connectors."), msg("Choose Add custom connector and paste the link above."), msg("Sign in with your Crewtavo account when Claude asks.")],
+  chatgpt: [msg("In ChatGPT, open Settings, then Apps and connectors."), msg("With developer mode on, add a connector and paste the link above."), msg("Sign in with your Crewtavo account when ChatGPT asks.")],
 };
 
 export interface AssistantConnection {
@@ -44,12 +45,12 @@ export async function loadConnections(db: Db): Promise<AssistantConnection[]> {
   const { data: grants, error } = await db.auth.oauth.listGrants();
   // Auth's OAuth server is off (a Supabase project can have it off): nothing can be connected.
   if (error?.code === "feature_disabled") return [];
-  if (error) throw new ApiError("Your connected assistants couldn't be loaded. Try again in a moment.", error.status ?? 500);
+  if (error) throw new ApiError(t("Your connected assistants couldn't be loaded. Try again in a moment."), error.status ?? 500);
   const rows = unwrap(await db.from("assistant_connections").select("client_id, level, areas"));
   const access = new Map(rows.map((r) => [r.client_id, toAssistantAccess(r)]));
   return grants
     .map((g) => {
-      const name = g.client.name?.trim() || "AI assistant";
+      const name = g.client.name?.trim() || t("AI assistant");
       return {
         clientId: g.client.id,
         name,
@@ -113,5 +114,5 @@ export async function setAccess(db: Db, userId: string, clientId: string, access
 export async function disconnect(db: Db, clientId: string): Promise<void> {
   unwrap(await db.from("assistant_connections").delete().eq("client_id", clientId));
   const { error } = await db.auth.oauth.revokeGrant({ clientId });
-  if (error) throw new ApiError("It couldn't be disconnected. It can only read now; try again in a moment.", error.status ?? 500);
+  if (error) throw new ApiError(t("It couldn't be disconnected. It can only read now; try again in a moment."), error.status ?? 500);
 }
