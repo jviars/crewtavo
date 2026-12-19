@@ -31,6 +31,7 @@ import { dbError, HttpError, must } from "../lib/http";
 import { sendEmail, sendSms, smsReady } from "../lib/notify";
 import { adminClient, type Db } from "../lib/supabase";
 import { logoImage } from "./logo";
+import { msg } from "@crewtavo/core/i18n";
 
 /** Who's asking: their client, company and the address links go to. */
 export interface SubAccessScope {
@@ -171,7 +172,7 @@ async function ownAccountFor(s: SubAccessScope, admin: Db, sub: Sub): Promise<{ 
     throw new HttpError(
       409,
       here.role === "subcontractor"
-        ? "That email already signs in for another of your subs. Each sub needs their own email, or none."
+        ? msg("That email already signs in for another of your subs. Each sub needs their own email, or none.")
         : "That email belongs to someone on your team. A sub needs their own email, or none.",
     );
   }

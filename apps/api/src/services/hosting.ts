@@ -41,6 +41,7 @@ import type { Db } from "../lib/supabase";
 import { bucketUsage, projectBuckets, projectDetails, projectIdOf, projectUsage, RailwayError, usageMetrics, volumeSizes, type Billed, type RailwayAccess } from "../integrations/railway";
 import { railwayAccess } from "./railway";
 import { keepStorageDefault } from "./storageUsage";
+import { msg } from "@crewtavo/core/i18n";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** The week's charts: a point every three hours. */
@@ -127,7 +128,7 @@ export async function hostingOverview(env: Env, admin: Db, companyId: string, { 
   const cached = cache.get(companyId);
   if (!fresh && cached && now.getTime() - cached.at < CACHE_MS) return cached.overview;
   const access = await railwayAccess(env, admin, companyId);
-  if (!access) throw new HttpError(409, "Connect Railway to see what Crewtavo costs.");
+  if (!access) throw new HttpError(409, msg("Connect Railway to see what Crewtavo costs."));
   const read = await readHosting(env, access, now);
   // Settings → Storage's default limit follows the plan and the storage service's volume (services/storageUsage.ts).
   const volume = read.disks.find((d) => d.kind === "volume" && d.service === "storage" && d.sizeGb);

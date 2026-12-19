@@ -10,7 +10,7 @@
  * initials) is checked and kept the same way as online, by services/contracts.ts.
  */
 import { pickTemplate } from "@crewtavo/core/documents";
-import { isLocale, translator } from "@crewtavo/core/i18n";
+import { isLocale, msg, translator } from "@crewtavo/core/i18n";
 import { installSpanish } from "@crewtavo/core/i18n/es";
 import { countsOn } from "@crewtavo/core/money";
 import { z } from "zod";
@@ -142,8 +142,9 @@ async function signerName(s: SigningScope): Promise<string> {
 /** Why a quote that isn't open can't be signed, in words. */
 function notOpen(status: string): HttpError {
   if (SIGNED.includes(status)) return new HttpError(409, "This estimate was already signed.");
-  const word = status === "lost" ? "marked lost" : status === "archived" ? "archived" : status;
-  return new HttpError(409, `This estimate is ${word}, so it can't be signed. Reopen it as a draft first.`);
+  if (status === "lost") return new HttpError(409, msg("This estimate is marked lost, so it can't be signed. Reopen it as a draft first."));
+  if (status === "archived") return new HttpError(409, msg("This estimate is archived, so it can't be signed. Reopen it as a draft first."));
+  return new HttpError(409, `This estimate is ${status}, so it can't be signed. Reopen it as a draft first.`);
 }
 
 /**

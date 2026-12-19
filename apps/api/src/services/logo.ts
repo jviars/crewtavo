@@ -7,6 +7,7 @@
  */
 import { dbError, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
+import { msg } from "@crewtavo/core/i18n";
 
 /** The browser sends at most 720 × 240 pixels, usually 10–100 KB; this leaves room for a photo. */
 export const LOGO_MAX_BYTES = 1_000_000;
@@ -54,7 +55,7 @@ type Settings = Record<string, unknown> & { branding?: Record<string, unknown> }
 export async function setLogo(admin: Db, companyId: string, base64: string): Promise<string> {
   const bytes = Buffer.from(base64, "base64");
   if (!isPng(bytes)) throw new HttpError(400, "That picture didn't come through. Try a different one.");
-  if (bytes.length > LOGO_MAX_BYTES) throw new HttpError(413, "That logo is too large. Try a smaller picture.");
+  if (bytes.length > LOGO_MAX_BYTES) throw new HttpError(413, msg("That logo is too large. Try a smaller picture."));
   const [width, height] = pngSize(bytes);
   if (!width || !height || width > 4000 || height > 4000) throw new HttpError(400, "That picture didn't come through. Try a different one.");
   const files = admin.storage.from("files");

@@ -27,6 +27,7 @@ import { addMissingServices, fillMissingFormulas } from "../services/presetServi
 import { draftQuote, setQuoteAi } from "../services/quoteDrafts";
 import { SITE_PRICE_SET, sitePriceSet } from "../services/roofPackages";
 import { BATCH_JOBS, convertQuote, invoiceJobs, quoteFromRequest, remindInvoices, sendChoicesOf, sendInvoice, sendQuote, sendSchema, TEMPLATE_NOT_SENT, TOO_MANY_JOBS, type SalesScope } from "../services/sales";
+import { msg } from "@crewtavo/core/i18n";
 
 export const sales = new Hono<AppEnv>();
 
@@ -102,7 +103,7 @@ sales.get("/:kind{quotes|invoices}/:id/link", requireUser, noAssistants, require
   const kind = c.req.param("kind") === "quotes" ? "quote" : "invoice";
   const id = param(c, "id");
   const table = kind === "quote" ? "quotes" : "invoices";
-  const record = must(await c.var.db.from(table).select("id, client_id").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), `${kind === "quote" ? "Quote" : "Invoice"} not found.`);
+  const record = must(await c.var.db.from(table).select("id, client_id").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), kind === "quote" ? msg("Quote not found.") : msg("Invoice not found."));
   if (!record.client_id) throw new HttpError(400, TEMPLATE_NOT_SENT);
   // A one-day preview link that also works while the document is still a draft.
   return c.json({ link: await clientLink(c.env, appUrl(c), { c: c.var.companyId, t: kind, id, pv: 1 }, 1) });
@@ -131,7 +132,13 @@ sales.post("/jobs/:id/invoice", requireUser, requireCompany(OFFICE, "invoices"),
     if (job.error) throw dbError(job.error);
     if (final.error) throw dbError(final.error);
     if (job.data && job.data.kind !== "recurring" && final.data?.length) {
-      throw new HttpError(400, `This job already has its final invoice (#${final.data[0]!.number}), which bills everything that was left. Void it first to bill ${body.kind === "deposit" ? "a deposit" : "part of the job"}.`);
+      throw new HttpError(
+        400,
+        c.var.t(msg("This job already has its final invoice (#{number}), which bills everything that was left. Void it first to bill {what}."), {
+          number: final.data[0]!.number,
+          what: body.kind === "deposit" ? c.var.t(msg("a deposit")) : c.var.t(msg("part of the job")),
+        }),
+      );
     }
   }
   const { data, error } = await c.var.db.rpc("create_invoice_for_job", { p_job: param(c, "id"), p_kind: body.kind, ...(body.amount ? { p_amount: body.amount } : {}), ...(body.month ? { p_month: body.month } : {}) });

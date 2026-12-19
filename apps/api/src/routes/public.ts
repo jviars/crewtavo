@@ -2167,7 +2167,7 @@ async function changeableVisit(admin: ReturnType<typeof adminClient>, l: ClientL
   if (!visit || !clientsVisit(visit, l.id)) throw new HttpError(404, "Visit not found.");
   const co = must(company);
   const tz = co.timezone || "UTC";
-  if (!changeableOnline(visit, localDate(new Date(), tz))) throw new HttpError(409, `This visit can't be changed online now. ${co.phone ? `Call us at ${co.phone}.` : "Message us instead."}`);
+  if (!changeableOnline(visit, localDate(new Date(), tz))) throw new HttpError(409, co.phone ? `This visit can't be changed online now. Call us at ${co.phone}.` : msg("This visit can't be changed online now. Message us instead."));
   return { visit, tz, settings: (co.settings ?? {}) as Record<string, any> };
 }
 

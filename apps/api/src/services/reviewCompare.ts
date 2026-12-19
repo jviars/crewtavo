@@ -41,9 +41,10 @@ import type { MapSettings } from "@crewtavo/core/imagery";
 import type { Env } from "../env";
 import { dbError, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
+import { msg } from "@crewtavo/core/i18n";
 
 export const NO_KEY = "Add a Google key in Settings → Maps first, with Places API (New) turned on for it.";
-export const TURNED_OFF = "Comparing with competitors is off. An owner or admin can turn it on here.";
+export const TURNED_OFF = msg("Comparing with competitors is off. An owner or admin can turn it on here.");
 
 /** What the card starts from: the switch, and the places to read from Google, by their IDs. */
 export async function comparisonState(admin: Db, companyId: string) {
@@ -75,7 +76,7 @@ export async function setComparison(env: Env, admin: Db, companyId: string, user
   }
   const { data: company, error: failed } = await admin.from("companies").select("settings").eq("id", companyId).maybeSingle();
   if (failed || !company) throw new HttpError(404, "Company not found.");
-  if (!marketingOn(company.settings as Record<string, unknown> | null)) throw new HttpError(409, "Install Marketing - Crewtavo first.");
+  if (!marketingOn(company.settings as Record<string, unknown> | null)) throw new HttpError(409, msg("Install Marketing - Crewtavo first."));
   if (!hasBrowserKey(env, company.settings)) throw new HttpError(400, NO_KEY);
   const { error } = await admin.from("review_comparisons").upsert({ company_id: companyId, enabled: true, enabled_by: userId });
   if (error) throw dbError(error);
@@ -92,7 +93,7 @@ export async function setComparison(env: Env, admin: Db, companyId: string, user
  * taking the place of the one it had. The database turns down a sixth competitor.
  */
 export async function addPlace(admin: Db, companyId: string, placeId: string, own: boolean) {
-  if (!PLACE_ID.test(placeId)) throw new HttpError(400, "That isn't a Google place.");
+  if (!PLACE_ID.test(placeId)) throw new HttpError(400, msg("That isn't a Google place."));
   const { data: row, error: failed } = await admin.from("review_comparisons").select("enabled").eq("company_id", companyId).maybeSingle();
   if (failed) throw dbError(failed);
   if (!row?.enabled) throw new HttpError(409, TURNED_OFF);

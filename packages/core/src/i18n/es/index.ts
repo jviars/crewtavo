@@ -7,6 +7,7 @@ import { addCatalog } from "../index";
 import { addPatterns } from "../patterns";
 import ai from "./ai";
 import api from "./api";
+import apiErrors from "./apiErrors";
 import assistants from "./assistants";
 import automations from "./automations";
 import beta from "./beta";
@@ -53,12 +54,13 @@ import team from "./team";
 import timesheets from "./timesheets";
 import visit from "./visit";
 import { ACTIVITY, SEARCH } from "./activity";
+import { API_ERRORS } from "./apiPatterns";
 import { ERRORS } from "./errors";
 import { LINES } from "./lines";
 import { NOTICE_WORDS, NOTICES, SERVER_NOTICES } from "./notices";
 
 /** By area, so each line is read in the screen it's for. */
-export const parts = { ai, api, assistants, automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, core, database, dispatch, documents, drive, equipment, field, files, finance, forms, hosting, hub, inbox, inventory, jobs, marketing, materials, messages, measure, metrics, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, team, timesheets, visit };
+export const parts = { ai, api, apiErrors, assistants, automations, beta, booking, bookingAdmin, careers, clientErrors, clients, common, core, database, dispatch, documents, drive, equipment, field, files, finance, forms, hosting, hub, inbox, inventory, jobs, marketing, materials, messages, measure, metrics, office, paving, print, publicPages, recurrence, roofing, sales, server, settings, setup, shared, snow, subs, team, timesheets, visit };
 
 let installed = false;
 
@@ -67,5 +69,5 @@ export function installSpanish() {
   if (installed) return;
   installed = true;
   for (const lines of Object.values(parts)) addCatalog("es", lines);
-  addPatterns("es", { notices: [...NOTICES, ...SERVER_NOTICES], errors: [...ERRORS, ...DATABASE_ERRORS], lines: LINES, activity: ACTIVITY, search: SEARCH, words: { ...NOTICE_WORDS, ...DATABASE_WORDS } });
+  addPatterns("es", { notices: [...NOTICES, ...SERVER_NOTICES], errors: [...ERRORS, ...DATABASE_ERRORS, ...API_ERRORS], lines: LINES, activity: ACTIVITY, search: SEARCH, words: { ...NOTICE_WORDS, ...DATABASE_WORDS } });
 }

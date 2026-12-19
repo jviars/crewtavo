@@ -94,6 +94,7 @@ import {
 import { forgetHosting } from "./hosting";
 import { railwayAccess } from "./railway";
 import { forgetStorageFacts, keepStorageDefault, onRailway } from "./storageUsage";
+import { msg } from "@crewtavo/core/i18n";
 
 /** The integrations row a move's progress is kept on (one per company; never shown on the Apps page). */
 const PROVIDER = "railway_storage";
@@ -140,7 +141,7 @@ let pausedUntil = 0;
  * deleting carry on. Crewtavo's own copying talks to Storage directly and isn't held up.
  */
 export const storageWritesPaused = (now = Date.now()) => pausedUntil > now;
-export const STORAGE_PAUSED = "Files are moving to new storage. Try again in a minute.";
+export const STORAGE_PAUSED = msg("Files are moving to new storage. Try again in a minute.");
 
 // ---------------------------------------------------------------------------------------------
 // This instance: Storage's private address, the service key, and the database
@@ -1667,8 +1668,8 @@ export async function startStorageMove(env: Env, admin: Db, companyId: string, d
     const storageId = await serviceIdByName(env, access, "storage").catch(rethrowPlain);
     if (!storageId) throw new HttpError(400, "Crewtavo can't find the storage service in this Railway project, so files have to be moved by hand.");
     layout = layoutOf(await serviceVariables(env, access, storageId).catch(rethrowPlain));
-    if (direction === "to_bucket" && layout.backend === "bucket") throw new HttpError(409, "Files are already in a bucket.");
-    if (direction === "to_volume" && layout.backend === "volume") throw new HttpError(409, "Files are already on the volume.");
+    if (direction === "to_bucket" && layout.backend === "bucket") throw new HttpError(409, msg("Files are already in a bucket."));
+    if (direction === "to_volume" && layout.backend === "volume") throw new HttpError(409, msg("Files are already on the volume."));
     if (direction === "to_volume" && !(await hasVolume(env, access, storageId))) throw new HttpError(409, NO_VOLUME);
   }
   // A move that failed and couldn't put storage's settings back left the lines to do it by hand:
@@ -1720,14 +1721,14 @@ export async function startStorageMove(env: Env, admin: Db, companyId: string, d
 export async function bucketForDrive(env: Env, admin: Db, companyId: string): Promise<void> {
   if (!onRailway(env) || !stackServices(env as unknown as Record<string, string | undefined>)) return;
   const access = await railwayAccess(env, admin, companyId);
-  if (!access) throw new HttpError(400, "Drive keeps photos and files in a Railway bucket, which Crewtavo makes with your Railway account. Connect Railway in Settings → Hosting, then press Install again.");
+  if (!access) throw new HttpError(400, msg("Drive keeps photos and files in a Railway bucket, which Crewtavo makes with your Railway account. Connect Railway in Settings → Hosting, then press Install again."));
   const record = await readRecord(admin, companyId);
   if (record && storageMoving(record) && !parked(record)) {
     if (record.direction === "to_bucket") return;
-    throw new HttpError(409, "Files are moving back to the volume. Once that's finished (Settings → Hosting shows how far along it is), press Install again.");
+    throw new HttpError(409, msg("Files are moving back to the volume. Once that's finished (Settings → Hosting shows how far along it is), press Install again."));
   }
   const storageId = await serviceIdByName(env, access, "storage").catch(rethrowPlain);
-  if (!storageId) throw new HttpError(400, "Crewtavo can't find the storage service in this Railway project, so it can't make Drive's bucket. It's named storage in the template: put the name back in Railway, then press Install again.");
+  if (!storageId) throw new HttpError(400, msg("Crewtavo can't find the storage service in this Railway project, so it can't make Drive's bucket. It's named storage in the template: put the name back in Railway, then press Install again."));
   if (layoutOf(await serviceVariables(env, access, storageId).catch(rethrowPlain)).backend === "bucket") return;
   const instance = instanceOf(env);
   if (typeof instance === "string") throw new HttpError(400, instance);
@@ -1737,7 +1738,7 @@ export async function bucketForDrive(env: Env, admin: Db, companyId: string): Pr
   await startStorageMove(env, admin, companyId, "to_bucket");
 }
 
-const NO_VOLUME = "The storage service has no volume any more, so files can't move back to one: storage would keep them where they're lost at its next restart. Add a volume to it in Railway, mounted at /var/lib/storage, then try again.";
+const NO_VOLUME = msg("The storage service has no volume any more, so files can't move back to one: storage would keep them where they're lost at its next restart. Add a volume to it in Railway, mounted at /var/lib/storage, then try again.");
 
 /** Whether the storage service still has its volume. True when Railway doesn't say: a volume is what the template makes. */
 async function hasVolume(env: Env, access: RailwayAccess, storageId: string): Promise<boolean> {

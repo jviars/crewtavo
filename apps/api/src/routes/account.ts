@@ -1,7 +1,7 @@
 /** Public config, the signed-in user, onboarding (company + trade preset), the license and team invites. */
 import { ADMINS, adminLevel, currencyOffered, emailKey, getPreset, isPlaceholderEmail, isSubLogin, isTimeZoneName, memberPermissions, OFFICE, PERMISSIONS, presetCustomFields, presetServiceKey, presetSummaries, presetWeatherRules, ROLE_LABELS, seesPayRates, ROLES, settingsFor, signInPhone, STAFF, subSettings, TERMS_VERSION, WITH_SUBS, type Permission, type Role, type TradePreset } from "@crewtavo/core";
 import { countryCode, countryFor } from "@crewtavo/core/countries";
-import { isLocale, languageChoice, LOCALES, translator } from "@crewtavo/core/i18n";
+import { isLocale, languageChoice, LOCALES, translator, msg } from "@crewtavo/core/i18n";
 import { spanishPreset, spanishText } from "@crewtavo/core/presetsEs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
@@ -560,7 +560,7 @@ account.post("/time/rates", requireUser, requireCompany(OFFICE, "job_costs"), as
       to: z.iso.datetime({ offset: true }).optional(),
     }),
   );
-  if (!body.job_ids && !(body.from && body.to)) throw new HttpError(400, "Choose the jobs or the dates.");
+  if (!body.job_ids && !(body.from && body.to)) throw new HttpError(400, msg("Choose the jobs or the dates."));
   // Approved time at the rate it was approved at, the rest at the person's current rate (services/payRates.ts).
   return c.json(await timeRates(adminClient(c.env), c.var.companyId, body));
 });
@@ -763,7 +763,7 @@ account.delete("/team/:userId/photo", requireUser, requireCompany(WITH_SUBS), as
  */
 account.put("/company/logo", requireUser, requireCompany(ADMINS), async (c) => {
   const body = await readJson(c, z.object({ logo: z.string().min(100).max(1_400_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }));
-  if (!(await allow(c.env, `logo:${c.var.companyId}`, 30, 3600))) throw new HttpError(429, "Too many logo changes. Wait a while and try again.");
+  if (!(await allow(c.env, `logo:${c.var.companyId}`, 30, 3600))) throw new HttpError(429, msg("Too many logo changes. Wait a while and try again."));
   return c.json({ logo: await setLogo(adminClient(c.env), c.var.companyId, body.logo) });
 });
 
@@ -779,7 +779,7 @@ account.delete("/company/logo", requireUser, requireCompany(ADMINS), async (c) =
  */
 account.put("/templates/letterhead", requireUser, requireCompany(OFFICE, "settings"), async (c) => {
   const body = await readJson(c, z.object({ picture: z.string().min(100).max(1_900_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }));
-  if (!(await allow(c.env, `letterhead:${c.var.companyId}`, 60, 3600))) throw new HttpError(429, "Too many letterhead changes. Wait a while and try again.");
+  if (!(await allow(c.env, `letterhead:${c.var.companyId}`, 60, 3600))) throw new HttpError(429, msg("Too many letterhead changes. Wait a while and try again."));
   return c.json(await saveLetterheadPicture(adminClient(c.env), c.var.companyId, body.picture));
 });
 
@@ -849,7 +849,7 @@ account.post("/auth/email-link", async (c) => {
   const email = body.email.trim().toLowerCase();
   const ip = clientIp(c);
   if (!(await allow(c.env, `auth-link:ip:${ip}`, 20, 3600)) || !(await allow(c.env, `auth-link:email:${email}`, 4, 900))) {
-    throw new HttpError(429, "Too many requests. Wait a few minutes and try again.");
+    throw new HttpError(429, msg("Too many requests. Wait a few minutes and try again."));
   }
   // A sub's stand-in address (no email of their own) is never sent anything.
   if (isPlaceholderEmail(email)) return c.json({ sent: true });

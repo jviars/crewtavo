@@ -20,6 +20,7 @@ import { longDate, type PaperKind } from "../pdf/document";
 import { documentBusiness } from "./documentBusiness";
 import { documentPdf } from "./documentPdf";
 import { logoImage } from "./logo";
+import { msg } from "@crewtavo/core/i18n";
 
 /** A purchase order as the paper shows it: "Purchase order", to the supplier ("Order from"). */
 export const PURCHASE_ORDER_PAPER: PaperKind = { kind: "Purchase order", eyebrow: "Order from" };
@@ -46,7 +47,7 @@ const ORDER_COLUMNS =
 
 /** The order, as the person asking may see it; 404 when they can't. */
 export async function loadPurchaseOrder(db: Db, companyId: string, id: string): Promise<PurchaseOrderRow> {
-  const order = must(await db.from("purchase_orders").select(ORDER_COLUMNS).eq("company_id", companyId).eq("id", id).maybeSingle(), "Order not found.") as unknown as PurchaseOrderRow;
+  const order = must(await db.from("purchase_orders").select(ORDER_COLUMNS).eq("company_id", companyId).eq("id", id).maybeSingle(), msg("Order not found.")) as unknown as PurchaseOrderRow;
   return { ...order, lines: [...(order.lines ?? [])].sort((a, b) => a.sort - b.sort) };
 }
 
@@ -99,7 +100,7 @@ export async function purchaseOrderPdf(env: Env, companyId: string, order: Purch
 }
 
 /** Sending needs the business's email (or the server's). */
-export const NO_EMAIL = "Email isn't set up yet. An owner can connect the company's email in Settings → Email.";
+export const NO_EMAIL = msg("Email isn't set up yet. An owner can connect the company's email in Settings → Email.");
 
 /** "4 ea", "2.5 ft": how many of a line, as the email lists it. */
 const howMany = (quantity: number, unit: string) => `${Number(quantity)} ${unit}`;
@@ -118,9 +119,9 @@ export async function sendPurchaseOrder(
   const { env, db, companyId } = s;
   const order = await loadPurchaseOrder(db, companyId, id);
   if (order.status === "cancelled") throw new HttpError(400, `Order #${order.number} was cancelled. Make it a draft again to send it.`);
-  if (!order.lines.length) throw new HttpError(400, "Add the parts to order first.");
+  if (!order.lines.length) throw new HttpError(400, msg("Add the parts to order first."));
   const to = (body.to?.trim() || order.supplier?.email?.trim()) ?? "";
-  if (!to) throw new HttpError(400, order.supplier ? `Add ${order.supplier.name}'s email address first, or say where to send it.` : "Pick the supplier first, or say where to send it.");
+  if (!to) throw new HttpError(400, order.supplier ? `Add ${order.supplier.name}'s email address first, or say where to send it.` : msg("Pick the supplier first, or say where to send it."));
   if (!isEmail(to)) throw new HttpError(400, `${to} isn't a valid email address.`);
   if (!(await emailReady(env, companyId))) throw new HttpError(400, NO_EMAIL);
   const { pdf, name, row, data } = await purchaseOrderPdf(env, companyId, order);
@@ -146,7 +147,7 @@ export async function sendPurchaseOrder(
   );
   if (!result.sent) {
     const problem = sendProblem(result);
-    throw new HttpError(problem === "unset" || problem === "recipient" ? 400 : 502, result.reason || "The email didn't go. Try again.");
+    throw new HttpError(problem === "unset" || problem === "recipient" ? 400 : 502, result.reason || msg("The email didn't go. Try again."));
   }
   const status = order.status === "draft" ? "sent" : order.status;
   const { error } = await db.from("purchase_orders").update({ sent_to: to, ...(order.status === "draft" && { status }) }).eq("company_id", companyId).eq("id", order.id);

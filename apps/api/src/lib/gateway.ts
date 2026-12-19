@@ -18,6 +18,7 @@ import { publicUploadsFrom, type PublicUploads } from "./publicUploads";
 import { guardStorage, routedPath, snapshotsFrom, verifiedClaims, type SnapshotSource } from "./storageLimits";
 import { adminClient } from "./supabase";
 import { connectionOf, visitorIp } from "./visitor";
+import { msg } from "@crewtavo/core/i18n";
 
 type Gateway = { Bindings: HttpBindings };
 
@@ -91,7 +92,7 @@ export function gateway(
       return c.json({ statusCode: "403", error: "Forbidden", message: NO_S3 }, 403);
     }
     if (copiesAsPerson(c.req.raw, jwtSecret)) {
-      return c.json({ statusCode: "403", error: "Forbidden", message: "Crewtavo copies and moves stored files itself. Upload the file where you want it instead." }, 403);
+      return c.json({ statusCode: "403", error: "Forbidden", message: msg("Crewtavo copies and moves stored files itself. Upload the file where you want it instead.") }, 403);
     }
     if (unsizedUpload(c.req.raw)) {
       return c.json({ statusCode: "411", error: "Length Required", message: "Send the file's size (Content-Length) with the upload, or send it as a form." }, 411);
@@ -128,7 +129,7 @@ async function withinSize(request: Request, max: number, secret: string | undefi
   const tooLarge = () =>
     prefix === "/auth/v1"
       ? Response.json({ code: 413, error_code: "request_too_large", msg: "That request is too large." }, { status: 413 })
-      : Response.json({ code: "PGRST413", message: "That's too much to send at once. Send it in smaller parts.", details: null, hint: null }, { status: 413 });
+      : Response.json({ code: "PGRST413", message: msg("That's too much to send at once. Send it in smaller parts."), details: null, hint: null }, { status: 413 });
   const length = request.headers.get("content-length");
   if (length !== null) return Number(length) > max ? tooLarge() : next(request);
   let size = 0;
@@ -242,7 +243,7 @@ export function storesFile(request: Request): boolean {
 /** Storage's S3 address (s3/...), as Storage's router reads the path. */
 const S3 = /^\/storage\/v1\/s3(?:\/|$)/;
 
-export const NO_S3 = "Crewtavo doesn't use Storage's S3 address. Open and upload files in Crewtavo.";
+export const NO_S3 = msg("Crewtavo doesn't use Storage's S3 address. Open and upload files in Crewtavo.");
 
 /**
  * A request to Storage's S3 address, to read or to write. Storage takes those from anyone signed in

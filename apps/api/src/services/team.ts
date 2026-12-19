@@ -5,7 +5,7 @@
  * the one-time link to set it up, are made with the server's key.
  */
 import { adminLevel, isPlaceholderEmail, isRole, isSubLogin, memberPermissions, SUB_LOGIN_MARK, type Role } from "@crewtavo/core";
-import { isLocale, languageChoice, translator, type Locale } from "@crewtavo/core/i18n";
+import { isLocale, languageChoice, translator, type Locale, msg } from "@crewtavo/core/i18n";
 import type { Env } from "../env";
 import { emailAuthLink } from "../lib/auth";
 import { renderEmail } from "../lib/email";
@@ -24,7 +24,7 @@ export interface TeamScope {
 }
 
 /** What an assistant, or anything without the giver's password, is told about admin access. */
-export const ADMIN_FROM_TEAM_PAGE = "Give admin access from Settings → People in Crewtavo, which asks for your password.";
+export const ADMIN_FROM_TEAM_PAGE = msg("Give admin access from Settings → People in Crewtavo, which asks for your password.");
 
 /**
  * Whether a level, or a custom role (which sets its own level), is admin-level access (adminLevel).
@@ -47,7 +47,7 @@ export async function reachesMore(db: Db, companyId: string, role: Role, roleId:
 }
 
 /** Said when reachesMore stops a link. */
-export const REACHES_MORE = "They can reach parts of Crewtavo you can't, so the owner has to make their link.";
+export const REACHES_MORE = msg("They can reach parts of Crewtavo you can't, so the owner has to make their link.");
 
 /**
  * Once the giver has confirmed their password: for a minute, the database lets their own changes give
@@ -73,7 +73,7 @@ export async function inviteStatus(env: Env, companyId: string, userId: string):
   ]);
   if (error || !account.user?.email) {
     console.error("Couldn't look up an account", error);
-    throw new HttpError(500, "Couldn't look up their account. Try again in a moment.");
+    throw new HttpError(500, msg("Couldn't look up their account. Try again in a moment."));
   }
   if (account.user.last_sign_in_at) return { status: "joined" };
   const othersSub = isSubLogin(account.user.app_metadata) && !String(account.user.app_metadata[SUB_LOGIN_MARK]).startsWith(`${companyId.toLowerCase()}:`);
@@ -85,7 +85,7 @@ export async function welcomeLink(env: Env, base: string, email: string): Promis
   const { data, error } = await adminClient(env).auth.admin.generateLink({ type: "recovery", email, options: { redirectTo: `${base}/` } });
   if (error || !data.properties?.hashed_token) {
     console.error("Couldn't create an invite link", error);
-    throw new HttpError(500, "Couldn't make the invite link. Try again in a moment.");
+    throw new HttpError(500, msg("Couldn't make the invite link. Try again in a moment."));
   }
   return emailAuthLink(env, data.properties.hashed_token, "recovery", true);
 }
@@ -122,10 +122,10 @@ export async function sendInvite(s: TeamScope, to: { email: string; name?: strin
  * as for an assistant, it's refused.
  */
 export async function invitePerson(s: TeamScope, body: { email: string; full_name?: string; role: Role; role_id?: string | null; locale?: Locale }, confirmAdmin?: () => Promise<unknown>) {
-  if (!isRole(body.role)) throw new HttpError(400, "Pick a role.");
+  if (!isRole(body.role)) throw new HttpError(400, msg("Pick a role."));
   // A sub isn't on the team: they sign in from their page under Subs (services/subAccess.ts).
-  if (body.role === "subcontractor") throw new HttpError(400, "A sub isn't invited to the team. Give them a sign-in from their page under Subs.");
-  if (isPlaceholderEmail(body.email)) throw new HttpError(400, "Enter their own email address.");
+  if (body.role === "subcontractor") throw new HttpError(400, msg("A sub isn't invited to the team. Give them a sign-in from their page under Subs."));
+  if (isPlaceholderEmail(body.email)) throw new HttpError(400, msg("Enter their own email address."));
   // Checked before an account is made: the database would refuse the membership, but only after.
   if (body.role === "owner" && s.role !== "owner") throw new HttpError(403, "Only an owner can make someone an owner.");
   const givesAdmin = await adminAccess(s.db, s.companyId, body.role, body.role_id);
@@ -152,7 +152,7 @@ export async function invitePerson(s: TeamScope, body: { email: string; full_nam
     const { data, error } = await admin.auth.admin.generateLink({ type: "invite", email, options: { data: { full_name: body.full_name ?? "" }, redirectTo: `${s.baseUrl}/` } });
     if (error || !data.user) {
       console.error("Invite failed", error);
-      throw new HttpError(400, /already|registered/i.test(error?.message ?? "") ? "That email already has an account. Try again in a moment." : "Couldn't create the invite. Check the email address and try again.");
+      throw new HttpError(400, /already|registered/i.test(error?.message ?? "") ? msg("That email already has an account. Try again in a moment.") : msg("Couldn't create the invite. Check the email address and try again."));
     }
     userId = data.user.id;
     link = await emailAuthLink(s.env, data.properties.hashed_token, "invite");
@@ -192,11 +192,11 @@ async function notAnotherBusinessSub(s: TeamScope, userId: string) {
   const { data, error } = await adminClient(s.env).auth.admin.getUserById(userId);
   if (error || !data.user) {
     console.error("Couldn't look up an account to invite", error);
-    throw new HttpError(500, "Couldn't look up their account. Try again in a moment.");
+    throw new HttpError(500, msg("Couldn't look up their account. Try again in a moment."));
   }
   const mark = data.user.app_metadata?.[SUB_LOGIN_MARK];
   if (isSubLogin(data.user.app_metadata) && !String(mark).startsWith(`${s.companyId.toLowerCase()}:`)) {
-    throw new HttpError(409, "That email is a sign-in another business made for its subcontractor. Invite them with another email address.");
+    throw new HttpError(409, msg("That email is a sign-in another business made for its subcontractor. Invite them with another email address."));
   }
 }
 
@@ -210,6 +210,6 @@ async function formerSub(s: TeamScope, userId: string): Promise<boolean> {
   const { data: here, error } = await adminClient(s.env).from("memberships").select("role, active").eq("company_id", s.companyId).eq("user_id", userId).maybeSingle();
   if (error) throw dbError(error);
   if (here?.role !== "subcontractor") return false;
-  if (here.active) throw new HttpError(409, "They sign in as your sub. Remove their sign-in on their page under Subs first.");
+  if (here.active) throw new HttpError(409, msg("They sign in as your sub. Remove their sign-in on their page under Subs first."));
   return true;
 }

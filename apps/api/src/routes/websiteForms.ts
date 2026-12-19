@@ -45,7 +45,7 @@ import { ADMINS } from "@crewtavo/core";
 import { readApplication } from "@crewtavo/core/careers";
 import { BOT_CHECKS, cleanFields, readSubmission, siteAllowed, siteHost, webAddress, type BotCheck } from "@crewtavo/core/websiteForms";
 import { emailKey } from "@crewtavo/core/email";
-import { forClients, translator } from "@crewtavo/core/i18n";
+import { forClients, translator, msg } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { privacyUrl } from "@crewtavo/core/privacyPolicy";
 import { brandColor } from "@crewtavo/core/social";
@@ -503,11 +503,11 @@ const changes = z.object({
   bot_check_refuses: z.boolean().optional(),
 });
 
-const NO_TURNSTILE_KEYS = "Add your Cloudflare Turnstile keys first, then turn it on for this form.";
-const TURNSTILE_KEYS_UNREADABLE = "This Crewtavo can't read your Turnstile keys any more. Enter them again, then turn it on for this form.";
-const NO_CHECK_TO_REFUSE_BY = "This form has no check for a message to come without. Choose one first.";
-const NO_TEST_YET = "No message has come through with the check yet. Send a test from your website first, then turn this on.";
-const CHECK_JUST_CHANGED = "A check that was just changed hasn't seen a message yet. Save it, send a test from your website, then turn this on.";
+const NO_TURNSTILE_KEYS = msg("Add your Cloudflare Turnstile keys first, then turn it on for this form.");
+const TURNSTILE_KEYS_UNREADABLE = msg("This Crewtavo can't read your Turnstile keys any more. Enter them again, then turn it on for this form.");
+const NO_CHECK_TO_REFUSE_BY = msg("This form has no check for a message to come without. Choose one first.");
+const NO_TEST_YET = msg("No message has come through with the check yet. Send a test from your website first, then turn this on.");
+const CHECK_JUST_CHANGED = msg("A check that was just changed hasn't seen a message yet. Save it, send a test from your website, then turn this on.");
 
 /**
  * The business's Turnstile keys, for all its forms. Cloudflare is asked about the secret key before
@@ -544,13 +544,13 @@ websiteForms.patch("/website-forms/:id", requireUser, requireCompany(ADMINS, "ap
   if (body.redirect_url !== undefined) {
     const typed = body.redirect_url?.trim() || null;
     const url = typed && webAddress(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
-    if (typed && !url) throw new HttpError(400, "Type your thank-you page's whole address, like https://greenlawn.com/thanks.");
+    if (typed && !url) throw new HttpError(400, msg("Type your thank-you page's whole address, like https://greenlawn.com/thanks."));
     update.redirect_url = url || null;
   }
   if (body.allowed_sites !== undefined) {
     const typed = body.allowed_sites.filter(Boolean);
     const bad = typed.find((s) => !siteHost(s));
-    if (bad) throw new HttpError(400, `${bad} isn't a website address. Type it like greenlawn.com.`);
+    if (bad) throw new HttpError(400, c.var.t(msg("{site} isn't a website address. Type it like greenlawn.com."), { site: bad }));
     update.allowed_sites = [...new Set(typed.map((s) => siteHost(s)!))];
   }
   if (body.bot_check !== undefined) {
@@ -566,13 +566,13 @@ websiteForms.patch("/website-forms/:id", requireUser, requireCompany(ADMINS, "ap
   const refuses = body.bot_check_refuses;
   if (refuses) {
     // Refusing is for a check that has proved it's on the website: one message, at least, came through with it.
-    const current = must(await form(), "That form isn't here anymore.");
+    const current = must(await form(), msg("That form isn't here anymore."));
     if (update.bot_check !== undefined && update.bot_check !== current.bot_check) throw new HttpError(400, CHECK_JUST_CHANGED);
     if (current.bot_check === "off") throw new HttpError(400, NO_CHECK_TO_REFUSE_BY);
     if (!current.bot_check_passed_at) throw new HttpError(400, NO_TEST_YET);
   }
   let row = Object.keys(update).length || refuses === undefined
-    ? must(await db.from("website_forms").update(update).eq("id", id).eq("company_id", companyId).select(FORM_COLUMNS).maybeSingle(), "That form isn't here anymore.")
+    ? must(await db.from("website_forms").update(update).eq("id", id).eq("company_id", companyId).select(FORM_COLUMNS).maybeSingle(), msg("That form isn't here anymore."))
     : null;
   if (refuses !== undefined) {
     // Whether a form refuses is the server's to write (the database keeps it from the browser), for
@@ -584,7 +584,7 @@ websiteForms.patch("/website-forms/:id", requireUser, requireCompany(ADMINS, "ap
           .neq("bot_check", "off").not("bot_check_passed_at", "is", null).is("bot_check_armed_at", null)
       : await admin.from("website_forms").update({ bot_check_armed_at: null }).eq("id", id).eq("company_id", companyId);
     if (error) throw dbError(error);
-    row = must(await form(), "That form isn't here anymore.");
+    row = must(await form(), msg("That form isn't here anymore."));
     if (refuses && !row.bot_check_armed_at) throw new HttpError(400, NO_TEST_YET);
   }
   return c.json({ ...row!, url: `${appUrl(c)}/f/${row!.key}` });
@@ -596,7 +596,7 @@ websiteForms.patch("/website-forms/:id", requireUser, requireCompany(ADMINS, "ap
  */
 websiteForms.post("/website-forms/:id/address", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const id = uuid.parse(c.req.param("id"));
-  const row = must(await c.var.db.from("website_forms").update({ key: newFormKey() }).eq("id", id).eq("company_id", c.var.companyId).select(FORM_COLUMNS).maybeSingle(), "That form isn't here anymore.");
+  const row = must(await c.var.db.from("website_forms").update({ key: newFormKey() }).eq("id", id).eq("company_id", c.var.companyId).select(FORM_COLUMNS).maybeSingle(), msg("That form isn't here anymore."));
   return c.json({ ...row, url: `${appUrl(c)}/f/${row.key}` });
 });
 

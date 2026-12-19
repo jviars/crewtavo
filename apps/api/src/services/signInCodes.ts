@@ -28,7 +28,7 @@
  * can't be counted refuses (allowStrict). Guessing is limited too: 5 wrong tries a code, 15 a day a
  * number, address or account.
  */
-import { isLocale, languageChoice } from "@crewtavo/core/i18n";
+import { isLocale, languageChoice, msg } from "@crewtavo/core/i18n";
 import { emailKey, isSubLogin, phoneE164, SIGN_IN_CODE_DIGITS, signInCodeEmail, signInCodeText } from "@crewtavo/core";
 import type { Env } from "../env";
 import { keyedHash } from "../lib/crypto";
@@ -61,13 +61,13 @@ export const EMAIL_CODE_LIMITS: CodeLimits = {
 
 export const PHONE_PROBLEM = "Enter your phone number with the area code.";
 export const EMAIL_PROBLEM = "Enter your email address, like name@example.com.";
-export const CODE_WRONG = "That code isn't right. Check the text and try again.";
+export const CODE_WRONG = msg("That code isn't right. Check the text and try again.");
 export const EMAIL_CODE_WRONG = "That code isn't right. Check the email and try again.";
 export const CODE_EXPIRED = "That code has run out. Ask for a new one.";
-export const TOO_MANY_CODES = "Too many codes asked for. Wait a while and try again, or ask the office for a sign-in link.";
-export const TOO_MANY_TRIES = "Too many tries. Wait a while and try again.";
+export const TOO_MANY_CODES = msg("Too many codes asked for. Wait a while and try again, or ask the office for a sign-in link.");
+export const TOO_MANY_TRIES = msg("Too many tries. Wait a while and try again.");
 /** 15 wrong tries for a number, address or account in a day, across its codes. */
-export const TOO_MANY_WRONG = "Too many wrong tries. Wait a while and try again, or ask the office for a sign-in link.";
+export const TOO_MANY_WRONG = msg("Too many wrong tries. Wait a while and try again, or ask the office for a sign-in link.");
 export const NO_SIGN_IN = "Couldn't sign you in. Ask for a new code and try again.";
 
 /** The answer to asking for a code by text: the same for every number, unless the instance can't text at all. */

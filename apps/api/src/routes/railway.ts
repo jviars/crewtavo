@@ -38,6 +38,7 @@ import { connectRailwayLater, forgetRailway, forgetRefusedClient, noteRailwayErr
 import { startStorageMove, storageOverview } from "../services/storageBucket";
 import { keepStorageDefault } from "../services/storageUsage";
 import { raiseUploadLimit, uploadLimit } from "../services/uploads";
+import { msg } from "@crewtavo/core/i18n";
 
 export const railway = new Hono<AppEnv>();
 
@@ -46,7 +47,7 @@ const COOKIE_PATH = "/api/railway";
 const callbackUrl = (base: string) => `${base}${COOKIE_PATH}/callback`;
 
 const onRailway = createMiddleware<AppEnv>(async (c, next) => {
-  if (c.env.CREWTAVO_SINGLE_COMPANY !== "1" || platformOf(c.env) !== "railway") throw new HttpError(404, "This Crewtavo doesn't run on Railway.");
+  if (c.env.CREWTAVO_SINGLE_COMPANY !== "1" || platformOf(c.env) !== "railway") throw new HttpError(404, msg("This Crewtavo doesn't run on Railway."));
   await next();
 });
 const admins = [onRailway, requireUser, requireCompany(ADMINS, "settings")] as const;

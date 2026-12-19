@@ -18,6 +18,7 @@ import { stoppedNumbers } from "./recipients";
 import { materializeJob, recurringJob } from "../tasks";
 import { arrivalTime, fitQuietly } from "./routes";
 import { settingsAs } from "../lib/companySettings";
+import { msg } from "@crewtavo/core/i18n";
 
 /** Who's asking, as requireCompany works it out. */
 export interface Scope {
@@ -582,7 +583,7 @@ export async function bulkVisits(s: Scope, body: { job_ids: string[]; date: stri
  * dispatcher with "Schedule the whole team".
  */
 export async function generateVisits(s: Scope, env: Env, jobId: string, refresh = false): Promise<{ created: number; removed: number; updated: number }> {
-  if (!DISPATCH.includes(s.role) || !s.permissions.includes("schedule")) throw new HttpError(403, "Your role can't schedule the whole team, so a recurring job's visits can't be made for it. Ask the office.");
+  if (!DISPATCH.includes(s.role) || !s.permissions.includes("schedule")) throw new HttpError(403, msg("Your role can't schedule the whole team, so a recurring job's visits can't be made for it. Ask the office."));
   const owned = must(await s.db.from("jobs").select("id, kind, status").eq("id", jobId).eq("company_id", s.companyId).maybeSingle(), "Job not found.");
   if (owned.kind !== "recurring" || owned.status !== "active") return { created: 0, removed: 0, updated: 0 };
   const admin = adminClient(env);

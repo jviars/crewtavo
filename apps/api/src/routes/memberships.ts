@@ -14,6 +14,7 @@ import { requireCompany, requireUser } from "../lib/auth";
 import { HttpError, isoDate, must, param, readJson, uuid } from "../lib/http";
 import { adminClient } from "../lib/supabase";
 import { membershipError, membershipVisits } from "../services/memberships";
+import { msg } from "@crewtavo/core/i18n";
 
 export const memberships = new Hono<AppEnv>();
 
@@ -45,7 +46,7 @@ memberships.post("/memberships", requireUser, requireCompany(OFFICE, "invoices")
     try {
       parseRule(rule);
     } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "That schedule isn't one Crewtavo can repeat.");
+      throw new HttpError(400, error instanceof Error ? error.message : msg("That schedule isn't one Crewtavo can repeat."));
     }
   }
   const { data: id, error } = await c.var.db.rpc("enroll_membership", {
@@ -62,7 +63,7 @@ memberships.post("/memberships", requireUser, requireCompany(OFFICE, "invoices")
     p_quote: body.quote_id ?? undefined,
   });
   if (error) throw membershipError(error);
-  const membership = must(await c.var.db.from("client_memberships").select("id, job_id, billing").eq("company_id", c.var.companyId).eq("id", id as string).maybeSingle(), "Membership not found.");
+  const membership = must(await c.var.db.from("client_memberships").select("id, job_id, billing").eq("company_id", c.var.companyId).eq("id", id as string).maybeSingle(), msg("Membership not found."));
   const admin = adminClient(c.env);
   const visits = rule ? await membershipVisits(admin, membership.job_id) : 0;
   let invoiceId: string | null = null;

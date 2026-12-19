@@ -25,6 +25,7 @@ import { smtpReach, smtpSend, SmtpError } from "../lib/smtp";
 import { adminClient } from "../lib/supabase";
 import { logoImage } from "../services/logo";
 import { tellOwners } from "./apps";
+import { msg } from "@crewtavo/core/i18n";
 
 export const email = new Hono<AppEnv>();
 
@@ -128,7 +129,7 @@ email.put("/email", ...requireEmailOwner, async (c) => {
     // Google shows app passwords in groups of four; the spaces aren't part of it.
     const typed = preset.id === "gmail" || preset.id === "google_workspace" ? body.password?.replace(/\s+/g, "") : body.password;
     const password = typed || (saved?.settings.kind === "smtp" && saved.settings.username === username && saved.settings.host === host ? saved.secret.password : undefined);
-    if (!password) throw new HttpError(400, `Paste the ${preset.passwordLabel.toLowerCase()}.`);
+    if (!password) throw new HttpError(400, c.var.t(msg("Paste the {label}."), { label: c.var.t(preset.passwordLabel).toLowerCase() }));
     settings = { preset: preset.id, kind: "smtp", host, port, security, username, from_email: body.from_email.toLowerCase(), from_name: body.from_name || null };
     secret = { password };
     // Sign in first: a wrong password should say so plainly, before anything is saved.

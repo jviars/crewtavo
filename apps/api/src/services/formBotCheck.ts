@@ -30,6 +30,7 @@ import { dbError, HttpError } from "../lib/http";
 import { allow } from "../lib/limit";
 import { reportError } from "../lib/monitoring";
 import type { Db } from "../lib/supabase";
+import { msg } from "@crewtavo/core/i18n";
 
 /** How long a page's token is good for: a tab left open all day still sends. The script gets a new one every half hour. */
 export const CHECK_VALID_SECONDS = 12 * 60 * 60;
@@ -194,10 +195,10 @@ export function checkRefusal(result: Exclude<CheckResult, "passed" | "unchecked"
 // ---------------------------------------------------------------------------------------------
 
 export const SECRET_WRONG =
-  "Cloudflare doesn't know that secret key. In Cloudflare, open Turnstile, pick your widget and copy its Secret key again (not the Site key), then save.";
-export const CLOUDFLARE_UNREACHABLE = "Couldn't reach Cloudflare to test the secret key, so nothing was saved. Try again in a minute.";
-export const CLOUDFLARE_UNSURE = "Cloudflare couldn't test the secret key just now, so nothing was saved. Try again in a minute.";
-export const SITE_KEY_WRONG = "That doesn't look like a Turnstile site key. In Cloudflare, open Turnstile, pick your widget and copy its Site key: it starts with 0x.";
+  msg("Cloudflare doesn't know that secret key. In Cloudflare, open Turnstile, pick your widget and copy its Secret key again (not the Site key), then save.");
+export const CLOUDFLARE_UNREACHABLE = msg("Couldn't reach Cloudflare to test the secret key, so nothing was saved. Try again in a minute.");
+export const CLOUDFLARE_UNSURE = msg("Cloudflare couldn't test the secret key just now, so nothing was saved. Try again in a minute.");
+export const SITE_KEY_WRONG = msg("That doesn't look like a Turnstile site key. In Cloudflare, open Turnstile, pick your widget and copy its Site key: it starts with 0x.");
 
 /**
  * Save a business's Turnstile keys, once Cloudflare has taken the secret key: it's asked about a

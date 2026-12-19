@@ -40,6 +40,7 @@ import { logoImage } from "./logo";
 import { senderAddressProblem, tellAddressNeeded } from "./senderAddress";
 import { noteTold } from "./stopLine";
 import { noteRefusedText } from "./textsOff";
+import { msg } from "@crewtavo/core/i18n";
 
 const BATCH = 25;
 const SPACING_MS = 550; // stays under typical provider rate limits (about 2 per second)
@@ -480,7 +481,7 @@ export async function requireCampaignTexts(env: Env, companyId: string) {
 export async function loadCampaign(db: Db, companyId: string, id: string) {
   const campaign = must(
     await db.from("campaigns").select("id, kind, status, name, subject, body, audience, scheduled_at, channels, sms_body, sms_limit").eq("id", id).eq("company_id", companyId).maybeSingle(),
-    "Campaign not found.",
+    msg("Campaign not found."),
   );
   if (campaign.kind === "automated") throw new HttpError(409, "This campaign sends by itself. Change it in Marketing → Campaigns.");
   return campaign;
@@ -542,10 +543,10 @@ export async function startCampaign(env: Env, db: Db, companyId: string, id: str
     throw new HttpError(
       400,
       matched.length
-        ? "Everyone in this audience has an email an AI assistant put on file, so an assistant doesn't send to them. Send it from Crewtavo instead."
+        ? msg("Everyone in this audience has an email an AI assistant put on file, so an assistant doesn't send to them. Send it from Crewtavo instead.")
         : texting && !emails
-          ? "No one in this audience can be texted. Texts go to clients who agreed in writing to marketing texts, with a mobile number, who haven't texted STOP."
-          : "No one matches this audience. Clients need an email address and must not have unsubscribed.",
+          ? msg("No one in this audience can be texted. Texts go to clients who agreed in writing to marketing texts, with a mobile number, who haven't texted STOP.")
+          : msg("No one matches this audience. Clients need an email address and must not have unsubscribed."),
     );
   }
   if (audience.length > 5000) throw new HttpError(400, "Campaigns are limited to 5,000 recipients. Narrow the audience.");

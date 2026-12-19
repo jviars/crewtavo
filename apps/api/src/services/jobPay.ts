@@ -10,7 +10,7 @@
  * which pay it: services/pay.ts).
  */
 import { OFFICE, wcAuditCsv, wcAuditTotals, yearTotals, yearTotalsCsv, type Permission, type Role, type SubPayMethod, type SubYearTotalRow, type WcAuditRow } from "@crewtavo/core";
-import { translator } from "@crewtavo/core/i18n";
+import { translator, msg } from "@crewtavo/core/i18n";
 import { HttpError, must } from "../lib/http";
 import type { Db } from "../lib/supabase";
 
@@ -51,7 +51,7 @@ const PAY_WITH_PARTS = `${PAY_FIELDS}, lines:job_pay_lines(id, description, basi
 export async function payById(s: JobPayScope, id: string) {
   const pay = must(
     await s.db.from("job_pay").select(PAY_WITH_PARTS).eq("company_id", s.companyId).eq("id", id).order("sort", { referencedTable: "lines" }).maybeSingle(),
-    "That pay wasn't found. It may have been deleted.",
+    msg("That pay wasn't found. It may have been deleted."),
   );
   mayHandlePay(s, pay);
   return pay;

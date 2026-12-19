@@ -39,7 +39,7 @@ import {
   type AskRuleKind,
 } from "@crewtavo/core/marketing";
 import { formatter } from "@crewtavo/core/format";
-import { translator } from "@crewtavo/core/i18n";
+import { translator, msg } from "@crewtavo/core/i18n";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -164,12 +164,12 @@ marketing.post("/campaigns/:id/test-text", requireUser, requireCompany(OFFICE, "
   if (await numberOptedOut(admin, c.var.companyId, to)) throw new HttpError(400, numberStoppedRefusal(to));
   // Counted only for a text that would go, and refused when it can't be counted: each one is billed.
   if (!(await allowStrict(c.env, `test-text:${c.var.companyId}`, TEST_TEXTS_AN_HOUR, 60 * 60))) {
-    throw new HttpError(429, `That's ${TEST_TEXTS_AN_HOUR} test texts in an hour, which is the most Crewtavo sends. Try again in a little while.`);
+    throw new HttpError(429, c.var.t(msg("That's {count} test texts in an hour, which is the most Crewtavo sends. Try again in a little while."), { count: TEST_TEXTS_AN_HOUR }));
   }
   const company = await companyForTexts(admin, c.var.companyId);
   const text = `[Test] ${renderCampaignText(campaign.sms_body, me.full_name, company, appUrl(c))}`;
   const result = await sendSms(c.env, { to, body: text, company: c.var.companyId });
-  if (!result.sent) throw new HttpError(502, result.reason ?? "The test text wasn't sent.");
+  if (!result.sent) throw new HttpError(502, result.reason ?? msg("The test text wasn't sent."));
   return c.json({ sent: true, to });
 });
 
@@ -242,7 +242,20 @@ marketing.put("/campaigns/automated/:key", requireUser, requireCompany(ADMINS, "
     const days = own ? inactiveDays(rule.conditions) : (body.days ?? campaign.days.default);
     const { data: waiting, error: countError } = await db.rpc("inactive_client_count", { p_company: companyId, p_days: days });
     if (countError) throw dbError(countError);
-    if (waiting) throw new HttpError(409, `${formatter(c.var.locale).number(waiting)} past ${waiting === 1 ? "client qualifies" : "clients qualify"} already. Turn it on again to choose whether to email them too or only clients who reach it from now on.`);
+    if (waiting) {
+      const t = c.var.t;
+      throw new HttpError(
+        409,
+        t.plural(
+          waiting,
+          {
+            one: "{count} past client qualifies already. Turn it on again to choose whether to email them too or only clients who reach it from now on.",
+            other: "{count} past clients qualify already. Turn it on again to choose whether to email them too or only clients who reach it from now on.",
+          },
+          { count: formatter(c.var.locale).number(waiting) },
+        ),
+      );
+    }
   }
   const skipBacklog = turningOn && body.backlog === "skip";
   let ruleId: string;

@@ -155,7 +155,7 @@ export function appUrl(c: Context<AppEnv>): string {
   return (c.env.APP_URL ?? new URL(c.req.url).origin).replace(/\/$/, "");
 }
 
-export const NO_APP_URL = "Crewtavo doesn't know its own web address yet, so it can't make sign-in links. Whoever set it up needs to set APP_URL to that address.";
+export const NO_APP_URL = msg("Crewtavo doesn't know its own web address yet, so it can't make sign-in links. Whoever set it up needs to set APP_URL to that address.");
 
 /**
  * Where sign-in, reset, invitation and welcome links open: APP_URL, never the address a request

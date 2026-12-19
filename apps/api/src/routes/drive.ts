@@ -39,6 +39,7 @@ import { adminClient, type Db } from "../lib/supabase";
 import { inCompany, removeStored } from "../services/planFiles";
 import { bucketForDrive } from "../services/storageBucket";
 import { UPLOAD_LIMIT } from "../services/uploads";
+import { msg } from "@crewtavo/core/i18n";
 
 export const drive = new Hono<AppEnv>();
 
@@ -79,7 +80,12 @@ const MOST_FILES = 20;
 /** Where the files go: one of these. A folder of null is Company files, the top folder. */
 const SLOTS = ["folder_id", "property_id", "request_id", "quote_id", "job_id"] as const;
 type Slot = (typeof SLOTS)[number];
-const RECORDS = { property_id: ["properties", "property"], request_id: ["requests", "request"], quote_id: ["quotes", "quote"], job_id: ["jobs", "job"] } as const;
+const RECORDS = {
+  property_id: ["properties", msg("We couldn't find that property. It may have been deleted.")],
+  request_id: ["requests", msg("We couldn't find that request. It may have been deleted.")],
+  quote_id: ["quotes", msg("We couldn't find that quote. It may have been deleted.")],
+  job_id: ["jobs", msg("We couldn't find that job. It may have been deleted.")],
+} as const;
 
 const importBody = z.object({
   accessToken: z.string().max(4096).default(""),
@@ -130,21 +136,21 @@ const timedOut = (error: unknown) => ["TimeoutError", "AbortError"].includes(Str
 /** The place the files go, after checking the person can see it. */
 async function placeOf(c: Ctx, target: z.infer<typeof importBody>["target"]): Promise<Place> {
   const chosen = SLOTS.filter((slot) => target[slot] !== undefined);
-  if (chosen.length !== 1) throw new HttpError(400, "Choose one place for the files: a folder, or a client's property, request, quote or job.");
+  if (chosen.length !== 1) throw new HttpError(400, msg("Choose one place for the files: a folder, or a client's property, request, quote or job."));
   const slot = chosen[0]!;
   const { db, companyId } = c.var;
   if (slot === "folder_id") {
     const id = target.folder_id ?? must(await db.rpc("drive_root", { p_company: companyId }));
     const folder = await db.from("drive_folders").select("id").eq("company_id", companyId).eq("id", id).maybeSingle();
     if (folder.error) throw dbError(folder.error);
-    if (!folder.data) throw new HttpError(404, "That folder isn't here anymore. It may have been moved to the Trash.");
+    if (!folder.data) throw new HttpError(404, msg("That folder isn't here anymore. It may have been moved to the Trash."));
     return { folder_id: id };
   }
   const id = target[slot]!;
-  const [table, word] = RECORDS[slot];
+  const [table, notFound] = RECORDS[slot];
   const found = await db.from(table).select("id").eq("company_id", companyId).eq("id", id).maybeSingle();
   if (found.error) throw dbError(found.error);
-  if (!found.data) throw new HttpError(404, `We couldn't find that ${word}. It may have been deleted.`);
+  if (!found.data) throw new HttpError(404, notFound);
   return { [slot]: id };
 }
 
@@ -156,17 +162,17 @@ async function checkGoogleSignIn(env: Pick<Env, "LOOKALYKE_URL">, clientId: stri
   let info: { aud?: unknown; azp?: unknown } | null = null;
   try {
     const response = await fetch(`${tokenInfo(env)}?${new URLSearchParams({ access_token: accessToken })}`, { signal: AbortSignal.timeout(15_000) });
-    if (response.status >= 500) throw new HttpError(503, "Google didn't answer. Try again in a minute.");
+    if (response.status >= 500) throw new HttpError(503, msg("Google didn't answer. Try again in a minute."));
     if (response.ok) info = (await response.json()) as { aud?: unknown; azp?: unknown };
   } catch (error) {
     // Never logged: the address holds the sign-in.
     if (error instanceof HttpError) throw error;
-    throw new HttpError(503, "Google didn't answer. Try again in a minute.");
+    throw new HttpError(503, msg("Google didn't answer. Try again in a minute."));
   }
-  if (!info) throw new HttpError(400, "Google didn't accept that sign-in. Choose the files again.");
+  if (!info) throw new HttpError(400, msg("Google didn't accept that sign-in. Choose the files again."));
   const apps = [info.aud, info.azp].filter((party) => party !== undefined && party !== null && party !== "");
   if (!apps.length || apps.some((party) => party !== clientId)) {
-    throw new HttpError(403, "That Google sign-in is for another app, so nothing was brought in. Choose the files again from Crewtavo.");
+    throw new HttpError(403, msg("That Google sign-in is for another app, so nothing was brought in. Choose the files again from Crewtavo."));
   }
 }
 
@@ -363,9 +369,9 @@ drive.post("/drive/import", requireUser, requireCompany(DRIVE_ROLES), async (c) 
   const clientId = requireEnv(c.env, "GOOGLE_CLIENT_ID", "Importing from Google Drive");
   requireEnv(c.env, "GOOGLE_PICKER_API_KEY", "Importing from Google Drive");
   const body = await readJson(c, importBody);
-  if (!body.files.length) throw new HttpError(400, "Choose at least one file in Google Drive.");
-  if (body.files.length > MOST_FILES) throw new HttpError(400, `Choose up to ${MOST_FILES} files at a time.`);
-  if (!body.accessToken) throw new HttpError(400, "Sign in to Google again, then choose the files.");
+  if (!body.files.length) throw new HttpError(400, msg("Choose at least one file in Google Drive."));
+  if (body.files.length > MOST_FILES) throw new HttpError(400, c.var.t(msg("Choose up to {count} files at a time."), { count: MOST_FILES }));
+  if (!body.accessToken) throw new HttpError(400, msg("Sign in to Google again, then choose the files."));
   const place = await placeOf(c, body.target);
   await checkGoogleSignIn(c.env, clientId, body.accessToken);
 
@@ -467,7 +473,7 @@ drive.post("/drive/trash/:id/to-drive", requireUser, requireCompany(DRIVE_ROLES)
     .maybeSingle();
   if (found.error) throw dbError(found.error);
   const trashed = found.data;
-  if (!trashed || !inCompany(companyId, trashed.path) || !seesTrashed(trashed, c.var)) throw new HttpError(404, "That isn't in the Trash anymore.");
+  if (!trashed || !inCompany(companyId, trashed.path) || !seesTrashed(trashed, c.var)) throw new HttpError(404, msg("That isn't in the Trash anymore."));
   if (RESTRICTED.has(trashed.source)) throw new HttpError(409, DOWNLOAD_INSTEAD);
 
   const folderId = await restoredFolder(db, companyId);
@@ -477,9 +483,9 @@ drive.post("/drive/trash/:id/to-drive", requireUser, requireCompany(DRIVE_ROLES)
   const copied = await files.copy(trashed.path, path);
   if (copied.error) {
     const status = String((copied.error as { statusCode?: unknown }).statusCode ?? "");
-    if (status === "404" || /not.?found/i.test(copied.error.message)) throw new HttpError(404, "That file is gone from storage, so it can't be restored.");
+    if (status === "404" || /not.?found/i.test(copied.error.message)) throw new HttpError(404, msg("That file is gone from storage, so it can't be restored."));
     console.warn(`Couldn't copy a file out of the Trash: ${copied.error.message}`);
-    throw new HttpError(503, "Crewtavo couldn't copy that file. Try again in a minute.");
+    throw new HttpError(503, msg("Crewtavo couldn't copy that file. Try again in a minute."));
   }
   const fileName = storedName(trashed.file_name?.trim() || `${SOURCE_NAMES[trashed.source] ?? "File"}.${ext}`, ext);
   const row = await db
@@ -521,8 +527,8 @@ const TRASH_KINDS = ["file", "version", "folder", "other"] as const;
  */
 drive.post("/drive/trash/delete-forever", requireUser, requireCompany(OWNERS), async (c) => {
   const body = await readJson(c, z.object({ items: z.array(z.object({ kind: z.enum(TRASH_KINDS), id: uuid })) }));
-  if (!body.items.length) throw new HttpError(400, "Choose what to delete.");
-  if (body.items.length > 200) throw new HttpError(400, "Delete up to 200 at a time.");
+  if (!body.items.length) throw new HttpError(400, msg("Choose what to delete."));
+  if (body.items.length > 200) throw new HttpError(400, msg("Delete up to 200 at a time."));
   const { db, companyId } = c.var;
   const items = [...new Map(body.items.map((i) => [`${i.kind}:${i.id}`, i])).values()];
   // As the person: the database checks they're an owner too. A row for each thing it deleted, with

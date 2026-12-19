@@ -11,7 +11,7 @@ import { hidesExactPrice, inRangeMode, optionsIntroText, quoteIntroText, rangeIn
 import { optionBaseTotal, toCents, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
 import { clientRecipients, emailMatchKey, MAX_RECIPIENTS, phoneMatchKey, uniqueAddresses, type Recipient } from "@crewtavo/core/recipients";
 import { formatter } from "@crewtavo/core/format";
-import { translator, type Translate } from "@crewtavo/core/i18n";
+import { translator, type Translate, msg } from "@crewtavo/core/i18n";
 import { z } from "zod";
 import type { Env } from "../env";
 import { stripeAccess, syncStripeInvoice } from "../integrations/stripe";
@@ -463,7 +463,7 @@ async function sendTo(admin: Db, companyId: string, channel: "email" | "sms", cl
  * client and their contacts, with who starts ticked (services/recipients.ts sendChoicesFor).
  */
 export async function sendChoicesOf(s: SalesScope, kind: "quote" | "invoice", id: string) {
-  const record = must(await s.db.from(kind === "quote" ? "quotes" : "invoices").select("id, client_id").eq("id", id).eq("company_id", s.companyId).maybeSingle(), `${kind === "quote" ? "Quote" : "Invoice"} not found.`);
+  const record = must(await s.db.from(kind === "quote" ? "quotes" : "invoices").select("id, client_id").eq("id", id).eq("company_id", s.companyId).maybeSingle(), kind === "quote" ? msg("Quote not found.") : msg("Invoice not found."));
   if (!record.client_id) throw new HttpError(400, TEMPLATE_NOT_SENT);
   const client = must(await s.db.from("clients").select("id, display_name, email, phone, sms_opt_out_at").eq("id", record.client_id).eq("company_id", s.companyId).maybeSingle(), "Client not found.");
   return { ...(await sendChoicesFor(adminClient(s.env), s.companyId, client)), max: MAX_RECIPIENTS };
@@ -512,7 +512,12 @@ export async function sendQuote(s: SalesScope, id: string, body: SendBody) {
       .maybeSingle(),
     "Quote not found.",
   );
-  if (["converted", "lost", "archived"].includes(quote.status)) throw new HttpError(400, `This quote is ${quote.status}, so it can't be sent.`);
+  const CANT_SEND: Record<string, string> = {
+    converted: msg("This quote is converted, so it can't be sent."),
+    lost: msg("This quote is lost, so it can't be sent."),
+    archived: msg("This quote is archived, so it can't be sent."),
+  };
+  if (CANT_SEND[quote.status]) throw new HttpError(400, CANT_SEND[quote.status]!);
   if (!quote.lines.length) throw new HttpError(400, "Add at least one line item before sending.");
   // A payment schedule with a day still to set, or one already gone: the database won't mark the
   // quote sent (20261113001640_schedule_dates.sql), so nothing goes to the client for it either.

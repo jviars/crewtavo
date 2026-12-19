@@ -3,7 +3,7 @@
  * office). These routes run the engine, preview a rule against a real record, and retry or cancel runs.
  */
 import { ADMINS, evaluateConditions, messageFor, OFFICE, renderTemplate, taskVars, triggerAllowed, triggerDef, validateRule, type Action, type Condition, type RuleShape } from "@crewtavo/core";
-import { languageChoice } from "@crewtavo/core/i18n";
+import { languageChoice, msg } from "@crewtavo/core/i18n";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -52,8 +52,8 @@ automations.post("/automations/preview", requireUser, requireCompany(OFFICE, "au
     throw new HttpError(
       403,
       triggerDef(rule.trigger)?.area === "invoices"
-        ? "Rules about autopay need the Invoices and payments area. Ask an owner or admin."
-        : "Rules about subs' job offers need the Subcontractors area. Ask an owner or admin.",
+        ? msg("Rules about autopay need the Invoices and payments area. Ask an owner or admin.")
+        : msg("Rules about subs' job offers need the Subcontractors area. Ask an owner or admin."),
     );
   }
   const problems = validateRule(rule);
@@ -148,13 +148,13 @@ automations.post("/automations/spanish-versions", requireUser, requireCompany(AD
 
 async function ownRun(c: Parameters<typeof appUrl>[0]) {
   const id = Number(c.req.param("id"));
-  if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(404, "We couldn't find that run.");
-  return must(await c.var.db.from("automation_runs").select("id, status").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), "Run not found.");
+  if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(404, msg("We couldn't find that run."));
+  return must(await c.var.db.from("automation_runs").select("id, status").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), msg("Run not found."));
 }
 
 automations.post("/automations/runs/:id/retry", requireUser, requireCompany(OFFICE, "automations"), async (c) => {
   const run = await ownRun(c);
-  if (run.status !== "failed") throw new HttpError(409, "Only failed runs can be retried.");
+  if (run.status !== "failed") throw new HttpError(409, msg("Only failed runs can be retried."));
   const { error } = await adminClient(c.env).from("automation_runs").update({ status: "pending", run_after: new Date().toISOString(), attempts: 0, busy_tries: 0, error: null, finished_at: null }).eq("id", run.id);
   if (error) throw dbError(error);
   const result = await processAutomations(c.env, { companyId: c.var.companyId, limit: 10, baseUrl: appUrl(c) });
@@ -163,7 +163,7 @@ automations.post("/automations/runs/:id/retry", requireUser, requireCompany(OFFI
 
 automations.post("/automations/runs/:id/cancel", requireUser, requireCompany(OFFICE, "automations"), async (c) => {
   const run = await ownRun(c);
-  if (run.status !== "pending") throw new HttpError(409, "Only waiting runs can be cancelled.");
+  if (run.status !== "pending") throw new HttpError(409, msg("Only waiting runs can be cancelled."));
   const { error } = await adminClient(c.env).from("automation_runs").update({ status: "cancelled", finished_at: new Date().toISOString(), error: "Cancelled by the office" }).eq("id", run.id).eq("status", "pending");
   if (error) throw dbError(error);
   return c.json({ status: "cancelled" });

@@ -23,6 +23,7 @@ import { logoImage } from "./logo";
 import { visitBusyTimes } from "./onlineBooking";
 import { recipientsColumn, recipientsFor, sendToEach } from "./recipients";
 import { companyTimeZone, updateVisit, type Scope } from "./schedule";
+import { msg } from "@crewtavo/core/i18n";
 
 const FIELDS =
   "id, kind, starts_at, ends_at, scheduled_on, message, reason, created_at, visit:visits(id, title, status, scheduled_on, starts_at, ends_at, crew_id), client:clients(id, display_name)";
@@ -45,7 +46,7 @@ export async function pendingVisitChanges(s: Scope) {
 export async function answerVisitChange(s: Scope, env: Env, id: string, answer: { approve: boolean; note?: string | null }, baseUrl: string | null) {
   const ask = must(
     await s.db.from("visit_change_requests").select(FIELDS).eq("company_id", s.companyId).eq("id", id).eq("status", "pending").maybeSingle(),
-    "That request isn't waiting for an answer.",
+    msg("That request isn't waiting for an answer."),
   );
   const visit = ask.visit as unknown as Visit;
   // Without a time ("Tell us what suits you"), the office moves the visit itself: approving tells the client.
