@@ -6,8 +6,8 @@ import type { Catalog } from "../index";
 
 export default {
   // Settings → Profile
-  "My day, visits, the clock, chat, guides and your notifications, and the office's everyday screens: Home, requests, clients, quotes, jobs, invoices, the schedule, messages and the main settings. The office's other screens stay in English for now.":
-    "Mi día, las visitas, el reloj, el chat, las guías y tus notificaciones, y las pantallas de todos los días de la oficina: Inicio, solicitudes, clientes, cotizaciones, trabajos, facturas, la agenda, los mensajes y la configuración principal. Las demás pantallas de la oficina siguen en inglés por ahora.",
+  "Every screen, with your notifications and the emails Crewtavo sends you. What people type, like a client's notes or a chat message, stays as they wrote it.":
+    "Todas las pantallas, con tus notificaciones y los correos que Crewtavo te envía. Lo que la gente escribe, como las notas de un cliente o un mensaje del chat, se queda como lo escribió.",
   "Change photo": "Cambiar foto",
   "Add a photo": "Agregar una foto",
   "Crewtavo can't open that picture. Try a JPEG or PNG photo.": "Crewtavo no puede abrir esa imagen. Prueba con una foto JPEG o PNG.",
