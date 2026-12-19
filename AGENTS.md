@@ -91,14 +91,14 @@ checkouts use, and don't take another checkout's ports.
 - **Pages load when opened:** add a screen to `src/routes.tsx` with its lazy loader. Keep big
   libraries (maps, PDF, editors, ONNX) behind a dynamic `import()` where they're used.
 - **Words go through `t()`** (or `msg()` for a constant at module level) so they can be translated.
-  The screens listed in `COVERED` (`scripts/i18n.mjs`) must have no English outside `t()`, and
+  `COVERED` (`scripts/i18n.mjs`) is the whole web app: no English outside `t()` anywhere in it, and
   `node scripts/i18n.mjs missing` finds lines without their Spanish.
 - **Anything people read gets its Spanish in the same commit.** A new or changed line in `t()`, a
   `msg()`, an email, a text, a notification (`es/notices.ts`), an error message (`es/errors.ts`) or
   a line the database writes on a client's document (`es/lines.ts`) has its Spanish written with it:
-  usted toward clients, tú toward the team, the words in `es/GLOSSARY.md`. A new screen goes into
-  `COVERED` and `onSpanishScreen()` (`src/lib/i18n.tsx`) when it's made; an existing area goes in
-  when its Spanish is done. English stays exactly as it was: translating never changes the English,
+  usted toward clients, tú toward the team, the words in `es/GLOSSARY.md`. A line that must stay
+  English (another company's own button name, text a model is told, a GitHub issue) says why with
+  `i18n-ignore`. English stays exactly as it was: translating never changes the English,
   and an English test expectation is never edited to make Spanish fit. Spanish stays hidden:
   `languageChoice()` in `packages/core/src/i18n` stays off, and turning it on is the owner's
   decision.
