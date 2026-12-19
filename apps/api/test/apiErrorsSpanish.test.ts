@@ -104,7 +104,7 @@ describe("with language choice on", () => {
 
   it("reads the long shapes services write", () => {
     expect(translateError("es", "Apps → Lob says a test key is saved, but the key on file is a live key, so nothing was sent. An owner or admin should connect Lob again in Apps.")).toBe(
-      "Apps → Lob dice que hay una clave de prueba guardada, pero la clave guardada es una clave activa, así que no se envió nada. Un dueño o administrador debe volver a conectar Lob en Apps.",
+      "Aplicaciones → Lob dice que hay una clave de prueba guardada, pero la clave guardada es una clave activa, así que no se envió nada. Un dueño o administrador debe volver a conectar Lob en Aplicaciones.",
     );
     expect(translateError("es", "It wasn't sent. The message was saved as failed on the client's timeline.")).toContain("No se envió.");
     expect(translateError("es", "Couldn't save the logo: bucket full")).toBe("No se pudo guardar el logo: bucket full");

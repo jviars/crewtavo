@@ -41,7 +41,7 @@ interface Case {
 }
 
 const STRIPE_IF = "If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.";
-const STRIPE_IF_ES = "Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Apps, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe.";
+const STRIPE_IF_ES = "Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Aplicaciones, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe.";
 const MAIL_IF = "If this wasn't you, sign in, check Settings → Email, and change your password.";
 const MAIL_IF_ES = "Si no fuiste tú, inicia sesión, revisa Configuración → Correo y cambia tu contraseña.";
 
@@ -188,7 +188,7 @@ const CASES: Case[] = [
     title: "Your Stripe key can't charge saved cards anymore",
     body: "Update it on the Apps page. Until then, invoices go out with the Pay link.",
     spanishTitle: "Tu clave de Stripe ya no puede cobrar las tarjetas guardadas",
-    spanishBody: "Actualízala en la página de Apps. Mientras tanto, las facturas salen con el enlace de pago.",
+    spanishBody: "Actualízala en la página de Aplicaciones. Mientras tanto, las facturas salen con el enlace de pago.",
   },
   // services/quoteDrafts.ts
   {

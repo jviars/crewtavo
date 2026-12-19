@@ -115,7 +115,7 @@ export default {
   "Come back to this tab and press Paste and connect. It works once, within ten minutes.": "Vuelve a esta pestaña y presiona Pegar y conectar. Funciona una vez, dentro de diez minutos.",
   "The address your browser ended up on": "La dirección en la que terminó tu navegador",
   "Paste and connect": "Pegar y conectar",
-  "An OpenAI API key for the whole company is added by an owner or admin under Apps → ChatGPT.": "Una clave de API de OpenAI para toda la empresa la agrega un dueño o administrador en Apps → ChatGPT.",
+  "An OpenAI API key for the whole company is added by an owner or admin under Apps → ChatGPT.": "Una clave de API de OpenAI para toda la empresa la agrega un dueño o administrador en Aplicaciones → ChatGPT.",
   "Disconnecting…": "Desconectando…",
   "Checking for new models…": "Buscando modelos nuevos…",
   "You're using your ChatGPT plan": "Estás usando tu plan de ChatGPT",

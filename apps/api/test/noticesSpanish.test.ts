@@ -68,9 +68,9 @@ describe("the warning that email or texts stopped going out", () => {
     expect(server.title).toBe("Los textos no están saliendo");
     expect(server.body).toBe("Los últimos textos no salieron. No se pudo conectar con el proveedor de textos. Intenta de nuevo. Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa la cuenta de Twilio y las claves de Twilio con las que se configuró este Crewtavo.");
     const twilio = translateNotice("es", await warning("sms", { reason: "There's nothing to text." }, true));
-    expect(twilio.body).toMatch(/^Los últimos textos no salieron\. No hay nada que enviar por texto\. .*Revisa tu cuenta de Twilio .* en Apps → Twilio\.$/);
+    expect(twilio.body).toMatch(/^Los últimos textos no salieron\. No hay nada que enviar por texto\. .*Revisa tu cuenta de Twilio .* en Aplicaciones → Twilio\.$/);
     const quo = translateNotice("es", await warning("sms", { reason: "Your Quo subscription has expired.", status: 401 }, "quo"));
-    expect(quo.body).toMatch(/Tu suscripción a Quo venció\. .*Revisa tu espacio de trabajo de Quo .* en Apps → Quo si cambió su clave\.$/);
+    expect(quo.body).toMatch(/Tu suscripción a Quo venció\. .*Revisa tu espacio de trabajo de Quo .* en Aplicaciones → Quo si cambió su clave\.$/);
   });
 });
 
@@ -97,7 +97,7 @@ describe("Google reviews needing the office", () => {
     expect(read("Pick the location for your Google reviews", "Google lets Crewtavo in now. Pick the location whose reviews come in, in Apps → Google Business Profile.").body).toMatch(/^Google ya deja entrar a Crewtavo/);
     const none = read("Google reviews need another Google account", `${problemMessage("pick", "none")} Sign in with the one that does in Apps → Google Business Profile.`);
     expect(none.title).toBe("Las reseñas de Google necesitan otra cuenta de Google");
-    expect(none.body).toMatch(/ Inicia sesión con la que sí lo hace en Apps → Google Business Profile\.$/);
+    expect(none.body).toMatch(/ Inicia sesión con la que sí lo hace en Aplicaciones → Google Business Profile\.$/);
     expect(none.body).not.toMatch(/Sign in with/);
   });
 
@@ -116,7 +116,7 @@ describe("Facebook & Instagram needing the office", () => {
     for (const words of ["Facebook & Instagram needs signing in again", "Posts to your Page and Instagram stop until someone reconnects it in Apps.", "Reconnect Facebook & Instagram by ${by} so posts keep going", "Meta asks for a new sign-in every few months. Reconnect it in Apps."]) expect(source, words).toContain(words);
     expect(translateNotice("es", { kind: "social_failed", title: "Facebook & Instagram needs signing in again", body: "Posts to your Page and Instagram stop until someone reconnects it in Apps." })).toMatchObject({
       title: "Facebook e Instagram necesitan que vuelvas a iniciar sesión",
-      body: "Las publicaciones en tu Página y en Instagram se detienen hasta que alguien lo vuelva a conectar en Apps.",
+      body: "Las publicaciones en tu Página y en Instagram se detienen hasta que alguien lo vuelva a conectar en Aplicaciones.",
     });
     expect(translateNotice("es", { kind: "social_failed", title: "Reconnect Facebook & Instagram by Dec 19 so posts keep going", body: "Meta asks for a new sign-in every few months. Reconnect it in Apps." })).toMatchObject({
       title: "Vuelve a conectar Facebook e Instagram antes del 19 de dic para que las publicaciones sigan saliendo",

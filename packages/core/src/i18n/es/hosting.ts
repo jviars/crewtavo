@@ -584,7 +584,7 @@ export default {
   "Everyone signs in once on the new address.": "Todos inician sesión una vez en la nueva dirección.",
   "On phones: open the new address, add it to the Home Screen again, and turn notifications back on there.": "En los teléfonos: abre la nueva dirección, agrégala a la pantalla de inicio de nuevo y vuelve a activar las notificaciones ahí.",
   "Links you already sent keep working. Pages on the old address forward to the new one.": "Los enlaces que ya enviaste siguen funcionando. Las páginas de la dirección vieja se reenvían a la nueva.",
-  "If you reconnect QuickBooks, Zoho or Google Calendar, the <apps>Apps</apps> page shows the new redirect address to use.": "Si vuelves a conectar QuickBooks, Zoho o Google Calendar, la página de <apps>Apps</apps> muestra la nueva dirección de redirección por usar.",
+  "If you reconnect QuickBooks, Zoho or Google Calendar, the <apps>Apps</apps> page shows the new redirect address to use.": "Si vuelves a conectar QuickBooks, Zoho o Google Calendar, la página de <apps>Aplicaciones</apps> muestra la nueva dirección de redirección por usar.",
   "{domain} isn't working yet": "{domain} todavía no funciona",
   "Crewtavo is still at {address}, so nothing has changed for your team.": "Crewtavo todavía está en {address}, así que nada ha cambiado para tu equipo.",
   "Nothing has changed for your team.": "Nada ha cambiado para tu equipo.",

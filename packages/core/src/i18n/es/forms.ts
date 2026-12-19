@@ -48,8 +48,8 @@ export default {
   // WebsitePage: the editor inside Crewtavo (tú).
   "Edit your website here": "Edita tu sitio web aquí",
   "Install Sveltia CMS": "Instalar Sveltia CMS",
-  "If your website has Sveltia CMS, install it from Apps and add your website's address. Its editor then opens right here.": "Si tu sitio web tiene Sveltia CMS, instálalo desde Apps y agrega la dirección de tu sitio. Su editor entonces se abre aquí mismo.",
-  "Ask an owner or admin to install Sveltia CMS from Apps. Your website's editor then opens right here.": "Pídele a un dueño o administrador que instale Sveltia CMS desde Apps. El editor de tu sitio web entonces se abre aquí mismo.",
+  "If your website has Sveltia CMS, install it from Apps and add your website's address. Its editor then opens right here.": "Si tu sitio web tiene Sveltia CMS, instálalo desde Aplicaciones y agrega la dirección de tu sitio. Su editor entonces se abre aquí mismo.",
+  "Ask an owner or admin to install Sveltia CMS from Apps. Your website's editor then opens right here.": "Pídele a un dueño o administrador que instale Sveltia CMS desde Aplicaciones. El editor de tu sitio web entonces se abre aquí mismo.",
   "Website editor": "Editor del sitio web",
   "Reload the editor": "Recargar el editor",
   "Loading {name}": "Cargando {name}",

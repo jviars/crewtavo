@@ -688,11 +688,11 @@ const SENDING_WARNINGS_ES: readonly NoticeGroup[] = [
       ],
       [
         "Reminders and other texts won't reach anyone until it's fixed. Check your Twilio account, then connect it again in Apps → Twilio.",
-        "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu cuenta de Twilio y luego vuélvela a conectar en Apps → Twilio.",
+        "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu cuenta de Twilio y luego vuélvela a conectar en Aplicaciones → Twilio.",
       ],
       [
         "Reminders and other texts won't reach anyone until it's fixed. Check your Quo workspace, then connect it again in Apps → Quo if its key changed.",
-        "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu espacio de trabajo de Quo y luego vuélvelo a conectar en Apps → Quo si cambió su clave.",
+        "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu espacio de trabajo de Quo y luego vuélvelo a conectar en Aplicaciones → Quo si cambió su clave.",
       ],
     ],
   },
@@ -780,11 +780,11 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
       ["{name} gave the {role} role admin access. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} le dio acceso de administrador al rol {role}. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
       ["{name} made {person} {wordLevel}. If this wasn't you, sign in, check Settings → People, and change your password.", "{name} hizo a {person} {wordLevel}. Si no fuiste tú, inicia sesión, revisa Configuración → Personas y cambia tu contraseña."],
       // Stripe: who did it, and the account or accounts as Stripe names them, "Name (acct_…)"
-      ["{name} disconnected Stripe ({account}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} desconectó Stripe ({account}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Apps, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
-      ["{name} connected Stripe ({account}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} conectó Stripe ({account}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Apps, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
-      ["{name} replaced the Stripe key ({account}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} reemplazó la clave de Stripe ({account}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Apps, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
-      ["{name} switched Stripe from {before} to {after}. If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} cambió Stripe de {before} a {after}. Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Apps, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
-      ["{name} replaced the Stripe key with one that may be for a different Stripe account ({account}, was {before}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} reemplazó la clave de Stripe por una que quizás es de otra cuenta de Stripe ({account}, antes {before}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Apps, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
+      ["{name} disconnected Stripe ({account}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} desconectó Stripe ({account}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Aplicaciones, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
+      ["{name} connected Stripe ({account}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} conectó Stripe ({account}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Aplicaciones, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
+      ["{name} replaced the Stripe key ({account}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} reemplazó la clave de Stripe ({account}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Aplicaciones, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
+      ["{name} switched Stripe from {before} to {after}. If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} cambió Stripe de {before} a {after}. Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Aplicaciones, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
+      ["{name} replaced the Stripe key with one that may be for a different Stripe account ({account}, was {before}). If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.", "{name} reemplazó la clave de Stripe por una que quizás es de otra cuenta de Stripe ({account}, antes {before}). Si no fuiste tú, inicia sesión, desconecta Stripe en la página de Aplicaciones, cambia tu contraseña y elimina la clave de Crewtavo en tu panel de Stripe."],
       // The company's email: the address, and the one it was before
       ["{name} connected the company's email ({email}). If this wasn't you, sign in, check Settings → Email, and change your password.", "{name} conectó el correo de la empresa ({email}). Si no fuiste tú, inicia sesión, revisa Configuración → Correo y cambia tu contraseña."],
       ["{name} changed the company's email ({email}, was {before}). If this wasn't you, sign in, check Settings → Email, and change your password.", "{name} cambió el correo de la empresa ({email}, antes {before}). Si no fuiste tú, inicia sesión, revisa Configuración → Correo y cambia tu contraseña."],
@@ -900,7 +900,7 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
     kind: "autopay",
     from: [],
     titles: [["Your Stripe key can't charge saved cards anymore", "Tu clave de Stripe ya no puede cobrar las tarjetas guardadas"]],
-    bodies: [["Update it on the Apps page. Until then, invoices go out with the Pay link.", "Actualízala en la página de Apps. Mientras tanto, las facturas salen con el enlace de pago."]],
+    bodies: [["Update it on the Apps page. Until then, invoices go out with the Pay link.", "Actualízala en la página de Aplicaciones. Mientras tanto, las facturas salen con el enlace de pago."]],
   },
 
   // A quote drafted for a request that came in (services/quoteDrafts.ts draftArrivedRequest): the client's name is theirs
@@ -986,8 +986,8 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
     bodies: [
       ["See them, and reply, in Marketing → Reviews.", "Míralas y respóndelas en Marketing → Reseñas."],
       ["No reviews on Google yet. New ones show in Marketing → Reviews.", "Todavía no hay reseñas en Google. Las nuevas aparecen en Marketing → Reseñas."],
-      ["Google lets Crewtavo in now. Pick the location whose reviews come in, in Apps → Google Business Profile.", "Google ya deja entrar a Crewtavo. Elige la ubicación cuyas reseñas llegan, en Apps → Google Business Profile."],
-      ["{nested} Sign in with the one that does in Apps → Google Business Profile.", "{nested} Inicia sesión con la que sí lo hace en Apps → Google Business Profile."],
+      ["Google lets Crewtavo in now. Pick the location whose reviews come in, in Apps → Google Business Profile.", "Google ya deja entrar a Crewtavo. Elige la ubicación cuyas reseñas llegan, en Aplicaciones → Google Business Profile."],
+      ["{nested} Sign in with the one that does in Apps → Google Business Profile.", "{nested} Inicia sesión con la que sí lo hace en Aplicaciones → Google Business Profile."],
       ["{nested}", "{nested}"],
     ],
   },
@@ -1001,8 +1001,8 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
       ["Reconnect Facebook & Instagram by {when} so posts keep going", "Vuelve a conectar Facebook e Instagram antes del {when} para que las publicaciones sigan saliendo"],
     ],
     bodies: [
-      ["Posts to your Page and Instagram stop until someone reconnects it in Apps.", "Las publicaciones en tu Página y en Instagram se detienen hasta que alguien lo vuelva a conectar en Apps."],
-      ["Meta asks for a new sign-in every few months. Reconnect it in Apps.", "Meta pide un inicio de sesión nuevo cada pocos meses. Vuelve a conectarlo en Apps."],
+      ["Posts to your Page and Instagram stop until someone reconnects it in Apps.", "Las publicaciones en tu Página y en Instagram se detienen hasta que alguien lo vuelva a conectar en Aplicaciones."],
+      ["Meta asks for a new sign-in every few months. Reconnect it in Apps.", "Meta pide un inicio de sesión nuevo cada pocos meses. Vuelve a conectarlo en Aplicaciones."],
     ],
   },
 

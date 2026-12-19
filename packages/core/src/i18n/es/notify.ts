@@ -43,7 +43,7 @@ export default {
   "There's nothing to text.": "No hay nada que enviar por texto.",
   "Quo didn't answer, so this text may or may not have gone out. Check the conversation in Quo before sending it again.":
     "Quo no respondió, así que este texto pudo salir o no. Revisa la conversación en Quo antes de enviarlo otra vez.",
-  "Texting isn't set up yet. An admin can connect Quo or Twilio in Apps.": "Los textos aún no están configurados. Un administrador puede conectar Quo o Twilio en Apps.",
+  "Texting isn't set up yet. An admin can connect Quo or Twilio in Apps.": "Los textos aún no están configurados. Un administrador puede conectar Quo o Twilio en Aplicaciones.",
   "Couldn't reach the text provider. Try again.": "No se pudo conectar con el proveedor de textos. Intenta de nuevo.",
 
   // The warning that email or texts stopped going out (its Spanish as a notification is notices.ts)
@@ -55,7 +55,7 @@ export default {
   "Reminders and other texts won't reach anyone until it's fixed. Check the Twilio account, and the Twilio keys this Crewtavo was set up with.":
     "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa la cuenta de Twilio y las claves de Twilio con las que se configuró este Crewtavo.",
   "Reminders and other texts won't reach anyone until it's fixed. Check your Twilio account, then connect it again in Apps → Twilio.":
-    "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu cuenta de Twilio y luego vuélvela a conectar en Apps → Twilio.",
+    "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu cuenta de Twilio y luego vuélvela a conectar en Aplicaciones → Twilio.",
   "Reminders and other texts won't reach anyone until it's fixed. Check your Quo workspace, then connect it again in Apps → Quo if its key changed.":
-    "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu espacio de trabajo de Quo y luego vuélvelo a conectar en Apps → Quo si cambió su clave.",
+    "Los recordatorios y otros textos no le llegarán a nadie hasta que se arregle. Revisa tu espacio de trabajo de Quo y luego vuélvelo a conectar en Aplicaciones → Quo si cambió su clave.",
 } satisfies Catalog;

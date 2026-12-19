@@ -12,7 +12,7 @@ export default {
   "Install Drive": "Instalar Drive",
   "Open the Trash": "Abrir la Papelera",
   "All your files in one place: folders for your company's own papers, every file on each client and job, versions, and a 30-day Trash.": "Todos tus archivos en un solo lugar: carpetas para los papeles de tu empresa, cada archivo de cada cliente y trabajo, versiones y una Papelera de 30 días.",
-  "Ask an owner or admin to install Drive from Apps.": "Pide a un dueño o administrador que instale Drive desde Apps.",
+  "Ask an owner or admin to install Drive from Apps.": "Pide a un dueño o administrador que instale Drive desde Aplicaciones.",
   "That file isn't here anymore": "Ese archivo ya no está aquí",
   "Someone may have moved it to the Trash.": "Alguien pudo haberlo movido a la Papelera.",
   "That file isn't here": "Ese archivo no está aquí",
@@ -193,7 +193,7 @@ export default {
   "It's in Drive, in Company files.": "Está en Drive, en Archivos de la empresa.",
   "Where it was is gone, so it's in Company files, under Restored files.": "Donde estaba ya no existe, así que está en Archivos de la empresa, en Archivos restaurados.",
   "It's in Company files.": "Está en Archivos de la empresa.",
-  "Install Drive from Apps to see it.": "Instala Drive desde Apps para verlo.",
+  "Install Drive from Apps to see it.": "Instala Drive desde Aplicaciones para verlo.",
   "Ask an owner or admin to install Drive to see it.": "Pide a un dueño o administrador que instale Drive para verlo.",
 
   // Restoring, deleting forever and emptying (trash.ts)

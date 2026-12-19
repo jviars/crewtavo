@@ -12,12 +12,12 @@ export default {
   "The translation changed the message's placeholders, so it wasn't used. Try again.": "La traducción cambió los campos combinados del mensaje, así que no se usó. Inténtalo de nuevo.",
 
   // services/ai.ts: what any AI feature answers when the AI can't (the key, the plan, a busy or cut-off answer)
-  "AI isn't turned on yet. An admin can add a Claude or OpenAI key on the Apps page.": "La IA todavía no está activada. Un administrador puede agregar una clave de Claude o de OpenAI en la página de Apps.",
+  "AI isn't turned on yet. An admin can add a Claude or OpenAI key on the Apps page.": "La IA todavía no está activada. Un administrador puede agregar una clave de Claude o de OpenAI en la página de Aplicaciones.",
   "Anthropic is busy right now. Try again in a minute.": "Anthropic está ocupado en este momento. Inténtalo de nuevo en un minuto.",
-  "Anthropic turned the Claude key down. Check that it was copied correctly on the Apps page, or make a new one in the Claude Console.": "Anthropic rechazó la clave de Claude. Revisa que se haya copiado bien en la página de Apps o crea una nueva en la Claude Console.",
+  "Anthropic turned the Claude key down. Check that it was copied correctly on the Apps page, or make a new one in the Claude Console.": "Anthropic rechazó la clave de Claude. Revisa que se haya copiado bien en la página de Aplicaciones o crea una nueva en la Claude Console.",
   "ChatGPT couldn't be reached. Try again in a minute.": "No se pudo conectar con ChatGPT. Inténtalo de nuevo en un minuto.",
   "Crewtavo couldn't reach Anthropic to check the Claude key. Try again in a minute.": "Crewtavo no pudo conectarse con Anthropic para revisar la clave de Claude. Inténtalo de nuevo en un minuto.",
-  "Pick a model for your OpenAI key under Apps → ChatGPT.": "Elige un modelo para tu clave de OpenAI en Apps → ChatGPT.",
+  "Pick a model for your OpenAI key under Apps → ChatGPT.": "Elige un modelo para tu clave de OpenAI en Aplicaciones → ChatGPT.",
   "Reading it took too long.": "Leerlo tardó demasiado.",
   "The AI declined that request. Try rephrasing it.": "La IA rechazó esa solicitud. Intenta decirlo de otra forma.",
   "The AI declined to read that file.": "La IA se negó a leer ese archivo.",
@@ -27,10 +27,10 @@ export default {
   "The AI took too long to answer. Try again.": "La IA tardó demasiado en responder. Inténtalo de nuevo.",
   "The AI's answer was cut off before it finished.": "La respuesta de la IA se cortó antes de terminar.",
   "The AI's answer was cut off before it finished. Try again, or ask for something shorter.": "La respuesta de la IA se cortó antes de terminar. Inténtalo de nuevo o pide algo más corto.",
-  "The Claude key on the Apps page didn't work. Check that it was copied correctly.": "La clave de Claude de la página de Apps no funcionó. Revisa que se haya copiado bien.",
-  "The OpenAI key on the Apps page didn't work. Check that it was copied correctly.": "La clave de OpenAI de la página de Apps no funcionó. Revisa que se haya copiado bien.",
-  "The OpenAI key on the Apps page is out of credit or at its spending limit. Add credit at platform.openai.com, then try again.": "La clave de OpenAI de la página de Apps se quedó sin crédito o llegó a su límite de gasto. Agrega crédito en platform.openai.com y vuelve a intentarlo.",
-  "Your ChatGPT plan can't do that here. An admin can add a Claude or OpenAI key on the Apps page for it.": "Tu plan de ChatGPT no puede hacer eso aquí. Para eso, un administrador puede agregar una clave de Claude o de OpenAI en la página de Apps.",
+  "The Claude key on the Apps page didn't work. Check that it was copied correctly.": "La clave de Claude de la página de Aplicaciones no funcionó. Revisa que se haya copiado bien.",
+  "The OpenAI key on the Apps page didn't work. Check that it was copied correctly.": "La clave de OpenAI de la página de Aplicaciones no funcionó. Revisa que se haya copiado bien.",
+  "The OpenAI key on the Apps page is out of credit or at its spending limit. Add credit at platform.openai.com, then try again.": "La clave de OpenAI de la página de Aplicaciones se quedó sin crédito o llegó a su límite de gasto. Agrega crédito en platform.openai.com y vuelve a intentarlo.",
+  "Your ChatGPT plan can't do that here. An admin can add a Claude or OpenAI key on the Apps page for it.": "Tu plan de ChatGPT no puede hacer eso aquí. Para eso, un administrador puede agregar una clave de Claude o de OpenAI en la página de Aplicaciones.",
   "Your ChatGPT sign-in has ended. Sign in again under Settings → AI assistants.": "Tu sesión de ChatGPT terminó. Vuelve a iniciar sesión en Configuración → Asistentes de IA.",
 
   // features/automations/LanguageTabs.tsx

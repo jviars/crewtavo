@@ -31,7 +31,7 @@ export const API_ERRORS: PatternTable = [
       ([mode, modeEs]) =>
         [
           `Apps → Lob says ${saved} is saved, but the key on file is ${mode}, so nothing was sent. An owner or admin should connect Lob again in Apps.`,
-          `Apps → Lob dice que hay ${savedEs} guardada, pero la clave guardada es ${modeEs}, así que no se envió nada. Un dueño o administrador debe volver a conectar Lob en Apps.`,
+          `Aplicaciones → Lob dice que hay ${savedEs} guardada, pero la clave guardada es ${modeEs}, así que no se envió nada. Un dueño o administrador debe volver a conectar Lob en Aplicaciones.`,
         ] as const,
     ),
   ),
