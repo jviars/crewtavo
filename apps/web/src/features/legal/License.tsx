@@ -13,6 +13,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { AuthLayout } from "@/features/auth/LoginPage";
 import authStyles from "@/features/auth/auth.module.css";
 import { api } from "@/lib/api";
+import { getLocale, msg, t, T } from "@/lib/i18n";
 import LICENSE_TEXT from "../../../../../LICENSE?raw";
 import NOTICE_TEXT from "../../../../../NOTICE?raw";
 import TERMS_TEXT from "../../../../../TERMS?raw";
@@ -41,20 +42,21 @@ function flow(text: string) {
 }
 
 /**
- * The terms in plain language: each point's own words (agreed to as written), with a short headline
+ * The terms in plain language: each point's own words (agreed to as written, so they stay in English
+ * whatever the screen's language, with a line in Spanish saying so), with a short headline
  * to scan by and a picture for setting up a business.
  */
 export const TERMS_POINTS: { head: string; text: string; icon: IconName }[] = [
-  { head: "Free and open source, as is", icon: "code", text: "Crewtavo is free and open source, provided as is, with no warranty of any kind." },
+  { head: "Free and open source, as is", icon: "code", text: "Crewtavo is free and open source, provided as is, with no warranty of any kind." }, // i18n-ignore
   { head: "Your accounts, your data", icon: "hardDrive", text: "You run it on accounts you own, so you're responsible for your data, your backups and keeping it secure." },
-  { head: "Your clients deal with you", icon: "users", text: "Your customers deal with your business. You handle their questions, complaints, refunds and claims." },
+  { head: "Your clients deal with you", icon: "users", text: "Your customers deal with your business. You handle their questions, complaints, refunds and claims." }, // i18n-ignore
   { head: "Crewtavo's makers aren't liable", icon: "shieldCheck", text: "The people who make Crewtavo aren't liable for lost or exposed data, for mistakes, or for anything done with it, and you cover them if a claim about your Crewtavo is made against them." },
-  { head: "Check before you rely on it", icon: "calculator", text: "Check quotes, invoices, payments, pay and taxes before you rely on them. AI answers and map measurements can be wrong." },
+  { head: "Check before you rely on it", icon: "calculator", text: "Check quotes, invoices, payments, pay and taxes before you rely on them. AI answers and map measurements can be wrong." }, // i18n-ignore
   { head: "Follow the laws for your business", icon: "gavel", text: "You follow the laws that apply to your business, such as privacy, texting, tax and labor laws." },
 ];
 
 /** What ticking the box says, wherever someone agrees. */
-export const AGREE_TEXT = "I have read and agree to the Crewtavo Terms, for myself and on behalf of my business.";
+export const AGREE_TEXT = "I have read and agree to the Crewtavo Terms, for myself and on behalf of my business."; // i18n-ignore: what is agreed to stays as written
 
 /** The terms in plain language, each with a check: what someone is agreeing to, before the full text. */
 export function TermsSummary() {
@@ -69,8 +71,8 @@ export function TermsSummary() {
 export function TermsText({ open = false }: { open?: boolean }) {
   return (
     <details className={styles.full} open={open || undefined}>
-      <summary>Read the full terms</summary>
-      <pre className={styles.text} tabIndex={0} aria-label="Crewtavo Terms">{flow(TERMS_TEXT)}</pre>
+      <summary>{t("Read the full terms")}</summary>
+      <pre className={styles.text} tabIndex={0} aria-label={t("Crewtavo Terms")}>{flow(TERMS_TEXT)}</pre>
     </details>
   );
 }
@@ -85,16 +87,18 @@ export function LicenseNotice() {
   return (
     <div className={styles.notice}>
       <span className={styles.noticeText}>
-        Copyright (C) 2026 Joshua Viars. Crewtavo is free software under the GNU Affero General Public License, version 3, with the additional terms in its notice, and comes with no warranty. <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>
-        {" · "}<a href="/licenses.txt" target="_blank" rel="noopener noreferrer">Open-source licenses</a>
+        {getLocale() === "es" && <>{t("The notice and the license below are in English: that is the text that applies.")}{" "}</>}
+        {/* i18n-ignore: the notice, the additional terms and the license are the binding text, so they stay in English; for someone using Spanish, the line above says so. */}
+        Copyright (C) 2026 Joshua Viars. Crewtavo is free software under the GNU Affero General Public License, version 3, with the additional terms in its notice, and comes with no warranty. <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">{t("Source code")}</a>
+        {" · "}<a href="/licenses.txt" target="_blank" rel="noopener noreferrer">{t("Open-source licenses")}</a>
       </span>
       <details className={styles.full}>
-        <summary>Read the notice and additional terms</summary>
-        <pre className={styles.text} tabIndex={0} aria-label="Crewtavo notice">{flow(NOTICE_TEXT)}</pre>
+        <summary>{t("Read the notice and additional terms")}</summary>
+        <pre className={styles.text} tabIndex={0} aria-label={t("Crewtavo notice")}>{flow(NOTICE_TEXT)}</pre>
       </details>
       <details className={styles.full}>
-        <summary>Read the full license</summary>
-        <pre className={styles.text} tabIndex={0} aria-label="GNU Affero General Public License">{LICENSE_TEXT}</pre>
+        <summary>{t("Read the full license")}</summary>
+        <pre className={styles.text} tabIndex={0} aria-label={t("GNU Affero General Public License")}>{LICENSE_TEXT}</pre>
       </details>
     </div>
   );
@@ -104,10 +108,11 @@ export function LicenseNotice() {
  * Summary, full text and the "I agree" box, for setting up a business and for TermsPage. `title`
  * heads it; null when the page's own title already says it's the terms.
  */
-export function TermsAgreement({ agreed, onChange, error, title = "The Crewtavo Terms" }: { agreed: boolean; onChange: (agreed: boolean) => void; error?: string | null; title?: string | null }) {
+export function TermsAgreement({ agreed, onChange, error, title = t("The Crewtavo Terms") }: { agreed: boolean; onChange: (agreed: boolean) => void; error?: string | null; title?: string | null }) {
   return (
-    <section className={styles.terms} aria-labelledby={title ? "terms-title" : undefined} aria-label={title ? undefined : "The Crewtavo Terms"}>
+    <section className={styles.terms} aria-labelledby={title ? "terms-title" : undefined} aria-label={title ? undefined : t("The Crewtavo Terms")}>
       {title && <h2 id="terms-title">{title}</h2>}
+      {getLocale() === "es" && <p>{t("The points below and the box you tick are in English: that is the text you agree to.")}</p>}
       <TermsSummary />
       <TermsText />
       <label className={styles.agree}>
@@ -119,7 +124,7 @@ export function TermsAgreement({ agreed, onChange, error, title = "The Crewtavo 
   );
 }
 
-export const TERMS_REQUIRED = "Agree to the Crewtavo Terms to continue.";
+export const TERMS_REQUIRED = msg("Agree to the Crewtavo Terms to continue.");
 
 /**
  * An owner or admin of a business that hasn't agreed to this version of the terms: agree once to
@@ -129,7 +134,7 @@ export function TermsPage({ companyName, onAccepted, onSignOut }: { companyName:
   const [agreed, setAgreed] = useState(false);
   const [touched, setTouched] = useState(false);
   const accept = useMutation({
-    meta: { inline: true, success: "Thanks for agreeing" },
+    meta: { inline: true, success: t("Thanks for agreeing") },
     mutationFn: () => api.post("/terms", { version: TERMS_VERSION }),
     onSuccess: onAccepted,
   });
@@ -143,14 +148,14 @@ export function TermsPage({ companyName, onAccepted, onSignOut }: { companyName:
   return (
     <AuthLayout onSignOut={onSignOut} width="read">
       <form className={authStyles.flow} onSubmit={submit}>
-        <h1 className={authStyles.title}>Before you continue</h1>
+        <h1 className={authStyles.title}>{t("Before you continue")}</h1>
         <p className={authStyles.sub}>
-          An owner or admin needs to agree to the current Crewtavo Terms for <strong>{companyName}</strong>. You only do this once.
+          <T text="An owner or admin needs to agree to the current Crewtavo Terms for <name>{company}</name>. You only do this once." name={(inner) => <strong>{inner}</strong>} company={companyName} />
         </p>
-        <TermsAgreement agreed={agreed} onChange={setAgreed} error={touched && !agreed ? TERMS_REQUIRED : null} />
+        <TermsAgreement agreed={agreed} onChange={setAgreed} error={touched && !agreed ? t(TERMS_REQUIRED) : null} />
         <div style={{ marginTop: 16 }}><FormError error={accept.error} /></div>
         <div className={authStyles.acts}>
-          <Button type="submit" variant="primary" loading={accept.isPending}>Agree and continue</Button>
+          <Button type="submit" variant="primary" loading={accept.isPending}>{t("Agree and continue")}</Button>
         </div>
       </form>
     </AuthLayout>

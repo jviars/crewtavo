@@ -4,6 +4,8 @@
  * comes out is capped, so a small file that unpacks to gigabytes stops early.
  */
 
+import { msg } from "./i18n";
+
 const LOCAL = 0x04034b50;
 const CENTRAL = 0x02014b50;
 const END = 0x06054b50;
@@ -26,7 +28,7 @@ async function inflate(data: Uint8Array, limit: number): Promise<Uint8Array> {
     size += value.byteLength;
     if (size > limit) {
       await reader.cancel();
-      throw new ZipError("A file in that .zip is too big to read.");
+      throw new ZipError(msg("A file in that .zip is too big to read."));
     }
     chunks.push(value);
   }
@@ -50,13 +52,13 @@ export async function unzip(zip: Uint8Array, wanted: (name: string) => boolean, 
       break;
     }
   }
-  if (end < 0) throw new ZipError("That .zip file looks damaged. Download it again.");
+  if (end < 0) throw new ZipError(msg("That .zip file looks damaged. Download it again."));
   const count = view.getUint16(end + 10, true);
   let at = view.getUint32(end + 16, true);
   const names = new TextDecoder();
   const files: Array<{ name: string; bytes: Uint8Array }> = [];
   for (let n = 0; n < count; n++) {
-    if (at + 46 > zip.length || view.getUint32(at, true) !== CENTRAL) throw new ZipError("That .zip file looks damaged. Download it again.");
+    if (at + 46 > zip.length || view.getUint32(at, true) !== CENTRAL) throw new ZipError(msg("That .zip file looks damaged. Download it again."));
     const flags = view.getUint16(at + 8, true);
     const method = view.getUint16(at + 10, true);
     const packed = view.getUint32(at + 20, true);
@@ -67,17 +69,17 @@ export async function unzip(zip: Uint8Array, wanted: (name: string) => boolean, 
     const name = names.decode(zip.subarray(at + 46, at + 46 + nameLength));
     at += 46 + nameLength + extraLength + commentLength;
     if (name.endsWith("/") || name.startsWith("__MACOSX/") || !wanted(name)) continue;
-    if (flags & 1) throw new ZipError("That .zip file has a password. Export the calendar again without one.");
-    if (local + 30 > zip.length || view.getUint32(local, true) !== LOCAL) throw new ZipError("That .zip file looks damaged. Download it again.");
+    if (flags & 1) throw new ZipError(msg("That .zip file has a password. Export the calendar again without one."));
+    if (local + 30 > zip.length || view.getUint32(local, true) !== LOCAL) throw new ZipError(msg("That .zip file looks damaged. Download it again."));
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     const data = zip.subarray(start, start + packed);
     if (method === 0) {
-      if (data.length > limit) throw new ZipError("A file in that .zip is too big to read.");
+      if (data.length > limit) throw new ZipError(msg("A file in that .zip is too big to read."));
       files.push({ name, bytes: data });
     } else if (method === 8) {
       files.push({ name, bytes: await inflate(data, limit) });
     } else {
-      throw new ZipError("That .zip file is packed in a way Crewtavo can't open. Unzip it and choose the .ics file inside.");
+      throw new ZipError(msg("That .zip file is packed in a way Crewtavo can't open. Unzip it and choose the .ics file inside."));
     }
   }
   return files;

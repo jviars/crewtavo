@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/States";
 import { supabase, unwrap } from "@/lib/api";
 import { coverPicture, uploadFile } from "@/lib/files";
+import { t } from "@/lib/i18n";
 import { useListAnimation } from "@/lib/motion";
 import { useSession } from "@/lib/session";
 import { categoryLook, GuideCover, GuideTile, type CategoryLook } from "./GuideCover";
@@ -46,13 +47,13 @@ export function CategoriesDialog({ onClose, counts }: { onClose: () => void; cou
     meta: { inline: true },
     mutationFn: async (value: string) => {
       const list = categories.data ?? [];
-      if (list.some((c) => c.name.toLowerCase() === value.toLowerCase())) throw new Error("There's already a category with that name.");
+      if (list.some((c) => c.name.toLowerCase() === value.toLowerCase())) throw new Error(t("There's already a category with that name."));
       unwrap(await supabase().from("sop_categories").insert({ company_id: company.id, name: value, sort: (list.at(-1)?.sort ?? 0) + 1 }));
     },
     onSuccess: () => { setName(""); void refresh(); },
   });
   const rename = useMutation({
-    meta: { success: "Category renamed" },
+    meta: { success: t("Category renamed") },
     mutationFn: async ({ id, value }: { id: string; value: string }) => unwrap(await supabase().from("sop_categories").update({ name: value }).eq("id", id)),
     onSettled: refresh,
   });
@@ -66,7 +67,7 @@ export function CategoriesDialog({ onClose, counts }: { onClose: () => void; cou
     onSettled: refresh,
   });
   const remove = useMutation({
-    meta: { success: "Category removed" },
+    meta: { success: t("Category removed") },
     // Its cover photo goes to the Trash with it, by itself (20261102000100_category_covers_kept.sql).
     mutationFn: async (id: string) => unwrap(await supabase().from("sop_categories").delete().eq("id", id)),
     onSettled: refresh,
@@ -92,7 +93,7 @@ export function CategoriesDialog({ onClose, counts }: { onClose: () => void; cou
   const place = (from: number, to: number, c: { name: string }) => {
     if (to < 0 || to >= list.length || to === from) return;
     reorder.mutate({ from, to });
-    setSaid(`${c.name} moved to ${to + 1} of ${list.length}`);
+    setSaid(t("{name} moved to {place} of {count}", { name: c.name, place: to + 1, count: list.length }));
   };
   // The pointer is followed on the window: the dragged row moves in the list as it goes, which
   // takes the pointer capture off its handle, and the pointer can wander off the handle too.
@@ -140,14 +141,14 @@ export function CategoriesDialog({ onClose, counts }: { onClose: () => void; cou
   });
 
   return (
-    <Dialog open onClose={onClose} title="Categories" description="A category's photo shows on its card in the knowledge base.">
+    <Dialog open onClose={onClose} title={t("Categories")} description={t("A category's photo shows on its card in the knowledge base.")}>
       <div className={cx("dialog-body", s.catsBody)}>
         {categories.isPending ? (
-          <div className={s.catsSkel} aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} height={40} radius={8} />)}</div>
+          <div className={s.catsSkel} aria-busy="true" aria-label={t("Loading")}>{[0, 1, 2].map((i) => <Skeleton key={i} height={40} radius={8} />)}</div>
         ) : categories.data?.length === 0 ? (
-          <EmptyState inline title="No categories yet" />
+          <EmptyState inline title={t("No categories yet")} />
         ) : (
-          <ul className={s.cats} aria-label="Categories" ref={listRefs} data-dragging={dragging || undefined}>
+          <ul className={s.cats} aria-label={t("Categories")} ref={listRefs} data-dragging={dragging || undefined}>
             {shown.map((c) => (
               <CategoryRow
                 key={c.id}
@@ -159,7 +160,7 @@ export function CategoriesDialog({ onClose, counts }: { onClose: () => void; cou
                 onRename={(value) => rename.mutate({ id: c.id, value })}
                 onRemove={async () => {
                   const n = counts(c.id);
-                  if (await confirm({ title: `Remove “${c.name}”?`, body: n ? `Its ${n} ${n === 1 ? "guide moves" : "guides move"} to Uncategorized. Nothing is deleted.` : "This category is empty.", confirmLabel: "Remove", danger: true })) remove.mutate(c.id);
+                  if (await confirm({ title: t("Remove “{name}”?", { name: c.name }), body: n ? t.plural(n, { one: "Its {count} guide moves to Uncategorized. Nothing is deleted.", other: "Its {count} guides move to Uncategorized. Nothing is deleted." }) : t("This category is empty."), confirmLabel: t("Remove"), danger: true })) remove.mutate(c.id);
                 }}
               />
             ))}
@@ -171,19 +172,19 @@ export function CategoriesDialog({ onClose, counts }: { onClose: () => void; cou
             className="input"
             value={name}
             onChange={(e) => { setName(e.target.value); add.reset(); }}
-            placeholder="New category, e.g. Equipment"
+            placeholder={t("New category, e.g. Equipment")}
             maxLength={60}
-            aria-label="New category name"
+            aria-label={t("New category name")}
             aria-invalid={add.isError || undefined}
             aria-describedby={add.isError ? "new-category-error" : undefined}
           />
-          <Button type="submit" icon="plus" loading={add.isPending} done={added} doneLabel="Added" disabled={!name.trim() && !added}>Add</Button>
+          <Button type="submit" icon="plus" loading={add.isPending} done={added} doneLabel={t("Added")} disabled={!name.trim() && !added}>{t("Add")}</Button>
         </form>
         {add.error instanceof Error && <p className={s.err} id="new-category-error" role="alert">{add.error.message}</p>}
       </div>
       <div className="form-actions">
-        <span className={s.footNote}>Drag a row by its handle to reorder. Changes save as you make them.</span>
-        <Button variant="primary" onClick={onClose}>Done</Button>
+        <span className={s.footNote}>{t("Drag a row by its handle to reorder. Changes save as you make them.")}</span>
+        <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
       </div>
     </Dialog>
   );
@@ -202,7 +203,7 @@ function CategoryRow({ category: c, look, count, dragging, grip, onRename, onRem
   const [typing, setTyping] = useState(false);
   return (
     <li className={s.cat} data-cat="" data-dragging={dragging || undefined}>
-      <button type="button" className={s.grip} aria-label={`Move ${c.name}: drag, or press the arrow keys`} title="Drag to reorder" {...grip}>
+      <button type="button" className={s.grip} aria-label={t("Move {name}: drag, or press the arrow keys", { name: c.name })} title={t("Drag to reorder")} {...grip}>
         <Icon name="grip" size={15} />
       </button>
       <CategoryPhoto category={c} look={look} />
@@ -210,7 +211,7 @@ function CategoryRow({ category: c, look, count, dragging, grip, onRename, onRem
         className={s.name}
         defaultValue={c.name}
         maxLength={60}
-        aria-label={`Name of ${c.name}`}
+        aria-label={t("Name of {name}", { name: c.name })}
         onChange={(e) => setTyping(e.target.value.trim() !== c.name)}
         onBlur={(e) => {
           setTyping(false);
@@ -231,9 +232,9 @@ function CategoryRow({ category: c, look, count, dragging, grip, onRename, onRem
         }}
       />
       <span className={s.cnt}>
-        {typing ? <><kbd className="kbd" aria-hidden="true">↵</kbd>to save</> : `${count} ${count === 1 ? "guide" : "guides"}`}
+        {typing ? <><kbd className="kbd" aria-hidden="true">↵</kbd>{t("to save")}</> : t.plural(count, { one: "{count} guide", other: "{count} guides" })}
       </span>
-      <button type="button" className={s.iconBtn} aria-label={`Remove ${c.name}`} title="Remove" onClick={onRemove}>
+      <button type="button" className={s.iconBtn} aria-label={t("Remove {name}", { name: c.name })} title={t("Remove")} onClick={onRemove}>
         <Icon name="trash" size={15} />
       </button>
     </li>
@@ -249,12 +250,12 @@ function CategoryPhoto({ category, look }: { category: { id: string; name: strin
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const save = useMutation({
-    meta: { success: (_: unknown, file: File | null) => (file ? "Photo saved" : "Photo removed") },
+    meta: { success: (_: unknown, file: File | null) => (file ? t("Photo saved") : t("Photo removed")) },
     mutationFn: async (file: File | null) => {
       let path: string | null = null;
       if (file) {
         const jpeg = await coverPicture(file);
-        if (!jpeg) throw new Error("Crewtavo can't open that picture here. Try a JPEG or PNG.");
+        if (!jpeg) throw new Error(t("Crewtavo can't open that picture here. Try a JPEG or PNG."));
         path = await uploadFile(company.id, "kb", new File([jpeg], "cover.jpg", { type: "image/jpeg" }));
       }
       // The cover it had goes to the Trash by itself. A new one uploaded for a save that fails is left
@@ -267,21 +268,21 @@ function CategoryPhoto({ category, look }: { category: { id: string; name: strin
   return (
     <>
       {save.isPending ? (
-        <span className={s.photo} role="status" aria-label="Saving the photo"><Spinner size={14} /></span>
+        <span className={s.photo} role="status" aria-label={t("Saving the photo")}><Spinner size={14} /></span>
       ) : category.cover_path ? (
         <Menu
-          label={`Photo for ${category.name}`}
-          title={`Photo for ${category.name}`}
+          label={t("Photo for {name}", { name: category.name })}
+          title={t("Photo for {name}", { name: category.name })}
           trigger={<GuideCover path={category.cover_path} />}
           triggerClassName={s.photo}
           align="start"
           items={[
-            { label: "Change photo", icon: "image", onSelect: pick },
-            { label: "Remove photo", icon: "trash", onSelect: () => save.mutate(null) },
+            { label: t("Change photo"), icon: "image", onSelect: pick },
+            { label: t("Remove photo"), icon: "trash", onSelect: () => save.mutate(null) },
           ]}
         />
       ) : (
-        <button type="button" className={s.photo} data-look="" aria-label={`Add a photo for ${category.name}`} title="Add a photo" onClick={pick}>
+        <button type="button" className={s.photo} data-look="" aria-label={t("Add a photo for {name}", { name: category.name })} title={t("Add a photo")} onClick={pick}>
           <GuideTile path={null} look={look} />
           <span className={s.photoAdd} aria-hidden="true"><Icon name="image" size={15} /></span>
         </button>

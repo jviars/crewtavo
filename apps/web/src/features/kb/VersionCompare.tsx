@@ -7,6 +7,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/States";
 import { sanitizeHtml } from "@/lib/html";
+import { t } from "@/lib/i18n";
 import { blocksOf, compareBlocks, wordChanges, type Block, type Row } from "./diff";
 
 export interface Version { label: string; title: string; html: string }
@@ -21,12 +22,12 @@ export function VersionCompare({ before, after }: { before: Version; after: Vers
     return [...titles, ...compareBlocks(blocksOf(sanitizeHtml(before.html)), blocksOf(sanitizeHtml(after.html)))];
   }, [before.title, before.html, after.title, after.html]);
   const changed = rows.filter((r) => r.kind !== "same").length;
-  if (!changed) return <EmptyState icon="check" title="No changes to the words" compact>These versions read the same. Only formatting may differ.</EmptyState>;
+  if (!changed) return <EmptyState icon="check" title={t("No changes to the words")} compact>{t("These versions read the same. Only formatting may differ.")}</EmptyState>;
 
   // Which rows show: every change, and CONTEXT unchanged rows either side of one.
   const near = rows.map((_, i) => unfolded || rows.slice(Math.max(0, i - CONTEXT), i + CONTEXT + 1).some((r) => r.kind !== "same"));
   return (
-    <div className="diff" role="table" aria-label={`Changes from ${before.label} to ${after.label}`}>
+    <div className="diff" role="table" aria-label={t("Changes from {before} to {after}", { before: before.label, after: after.label })}>
       <div className="diff-head" role="row">
         <span role="columnheader">{before.label}</span>
         <span role="columnheader">{after.label}</span>
@@ -40,9 +41,9 @@ export function VersionCompare({ before, after }: { before: Version; after: Vers
             <div key={i} className="diff-fold" role="row">
               <span role="cell">
                 <Icon name="sort" size={13} />
-                <span>{hidden} unchanged {hidden === 1 ? "part" : "parts"}</span>
+                <span>{t.plural(hidden, { one: "{count} unchanged part", other: "{count} unchanged parts" })}</span>
                 <span aria-hidden="true">·</span>
-                <button type="button" onClick={() => setUnfolded(true)}>Show all</button>
+                <button type="button" onClick={() => setUnfolded(true)}>{t("Show all")}</button>
               </span>
             </div>
           );
@@ -57,7 +58,7 @@ export function VersionCompare({ before, after }: { before: Version; after: Vers
         }
         return <DiffRow key={i} row={row} />;
       })}
-      <p className="diff-summary">{changed} {changed === 1 ? "change" : "changes"}</p>
+      <p className="diff-summary">{t.plural(changed, { one: "{count} change", other: "{count} changes" })}</p>
     </div>
   );
 }

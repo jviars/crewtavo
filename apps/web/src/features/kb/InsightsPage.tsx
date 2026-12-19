@@ -22,6 +22,7 @@ import { Stat, StatStrip } from "@/components/ui/StatStrip";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap } from "@/lib/api";
 import { formatDate, timeAgo } from "@/lib/format";
+import { t, T } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { guideFinder } from "./finder";
@@ -56,17 +57,17 @@ export function InsightsPage() {
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["kb", company.id] });
   const done = useMutation({
-    meta: { inline: true, success: "Marked done" },
+    meta: { inline: true, success: t("Marked done") },
     mutationFn: async (id: string) => unwrap(await supabase().from("sop_feedback").update({ resolved_at: new Date().toISOString(), resolved_by: userId }).eq("id", id)),
     onSettled: refresh,
   });
   const reviewed = useMutation({
-    meta: { inline: true, success: "Marked as reviewed" },
+    meta: { inline: true, success: t("Marked as reviewed") },
     mutationFn: async (id: string) => unwrap(await supabase().from("sop_pages").update({ reviewed_at: new Date().toISOString() }).eq("id", id)),
     onSettled: refresh,
   });
   const clear = useMutation({
-    meta: { inline: true, success: "Cleared" },
+    meta: { inline: true, success: t("Cleared") },
     mutationFn: async (said: string[]) => unwrap(await supabase().from("sop_search_misses").delete().eq("company_id", company.id).in("query", said)),
     onSettled: refresh,
   });
@@ -74,10 +75,10 @@ export function InsightsPage() {
   const pages = useMemo(() => index.data?.pages ?? [], [index.data]);
   const byId = new Map(pages.map((p) => [p.id, p]));
   const looks = new Map((categories.data ?? []).map((c, i) => [c.id, categoryLook(c.name, i)]));
-  const categoryName = (id: string | null) => categories.data?.find((c) => c.id === id)?.name ?? "Uncategorized";
+  const categoryName = (id: string | null) => categories.data?.find((c) => c.id === id)?.name ?? t("Uncategorized");
   const person = (id: string | null) => {
     const m = team.data?.find((t) => t.user_id === id);
-    return { name: m?.profile?.full_name ?? "Team member", photo: m?.profile?.avatar_url };
+    return { name: m?.profile?.full_name ?? t("Team member"), photo: m?.profile?.avatar_url };
   };
   const rows = feedback.data ?? [];
   const suggestions = rows.filter((f) => f.message !== null && !f.resolved_at && byId.has(f.page_id));
@@ -109,36 +110,36 @@ export function InsightsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, index.data]);
 
-  if (!editor) return <><BackLink to="/kb">Knowledge base</BackLink><EmptyState icon="lock" title="Insights are for the people who write guides" /></>;
+  if (!editor) return <><BackLink to="/kb">{t("Knowledge base")}</BackLink><EmptyState icon="lock" title={t("Insights are for the people who write guides")} /></>;
   const loading = index.isPending || feedback.isPending;
   const published = pages.filter((p) => p.status === "published").length;
   const drafts = pages.length - published;
   const helpful = votes.filter((f) => f.helpful).length;
   const searchCount = searches.reduce((n, x) => n + x.times, 0);
-  const copy = (words: string) => navigator.clipboard?.writeText(words).then(() => toast.success("Copied"), () => {});
+  const copy = (words: string) => navigator.clipboard?.writeText(words).then(() => toast.success(t("Copied")), () => {});
 
   return (
     <>
-      <BackLink to="/kb">Knowledge base</BackLink>
-      <PageHeader title="Insights" lede="What to look at to keep your guides right, and which guides to write next." />
+      <BackLink to="/kb">{t("Knowledge base")}</BackLink>
+      <PageHeader title={t("Insights")} lede={t("What to look at to keep your guides right, and which guides to write next.")} />
       {loading ? (
         <StatsSkeleton count={4} />
       ) : (
-        <StatStrip label="Your guides">
-          <Stat label="Published guides" value={published} note={drafts ? `${drafts} ${drafts === 1 ? "draft" : "drafts"} · ${pages.length} in all` : `${pages.length} in all`} />
-          <Stat label="Found helpful" value={votes.length ? `${Math.round((helpful / votes.length) * 100)}%` : "No votes"} note={votes.length ? `${helpful} of ${votes.length} ${votes.length === 1 ? "vote" : "votes"}` : "On the revisions people read now"} />
-          <Stat label="Due for review" value={due.length} tone={due.length ? "warning" : undefined} note={due.length ? `Oldest due ${formatDate(due[0]!.at.toISOString())}` : "Nothing due"} />
-          <Stat label="Searches that found nothing" value={misses.isPending ? "…" : searchCount} note={searches.length ? `${searches.length} different ${searches.length === 1 ? "search" : "searches"} · ${MISS_DAYS} days` : `Last ${MISS_DAYS} days`} />
+        <StatStrip label={t("Your guides")}>
+          <Stat label={t("Published guides")} value={published} note={drafts ? t("{drafts} · {count} in all", { drafts: t.plural(drafts, { one: "{count} draft", other: "{count} drafts" }), count: pages.length }) : t("{count} in all", { count: pages.length })} />
+          <Stat label={t("Found helpful")} value={votes.length ? `${Math.round((helpful / votes.length) * 100)}%` : t("No votes")} note={votes.length ? t.plural(votes.length, { one: "{helpful} of {count} vote", other: "{helpful} of {count} votes" }, { helpful }) : t("On the revisions people read now")} />
+          <Stat label={t("Due for review")} value={due.length} tone={due.length ? "warning" : undefined} note={due.length ? t("Oldest due {date}", { date: formatDate(due[0]!.at.toISOString()) }) : t("Nothing due")} />
+          <Stat label={t("Searches that found nothing")} value={misses.isPending ? "…" : searchCount} note={searches.length ? t.plural(searches.length, { one: "{count} different search · {days} days", other: "{count} different searches · {days} days" }, { days: MISS_DAYS }) : t("Last {days} days", { days: MISS_DAYS })} />
         </StatStrip>
       )}
       <FormError error={feedback.error ?? misses.error ?? done.error ?? reviewed.error ?? clear.error} />
       <div className={cx("m-grouped", s.insights)}>
         <div className={s.insightsMain}>
-          <Section flush title="Suggested changes" icon="messages" count={suggestions.length || undefined}>
+          <Section flush title={t("Suggested changes")} icon="messages" count={suggestions.length || undefined}>
             {loading ? <InboxSkeleton rows={2} /> : suggestions.length === 0 ? (
-              <EmptyState inline title="Nothing to look at">When someone suggests a change under a guide, it shows up here and its reviewer gets a notification.</EmptyState>
+              <EmptyState inline title={t("Nothing to look at")}>{t("When someone suggests a change under a guide, it shows up here and its reviewer gets a notification.")}</EmptyState>
             ) : (
-              <InboxList label="Suggested changes" inset className={s.insightRows}>
+              <InboxList label={t("Suggested changes")} inset className={s.insightRows}>
                 <InboxGroup>
                   {suggestions.map((f) => {
                     const who = person(f.user_id);
@@ -151,8 +152,8 @@ export function InsightsPage() {
                         badge={<span className="il-num">{categoryName(p.category_id)}</span>}
                         avatar={<span className={cx("avatar", s.insightFace)} style={{ background: personHue(who.name) }}><Face name={who.name} photo={who.photo} /></span>}
                         subject={f.message}
-                        meta={[`${who.name} · ${timeAgo(f.created_at)}`, f.revision !== p.revision && <span className="meta-break"><Icon name="history" size={13} />About revision {f.revision}, it's on {p.revision} now</span>]}
-                        aside={<Button size="sm" variant="ghost" icon="check" loading={done.isPending && done.variables === f.id} aria-label={`Done with ${who.name}'s suggestion on ${p.title}`} onClick={() => done.mutate(f.id)}>Done</Button>}
+                        meta={[`${who.name} · ${timeAgo(f.created_at)}`, f.revision !== p.revision && <span className="meta-break"><Icon name="history" size={13} />{t("About revision {from}, it's on {to} now", { from: f.revision, to: p.revision })}</span>]}
+                        aside={<Button size="sm" variant="ghost" icon="check" loading={done.isPending && done.variables === f.id} aria-label={t("Done with {name}'s suggestion on {title}", { name: who.name, title: p.title })} onClick={() => done.mutate(f.id)}>{t("Done")}</Button>}
                       />
                     );
                   })}
@@ -161,11 +162,11 @@ export function InsightsPage() {
             )}
           </Section>
 
-          <Section flush title="Due for review" icon="calendarCheck" count={due.length || undefined}>
+          <Section flush title={t("Due for review")} icon="calendarCheck" count={due.length || undefined}>
             {loading ? <InboxSkeleton rows={2} /> : due.length === 0 ? (
-              <EmptyState inline title="Nothing due">Give a guide a review schedule in its editor to be reminded to check it's still right.</EmptyState>
+              <EmptyState inline title={t("Nothing due")}>{t("Give a guide a review schedule in its editor to be reminded to check it's still right.")}</EmptyState>
             ) : (
-              <InboxList label="Due for review" inset className={s.insightRows}>
+              <InboxList label={t("Due for review")} inset className={s.insightRows}>
                 <InboxGroup>
                   {due.map(({ page: p, at }) => {
                     const late = Math.floor((now.getTime() - at.getTime()) / DAY);
@@ -177,12 +178,12 @@ export function InsightsPage() {
                         badge={<span className="il-num">{categoryName(p.category_id)}</span>}
                         avatar={<GuideTile path={p.cover_path} look={looks.get(p.category_id ?? "") ?? null} />}
                         square
-                        subject={`Due ${formatDate(at.toISOString())} · ${p.owner_id ? `${person(p.owner_id).name} reviews it` : "Anyone who edits guides"}`}
-                        meta={[p.review_months && `Every ${p.review_months === 12 ? "year" : `${p.review_months} months`}`, p.reviewed_at && `Last reviewed ${formatDate(p.reviewed_at)}`]}
+                        subject={t("Due {date} · {reviewer}", { date: formatDate(at.toISOString()), reviewer: p.owner_id ? t("{name} reviews it", { name: person(p.owner_id).name }) : t("Anyone who edits guides") })}
+                        meta={[p.review_months && (p.review_months === 12 ? t("Every year") : t("Every {count} months", { count: p.review_months })), p.reviewed_at && t("Last reviewed {date}", { date: formatDate(p.reviewed_at) })]}
                         aside={
                           <>
-                            <StatusPill tone={late > 14 ? "danger" : "warning"} label={late < 1 ? "Due today" : late === 1 ? "Due yesterday" : `${late} days late`} />
-                            <Button size="sm" variant="ghost" icon="check" loading={reviewed.isPending && reviewed.variables === p.id} aria-label={`Mark ${p.title} reviewed`} onClick={() => reviewed.mutate(p.id)}>Mark reviewed</Button>
+                            <StatusPill tone={late > 14 ? "danger" : "warning"} label={late < 1 ? t("Due today") : late === 1 ? t("Due yesterday") : t.plural(late, { one: "{count} day late", other: "{count} days late" })} />
+                            <Button size="sm" variant="ghost" icon="check" loading={reviewed.isPending && reviewed.variables === p.id} aria-label={t("Mark {title} reviewed", { title: p.title })} onClick={() => reviewed.mutate(p.id)}>{t("Mark reviewed")}</Button>
                           </>
                         }
                       />
@@ -193,11 +194,11 @@ export function InsightsPage() {
             )}
           </Section>
 
-          <Section title="Searches that found nothing" icon="search" count={searches.length || undefined} action={<span className={s.quietEnd}>Last {MISS_DAYS} days</span>}>
+          <Section title={t("Searches that found nothing")} icon="search" count={searches.length || undefined} action={<span className={s.quietEnd}>{t("Last {days} days", { days: MISS_DAYS })}</span>}>
             {misses.isPending ? <InboxSkeleton rows={2} /> : searches.length === 0 ? (
-              <EmptyState inline title="None yet">When someone searches and no guide matches, the words show up here, so you know what to write.</EmptyState>
+              <EmptyState inline title={t("None yet")}>{t("When someone searches and no guide matches, the words show up here, so you know what to write.")}</EmptyState>
             ) : (
-              <RelatedList label="Searches that found nothing">
+              <RelatedList label={t("Searches that found nothing")}>
                 {searches.slice(0, 50).map((x) => {
                   const write = `/kb/new?${new URLSearchParams({ title: x.said[0]!.toUpperCase() + x.said.slice(1) })}`;
                   return (
@@ -205,21 +206,21 @@ export function InsightsPage() {
                       key={x.said.toLowerCase()}
                       lead={<span className={s.hits}>{x.times}</span>}
                       title={`“${x.said}”`}
-                      sub={[`${x.times} ${x.times === 1 ? "search" : "searches"} · last searched ${timeAgo(x.last)}`, x.now && <span className={s.found}><Icon name="check" size={13} />Now finds <Link to={`/kb/${x.now.id}`}>{x.now.title}</Link></span>]}
+                      sub={[t("{searches} · last searched {when}", { searches: t.plural(x.times, { one: "{count} search", other: "{count} searches" }), when: timeAgo(x.last) }), x.now && <span className={s.found}><Icon name="check" size={13} /><T text="Now finds <guide>{title}</guide>" title={x.now.title} guide={(inner) => <Link to={`/kb/${x.now!.id}`}>{inner}</Link>} /></span>]}
                       actions={
                         <>
-                          {!x.now && <Link className="btn btn-sm" to={write}><Icon name="edit" size={14} />Write a guide</Link>}
+                          {!x.now && <Link className="btn btn-sm" to={write}><Icon name="edit" size={14} />{t("Write a guide")}</Link>}
                           <Menu
-                            label={`More for “${x.said}”`}
-                            title={`“${x.said}” · ${x.times} ${x.times === 1 ? "search" : "searches"}`}
+                            label={t("More for “{words}”", { words: x.said })}
+                            title={t("“{words}” · {searches}", { words: x.said, searches: t.plural(x.times, { one: "{count} search", other: "{count} searches" }) })}
                             triggerClassName="btn btn-sm btn-icon"
                             items={[
                               // A phone's sheet already says it in its title.
-                              { heading: `“${x.said}” · ${x.times} ${x.times === 1 ? "search" : "searches"}`, hidden: window.matchMedia(SHEET_QUERY).matches },
-                              { label: "Write a guide", icon: "edit", kbd: "W", onSelect: () => navigate(write) },
-                              { label: "Copy the words", icon: "copy", kbd: "C", onSelect: () => void copy(x.said) },
+                              { heading: t("“{words}” · {searches}", { words: x.said, searches: t.plural(x.times, { one: "{count} search", other: "{count} searches" }) }), hidden: window.matchMedia(SHEET_QUERY).matches },
+                              { label: t("Write a guide"), icon: "edit", kbd: "W", onSelect: () => navigate(write) },
+                              { label: t("Copy the words"), icon: "copy", kbd: "C", onSelect: () => void copy(x.said) },
                               { separator: true },
-                              { label: "Clear", icon: "x", kbd: "E", onSelect: () => clear.mutate([...x.spellings]) },
+                              { label: t("Clear"), icon: "x", kbd: "E", onSelect: () => clear.mutate([...x.spellings]) },
                             ]}
                           />
                         </>
@@ -233,18 +234,18 @@ export function InsightsPage() {
         </div>
 
         <aside className={s.insightsSide}>
-          <Section title="Guides that didn't help" icon="thumbsUp" action={<span className={s.quietEnd}>This revision's votes</span>}>
+          <Section title={t("Guides that didn't help")} icon="thumbsUp" action={<span className={s.quietEnd}>{t("This revision's votes")}</span>}>
             {loading ? <InboxSkeleton rows={2} /> : unhelpful.length === 0 ? (
-              <EmptyState inline title="No one has said a guide didn't help">Everyone sees “Was this guide helpful?” at the end of each guide.</EmptyState>
+              <EmptyState inline title={t("No one has said a guide didn't help")}>{t("Everyone sees “Was this guide helpful?” at the end of each guide.")}</EmptyState>
             ) : (
               <ul className={s.helpList}>
                 {unhelpful.map(({ page: p, yes, no, open }) => {
                   const share = yes / (yes + no);
                   return (
                     <li key={p.id} className={s.helpItem}>
-                      <div className={s.helpTop}><Link to={`/kb/${p.id}`}>{p.title}</Link><span>Revision {p.revision}</span></div>
+                      <div className={s.helpTop}><Link to={`/kb/${p.id}`}>{p.title}</Link><span>{t("Revision {number}", { number: p.revision })}</span></div>
                       <span className={s.bar} data-tone={share < 0.5 ? "danger" : undefined} aria-hidden="true"><b style={{ width: `${share * 100}%` }} /></span>
-                      <div className={s.helpSub}>{yes} of {yes + no} found it helpful{open > 0 && <> · <Link to={`/kb/${p.id}`}>{open === 1 ? "1 suggestion open" : `${open} suggestions open`}</Link></>}</div>
+                      <div className={s.helpSub}>{t("{yes} of {total} found it helpful", { yes, total: yes + no })}{open > 0 && <> · <Link to={`/kb/${p.id}`}>{t.plural(open, { one: "{count} suggestion open", other: "{count} suggestions open" })}</Link></>}</div>
                     </li>
                   );
                 })}

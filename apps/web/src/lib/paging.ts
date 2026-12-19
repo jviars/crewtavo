@@ -7,6 +7,7 @@
  */
 import { unwrap } from "./api";
 import { ApiError } from "./errors";
+import { t } from "./i18n";
 
 /** How many rows are asked for at a time: what the database sends at most. */
 export const PAGE_ROWS = 1000;
@@ -40,7 +41,7 @@ export interface PagedQuery<T> extends PromiseLike<{ data: T[] | null; error: Db
  */
 export class TooManyRows extends ApiError {
   constructor(public most: number) {
-    super(`That's more than ${most.toLocaleString("en-US")} records, too many to read at once. Try a shorter date range.`, 400, "too_many_rows");
+    super(t("That's more than {most} records, too many to read at once. Try a shorter date range.", { most: most.toLocaleString("en-US") }), 400, "too_many_rows");
   }
 }
 

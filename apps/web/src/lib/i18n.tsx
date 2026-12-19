@@ -171,9 +171,9 @@ export function tellIfSpanishDidntLoad() {
   } catch {
     // Told again after a reload, then.
   }
-  toast.warning("No se pudo cargar el español", {
+  toast.warning("No se pudo cargar el español", { // i18n-ignore: said in both languages on purpose, since Spanish is what failed to load
     description: "Crewtavo está en inglés por ahora. Spanish couldn't be loaded, so Crewtavo is in English for now.",
-    duration: 15_000,
+    duration: 15_000, // i18n-ignore
     action: { label: "Reintentar · Try again", onClick: () => window.location.reload() },
   });
 }
@@ -313,7 +313,7 @@ export function BeforeApp() {
 }
 
 /** The Settings tabs (`?tab=`) still in English: the rest of the office's. Every other tab, the unknown ones too (they open Company or Profile), is in Spanish. */
-const ENGLISH_SETTINGS = new Set(["license"]);
+const ENGLISH_SETTINGS = new Set<string>();
 
 /**
  * Whether a screen is in Spanish for someone using it: their day and visits, chat, reading guides,
@@ -323,7 +323,7 @@ const ENGLISH_SETTINGS = new Set(["license"]);
  * paperwork link, and the office's Home, requests, clients, messages, sales board, quotes,
  * invoices, payouts, Measure, Paving, Snow and Roofing's office screens (projects, packages and the catalog), timesheets'
  * pay, zones and skills, equipment, the inventory orders, and Drive. Everything
- * else (the rest of the office's screens, and the ones for editing guides and setting up chat) is still in English.
+ * else (the rest of the office's screens, and the ones for setting up chat) is still in English.
  */
 export function onSpanishScreen(pathname: string, search = ""): boolean {
   // Sign-in, setting up a business and the setup steps: the screens before the app, in the language picked at sign-in.
@@ -354,7 +354,10 @@ export function onSpanishScreen(pathname: string, search = ""): boolean {
   // The Apps list and the page for one app.
   if (first === "apps") return true;
   if (first === "chat") return second !== "settings";
-  if (first === "kb") return second === undefined || (second !== "new" && second !== "insights" && third === undefined);
+  // The knowledge base: reading, writing and editing guides, the insights, and sharing.
+  if (first === "kb") return true;
+  // The license and terms page, open to anyone (its own text stays English, with a line in Spanish saying so).
+  if (first === "license") return true;
   if (first === "paperwork") return Boolean(second);
   // Settings opens on the business's details for an admin and on the person's own profile for everyone else: both are in Spanish,
   // with the tabs a one-person business uses. The tabs in ENGLISH_SETTINGS are the rest of the office's, until their turn.

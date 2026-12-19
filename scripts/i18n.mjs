@@ -40,7 +40,10 @@ export const COVERED = [
   ...["BookingFormPage.tsx", "PricedBooking.tsx", "BookedOnline.tsx", "embed.ts"].map((f) => `apps/web/src/features/booking/${f}`),
   // Team chat (all of it but its settings page, an office screen: that page's voice notes and direct messages parts are files of their own, so covered), and reading guides.
   ...fs.readdirSync(path.join(ROOT, "apps/web/src/features/chat")).filter((f) => /\.tsx?$/.test(f) && f !== "ChatSettingsPage.tsx").sort().map((f) => `apps/web/src/features/chat/${f}`),
-  ...["KnowledgeBasePage.tsx", "KbLanding.tsx", "SopPage.tsx", "GuideContents.tsx", "QuizDialog.tsx", "GuideFeedback.tsx", "PictureViewer.tsx", "GuideCover.tsx", "kbData.ts", "finder.ts", "quiz.ts"].map((f) => `apps/web/src/features/kb/${f}`),
+  "apps/web/src/features/kb",
+  // The license page's words (the license itself stays English), and the page for a screen that isn't there.
+  "apps/web/src/features/legal/License.tsx",
+  "apps/web/src/features/placeholder/ScreenPlaceholder.tsx",
   // The schedule, the crew's and the office's, and the jobs list and a job's page.
   "apps/web/src/features/schedule",
   "apps/web/src/features/jobs",
@@ -77,6 +80,8 @@ export const COVERED = [
   // sending an invoice.
   ...["plans/FieldPlans.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "public/PaperworkPage.tsx"].map((f) => `apps/web/src/features/${f}`),
   ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "publicApi.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts", "units.ts"].map((f) => `apps/web/src/lib/${f}`),
+  // The helpers behind them: zip errors, the key file, tracked links, bulk results, trend labels, map apps, report scrubbing, paging, the language.
+  ...["unzip.ts", "keyFile.ts", "trackedLinks.ts", "bulk.ts", "trends.ts", "maps.ts", "reportSafe.ts", "paging.ts", "i18n.tsx"].map((f) => `apps/web/src/lib/${f}`),
   // Roofing: the office's projects, packages, catalog and materials, and the iPad visit (pricing with the homeowner,
   // signing together, and the signed copy), with the shared estimate pieces under the same folder.
   "apps/web/src/features/roofing",

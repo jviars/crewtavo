@@ -255,6 +255,17 @@ const GLOSSARY_ALLOW = new Set([
   // Jobber's own exports and buttons are named as Jobber's English screens read.
   "Clients not in Crewtavo yet? Add Jobber's Clients export (and its Properties export) as well, and they come in first.",
   "Recurring in Jobber, but how they repeat wasn't in the files. Open each, choose Edit details, then Recurring job, and set it.",
+  // A guide's review is its checking-over (revisar), not a customer's review; a guide's "job" is a role (puesto); a .zip is a file format.
+  "Give a guide a review schedule in its editor to be reminded to check it's still right.",
+  "{name} reviews it",
+  "Saving counts as a review. The next one is due {date}.",
+  "The next one is due {date}. Saving a change to its words counts as a review.",
+  "A sentence or two on what this job is for.",
+  "Experience, skills or licenses the job needs",
+  "A file in that .zip is too big to read.",
+  "That .zip file looks damaged. Download it again.",
+  "That .zip file has a password. Export the calendar again without one.",
+  "That .zip file is packed in a way Crewtavo can't open. Unzip it and choose the .ics file inside.",
 ]);
 
 const analysisEnglish = (key) => visibleText(key.includes("::") ? key.slice(key.indexOf("::") + 2) : key);

@@ -4,11 +4,12 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { t } from "@/lib/i18n";
 import s from "./kbWrite.module.css";
-import { GUIDE_TEMPLATES } from "./templates";
+import { guideTemplates } from "./templates";
 
 /** The New guide button, and the dialog it opens. `category`: filed there to start with. */
-export function NewGuideButton({ category, label = "New guide", primary = true, className }: { category?: string | null; label?: string; primary?: boolean; className?: string }) {
+export function NewGuideButton({ category, label, primary = true, className }: { category?: string | null; label?: string; primary?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   const to = (template: string | null) => `/kb/new?${new URLSearchParams({ ...(template && { template }), ...(category && { category }) })}`;
   const start = (key: string | null, icon: IconName, name: string, description: string) => (
@@ -23,13 +24,13 @@ export function NewGuideButton({ category, label = "New guide", primary = true, 
   );
   return (
     <>
-      <Button variant={primary ? "primary" : "secondary"} icon="plus" className={className} onClick={() => setOpen(true)}>{label}</Button>
+      <Button variant={primary ? "primary" : "secondary"} icon="plus" className={className} onClick={() => setOpen(true)}>{label ?? t("New guide")}</Button>
       {open && (
-        <Dialog open onClose={() => setOpen(false)} title="New guide" description="Start from a template, with its headings in place, or from a blank page.">
-          <nav className={s.starts} aria-label="How to start it">
-            {start(null, "plus", "Blank page", "Start with an empty page.")}
-            <div className={s.startHead} aria-hidden="true">Templates</div>
-            {GUIDE_TEMPLATES.map((t) => start(t.key, t.icon, t.name, t.description))}
+        <Dialog open onClose={() => setOpen(false)} title={t("New guide")} description={t("Start from a template, with its headings in place, or from a blank page.")}>
+          <nav className={s.starts} aria-label={t("How to start it")}>
+            {start(null, "plus", t("Blank page"), t("Start with an empty page."))}
+            <div className={s.startHead} aria-hidden="true">{t("Templates")}</div>
+            {guideTemplates().map((template) => start(template.key, template.icon, template.name, template.description))}
           </nav>
         </Dialog>
       )}

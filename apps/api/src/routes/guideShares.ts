@@ -36,7 +36,7 @@
  * pictures send at most a day's worth (lib/linkBudget.ts), so a link posted somewhere public can't
  * run up the bill; a new link starts afresh.
  */
-import { msg } from "@crewtavo/core/i18n";
+import { languageChoice, msg, type Translate } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { ADMINS } from "@crewtavo/core";
 import { emailKey } from "@crewtavo/core/email";
@@ -50,7 +50,7 @@ import { requireCompany, requireUser } from "../lib/auth";
 import { runInBackground } from "../lib/background";
 import { keyedHash, randomId, safeEqual, signToken, verifyToken } from "../lib/crypto";
 import { renderEmail } from "../lib/email";
-import { HttpError, appUrl, dbError, must, pageLocale, param, readJson, uuid } from "../lib/http";
+import { HttpError, appUrl, clientTranslator, dbError, must, pageLocale, param, readJson, uuid } from "../lib/http";
 import { allow, allowStrict } from "../lib/limit";
 import { LINK_PAUSED, linkCanSend } from "../lib/linkBudget";
 import { emailReady, sendEmail } from "../lib/notify";
@@ -124,11 +124,24 @@ guideShares.patch("/guides/:id/share", requireUser, sharer, async (c) => {
   return c.json(await shareState(c, guide, share));
 });
 
+/**
+ * The words an email to `address` is written in, never the sender's: the language of that person when they are a
+ * client of the business with one saved, else the business's own (its settings), with usted. English, with nothing
+ * looked up, while nobody may choose a language.
+ */
+async function recipientWords(admin: Db, companyId: string, address: string, settings: unknown): Promise<Translate> {
+  if (!languageChoice()) return clientTranslator(null, settings);
+  // The address as a pattern that matches only itself (ilike ignores case, which a mailbox does too).
+  const { data } = await admin.from("clients").select("locale").eq("company_id", companyId).ilike("email", address.replace(/[\\%_]/g, "\\$&")).not("locale", "is", null).limit(1);
+  return clientTranslator(data?.[0]?.locale ?? null, settings);
+}
+
 /** The email that tells someone a guide was shared with them, with its link. Whether it went, and why not. */
 async function invite(c: Ctx, guide: Guide, share: ShareRow, to: string, company: { name: string; settings: unknown }, by: string | null) {
   const base = appUrl(c);
-  const message = guideInviteEmail({ companyName: company.name, title: guide.title, url: guideShareUrl(base, share.token), by, access: share.access === "anyone" ? "anyone" : "restricted" });
-  const email = renderEmail({ companyName: company.name, logo: logoImage(base, c.var.companyId, company.settings), text: message.text, button: msg("Open the guide") });
+  const words = await recipientWords(adminClient(c.env), c.var.companyId, to, company.settings);
+  const message = guideInviteEmail({ companyName: company.name, title: guide.title, url: guideShareUrl(base, share.token), by, access: share.access === "anyone" ? "anyone" : "restricted" }, words);
+  const email = renderEmail({ companyName: company.name, logo: logoImage(base, c.var.companyId, company.settings), text: message.text, button: msg("Open the guide"), locale: words.locale });
   return sendEmail(c.env, { to, subject: message.subject, text: email.text, html: email.html, fromName: company.name }, c.var.companyId);
 }
 
@@ -194,7 +207,7 @@ guideShares.post("/guides/:id/share/people", requireUser, sharer, async (c) => {
 guideShares.post("/guides/:id/share/people/:person/email", requireUser, sharer, async (c) => {
   const guide = await guideOf(c);
   const share = await shareOf(c, guide);
-  const person = must(await c.var.db.from("sop_share_people").select("email").eq("id", param(c, "person")).eq("page_id", guide.id).maybeSingle(), "They aren't on this guide any more.");
+  const person = must(await c.var.db.from("sop_share_people").select("email").eq("id", param(c, "person")).eq("page_id", guide.id).maybeSingle(), msg("They aren't on this guide any more."));
   const problem = await cantEmail(c, guide);
   if (problem) throw new HttpError(409, problem);
   if (!(await allow(c.env, `guide-invite:company:${c.var.companyId}`, INVITES_AN_HOUR, 3600))) throw new HttpError(429, "That's a lot of invitations in an hour. Try again later.");
@@ -374,8 +387,9 @@ async function sendCode(env: Env, base: string, view: View, to: string, code: st
   }
   const { data: company } = await adminClient(env).from("companies").select("name, settings").eq("id", view.company_id).maybeSingle();
   if (!company) return;
-  const message = guideCodeEmail({ companyName: company.name, title: view.title || "a guide", code });
-  const email = renderEmail({ companyName: company.name, logo: logoImage(base, view.company_id, company.settings), text: message.text, code });
+  const words = await recipientWords(adminClient(env), view.company_id, to, company.settings);
+  const message = guideCodeEmail({ companyName: company.name, title: view.title || words(msg("a guide")), code }, words);
+  const email = renderEmail({ companyName: company.name, logo: logoImage(base, view.company_id, company.settings), text: message.text, code, locale: words.locale });
   const result = await sendEmail(env, { to, subject: message.subject, text: email.text, html: email.html, fromName: company.name }, view.company_id);
   if (!result.sent) console.warn(`A guide's code wasn't emailed: ${result.reason ?? "unknown reason"}`);
 }

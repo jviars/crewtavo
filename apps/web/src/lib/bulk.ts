@@ -130,9 +130,10 @@ export function bulkOutcome(result: BulkResult, words: BulkWords, said = false):
   const say = words.sentences;
   if (!failed) return said ? null : { kind: "success", title: say ? say.done(done) : `${count(done)} ${words.verb}` };
   const description = reasons(result.failed, words.name);
+  // i18n-ignore: the next three titles are English pieces; a page that is in Spanish passes whole sentences
   if (said) return { kind: done ? "warning" : "error", title: say ? say.ofNotDone(failed, done + failed) : `${failed} of ${done + failed} ${done + failed === 1 ? words.one : words.many} not ${words.verb}`, description };
-  if (!done) return { kind: "error", title: say ? say.notDone(failed) : `${count(failed)} not ${words.verb}`, description };
-  return { kind: "warning", title: say ? say.someDone(done, failed) : `${count(done)} ${words.verb}, ${failed} not`, description };
+  if (!done) return { kind: "error", title: say ? say.notDone(failed) : `${count(failed)} not ${words.verb}`, description }; // i18n-ignore
+  return { kind: "warning", title: say ? say.someDone(done, failed) : `${count(done)} ${words.verb}, ${failed} not`, description }; // i18n-ignore
 }
 
 /** Shows bulkOutcome as a toast. */
