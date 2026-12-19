@@ -381,6 +381,41 @@
 
 /* ---------- A phone: one column, the main button always at the bottom ---------- */
 .phoneOnly { display: none; }
+/* ---------- 0. Your language (LanguageStep): the world turning, and a message in each language ---------- */
+.lgHello { display: flex; align-items: center; gap: 7px; margin: 0 0 12px; font-size: var(--fs-14); font-weight: 600; color: var(--green); }
+.lgOther { display: block; color: var(--text-4); }
+.lgOpts { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.lgOpt { position: relative; display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 14px 18px 14px 14px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border-strong); cursor: pointer; transition: box-shadow 200ms var(--ease-out), background-color 200ms var(--ease-out); }
+.lgOpt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.lgOpt:has(input:focus-visible) { outline: 3px solid var(--green-tint-2); outline-offset: 2px; }
+.lgOpt[data-on] { background: var(--green-tint); box-shadow: inset 0 0 0 2px var(--green-solid); }
+.lgCode { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 12px; background: var(--fill-2); font-size: var(--fs-15); font-weight: 800; letter-spacing: 0.05em; }
+.lgOpt[data-on] .lgCode { background: var(--surface); color: var(--green-dark); }
+.lgTxt { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.lgTxt b { display: flex; align-items: center; font-size: var(--fs-16); font-weight: 700; }
+.lgTxt small { font-size: var(--fs-14); line-height: 1.35; color: var(--text-3); }
+.lgTick { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; color: #fff; box-shadow: inset 0 0 0 1.5px var(--border-strong); }
+.lgTick > svg { opacity: 0; }
+.lgOpt[data-on] .lgTick { background: var(--green-solid); box-shadow: none; }
+.lgOpt[data-on] .lgTick > svg { opacity: 1; animation: pop 300ms var(--ease-out) both; }
+/* The world is its size where there's room, and shrinks with a narrower stage so both messages stay in view. */
+.lgWorld { position: relative; display: grid; place-items: center; width: min(var(--size), 74%); aspect-ratio: 1; }
+/* color, outline-color and text-decoration-color are read for the globe's land, sea and places (LanguageStep). */
+.lgGlobe { display: block; width: 100%; height: 100%; color: var(--ink); outline: 0 none var(--surface); text-decoration-color: var(--green-solid); filter: drop-shadow(0 0 0.75px color-mix(in oklab, var(--ink) 22%, transparent)) drop-shadow(0 0 0.75px color-mix(in oklab, var(--ink) 22%, transparent)); animation: fade 800ms var(--ease-out) both; }
+.lgBub { position: absolute; display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--border), 0 18px 34px -18px rgb(15 42 53 / 0.35); font-size: var(--fs-15); font-weight: 600; color: var(--text-3); white-space: nowrap; opacity: 0.75; transition: box-shadow 250ms var(--ease-out), color 250ms, opacity 250ms; animation: float 6s ease-in-out infinite; }
+.lgBub b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--fill-2); font-size: var(--fs-12); font-weight: 800; letter-spacing: 0.05em; color: var(--ink); }
+.lgBub[data-on] { opacity: 1; color: var(--ink); box-shadow: 0 0 0 2px var(--green-solid), 0 22px 40px -18px rgb(15 42 53 / 0.42); }
+.lgBub[data-on] b { background: var(--green-tint); color: var(--green-dark); }
+.lgBub[data-at="en"] { top: 9%; left: -16%; }
+.lgBub[data-at="es"] { bottom: 13%; right: -16%; animation-delay: -3s; }
+@keyframes float { 50% { transform: translateY(-7px); } }
+/* On a phone: a band of dotted ground above the question, the world small in it. */
+.lgBand { display: grid; place-items: center; height: 212px; padding: 18px 0; margin: -8px -20px 16px; overflow: hidden; background-color: var(--fill); background-image: radial-gradient(color-mix(in oklab, var(--ink) 9%, transparent) 1px, transparent 1.2px); background-size: 22px 22px; }
+.lgBand .lgBub { gap: 8px; padding: 6px 12px 6px 6px; border-radius: 12px; font-size: var(--fs-13); }
+.lgBand .lgBub b { width: 26px; height: 26px; border-radius: 7px; font-size: var(--fs-11); }
+.lgBand .lgBub[data-at="en"] { top: 4px; left: -64px; }
+.lgBand .lgBub[data-at="es"] { bottom: 4px; right: -68px; }
+
 @media (max-width: 1100px) {
   .frame { grid-template-columns: minmax(400px, 1fr) minmax(0, 1fr); }
   .call { display: none; }

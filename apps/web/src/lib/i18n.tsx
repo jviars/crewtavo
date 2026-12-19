@@ -222,6 +222,19 @@ export function switchLocale(locale: Locale) {
   else wanted = locale;
 }
 
+/**
+ * Shows the screen in a language straight away, keeping it nowhere: setup's language question
+ * (features/setup/LanguageStep.tsx) switches as someone picks, before Continue keeps it. Nothing
+ * else on the page was drawn yet, so nothing mixes the two. False while Spanish can't be loaded in
+ * time: the screen stays as it was, and keeping Spanish then reloads into it (switchLocale).
+ */
+export async function previewLocale(locale: Locale): Promise<boolean> {
+  if (locale === getLocale()) return true;
+  const shown = locale === "es" ? await loadSpanish() : (setLocale("en"), true);
+  if (shown) showScreenLang(window.location.pathname);
+  return shown;
+}
+
 /** The sign-in page's switch: for whoever signs in next, and saved with them as they do. */
 export function pickAtSignIn(locale: Locale) {
   try {

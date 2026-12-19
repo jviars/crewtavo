@@ -53,7 +53,6 @@ export default {
   "Country": "País",
   "Currency": "Moneda",
   "Language · Idioma": "Language · Idioma",
-  "Your screens, and what your clients get to start with. Change yours in Settings → Profile, theirs in Settings → Company.": "Tus pantallas, y con lo que empiezan tus clientes. Cambia el tuyo en Configuración → Perfil y el de ellos en Configuración → Empresa.",
   "Starting prices from the trade. Setting your own is the first thing on Home.": "Precios iniciales del oficio. Poner los tuyos es lo primero que verás en Inicio.",
   "What kind of work do you do?": "¿Qué tipo de trabajo haces?",
   "Pick what most of your work is. You'll start with its services, prices, checklists and forms, and can add services from other trades later.": "Elige a qué se dedica la mayor parte de tu trabajo. Empiezas con sus servicios, precios, listas de verificación y formularios, y después puedes agregar servicios de otros oficios.",
@@ -265,6 +264,10 @@ export default {
   "About {left} min left": "Faltan unos {left} min",
   "Setup help": "Ayuda con la configuración",
   "Live preview": "Vista previa en vivo",
+  // apps/web/src/features/setup/LanguageStep.tsx
+  "Choose your language": "Elige tu idioma",
+  "Setup and everything after it will be in this language. You can change it later in your profile.": "La configuración y todo lo que sigue estarán en este idioma. Puedes cambiarlo después en tu perfil.",
+  "Everyone picks their own: your crew and your clients can use the other one.": "Cada quien elige el suyo: tu cuadrilla y tus clientes pueden usar el otro.",
   // apps/web/src/features/setup/SetupPage.tsx
   "Redeploying it in Railway often fixes this.": "Volver a desplegarlo en Railway suele arreglar esto.",
   "Restarting it often fixes this.": "Reiniciarlo suele arreglar esto.",
@@ -389,6 +392,8 @@ export default {
   "This is your Crewtavo sign-in, separate from your Railway account. You and your team sign in to Crewtavo here.": "Este es tu inicio de sesión de Crewtavo, aparte de tu cuenta de Railway. Tú y tu equipo inician sesión en Crewtavo aquí.",
   "You'll sign in with this email and password.": "Iniciarás sesión con este correo y esta contraseña.",
   // apps/web/src/features/setup/SetupProgress.tsx
+  "Your language": "Tu idioma",
+  "Every screen, and the emails Crewtavo sends you.": "Cada pantalla, y los correos que Crewtavo te envía.",
   "Your owner account": "Tu cuenta de dueño",
   "You can do everything, and invite others.": "Puedes hacer todo, e invitar a otros.",
   "Save a spare key": "Guarda una llave de repuesto",

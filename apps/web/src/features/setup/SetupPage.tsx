@@ -2,7 +2,8 @@
  * First run of a Crewtavo instance (one business per Railway project or docker compose stack).
  * GET /api/setup (apps/api/src/routes/setup.ts) says where it stands:
  *   - still starting, or something kept it from starting → "Finish setting up Crewtavo" with steps;
- *   - ready but nobody has an account yet → the owner creates theirs, then saves the key file (OwnerSetupPage).
+ *   - ready but nobody has an account yet → the owner chooses a language (while people may choose one),
+ *     creates their account, then saves the key file (OwnerSetupPage).
  * Starting and the owner's steps are drawn as the Onboard-* boards on the design canvas (SetupFrame).
  */
 import { useQuery } from "@tanstack/react-query";
@@ -22,9 +23,10 @@ import { formatDate } from "@/lib/format";
 import { KEY_FILE_NAME } from "@/lib/keyFile";
 import o from "./Onboard.module.css";
 import { RailwayMark } from "./RailwayMark";
+import { LanguageStep } from "./LanguageStep";
 import { SetupFrame, SetupTitle } from "./SetupFrame";
 import { groupMinutes, loadSetup, setupGroups, useSetupSteps, type SetupStatus } from "./SetupProgress";
-import { msg, t, T } from "@/lib/i18n";
+import { languageChoice, msg, pickAtSignIn, pickedAtSignIn, t, T } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errors";
 
 export function useSetupStatus(enabled = true) {
@@ -445,6 +447,9 @@ export function OwnerSetupPage({ platform, onTaken }: { platform?: SetupStatus["
   const [error, setError] = useState<string | null>(null);
   // Shown once, right after the account is made, before signing in.
   const [spareKeys, setSpareKeys] = useState<string[] | null>(null);
+  // Their language first, kept as a pick at sign-in (they have no account yet): it's saved with them
+  // as they sign in. Answered already when the page reloaded into it.
+  const [asked, setAsked] = useState(() => !languageChoice() || pickedAtSignIn() !== null);
   const meter = passwordLength(password);
 
   async function signIn() {
@@ -481,9 +486,12 @@ export function OwnerSetupPage({ platform, onTaken }: { platform?: SetupStatus["
   }
 
   if (spareKeys) return <KeyFileStep keys={spareKeys} name={fullName.trim()} email={email.trim()} busy={busy} error={error} onDone={signIn} />;
+  if (!asked) {
+    return <LanguageStep onChoose={(locale) => { pickAtSignIn(locale); setAsked(true); }} />;
+  }
 
   return (
-    <SetupFrame at="owner" live={t("your setup")} stage={<Road name={fullName.trim()} />}>
+    <SetupFrame at="owner" back={languageChoice() ? () => setAsked(false) : undefined} live={t("your setup")} stage={<Road name={fullName.trim()} />}>
       <form onSubmit={submit}>
         <SetupTitle>{t("Create your owner account")}</SetupTitle>
         <p className={o.lead}>{t("You can do everything here, and invite your team once you're in.")}</p>

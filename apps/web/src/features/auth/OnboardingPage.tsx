@@ -1,7 +1,7 @@
 /**
  * Setting up the business, one question at a time (Onboard-3 to 5b on the design canvas): its name,
  * with the country, time zone and currency it starts with (and, while people may choose one, the
- * language: the owner's own and the one their clients' side starts in); its trade, whose preset sets up services,
+ * language setup began by asking: the owner's own and the one their clients' side starts in); its trade, whose preset sets up services,
  * forms and SOP categories; then the Crewtavo Terms (features/legal/License.tsx). Beside each, the
  * business's first quote as its clients will see it fills in as they answer (QuotePreview). Creating
  * it ticks off each part, then Railway's steps on Railway, or setup's last screen (SetupDone).
@@ -14,16 +14,15 @@ import { Button } from "@/components/ui/Button";
 import { Field, FormError } from "@/components/ui/Field";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ErrorState } from "@/components/ui/States";
-import { SpanishBetaLine, languageOption } from "@/components/SpanishBeta";
 import { AGREE_TEXT, TERMS_POINTS, TERMS_REQUIRED, TERMS_VERSION, TermsText } from "@/features/legal/License";
 import { PhoneQuote, QuoteWindow, TradeCounts, usePresetDetails } from "@/features/setup/QuotePreview";
 import { SetupDone } from "@/features/setup/SetupDone";
+import { LanguageStep } from "@/features/setup/LanguageStep";
 import { SetupFrame, SetupTitle } from "@/features/setup/SetupFrame";
 import { stepAfterTerms, useSetupSteps } from "@/features/setup/SetupProgress";
 import { api } from "@/lib/api";
 import { CURRENCIES, timeZoneChoices } from "@/lib/format";
 import { T, getLocale, languageChoice, t, type Locale } from "@/lib/i18n";
-import { LOCALES } from "@crewtavo/core/i18n";
 import { USAGE_REPORTS_DOCS } from "@crewtavo/core/usageReport";
 import o from "@/features/setup/Onboard.module.css";
 
@@ -118,7 +117,15 @@ const zoneShort = (zone: string) => zoneLabel(zone).replace(/ \(.*\)$/, "");
  * `ownerName` signs the sample quote. `onSignOut` is the session's, which leaves nothing of theirs
  * on the phone.
  */
-export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCreated: () => void; onSignOut: () => void; ownerName?: string }) {
+/**
+ * Someone who signed up (not a new instance's owner, who was asked before their account) and hasn't
+ * chosen a language is asked it first (`askLanguage`), and it's saved on their profile (`onLanguage`).
+ */
+export function OnboardingPage({ askLanguage, onLanguage, ...rest }: Parameters<typeof BusinessSteps>[0] & { askLanguage?: boolean; onLanguage?: (locale: Locale) => Promise<void> }) {
+  return askLanguage && onLanguage ? <LanguageStep onChoose={onLanguage} onSignOut={rest.onSignOut} /> : <BusinessSteps {...rest} />;
+}
+
+function BusinessSteps({ onCreated, onSignOut, ownerName = "" }: { onCreated: () => void; onSignOut: () => void; ownerName?: string }) {
   const presets = useQuery({ queryKey: ["presets"], queryFn: () => api.get<PresetSummary[]>("/presets") });
   const details = usePresetDetails();
   const steps = useSetupSteps();
@@ -129,8 +136,8 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York");
   const [country, setCountry] = useState(() => countryFor(timezone));
   const [currency, setCurrency] = useState(() => currencyFor(timezone));
-  // The language the app is in already: picked on the sign-in page, or kept from before.
-  const [language, setLanguage] = useState<Locale>(() => getLocale());
+  // The language the app is in already: the answer to setup's first question, or picked on the sign-in page.
+  const language = getLocale();
   const countries = useMemo(() => countryChoices(), []);
   // A country picked brings its currency, unless the currency was changed by hand; a time zone
   // picked brings its country the same way.
@@ -305,14 +312,6 @@ export function OnboardingPage({ onCreated, onSignOut, ownerName = "" }: { onCre
                   </select>
                 </Field>
               </>
-            )}
-            {languageChoice() && (
-              // In both languages, so someone who reads only Spanish finds it on an English page.
-              <Field label={t("Language · Idioma")} hint={<>{t("Your screens, and what your clients get to start with. Change yours in Settings → Profile, theirs in Settings → Company.")}{language === "es" && <> <SpanishBetaLine /></>}</>}>
-                <select className="select" value={language} onChange={(e) => setLanguage(e.target.value as Locale)}>
-                  {LOCALES.map((l) => <option key={l} value={l} lang={l}>{languageOption(l)}</option>)}
-                </select>
-              </Field>
             )}
           </div>
           <PhoneQuote business={business} />

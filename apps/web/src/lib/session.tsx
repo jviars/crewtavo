@@ -18,7 +18,7 @@ import { api, ApiError, companyFeatures, loadConfig, setActiveCompany, supabase,
 import { deferred, loadable } from "./deferred";
 import { readEmailLink, readHashSignIn, redeemEmailLink, type Redeemed, type SwitchQuestion } from "./emailLink";
 import { setCountry, setCurrency } from "./format";
-import { followProfile, forgetLanguageAtSignOut } from "./i18n";
+import { followProfile, forgetLanguageAtSignOut, languageChoice, pickedAtSignIn } from "./i18n";
 import { forgetOfflineCache, keepQueuedFieldActions, keepsDayOffline, pendingFieldActions, signOutWarning, startOfflineCache } from "./offline";
 import { photosNotSent } from "./offlinePhotos";
 import { setRecentsPerson } from "./recent";
@@ -27,7 +27,7 @@ import { setSessionExpiredHandler } from "./queryClient";
 import { toast } from "./toast";
 import { flushUndos } from "./undo";
 import { reportError, startMonitoring, type MonitoringConfig } from "./monitoring";
-import { t } from "@/lib/i18n";
+import { t, type Locale } from "@/lib/i18n";
 
 /**
  * The active company. A sub gets only its basics (company_basics() in the database): no slug, trade
@@ -540,7 +540,14 @@ export function SessionProvider({ children, requireCompany = true }: { children:
         </Centered>
       );
     }
-    return requireCompany ? <><SettingUp platform={config.data.platform} /><Before fallback={<SetupWait />}><OnboardingPage onCreated={() => me.refetch()} onSignOut={signOut} ownerName={me.data.profile.full_name} /></Before></> : <>{children}</>;
+    // Someone who signed up is asked their language first, unless they chose one already (a new
+    // instance's owner was asked before their account was made).
+    const askLanguage = languageChoice() && !config.data.singleCompany && me.data.profile.locale == null && !pickedAtSignIn();
+    const saveLanguage = async (locale: Locale) => {
+      await api.patch("/me", { locale });
+      await me.refetch();
+    };
+    return requireCompany ? <><SettingUp platform={config.data.platform} /><Before fallback={<SetupWait />}><OnboardingPage onCreated={() => me.refetch()} onSignOut={signOut} ownerName={me.data.profile.full_name} askLanguage={askLanguage} onLanguage={saveLanguage} /></Before></> : <>{children}</>;
   }
   // Only false from the server counts: an account saved for working offline may predate it.
   if (membership.terms_accepted === false && (membership.role === "owner" || membership.role === "admin")) {
