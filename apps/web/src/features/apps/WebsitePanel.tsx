@@ -14,32 +14,36 @@ import { ApiError } from "@/lib/errors";
 import { timeAgo } from "@/lib/format";
 import type { AppRow } from "./catalog";
 import { CodeBlock, kit } from "./PanelKit";
+import { msg, T, t } from "@/lib/i18n";
 
 /** Where an editor saves, as its sign-in screen names it. */
-const BACKENDS: Record<string, string> = { github: "GitHub", gitlab: "GitLab", gitea: "Gitea or Forgejo", "test-repo": "A test repository (nothing is saved)" };
+const BACKENDS: Record<string, string> = { github: "GitHub", gitlab: "GitLab", gitea: msg("Gitea or Forgejo"), "test-repo": msg("A test repository (nothing is saved)") };
 
 /** An editor's page as people read it: greenlawn.com/admin/ */
 const bare = (url: string) => url.replace(/^https:\/\//, "").replace(/^www\./, "");
 
 /** What lets this site show the editor inside Crewtavo, for whoever looks after the website. */
-const frameHeader = () => `Content-Security-Policy: frame-ancestors 'self' ${window.location.origin}`;
+const frameHeader = () => `Content-Security-Policy: frame-ancestors 'self' ${window.location.origin}`; // i18n-ignore: a header to paste, the same in every language
 
 export function WebsitePanel({ app, onSaved }: { app: AppRow; onSaved: () => void }) {
   const site = app.website ?? null;
   const [editing, setEditing] = useState(false);
   if (!site) return <AddressCard onSaved={onSaved} />;
   return (
-    <Section className={kit.panel} title={siteName(site)} action={!editing && <button type="button" onClick={() => setEditing(true)}><Icon name="edit" size={14} />Change address</button>}>
+    <Section className={kit.panel} title={siteName(site)} action={!editing && <button type="button" onClick={() => setEditing(true)}><Icon name="edit" size={14} />{t("Change address")}</button>}>
       <p className={kit.text}>
-        <strong>Website</strong> is in the menu for owners, admins and anyone whose role has Marketing. It opens {site.cms ? CMS_NAMES[site.cms] : "your editor"} right there, and
-        everyone signs in to it the way they do on your site.
+        <T
+          text="<strong>Website</strong> is in the menu for owners, admins and anyone whose role has Marketing. It opens {editor} right there, and everyone signs in to it the way they do on your site."
+          strong={(s) => <strong>{s}</strong>}
+          editor={site.cms ? CMS_NAMES[site.cms] : t("your editor")}
+        />
       </p>
       {editing && <AddressForm initial={bare(site.admin_url)} onSaved={() => { setEditing(false); onSaved(); }} onCancel={() => setEditing(false)} />}
-      <Facts label="Your website">
-        <Fact label="Editor"><a href={site.admin_url} target="_blank" rel="noreferrer">{bare(site.admin_url)} <Icon name="external" size={12} /></a></Fact>
-        <Fact label="Saves to">{site.repo && <><RepoLink site={site} />{site.branch ? <span className="muted"> · {site.branch}</span> : null}</>}</Fact>
-        <Fact label="Signs in with">{site.backend && (BACKENDS[site.backend] ?? site.backend)}</Fact>
-        <Fact label="Checked"><span className="app-fact-line">{timeAgo(site.checked_at)}<CheckAgain site={site} onSaved={onSaved} /></span></Fact>
+      <Facts label={t("Your website")}>
+        <Fact label={t("Editor")}><a href={site.admin_url} target="_blank" rel="noreferrer">{bare(site.admin_url)} <Icon name="external" size={12} /></a></Fact>
+        <Fact label={t("Saves to")}>{site.repo && <><RepoLink site={site} />{site.branch ? <span className="muted"> · {site.branch}</span> : null}</>}</Fact>
+        <Fact label={t("Signs in with")}>{site.backend && (BACKENDS[site.backend] ?? site.backend)}</Fact>
+        <Fact label={t("Checked")}><span className="app-fact-line">{timeAgo(site.checked_at)}<CheckAgain site={site} onSaved={onSaved} /></span></Fact>
       </Facts>
       {site.framing === "blocked" && <FramingBlocked site={site} />}
     </Section>
@@ -57,9 +61,9 @@ function FramingBlocked({ site }: { site: WebsiteSite }) {
     <div className="callout callout-warning" role="note">
       <Icon name="info" size={16} />
       <div className="grow">
-        <div>{siteName(site)} doesn't let other sites show it, so Website opens your editor in its own tab.</div>
-        To see it inside Crewtavo, whoever looks after your website adds this header to the editor's page, then press <strong>Check again</strong>:
-        <div className="app-callout-row"><CodeBlock code={frameHeader()} what="Header" done="Header copied" /></div>
+        <div>{t("{site} doesn't let other sites show it, so Website opens your editor in its own tab.", { site: siteName(site) })}</div>
+        <T text="To see it inside Crewtavo, whoever looks after your website adds this header to the editor's page, then press <strong>Check again</strong>:" strong={(s) => <strong>{s}</strong>} />
+        <div className="app-callout-row"><CodeBlock code={frameHeader()} what={t("Header")} done={t("Header copied")} /></div>
       </div>
     </div>
   );
@@ -67,14 +71,14 @@ function FramingBlocked({ site }: { site: WebsiteSite }) {
 
 function CheckAgain({ site, onSaved }: { site: WebsiteSite; onSaved: () => void }) {
   const check = useMutation({
-    meta: { success: "Checked: everything's in place" },
+    meta: { success: t("Checked: everything's in place") },
     mutationFn: () => api.put<{ website: WebsiteSite }>("/apps/sveltia/site", { address: site.admin_url, anyway: true }),
     onSuccess: onSaved,
   });
   return (
     <button type="button" className="link-btn" disabled={check.isPending} aria-busy={check.isPending || undefined} onClick={() => check.mutate()}>
       {check.isPending && <span className="spinner" style={{ width: 12, height: 12 }} aria-hidden="true" />}
-      Check again
+      {t("Check again")}
     </button>
   );
 }
@@ -82,9 +86,9 @@ function CheckAgain({ site, onSaved }: { site: WebsiteSite; onSaved: () => void 
 /** Installing: the address, then the API's check. */
 function AddressCard({ onSaved }: { onSaved: () => void }) {
   return (
-    <Section className={kit.panel} id="app-setup" title="Your website's address">
+    <Section className={kit.panel} id="app-setup" title={t("Your website's address")}>
       <p className={kit.note}>
-        Where you sign in to Sveltia: usually your website with <strong>/admin</strong> at the end. Crewtavo checks the editor is there, then puts <strong>Website</strong> in the menu.
+        <T text="Where you sign in to Sveltia: usually your website with <strong>/admin</strong> at the end. Crewtavo checks the editor is there, then puts <strong>Website</strong> in the menu." strong={(s) => <strong>{s}</strong>} />
       </p>
       <AddressForm onSaved={onSaved} />
     </Section>
@@ -94,7 +98,7 @@ function AddressCard({ onSaved }: { onSaved: () => void }) {
 function AddressForm({ initial = "", onSaved, onCancel }: { initial?: string; onSaved: () => void; onCancel?: () => void }) {
   const [address, setAddress] = useState(initial);
   const save = useMutation({
-    meta: { inline: true, success: onCancel ? "Address changed" : undefined },
+    meta: { inline: true, success: onCancel ? t("Address changed") : undefined },
     mutationFn: (anyway: boolean) => api.put<{ website: WebsiteSite }>("/apps/sveltia/site", { address: address.trim(), anyway }),
     onSuccess: onSaved,
   });
@@ -116,15 +120,15 @@ function AddressForm({ initial = "", onSaved, onCancel }: { initial?: string; on
           autoCapitalize="none"
           spellCheck={false}
           placeholder="greenlawn.com/admin"
-          aria-label="Your website's address"
+          aria-label={t("Your website's address")}
           value={address}
           onChange={(e) => {
             setAddress(e.target.value);
             save.reset();
           }}
         />
-        <Button type="submit" variant={initial ? undefined : "primary"} loading={save.isPending && !save.variables} disabled={address.trim().length < 3}>{initial ? "Save" : "Add"}</Button>
-        {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
+        <Button type="submit" variant={initial ? undefined : "primary"} loading={save.isPending && !save.variables} disabled={address.trim().length < 3}>{initial ? t("Save") : t("Add")}</Button>
+        {onCancel && <Button variant="ghost" onClick={onCancel}>{t("Cancel")}</Button>}
       </form>
       {save.error && (
         <span className="field-error">
@@ -132,7 +136,7 @@ function AddressForm({ initial = "", onSaved, onCancel }: { initial?: string; on
           {noEditor && (
             <>
               {" "}
-              <button type="button" className="link-btn" disabled={save.isPending} onClick={() => save.mutate(true)}>Use this address anyway</button>
+              <button type="button" className="link-btn" disabled={save.isPending} onClick={() => save.mutate(true)}>{t("Use this address anyway")}</button>
             </>
           )}
         </span>

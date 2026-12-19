@@ -71,6 +71,8 @@ export const COVERED = [
   ...["AssistantAccess.tsx", "assistantConnections.ts", "ChatGptPlan.tsx", "TeamAiLimits.tsx", "TeamAiModels.tsx", "AiBudgets.tsx", "PanelKit.tsx"].map((f) => `apps/web/src/features/apps/${f}`),
   // The Apps screens: the list of apps and the page for one app (the panels each app shows are others' files).
   ...["catalog.ts", "AppDetailPage.tsx", "AppsPage.tsx", "screenshots.ts", "tradeApps.ts", "AppIcon.tsx", "InstallRing.tsx", "calendarFiles.ts"].map((f) => `apps/web/src/features/apps/${f}`),
+  // The settings panels on an app's page: website forms and analytics, the website editor, app keys, Ollama, Drive, Marketing, team chat, the AI choice.
+  ...["WebsiteFormsPanel.tsx", "AppKeysCard.tsx", "AnalyticsPanel.tsx", "WebsitePanel.tsx", "OllamaPanel.tsx", "MarketingPanel.tsx", "DrivePanel.tsx", "AiPanels.tsx", "TeamChatPanel.tsx"].map((f) => `apps/web/src/features/apps/${f}`),
   // The Plans and files, Drawings and Photos cards on a client, request, quote, job and invoice page.
   ...["plans/PlansCard.tsx", "plans/planUploads.ts", "measure/drawings.tsx", "files/PhotosCard.tsx"].map((f) => `apps/web/src/features/${f}`),
   // The field app.

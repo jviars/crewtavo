@@ -266,6 +266,17 @@ const GLOSSARY_ALLOW = new Set([
   "That .zip file looks damaged. Download it again.",
   "That .zip file has a password. Export the calendar again without one.",
   "That .zip file is packed in a way Crewtavo can't open. Unzip it and choose the .ics file inside.",
+  // Intuit's, Zoho's and Google's own field and button names (Client ID, Add Client, End-user license agreement URL), named as their English screens read.
+  "Client ID",
+  "Client Name",
+  "Client Secret",
+  "End-user license agreement URL",
+  "Copy the production <strong>Client ID</strong> and <strong>Client Secret</strong> from <strong>Keys and credentials</strong>, and paste them below.",
+  "Copy the <strong>Client ID</strong> and <strong>Client secret</strong> Google shows, and paste them below.",
+  "Copy the <strong>Client ID</strong> and <strong>Client Secret</strong> Zoho shows, and paste them below.",
+  "Open Zoho's API Console, click <strong>Add Client</strong> (or <strong>Get Started</strong>) and choose <strong>Server-based Applications</strong>.",
+  // Google's \"unverified app\" screen: the app is reviewed by Google, not a customer's review.
+  "Google shows an \"unverified app\" screen at sign-in until it reviews the app. That's fine for your own business: click <strong>Advanced</strong>, then continue.",
 ]);
 
 const analysisEnglish = (key) => visibleText(key.includes("::") ? key.slice(key.indexOf("::") + 2) : key);
