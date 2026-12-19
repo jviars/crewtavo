@@ -7,6 +7,7 @@ import type { WebsiteSite } from "@crewtavo/core/website";
 import { useQuery } from "@tanstack/react-query";
 import type { IconName } from "@/components/ui/Icon";
 import { api } from "@/lib/api";
+import { msg } from "@/lib/i18n";
 import { can, hasRole, useSession } from "@/lib/session";
 
 export interface AppRow {
@@ -226,7 +227,7 @@ export const STRIPE_KEY_PERMISSIONS = [
   "setup_intent_write", "payment_method_write", "payment_intent_write", "checkout_session_write", "refund_write",
 ];
 /** Under the password that changing Stripe or the company's email asks for: someone who signs in with Google or a link may have none yet. */
-export const PASSWORD_HINT = "To make sure it's you. No password yet? Set one under Settings → Profile.";
+export const PASSWORD_HINT = msg("To make sure it's you. No password yet? Set one under Settings → Profile.");
 
 /** Stripe's create-key form with the permissions above already set. */
 export const STRIPE_NEW_KEY = `https://dashboard.stripe.com/apikeys/create?name=Crewtavo&${STRIPE_KEY_PERMISSIONS.map((p) => `permissions%5B%5D=rak_${p}`).join("&")}`;

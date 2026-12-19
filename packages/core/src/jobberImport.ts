@@ -39,6 +39,7 @@
  * (jobberDateOrder), which the business's country decides when the dates don't.
  */
 import { normalizeKey, sameStreet } from "./clientImport";
+import { t } from "./i18n";
 import { lineTotal, quoteTotals, taxRateFromPercent } from "./money";
 import { occurrenceDates, parseRule, ruleDay } from "./recurrence";
 import { isIsoDate } from "./time";
@@ -249,7 +250,7 @@ export function jobberLineItems(text: string): JobberImportLine[] | null {
     const unit = Math.round((total / quantity) * 100) / 100;
     // A unit price that doesn't come out in whole cents keeps the total, as one of them.
     const exact = lineTotal(quantity, unit) === total;
-    lines.push({ name: m[1].trim().slice(0, 200), description: exact ? null : `Quantity ${quantity}`, quantity: exact ? quantity : 1, unit_price: exact ? unit : total, taxable: false });
+    lines.push({ name: m[1].trim().slice(0, 200), description: exact ? null : t("Quantity {quantity}", { quantity }), quantity: exact ? quantity : 1, unit_price: exact ? unit : total, taxable: false });
     at = pattern.lastIndex;
     // Leading separators and spaces before the next item.
     while (at < body.length && /[\s,;]/.test(body[at])) at++;
@@ -306,7 +307,7 @@ export function fitJobberTotal(
   if (rate > 0 && rate < 1 && fits(taxed, rate)) return { lines: taxed, discount_amount: discount, tax_rate: rate, itemized: Boolean(lines) };
   // Some lines weren't taxed: the tax Jobber charged as a line of its own keeps the total right.
   if (o.taxAmount != null && o.taxAmount > 0 && sameMoney(before + o.taxAmount, total)) {
-    return { lines: [...withTax(items, false), { name: "Tax", description: "Charged in Jobber", quantity: 1, unit_price: o.taxAmount, taxable: false }], discount_amount: discount, tax_rate: 0, itemized: Boolean(lines) };
+    return { lines: [...withTax(items, false), { name: t("Tax"), description: t("Charged in Jobber"), quantity: 1, unit_price: o.taxAmount, taxable: false }], discount_amount: discount, tax_rate: 0, itemized: Boolean(lines) };
   }
   return single();
 }
@@ -463,17 +464,17 @@ export interface JobberVisit { date: string; completed: boolean; duration_min: n
 /** The parts every kind shares; null (with a problem) for a row without a number or client. Dates go in `order`. */
 function base(get: (column: Column) => string, row: number, number: string, problems: JobberProblem[], seen: Set<string>, order: JobberDateOrder): Omit<JobberRecord, "lines" | "one_line" | "notes"> | null {
   if (!number) {
-    problems.push({ row, number: null, reason: "No number, so it can't be told from the others." });
+    problems.push({ row, number: null, reason: t("No number, so it can't be told from the others.") });
     return null;
   }
   if (seen.has(number)) {
-    problems.push({ row, number, reason: "It's in the file twice: the first one comes in." });
+    problems.push({ row, number, reason: t("It's in the file twice: the first one comes in.") });
     return null;
   }
   seen.add(number);
   const name = get("client");
   if (!name && !get("email")) {
-    problems.push({ row, number, reason: "No client name or email." });
+    problems.push({ row, number, reason: t("No client name or email.") });
     return null;
   }
   return {
@@ -518,15 +519,15 @@ export function readJobberQuotes(rows: readonly string[][], order: JobberDateOrd
     const number = get("quote");
     const status = quoteStatus(get("status"), { converted: get("converted"), archived: get("archived"), approved: get("approved"), changes: get("changes"), sent: get("sent") });
     if (status && typeof status === "object") return leave(out.left_out, status.closed);
-    if (!status) return out.problems.push({ row, number: number || null, reason: `Its status "${get("status")}" isn't one of Jobber's.` });
+    if (!status) return out.problems.push({ row, number: number || null, reason: t("Its status \"{status}\" isn't one of Jobber's.", { status: get("status") }) });
     const b = base(get, row, number, out.problems, seen, order);
     if (!b) return;
-    const title = get("title") || `Quote #${number} from Jobber`;
+    const title = get("title") || t("Quote #{number} from Jobber", { number });
     const fitted = fitJobberTotal(jobberLineItems(get("lines")), { total: jobberMoney(get("total")), subtotal: jobberMoney(get("subtotal")), discount: jobberMoney(get("discount")), name: title, text: get("lines") });
     const notes: string[] = [];
-    if (!fitted.itemized && fitted.lines.length) notes.push("Its line items came in as one line of the total.");
+    if (!fitted.itemized && fitted.lines.length) notes.push(t("Its line items came in as one line of the total."));
     const collected = jobberMoney(get("collected")) ?? 0;
-    if (collected > 0) notes.push(`Jobber collected a $${collected.toFixed(2)} deposit on it: take it off the invoice.`);
+    if (collected > 0) notes.push(t("Jobber collected a {amount} deposit on it: take it off the invoice.", { amount: `$${collected.toFixed(2)}` }));
     out.records.push({
       ...b, title: title.slice(0, 200), status, lines: fitted.lines, one_line: !fitted.itemized, notes,
       discount_amount: fitted.discount_amount, tax_rate: fitted.tax_rate, deposit_amount: Math.max(jobberMoney(get("deposit")) ?? 0, 0),
@@ -548,28 +549,28 @@ export function readJobberInvoices(rows: readonly string[][], today: string, ord
     const status = get("status").toLowerCase();
     if (/^draft/.test(status)) return leave(out.left_out, "Draft");
     if (/void/.test(status)) return leave(out.left_out, "Void");
-    if (/bad debt|written|uncollect/.test(status)) return leave(out.left_out, "Bad debt");
+    if (/bad debt|written|uncollect/.test(status)) return leave(out.left_out, "Bad debt"); // i18n-ignore: a key the dialog compares, not a sentence
     const balance = jobberMoney(get("balance"));
     if (/^paid/.test(status) || (balance !== null && balance <= 0)) return leave(out.left_out, "Paid");
-    if (balance === null) return out.problems.push({ row, number: number || null, reason: "No balance, so what's owed isn't known." });
+    if (balance === null) return out.problems.push({ row, number: number || null, reason: t("No balance, so what's owed isn't known.") });
     const b = base(get, row, number, out.problems, seen, order);
     if (!b) return;
     const notes: string[] = [];
     let total = jobberMoney(get("total")) ?? balance;
     if (balance > total + 0.005) {
-      notes.push(`Jobber says $${balance.toFixed(2)} is owed, more than its $${total.toFixed(2)} total: it came in owing the balance.`);
+      notes.push(t("Jobber says {balance} is owed, more than its {total} total: it came in owing the balance.", { balance: `$${balance.toFixed(2)}`, total: `$${total.toFixed(2)}` }));
       total = balance;
     }
     const subject = get("title") || null;
     const lines = cents(total) === cents(jobberMoney(get("total")) ?? NaN) ? jobberLineItems(get("lines")) : null;
-    const fitted = fitJobberTotal(lines, { total, discount: jobberMoney(get("discount")), taxPercent: jobberNumber(get("taxPercent")), taxAmount: jobberMoney(get("taxAmount")), name: subject ?? `Invoice #${number} from Jobber`, text: get("lines") });
-    if (!fitted.itemized && fitted.lines.length) notes.push("Its line items came in as one line of the total.");
+    const fitted = fitJobberTotal(lines, { total, discount: jobberMoney(get("discount")), taxPercent: jobberNumber(get("taxPercent")), taxAmount: jobberMoney(get("taxAmount")), name: subject ?? t("Invoice #{number} from Jobber", { number }), text: get("lines") });
+    if (!fitted.itemized && fitted.lines.length) notes.push(t("Its line items came in as one line of the total."));
     const issued = jobberDate(get("issued"), order) ?? b.created_on ?? today;
     const due = jobberDate(get("due"), order);
-    if (!due) notes.push("No due date in the file: it's due the day it was issued.");
+    if (!due) notes.push(t("No due date in the file: it's due the day it was issued."));
     // An invoice here is for one job at most, so one Jobber made for several comes in without.
     const jobs = [...new Set((get("jobs") || get("job")).split(/[,;\s]+/).map((n) => n.replace(/^#/, "")).filter(Boolean))];
-    if (jobs.length > 1) notes.push(`It's for Jobber jobs ${jobs.map((n) => `#${n}`).join(", ")}, and an invoice here is for one job: it came in without one.`);
+    if (jobs.length > 1) notes.push(t("It's for Jobber jobs {jobs}, and an invoice here is for one job: it came in without one.", { jobs: jobs.map((n) => `#${n}`).join(", ") }));
     out.records.push({
       ...b, subject: subject?.slice(0, 200) ?? null, lines: fitted.lines, one_line: !fitted.itemized, notes,
       issued_on: issued, due_on: due ?? issued, discount_amount: fitted.discount_amount, tax_rate: fitted.tax_rate,
@@ -619,18 +620,18 @@ export function readJobberJobs(
     if (kind === "recurring" && ends && ends < today) return leave(out.left_out, "Ended");
     const b = base(get, row, number, out.problems, seen, order);
     if (!b) return;
-    const title = (get("title") || `Job #${number} from Jobber`).slice(0, 200);
+    const title = (get("title") || t("Job #{number} from Jobber", { number })).slice(0, 200);
     const lines = jobberLineItems(get("lines"));
     const notes: string[] = [];
     let fitted: Pick<FittedTotal, "lines" | "itemized">;
     if (kind === "recurring") {
       // A recurring job's total is all its visits', not one visit's: only its own line items are worth keeping.
       fitted = { lines: withTax(lines ?? [], true), itemized: Boolean(lines) };
-      if (!lines) notes.push("Its line items couldn't be read: add them to the job.");
+      if (!lines) notes.push(t("Its line items couldn't be read: add them to the job."));
     } else {
       const f = fitJobberTotal(lines, { total: jobberMoney(get("total")), name: title, text: get("lines") });
       fitted = { lines: withTax(f.lines, true), itemized: f.itemized };
-      if (!f.itemized && f.lines.length) notes.push("Its line items came in as one line of the total.");
+      if (!f.itemized && f.lines.length) notes.push(t("Its line items came in as one line of the total."));
     }
     const own = visits.get(number) ?? [];
     const starts = jobberDate(get("start"), order) ?? own.map((v) => v.date).sort()[0] ?? null;
@@ -650,7 +651,7 @@ export function readJobberJobs(
       if (own.length) visitDates = [...new Set(own.filter((v) => !v.completed).map((v) => v.date))].sort();
       else if (starts && (starts >= today || /late/.test(status))) visitDates = [starts];
       // A day gone by may have had its visit: Jobber's report doesn't say, unless it's late or done.
-      else if (starts && !/invoic/.test(status)) notes.push(`Jobber had it scheduled for ${starts}: schedule its visit if the work's still to do.`);
+      else if (starts && !/invoic/.test(status)) notes.push(t("Jobber had it scheduled for {starts}: schedule its visit if the work's still to do.", { starts }));
     }
     const durations = own.map((v) => v.duration_min).filter((d): d is number => d !== null);
     const billing = get("billing").toLowerCase();
@@ -693,8 +694,8 @@ export function findJobberClient(ref: JobberClientRef, clients: readonly KnownCl
   const withEmail = ref.email ? clients.filter((c) => c.email?.trim().toLowerCase() === ref.email) : [];
   const candidates = withEmail.length ? withEmail : name ? named(clients) : [];
   const found = narrow(candidates);
-  if (candidates.length > 1 && found.length !== 1) return { problem: `${candidates.length} clients here could be ${ref.name || ref.email}, and none is the one at its street.`, missing: false };
-  if (found.length !== 1) return { problem: `${ref.name || ref.email} isn't a client here yet.`, missing: true };
+  if (candidates.length > 1 && found.length !== 1) return { problem: t("{count} clients here could be {client}, and none is the one at its street.", { count: candidates.length, client: ref.name || ref.email }), missing: false };
+  if (found.length !== 1) return { problem: t("{client} isn't a client here yet.", { client: ref.name || ref.email }), missing: true };
   const client = found[0];
   const theirs = properties.filter((p) => p.client_id === client.id);
   const property = ref.street ? theirs.find((p) => sameStreet(p.line1, ref.street!)) : theirs.length === 1 ? theirs[0] : undefined;
@@ -746,7 +747,7 @@ export function planJobberImport(
   const jobs: JobberRead<JobberOpenJob> = { records: [...recurring.records], left_out: { ...oneOff.left_out }, problems: [...recurring.problems, ...oneOff.problems] };
   for (const [why, n] of Object.entries(recurring.left_out)) jobs.left_out[why] = (jobs.left_out[why] ?? 0) + n;
   for (const job of oneOff.records) {
-    if (jobs.records.some((j) => j.number === job.number)) jobs.problems.push({ row: job.row, number: job.number, reason: "It's in both jobs files: the recurring one comes in." });
+    if (jobs.records.some((j) => j.number === job.number)) jobs.problems.push({ row: job.row, number: job.number, reason: t("It's in both jobs files: the recurring one comes in.") });
     else jobs.records.push(job);
   }
   const plan = <K extends JobberWorkKind>(kind: K, read: JobberRead<Open[K]>): JobberPlanned<Open[K]> => {

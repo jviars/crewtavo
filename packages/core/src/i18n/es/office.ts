@@ -23,6 +23,7 @@ export default {
   "Call to {name}": "Llamada a {name}",
   "Call with {name}": "Llamada con {name}",
   "noun::Call": "Llamada",
+  "noun::Open quotes": "Cotizaciones abiertas",
   "details::Show all": "Mostrar todo",
   "Show less": "Mostrar menos",
 

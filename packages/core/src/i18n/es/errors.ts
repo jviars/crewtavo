@@ -6,6 +6,58 @@
  */
 import type { PatternTable } from "../patterns";
 
+/**
+ * The hosting and storage warnings (services/hosting.ts hostingWarnings, sentWarnings, bucketTip and
+ * LAPSED; services/storageUsage.ts storageWarning): the same sentences show inline on the settings
+ * screens (through translateError) and on the bell (es/notices.ts's "hosting" group), so both read
+ * this one table. Amounts, sizes and percents pass through as written; plan names stay Railway's.
+ */
+export const HOSTING_WARNING_TITLES: PatternTable = [
+  // The Railway trial
+  ["Your Railway trial ends today", "Tu prueba de Railway termina hoy"],
+  ["Your Railway trial ends in about {count} day", "Tu prueba de Railway termina en aproximadamente {count} día"],
+  ["Your Railway trial ends in about {count} days", "Tu prueba de Railway termina en aproximadamente {count} días"],
+  ["Your Railway trial credit is almost used up", "El crédito de tu prueba de Railway está casi agotado"],
+  // The plan and what usage is running to
+  ["Crewtavo is on Railway's Free plan", "Crewtavo está en el plan Free de Railway"],
+  ["About {forecast} of Railway usage this month", "Unos {forecast} de uso de Railway este mes"],
+  // Data sent out
+  ["Crewtavo is on track to send about {gb} this month", "Crewtavo va camino de enviar unos {gb} este mes"],
+  ["Crewtavo sent far more data than usual in the last day", "Crewtavo envió muchos más datos de lo normal en el último día"],
+  // The bucket tip, the lost connection, and the storage limit
+  ["Photos and files would cost a tenth as much in a Railway bucket", "Las fotos y los archivos costarían la décima parte en un bucket de Railway"],
+  ["Crewtavo lost its Railway connection", "Crewtavo perdió su conexión con Railway"],
+  ["Crewtavo's storage is full", "El almacenamiento de Crewtavo está lleno"],
+  ["Crewtavo's storage is almost full ({pct}%)", "El almacenamiento de Crewtavo está casi lleno ({pct}%)"],
+  ["Crewtavo's storage is {pct}% full", "El almacenamiento de Crewtavo tiene el {pct}% ocupado"],
+  // A volume filling up: after the storage-limit titles, so their exact words win over the capture.
+  ["{wordService} storage is {pct}% full", "El almacenamiento {wordService} tiene el {pct}% ocupado"],
+];
+
+/** The bodies of the same warnings (see HOSTING_WARNING_TITLES). */
+export const HOSTING_WARNING_BODIES: PatternTable = [
+  ["Crewtavo stops when it does. To keep it running, choose Railway's Hobby plan: $5 a month, including $5 of usage.", "Crewtavo se detiene cuando eso pase. Para que siga funcionando, elige el plan Hobby de Railway: $5 al mes, con $5 de uso incluidos."],
+  ["About {credit} of the $5 is left. Crewtavo stops when it runs out, so choose Railway's Hobby plan before then.", "Quedan unos {credit} de los $5. Crewtavo se detiene cuando se acaben, así que elige el plan Hobby de Railway antes de eso."],
+  ["About {credit} of the $5 is left, about {count} day at this rate. Crewtavo stops when it runs out, so choose Railway's Hobby plan before then.", "Quedan unos {credit} de los $5, aproximadamente {count} día a este ritmo. Crewtavo se detiene cuando se acaben, así que elige el plan Hobby de Railway antes de eso."],
+  ["About {credit} of the $5 is left, about {count} days at this rate. Crewtavo stops when it runs out, so choose Railway's Hobby plan before then.", "Quedan unos {credit} de los $5, aproximadamente {count} días a este ritmo. Crewtavo se detiene cuando se acaben, así que elige el plan Hobby de Railway antes de eso."],
+  ["Free allows 3 services and one small volume, fewer than Crewtavo's 5 services and 2 volumes, and Railway stops it once the month's $5 of usage runs out. Choose the Hobby plan ($5 a month, including $5 of usage) to keep it running.", "Free permite 3 servicios y un volumen pequeño, menos que los 5 servicios y 2 volúmenes de Crewtavo, y Railway lo detiene cuando se acaban los $5 de uso del mes. Elige el plan Hobby ($5 al mes, con $5 de uso incluidos) para que siga funcionando."],
+  ["That's {over} more than the {included} {plan} includes, so Railway adds about {over2} to the {price} plan. Settings → Hosting in Crewtavo shows what's using it.", "Eso son {over} más que los {included} que incluye {plan}, así que Railway agrega unos {over2} al plan de {price}. Configuración → Alojamiento en Crewtavo muestra qué lo está usando."],
+  ["{used} of {size} GB is used. When it's full, Crewtavo can't save anything new there. Make the volume on the {service2} service bigger in Railway; Hobby volumes go up to 5 GB, and Pro goes much higher.", "Se usan {used} de {size} GB. Cuando se llene, Crewtavo no podrá guardar nada nuevo ahí. Agranda el volumen del servicio {service2} en Railway; los volúmenes de Hobby llegan hasta 5 GB y los de Pro mucho más."],
+  ["{used} of {size} GB is used. When it's full, Crewtavo can't save anything new there. Make the volume on the {service2} service bigger in Railway; Hobby volumes go up to 5 GB, and Pro goes much higher. Or move photos and files to a Railway bucket, which grows as it fills, from Settings → Hosting.", "Se usan {used} de {size} GB. Cuando se llene, Crewtavo no podrá guardar nada nuevo ahí. Agranda el volumen del servicio {service2} en Railway; los volúmenes de Hobby llegan hasta 5 GB y los de Pro mucho más. O mueve las fotos y los archivos a un bucket de Railway, que crece conforme se llena, desde Configuración → Alojamiento."],
+  ["That's about {cost} of Railway usage, at {price} for each GB sent to people's phones and browsers. Opening photos, plan sets and videos sends data, and so do the pictures on guides and showcases shared by link. If that's more than your team and clients use, check what's shared by link.", "Eso son unos {cost} de uso de Railway, a {price} por cada GB enviado a los teléfonos y navegadores de la gente. Abrir fotos, juegos de planos y videos envía datos, y también las imágenes de las guías y muestras compartidas por enlace. Si es más de lo que usan tu equipo y tus clientes, revisa qué se comparte por enlace."],
+  ["About {gb} in the last day. Railway charges {price} for each GB, so at that rate it's about {cost} a month. Opening photos, plan sets and videos sends data, and so do the pictures on guides and showcases shared by link. If nobody expected that, check what's shared by link.", "Unos {gb} en el último día. Railway cobra {price} por cada GB, así que a ese ritmo son unos {cost} al mes. Abrir fotos, juegos de planos y videos envía datos, y también las imágenes de las guías y muestras compartidas por enlace. Si nadie lo esperaba, revisa qué se comparte por enlace."],
+  ["About {gb} in the last day, {count} times its usual {usual} a day this month. Railway charges {price} for each GB, so at that rate it's about {cost} a month. Opening photos, plan sets and videos sends data, and so do the pictures on guides and showcases shared by link. If nobody expected that, check what's shared by link.", "Unos {gb} en el último día, {count} veces su promedio de {usual} al día de este mes. Railway cobra {price} por cada GB, así que a ese ritmo son unos {cost} al mes. Abrir fotos, juegos de planos y videos envía datos, y también las imágenes de las guías y muestras compartidas por enlace. Si nadie lo esperaba, revisa qué se comparte por enlace."],
+  // The bucket tip and the lost connection
+  ["They take {gb}, {pct}% of the {size} volume, which costs about {now} a month; in a bucket it's about {there}, and a bucket has no size to outgrow. But Railway backs up volumes on its Pro plan, and never buckets. Settings → Hosting → Files storage moves them with one press, and can move them back.", "Ocupan {gb}, el {pct}% del volumen de {size}, que cuesta unos {now} al mes; en un bucket son unos {there}, y un bucket nunca se queda chico. Pero Railway respalda los volúmenes en su plan Pro, y los buckets nunca. Configuración → Alojamiento → Almacenamiento de archivos los mueve con un botón, y puede moverlos de vuelta."],
+  ["Log in with Railway again in Settings → Hosting, so Crewtavo can warn you before your Railway trial runs out or the bill goes over your plan.", "Inicia sesión con Railway de nuevo en Configuración → Alojamiento, para que Crewtavo pueda avisarte antes de que se acabe tu prueba de Railway o de que la factura pase de tu plan."],
+  // The storage limit warnings (services/storageUsage.ts storageWarning): sizes pass through.
+  ["{used} of the {limit} limit is used, counting the Trash. New files in Drive, plans, guides and chat are being turned away until there's room. Visit photos, quote photos, receipts and sub paperwork still go in, so crews can always finish a job. Raise the limit in Settings → Storage, or empty the Trash.", "Se usan {used} del límite de {limit}, contando la Papelera. Los archivos nuevos en Drive, planes, guías y chat se están rechazando hasta que haya espacio. Las fotos de visitas, las fotos de cotizaciones, los recibos y la papelería de subcontratistas sí entran, para que las cuadrillas siempre puedan terminar un trabajo. Aumenta el límite en Configuración → Almacenamiento, o vacía la Papelera."],
+  ["{used} of the {limit} limit is used, counting the Trash. When it's full, nobody can add files to Drive, plans, guides or chat. Visit photos, quote photos, receipts and sub paperwork still go in, so crews can always finish a job. Raise the limit in Settings → Storage, or empty the Trash.", "Se usan {used} del límite de {limit}, contando la Papelera. Cuando se llene, nadie podrá agregar archivos a Drive, planes, guías o chat. Las fotos de visitas, las fotos de cotizaciones, los recibos y la papelería de subcontratistas sí entran, para que las cuadrillas siempre puedan terminar un trabajo. Aumenta el límite en Configuración → Almacenamiento, o vacía la Papelera."],
+];
+
+/** Titles and bodies together, for the errors table (inline warnings go through translateError). */
+export const HOSTING_WARNING_SHAPES: PatternTable = [...HOSTING_WARNING_TITLES, ...HOSTING_WARNING_BODIES];
+
 export const ERRORS: PatternTable = [
   // Visits, from the field (private.visit_crew_guard, private.visit_sub_guard, routes/schedule.ts)
   ["You can change a visit's status and notes. Ask the office about anything else.", "Puedes cambiar el estado y las notas de una visita. Pregúntale a la oficina por lo demás."],
@@ -1143,4 +1195,71 @@ export const ERRORS: PatternTable = [
   ["Reconnect Google Business Profile in Apps.", "Reconecta el Perfil de Negocio de Google en Apps."],
   ["Pick your location in Apps.", "Elige tu ubicación en Apps."],
   ["Google isn't answering just now. Crewtavo tries again.", "Google no responde por ahora. Crewtavo lo intenta de nuevo."],
+
+  // ---------------------------------------------------------------------------------------------
+  // Chunk 7a: the web address, hosting, storage, backups and data settings (routes/address.ts,
+  // services/address.ts, lib/dns.ts, services/hosting.ts, services/storageUsage.ts,
+  // services/storageBucket.ts, routes/backups.ts, core storage.ts). The hosting warnings are a
+  // shared table: the bell notices say the same sentences (es/notices.ts imports it).
+  // ---------------------------------------------------------------------------------------------
+  // What a DNS check finds wrong (lib/dns.ts checkRecord): hosts, targets and values stay as typed.
+  ["{host} points to {target}. Change its value to the one Railway shows.", "{host} apunta a {target}. Cambia su valor al que Railway muestra."],
+  ["{host} points to {target}. Change its value to {value}.", "{host} apunta a {target}. Cambia su valor a {value}."],
+  ["Cloudflare's proxy (the orange cloud) is on for this record. Switch it to DNS only (grey cloud) so Railway can set up HTTPS.", "El proxy de Cloudflare (la nube naranja) está activado para este registro. Cámbialo a DNS only (nube gris) para que Railway pueda configurar el HTTPS."],
+  ["There's an A record for {host}. Delete it, then add the CNAME record.", "Ya hay un registro A para {host}. Elimínalo y luego agrega el registro CNAME."],
+  ["There's a different TXT value for {host}. Replace it with the value above.", "Hay un valor TXT diferente para {host}. Reemplázalo con el valor de arriba."],
+  ["It went in as {doubled}: your DNS provider adds {zone} by itself, so the Name should be just {host}.", "Quedó como {doubled}: tu proveedor de DNS agrega {zone} por su cuenta, así que en Name va solo {host}."],
+  ["It went in as {doubled}: {brand} adds {zone} by itself, so the Name should be just {host}.", "Quedó como {doubled}: {brand} agrega {zone} por su cuenta, así que en Name va solo {host}."],
+  // Choosing the address (core address.ts addressProblem, services/address.ts checkAddress).
+  ["That's a Railway address. Use a domain your business owns, like crm.yourbusiness.com.", "Esa es una dirección de Railway. Usa un dominio que le pertenezca a tu negocio, como crm.tunegocio.com."],
+  ["That address only works inside a network. Use a domain your business owns, like crm.yourbusiness.com.", "Esa dirección solo funciona dentro de una red. Usa un dominio que le pertenezca a tu negocio, como crm.tunegocio.com."],
+  ["That doesn't look like a web address. Type it like crm.yourbusiness.com.", "Eso no parece una dirección web. Escríbela como crm.tunegocio.com."],
+  ["Crewtavo already uses this address.", "Crewtavo ya usa esta dirección."],
+  ["{brand} can't point {domain} itself at Railway. Use a name under it instead, like crm.{domain2}.", "{brand} no puede apuntar {domain} directamente a Railway. Usa mejor un nombre dentro de él, como crm.{domain2}."],
+  ["Crewtavo couldn't find the DNS for {domain} yet. Check the spelling. A domain bought today can take a little while to show up.", "Crewtavo todavía no encuentra el DNS de {domain}. Revisa cómo se escribió. Un dominio comprado hoy puede tardar un rato en aparecer."],
+  ["Pointing {domain} itself at Railway only works with some DNS providers. A name under it, like crm.{domain2}, works with all of them.", "Apuntar {domain} directamente a Railway solo funciona con algunos proveedores de DNS. Un nombre dentro de él, como crm.{domain2}, funciona con todos."],
+  ["If your website is at {domain}, using it for Crewtavo would replace it. A name like crm.{domain2} keeps both.", "Si tu sitio web está en {domain}, usarlo para Crewtavo lo reemplazaría. Un nombre como crm.{domain2} conserva los dos."],
+  ["{domain} already points somewhere else ({target}). Using it for Crewtavo replaces that.", "{domain} ya apunta a otro lugar ({target}). Usarlo para Crewtavo lo reemplaza."],
+  // The address routes and the change in progress.
+  ["A web address is set for a whole Crewtavo instance, so it isn't available here.", "La dirección web es de toda la instancia de Crewtavo, así que no está disponible aquí."],
+  ["That's a lot of checks. Wait a few minutes and try again.", "Son muchas comprobaciones. Espera unos minutos e inténtalo de nuevo."],
+  ["Only the owner can choose Crewtavo's web address, since every link it sends points there, the owner's own password resets included.", "Solo el dueño puede elegir la dirección web de Crewtavo, porque todos los enlaces que envía apuntan ahí, incluso los de restablecer la contraseña del dueño."],
+  ["Enter your password to change Crewtavo's web address.", "Escribe tu contraseña para cambiar la dirección web de Crewtavo."],
+  ["Couldn't load the web address. Try again.", "No se pudo cargar la dirección web. Inténtalo de nuevo."],
+  ["Couldn't save the address. Try again.", "No se pudo guardar la dirección. Inténtalo de nuevo."],
+  ["There's no address being set up.", "No hay ninguna dirección configurándose."],
+  ["Crewtavo is switching to {domain} right now. Wait a few minutes, then try again.", "Crewtavo está cambiando a {domain} ahora mismo. Espera unos minutos y luego inténtalo de nuevo."],
+  ["Crewtavo is switching to {domain} right now. Wait a few minutes.", "Crewtavo está cambiando a {domain} ahora mismo. Espera unos minutos."],
+  ["Crewtavo no longer has access to Railway. Log in with Railway again, or finish the steps by hand.", "Crewtavo ya no tiene acceso a Railway. Inicia sesión con Railway de nuevo o termina los pasos a mano."],
+  ["Railway couldn't set up HTTPS for {domain}. Check the records, then press Check again.", "Railway no pudo configurar el HTTPS de {domain}. Revisa los registros y luego presiona Revisar de nuevo."],
+  ["Railway couldn't set up HTTPS for {domain}: {problem} Check the records, then press Check again.", "Railway no pudo configurar el HTTPS de {domain}: {problem} Revisa los registros y luego presiona Revisar de nuevo."],
+  ["Railway didn't take the new address: {problem}", "Railway no aceptó la nueva dirección: {problem}"],
+  ["Railway didn't finish restarting Crewtavo with the new address. Open the crewtavo service's Deployments in Railway to see why, then press Try again.", "Railway no terminó de reiniciar Crewtavo con la nueva dirección. Abre los Deployments del servicio crewtavo en Railway para ver por qué, y luego presiona Intentar de nuevo."],
+  ["Crewtavo doesn't know the records yet. Log in with Railway first.", "Crewtavo todavía no sabe los registros. Primero inicia sesión con Railway."],
+  ["Crewtavo couldn't find the DNS for {domain}. Check the address is right.", "Crewtavo no pudo encontrar el DNS de {domain}. Revisa que la dirección esté bien."],
+  // Videos in Drive and plan files (core storage.ts videoRefusal).
+  ["Only the office can add videos to Drive and plan files here. Add photos instead, or ask the office to add the video.", "Solo la oficina puede agregar videos a Drive y a los archivos de planes aquí. Agrega fotos en su lugar, o pídele a la oficina que agregue el video."],
+  ["This {size} video is over the {limit} limit for videos in Drive and plan files. Trim it or send a shorter clip. An owner or admin can change the limit in Settings → Storage.", "Este video de {size} pasa del límite de {limit} para videos en Drive y archivos de planes. Recórtalo o envía un clip más corto. Un dueño o administrador puede cambiar el límite en Configuración → Almacenamiento."],
+  // Moving files between the volume and a bucket (services/storageBucket.ts).
+  ["Connect Railway first, here in Settings → Hosting.", "Primero conecta Railway, aquí en Configuración → Alojamiento."],
+  ["Connect Crewtavo to Railway first, in Settings → Hosting. Then try again.", "Primero conecta Crewtavo a Railway, en Configuración → Alojamiento. Luego inténtalo de nuevo."],
+  ["Crewtavo can't find the storage service in this Railway project, so files have to be moved by hand.", "Crewtavo no encuentra el servicio de almacenamiento en este proyecto de Railway, así que los archivos tienen que moverse a mano."],
+  ["This storage service serves several projects, so Crewtavo can't move its files.", "Este servicio de almacenamiento sirve a varios proyectos, así que Crewtavo no puede mover sus archivos."],
+  ["Moving files needs Crewtavo's own storage service, and this Crewtavo uses another one.", "Mover archivos necesita el servicio de almacenamiento propio de Crewtavo, y este Crewtavo usa otro."],
+  ["Moving files needs the database's address (SUPABASE_DB_URL), which the Railway template sets on the crewtavo service. Put it back there, then try again.", "Mover archivos necesita la dirección de la base de datos (SUPABASE_DB_URL), que la plantilla de Railway pone en el servicio crewtavo. Vuélvela a poner ahí e inténtalo de nuevo."],
+  ["Files are already moving. Settings → Hosting shows how far along it is.", "Los archivos ya se están moviendo. Configuración → Alojamiento muestra el avance."],
+  ["Files are partway through moving to the bucket. Carry on with that first.", "Los archivos van a medias de moverse al bucket. Termina eso primero."],
+  ["Files are partway through moving back to the volume. Carry on with that first.", "Los archivos van a medias de moverse de vuelta al volumen. Termina eso primero."],
+  ["Something went wrong while moving files. Nothing was switched that wasn't checked first. Try again.", "Algo salió mal al mover los archivos. Nada se cambió sin comprobarse antes. Inténtalo de nuevo."],
+  // Backups: why this instance can't make them (services/backups.ts instanceOf), why one failed
+  // (its BackupFailed, on the card and in the bell), and starting one by hand.
+  ["That backup isn't there any more. Refresh the list.", "Ese respaldo ya no está. Actualiza la lista."],
+  ["Crewtavo makes backups where it runs its own database (the Railway template or docker compose). This one uses another database, so back it up there.", "Crewtavo hace respaldos donde maneja su propia base de datos (la plantilla de Railway o docker compose). Este usa otra base de datos, así que respáldala ahí."],
+  ["This Crewtavo was started without the database's backup tool (pg_dump), so it can't make backups. Crewtavo's Docker image has it.", "Este Crewtavo se inició sin la herramienta de respaldo de la base de datos (pg_dump), así que no puede hacer respaldos. La imagen de Docker de Crewtavo la tiene."],
+  ["Files were moving to new storage for too long. Crewtavo tries again within the hour.", "Los archivos estuvieron moviéndose a un nuevo almacenamiento por demasiado tiempo. Crewtavo lo intenta de nuevo en menos de una hora."],
+  ["pg_dump didn't write a backup file.", "pg_dump no escribió un archivo de respaldo."],
+  ["Another Crewtavo server closed this backup while it was still being made.", "Otro servidor de Crewtavo cerró este respaldo mientras todavía se estaba haciendo."],
+  ["It didn't finish.", "No terminó."],
+  ["Files are moving to new storage. Try again in a few minutes.", "Los archivos se están moviendo a un nuevo almacenamiento. Inténtalo de nuevo en unos minutos."],
+  ...HOSTING_WARNING_SHAPES,
 ];

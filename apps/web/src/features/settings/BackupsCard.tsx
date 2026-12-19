@@ -6,6 +6,7 @@
  */
 import { BACKUP_KEEP, type BackupEntry, type BackupStatus } from "@crewtavo/core/backups";
 import { formatBytes } from "@crewtavo/core/storage";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
@@ -15,28 +16,31 @@ import { RelatedRow, Section } from "@/components/ui/Section";
 import { EmptyState } from "@/components/ui/States";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { api } from "@/lib/api";
+import { PASSWORD_HINT } from "../apps/catalog";
 import { downloadBlob } from "@/lib/csv";
 import { formatDateTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import styles from "./settings.module.css";
+import { T, t } from "@/lib/i18n";
 
 export const BACKUPS_KEY = ["backups"] as const;
-const PASSWORD_HINT = "To make sure it's you. No password yet? Set one under Settings → Profile.";
 
 /** The file a backup downloads as: its date and time, so several sit side by side. */
 export const backupFileName = (b: Pick<BackupEntry, "startedAt">) => `crewtavo-backup-${b.startedAt.slice(0, 16).replace(/[-:]/g, "").replace("T", "-")}.dump`;
 
 /** One line on how the backups are doing. */
 export function backupLine(status: BackupStatus): string {
-  if (status.running && !status.lastGoodAt) return "The first backup is being made now.";
-  if (!status.lastGoodAt) return status.lastRun ? "No backup has worked yet." : "No backup yet. The first one is made within the hour.";
-  return `Last good backup: ${formatDateTime(status.lastGoodAt)}.${status.running ? " A new one is being made now." : ""}`;
+  if (status.running && !status.lastGoodAt) return t("The first backup is being made now.");
+  if (!status.lastGoodAt) return status.lastRun ? t("No backup has worked yet.") : t("No backup yet. The first one is made within the hour.");
+  return status.running
+    ? t("Last good backup: {date}. A new one is being made now.", { date: formatDateTime(status.lastGoodAt) })
+    : t("Last good backup: {date}.", { date: formatDateTime(status.lastGoodAt) });
 }
 
 /** What's wrong, when something is: the last run's own reason, or how long it's been. */
 export function backupProblem(status: BackupStatus): string | null {
-  if (status.warning === "failed") return `The last backup didn't work. ${status.lastRun?.error ?? ""}`.trim();
-  if (status.warning === "stale") return "There's been no good backup for over two days.";
+  if (status.warning === "failed") return t("The last backup didn't work. {error}", { error: translateError(t.locale, status.lastRun?.error ?? "") }).trim();
+  if (status.warning === "stale") return t("There's been no good backup for over two days.");
   return null;
 }
 
@@ -46,10 +50,10 @@ export function backupProblem(status: BackupStatus): string | null {
  * a secret's value.
  */
 export function secretsNote(platform: string | undefined): string {
-  const without = "Without JWT_SECRET, a restored Crewtavo can't read its connected apps, the owner's key file stops working, and links already sent to clients stop opening; without POSTGRES_PASSWORD, the services can't sign in to a database volume you kept.";
+  const without = t("Without JWT_SECRET, a restored Crewtavo can't read its connected apps, the owner's key file stops working, and links already sent to clients stop opening; without POSTGRES_PASSWORD, the services can't sign in to a database volume you kept.");
   return platform === "railway"
-    ? `Save JWT_SECRET (and ENCRYPTION_KEY, if you set one) and POSTGRES_PASSWORD somewhere outside Railway, such as a password manager. ${without} In Railway they're under Variables: JWT_SECRET and ENCRYPTION_KEY on the crewtavo service, POSTGRES_PASSWORD on db.`
-    : `Save a copy of the .env.instance file somewhere off this server. It holds JWT_SECRET and POSTGRES_PASSWORD (and ENCRYPTION_KEY, if you set one). ${without}`;
+    ? t("Save JWT_SECRET (and ENCRYPTION_KEY, if you set one) and POSTGRES_PASSWORD somewhere outside Railway, such as a password manager. {without} In Railway they're under Variables: JWT_SECRET and ENCRYPTION_KEY on the crewtavo service, POSTGRES_PASSWORD on db.", { without })
+    : t("Save a copy of the .env.instance file somewhere off this server. It holds JWT_SECRET and POSTGRES_PASSWORD (and ENCRYPTION_KEY, if you set one). {without}", { without });
 }
 
 export function BackupsCard() {
@@ -86,23 +90,23 @@ export function BackupsCard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
 
-  const place = session.config.platform === "railway" ? "the same Railway project as Crewtavo" : "the same server as Crewtavo";
+  const place = session.config.platform === "railway" ? t("the same Railway project as Crewtavo") : t("the same server as Crewtavo");
   const s = status.data;
   const problem = s ? backupProblem(s) : null;
   return (
-    <Section level={3} title="Database backups" action={s?.available ? <StatusPill tone={problem ? "danger" : s.lastGoodAt ? "good" : "muted"} label={problem ? "Needs a look" : s.lastGoodAt ? "Working" : "None yet"} /> : undefined}>
+    <Section level={3} title={t("Database backups")} action={s?.available ? <StatusPill tone={problem ? "danger" : s.lastGoodAt ? "good" : "muted"} label={problem ? t("Needs a look") : s.lastGoodAt ? t("Working") : t("None yet")} /> : undefined}>
       <div className="set-stack">
         <p className="set-note">
-          Every night Crewtavo saves a copy of its whole database: clients, quotes, jobs, invoices, payments, the team and everyone&apos;s sign-in. It keeps the last {BACKUP_KEEP.daily} days and the last {BACKUP_KEEP.weekly} weeks. A backup is what a new Crewtavo is restored from if this one is ever lost.
+          {t("Every night Crewtavo saves a copy of its whole database: clients, quotes, jobs, invoices, payments, the team and everyone's sign-in. It keeps the last {daily} days and the last {weekly} weeks. A backup is what a new Crewtavo is restored from if this one is ever lost.", { daily: BACKUP_KEEP.daily, weekly: BACKUP_KEEP.weekly })}
         </p>
-        {s && !s.available && <p className="set-note">{s.unavailable}</p>}
+        {s && !s.available && <p className="set-note">{translateError(t.locale, s.unavailable ?? "")}</p>}
         {s?.available && <span className="set-figure">{backupLine(s)}</span>}
         {problem && <div className="callout callout-danger" role="alert"><Icon name="alert" size={16} /><div className="grow">{problem}</div></div>}
         <ul className="app-steps">
-          <li><strong>Photos and files aren&apos;t in it.</strong> Visit photos, receipts, plans and documents are only covered if the files volume or bucket is backed up separately. A restore without them shows them as missing.</li>
-          <li><strong>Download one now and then.</strong> The backups are kept on {place}, so if that&apos;s lost, they go with it. A backup you&apos;ve downloaded and put somewhere else is your copy.</li>
+          <li><T text="<strong>Photos and files aren't in it.</strong> Visit photos, receipts, plans and documents are only covered if the files volume or bucket is backed up separately. A restore without them shows them as missing." strong={(s) => <strong>{s}</strong>} /></li>
+          <li><T text="<strong>Download one now and then.</strong> The backups are kept on {place}, so if that's lost, they go with it. A backup you've downloaded and put somewhere else is your copy." strong={(s) => <strong>{s}</strong>} place={place} /></li>
         </ul>
-        <p className="set-note"><strong>Keep your secrets with it.</strong> {secretsNote(session.config.platform)}</p>
+        <p className="set-note"><strong>{t("Keep your secrets with it.")}</strong> {secretsNote(session.config.platform)}</p>
         {s?.available && (
           <form
             className={styles.backupForm}
@@ -111,20 +115,20 @@ export function BackupsCard() {
               show.mutate();
             }}
           >
-            <Field label="Your Crewtavo password" hint={PASSWORD_HINT}>
+            <Field label={t("Your Crewtavo password")} hint={t(PASSWORD_HINT)}>
               <input className="input" type="password" value={password} onChange={(e) => { setPassword(e.target.value); show.reset(); backUp.reset(); download.reset(); }} autoComplete="current-password" maxLength={200} />
             </Field>
             <FormError error={show.error ?? backUp.error ?? download.error} />
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              <Button type="submit" disabled={!password} loading={show.isPending}>{list ? "Refresh the list" : "Show backups"}</Button>
+              <Button type="submit" disabled={!password} loading={show.isPending}>{list ? t("Refresh the list") : t("Show backups")}</Button>
               <Button variant="ghost" icon="download" disabled={!password || running} loading={backUp.isPending || running} slowHint={false} onClick={() => backUp.mutate()}>
-                {running ? "Making a backup…" : "Back up now"}
+                {running ? t("Making a backup…") : t("Back up now")}
               </Button>
             </div>
           </form>
         )}
         {list && <BackupList backups={list} busy={download.isPending ? download.variables?.id ?? null : null} onDownload={(b) => download.mutate(b)} />}
-        <p className="set-note">A backup holds everything, pay rates and clients&apos; details included, so keep a downloaded one somewhere safe. Restoring one into a new Crewtavo is in docs/deploy.md, under Restoring a backup.</p>
+        <p className="set-note">{t("A backup holds everything, pay rates and clients' details included, so keep a downloaded one somewhere safe. Restoring one into a new Crewtavo is in docs/deploy.md, under Restoring a backup.")}</p>
       </div>
     </Section>
   );
@@ -132,16 +136,16 @@ export function BackupsCard() {
 
 /** The backups there are, newest first: when, how big, and whether each worked. */
 export function BackupList({ backups, busy, onDownload }: { backups: BackupEntry[]; busy: string | null; onDownload: (backup: BackupEntry) => void }) {
-  if (!backups.length) return <EmptyState inline title="No backups yet" />;
+  if (!backups.length) return <EmptyState inline title={t("No backups yet")} />;
   return (
     <ul className={`rel ${styles.backups}`} role="list">
       {backups.map((b) => (
         <RelatedRow
           key={b.id}
           lead={<span className="rel-icon" data-tone={b.status === "ok" ? "good" : b.status === "running" ? undefined : "danger"}><Icon name={b.status === "ok" ? "check" : b.status === "running" ? "clock" : "alert"} size={15} /></span>}
-          title={`${formatDateTime(b.startedAt)}${b.kind === "manual" ? " (made by hand)" : ""}`}
-          sub={b.status === "ok" ? `Good, ${formatBytes(b.bytes ?? 0)}` : b.status === "running" ? "Being made…" : `Didn't work. ${b.error ?? ""}`}
-          actions={b.status === "ok" && <Button size="sm" icon="download" loading={busy === b.id} slowHint={false} onClick={() => onDownload(b)}>Download</Button>}
+          title={b.kind === "manual" ? t("{date} (made by hand)", { date: formatDateTime(b.startedAt) }) : formatDateTime(b.startedAt)}
+          sub={b.status === "ok" ? t("Good, {size}", { size: formatBytes(b.bytes ?? 0) }) : b.status === "running" ? t("Being made…") : t("Didn't work. {error}", { error: translateError(t.locale, b.error ?? "") })}
+          actions={b.status === "ok" && <Button size="sm" icon="download" loading={busy === b.id} slowHint={false} onClick={() => onDownload(b)}>{t("Download")}</Button>}
         />
       ))}
     </ul>

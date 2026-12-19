@@ -16,6 +16,7 @@ import { BackupsCard } from "./BackupsCard";
 import { exportEverything } from "./exportData";
 import { ImportJobberDialog } from "./ImportJobberDialog";
 import { UsageReports } from "./UsageReports";
+import { T, t } from "@/lib/i18n";
 
 export function DataSettings() {
   const session = useSession();
@@ -25,14 +26,14 @@ export function DataSettings() {
   const download = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
-      const task = startTask({ label: "Downloading your data", detail: "Getting ready…" });
+      const task = startTask({ label: t("Downloading your data"), detail: t("Getting ready…") });
       try {
         const { name, blob } = await exportEverything(session, (what) => {
           setStep(what);
-          task.rename("Downloading your data", what);
+          task.rename(t("Downloading your data"), what);
         });
         downloadBlob(name, blob);
-        task.done("Your data is downloaded");
+        task.done(t("Your data is downloaded"));
       } catch (error) {
         task.fail(errorMessage(error));
         throw error;
@@ -43,40 +44,40 @@ export function DataSettings() {
 
   return (
     <>
-      <Section level={3} title="Coming from Jobber?">
+      <Section level={3} title={t("Coming from Jobber?")}>
         <div className="set-stack">
           <p className="set-note">
-            Bring over what&apos;s still open there: quotes waiting on clients, unpaid invoices with their balance, and active one-off and recurring jobs. Your clients can come with them. Nothing is sent to clients or charged.
+            {t("Bring over what's still open there: quotes waiting on clients, unpaid invoices with their balance, and active one-off and recurring jobs. Your clients can come with them. Nothing is sent to clients or charged.")}
           </p>
-          <Button icon="upload" onClick={() => setImporting(true)}>Bring in your Jobber work</Button>
+          <Button icon="upload" onClick={() => setImporting(true)}>{t("Bring in your Jobber work")}</Button>
         </div>
         {importing && <ImportJobberDialog onClose={() => setImporting(false)} />}
       </Section>
-      <Section level={3} title="Download all your data">
+      <Section level={3} title={t("Download all your data")}>
         <div className="set-stack">
           <p className="set-note">
-            Everything {session.company.name} keeps in Crewtavo, as one .zip file. Keep it as a copy, or take it to another app. It opens on any computer, with nothing to install.
+            {t("Everything {company} keeps in Crewtavo, as one .zip file. Keep it as a copy, or take it to another app. It opens on any computer, with nothing to install.", { company: session.company.name })}
           </p>
           <ul className="app-steps">
-            <li><strong>Spreadsheets</strong> of clients, properties, requests, quotes, jobs, visits, invoices, payments, expenses, the price list, the team, timesheets and equipment, for Excel, Google Sheets or another app&apos;s import.</li>
-            <li><strong>Files ready for Jobber</strong>: clients, quotes, jobs and invoices laid out the way Jobber&apos;s imports read them, with the steps to bring them in.</li>
+            <li><T text="<strong>Spreadsheets</strong> of clients, properties, requests, quotes, jobs, visits, invoices, payments, expenses, the price list, the team, timesheets and equipment, for Excel, Google Sheets or another app's import." strong={(s) => <strong>{s}</strong>} /></li>
+            <li><T text="<strong>Files ready for Jobber</strong>: clients, quotes, jobs and invoices laid out the way Jobber's imports read them, with the steps to bring them in." strong={(s) => <strong>{s}</strong>} /></li>
           </ul>
-          <p className="set-note">Photos, signed documents and messages aren&apos;t in it yet. It includes pay rates and subcontractors&apos; details, so keep it somewhere safe.</p>
+          <p className="set-note">{t("Photos, signed documents and messages aren't in it yet. It includes pay rates and subcontractors' details, so keep it somewhere safe.")}</p>
           <Button variant="primary" icon="download" loading={download.isPending} slowHint={false} onClick={() => download.mutate()}>
-            {download.isPending ? step ?? "Getting ready…" : "Download all your data"}
+            {download.isPending ? step ?? t("Getting ready…") : t("Download all your data")}
           </Button>
         </div>
       </Section>
       <BackupsCard />
-      <Section level={3} title="Moving to Jobber">
+      <Section level={3} title={t("Moving to Jobber")}>
         <div className="set-stack">
           <ol className="app-steps">
-            <li>Download your data and unzip it.</li>
-            <li>Open the jobber folder and read its READ ME.</li>
-            <li>In Jobber, as an admin, import the files in their numbered order: clients, then quotes, jobs and invoices.</li>
+            <li>{t("Download your data and unzip it.")}</li>
+            <li>{t("Open the jobber folder and read its READ ME.")}</li>
+            <li>{t("In Jobber, as an admin, import the files in their numbered order: clients, then quotes, jobs and invoices.")}</li>
           </ol>
           <p className="set-note">
-            Jobber&apos;s imports don&apos;t take payments, a job&apos;s line items, or lost quotes. The READ ME says what comes in differently, and the spreadsheets keep all of it.
+            {t("Jobber's imports don't take payments, a job's line items, or lost quotes. The READ ME says what comes in differently, and the spreadsheets keep all of it.")}
           </p>
         </div>
       </Section>

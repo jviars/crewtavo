@@ -50,6 +50,10 @@ export const COVERED = [
   // The settings a one-person business opens (company, payments, price list, document style, contract terms, schedule,
   // client notifications, email, calendars), with their frame. The rest of Settings is the office's, for later.
   ...["CompanySettings.tsx", "CompanyLogo.tsx", "OwnLetterhead.tsx", "TemplateSettings.tsx", "ContractSettings.tsx", "SignatureCard.tsx", "PriceList.tsx", "ImportPriceList.tsx", "QuoteSettings.tsx", "NextNumberSettings.tsx", "nextNumbers.ts", "EmailSettings.tsx", "ConnectEmailHint.tsx", "PaymentSettings.tsx", "StripeCards.tsx", "ClientNotificationSettings.tsx", "clientNotifications.ts", "JobCostSettings.tsx", "VisitNotices.tsx", "ScheduleSettings.tsx", "CalendarSettings.tsx", "SettingsPage.tsx", "SettingsKit.tsx", "sections.ts"].map((f) => `apps/web/src/features/settings/${f}`),
+  // The server-ward settings: the web address, hosting with the files move, storage limits, and the
+  // data tab (backups, the export, the Jobber import, usage reports). RailwayConnect is also what
+  // the setup screens show.
+  ...["WebAddressSettings.tsx", "HostingSettings.tsx", "RailwayConnect.tsx", "StorageSettings.tsx", "storage.ts", "DataSettings.tsx", "exportData.ts", "BackupsCard.tsx", "ImportJobberDialog.tsx", "importJobber.ts", "UsageReports.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
   // The Plans and files, Drawings and Photos cards on a client, request, quote, job and invoice page.
   ...["plans/PlansCard.tsx", "plans/planUploads.ts", "measure/drawings.tsx", "files/PhotosCard.tsx"].map((f) => `apps/web/src/features/${f}`),
   // The field app.

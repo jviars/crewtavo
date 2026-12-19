@@ -10,6 +10,7 @@
  */
 import type { NoticeGroup, PatternTable } from "../patterns";
 import { ACTIVITY_WORDS, ASSISTANT_TEAM_BODIES } from "./activity";
+import { HOSTING_WARNING_BODIES, HOSTING_WARNING_TITLES } from "./errors";
 
 /** One change to someone's schedule: a notification's title when it's the only one, and a line of its body. */
 const SCHEDULE_LINES: PatternTable = [
@@ -576,7 +577,53 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
     ],
   },
 
+  // Railway's warnings about the trial, the plan, usage and storage filling up (services/hosting.ts,
+  // services/storageUsage.ts), the backup warnings owners hear (services/backups.ts warnOwners), and
+  // the links paused for sending too much (lib/linkBudget.ts). The warnings' own shapes are shared
+  // with the errors table, since the settings screens show the same sentences inline.
+  {
+    kind: "hosting",
+    from: [],
+    titles: [
+      ...HOSTING_WARNING_TITLES,
+      ["Last night's database backup didn't work", "El respaldo de la base de datos de anoche no funcionó"],
+      ["Crewtavo hasn't backed up its database for over two days", "Crewtavo no ha respaldado su base de datos en más de dos días"],
+      ["A shared guide's pictures are paused for the day", "Las imágenes de una guía compartida están en pausa por hoy"],
+      ["A quote's map drawings are paused for the day", "Los dibujos del mapa de una cotización están en pausa por hoy"],
+      ["An invoice's map drawings are paused for the day", "Los dibujos del mapa de una factura están en pausa por hoy"],
+      ["A client's visit photos are paused for the day", "Las fotos de visitas de un cliente están en pausa por hoy"],
+    ],
+    bodies: [
+      ...HOSTING_WARNING_BODIES,
+      // The reason itself is technical and stays as it was written; the date is rewritten by its capture.
+      ["{error} Crewtavo tries again tomorrow night. Your last good backup is from {longdate}. Settings → Your data has Back up now.", "{error} Crewtavo lo intenta de nuevo mañana en la noche. Tu último respaldo bueno es del {longdate}. Configuración → Tus datos tiene Respaldar ahora."],
+      ["{error} Crewtavo tries again tomorrow night. There's no good backup yet. Settings → Your data has Back up now.", "{error} Crewtavo lo intenta de nuevo mañana en la noche. Todavía no hay ningún respaldo bueno. Configuración → Tus datos tiene Respaldar ahora."],
+      ["The last good backup is from {longdate}. Open Settings → Your data to see why, and press Back up now.", "El último respaldo bueno es del {longdate}. Abre Configuración → Tus datos para ver por qué, y presiona Respaldar ahora."],
+      ["No backup has worked yet. Open Settings → Your data to see why, and press Back up now.", "Ningún respaldo ha funcionado todavía. Abre Configuración → Tus datos para ver por qué, y presiona Respaldar ahora."],
+      // A paused link: its own title passes through as written inside the quotes.
+      ["The link to “{title}” has sent a lot of pictures in the last day, far more than people reading it need, so its pictures are paused until tomorrow; its words still show. If the link went somewhere it shouldn't, make a new one from the guide's Share.", "El enlace a “{title}” ha enviado muchas imágenes en el último día, muchas más de las que necesita quien lo lee, así que sus imágenes están en pausa hasta mañana; el texto sí se muestra. Si el enlace fue a donde no debía, crea uno nuevo desde Compartir en la guía."],
+      ["The Client Hub link to this quote has sent its map drawings far more times in the last day than a client looks at them, so they're paused until tomorrow; the quote itself still opens. If the link went somewhere it shouldn't, reset the client's links from their page.", "El enlace del portal del cliente a esta cotización ha enviado sus dibujos del mapa muchas más veces en el último día de las que un cliente los mira, así que están en pausa hasta mañana; la cotización sí abre. Si el enlace fue a donde no debía, restablece los enlaces del cliente desde su página."],
+      ["The Client Hub link to this invoice has sent its map drawings far more times in the last day than a client looks at them, so they're paused until tomorrow; the invoice itself still opens. If the link went somewhere it shouldn't, reset the client's links from their page.", "El enlace del portal del cliente a esta factura ha enviado sus dibujos del mapa muchas más veces en el último día de las que un cliente los mira, así que están en pausa hasta mañana; la factura sí abre. Si el enlace fue a donde no debía, restablece los enlaces del cliente desde su página."],
+      ["The Client Hub link to this client's account has sent their visit photos far more times in the last day than a client looks at them, so they're paused until tomorrow; the account itself still opens. If the link went somewhere it shouldn't, reset the client's links from their page.", "El enlace del portal del cliente a la cuenta de este cliente ha enviado sus fotos de visitas muchas más veces en el último día de las que un cliente las mira, así que están en pausa hasta mañana; la cuenta sí abre. Si el enlace fue a donde no debía, restablece los enlaces del cliente desde su página."],
+    ],
+  },
+
+  // One-off things the team is told once (services/address.ts announce, services/senderAddress.ts):
+  // the address a switch moved to passes through as written.
+  {
+    kind: "info",
+    from: [],
+    titles: [
+      ["Crewtavo is now at {domain}", "Crewtavo ahora está en {domain}"],
+      ["Marketing emails are waiting for your company's address", "Los correos de marketing esperan la dirección de tu empresa"],
+    ],
+    bodies: [
+      ["Links in emails, quotes and invoices use {url} from now on.", "Los enlaces en correos, cotizaciones y facturas usan {url} de ahora en adelante."],
+      ["Campaigns, review asks and referral asks by email have to show your postal address, and yours isn't filled in, so they aren't going out. Add it in Settings → Company (a PO box is fine) and they'll go again by themselves.", "Las campañas y las peticiones de reseñas y referidos por correo tienen que mostrar tu dirección postal, y la tuya no está llenada, así que no están saliendo. Agrégala en Configuración → Empresa (un apartado postal sirve) y volverán a salir solas."],
+    ],
+  },
 ];
+
 
 /** Words the database drops into those sentences (private.sub_document_words, equipment meters). */
 export const NOTICE_WORDS: Record<string, string> = {
@@ -604,6 +651,13 @@ export const NOTICE_WORDS: Record<string, string> = {
   paperwork: "documento",
   // A role's name in an assistant's change to the team (private.assistant_team_notice)
   ...ACTIVITY_WORDS,
+  // A Railway service in a volume-full warning (services/hosting.ts): a genitive phrase, since the
+  // title reads "El almacenamiento … tiene el 92% ocupado".
+  "The app": "de la aplicación",
+  Database: "de la base de datos",
+  "Photos and files": "de las fotos y los archivos",
+  "Sign-in": "del inicio de sesión",
+  "Data access": "del acceso a datos",
   // Months: in a database error (create_invoice_for_job) and the invoice reminders
   January: "enero",
   February: "febrero",

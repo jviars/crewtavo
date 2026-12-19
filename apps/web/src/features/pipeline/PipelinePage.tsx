@@ -318,7 +318,7 @@ export function PipelinePage() {
           {/* Not a row of $0s over an empty pipeline with nothing won or lost lately. */}
           {(cards.length > 0 || winRate !== null) && (
             <StatStrip label={t("Sales totals")} className="pipe-stats">
-              <Stat label={t("Open quotes")} value={formatMoney(openValue)} note={[quoteCount > 0 && t.plural(quoteCount, { one: "{count} quote", other: "{count} quotes" }), cards.length > quoteCount && t.plural(cards.length - quoteCount, { one: "{count} request", other: "{count} requests" })].filter(Boolean).join(" · ") || undefined} />
+              <Stat label={t("Open quotes", { context: "noun" })} value={formatMoney(openValue)} note={[quoteCount > 0 && t.plural(quoteCount, { one: "{count} quote", other: "{count} quotes" }), cards.length > quoteCount && t.plural(cards.length - quoteCount, { one: "{count} request", other: "{count} requests" })].filter(Boolean).join(" · ") || undefined} />
               <Stat label={t("Won")} value={formatMoney(data.data.won.value)} note={t.plural(data.data.won.count, { one: "{count} job · last 30 days", other: "{count} jobs · last 30 days" })} />
               <Stat label={t("Lost")} value={formatMoney(data.data.lost.value)} note={t.plural(data.data.lost.count, { one: "{count} quote · last 30 days", other: "{count} quotes · last 30 days" })} />
               {winRate !== null && <Stat label={t("Win rate")} value={`${winRate}%`} note={t("Last 30 days")} />}

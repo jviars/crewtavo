@@ -13,13 +13,13 @@
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { fileSettings, formatBytes, GB, isVideoRefusal, MOST_DOLLARS, STORAGE_WARN_AT, storageMonthlyCost, type FileSettings, type StorageLimitMode } from "@crewtavo/core/storage";
 import type { RailwayPlan, StorageBackend } from "@crewtavo/core/hosting";
-import type { Role } from "@crewtavo/core/roles";
+import { ROLE_LABELS, type Role } from "@crewtavo/core/roles";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, supabase, unwrap } from "@/lib/api";
 import { isStorageFull, type ApiError } from "@/lib/errors";
 import { isAbort } from "@/lib/resumable";
-import { getLocale, t } from "@/lib/i18n";
+import { getLocale, msg, t } from "@/lib/i18n";
 import { can, hasRole, isSub, useSession, type Session } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { loadSettings, mergeSettings } from "@/lib/companySettings";
@@ -189,32 +189,33 @@ export async function setAllowance(companyId: string, target: AllowanceTarget, b
 
 /** What each folder holds, as people know it. */
 const AREAS: Record<string, string> = {
-  plans: "Drive and plan files",
-  visit: "Visit photos",
-  quote: "Quote photos",
-  subs: "Sub paperwork",
-  receipts: "Receipts",
-  applicants: "Résumés",
-  kb: "Guide covers",
-  equipment: "Equipment photos",
-  tickets: "Ticket photos",
-  chat: "Chat",
-  measurements: "Measure pictures",
-  avatars: "Profile photos",
-  logo: "Your logo",
-  letterhead: "Letterheads",
-  packages: "Package pictures",
-  services: "Price list pictures",
-  trash: "The Trash",
-  other: "Other files",
+  plans: msg("Drive and plan files"),
+  visit: msg("Visit photos"),
+  quote: msg("Quote photos"),
+  subs: msg("Sub paperwork"),
+  receipts: msg("Receipts"),
+  applicants: msg("Résumés"),
+  kb: msg("Guide covers"),
+  equipment: msg("Equipment photos"),
+  tickets: msg("Ticket photos"),
+  chat: msg("Chat"),
+  measurements: msg("Measure pictures"),
+  avatars: msg("Profile photos"),
+  logo: msg("Your logo"),
+  letterhead: msg("Letterheads"),
+  packages: msg("Package pictures"),
+  showcases: msg("Showcase photos"),
+  services: msg("Price list pictures"),
+  trash: msg("The Trash"),
+  other: msg("Other files"),
 };
 
 /** A folder's name for people: "Visit photos"; one Crewtavo doesn't know by its own name. */
 export function areaLabel(area: string): string {
   const known = AREAS[area];
-  if (known) return known;
+  if (known) return t(known);
   const words = area.replace(/[_-]+/g, " ").trim();
-  return words ? words[0].toUpperCase() + words.slice(1) : "Other files";
+  return words ? words[0].toUpperCase() + words.slice(1) : t("Other files");
 }
 
 /** How full a limit is, 0 and up (over 1 past it); null with no limit. */
@@ -248,10 +249,10 @@ const MOST_GB = 10_000_000;
 /** What's typed in a GB field as bytes; a sentence when it isn't a size. */
 export function parseGb(text: string): { bytes: number } | { problem: string } {
   const clean = text.replace(/[\s,]/g, "").replace(/gb$/i, "");
-  if (!clean) return { problem: "Enter a size in GB." };
+  if (!clean) return { problem: t("Enter a size in GB.") };
   const gb = Number(clean);
-  if (!Number.isFinite(gb) || gb <= 0) return { problem: "Enter a size in GB, more than 0." };
-  if (gb > MOST_GB) return { problem: "That's more than any storage holds. Enter a smaller size." };
+  if (!Number.isFinite(gb) || gb <= 0) return { problem: t("Enter a size in GB, more than 0.") };
+  if (gb > MOST_GB) return { problem: t("That's more than any storage holds. Enter a smaller size.") };
   return { bytes: Math.max(1, Math.round(gb * GB)) };
 }
 
@@ -266,10 +267,10 @@ export const dollarsField = (n: number | null | undefined) => (n && n > 0 ? Stri
 /** What's typed in a dollars field, to the cent; a sentence when it isn't an amount. */
 export function parseDollars(text: string): { dollars: number } | { problem: string } {
   const clean = text.replace(/[\s,$]/g, "");
-  if (!clean) return { problem: "Enter what files may cost a month." };
+  if (!clean) return { problem: t("Enter what files may cost a month.") };
   const amount = Math.round(Number(clean) * 100) / 100;
-  if (!Number.isFinite(amount) || amount <= 0) return { problem: "Enter an amount of more than $0." };
-  if (amount > MOST_DOLLARS) return { problem: `A monthly amount can be ${usd(MOST_DOLLARS)} at most.` };
+  if (!Number.isFinite(amount) || amount <= 0) return { problem: t("Enter an amount of more than $0.") };
+  if (amount > MOST_DOLLARS) return { problem: t("A monthly amount can be {amount} at most.", { amount: usd(MOST_DOLLARS) }) };
   return { dollars: amount };
 }
 /** A per-GB price: "$0.015". */
@@ -278,16 +279,38 @@ export const pricePerGb = (price: number) => new Intl.NumberFormat("en-US", { st
 /** "about $0.68 a month", "under a cent a month". */
 export function monthly(bytes: number, pricePerGbMonth: number): string {
   const cost = storageMonthlyCost(bytes, pricePerGbMonth);
-  return cost >= 0.01 ? `about ${dollars.format(cost)} a month` : "under a cent a month";
+  return cost >= 0.01 ? t("about {cost} a month", { cost: dollars.format(cost) }) : t("under a cent a month");
 }
 
 /** What a person's limit says in a list: "10 GB" and where it's from, or none. */
 export function limitText(p: Pick<StoragePerson, "role" | "limit_bytes" | "limit_source" | "user_id">): { size: string; source: string | null } {
-  if (p.role === "owner") return { size: "Not limited", source: "Owners never are" };
+  if (p.role === "owner") return { size: t("Not limited"), source: t("Owners never are") };
   if (!p.user_id) return { size: "—", source: null };
-  if (!p.role) return { size: "—", source: "No longer on the team" };
-  if (!p.limit_bytes) return { size: "No limit", source: null };
-  return { size: formatBytes(p.limit_bytes), source: p.limit_source === "role" ? "From their role" : "Their own" };
+  if (!p.role) return { size: "—", source: t("No longer on the team") };
+  if (!p.limit_bytes) return { size: t("No limit"), source: null };
+  return { size: formatBytes(p.limit_bytes), source: p.limit_source === "role" ? t("From their role") : t("Their own") };
+}
+
+/**
+ * A person's name as the database's storage_overview writes it: real names and emails as they are,
+ * but its three stand-ins in words ("Someone", "Someone no longer on the team", "Uploaded by
+ * Crewtavo" when nobody in particular added the files), which translate like any other words.
+ */
+export function dbPersonName(userId: string | null, name: string): string {
+  if (userId === null) return t("Uploaded by Crewtavo");
+  if (name === "Someone no longer on the team") return t("Someone no longer on the team");
+  if (name === "Someone") return t("Someone");
+  return name;
+}
+
+/**
+ * A role's name in the people list: a custom role's is as the company typed it, but a built-in
+ * level's is the database's English label (storage_level_label), which translates. A custom role
+ * typed exactly as a level's label reads as that label, as a typed document line does (es/lines.ts).
+ */
+const LEVEL_LABELS = new Set(Object.values(ROLE_LABELS));
+export function dbRoleName(roleName: string): string {
+  return LEVEL_LABELS.has(roleName) ? t(roleName) : roleName;
 }
 
 /** Someone an owner can give a limit of their own: on the team now, and not an owner or a sub (whose uploads are never refused). */

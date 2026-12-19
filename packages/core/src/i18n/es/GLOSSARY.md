@@ -603,3 +603,29 @@ does. PDFs of orders are business documents for the supplier and stay as they ar
 | Owed (to a sub) | Por pagar | "Nada pendiente" for nothing owed |
 | Mark paid | Marcar como pagado | Crewtavo records the payment; it never sends money |
 | Exempt (from workers' comp) | Exento | |
+
+## Chunk 7a: web address, hosting, storage, backups and data
+
+Owner-and-admin screens about the server itself, so tú. Railway's own words — plan names (Trial,
+Free, Hobby, Pro), bucket, service, volume as a thing in Railway's screens — keep Railway's English
+where Railway's screens are what the owner is looking at; the volume as a thing talked about is "el
+volumen". DNS providers' control names (Add record, Host, Value) stay English inside translated
+sentences, since the provider's screen is in English.
+
+| English | Spanish | Note |
+| --- | --- | --- |
+| Backup (of the database) | Respaldo | The verb is "respaldar": "Respaldar ahora" |
+| Bucket (Railway's) | Bucket | Stays English, as Railway's screens name it |
+| Volume (Railway's) | Volumen | "el volumen se llena" |
+| Trial (Railway's) | Prueba | "tu prueba de Railway" |
+| Usage (what Railway bills) | Uso | "$5 de uso" |
+| Domain | Dominio | |
+| DNS record | Registro DNS | "registro" alone once established; CNAME/TXT/A stay as they are |
+| DNS provider | Proveedor de DNS | |
+| Certificate (HTTPS) | Certificado | |
+| Web address | Dirección web | Already in the main table |
+| Hosting | Alojamiento | Already in the main table: "Configuración → Alojamiento" |
+| Move (files to a bucket) | Mover | Back is "mover de vuelta", "la vuelta" once established |
+| Bring in (imported records) | Traer | The import's verb: "{count} por traer", "Traerlo" |
+| Left out (of an import) | Se quedan fuera | |
+| Trip charge | Cargo por traslado | Already in the main table; not "cargo por viaje" |

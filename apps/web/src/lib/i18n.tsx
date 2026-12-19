@@ -313,7 +313,7 @@ export function BeforeApp() {
 }
 
 /** The Settings tabs (`?tab=`) still in English: the rest of the office's. Every other tab, the unknown ones too (they open Company or Profile), is in Spanish. */
-const ENGLISH_SETTINGS = new Set(["address", "hosting", "storage", "team", "roles", "crews", "sales-areas", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "data", "license"]);
+const ENGLISH_SETTINGS = new Set(["team", "roles", "crews", "sales-areas", "custom-fields", "checklists", "weather", "assistants", "api", "maps", "license"]);
 
 /**
  * Whether a screen is in Spanish for someone using it: their day and visits, chat, reading guides,

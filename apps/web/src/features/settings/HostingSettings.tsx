@@ -19,6 +19,7 @@
  */
 import type { AddressOverview } from "@crewtavo/core/address";
 import {
+  FILES_BUCKET,
   RAILWAY_PLANS,
   RAILWAY_TRIAL,
   serviceLabel,
@@ -31,6 +32,7 @@ import {
   type StorageMove,
   type StorageOverview,
 } from "@crewtavo/core/hosting";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -45,12 +47,17 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import { formatDate, formatTime } from "@/lib/format";
 import { useSession, type Session } from "@/lib/session";
 import { RailwayConnect } from "./RailwayConnect";
 import { bucketTipDismissed, dismissBucketTip, managesStorage, STORAGE_SETTINGS } from "./storage";
 import { ExternalButton, RailwayAccess, useRailwayReturn, WEB_ADDRESS_KEY } from "./WebAddressSettings";
 import styles from "./HostingSettings.module.css";
 import { mergeSettings } from "@/lib/companySettings";
+import { msg, T, t } from "@/lib/i18n";
+
+const RAILWAY_SET_LIMITS = "Set Usage Limits"; // i18n-ignore: Railway's own button
+const RAILWAY_HARD_LIMIT = "Hard limit"; // i18n-ignore: Railway's own words
 
 export const HOSTING_KEY = ["hosting"];
 export const FILES_STORAGE_KEY = ["hosting", "files-storage"];
@@ -59,9 +66,9 @@ export const FILES_STORAGE_KEY = ["hosting", "files-storage"];
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const usd = (n: number) => dollars.format(n);
 /** The month's start and end are midnight UTC. */
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+const day = (iso: string) => formatDate(iso, { month: "short", day: "numeric", timeZone: "UTC" });
 const gb = (n: number) => `${Number(n.toFixed(n < 10 ? 2 : 1))} GB`;
-const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+const days = (n: number) => t.plural(n, { one: "{count} day", other: "{count} days" });
 
 export function HostingSettings() {
   const session = useSession();
@@ -83,17 +90,17 @@ export function HostingSettings() {
   });
   useRailwayReturn();
 
-  if (address.isPending) return <Loading label="Loading hosting"><SectionSkeleton rows={4} /></Loading>;
+  if (address.isPending) return <Loading label={t("Loading hosting")}><SectionSkeleton rows={4} /></Loading>;
   if (!address.data) return <ErrorState error={address.error} onRetry={() => address.refetch()} />;
-  if (!railway) return <EmptyState inline icon="cloud" title="Nothing to show here">This Crewtavo doesn't run on Railway, so there's nothing to show here.</EmptyState>;
+  if (!railway) return <EmptyState inline icon="cloud" title={t("Nothing to show here")}>{t("This Crewtavo doesn't run on Railway, so there's nothing to show here.")}</EmptyState>;
   if (!connected) {
     return (
-      <Section level={3} title={railway.error ? "Connect Railway again" : "Connect Railway"}>
+      <Section level={3} title={railway.error ? t("Connect Railway again") : t("Connect Railway")}>
         <RailwayConnect railway={railway} returnTo="hosting" />
       </Section>
     );
   }
-  if (hosting.isPending) return <Loading label="Loading what Railway charges"><div className="settings-body"><SectionSkeleton rows={3} /><SectionSkeleton rows={4} /></div></Loading>;
+  if (hosting.isPending) return <Loading label={t("Loading what Railway charges")}><div className="settings-body"><SectionSkeleton rows={3} /><SectionSkeleton rows={4} /></div></Loading>;
   if (!hosting.data) return <ErrorState error={hosting.error} onRetry={() => hosting.refetch()} />;
 
   const o = hosting.data;
@@ -112,11 +119,10 @@ export function HostingSettings() {
       <Plan o={o} />
       <div className={styles.footer}>
         <span className={styles.footerText}>
-          From Railway, {new Date(o.checkedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}. Crewtavo works out the cost at Railway's prices, so these are close estimates;
-          Railway's bill is the final word.
+          {t("From Railway, {time}. Crewtavo works out the cost at Railway's prices, so these are close estimates; Railway's bill is the final word.", { time: formatTime(o.checkedAt, undefined, { hour: "numeric", minute: "2-digit" }) })}
         </span>
-        <Button size="sm" variant="ghost" icon="refresh" loading={check.isPending} onClick={() => check.mutate()}>Check again</Button>
-        <ExternalButton href={o.links.usage}>Railway's usage page</ExternalButton>
+        <Button size="sm" variant="ghost" icon="refresh" loading={check.isPending} onClick={() => check.mutate()}>{t("Check again")}</Button>
+        <ExternalButton href={o.links.usage}>{t("Railway's usage page")}</ExternalButton>
       </div>
       <FormError error={check.error} />
       <RailwayAccess overview={address.data} />
@@ -125,8 +131,8 @@ export function HostingSettings() {
 }
 
 const ACTIONS: Record<Exclude<HostingWarning["action"], "files" | null>, { label: string; link: keyof HostingOverview["links"] }> = {
-  upgrade: { label: "Choose a plan on Railway", link: "upgrade" },
-  project: { label: "Open Railway", link: "project" },
+  upgrade: { label: msg("Choose a plan on Railway"), link: "upgrade" },
+  project: { label: msg("Open Railway"), link: "project" },
 };
 
 /** Files storage, further down this page. */
@@ -141,13 +147,13 @@ export function Warning({ warning, links, onAside, asiding }: { warning: Hosting
     <div className={`callout ${tone}`} role={warning.level === "urgent" ? "alert" : undefined}>
       <Icon name={warning.level === "tip" ? "info" : "alert"} size={16} />
       <div className="grow">
-        <div>{warning.title}</div>
-        <div>{warning.body}</div>
-        {href && action && <div style={{ marginTop: 10 }}><ExternalButton href={href} primary>{action.label}</ExternalButton></div>}
+        <div>{translateError(t.locale, warning.title)}</div>
+        <div>{translateError(t.locale, warning.body)}</div>
+        {href && action && <div style={{ marginTop: 10 }}><ExternalButton href={href} primary>{t(action.label)}</ExternalButton></div>}
         {(warning.action === "files" || onAside) && (
           <div className="row wrap" style={{ gap: 8, marginTop: 10 }}>
-            {warning.action === "files" && <Button size="sm" icon="cloud" onClick={toFilesStorage}>Go to Files storage</Button>}
-            {onAside && <Button size="sm" variant="ghost" loading={asiding} onClick={onAside}>Not now</Button>}
+            {warning.action === "files" && <Button size="sm" icon="cloud" onClick={toFilesStorage}>{t("Go to Files storage")}</Button>}
+            {onAside && <Button size="sm" variant="ghost" loading={asiding} onClick={onAside}>{t("Not now")}</Button>}
           </div>
         )}
       </div>
@@ -187,7 +193,7 @@ async function noteUsageLimit(session: Pick<Session, "company" | "userId">) {
 export function SpendingLimit({ o }: { o: HostingOverview }) {
   const session = useSession();
   const done = useMutation({
-    meta: { inline: true, success: () => "Noted. Thanks for setting it." },
+    meta: { inline: true, success: () => t("Noted. Thanks for setting it.") },
     mutationFn: () => noteUsageLimit(session),
     onSuccess: () => session.refresh(),
   });
@@ -196,21 +202,23 @@ export function SpendingLimit({ o }: { o: HostingOverview }) {
     <div className="callout callout-info">
       <Icon name="dollar" size={16} />
       <div className="grow stack-sm">
-        <div>Set a spending limit in Railway</div>
+        <div>{t("Set a spending limit in Railway")}</div>
         <span>
-          Crewtavo warns you when usage climbs, but only Railway can stop the bill: its hard limit takes your project offline once the month reaches an amount you choose, so nothing can run
-          it past that. Crewtavo can't set it for you, since it never sees your Railway billing.
+          {t("Crewtavo warns you when usage climbs, but only Railway can stop the bill: its hard limit takes your project offline once the month reaches an amount you choose, so nothing can run it past that. Crewtavo can't set it for you, since it never sees your Railway billing.")}
         </span>
         <ol className={styles.steps}>
-          <li>Open Railway's usage page and press <strong>Set Usage Limits</strong>.</li>
+          <li><T text="Open Railway's usage page and press {setLimits}." setLimits={<strong>{RAILWAY_SET_LIMITS}</strong>} /></li>
           <li>
-            Under compute usage, set a <strong>Hard limit</strong> well above a normal month, like ${suggestedLimit(o)}: Crewtavo stops too when it's reached. Railway's lowest is $10. Add an
-            email alert a little below it, if you like.
+            <T
+              text="Under compute usage, set a {hardLimit} well above a normal month, like ${amount}: Crewtavo stops too when it's reached. Railway's lowest is $10. Add an email alert a little below it, if you like."
+              hardLimit={<strong>{RAILWAY_HARD_LIMIT}</strong>}
+              amount={suggestedLimit(o)}
+            />
           </li>
         </ol>
         <div className="row wrap" style={{ gap: 8 }}>
-          <ExternalButton href={o.links.usage} primary>Set a limit on Railway</ExternalButton>
-          <Button size="sm" loading={done.isPending} onClick={() => done.mutate()}>I've set it</Button>
+          <ExternalButton href={o.links.usage} primary>{t("Set a limit on Railway")}</ExternalButton>
+          <Button size="sm" loading={done.isPending} onClick={() => done.mutate()}>{t("I've set it")}</Button>
         </div>
         <FormError error={done.error} />
       </div>
@@ -227,42 +235,55 @@ function Summary({ o }: { o: HostingOverview }) {
   const included = plan && o.plan !== "trial" ? plan.included : null;
   const over = included !== null && forecast !== null ? forecast - included : 0;
   return (
-    <Section level={3} title="This month" action={plan ? <StatusPill label={plan.name} tone={o.plan === "trial" || o.plan === "free" ? "pending" : "good"} /> : undefined}>
-      <p className="set-note">On Railway, so far, since {day(o.period.start)}</p>
+    <Section level={3} title={t("This month")} action={plan ? <StatusPill label={plan.name} tone={o.plan === "trial" || o.plan === "free" ? "pending" : "good"} /> : undefined}>
+      <p className="set-note">{t("On Railway, so far, since {date}", { date: day(o.period.start) })}</p>
       {!o.project ? (
-        <p className={`set-note ${styles.gap}`}>Railway didn't share this project's usage just now. Check again in a few minutes.</p>
+        <p className={`set-note ${styles.gap}`}>{t("Railway didn't share this project's usage just now. Check again in a few minutes.")}</p>
       ) : (
         <>
           <div className={styles.figure}>
             <span className={styles.big}>{usd(spent)}</span>
             <span className={styles.of}>
-              so far{o.project.perDay !== null ? `, about ${usd(o.project.perDay)} a day lately` : ""}.{forecast !== null ? ` About ${usd(forecast)} by ${day(o.period.end)} at that rate.` : ""}
+              {o.project.perDay !== null
+                ? forecast !== null
+                  ? t("so far, about {perDay} a day lately. About {forecast} by {date} at that rate.", { perDay: usd(o.project.perDay), forecast: usd(forecast), date: day(o.period.end) })
+                  : t("so far, about {perDay} a day lately.", { perDay: usd(o.project.perDay) })
+                : forecast !== null
+                  ? t("so far. About {forecast} by {date} at that rate.", { forecast: usd(forecast), date: day(o.period.end) })
+                  : t("so far.")}
             </span>
           </div>
           <Meter spent={spent} forecast={forecast} included={included} />
           <div className={`row wrap small ${styles.legend}`}>
-            <span><i className={styles.keySpent} />So far {usd(spent)}</span>
-            {forecast !== null && <span><i className={over > 0 ? styles.keyOver : styles.keyForecast} />Forecast {usd(forecast)}</span>}
-            {included !== null && plan && <span><i className={styles.keyMark} />{plan.name} includes {usd(included)}</span>}
+            <span><i className={styles.keySpent} />{t("So far {amount}", { amount: usd(spent) })}</span>
+            {forecast !== null && <span><i className={over > 0 ? styles.keyOver : styles.keyForecast} />{t("Forecast {amount}", { amount: usd(forecast) })}</span>}
+            {included !== null && plan && <span><i className={styles.keyMark} />{t("{plan} includes {amount}", { plan: plan.name, amount: usd(included) })}</span>}
           </div>
         </>
       )}
       {plan && (o.plan === "hobby" || o.plan === "pro") && forecast !== null && (
         <span className={`set-note ${styles.line}`}>
-          Railway's bill for the month: the {usd(plan.price)} plan{over >= 0.01 ? `, plus about ${usd(over)} of usage over what it includes` : ", with your usage included"}.
+          {over >= 0.01
+            ? t("Railway's bill for the month: the {price} plan, plus about {over} of usage over what it includes.", { price: usd(plan.price), over: usd(over) })
+            : t("Railway's bill for the month: the {price} plan, with your usage included.", { price: usd(plan.price) })}
         </span>
       )}
       {o.sent && o.sent.soFar > 0 && <span className={`set-note ${styles.line}`}>{sentLine(o.sent)}</span>}
       {o.trial && (
         <div className={styles.trial}>
           <span className={styles.lead}>
-            Railway's trial: about <strong>{days(o.trial.daysLeft)}</strong> or <strong>{usd(o.trial.creditLeft)}</strong> of its {usd(RAILWAY_TRIAL.credit)} credit left, whichever runs out first. Crewtavo
-            stops then, unless you choose a plan.
+            <T
+              text="Railway's trial: about <strong>{days}</strong> or <strong>{credit}</strong> of its {total} credit left, whichever runs out first. Crewtavo stops then, unless you choose a plan."
+              strong={(inner) => <strong>{inner}</strong>}
+              days={days(o.trial.daysLeft)}
+              credit={usd(o.trial.creditLeft)}
+              total={usd(RAILWAY_TRIAL.credit)}
+            />
           </span>
-          <div className="progress" role="img" aria-label={`${usd(o.trial.creditLeft)} of ${usd(RAILWAY_TRIAL.credit)} left`}>
+          <div className="progress" role="img" aria-label={t("{left} of {total} left", { left: usd(o.trial.creditLeft), total: usd(RAILWAY_TRIAL.credit) })}>
             <span style={{ width: `${(o.trial.creditLeft / RAILWAY_TRIAL.credit) * 100}%` }} />
           </div>
-          <span className="set-note">Counted from when this Crewtavo was set up. Railway's dashboard has the exact figures.</span>
+          <span className="set-note">{t("Counted from when this Crewtavo was set up. Railway's dashboard has the exact figures.")}</span>
         </div>
       )}
     </Section>
@@ -272,8 +293,10 @@ function Summary({ o }: { o: HostingOverview }) {
 /** "Sent to people's phones and browsers: 3.2 GB so far ($0.16), about 5 GB by the month's end." */
 function sentLine(sent: NonNullable<HostingOverview["sent"]>): string {
   const price = STORAGE_PRICES.network;
-  const forecast = sent.forecast !== null && sent.forecast > sent.soFar ? `, about ${gb(sent.forecast)} by the month's end` : "";
-  return `Data sent to people's phones and browsers, at ${usd(price)} a GB: ${gb(sent.soFar)} so far (${usd(sent.soFar * price)})${forecast}. Photos, plans and videos people open count, and so do pictures on links shared outside the team.`;
+  const values = { price: usd(price), soFar: gb(sent.soFar), cost: usd(sent.soFar * price) };
+  return sent.forecast !== null && sent.forecast > sent.soFar
+    ? t("Data sent to people's phones and browsers, at {price} a GB: {soFar} so far ({cost}), about {forecast} by the month's end. Photos, plans and videos people open count, and so do pictures on links shared outside the team.", { ...values, forecast: gb(sent.forecast) })
+    : t("Data sent to people's phones and browsers, at {price} a GB: {soFar} so far ({cost}). Photos, plans and videos people open count, and so do pictures on links shared outside the team.", { ...values });
 }
 
 function Meter({ spent, forecast, included }: { spent: number; forecast: number | null; included: number | null }) {
@@ -292,13 +315,13 @@ function Meter({ spent, forecast, included }: { spent: number; forecast: number 
 function Services({ services }: { services: NonNullable<HostingOverview["project"]>["services"] }) {
   const most = Math.max(...services.map((s) => s.cost), 0.01);
   return (
-    <Section level={3} title="What it's used for">
-      <p className="set-note">This Crewtavo's parts on Railway, so far this month.</p>
+    <Section level={3} title={t("What it's used for")}>
+      <p className="set-note">{t("This Crewtavo's parts on Railway, so far this month.")}</p>
       <ul className={styles.services}>
         {services.map((s) => (
           <li key={s.id}>
             <span className={styles.service}>
-              <strong>{serviceLabel(s.name)}</strong>
+              <strong>{t(serviceLabel(s.name))}</strong>
               {serviceLabel(s.name) !== s.name && <span>{s.name}</span>}
             </span>
             <span className={styles.bar}><span style={{ width: `${(s.cost / most) * 100}%` }} /></span>
@@ -311,23 +334,23 @@ function Services({ services }: { services: NonNullable<HostingOverview["project
 }
 
 function Week({ week }: { week: HostingOverview["week"] }) {
-  const rows = week.map((p) => ({ label: new Date(p.at).toLocaleString(undefined, { weekday: "short", hour: "numeric" }), memory: p.memory, cpu: p.cpu }));
+  const rows = week.map((p) => ({ label: formatTime(p.at, undefined, { weekday: "short", hour: "numeric" }), memory: p.memory, cpu: p.cpu }));
   const last = week[week.length - 1]!;
   const average = (key: "memory" | "cpu") => week.reduce((sum, p) => sum + p[key], 0) / week.length;
   return (
-    <Section level={3} title="The last 7 days">
+    <Section level={3} title={t("The last 7 days")}>
       <div className={styles.figures}>
         <div className={styles.figureBlock}>
-          <span className={styles.label}>Memory</span>
+          <span className={styles.label}>{t("Memory")}</span>
           <span className={styles.value}>{gb(last.memory)}</span>
-          <span className={styles.note}>Averaged {gb(average("memory"))}. Railway charges $10 per GB a month.</span>
-          <LazySparkline data={rows} height={48} format={gb} config={{ memory: { label: "Memory", color: "var(--green)" } }} />
+          <span className={styles.note}>{t("Averaged {amount}. Railway charges $10 per GB a month.", { amount: gb(average("memory")) })}</span>
+          <LazySparkline data={rows} height={48} format={gb} config={{ memory: { label: t("Memory"), color: "var(--green)" } }} />
         </div>
         <div className={styles.figureBlock}>
-          <span className={styles.label}>Processor</span>
-          <span className={styles.value}>{last.cpu.toFixed(2)} vCPU</span>
-          <span className={styles.note}>Averaged {average("cpu").toFixed(2)} vCPU. Railway charges $20 per vCPU a month.</span>
-          <LazySparkline data={rows} height={48} format={(n) => `${n.toFixed(2)} vCPU`} config={{ cpu: { label: "Processor", color: "var(--info)" } }} />
+          <span className={styles.label}>{t("Processor")}</span>
+          <span className={styles.value}>{t("{amount} vCPU", { amount: last.cpu.toFixed(2) })}</span>
+          <span className={styles.note}>{t("Averaged {amount} vCPU. Railway charges $20 per vCPU a month.", { amount: average("cpu").toFixed(2) })}</span>
+          <LazySparkline data={rows} height={48} format={(n) => t("{amount} vCPU", { amount: n.toFixed(2) })} config={{ cpu: { label: t("Processor"), color: "var(--info)" } }} />
         </div>
       </div>
     </Section>
@@ -337,18 +360,22 @@ function Week({ week }: { week: HostingOverview["week"] }) {
 function Disks({ disks }: { disks: HostingOverview["disks"] }) {
   const session = useSession();
   return (
-    <Section level={3} title="Storage" action={managesStorage(session) ? <Link to={STORAGE_SETTINGS}>Storage limit and who's using it</Link> : undefined}>
+    <Section level={3} title={t("Storage")} action={managesStorage(session) ? <Link to={STORAGE_SETTINGS}>{t("Storage limit and who's using it")}</Link> : undefined}>
       <ul className={styles.disks}>
       {disks.map((d) => {
         // A bucket grows as it fills: what it holds, and what keeping that costs.
         if (d.kind === "bucket" || d.sizeGb === null) {
           return (
             <li key={`bucket:${d.service}`} className={styles.disk}>
-              <strong>{serviceLabel(d.service)}</strong>
+              <strong>{t(serviceLabel(d.service))}</strong>
               <span className={styles.diskSize}>
-                {gb(d.usedGb)}
-                {d.objects !== undefined ? ` in ${d.objects.toLocaleString()} file${d.objects === 1 ? "" : "s"}` : ""}
-                {d.monthly !== undefined ? `, ${d.monthly >= 0.01 ? `about ${usd(d.monthly)}` : "under a cent"} a month` : ""}
+                {d.objects !== undefined && d.monthly !== undefined
+                  ? t("{size} in {count}, {cost} a month", { size: gb(d.usedGb), count: t.plural(d.objects, { one: "{count} file", other: "{count} files" }, { count: d.objects.toLocaleString() }), cost: d.monthly >= 0.01 ? t("about {amount}", { amount: usd(d.monthly) }) : t("under a cent") })
+                  : d.objects !== undefined
+                    ? t("{size} in {count}", { size: gb(d.usedGb), count: t.plural(d.objects, { one: "{count} file", other: "{count} files" }, { count: d.objects.toLocaleString() }) })
+                    : d.monthly !== undefined
+                      ? t("{size}, {cost} a month", { size: gb(d.usedGb), cost: d.monthly >= 0.01 ? t("about {amount}", { amount: usd(d.monthly) }) : t("under a cent") })
+                      : gb(d.usedGb)}
               </span>
             </li>
           );
@@ -356,9 +383,9 @@ function Disks({ disks }: { disks: HostingOverview["disks"] }) {
         const full = d.sizeGb > 0 ? d.usedGb / d.sizeGb : 0;
         return (
           <li key={d.service} className={styles.disk}>
-            <strong>{serviceLabel(d.service)}</strong>
-            <span className={styles.diskSize}>{gb(d.usedGb)} of {gb(d.sizeGb)}</span>
-            <div className={`progress ${styles.diskBar}`} role="img" aria-label={`${Math.round(full * 100)}% full`}>
+            <strong>{t(serviceLabel(d.service))}</strong>
+            <span className={styles.diskSize}>{t("{used} of {size}", { used: gb(d.usedGb), size: gb(d.sizeGb) })}</span>
+            <div className={`progress ${styles.diskBar}`} role="img" aria-label={t("{percent} full", { percent: `${Math.round(full * 100)}%` })}>
               <span style={{ width: `${Math.min(100, full * 100)}%`, background: full >= 0.95 ? "var(--danger)" : full >= 0.85 ? "var(--warning)" : undefined }} />
             </div>
           </li>
@@ -374,9 +401,9 @@ function Disks({ disks }: { disks: HostingOverview["disks"] }) {
 // ---------------------------------------------------------------------------------------------
 
 const MOVE_PATH: Record<StorageMove["direction"], string> = { to_bucket: "/railway/storage/move", to_volume: "/railway/storage/move-back" };
-const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+const filesCount = (n: number) => t.plural(n, { one: "{count} file", other: "{count} files" }, { count: n.toLocaleString() });
 const bytesGb = (n: number) => gb(n / 1e9);
-const on = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const on = (iso: string) => formatDate(iso, { month: "short", day: "numeric" });
 
 export function FilesStorage({ plan }: { plan: RailwayPlan | null }) {
   const queryClient = useQueryClient();
@@ -413,24 +440,24 @@ export function FilesStorage({ plan }: { plan: RailwayPlan | null }) {
   const ready = !moving && !s.unavailable;
 
   return (
-    <Section level={3} title="Files storage" id="hosting-files" action={s.backend ? <span className={styles.where}>{s.backend === "bucket" ? "Bucket" : "Volume"}</span> : undefined}>
+    <Section level={3} title={t("Files storage")} id="hosting-files" action={s.backend ? <span className={styles.where}>{s.backend === "bucket" ? t("Bucket") : t("Volume")}</span> : undefined}>
       <div className={styles.body}>
       <p className="set-note">{whereFiles(s)}</p>
       {move && <MoveState move={move} storage={s} carrying={start.isPending} onCarryOn={() => start.mutate(move.direction)} />}
-      {s.unavailable && !moving && <p className="set-note">{s.unavailable}</p>}
+      {s.unavailable && !moving && <p className="set-note">{translateError(t.locale, s.unavailable)}</p>}
       {ready && s.backend === "volume" && !unfinished && (
         <div className={styles.body}>
           <span className={styles.lead}>
-            A Railway bucket costs a tenth of what the volume does for each GB, and grows as it fills, so it never runs out of room. Railway doesn't back buckets up, though.
+            {t("A Railway bucket costs a tenth of what the volume does for each GB, and grows as it fills, so it never runs out of room. Railway doesn't back buckets up, though.")}
           </span>
-          <div className={styles.actions}><Button icon="cloud" onClick={() => setAsking("to_bucket")}>Move files to a bucket</Button></div>
+          <div className={styles.actions}><Button icon="cloud" onClick={() => setAsking("to_bucket")}>{t("Move files to a bucket")}</Button></div>
         </div>
       )}
       {ready && unfinished && (
-        <div className={styles.actions}><Button variant="primary" icon="refresh" loading={start.isPending} onClick={() => start.mutate("to_volume")}>Finish moving back</Button></div>
+        <div className={styles.actions}><Button variant="primary" icon="refresh" loading={start.isPending} onClick={() => start.mutate("to_volume")}>{t("Finish moving back")}</Button></div>
       )}
       {ready && s.backend === "bucket" && (
-        <div className={styles.actions}><Button icon="hardDrive" onClick={() => setAsking("to_volume")}>Move back to the volume</Button></div>
+        <div className={styles.actions}><Button icon="hardDrive" onClick={() => setAsking("to_volume")}>{t("Move back to the volume")}</Button></div>
       )}
       {!asking && <FormError error={start.error} />}
       {asking === "to_bucket" && <MoveToBucket storage={s} plan={plan} busy={start.isPending} error={start.error} onMove={() => start.mutate("to_bucket")} onClose={() => setAsking(null)} />}
@@ -442,22 +469,30 @@ export function FilesStorage({ plan }: { plan: RailwayPlan | null }) {
 
 function whereFiles(s: StorageOverview): string {
   if (s.backend === "bucket") {
-    const held = s.bucket?.usedGb != null ? `: ${gb(s.bucket.usedGb)}${s.bucket.objects != null ? ` in ${count(s.bucket.objects, "file")}` : ""}` : "";
-    return `Photos and files are in a Railway bucket${s.bucket ? ` (${s.bucket.name})` : ""}${held}.`;
+    if (!s.bucket) return t("Photos and files are in a Railway bucket.");
+    const name = s.bucket.name;
+    if (s.bucket.usedGb == null) return t("Photos and files are in a Railway bucket ({name}).", { name });
+    const size = gb(s.bucket.usedGb);
+    if (s.bucket.objects != null) return t("Photos and files are in a Railway bucket ({name}): {size} in {count}.", { name, size, count: filesCount(s.bucket.objects) });
+    return t("Photos and files are in a Railway bucket ({name}): {size}.", { name, size });
   }
-  if (s.backend === "volume") return `Photos and files are on the storage service's volume${s.volume ? `: ${gb(s.volume.usedGb)} of ${gb(s.volume.sizeGb)}` : ""}.`;
-  return "Railway didn't say where storage keeps files just now.";
+  if (s.backend === "volume") {
+    return s.volume
+      ? t("Photos and files are on the storage service's volume: {used} of {size}.", { used: gb(s.volume.usedGb), size: gb(s.volume.sizeGb) })
+      : t("Photos and files are on the storage service's volume.");
+  }
+  return t("Railway didn't say where storage keeps files just now.");
 }
 
 const STEPS: Record<StorageMove["step"], (m: StorageMove) => string> = {
-  preparing: () => "Getting ready",
-  bucket: () => "Making the bucket",
-  copying: (m) => (m.direction === "to_bucket" ? "Copying files to the bucket" : "Copying back files added since the move"),
-  switching: (m) => (m.direction === "to_bucket" ? "Switching storage to the bucket" : "Switching storage back to the volume"),
-  checking: (m) => (m.direction === "to_bucket" ? "Checking files open from the bucket" : "Checking files open from the volume"),
-  done: () => "Done",
-  failed: () => "The move stopped",
-  by_hand: () => "Waiting for a step in Railway",
+  preparing: () => t("Getting ready"),
+  bucket: () => t("Making the bucket"),
+  copying: (m) => (m.direction === "to_bucket" ? t("Copying files to the bucket") : t("Copying back files added since the move")),
+  switching: (m) => (m.direction === "to_bucket" ? t("Switching storage to the bucket") : t("Switching storage back to the volume")),
+  checking: (m) => (m.direction === "to_bucket" ? t("Checking files open from the bucket") : t("Checking files open from the volume")),
+  done: () => t("Done"),
+  failed: () => t("The move stopped"),
+  by_hand: () => t("Waiting for a step in Railway"),
 };
 
 /** A move in progress (step, files copied, steps to do in Railway), or how the last one went. */
@@ -472,21 +507,22 @@ function MoveState({ move, storage, carrying, onCarryOn }: { move: StorageMove; 
           <strong className={styles.minor}>{STEPS[move.step](move)}…</strong>
           {move.files > 0 && (
             <>
-              <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={move.files} aria-valuenow={move.copied} aria-label="Files copied">
+              <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={move.files} aria-valuenow={move.copied} aria-label={t("Files copied")}>
                 <span style={{ width: `${share * 100}%` }} />
               </div>
               <span className="set-note">
-                {move.copied.toLocaleString()} of {count(move.files, "file")}
-                {move.bytes > 0 ? ` (${bytesGb(move.copiedBytes)} of ${bytesGb(move.bytes)})` : ""}
+                {move.bytes > 0
+                  ? t("{copied} of {count} ({copiedBytes} of {bytes})", { copied: move.copied.toLocaleString(), count: filesCount(move.files), copiedBytes: bytesGb(move.copiedBytes), bytes: bytesGb(move.bytes) })
+                  : t("{copied} of {count}", { copied: move.copied.toLocaleString(), count: filesCount(move.files) })}
               </span>
             </>
           )}
           {move.step === "switching" && !move.byHand && (
             <span className="set-note">
-              {toBucket ? "Storage restarts with the bucket's settings, which takes about a minute. Anyone uploading then is asked to try again in a minute." : "Storage restarts on the volume, which takes about a minute."}
+              {toBucket ? t("Storage restarts with the bucket's settings, which takes about a minute. Anyone uploading then is asked to try again in a minute.") : t("Storage restarts on the volume, which takes about a minute.")}
             </span>
           )}
-          <span className="set-note">You can leave this page: Crewtavo carries on by itself.</span>
+          <span className="set-note">{t("You can leave this page: Crewtavo carries on by itself.")}</span>
         </div>
       )}
       {move.byHand && <ByHand byHand={move.byHand} carrying={carrying} onCarryOn={move.step === "by_hand" ? onCarryOn : undefined} />}
@@ -494,10 +530,10 @@ function MoveState({ move, storage, carrying, onCarryOn }: { move: StorageMove; 
         <div className="callout callout-danger" role="alert">
           <Icon name="alert" size={16} />
           <div className="grow">
-            <div>{toBucket ? "Files didn't move to the bucket" : "Files didn't all move back"}</div>
-            <div>{move.error}</div>
+            <div>{toBucket ? t("Files didn't move to the bucket") : t("Files didn't all move back")}</div>
+            <div>{translateError(t.locale, move.error ?? "")}</div>
             {toBucket && storage.backend === "volume" && !storage.unavailable && (
-              <div style={{ marginTop: 10 }}><Button size="sm" icon="refresh" loading={carrying} onClick={onCarryOn}>Try again</Button></div>
+              <div style={{ marginTop: 10 }}><Button size="sm" icon="refresh" loading={carrying} onClick={onCarryOn}>{t("Try again")}</Button></div>
             )}
           </div>
         </div>
@@ -506,11 +542,19 @@ function MoveState({ move, storage, carrying, onCarryOn }: { move: StorageMove; 
         <div className="callout callout-good">
           <Icon name="check" size={16} />
           <div className="grow">
-            <div>{toBucket ? `Files moved to the bucket${move.finishedAt ? ` on ${on(move.finishedAt)}` : ""}` : `Files moved back to the volume${move.finishedAt ? ` on ${on(move.finishedAt)}` : ""}`}</div>
             <div>
               {toBucket
-                ? "The volume still has every file from before the move, so you can move back from here any time."
-                : "The bucket still has its copy. Once you're sure everything opens, delete the bucket in Railway to stop paying for it."}
+                ? move.finishedAt
+                  ? t("Files moved to the bucket on {date}", { date: on(move.finishedAt) })
+                  : t("Files moved to the bucket")
+                : move.finishedAt
+                  ? t("Files moved back to the volume on {date}", { date: on(move.finishedAt) })
+                  : t("Files moved back to the volume")}
+            </div>
+            <div>
+              {toBucket
+                ? t("The volume still has every file from before the move, so you can move back from here any time.")
+                : t("The bucket still has its copy. Once you're sure everything opens, delete the bucket in Railway to stop paying for it.")}
             </div>
           </div>
         </div>
@@ -519,21 +563,25 @@ function MoveState({ move, storage, carrying, onCarryOn }: { move: StorageMove; 
         <div className="callout callout-warning">
           <Icon name="alert" size={16} />
           <div className="grow">
-            <div>{count(move.stranded, "file")} didn't make it to the bucket</div>
+            <div>{t("{count} didn't make it to the bucket", { count: filesCount(move.stranded) })}</div>
             <div>
-              {move.stranded === 1 ? "It was" : "They were"} uploaded while storage switched over, so {move.stranded === 1 ? "it's" : "they're"} still on the volume and won't open now. Moving back to the volume brings {move.stranded === 1 ? "it" : "them"} back.
+              {move.stranded === 1
+                ? t("It was uploaded while storage switched over, so it's still on the volume and won't open now. Moving back to the volume brings it back.")
+                : t("They were uploaded while storage switched over, so they're still on the volume and won't open now. Moving back to the volume brings them back.")}
             </div>
           </div>
         </div>
       )}
       {move.missing > 0 && (
         <span className="set-note">
-          {count(move.missing, "file")} {move.missing === 1 ? "was" : "were"} already missing from {toBucket ? "the volume" : "the bucket"}, so there was nothing to copy. {move.missing === 1 ? "It didn't" : "They didn't"} open before the move either.
+          {move.missing === 1
+            ? t("{count} was already missing from {where}, so there was nothing to copy. It didn't open before the move either.", { count: filesCount(move.missing), where: toBucket ? t("the volume") : t("the bucket") })
+            : t("{count} were already missing from {where}, so there was nothing to copy. They didn't open before the move either.", { count: filesCount(move.missing), where: toBucket ? t("the volume") : t("the bucket") })}
         </span>
       )}
       {move.problems.length > 0 && move.step !== "done" && (
         <div className="stack-sm" style={{ gap: 2 }}>
-          <span className={styles.minor}>Files that didn't copy:</span>
+          <span className={styles.minor}>{t("Files that didn't copy:")}</span>
           <ul className={styles.problems}>{move.problems.map((p) => <li key={p}>{p}</li>)}</ul>
         </div>
       )}
@@ -548,20 +596,20 @@ function ByHand({ byHand, carrying, onCarryOn }: { byHand: StorageByHand; carryi
     <div className="callout callout-info">
       <Icon name="info" size={16} />
       <div className="grow stack-sm">
-        <div>{byHand.title}</div>
-        <span>Railway didn't let Crewtavo do this step itself, so it's yours to do in Railway:</span>
-        <ol className={styles.steps}>{byHand.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+        <div>{translateError(t.locale, byHand.title)}</div>
+        <span>{t("Railway didn't let Crewtavo do this step itself, so it's yours to do in Railway:")}</span>
+        <ol className={styles.steps}>{byHand.steps.map((step) => <li key={step}>{translateError(t.locale, step)}</li>)}</ol>
         {lines && (
           <div className="stack-sm">
             <pre className={styles.code}>{lines}</pre>
-            <Button size="sm" icon="copy" style={{ justifySelf: "start" }} onClick={() => copyText(lines, "Variables copied")}>Copy the variables</Button>
+            <Button size="sm" icon="copy" style={{ justifySelf: "start" }} onClick={() => copyText(lines, t("Variables copied"))}>{t("Copy the variables")}</Button>
           </div>
         )}
         <div className="row wrap" style={{ gap: 8 }}>
-          {byHand.link && <ExternalButton href={byHand.link} primary={!onCarryOn}>Open Railway</ExternalButton>}
-          {onCarryOn && <Button size="sm" variant="primary" loading={carrying} onClick={onCarryOn}>Carry on</Button>}
+          {byHand.link && <ExternalButton href={byHand.link} primary={!onCarryOn}>{t("Open Railway")}</ExternalButton>}
+          {onCarryOn && <Button size="sm" variant="primary" loading={carrying} onClick={onCarryOn}>{t("Carry on")}</Button>}
         </div>
-        {byHand.watching && <span>Crewtavo checks for the change every few seconds and carries on by itself.</span>}
+        {byHand.watching && <span>{t("Crewtavo checks for the change every few seconds and carries on by itself.")}</span>}
       </div>
     </div>
   );
@@ -570,41 +618,47 @@ function ByHand({ byHand, carrying, onCarryOn }: { byHand: StorageByHand; carryi
 function MoveToBucket({ storage, plan, busy, error, onMove, onClose }: { storage: StorageOverview; plan: RailwayPlan | null; busy: boolean; error: unknown; onMove: () => void; onClose: () => void }) {
   const used = storage.volume?.usedGb ?? null;
   return (
-    <Dialog open onClose={onClose} title="Move files to a Railway bucket" size="sm">
+    <Dialog open onClose={onClose} title={t("Move files to a Railway bucket")} size="sm">
       <div className="dialog-body stack">
         <p className={styles.lead} style={{ margin: 0 }}>
-          Crewtavo makes a bucket called <strong>files</strong> in your Railway project and copies every photo and file into it{used !== null ? ` (${gb(used)})` : ""}. Once they're all there and
-          checked, it switches storage over and restarts it, which takes about a minute; uploads pause for that minute, and files still open. Copying takes a while for a lot of files, and you can leave the page.
+          {used !== null
+            ? <T text="Crewtavo makes a bucket called {name} in your Railway project and copies every photo and file into it ({size}). Once they're all there and checked, it switches storage over and restarts it, which takes about a minute; uploads pause for that minute, and files still open. Copying takes a while for a lot of files, and you can leave the page." name={<strong>{FILES_BUCKET}</strong>} size={gb(used)} />
+            : <T text="Crewtavo makes a bucket called {name} in your Railway project and copies every photo and file into it. Once they're all there and checked, it switches storage over and restarts it, which takes about a minute; uploads pause for that minute, and files still open. Copying takes a while for a lot of files, and you can leave the page." name={<strong>{FILES_BUCKET}</strong>} />}
         </p>
         <div className="stack-sm" style={{ gap: 4 }}>
-          <strong className={styles.minor}>What it costs</strong>
+          <strong className={styles.minor}>{t("What it costs")}</strong>
           <span className="set-note">
-            A bucket costs {usd(STORAGE_PRICES.bucket)} per GB a month, a tenth of the volume's {usd(STORAGE_PRICES.volume)}
-            {used !== null && used > 0 ? `: about ${usd(used * STORAGE_PRICES.bucket)} a month for your ${gb(used)}, instead of about ${usd(used * STORAGE_PRICES.volume)}` : ""}. Railway counts
-            files sent into the bucket as outbound traffic, {usd(STORAGE_PRICES.network)} per GB{used !== null && used > 0 ? `, so copying costs about ${usd(used * STORAGE_PRICES.network)} once` : ""}, and
-            new uploads count the same way.
+            {used !== null && used > 0
+              ? t("A bucket costs {bucketPrice} per GB a month, a tenth of the volume's {volumePrice}: about {bucketCost} a month for your {size}, instead of about {volumeCost}. Railway counts files sent into the bucket as outbound traffic, {networkPrice} per GB, so copying costs about {copyCost} once, and new uploads count the same way.", {
+                  bucketPrice: usd(STORAGE_PRICES.bucket), volumePrice: usd(STORAGE_PRICES.volume), bucketCost: usd(used * STORAGE_PRICES.bucket), size: gb(used), volumeCost: usd(used * STORAGE_PRICES.volume), networkPrice: usd(STORAGE_PRICES.network), copyCost: usd(used * STORAGE_PRICES.network),
+                })
+              : t("A bucket costs {bucketPrice} per GB a month, a tenth of the volume's {volumePrice}. Railway counts files sent into the bucket as outbound traffic, {networkPrice} per GB, and new uploads count the same way.", {
+                  bucketPrice: usd(STORAGE_PRICES.bucket), volumePrice: usd(STORAGE_PRICES.volume), networkPrice: usd(STORAGE_PRICES.network),
+                })}
           </span>
         </div>
         <div className="callout callout-warning">
           <Icon name="alert" size={16} />
           <div className="grow">
-            <div>Railway doesn't back up buckets</div>
+            <div>{t("Railway doesn't back up buckets")}</div>
             <div>
-              A volume can have backups on Railway's Pro plan; a bucket has none, and a file deleted from it is gone for good. Crewtavo's <Link to="/drive/trash" onClick={onClose}>Trash</Link> keeps deleted
-              files for 30 days, so mistakes can be undone; for anything you can't lose, keep a copy of your own too.
+              <T
+                text="A volume can have backups on Railway's Pro plan; a bucket has none, and a file deleted from it is gone for good. Crewtavo's <trash>Trash</trash> keeps deleted files for 30 days, so mistakes can be undone; for anything you can't lose, keep a copy of your own too."
+                trash={(inner) => <Link to="/drive/trash" onClick={onClose}>{inner}</Link>}
+              />
             </div>
           </div>
         </div>
         {plan === "trial" && (
           <span className="set-note">
-            Railway's Limited Trial doesn't include buckets. If Railway says no, choose a plan on Railway first, then try again.
+            {t("Railway's Limited Trial doesn't include buckets. If Railway says no, choose a plan on Railway first, then try again.")}
           </span>
         )}
-        <span className="set-note">The volume stays exactly as it is, with every file from before the move, so you can move back from here any time.</span>
+        <span className="set-note">{t("The volume stays exactly as it is, with every file from before the move, so you can move back from here any time.")}</span>
         <FormError error={error} />
         <div className="form-actions">
-          <Button variant="ghost" onClick={onClose}>Not now</Button>
-          <Button variant="primary" icon="cloud" loading={busy} onClick={onMove}>Move files</Button>
+          <Button variant="ghost" onClick={onClose}>{t("Not now")}</Button>
+          <Button variant="primary" icon="cloud" loading={busy} onClick={onMove}>{t("Move files")}</Button>
         </div>
       </div>
     </Dialog>
@@ -616,23 +670,24 @@ function MoveBack({ storage, busy, error, onMove, onClose }: { storage: StorageO
   const held = storage.bucket?.usedGb ?? null;
   const tight = volume && held !== null && volume.usedGb + held > volume.sizeGb;
   return (
-    <Dialog open onClose={onClose} title="Move files back to the volume" size="sm">
+    <Dialog open onClose={onClose} title={t("Move files back to the volume")} size="sm">
       <div className="dialog-body stack">
         <p className={styles.lead} style={{ margin: 0 }}>
-          Crewtavo switches storage back to the volume, which still has every file from before the move, and restarts it (about a minute). Then it copies back the files added since the move;
-          until each is back, it doesn't open.
+          {t("Crewtavo switches storage back to the volume, which still has every file from before the move, and restarts it (about a minute). Then it copies back the files added since the move; until each is back, it doesn't open.")}
         </p>
         {volume && (
           <span className="set-note">
-            The volume holds {gb(volume.usedGb)} of {gb(volume.sizeGb)}{held !== null ? `, and the bucket ${gb(held)}` : ""}.
-            {tight ? " The files added since might not fit: make the volume bigger in Railway first." : ""}
+            {held !== null
+              ? t("The volume holds {used} of {size}, and the bucket {held}.", { used: gb(volume.usedGb), size: gb(volume.sizeGb), held: gb(held) })
+              : t("The volume holds {used} of {size}.", { used: gb(volume.usedGb), size: gb(volume.sizeGb) })}
+            {tight ? <> {t("The files added since might not fit: make the volume bigger in Railway first.")}</> : null}
           </span>
         )}
-        <span className="set-note">The bucket keeps its copy. Delete it in Railway once you're sure, to stop paying for it.</span>
+        <span className="set-note">{t("The bucket keeps its copy. Delete it in Railway once you're sure, to stop paying for it.")}</span>
         <FormError error={error} />
         <div className="form-actions">
-          <Button variant="ghost" onClick={onClose}>Not now</Button>
-          <Button variant="primary" icon="hardDrive" loading={busy} onClick={onMove}>Move back</Button>
+          <Button variant="ghost" onClick={onClose}>{t("Not now")}</Button>
+          <Button variant="primary" icon="hardDrive" loading={busy} onClick={onMove}>{t("Move back")}</Button>
         </div>
       </div>
     </Dialog>
@@ -640,10 +695,10 @@ function MoveBack({ storage, busy, error, onMove, onClose }: { storage: StorageO
 }
 
 const PLAN_WORDS: Record<string, string> = {
-  trial: "Railway's free trial: 30 days or $5 of credit, whichever runs out first. Crewtavo stops when it ends, unless you choose a plan.",
-  free: "$5 of usage a month, with 3 services and one small volume, fewer than Crewtavo needs. Railway stops it once that usage runs out.",
-  hobby: "$5 a month, including $5 of usage. You only pay for usage above that.",
-  pro: "$20 a month, including $20 of usage. You only pay for usage above that.",
+  trial: msg("Railway's free trial: 30 days or $5 of credit, whichever runs out first. Crewtavo stops when it ends, unless you choose a plan."),
+  free: msg("$5 of usage a month, with 3 services and one small volume, fewer than Crewtavo needs. Railway stops it once that usage runs out."),
+  hobby: msg("$5 a month, including $5 of usage. You only pay for usage above that."),
+  pro: msg("$20 a month, including $20 of usage. You only pay for usage above that."),
 };
 
 /** The plan, with Railway's pages to change it, pay, and set a usage limit. */
@@ -652,22 +707,23 @@ function Plan({ o }: { o: HostingOverview }) {
   const setAt = usageLimitSetAt(session.company.settings);
   const upgradeFirst = o.plan === "trial" || o.plan === "free";
   return (
-    <Section level={3} title={`Plan${o.plan ? `: ${RAILWAY_PLANS[o.plan].name}` : ""}`}>
+    <Section level={3} title={o.plan ? t("Plan: {plan}", { plan: RAILWAY_PLANS[o.plan].name }) : t("Plan")}>
       <div className={styles.body}>
-      {o.plan && <p className="set-note">{PLAN_WORDS[o.plan]}</p>}
+      {o.plan && <p className="set-note">{t(PLAN_WORDS[o.plan])}</p>}
       <div className={styles.actions}>
-        {upgradeFirst ? <ExternalButton href={o.links.upgrade} primary>Choose a plan on Railway</ExternalButton> : <ExternalButton href={o.links.plans}>Change plan</ExternalButton>}
-        {o.plan !== "trial" && <ExternalButton href={o.links.billing}>Card and credit</ExternalButton>}
+        {upgradeFirst ? <ExternalButton href={o.links.upgrade} primary>{t("Choose a plan on Railway")}</ExternalButton> : <ExternalButton href={o.links.plans}>{t("Change plan")}</ExternalButton>}
+        {o.plan !== "trial" && <ExternalButton href={o.links.billing}>{t("Card and credit")}</ExternalButton>}
       </div>
       <div className={`${styles.body} ${styles.divided}`}>
-        <strong className={styles.minor}>Usage limit</strong>
+        <strong className={styles.minor}>{t("Usage limit")}</strong>
         <span className="set-note">
-          Railway can stop your projects when usage reaches an amount you choose, so a busy month never surprises you. Set it well above what Crewtavo normally uses: when it's reached, Crewtavo
-          stops too.{setAt ? ` You noted setting one on ${on(setAt)}.` : ""}
+          {setAt
+            ? t("Railway can stop your projects when usage reaches an amount you choose, so a busy month never surprises you. Set it well above what Crewtavo normally uses: when it's reached, Crewtavo stops too. You noted setting one on {date}.", { date: on(setAt) })
+            : t("Railway can stop your projects when usage reaches an amount you choose, so a busy month never surprises you. Set it well above what Crewtavo normally uses: when it's reached, Crewtavo stops too.")}
         </span>
-        <ExternalButton href={o.links.usage}>{setAt ? "Change the limit on Railway" : "Set a limit on Railway"}</ExternalButton>
+        <ExternalButton href={o.links.usage}>{setAt ? t("Change the limit on Railway") : t("Set a limit on Railway")}</ExternalButton>
       </div>
-      <span className="set-note">Railway takes payments and changes plans itself, so these open Railway's pages.</span>
+      <span className="set-note">{t("Railway takes payments and changes plans itself, so these open Railway's pages.")}</span>
       </div>
     </Section>
   );

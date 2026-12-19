@@ -247,6 +247,12 @@ const GLOSSARY_ALLOW = new Set([
   // The finished-job card's compact button is just "Hacer muestra": at 375px the grid gives it about
   // 160px, and the card's own title says which job the muestra is of.
   "Make a showcase",
+  // A .zip file is the download's format, not a postal code.
+  "Everything {company} keeps in Crewtavo, as one .zip file. Keep it as a copy, or take it to another app. It opens on any computer, with nothing to install.",
+  "Packing the .zip…",
+  // Jobber's own exports and buttons are named as Jobber's English screens read.
+  "Clients not in Crewtavo yet? Add Jobber's Clients export (and its Properties export) as well, and they come in first.",
+  "Recurring in Jobber, but how they repeat wasn't in the files. Open each, choose Edit details, then Recurring job, and set it.",
 ]);
 
 const analysisEnglish = (key) => visibleText(key.includes("::") ? key.slice(key.indexOf("::") + 2) : key);
